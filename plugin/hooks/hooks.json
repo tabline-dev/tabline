@@ -1,0 +1,18 @@
+{
+  "description": "Keeps tracker cards and session state in sync with this Claude Code session",
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [{ "type": "command", "command": "trk hook session-start", "timeout": 10 }] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [{ "type": "command", "command": "trk hook user-prompt-submit", "timeout": 10 }] }
+    ],
+    "Notification": [
+      { "hooks": [{ "type": "command", "command": "trk hook notification", "timeout": 10 }] }
+    ],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "trk hook stop", "timeout": 10 }] }],
+    "SessionEnd": [
+      { "hooks": [{ "type": "command", "command": "trk hook session-end", "timeout": 10 }] }
+    ]
+  }
+}

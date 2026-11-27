@@ -1,0 +1,12 @@
+{
+  "name": "@tracker/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "trk": "./src/main.ts"
+  },
+  "dependencies": {
+    "@tracker/core": "0.1.0"
+  }
+}

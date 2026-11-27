@@ -1,0 +1,29 @@
+{
+  "name": "tracker",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p .",
+    "lint": "eslint . && biome check .",
+    "format": "biome check --write .",
+    "check:comments": "node scripts/check-no-comments.ts",
+    "check:static": "npm run typecheck && npm run lint && npm run check:comments",
+    "check": "npm run check:static && npm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "24.19.4",
+    "eslint": "10.15.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

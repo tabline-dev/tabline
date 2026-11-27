@@ -1,0 +1,16 @@
+{
+  "session_id": "d0dc0497-3a45-4f31-894c-3240e2de2244",
+  "transcript_path": "/home/user/.claude/projects/-home-user-projects-demo/d0dc0497-3a45-4f31-894c-3240e2de2244.jsonl",
+  "cwd": "/home/user/projects/demo",
+  "scratchpad_dir": "/tmp/claude-1000/-home-user-projects-demo/d0dc0497-3a45-4f31-894c-3240e2de2244/scratchpad",
+  "prompt_id": "423c63b2-07d3-4a1a-b79b-3085681b8f01",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "Stop",
+  "stop_hook_active": false,
+  "last_assistant_message": "Done.",
+  "background_tasks": [],
+  "session_crons": []
+}

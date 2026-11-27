@@ -1,0 +1,64 @@
+export const cardStatuses = ['backlog', 'in_progress', 'done'] as const;
+export type CardStatus = (typeof cardStatuses)[number];
+
+export const sessionStates = ['working', 'waiting_for_you', 'idle', 'ended'] as const;
+export type SessionState = (typeof sessionStates)[number];
+
+export const cardCreators = ['user', 'agent'] as const;
+export type CardCreator = (typeof cardCreators)[number];
+
+export const userAuthor = 'user';
+
+export interface Project {
+  readonly id: number;
+  readonly path: string;
+  readonly name: string;
+}
+
+export interface Card {
+  readonly id: number;
+  readonly projectId: number;
+  readonly title: string;
+  readonly description: string;
+  readonly status: CardStatus;
+  readonly createdBy: CardCreator;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface PlanItem {
+  readonly id: number;
+  readonly cardId: number;
+  readonly position: number;
+  readonly text: string;
+  readonly done: boolean;
+  readonly doneAt: string | null;
+  readonly doneBy: string | null;
+}
+
+export interface Note {
+  readonly id: number;
+  readonly cardId: number;
+  readonly author: string;
+  readonly body: string;
+  readonly createdAt: string;
+}
+
+export interface Session {
+  readonly id: string;
+  readonly projectId: number;
+  readonly cardId: number | null;
+  readonly tmuxTarget: string | null;
+  readonly state: SessionState;
+  readonly startedAt: string;
+  readonly lastActivityAt: string;
+  readonly lastMessage: string | null;
+}
+
+export interface CardView {
+  readonly card: Card;
+  readonly project: Project;
+  readonly items: readonly PlanItem[];
+  readonly notes: readonly Note[];
+  readonly sessions: readonly Session[];
+}

@@ -1,0 +1,91 @@
+import { databasePath, listNotes, listPlanItems, openDatabase } from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { sendHook } from './hook-fixtures.ts';
+import { createSandbox, type Sandbox } from './sandbox.ts';
+
+function sandboxWithCard() {
+  const sandbox = createSandbox();
+  sandbox.run(['card', 'new', 'Fix login', '--item', 'Reproduce', '--item', 'Patch']);
+  return sandbox;
+}
+
+describe('trk plan', () => {
+  it('checks an item on a given card', () => {
+    const sandbox = sandboxWithCard();
+    expect(sandbox.run(['plan', 'check', '1', '--card', '1']).stdout).toBe('[x] 1. Reproduce\n');
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('Plan (1/2 done):');
+  });
+
+  it('unchecks an item', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'check', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'uncheck', '1', '--card', '1']).stdout).toBe('[ ] 1. Reproduce\n');
+  });
+
+  it('adds an item at the end of the plan', () => {
+    expect(sandboxWithCard().run(['plan', 'add', 'Write a test', '--card', '1']).stdout).toBe(
+      '[ ] 3. Write a test\n',
+    );
+  });
+
+  it('renames an item', () => {
+    expect(
+      sandboxWithCard().run(['plan', 'edit', '2', 'Patch the cookie', '--card', '1']).stdout,
+    ).toBe('[ ] 2. Patch the cookie\n');
+  });
+
+  it('fails for an item the card does not have', () => {
+    expect(sandboxWithCard().run(['plan', 'check', '9', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'Card #1 has no plan item 9\n',
+    });
+  });
+
+  it('rejects an item number that is not a positive integer', () => {
+    const result = sandboxWithCard().run(['plan', 'check', 'two', '--card', '1']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('Expected a plan item number');
+  });
+});
+
+describe('trk note', () => {
+  it('adds a note written by the user', () => {
+    const sandbox = sandboxWithCard();
+    expect(sandbox.run(['note', 'Check Safari too', '--card', '1']).stdout).toBe(
+      'Added a note to card #1\n',
+    );
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('you: Check Safari too');
+  });
+});
+
+describe('inside a session', () => {
+  const env = { TRK_SESSION_ID: 's1' };
+
+  function sandboxWithAttachedSession() {
+    const sandbox = sandboxWithCard();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    sandbox.run(['card', 'take', '1'], { env });
+    return sandbox;
+  }
+
+  function readCard<T>(sandbox: Sandbox, read: (db: ReturnType<typeof openDatabase>) => T): T {
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      return read(db);
+    } finally {
+      db.close();
+    }
+  }
+
+  it("checks an item on the session's card and records the session as the one who checked it", () => {
+    const sandbox = sandboxWithAttachedSession();
+    expect(sandbox.run(['plan', 'check', '1'], { env }).stdout).toBe('[x] 1. Reproduce\n');
+    expect(readCard(sandbox, (db) => listPlanItems(db, 1))[0]?.doneBy).toBe('s1');
+  });
+
+  it('signs a note written inside a session with the session', () => {
+    const sandbox = sandboxWithAttachedSession();
+    sandbox.run(['note', 'Patched the cookie'], { env });
+    expect(readCard(sandbox, (db) => listNotes(db, 1))[0]?.author).toBe('s1');
+  });
+});

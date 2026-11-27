@@ -1,0 +1,81 @@
+import type { CardView, Note, PlanItem } from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { renderCard, truncationMarker } from '../src/render-card.ts';
+
+const at = '2026-11-27T10:00:00.000Z';
+
+const item = (position: number, text: string, done: boolean): PlanItem => ({
+  id: position,
+  cardId: 12,
+  position,
+  text,
+  done,
+  doneAt: done ? at : null,
+  doneBy: done ? 'user' : null,
+});
+
+const note = (id: number, author: string, body: string): Note => ({
+  id,
+  cardId: 12,
+  author,
+  body,
+  createdAt: at,
+});
+
+const view = (overrides: Partial<CardView> = {}): CardView => ({
+  card: {
+    id: 12,
+    projectId: 1,
+    title: 'Fix login',
+    description: 'Users get logged out',
+    status: 'in_progress',
+    createdBy: 'agent',
+    createdAt: at,
+    updatedAt: at,
+  },
+  project: { id: 1, path: '/work/app', name: 'app' },
+  items: [item(1, 'Reproduce', true), item(2, 'Patch', false)],
+  notes: [note(1, 'user', 'Check Safari'), note(2, '0123456789abcdef', 'Patched cookie path')],
+  sessions: [],
+  ...overrides,
+});
+
+describe('renderCard', () => {
+  it('shows the card, its plan with progress and its notes', () => {
+    expect(renderCard(view())).toBe(
+      [
+        'Tracker card #12: Fix login [in_progress]',
+        'Project: app (/work/app)',
+        '',
+        'Users get logged out',
+        '',
+        'Plan (1/2 done):',
+        '  [x] 1. Reproduce',
+        '  [ ] 2. Patch',
+        '',
+        'Notes:',
+        '- 2026-11-27 10:00 UTC you: Check Safari',
+        '- 2026-11-27 10:00 UTC session 01234567: Patched cookie path',
+      ].join('\n'),
+    );
+  });
+
+  it('shows only the latest notes when asked for recent ones', () => {
+    const rendered = renderCard(view(), { recentNotes: 1 });
+    expect(rendered).toContain(
+      'Recent notes:\n- 2026-11-27 10:00 UTC session 01234567: Patched cookie path',
+    );
+    expect(rendered).not.toContain('Check Safari');
+  });
+
+  it('says so when the plan is empty', () => {
+    expect(renderCard(view({ items: [], notes: [] }))).toContain('Plan: empty');
+  });
+
+  it('cuts a long card to the limit and says how to see the rest', () => {
+    const long = view({ card: { ...view().card, description: 'x'.repeat(500) } });
+    const rendered = renderCard(long, { maxLength: 200 });
+    expect(rendered).toHaveLength(200);
+    expect(rendered.endsWith(truncationMarker)).toBe(true);
+  });
+});

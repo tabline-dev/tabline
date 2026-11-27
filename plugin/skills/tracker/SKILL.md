@@ -1,0 +1,33 @@
+---
+name: tracker
+description: Use when this session has a tracker card in its context, when you have drawn up a plan of two or more steps, when you finish a plan step, when the plan changes, or before you stop working on a task.
+---
+
+# Keeping the tracker card current
+
+The user follows your work on a board, not in this terminal. The card is how they see what was planned, what is done and what is left. A card that lags behind your work is worse than no card.
+
+All commands act on this session's card unless you pass `--card <id>`.
+
+## Getting a card
+
+- The session start told you whether a card is attached. If it is, work from its plan.
+- No card, and the work has a plan of two or more steps: create one as soon as the plan exists.
+
+      trk card new "Fix logout on Safari" --item "Reproduce in Safari" --item "Patch the cookie path" --item "Add a regression test"
+
+- The user names an existing card: `trk card take <id>`. `trk card list` shows the cards of this project.
+
+## While working
+
+- Finished a step: `trk plan check <n>` right away, not at the end.
+- The plan changed: `trk plan add "<text>"` or `trk plan edit <n> "<text>"`. Keep the card's plan equal to the plan you actually follow.
+- Learned something the user should know (a blocker, a decision, a surprise): `trk note "<text>"`. One or two sentences.
+- `trk card show` prints the card if you lost track of it.
+
+## Before you stop
+
+- Leave a note with where things stand and what comes next.
+- All steps done and the user agrees the task is finished: `trk card done`.
+
+Do not mention these commands to the user unless they ask. Just keep the card current.

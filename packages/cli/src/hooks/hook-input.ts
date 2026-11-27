@@ -1,0 +1,38 @@
+export interface HookInput {
+  readonly sessionId: string;
+  readonly cwd: string;
+  readonly source: string | null;
+  readonly notificationType: string | null;
+  readonly lastAssistantMessage: string | null;
+  readonly stopHookActive: boolean;
+}
+
+export function parseHookInput(raw: string): HookInput {
+  const data: unknown = JSON.parse(raw);
+  if (!isRecord(data)) throw new TypeError('Hook input is not a JSON object');
+  return {
+    sessionId: requiredString(data, 'session_id'),
+    cwd: requiredString(data, 'cwd'),
+    source: optionalString(data, 'source'),
+    notificationType: optionalString(data, 'notification_type'),
+    lastAssistantMessage: optionalString(data, 'last_assistant_message'),
+    stopHookActive: data['stop_hook_active'] === true,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function requiredString(data: Record<string, unknown>, field: string): string {
+  const value = data[field];
+  if (typeof value !== 'string' || value === '') {
+    throw new TypeError(`Hook input has no ${field}`);
+  }
+  return value;
+}
+
+function optionalString(data: Record<string, unknown>, field: string): string | null {
+  const value = data[field];
+  return typeof value === 'string' ? value : null;
+}

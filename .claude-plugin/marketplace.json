@@ -1,0 +1,11 @@
+{
+  "name": "tracker",
+  "owner": { "name": "liubimba" },
+  "plugins": [
+    {
+      "name": "tracker",
+      "source": "./plugin",
+      "description": "Keeps a tracker card with the plan, progress and notes of each Claude Code session"
+    }
+  ]
+}

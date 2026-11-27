@@ -1,0 +1,74 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { integer } from './columns.ts';
+import { nowSql } from './sql.ts';
+import { inTransaction } from './transaction.ts';
+
+const migrations: readonly string[] = [
+  `
+  CREATE TABLE project (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL
+  );
+
+  CREATE TABLE card (
+    id INTEGER PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project (id),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'backlog' CHECK (status IN ('backlog', 'in_progress', 'done')),
+    created_by TEXT NOT NULL CHECK (created_by IN ('user', 'agent')),
+    created_at TEXT NOT NULL DEFAULT (${nowSql}),
+    updated_at TEXT NOT NULL DEFAULT (${nowSql})
+  );
+
+  CREATE TABLE plan_item (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_at TEXT,
+    done_by TEXT,
+    UNIQUE (card_id, position)
+  );
+
+  CREATE TABLE note (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    author TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (${nowSql})
+  );
+
+  CREATE TABLE session (
+    id TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project (id),
+    card_id INTEGER REFERENCES card (id) ON DELETE SET NULL,
+    tmux_target TEXT,
+    state TEXT NOT NULL DEFAULT 'idle' CHECK (state IN ('working', 'waiting_for_you', 'idle', 'ended')),
+    started_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_activity_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_message TEXT
+  );
+
+  CREATE INDEX session_by_card ON session (card_id);
+  `,
+];
+
+export const schemaVersion = migrations.length;
+
+export function userVersion(db: DatabaseSync): number {
+  const row = db.prepare('PRAGMA user_version').get();
+  return row === undefined ? 0 : integer(row, 'user_version');
+}
+
+export function migrate(db: DatabaseSync): void {
+  if (userVersion(db) >= schemaVersion) return;
+  inTransaction(db, () => {
+    migrations.slice(userVersion(db)).forEach((sql) => {
+      db.exec(sql);
+    });
+    db.exec(`PRAGMA user_version = ${String(schemaVersion)}`);
+  });
+}

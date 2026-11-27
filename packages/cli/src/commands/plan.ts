@@ -1,0 +1,74 @@
+import { parseArgs } from 'node:util';
+import { addPlanItem, editPlanItem, setPlanItemDone } from '@tracker/core';
+import { parseOrExplain, parsePositiveInteger } from '../args.ts';
+import { authorOf, type Context, resolveCardId } from '../context.ts';
+import { UsageError } from '../errors.ts';
+import { formatPlanItem } from '../render-card.ts';
+
+const usage = {
+  check: 'trk plan check <n> [--card <id>]',
+  uncheck: 'trk plan uncheck <n> [--card <id>]',
+  add: 'trk plan add "<text>" [--card <id>]',
+  edit: 'trk plan edit <n> "<text>" [--card <id>]',
+} as const;
+
+export const planUsage = Object.values(usage).join('\n');
+
+const cardOption = { card: { type: 'string' } } as const;
+
+export function runPlanCommand(args: readonly string[], context: Context): number {
+  const [subcommand, ...rest] = args;
+  switch (subcommand) {
+    case 'check':
+      return markItem(rest, context, true, usage.check);
+    case 'uncheck':
+      return markItem(rest, context, false, usage.uncheck);
+    case 'add':
+      return addItem(rest, context);
+    case 'edit':
+      return editItem(rest, context);
+    default:
+      throw new UsageError(`Usage:\n${planUsage}`);
+  }
+}
+
+function parsePlanArgs(args: readonly string[], itemUsage: string) {
+  return parseOrExplain(
+    () => parseArgs({ args: [...args], allowPositionals: true, options: cardOption }),
+    itemUsage,
+  );
+}
+
+function markItem(
+  args: readonly string[],
+  context: Context,
+  done: boolean,
+  itemUsage: string,
+): number {
+  const { values, positionals } = parsePlanArgs(args, itemUsage);
+  const cardId = resolveCardId(context, values.card, itemUsage);
+  const position = parsePositiveInteger(positionals[0], 'a plan item number', itemUsage);
+  context.io.out(
+    formatPlanItem(setPlanItemDone(context.db, cardId, position, done, authorOf(context))),
+  );
+  return 0;
+}
+
+function addItem(args: readonly string[], context: Context): number {
+  const { values, positionals } = parsePlanArgs(args, usage.add);
+  const itemText = positionals.join(' ').trim();
+  if (itemText === '') throw new UsageError(`A plan item needs text\nUsage: ${usage.add}`);
+  const cardId = resolveCardId(context, values.card, usage.add);
+  context.io.out(formatPlanItem(addPlanItem(context.db, cardId, itemText)));
+  return 0;
+}
+
+function editItem(args: readonly string[], context: Context): number {
+  const { values, positionals } = parsePlanArgs(args, usage.edit);
+  const position = parsePositiveInteger(positionals[0], 'a plan item number', usage.edit);
+  const itemText = positionals.slice(1).join(' ').trim();
+  if (itemText === '') throw new UsageError(`A plan item needs text\nUsage: ${usage.edit}`);
+  const cardId = resolveCardId(context, values.card, usage.edit);
+  context.io.out(formatPlanItem(editPlanItem(context.db, cardId, position, itemText)));
+  return 0;
+}

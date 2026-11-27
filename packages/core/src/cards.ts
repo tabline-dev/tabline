@@ -1,0 +1,75 @@
+import type { DatabaseSync } from 'node:sqlite';
+import * as column from './columns.ts';
+import { CardNotFound } from './errors.ts';
+import { nowSql } from './sql.ts';
+import { inTransaction } from './transaction.ts';
+import {
+  type Card,
+  type CardCreator,
+  type CardStatus,
+  cardCreators,
+  cardStatuses,
+} from './types.ts';
+
+export interface NewCard {
+  readonly projectId: number;
+  readonly title: string;
+  readonly description?: string;
+  readonly createdBy: CardCreator;
+  readonly items?: readonly string[];
+}
+
+export function createCard(db: DatabaseSync, input: NewCard): Card {
+  return inTransaction(db, () => {
+    const row = db
+      .prepare(
+        'INSERT INTO card (project_id, title, description, created_by) VALUES (?, ?, ?, ?) RETURNING id',
+      )
+      .get(input.projectId, input.title, input.description ?? '', input.createdBy);
+    const cardId = column.integer(
+      column.requireRow(row, () => new TypeError('Card insert returned no row')),
+      'id',
+    );
+    const insertItem = db.prepare(
+      'INSERT INTO plan_item (card_id, position, text) VALUES (?, ?, ?)',
+    );
+    (input.items ?? []).forEach((itemText, index) => {
+      insertItem.run(cardId, index + 1, itemText);
+    });
+    return getCard(db, cardId);
+  });
+}
+
+export function getCard(db: DatabaseSync, cardId: number): Card {
+  const row = db.prepare('SELECT * FROM card WHERE id = ?').get(cardId);
+  return toCard(column.requireRow(row, () => new CardNotFound(cardId)));
+}
+
+export function cardExists(db: DatabaseSync, cardId: number): boolean {
+  return db.prepare('SELECT 1 FROM card WHERE id = ?').get(cardId) !== undefined;
+}
+
+export function setCardStatus(db: DatabaseSync, cardId: number, status: CardStatus): Card {
+  const row = db
+    .prepare(`UPDATE card SET status = ?, updated_at = ${nowSql} WHERE id = ? RETURNING *`)
+    .get(status, cardId);
+  return toCard(column.requireRow(row, () => new CardNotFound(cardId)));
+}
+
+export function touchCard(db: DatabaseSync, cardId: number): void {
+  const result = db.prepare(`UPDATE card SET updated_at = ${nowSql} WHERE id = ?`).run(cardId);
+  if (Number(result.changes) === 0) throw new CardNotFound(cardId);
+}
+
+export function toCard(row: column.Row): Card {
+  return {
+    id: column.integer(row, 'id'),
+    projectId: column.integer(row, 'project_id'),
+    title: column.text(row, 'title'),
+    description: column.text(row, 'description'),
+    status: column.oneOf(row, 'status', cardStatuses),
+    createdBy: column.oneOf(row, 'created_by', cardCreators),
+    createdAt: column.text(row, 'created_at'),
+    updatedAt: column.text(row, 'updated_at'),
+  };
+}

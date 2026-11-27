@@ -1,0 +1,50 @@
+export class TrackerError extends Error {}
+
+export class CardNotFound extends TrackerError {
+  readonly cardId: number;
+
+  constructor(cardId: number) {
+    super(`Card #${String(cardId)} does not exist`);
+    this.cardId = cardId;
+  }
+}
+
+export class PlanItemNotFound extends TrackerError {
+  readonly cardId: number;
+  readonly position: number;
+
+  constructor(cardId: number, position: number) {
+    super(`Card #${String(cardId)} has no plan item ${String(position)}`);
+    this.cardId = cardId;
+    this.position = position;
+  }
+}
+
+export class ProjectNotFound extends TrackerError {
+  readonly projectId: number;
+
+  constructor(projectId: number) {
+    super(`Project ${String(projectId)} does not exist`);
+    this.projectId = projectId;
+  }
+}
+
+export class SessionNotFound extends TrackerError {
+  readonly sessionId: string;
+
+  constructor(sessionId: string) {
+    super(`Session ${sessionId} is not known to the tracker`);
+    this.sessionId = sessionId;
+  }
+}
+
+export class SessionHasNoCard extends TrackerError {
+  readonly sessionId: string;
+
+  constructor(sessionId: string) {
+    super(
+      `Session ${sessionId} has no card. Create one with \`trk card new\` or take one with \`trk card take <id>\``,
+    );
+    this.sessionId = sessionId;
+  }
+}
