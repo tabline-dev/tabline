@@ -46,6 +46,7 @@ describe('listCardSummaries', () => {
         projectName: 'app',
         doneCount: 1,
         itemCount: 2,
+        latestSession: null,
       },
     ]);
     expect(listCardSummaries(db)).toHaveLength(2);

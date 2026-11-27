@@ -56,6 +56,22 @@ export function setCardStatus(db: DatabaseSync, cardId: number, status: CardStat
   return toCard(column.requireRow(row, () => new CardNotFound(cardId)));
 }
 
+export interface CardChanges {
+  readonly title?: string;
+  readonly description?: string;
+  readonly status?: CardStatus;
+}
+
+export function updateCard(db: DatabaseSync, cardId: number, changes: CardChanges): Card {
+  const row = db
+    .prepare(
+      `UPDATE card SET title = coalesce(?, title), description = coalesce(?, description),
+       status = coalesce(?, status), updated_at = ${nowSql} WHERE id = ? RETURNING *`,
+    )
+    .get(changes.title ?? null, changes.description ?? null, changes.status ?? null, cardId);
+  return toCard(column.requireRow(row, () => new CardNotFound(cardId)));
+}
+
 export function touchCard(db: DatabaseSync, cardId: number): void {
   const result = db.prepare(`UPDATE card SET updated_at = ${nowSql} WHERE id = ?`).run(cardId);
   if (Number(result.changes) === 0) throw new CardNotFound(cardId);

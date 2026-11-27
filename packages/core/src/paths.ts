@@ -13,3 +13,7 @@ export function databasePath(home: string): string {
 export function errorLogPath(home: string): string {
   return join(home, 'errors.log');
 }
+
+export function tokenPath(home: string): string {
+  return join(home, 'token');
+}

@@ -62,3 +62,11 @@ export interface CardView {
   readonly notes: readonly Note[];
   readonly sessions: readonly Session[];
 }
+
+export interface CardSummary {
+  readonly card: Card;
+  readonly projectName: string;
+  readonly doneCount: number;
+  readonly itemCount: number;
+  readonly latestSession: Session | null;
+}

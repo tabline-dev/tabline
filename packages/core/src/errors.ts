@@ -11,12 +11,14 @@ export class CardNotFound extends TrackerError {
 
 export class PlanItemNotFound extends TrackerError {
   readonly cardId: number;
-  readonly position: number;
+  readonly reference: number;
 
-  constructor(cardId: number, position: number) {
-    super(`Card #${String(cardId)} has no plan item ${String(position)}`);
+  constructor(cardId: number, reference: number, referenceKind: 'position' | 'id' = 'position') {
+    super(
+      `Card #${String(cardId)} has no plan item ${referenceKind === 'id' ? 'with id ' : ''}${String(reference)}`,
+    );
     this.cardId = cardId;
-    this.position = position;
+    this.reference = reference;
   }
 }
 

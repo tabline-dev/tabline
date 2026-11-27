@@ -1,0 +1,162 @@
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  addNote,
+  addPlanItem,
+  type CardView,
+  createCard,
+  editPlanItem,
+  ensureProject,
+  getCardView,
+  getProject,
+  inTransaction,
+  listCardSummaries,
+  listProjects,
+  movePlanItem,
+  positionOfItem,
+  setPlanItemDone,
+  updateCard,
+  userAuthor,
+} from '@tracker/core';
+import {
+  absolutePath,
+  numberParam,
+  optionalBoolean,
+  optionalNonEmptyText,
+  optionalStatus,
+  optionalText,
+  optionalTextList,
+  projectFilterOf,
+  requiredPositiveInteger,
+  requiredText,
+  requireSomeChange,
+} from './fields.ts';
+import type { JsonObject } from './http-json.ts';
+import { created, ok, type Route } from './routes.ts';
+
+const id = '([1-9][0-9]*)';
+
+function cardRoute(suffix: string): RegExp {
+  return new RegExp(`^/api/cards/${id}${suffix}$`);
+}
+
+export const apiRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/projects$/,
+    changesData: false,
+    handle: ({ db }) => ok(listProjects(db)),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/projects$/,
+    changesData: true,
+    handle: ({ db, body }) => created(ensureProject(db, absolutePath(body, 'path'))),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/cards$/,
+    changesData: false,
+    handle: ({ db, query }) => ok(listCardSummaries(db, projectFilterOf(query))),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/cards$/,
+    changesData: true,
+    handle: ({ db, body }) => created(createUserCard(db, body)),
+  },
+  {
+    method: 'GET',
+    pattern: cardRoute(''),
+    changesData: false,
+    handle: ({ db, params }) => ok(getCardView(db, numberParam(params, 0))),
+  },
+  {
+    method: 'PATCH',
+    pattern: cardRoute(''),
+    changesData: true,
+    handle: ({ db, params, body }) => {
+      const cardId = numberParam(params, 0);
+      const changes = {
+        title: optionalNonEmptyText(body, 'title'),
+        description: optionalText(body, 'description'),
+        status: optionalStatus(body, 'status'),
+      };
+      requireSomeChange(changes);
+      updateCard(db, cardId, withoutUndefined(changes));
+      return ok(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/items'),
+    changesData: true,
+    handle: ({ db, params, body }) => {
+      const cardId = numberParam(params, 0);
+      addPlanItem(db, cardId, requiredText(body, 'text'));
+      return created(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'PATCH',
+    pattern: cardRoute(`/items/${id}`),
+    changesData: true,
+    handle: ({ db, params, body }) => {
+      const cardId = numberParam(params, 0);
+      const itemId = numberParam(params, 1);
+      const text = optionalNonEmptyText(body, 'text');
+      const done = optionalBoolean(body, 'done');
+      requireSomeChange({ text, done });
+      inTransaction(db, () => {
+        const position = positionOfItem(db, cardId, itemId);
+        if (text !== undefined) editPlanItem(db, cardId, position, text);
+        if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor);
+      });
+      return ok(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute(`/items/${id}/move`),
+    changesData: true,
+    handle: ({ db, params, body }) => {
+      const cardId = numberParam(params, 0);
+      const itemId = numberParam(params, 1);
+      const to = requiredPositiveInteger(body, 'to');
+      inTransaction(db, () => {
+        movePlanItem(db, cardId, positionOfItem(db, cardId, itemId), to);
+      });
+      return ok(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/notes'),
+    changesData: true,
+    handle: ({ db, params, body }) => {
+      const cardId = numberParam(params, 0);
+      addNote(db, cardId, userAuthor, requiredText(body, 'body'));
+      return created(getCardView(db, cardId));
+    },
+  },
+];
+
+function createUserCard(db: DatabaseSync, body: JsonObject): CardView {
+  const projectId = requiredPositiveInteger(body, 'projectId');
+  getProject(db, projectId);
+  const card = createCard(db, {
+    projectId,
+    title: requiredText(body, 'title'),
+    description: optionalText(body, 'description') ?? '',
+    createdBy: 'user',
+    items: optionalTextList(body, 'items') ?? [],
+  });
+  return getCardView(db, card.id);
+}
+
+function withoutUndefined<T extends object>(
+  value: T,
+): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as {
+    [K in keyof T]?: Exclude<T[K], undefined>;
+  };
+}

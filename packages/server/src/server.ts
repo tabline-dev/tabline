@@ -1,0 +1,217 @@
+import { appendFileSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { DatabaseSync } from 'node:sqlite';
+import type { Duplex } from 'node:stream';
+import { fileURLToPath } from 'node:url';
+import {
+  CardNotFound,
+  databasePath,
+  errorLogPath,
+  openDatabase,
+  PlanItemNotFound,
+  ProjectNotFound,
+  SessionNotFound,
+  TrackerError,
+} from '@tracker/core';
+import { apiRoutes } from './api.ts';
+import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
+import { createGuard, type Guard, refusalOf } from './guard.ts';
+import { HttpError, readJsonObject, sendJson } from './http-json.ts';
+import { findRoute } from './routes.ts';
+import { serveStatic } from './static-files.ts';
+import { ensureToken } from './token.ts';
+
+export const loopback = '127.0.0.1';
+export const defaultPort = 4477;
+export const defaultWebRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
+
+export interface ServerOptions {
+  readonly home: string;
+  readonly port: number;
+  readonly webRoot: string | null;
+  readonly allowedOrigins?: readonly string[];
+  readonly changePollMs?: number;
+}
+
+export interface RunningServer {
+  readonly url: string;
+  readonly loginUrl: string;
+  readonly token: string;
+  readonly close: () => Promise<void>;
+}
+
+interface Setup {
+  readonly home: string;
+  readonly db: DatabaseSync;
+  readonly guard: Guard;
+  readonly webRoot: string | null;
+  readonly announceChange: () => void;
+}
+
+export async function startServer(options: ServerOptions): Promise<RunningServer> {
+  const token = ensureToken(options.home);
+  const db = openDatabase(databasePath(options.home));
+  const server = createServer();
+  let port: number;
+  try {
+    port = await listen(server, options.port);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  const changes = createChangeFeed(db, options.changePollMs ?? 500, (error) => {
+    logFailure(options.home, error);
+  });
+  const url = `http://${loopback}:${String(port)}`;
+  const setup: Setup = {
+    home: options.home,
+    db,
+    guard: createGuard(loopback, port, token, options.allowedOrigins ?? []),
+    webRoot: options.webRoot,
+    announceChange: changes.announce,
+  };
+  server.on('request', (request: IncomingMessage, response: ServerResponse) => {
+    handleRequest(setup, request, response).catch((error: unknown) => {
+      logFailure(setup.home, error);
+      response.destroy();
+    });
+  });
+  server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    upgrade(setup, changes, request, socket, head);
+  });
+  return {
+    url,
+    loginUrl: `${url}/#token=${token}`,
+    token,
+    close: async () => {
+      changes.stop();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+      db.close();
+    },
+  };
+}
+
+function upgrade(
+  setup: Setup,
+  changes: ChangeFeed,
+  request: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+): void {
+  socket.on('error', () => {
+    socket.destroy();
+  });
+  try {
+    const url = parseUrl(request);
+    if (url.pathname !== '/events') {
+      rejectUpgrade(socket, 404);
+      return;
+    }
+    const refusal = refusalOf(setup.guard, request, 'credentials-or-query');
+    if (refusal !== null) {
+      rejectUpgrade(socket, refusal === 'forbidden' ? 403 : 401);
+      return;
+    }
+    changes.accept(request, socket, head);
+  } catch (error) {
+    if (!(error instanceof HttpError)) logFailure(setup.home, error);
+    rejectUpgrade(socket, error instanceof HttpError ? 400 : 404);
+  }
+}
+
+function listen(server: Server, port: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, loopback, () => {
+      resolve((server.address() as AddressInfo).port);
+    });
+  });
+}
+
+async function handleRequest(
+  setup: Setup,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  try {
+    await dispatch(setup, request, response);
+  } catch (error) {
+    const status = statusOf(error);
+    if (status === 500) logFailure(setup.home, error);
+    if (response.headersSent) {
+      response.destroy();
+      return;
+    }
+    sendJson(response, status, {
+      error: status === 500 || !(error instanceof Error) ? 'Internal error' : error.message,
+    });
+  }
+}
+
+function parseUrl(request: IncomingMessage): URL {
+  try {
+    return new URL(request.url ?? '/', 'http://localhost');
+  } catch {
+    throw new HttpError(400, 'Bad request');
+  }
+}
+
+async function dispatch(
+  setup: Setup,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  const url = parseUrl(request);
+  const isApi = url.pathname.startsWith('/api/');
+  const refusal = refusalOf(setup.guard, request, isApi ? 'credentials' : 'none');
+  if (refusal !== null) {
+    sendJson(response, refusal === 'forbidden' ? 403 : 401, {
+      error: refusal === 'forbidden' ? 'Forbidden' : 'Missing or wrong token',
+    });
+    return;
+  }
+  if (!isApi) {
+    serveStatic(request.method ?? 'GET', response, setup.webRoot, url.pathname);
+    return;
+  }
+  const match = findRoute(apiRoutes, request.method ?? 'GET', url.pathname);
+  if (match === null) throw new HttpError(404, 'No such endpoint');
+  const body = request.method === 'GET' ? {} : await readJsonObject(request);
+  const result = match.route.handle({
+    db: setup.db,
+    params: match.params,
+    body,
+    query: url.searchParams,
+  });
+  sendJson(response, result.status, result.body);
+  if (match.route.changesData) setup.announceChange();
+}
+
+function statusOf(error: unknown): number {
+  if (error instanceof HttpError) return error.status;
+  if (
+    error instanceof CardNotFound ||
+    error instanceof PlanItemNotFound ||
+    error instanceof ProjectNotFound ||
+    error instanceof SessionNotFound
+  ) {
+    return 404;
+  }
+  if (error instanceof TrackerError) return 409;
+  return 500;
+}
+
+function logFailure(home: string, error: unknown): void {
+  const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  try {
+    appendFileSync(errorLogPath(home), `${new Date().toISOString()} server: ${detail}\n`);
+  } catch {
+    return;
+  }
+}

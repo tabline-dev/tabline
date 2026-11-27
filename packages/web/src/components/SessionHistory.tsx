@@ -1,0 +1,25 @@
+import type { Session } from '@tracker/core/types';
+import { dateTime } from '../time.ts';
+import { SessionBadge } from './SessionBadge.tsx';
+
+export function SessionHistory({ sessions }: { readonly sessions: readonly Session[] }) {
+  if (sessions.length === 0) return <p className="muted">No session has worked on this card.</p>;
+  const newestFirst = [...sessions].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return (
+    <ul className="sessions">
+      {newestFirst.map((session) => (
+        <li key={session.id}>
+          <SessionBadge session={session} />{' '}
+          <span className="session-id">{session.id.slice(0, 8)}</span>
+          <div className="session-meta">
+            {`started ${dateTime(session.startedAt)} · last activity ${dateTime(session.lastActivityAt)}`}
+            {session.tmuxTarget !== null && ` · tmux ${session.tmuxTarget}`}
+          </div>
+          {session.lastMessage !== null && session.lastMessage !== '' && (
+            <div className="session-meta">{session.lastMessage}</div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

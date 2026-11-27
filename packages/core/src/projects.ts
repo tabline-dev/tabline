@@ -23,6 +23,10 @@ export function getProject(db: DatabaseSync, projectId: number): Project {
   return toProject(column.requireRow(row, () => new ProjectNotFound(projectId)));
 }
 
+export function listProjects(db: DatabaseSync): Project[] {
+  return db.prepare('SELECT * FROM project ORDER BY name, id').all().map(toProject);
+}
+
 function projectNameOf(path: string): string {
   const name = basename(path);
   return name === '' ? path : name;

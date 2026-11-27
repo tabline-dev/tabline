@@ -2,20 +2,31 @@
 
 ## Setup
 
-Node 24 or newer is required. The code runs as TypeScript directly on Node, there is no build step.
+Node 24 or newer is required. The TypeScript in `core`, `server` and `cli` runs directly on Node without a build step; only the board in `packages/web` is built, with Vite.
 
     npm install
     npm run check
 
-`npm run check` runs the type checker, ESLint, Biome, the no-comments check and the tests. CI runs the same command, so a green local check means a green CI.
+`npm run check` runs the type checker, ESLint, Biome, the no-comments check, the tests and the production build of the board. CI runs the same command, so a green local check means a green CI.
 
 ## Layout
 
 - `packages/core`: the SQLite schema and every operation on cards, plan items, notes and sessions. It knows nothing about HTTP, terminals or Claude Code.
 - `packages/cli`: the `trk` command and the `trk hook <event>` entry points that Claude Code calls.
+- `packages/server`: the board's HTTP API and the `/events` WebSocket, on top of `core`.
+- `packages/web`: the board, React and Vite. It talks to the server over HTTP and WebSocket only; from `core` it imports only `@tracker/core/types`.
 - `plugin`: the Claude Code plugin (hooks and the `tracker` skill).
 
-Dependencies point down only: `cli` uses `core`, never the other way.
+Dependencies point down only: `cli` uses `server` and `core`, `server` uses `core`, `web` uses neither at runtime. `trk` loads the server lazily, so hooks never pay for it.
+
+## Working on the board
+
+    trk board --allow-origin http://localhost:5173
+    npm run dev:web
+
+Vite serves the board with hot reload on port 5173 and forwards `/api` and `/events` to the running server.
+
+Open the Vite page at http://localhost:5173, not at 127.0.0.1: that origin is the one `--allow-origin` allows. `TRK_BOARD_URL` points Vite's proxy at a server on another address (default http://127.0.0.1:4477). The Vite dev server injects the real token into its page at localhost:5173, so run it only on a machine you do not share. `npm run build` writes the production board to `packages/web/dist`, which `trk board` serves.
 
 ## Rules
 

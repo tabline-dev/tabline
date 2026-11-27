@@ -1,0 +1,50 @@
+import { render, screen } from '@testing-library/react';
+import type { Session } from '@tracker/core/types';
+import { describe, expect, it } from 'vitest';
+import { badgeOf, SessionBadge } from '../src/components/SessionBadge.tsx';
+
+function session(overrides: Partial<Session> = {}): Session {
+  return {
+    id: 'd0dc0497-3a45-4f31-894c-3240e2de2244',
+    projectId: 1,
+    cardId: 1,
+    tmuxTarget: '%3',
+    state: 'working',
+    startedAt: '2026-11-27T12:00:00.000Z',
+    lastActivityAt: '2026-11-27T12:21:00.000Z',
+    lastMessage: null,
+    ...overrides,
+  };
+}
+
+describe('badgeOf', () => {
+  it.each([
+    ['working', 'Working', 'working'],
+    ['waiting_for_you', 'Waiting for you', 'waiting'],
+    ['idle', 'Idle', 'idle'],
+    ['ended', 'Ended', 'none'],
+  ] as const)('labels a %s session as %s', (state, label, tone) => {
+    expect(badgeOf(session({ state }))).toEqual({ label, tone });
+  });
+
+  it('labels a card without sessions as having none', () => {
+    expect(badgeOf(null)).toEqual({ label: 'No session', tone: 'none' });
+  });
+});
+
+describe('SessionBadge', () => {
+  it('shows when a session outside tmux was last heard from', () => {
+    render(<SessionBadge session={session({ tmuxTarget: null, state: 'idle' })} />);
+    expect(screen.getByText(/last signal \d{2}:\d{2}/)).toBeDefined();
+  });
+
+  it('does not show a last signal for a session in tmux', () => {
+    render(<SessionBadge session={session()} />);
+    expect(screen.queryByText(/last signal/)).toBeNull();
+  });
+
+  it('does not show a last signal for an ended session', () => {
+    render(<SessionBadge session={session({ tmuxTarget: null, state: 'ended' })} />);
+    expect(screen.queryByText(/last signal/)).toBeNull();
+  });
+});

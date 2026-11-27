@@ -22,6 +22,15 @@ describe('trk plan', () => {
     expect(sandbox.run(['plan', 'uncheck', '1', '--card', '1']).stdout).toBe('[ ] 1. Reproduce\n');
   });
 
+  it('echoes the text of the step it checked, unchecked or edited', () => {
+    const sandbox = sandboxWithCard();
+    expect(sandbox.run(['plan', 'check', '2', '--card', '1']).stdout).toContain('Patch');
+    expect(sandbox.run(['plan', 'uncheck', '2', '--card', '1']).stdout).toContain('Patch');
+    expect(sandbox.run(['plan', 'edit', '1', 'Reproduce twice', '--card', '1']).stdout).toContain(
+      'Reproduce twice',
+    );
+  });
+
   it('adds an item at the end of the plan', () => {
     expect(sandboxWithCard().run(['plan', 'add', 'Write a test', '--card', '1']).stdout).toBe(
       '[ ] 3. Write a test\n',

@@ -1,0 +1,117 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { PlanItem } from '@tracker/core/types';
+import { describe, expect, it, vi } from 'vitest';
+import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
+
+function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
+  return {
+    id: position * 10,
+    cardId: 1,
+    position,
+    text,
+    done: false,
+    doneAt: null,
+    doneBy: null,
+    ...overrides,
+  };
+}
+
+const items = [
+  item(1, 'Reproduce', {
+    done: true,
+    doneAt: '2026-11-27T12:21:00.000Z',
+    doneBy: 'd0dc0497-3a45-4f31-894c-3240e2de2244',
+  }),
+  item(2, 'Patch'),
+  item(3, 'Test'),
+];
+
+const noHandlers = {
+  onToggle: vi.fn(),
+  onAdd: vi.fn(() => Promise.resolve()),
+  onRename: vi.fn(),
+  onMove: vi.fn(),
+};
+
+function renderChecklist() {
+  const handlers = {
+    onToggle: vi.fn(),
+    onAdd: vi.fn(() => Promise.resolve()),
+    onRename: vi.fn(),
+    onMove: vi.fn(),
+  };
+  render(<PlanChecklist items={items} {...handlers} />);
+  return handlers;
+}
+
+describe('PlanChecklist', () => {
+  it('checks a step', async () => {
+    const { onToggle } = renderChecklist();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Patch' }));
+    expect(onToggle).toHaveBeenCalledWith(20, true);
+  });
+
+  it('unchecks a done step', async () => {
+    const { onToggle } = renderChecklist();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Reproduce' }));
+    expect(onToggle).toHaveBeenCalledWith(10, false);
+  });
+
+  it('says who checked a step', () => {
+    renderChecklist();
+    expect(screen.getByText(/Session d0dc0497, \d{2}:\d{2}/)).toBeDefined();
+  });
+
+  it('adds a trimmed step and ignores a blank one', async () => {
+    const { onAdd } = renderChecklist();
+    const field = screen.getByRole('textbox', { name: 'New step' });
+    await userEvent.type(field, '   {Enter}');
+    await userEvent.type(field, '  Ship  {Enter}');
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onAdd).toHaveBeenCalledWith('Ship');
+  });
+
+  it('clears the new step field once the step was added', async () => {
+    renderChecklist();
+    const field = screen.getByRole('textbox', { name: 'New step' });
+    await userEvent.type(field, 'Ship{Enter}');
+    await waitFor(() => {
+      expect((field as HTMLInputElement).value).toBe('');
+    });
+  });
+
+  it('keeps the typed step when adding it fails', async () => {
+    const onAdd = vi.fn(() => Promise.reject(new Error('offline')));
+    render(<PlanChecklist items={items} {...noHandlers} onAdd={onAdd} />);
+    const field = screen.getByRole('textbox', { name: 'New step' });
+    await userEvent.type(field, 'Ship{Enter}');
+    await waitFor(() => {
+      expect(onAdd).toHaveBeenCalledWith('Ship');
+    });
+    expect((field as HTMLInputElement).value).toBe('Ship');
+  });
+
+  it('renames a step', async () => {
+    const { onRename } = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 3' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'step 3' }), ' on Safari{Enter}');
+    expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari');
+  });
+
+  it('moves a step with the buttons', async () => {
+    const { onMove } = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Move Patch down' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Move Patch up' }));
+    expect(onMove.mock.calls).toEqual([
+      [20, 3],
+      [20, 1],
+    ]);
+  });
+
+  it('offers no move past either end', () => {
+    renderChecklist();
+    expect(screen.queryByRole('button', { name: 'Move Reproduce up' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Move Test down' })).toBeNull();
+  });
+});

@@ -7,6 +7,7 @@ export interface Io {
   readonly readStdin: () => Promise<string>;
   readonly out: (output: string) => void;
   readonly err: (output: string) => void;
+  readonly untilStopped: () => Promise<void>;
 }
 
 export function processIo(): Io {
@@ -21,5 +22,14 @@ export function processIo(): Io {
     err: (output) => {
       process.stderr.write(`${output}\n`);
     },
+    untilStopped: () =>
+      new Promise((resolve) => {
+        process.once('SIGINT', () => {
+          resolve();
+        });
+        process.once('SIGTERM', () => {
+          resolve();
+        });
+      }),
   };
 }

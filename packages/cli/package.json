@@ -7,6 +7,7 @@
     "trk": "./src/main.ts"
   },
   "dependencies": {
-    "@tracker/core": "0.1.0"
+    "@tracker/core": "0.1.0",
+    "@tracker/server": "0.1.0"
   }
 }

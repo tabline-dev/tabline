@@ -14,6 +14,16 @@ export function listPlanItems(db: DatabaseSync, cardId: number): PlanItem[] {
     .map(toPlanItem);
 }
 
+export function positionOfItem(db: DatabaseSync, cardId: number, itemId: number): number {
+  const row = db
+    .prepare('SELECT position FROM plan_item WHERE card_id = ? AND id = ?')
+    .get(cardId, itemId);
+  return column.integer(
+    column.requireRow(row, () => new PlanItemNotFound(cardId, itemId, 'id')),
+    'position',
+  );
+}
+
 export function addPlanItem(db: DatabaseSync, cardId: number, itemText: string): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
@@ -66,6 +76,42 @@ export function editPlanItem(
       .prepare('UPDATE plan_item SET text = ? WHERE card_id = ? AND position = ? RETURNING *')
       .get(itemText, cardId, position);
     return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
+  });
+}
+
+export function movePlanItem(
+  db: DatabaseSync,
+  cardId: number,
+  from: number,
+  to: number,
+): PlanItem[] {
+  return inTransaction(db, () => {
+    touchCard(db, cardId);
+    const count = listPlanItems(db, cardId).length;
+    for (const position of [from, to]) {
+      if (position < 1 || position > count) throw new PlanItemNotFound(cardId, position);
+    }
+    if (from !== to) {
+      const movingDown = from < to;
+      const low = movingDown ? from + 1 : to;
+      const high = movingDown ? to : from - 1;
+      const shift = movingDown ? -1 : 1;
+      db.prepare('UPDATE plan_item SET position = 0 WHERE card_id = ? AND position = ?').run(
+        cardId,
+        from,
+      );
+      db.prepare(
+        'UPDATE plan_item SET position = -(position + ?) WHERE card_id = ? AND position BETWEEN ? AND ?',
+      ).run(shift, cardId, low, high);
+      db.prepare(
+        'UPDATE plan_item SET position = -position WHERE card_id = ? AND position < 0',
+      ).run(cardId);
+      db.prepare('UPDATE plan_item SET position = ? WHERE card_id = ? AND position = 0').run(
+        to,
+        cardId,
+      );
+    }
+    return listPlanItems(db, cardId);
   });
 }
 

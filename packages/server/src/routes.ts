@@ -1,0 +1,47 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { JsonObject } from './http-json.ts';
+
+export interface RouteContext {
+  readonly db: DatabaseSync;
+  readonly params: readonly string[];
+  readonly body: JsonObject;
+  readonly query: URLSearchParams;
+}
+
+export interface RouteResult {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+export interface Route {
+  readonly method: string;
+  readonly pattern: RegExp;
+  readonly changesData: boolean;
+  readonly handle: (context: RouteContext) => RouteResult;
+}
+
+export interface RouteMatch {
+  readonly route: Route;
+  readonly params: readonly string[];
+}
+
+export function findRoute(
+  routes: readonly Route[],
+  method: string,
+  pathname: string,
+): RouteMatch | null {
+  for (const route of routes) {
+    if (route.method !== method) continue;
+    const match = route.pattern.exec(pathname);
+    if (match !== null) return { route, params: match.slice(1) };
+  }
+  return null;
+}
+
+export function ok(body: unknown): RouteResult {
+  return { status: 200, body };
+}
+
+export function created(body: unknown): RouteResult {
+  return { status: 201, body };
+}

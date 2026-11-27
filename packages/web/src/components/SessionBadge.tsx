@@ -1,0 +1,38 @@
+import type { Session } from '@tracker/core/types';
+import { clockTime } from '../time.ts';
+
+export interface Badge {
+  readonly label: string;
+  readonly tone: 'working' | 'waiting' | 'idle' | 'none';
+}
+
+export function badgeOf(session: Session | null): Badge {
+  switch (session?.state) {
+    case 'working':
+      return { label: 'Working', tone: 'working' };
+    case 'waiting_for_you':
+      return { label: 'Waiting for you', tone: 'waiting' };
+    case 'idle':
+      return { label: 'Idle', tone: 'idle' };
+    case 'ended':
+      return { label: 'Ended', tone: 'none' };
+    case undefined:
+      return { label: 'No session', tone: 'none' };
+  }
+}
+
+export function signalNoteOf(session: Session | null): string | null {
+  if (session === null || session.state === 'ended' || session.tmuxTarget !== null) return null;
+  return `last signal ${clockTime(session.lastActivityAt)}`;
+}
+
+export function SessionBadge({ session }: { readonly session: Session | null }) {
+  const badge = badgeOf(session);
+  const signalNote = signalNoteOf(session);
+  return (
+    <span className="session">
+      <span className={`badge badge-${badge.tone}`}>{badge.label}</span>
+      {signalNote !== null && <span className="signal">{signalNote}</span>}
+    </span>
+  );
+}

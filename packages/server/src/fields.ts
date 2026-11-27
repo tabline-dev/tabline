@@ -1,0 +1,88 @@
+import { isAbsolute, resolve } from 'node:path';
+import { type CardStatus, cardStatuses } from '@tracker/core';
+import { HttpError, type JsonObject } from './http-json.ts';
+
+export function requiredText(body: JsonObject, field: string): string {
+  const value = body[field];
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new HttpError(400, `${field} must be a non-empty string`);
+  }
+  return value.trim();
+}
+
+export function optionalText(body: JsonObject, field: string): string | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new HttpError(400, `${field} must be a string`);
+  return value;
+}
+
+export function optionalNonEmptyText(body: JsonObject, field: string): string | undefined {
+  return body[field] === undefined ? undefined : requiredText(body, field);
+}
+
+export function optionalBoolean(body: JsonObject, field: string): boolean | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'boolean') throw new HttpError(400, `${field} must be true or false`);
+  return value;
+}
+
+export function requiredPositiveInteger(body: JsonObject, field: string): number {
+  const value = body[field];
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new HttpError(400, `${field} must be a positive integer`);
+  }
+  return value;
+}
+
+export function optionalStatus(body: JsonObject, field: string): CardStatus | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  const status = cardStatuses.find((candidate) => candidate === value);
+  if (status === undefined) {
+    throw new HttpError(400, `${field} must be one of ${cardStatuses.join(', ')}`);
+  }
+  return status;
+}
+
+export function optionalTextList(body: JsonObject, field: string): string[] | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === 'string' && item.trim() !== '')
+  ) {
+    throw new HttpError(400, `${field} must be a list of non-empty strings`);
+  }
+  return value.map((item: string) => item.trim());
+}
+
+export function absolutePath(body: JsonObject, field: string): string {
+  const value = requiredText(body, field);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
+  if (/[\u0000-\u001f\u007f]/.test(value)) {
+    throw new HttpError(400, `${field} must not contain control characters`);
+  }
+  if (!isAbsolute(value)) throw new HttpError(400, `${field} must be an absolute path`);
+  return resolve(value);
+}
+
+export function numberParam(params: readonly string[], index: number): number {
+  const raw = params[index];
+  if (raw === undefined) throw new TypeError(`Route has no parameter ${String(index)}`);
+  return Number(raw);
+}
+
+export function projectFilterOf(query: URLSearchParams): { projectId?: number } {
+  const raw = query.get('projectId');
+  if (raw === null) return {};
+  if (!/^[1-9]\d*$/.test(raw)) throw new HttpError(400, 'projectId must be a positive integer');
+  return { projectId: Number(raw) };
+}
+
+export function requireSomeChange(changes: object): void {
+  if (Object.values(changes).every((value) => value === undefined)) {
+    throw new HttpError(400, 'Nothing to change');
+  }
+}
