@@ -9,10 +9,12 @@ import {
   getCard,
   getCardView,
   getProject,
+  type ItemPlacement,
   inTransaction,
   listCardSummaries,
   listProjects,
   movePlanItem,
+  positionBeside,
   positionOfItem,
   SessionNotOnCard,
   sessionsOfCard,
@@ -22,6 +24,7 @@ import {
 } from '@tracker/core';
 import {
   absolutePath,
+  itemPlacementOf,
   numberParam,
   optionalBoolean,
   optionalNonEmptyText,
@@ -36,9 +39,9 @@ import {
 } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { created, ok, type Route } from './routes.ts';
-import { FolderMissing, launchSession, ProgramExitedAtOnce, tmuxAvailable } from './tmux.ts';
+import { LaunchFailure, launchSessionAsync, tmuxAvailableCached } from './tmux.ts';
 
-const id = '([1-9][0-9]*)';
+const id = '([1-9][0-9]{0,14})';
 
 function cardRoute(suffix: string): RegExp {
   return new RegExp(`^/api/cards/${id}${suffix}$`);
@@ -126,8 +129,9 @@ export const apiRoutes: readonly Route[] = [
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const itemId = numberParam(params, 1);
-      const to = requiredPositiveInteger(body, 'to');
+      const placement = itemPlacementOf(body);
       inTransaction(db, () => {
+        const to = positionOfPlacement(db, cardId, itemId, placement);
         movePlanItem(db, cardId, positionOfItem(db, cardId, itemId), to);
       });
       return ok(getCardView(db, cardId));
@@ -147,23 +151,27 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/sessions'),
     changesData: true,
-    handle: ({ db, params, body, tmux, env }) => {
+    handle: async ({ db, params, body, tmux, env }) => {
       const resume = optionalSessionId(body, 'resume') ?? null;
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
       if (resume !== null && !sessionsOfCard(db, cardId).some((session) => session.id === resume)) {
         throw new SessionNotOnCard(resume, cardId);
       }
-      if (!tmuxAvailable(env)) throw new HttpError(409, 'The board needs tmux to start sessions');
+      if (!tmuxAvailableCached(env))
+        throw new HttpError(
+          409,
+          'The board needs tmux to start sessions; install it and restart the board',
+        );
       try {
-        const target = launchSession(
+        const target = await launchSessionAsync(
           tmux,
           { cwd: project.path, cardId, resume, claudeArgs: [] },
           env,
         );
         return created({ target });
       } catch (error) {
-        if (error instanceof ProgramExitedAtOnce || error instanceof FolderMissing) {
+        if (error instanceof LaunchFailure) {
           throw new HttpError(409, error.message);
         }
         throw error;
@@ -174,15 +182,14 @@ export const apiRoutes: readonly Route[] = [
 
 function createUserCard(db: DatabaseSync, body: JsonObject): CardView {
   const projectId = requiredPositiveInteger(body, 'projectId');
-  getProject(db, projectId);
-  const card = createCard(db, {
-    projectId,
-    title: requiredText(body, 'title'),
-    description: optionalText(body, 'description') ?? '',
-    createdBy: 'user',
-    items: optionalTextList(body, 'items') ?? [],
+  const title = requiredText(body, 'title');
+  const description = optionalText(body, 'description') ?? '';
+  const items = optionalTextList(body, 'items') ?? [];
+  return inTransaction(db, () => {
+    getProject(db, projectId);
+    const card = createCard(db, { projectId, title, description, createdBy: 'user', items });
+    return getCardView(db, card.id);
   });
-  return getCardView(db, card.id);
 }
 
 function withoutUndefined<T extends object>(
@@ -191,4 +198,17 @@ function withoutUndefined<T extends object>(
   return Object.fromEntries(Object.entries(value).filter(([, field]) => field !== undefined)) as {
     [K in keyof T]?: Exclude<T[K], undefined>;
   };
+}
+
+function positionOfPlacement(
+  db: DatabaseSync,
+  cardId: number,
+  itemId: number,
+  placement: ItemPlacement,
+): number {
+  if (placement.to !== undefined) return placement.to;
+  const side = placement.before === undefined ? 'after' : 'before';
+  const anchorId = placement.before ?? placement.after;
+  if (anchorId === itemId) throw new HttpError(400, `${side} must name another step`);
+  return positionBeside(db, cardId, itemId, anchorId, side);
 }

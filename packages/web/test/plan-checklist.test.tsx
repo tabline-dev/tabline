@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -104,9 +104,36 @@ describe('PlanChecklist', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move Patch down' }));
     await userEvent.click(screen.getByRole('button', { name: 'Move Patch up' }));
     expect(onMove.mock.calls).toEqual([
-      [20, 3],
-      [20, 1],
+      [20, { after: 30 }],
+      [20, { before: 10 }],
     ]);
+  });
+
+  it('drops a step onto a later one to go after it', () => {
+    const { onMove } = renderChecklist();
+    const [first, , third] = screen.getAllByRole('listitem');
+    if (first === undefined || third === undefined) throw new Error('missing steps');
+    fireEvent.dragStart(first);
+    fireEvent.drop(third);
+    expect(onMove).toHaveBeenCalledWith(10, { after: 30 });
+  });
+
+  it('drops a step onto an earlier one to go before it', () => {
+    const { onMove } = renderChecklist();
+    const [first, , third] = screen.getAllByRole('listitem');
+    if (first === undefined || third === undefined) throw new Error('missing steps');
+    fireEvent.dragStart(third);
+    fireEvent.drop(first);
+    expect(onMove).toHaveBeenCalledWith(30, { before: 10 });
+  });
+
+  it('ignores a step dropped onto itself', () => {
+    const { onMove } = renderChecklist();
+    const [first] = screen.getAllByRole('listitem');
+    if (first === undefined) throw new Error('missing steps');
+    fireEvent.dragStart(first);
+    fireEvent.drop(first);
+    expect(onMove).not.toHaveBeenCalled();
   });
 
   it('offers no move past either end', () => {

@@ -192,6 +192,74 @@ describe('plan', () => {
     expect(view.items.map((item) => item.text)).toEqual(['Test', 'Reproduce', 'Patch']);
   });
 
+  it.each([
+    ['before', 2, 0, ['Test', 'Reproduce', 'Patch']],
+    ['after', 0, 1, ['Patch', 'Reproduce', 'Test']],
+    ['after', 0, 2, ['Patch', 'Test', 'Reproduce']],
+    ['before', 0, 2, ['Patch', 'Reproduce', 'Test']],
+  ] as const)(
+    'moves a step %s another step named by id',
+    async (side, itemIndex, anchorIndex, expected) => {
+      const { server, cardId } = await withCard();
+      const ids = await itemIds(server, cardId);
+      const view = viewOf(
+        await server.api(
+          'POST',
+          `/api/cards/${String(cardId)}/items/${String(ids[itemIndex])}/move`,
+          { [side]: ids[anchorIndex] },
+        ),
+      );
+      expect(view.items.map((item) => item.text)).toEqual(expected);
+    },
+  );
+
+  it('keeps the dragged step beside its anchor after another tab reordered the plan', async () => {
+    const { server, cardId } = await withCard();
+    const [reproduce, patch, test] = await itemIds(server, cardId);
+    await server.api('POST', `/api/cards/${String(cardId)}/items/${String(test)}/move`, { to: 1 });
+    const view = viewOf(
+      await server.api('POST', `/api/cards/${String(cardId)}/items/${String(reproduce)}/move`, {
+        after: patch,
+      }),
+    );
+    expect(view.items.map((item) => item.text)).toEqual(['Test', 'Patch', 'Reproduce']);
+  });
+
+  it.each(['before', 'after'])('answers 400 when %s names the moved step itself', async (side) => {
+    const { server, cardId } = await withCard();
+    const [first] = await itemIds(server, cardId);
+    const response = await server.api(
+      'POST',
+      `/api/cards/${String(cardId)}/items/${String(first)}/move`,
+      { [side]: first },
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it('answers 404 when the anchor step is not on the card', async () => {
+    const { server, cardId } = await withCard();
+    const [first] = await itemIds(server, cardId);
+    expect(
+      (
+        await server.api('POST', `/api/cards/${String(cardId)}/items/${String(first)}/move`, {
+          before: 999,
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it.each([{}, { to: 1, before: 2 }, { before: 'x' }, { after: 0 }])(
+    'answers 400 for the move body %j',
+    async (body) => {
+      const { server, cardId } = await withCard();
+      const [first] = await itemIds(server, cardId);
+      expect(
+        (await server.api('POST', `/api/cards/${String(cardId)}/items/${String(first)}/move`, body))
+          .status,
+      ).toBe(400);
+    },
+  );
+
   it('keeps addressing a step by id after the plan was reordered', async () => {
     const { server, cardId } = await withCard();
     const [reproduce, , test] = await itemIds(server, cardId);
@@ -239,5 +307,105 @@ describe('bad requests', () => {
     });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'Request body is not valid JSON' });
+  });
+});
+
+describe('validation failures', () => {
+  it.each([
+    ['a number', [1]],
+    ['a blank string', ['  ']],
+    ['null', [null]],
+  ])('refuses a plan item that is %s', async (_name, items) => {
+    const server = await startTestServer();
+    const project = await server.api('POST', '/api/projects', { path: '/work/app' });
+    const projectId = (project.body as { id: number }).id;
+    expect(await server.api('POST', '/api/cards', { projectId, title: 'x', items })).toEqual({
+      status: 400,
+      body: { error: 'items must be a list of non-empty strings' },
+    });
+    expect((await server.api('GET', '/api/cards')).body).toEqual([]);
+  });
+
+  it('refuses a project filter that is not a number', async () => {
+    const server = await startTestServer();
+    expect(await server.api('GET', '/api/cards?projectId=abc')).toEqual({
+      status: 400,
+      body: { error: 'projectId must be a positive integer' },
+    });
+  });
+
+  it.each([
+    ['zero', 0],
+    ['a fraction', 1.5],
+    ['a string', '2'],
+    ['negative', -1],
+  ])('refuses to move a step to %s', async (_name, to) => {
+    const { server, cardId } = await withCard();
+    const [first] = await itemIds(server, cardId);
+    expect(
+      (await server.api('POST', `/api/cards/${String(cardId)}/items/${String(first)}/move`, { to }))
+        .status,
+    ).toBe(400);
+  });
+
+  it('refuses to move a step beyond the end of the plan and leaves the order alone', async () => {
+    const { server, cardId } = await withCard();
+    const before = await itemIds(server, cardId);
+    const response = await server.api(
+      'POST',
+      `/api/cards/${String(cardId)}/items/${String(before[0])}/move`,
+      { to: 4 },
+    );
+    expect(response.status).toBe(404);
+    expect(await itemIds(server, cardId)).toEqual(before);
+  });
+
+  it('refuses an empty note', async () => {
+    const { server, cardId } = await withCard();
+    expect(await server.api('POST', `/api/cards/${String(cardId)}/notes`, { body: '' })).toEqual({
+      status: 400,
+      body: { error: 'body must be a non-empty string' },
+    });
+  });
+
+  it.each([
+    [{ text: 5 }, 'text must be a non-empty string'],
+    [{ text: '  ' }, 'text must be a non-empty string'],
+    [{ done: 'yes' }, 'done must be true or false'],
+  ])('refuses to edit a step with %j', async (change, message) => {
+    const { server, cardId } = await withCard();
+    const [first] = await itemIds(server, cardId);
+    expect(
+      await server.api('PATCH', `/api/cards/${String(cardId)}/items/${String(first)}`, change),
+    ).toEqual({ status: 400, body: { error: message } });
+  });
+
+  it('ignores fields it does not know', async () => {
+    const { server, cardId } = await withCard();
+    const response = await server.api('PATCH', `/api/cards/${String(cardId)}`, {
+      title: 'Renamed',
+      colour: 'red',
+    });
+    expect(response.status).toBe(200);
+    expect(viewOf(response).card.title).toBe('Renamed');
+  });
+
+  it.each([
+    ['past the safe integers', 2 ** 53],
+    ['a fraction', 1.5],
+  ])('refuses a project id that is %s', async (_name, projectId) => {
+    const server = await startTestServer();
+    expect((await server.api('POST', '/api/cards', { projectId, title: 'x' })).status).toBe(400);
+  });
+
+  it('answers 404 for ids too long to be safe integers', async () => {
+    const server = await startTestServer();
+    expect((await server.api('GET', '/api/cards/9007199254740993')).status).toBe(404);
+    expect((await server.api('GET', '/api/cards/1/items/9007199254740993/move')).status).toBe(404);
+  });
+
+  it('refuses a project filter past the safe integers', async () => {
+    const server = await startTestServer();
+    expect((await server.api('GET', '/api/cards?projectId=9007199254740993')).status).toBe(400);
   });
 });

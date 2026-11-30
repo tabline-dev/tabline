@@ -1,11 +1,10 @@
 import { execFile } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { createCard } from '../src/cards.ts';
-import { openDatabase } from '../src/database.ts';
 import { CardNotFound } from '../src/errors.ts';
 import { addNote, listNotes } from '../src/notes.ts';
 import { ensureProject } from '../src/projects.ts';
-import { tempDatabase, tempDatabasePath } from './temp-database.ts';
+import { openClosingDatabase, tempDatabase, tempDatabasePath } from './temp-database.ts';
 
 function runNode(script: string, args: readonly string[]): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -38,7 +37,7 @@ describe('notes', () => {
 
   it('keeps every note written by several processes at the same time', async () => {
     const path = tempDatabasePath();
-    const db = openDatabase(path);
+    const db = openClosingDatabase(path);
     const card = createCard(db, {
       projectId: ensureProject(db, '/work/app').id,
       title: 'Busy',

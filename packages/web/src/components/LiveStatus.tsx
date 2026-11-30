@@ -8,5 +8,9 @@ export function LiveStatus({ live }: { readonly live: Live<unknown> }) {
       </p>
     );
   }
-  return live.status === 'loading' ? <p className="muted">Loading…</p> : null;
+  return live.status === 'loading' ? (
+    <p role="status" className="muted">
+      Loading…
+    </p>
+  ) : null;
 }

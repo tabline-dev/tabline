@@ -20,7 +20,7 @@ export interface Route {
   readonly method: string;
   readonly pattern: RegExp;
   readonly changesData: boolean;
-  readonly handle: (context: RouteContext) => RouteResult;
+  readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }
 
 export interface RouteMatch {

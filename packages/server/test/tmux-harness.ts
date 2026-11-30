@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { createTmux, type Tmux } from '../src/tmux.ts';
+import { tempFolder } from './temp-folder.ts';
 
 export interface PrivateTmux {
   readonly tmux: Tmux;
@@ -21,8 +22,31 @@ export function privateTmux(extraEnv: NodeJS.ProcessEnv = {}): PrivateTmux {
   return { tmux: createTmux(env), env, socket };
 }
 
+export function stopTmuxServer(tmux: Tmux, socket: string): void {
+  const pid = Number(tmux.run(['display-message', '-p', '#{pid}']).trim());
+  tmux.run(['kill-server']);
+  const deadline = Date.now() + 3000;
+  while (processIsAlive(pid) || socketAnswers(socket)) {
+    if (Date.now() > deadline) throw new Error(`tmux server ${String(pid)} did not stop`);
+    spawnSync('sleep', ['0.02']);
+  }
+}
+
+function processIsAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function socketAnswers(socket: string): boolean {
+  return spawnSync('tmux', ['-L', socket, 'list-sessions']).status === 0;
+}
+
 export function fakeClaude(script: string, folderName = ''): string {
-  const folder = mkdtempSync(join(tmpdir(), 'trk-fake-claude-'));
+  const folder = tempFolder('trk-fake-claude-');
   const directory = folderName === '' ? folder : join(folder, folderName);
   mkdirSync(directory, { recursive: true });
   const path = join(directory, 'claude');

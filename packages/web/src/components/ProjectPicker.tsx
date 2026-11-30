@@ -11,6 +11,7 @@ export interface ProjectPickerProps {
 
 export function ProjectPicker({ projects, projectId, onChange }: ProjectPickerProps) {
   const [path, setPath] = useState('');
+  const [pathMissing, setPathMissing] = useState(false);
   const { error, perform } = useAction();
   return (
     <div className="project-picker">
@@ -34,7 +35,10 @@ export function ProjectPicker({ projects, projectId, onChange }: ProjectPickerPr
           onSubmit={(event) => {
             event.preventDefault();
             const trimmed = path.trim();
-            if (trimmed === '') return;
+            if (trimmed === '') {
+              setPathMissing(true);
+              return;
+            }
             perform(async () => {
               const project = await addProject(trimmed);
               setPath('');
@@ -45,16 +49,18 @@ export function ProjectPicker({ projects, projectId, onChange }: ProjectPickerPr
           <input
             aria-label="Project path"
             placeholder="/absolute/path/to/project"
+            aria-invalid={pathMissing}
             value={path}
             onChange={(event) => {
               setPath(event.target.value);
+              setPathMissing(false);
             }}
           />
           <button type="submit">Add</button>
         </form>
-        {error !== null && (
+        {(pathMissing || error !== null) && (
           <p role="alert" className="error">
-            {error}
+            {pathMissing ? 'Enter the path of a project folder' : error}
           </p>
         )}
       </details>

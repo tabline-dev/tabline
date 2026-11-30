@@ -60,6 +60,17 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN tmux_server_pid INTEGER;
   `,
+  `
+  CREATE TABLE session_handoff (
+    id INTEGER PRIMARY KEY,
+    claude_pid INTEGER,
+    tmux_socket TEXT,
+    tmux_server_pid INTEGER,
+    tmux_target TEXT,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL DEFAULT (${nowSql})
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

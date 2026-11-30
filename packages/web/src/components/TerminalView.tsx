@@ -62,12 +62,10 @@ export function TerminalView({
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(host);
-    fit.fit();
-    const requestedSize = clampSize(terminal);
-    let sentSize: TerminalSize | null = requestedSize;
-    const socket = new WebSocket(terminalUrl({ parameter, value }, requestedSize));
+    let socket: WebSocket | null = null;
+    let sentSize: TerminalSize | null = null;
     const sendFrame = (frame: unknown) => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
+      if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
     };
     const pacer = createInputPacer((chunk) => {
       sendFrame({ type: 'input', data: chunk });
@@ -78,23 +76,36 @@ export function TerminalView({
     const binaryTyping = terminal.onBinary((data) => {
       if (isAscii(data)) pacer.push(data);
     });
-    socket.addEventListener('open', () => {
-      if (!disposed && sentSize !== null && !sameSize(requestedSize, sentSize)) {
-        sendFrame({ type: 'resize', ...sentSize });
-      }
-    });
-    socket.addEventListener('message', (event: MessageEvent<unknown>) => {
-      if (!disposed && typeof event.data === 'string') terminal.write(event.data);
-    });
-    socket.addEventListener('close', (event) => {
-      if (disposed) return;
-      pacer.stop();
-      terminal.write(
-        event.code === sessionEnded ? '\r\n[session ended]\r\n' : '\r\n[disconnected]\r\n',
-      );
-      closedHandler.current?.();
-    });
+    const connect = () => {
+      fit.fit();
+      const requestedSize = clampSize(terminal);
+      sentSize = requestedSize;
+      const opened = new WebSocket(terminalUrl({ parameter, value }, requestedSize));
+      socket = opened;
+      opened.addEventListener('open', () => {
+        if (!disposed && sentSize !== null && !sameSize(requestedSize, sentSize)) {
+          sendFrame({ type: 'resize', ...sentSize });
+        }
+      });
+      opened.addEventListener('message', (event: MessageEvent<unknown>) => {
+        if (!disposed && typeof event.data === 'string') terminal.write(event.data);
+      });
+      opened.addEventListener('close', (event) => {
+        if (disposed) return;
+        pacer.stop();
+        terminal.write(
+          event.code === sessionEnded ? '\r\n[session ended]\r\n' : '\r\n[disconnected]\r\n',
+        );
+        closedHandler.current?.();
+      });
+    };
+    const hasSize = () => host.clientWidth > 0 && host.clientHeight > 0;
     const observer = new ResizeObserver(() => {
+      if (!hasSize()) return;
+      if (socket === null) {
+        connect();
+        return;
+      }
       fit.fit();
       const size = clampSize(terminal);
       if (sameSize(sentSize, size)) return;
@@ -102,6 +113,7 @@ export function TerminalView({
       sendFrame({ type: 'resize', ...size });
     });
     observer.observe(host);
+    if (hasSize()) connect();
     if (focusRequest.current.focusOnMount) {
       terminal.focus();
       focusRequest.current.onFocused?.();
@@ -112,7 +124,7 @@ export function TerminalView({
       pacer.stop();
       typing.dispose();
       binaryTyping.dispose();
-      socket.close();
+      socket?.close();
       terminal.dispose();
     };
   }, [parameter, value]);

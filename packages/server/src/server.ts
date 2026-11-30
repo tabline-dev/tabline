@@ -107,7 +107,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
   });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    upgrade(setup, changes, terminals, request, socket, head);
+    void upgrade(setup, changes, terminals, request, socket, head);
   });
   return {
     url,
@@ -128,14 +128,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   };
 }
 
-function upgrade(
+async function upgrade(
   setup: Setup,
   changes: ChangeFeed,
   terminals: Terminals,
   request: IncomingMessage,
   socket: Duplex,
   head: Buffer,
-): void {
+): Promise<void> {
   socket.on('error', () => {
     socket.destroy();
   });
@@ -154,11 +154,11 @@ function upgrade(
       changes.accept(request, socket, head);
       return;
     }
-    const outcome = terminals.accept(request, socket, head);
+    const outcome = await terminals.accept(request, socket, head);
     if (outcome !== 'accepted') rejectUpgrade(socket, outcome);
   } catch (error) {
     if (!(error instanceof HttpError)) logFailure(setup.home, error);
-    rejectUpgrade(socket, error instanceof HttpError ? 400 : 404);
+    rejectUpgrade(socket, error instanceof HttpError ? 400 : 500);
   }
 }
 
@@ -205,7 +205,7 @@ async function dispatch(
   response: ServerResponse,
 ): Promise<void> {
   const url = parseUrl(request);
-  const isApi = url.pathname.startsWith('/api/');
+  const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
   const refusal = refusalOf(setup.guard, request, isApi ? 'credentials' : 'none');
   if (refusal !== null) {
     sendJson(response, refusal === 'forbidden' ? 403 : 401, {
@@ -220,7 +220,7 @@ async function dispatch(
   const match = findRoute(apiRoutes, request.method ?? 'GET', url.pathname);
   if (match === null) throw new HttpError(404, 'No such endpoint');
   const body = request.method === 'GET' ? {} : await readJsonObject(request);
-  const result = match.route.handle({
+  const result = await match.route.handle({
     db: setup.db,
     params: match.params,
     body,

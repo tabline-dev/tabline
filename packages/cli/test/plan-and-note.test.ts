@@ -46,8 +46,26 @@ describe('trk plan', () => {
   it('fails for an item the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'check', '9', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'Card #1 has no plan item 9\n',
+      stderr: 'trk: Card #1 has no plan item 9\n',
     });
+  });
+
+  it('refuses to add an item without text', () => {
+    const result = sandboxWithCard().run(['plan', 'add', '   ', '--card', '1']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('A plan item needs text');
+  });
+
+  it('refuses to rename an item to nothing', () => {
+    const result = sandboxWithCard().run(['plan', 'edit', '1', '--card', '1']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('A plan item needs text');
+  });
+
+  it('prints the usage for an unknown plan command', () => {
+    const result = sandboxWithCard().run(['plan', 'shuffle', '--card', '1']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('trk plan check');
   });
 
   it('rejects an item number that is not a positive integer', () => {
@@ -64,6 +82,14 @@ describe('trk note', () => {
       'Added a note to card #1\n',
     );
     expect(sandbox.run(['card', 'show', '1']).stdout).toContain('you: Check Safari too');
+  });
+});
+
+describe('trk note without text', () => {
+  it('refuses an empty note', () => {
+    const result = sandboxWithCard().run(['note', '  ', '--card', '1']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('A note needs text');
   });
 });
 

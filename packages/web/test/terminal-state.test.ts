@@ -34,20 +34,29 @@ describe('terminalReducer', () => {
     expect(run([{ type: 'closed' }], launched).launching).toBe(false);
   });
 
-  it('forgets the source when the current session ends', () => {
+  it('keeps the source when the current session ends, so its last output stays visible', () => {
     const state = run([
       { type: 'attach', source: { sessionId: 's1' }, launched: false },
       { type: 'action-changed', action: { kind: 'resume', sessionId: 's1' } },
     ]);
-    expect(state.source).toBeNull();
+    expect(state.source).toEqual({ sessionId: 's1' });
   });
 
-  it('forgets the source when another session becomes current', () => {
+  it('keeps the source when another session becomes current until the user picks it', () => {
     const state = run([
       { type: 'attach', source: { sessionId: 's1' }, launched: false },
       { type: 'action-changed', action: open('s2') },
     ]);
-    expect(state.source).toBeNull();
+    expect(state.source).toEqual({ sessionId: 's1' });
+  });
+
+  it('replaces the kept source when the user attaches the next one', () => {
+    const state = run([
+      { type: 'attach', source: { sessionId: 's1' }, launched: false },
+      { type: 'action-changed', action: { kind: 'resume', sessionId: 's1' } },
+      { type: 'attach', source: { target: 'trk-2' }, launched: true },
+    ]);
+    expect(state.source).toEqual({ target: 'trk-2' });
   });
 
   it('keeps the source while the same session stays current', () => {

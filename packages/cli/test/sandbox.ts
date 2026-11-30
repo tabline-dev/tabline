@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { onTestFinished } from 'vitest';
 
 const mainPath = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 
@@ -33,6 +34,9 @@ export function createGitRepo(path: string): string {
 
 export function createSandbox(): Sandbox {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cli-')));
+  onTestFinished(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
   const home = join(root, 'home');
   const project = createGitRepo(join(root, 'project'));
   return {
@@ -44,7 +48,7 @@ export function createSandbox(): Sandbox {
         cwd: options.cwd ?? project,
         input: options.stdin ?? '',
         encoding: 'utf8',
-        env: { PATH: process.env['PATH'], ...options.env, TRK_HOME: home },
+        env: { PATH: process.env['PATH'], TRK_HOME: home, ...options.env },
       });
       return { status: result.status, stdout: result.stdout, stderr: result.stderr };
     },

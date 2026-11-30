@@ -24,6 +24,20 @@ export function positionOfItem(db: DatabaseSync, cardId: number, itemId: number)
   );
 }
 
+export function positionBeside(
+  db: DatabaseSync,
+  cardId: number,
+  itemId: number,
+  anchorId: number,
+  side: 'before' | 'after',
+): number {
+  const from = positionOfItem(db, cardId, itemId);
+  const anchor = positionOfItem(db, cardId, anchorId);
+  if (from === anchor) return from;
+  const wanted = side === 'before' ? anchor : anchor + 1;
+  return from < wanted ? wanted - 1 : wanted;
+}
+
 export function addPlanItem(db: DatabaseSync, cardId: number, itemText: string): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);

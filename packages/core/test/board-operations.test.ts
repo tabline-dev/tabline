@@ -3,7 +3,7 @@ import { listCardSummaries } from '../src/card-view.ts';
 import { createCard, updateCard } from '../src/cards.ts';
 import { CardNotFound, PlanItemNotFound } from '../src/errors.ts';
 import { tokenPath } from '../src/paths.ts';
-import { listPlanItems, movePlanItem, positionOfItem } from '../src/plan.ts';
+import { listPlanItems, movePlanItem, positionBeside, positionOfItem } from '../src/plan.ts';
 import { ensureProject, listProjects } from '../src/projects.ts';
 import { attachSessionToCard, recordSession, setSessionState } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -135,5 +135,39 @@ describe('card summaries', () => {
 describe('tokenPath', () => {
   it('keeps the token next to the database', () => {
     expect(tokenPath('/home/me/.tracker')).toBe('/home/me/.tracker/token');
+  });
+});
+
+describe('positionBeside', () => {
+  const idsOf = (db: ReturnType<typeof tempDatabase>, cardId: number) =>
+    listPlanItems(db, cardId).map((item) => item.id);
+
+  it.each([
+    ['moving down, before', 0, 'before', 2, ['b', 'a', 'c', 'd']],
+    ['moving down, after', 0, 'after', 2, ['b', 'c', 'a', 'd']],
+    ['moving up, before', 3, 'before', 1, ['a', 'd', 'b', 'c']],
+    ['moving up, after', 3, 'after', 1, ['a', 'b', 'd', 'c']],
+    ['to the very end', 0, 'after', 3, ['b', 'c', 'd', 'a']],
+    ['to the very start', 3, 'before', 0, ['d', 'a', 'b', 'c']],
+  ] as const)('puts the item %s the anchor', (_name, itemIndex, side, anchorIndex, expected) => {
+    const { db, card } = cardWithPlan(['a', 'b', 'c', 'd']);
+    const ids = idsOf(db, card.id);
+    const itemId = ids[itemIndex] ?? 0;
+    const anchorId = ids[anchorIndex] ?? 0;
+    const to = positionBeside(db, card.id, itemId, anchorId, side);
+    movePlanItem(db, card.id, positionOfItem(db, card.id, itemId), to);
+    expect(listPlanItems(db, card.id).map((item) => item.text)).toEqual(expected);
+  });
+
+  it('keeps the item in place when it is placed beside itself', () => {
+    const { db, card } = cardWithPlan(['a', 'b']);
+    const [first] = idsOf(db, card.id);
+    expect(positionBeside(db, card.id, first ?? 0, first ?? 0, 'after')).toBe(1);
+  });
+
+  it('refuses an anchor that is not on the card', () => {
+    const { db, card } = cardWithPlan(['a', 'b']);
+    const [first] = idsOf(db, card.id);
+    expect(() => positionBeside(db, card.id, first ?? 0, 999, 'before')).toThrow(PlanItemNotFound);
   });
 });

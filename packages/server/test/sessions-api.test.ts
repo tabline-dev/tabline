@@ -1,17 +1,17 @@
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { recordSession } from '@tracker/core';
+import { createCard, ensureProject, recordSession } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { liveTargets, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer } from './harness.ts';
+import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 const otherSessionId = '1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
 async function withProjectCard(env?: NodeJS.ProcessEnv) {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-sessions-api-')));
+  const folder = tempFolder('trk-sessions-api-');
   const server = await startTestServer(env === undefined ? {} : { env });
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
@@ -88,13 +88,15 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
     const { server, cardId } = await withProjectCard({ PATH: '/nonexistent' });
     const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {});
     expect(response.status).toBe(409);
-    expect(response.body).toEqual({ error: 'The board needs tmux to start sessions' });
+    expect(response.body).toEqual({
+      error: 'The board needs tmux to start sessions; install it and restart the board',
+    });
   });
 });
 
 describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () => {
   it('starts a session in the project folder with the card in its environment', async () => {
-    const seen = join(mkdtempSync(join(tmpdir(), 'trk-seen-')), 'seen');
+    const seen = join(tempFolder('trk-seen-'), 'seen');
     const claude = fakeClaude(`echo "$TRK_CARD_ID $PWD $*" > "${seen}"; sleep 30`);
     const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
     const { server, folder, cardId } = await withProjectCard(env);
@@ -108,7 +110,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
   });
 
   it('resumes a session of the card', async () => {
-    const seen = join(mkdtempSync(join(tmpdir(), 'trk-seen-')), 'seen');
+    const seen = join(tempFolder('trk-seen-'), 'seen');
     const claude = fakeClaude(`echo "$*" > "${seen}"; sleep 30`);
     const { env } = privateTmux({ TRK_CLAUDE: claude });
     const setup = await withProjectCard(env);
@@ -135,6 +137,22 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
       status: 409,
       body: { error: `Folder ${setup.folder} does not exist` },
     });
+  });
+
+  it('answers 409 for a project folder whose name tmux cannot pass', async () => {
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const setup = await withProjectCard(env);
+    const awkward = join(setup.folder, String.raw`odd\;`);
+    mkdirSync(awkward);
+    const project = ensureProject(setup.server.seed, awkward);
+    const card = createCard(setup.server.seed, {
+      projectId: project.id,
+      title: 'Odd folder',
+      createdBy: 'user',
+    });
+    const response = await setup.server.api('POST', `/api/cards/${String(card.id)}/sessions`, {});
+    expect(response.status).toBe(409);
+    expect((response.body as { error: string }).error).toContain('cannot pass an argument');
   });
 
   it('answers 409 with the reason when the program exits at once', async () => {

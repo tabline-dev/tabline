@@ -1,4 +1,10 @@
-import type { CardStatus, CardSummary, CardView, Project } from '@tracker/core/types';
+import type {
+  CardStatus,
+  CardSummary,
+  CardView,
+  ItemPlacement,
+  Project,
+} from '@tracker/core/types';
 import { currentToken, rejectToken } from './token.ts';
 
 export class ApiError extends Error {
@@ -6,6 +12,7 @@ export class ApiError extends Error {
 
   constructor(status: number, message: string) {
     super(message);
+    this.name = new.target.name;
     this.status = status;
   }
 }
@@ -88,10 +95,16 @@ export function updateItem(
   ) as Promise<CardView>;
 }
 
-export function moveItem(cardId: number, itemId: number, to: number): Promise<CardView> {
-  return request('POST', `${cardPath(cardId)}/items/${String(itemId)}/move`, {
-    to,
-  }) as Promise<CardView>;
+export function moveItem(
+  cardId: number,
+  itemId: number,
+  placement: ItemPlacement,
+): Promise<CardView> {
+  return request(
+    'POST',
+    `${cardPath(cardId)}/items/${String(itemId)}/move`,
+    placement,
+  ) as Promise<CardView>;
 }
 
 export function addNote(cardId: number, body: string): Promise<CardView> {

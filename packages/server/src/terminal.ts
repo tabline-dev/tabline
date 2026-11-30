@@ -8,7 +8,7 @@ import {
   attachArgs,
   createTmux,
   isTmuxTarget,
-  liveTargets,
+  liveTargetsAsync,
   type Tmux,
   tmuxAt,
   withoutTmux,
@@ -19,7 +19,7 @@ export interface Terminals {
     request: IncomingMessage,
     socket: Duplex,
     head: Buffer,
-  ) => 'accepted' | 400 | 404 | 503;
+  ) => Promise<'accepted' | 400 | 404 | 503>;
   readonly stop: () => void;
 }
 
@@ -52,11 +52,11 @@ export function createTerminals(
 ): Terminals {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: maxPasteBytes });
   return {
-    accept: (request, socket, head) => {
+    accept: async (request, socket, head) => {
       const query = new URL(request.url ?? '/', 'http://localhost').searchParams;
       const size = sizeOf(query);
       if (size === null) return 400;
-      const found = findAttachment(db, env, query);
+      const found = await findAttachment(db, env, query);
       if (found === null) return 404;
       if (sockets.clients.size >= maxTerminals) return 503;
       const attachment = { ...found, ...size };
@@ -96,23 +96,23 @@ function inRange(value: number, range: { min: number; max: number }): boolean {
   return Number.isInteger(value) && value >= range.min && value <= range.max;
 }
 
-function findAttachment(
+async function findAttachment(
   db: DatabaseSync,
   env: NodeJS.ProcessEnv,
   query: URLSearchParams,
-): Pick<Attachment, 'tmux' | 'target'> | null {
+): Promise<Pick<Attachment, 'tmux' | 'target'> | null> {
   const sessionId = query.get('session');
-  if (sessionId !== null) return findSessionAttachment(db, env, sessionId);
+  if (sessionId !== null) return await findSessionAttachment(db, env, sessionId);
   const target = query.get('target');
   if (target === null || !boardTargetPattern.test(target)) return null;
-  return liveAttachment(createTmux(env), target, null);
+  return await liveAttachment(createTmux(env), target, null);
 }
 
-function findSessionAttachment(
+async function findSessionAttachment(
   db: DatabaseSync,
   env: NodeJS.ProcessEnv,
   sessionId: string,
-): Pick<Attachment, 'tmux' | 'target'> | null {
+): Promise<Pick<Attachment, 'tmux' | 'target'> | null> {
   let session: ReturnType<typeof getSession>;
   try {
     session = getSession(db, sessionId);
@@ -123,16 +123,20 @@ function findSessionAttachment(
   if (session.state === 'ended' || session.tmuxTarget === null || session.tmuxSocket === null) {
     return null;
   }
-  return liveAttachment(tmuxAt(env, session.tmuxSocket), session.tmuxTarget, session.tmuxServerPid);
+  return await liveAttachment(
+    tmuxAt(env, session.tmuxSocket),
+    session.tmuxTarget,
+    session.tmuxServerPid,
+  );
 }
 
-function liveAttachment(
+async function liveAttachment(
   tmux: Tmux,
   target: string,
   recordedServerPid: number | null,
-): Pick<Attachment, 'tmux' | 'target'> | null {
+): Promise<Pick<Attachment, 'tmux' | 'target'> | null> {
   if (!isTmuxTarget(target)) return null;
-  const live = liveTargets(tmux);
+  const live = await liveTargetsAsync(tmux);
   if (live === null || !live.targets.has(target)) return null;
   if (recordedServerPid !== null && recordedServerPid !== live.pid) return null;
   return { tmux, target };

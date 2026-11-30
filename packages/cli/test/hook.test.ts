@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { databasePath, openDatabase } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import {
   cardContextReminder,
@@ -16,7 +17,7 @@ import {
   sendHook,
   sessionIn,
 } from './hook-fixtures.ts';
-import { createSandbox } from './sandbox.ts';
+import { createSandbox, type Sandbox } from './sandbox.ts';
 
 describe('recorded hook payloads', () => {
   it.each(fixtureNames())('%s parses', (file) => {
@@ -129,6 +130,168 @@ describe('trk hook session-start after /clear', () => {
   });
 });
 
+describe('carrying the card over /clear', () => {
+  const claude = { CLAUDE_PID: '4242' };
+  const pane = { TMUX: '/tmp/tmux-1000/work,123,0', TMUX_PANE: '%3' };
+
+  function takeCardOnS1(sandbox: Sandbox, env: NodeJS.ProcessEnv): void {
+    sandbox.run(['card', 'new', 'Fix login']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { ...env, TRK_CARD_ID: '1' },
+    });
+  }
+
+  function clearInto(
+    sandbox: Sandbox,
+    env: NodeJS.ProcessEnv,
+    options: { readonly source?: string } = {},
+  ) {
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env });
+    return sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+      env,
+      overrides: options.source === undefined ? {} : { source: options.source },
+    });
+  }
+
+  it('attaches the new session to the card of the old one in the same Claude process', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    const result = clearInto(sandbox, claude);
+    expect(contextOf(result.stdout)).toContain('Tracker card #1: Fix login');
+    expect(sessionIn(sandbox, 's2').cardId).toBe(1);
+  });
+
+  it('attaches by the tmux pane when the Claude process is unknown', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, pane);
+    clearInto(sandbox, pane);
+    expect(sessionIn(sandbox, 's2').cardId).toBe(1);
+  });
+
+  it('leaves the new session unattached when it runs in another Claude process', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: claude });
+    const result = sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+      env: { CLAUDE_PID: '9999' },
+    });
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+    expect(contextOf(result.stdout)).toContain(unattachedContext);
+  });
+
+  it('leaves the new session unattached when the environment says nothing about the process', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, {});
+    clearInto(sandbox, {});
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+  });
+
+  it('leaves the new session unattached when the old one had no card', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: claude });
+    clearInto(sandbox, claude);
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+  });
+
+  it('leaves the new session unattached when the session end was not a clear', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env: claude });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: claude });
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+  });
+
+  it('leaves the new session unattached when it did not start from a clear', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    clearInto(sandbox, claude, { source: 'startup' });
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+  });
+
+  it('leaves the new session unattached when the handoff is older than a minute', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: claude });
+    const db = openDatabase(databasePath(sandbox.home));
+    db.exec(
+      "UPDATE session_handoff SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-61 seconds')",
+    );
+    db.close();
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: claude });
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+  });
+
+  it('uses TRK_CARD_ID when nothing was handed over', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Other']);
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+      env: { ...claude, TRK_CARD_ID: '1' },
+    });
+    expect(sessionIn(sandbox, 's2').cardId).toBe(1);
+  });
+
+  it('does not reattach a done TRK_CARD_ID card after /clear', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    sandbox.run(['card', 'done', '1']);
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+      env: { ...claude, TRK_CARD_ID: '1' },
+    });
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('done');
+  });
+
+  it('still opens a done card named by TRK_CARD_ID on a fresh start', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    sandbox.run(['card', 'done', '1']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's2', {
+      env: { TRK_CARD_ID: '1' },
+    });
+    expect(sessionIn(sandbox, 's2').cardId).toBe(1);
+  });
+
+  it('carries the card the session switched to over /clear, not the launch card', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sandbox.run(['card', 'new', 'Other']);
+    sandbox.run(['card', 'take', '2'], { env: { TRK_SESSION_ID: 's1' } });
+    expect(sessionIn(sandbox, 's1').cardId).toBe(2);
+    const launchEnv = { ...claude, TRK_CARD_ID: '1' };
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: launchEnv });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: launchEnv });
+    expect(sessionIn(sandbox, 's2').cardId).toBe(2);
+  });
+
+  it('does not carry a done card over /clear', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sandbox.run(['card', 'done', '1'], { env: { TRK_SESSION_ID: 's1' } });
+    const result = clearInto(sandbox, claude);
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+    expect(contextOf(result.stdout)).toContain(unattachedContext);
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('done');
+  });
+
+  it('does not attach a card finished between the session end and the start', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: claude });
+    sandbox.run(['card', 'done', '1']);
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: claude });
+    expect(sessionIn(sandbox, 's2').cardId).toBeNull();
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('done');
+  });
+
+  it('hands the card to one new session only', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    clearInto(sandbox, claude);
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's3', { env: claude });
+    expect(sessionIn(sandbox, 's3').cardId).toBeNull();
+  });
+});
+
 describe('recorded /clear sequence', () => {
   it('replays the recorded events and ends both sessions', () => {
     const sandbox = createSandbox();
@@ -214,6 +377,18 @@ describe('session state hooks', () => {
       state: 'waiting_for_you',
       lastMessage: 'All tests pass',
     });
+  });
+
+  it('never cuts a character in half when it shortens the last assistant message', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: {
+        last_assistant_message: `${'a'.repeat(498)}😀${'b'.repeat(10)}`,
+        stop_hook_active: false,
+      },
+    });
+    const message = sessionIn(sandbox, 's1').lastMessage ?? '';
+    expect(message).toBe(`${'a'.repeat(498)}…`);
   });
 
   it('ignores a stop that a stop hook caused', () => {

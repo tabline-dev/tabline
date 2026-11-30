@@ -34,9 +34,13 @@ On the board, a card's Terminal tab shows one button for its current session: Op
 
 Inside tmux, `trk run` switches your client to the new session when it runs on the same tmux socket; otherwise it prints the `tmux attach` command instead of nesting.
 
+## Troubleshooting
+
+An unexpected failure prints `trk: <first line>` and exits with 2; run with `TRK_DEBUG=1` to print the stack. Domain and usage errors, such as an unknown card, print `trk: <message>` and exit with 1.
+
 ## Known limitations
 
-A card taken with `trk card new` or `trk card take` is not carried over by `/clear`; the new session lists the in-progress cards so the agent can take it again.
+After `/clear` the new session keeps the card only when Claude Code exports `CLAUDE_PID` or the session runs in tmux; otherwise it starts without a card.
 
 A session started outside tmux cannot be opened in the browser, only resumed into a new tmux session.
 

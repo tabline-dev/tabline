@@ -1,11 +1,19 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { openDatabase } from '../src/database.ts';
+import { createCard } from '../src/cards.ts';
+import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
 import { ensureProject } from '../src/projects.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
 import { inTransaction } from '../src/transaction.ts';
-import { tempDatabase, tempDatabasePath } from './temp-database.ts';
+import { openClosingDatabase, tempDatabase, tempDatabasePath } from './temp-database.ts';
+
+const noTmux: HandoffKey = {
+  processId: null,
+  tmuxSocket: null,
+  tmuxServerPid: null,
+  tmuxTarget: null,
+};
 
 function projectCount(db: DatabaseSync): unknown {
   return db.prepare('SELECT count(*) AS n FROM project').get()?.['n'];
@@ -18,7 +26,7 @@ describe('openDatabase', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all()
       .map((row) => row['name']);
-    expect(tables).toEqual(['card', 'note', 'plan_item', 'project', 'session']);
+    expect(tables).toEqual(['card', 'note', 'plan_item', 'project', 'session', 'session_handoff']);
     expect(userVersion(db)).toBe(schemaVersion);
   });
 
@@ -28,15 +36,15 @@ describe('openDatabase', () => {
 
   it('opens an already migrated database without failing', () => {
     const path = tempDatabasePath();
-    openDatabase(path).close();
-    expect(userVersion(openDatabase(path))).toBe(schemaVersion);
+    openClosingDatabase(path).close();
+    expect(userVersion(openClosingDatabase(path))).toBe(schemaVersion);
   });
 });
 
 describe('upgrading a database from before tmux sockets were recorded', () => {
   it('keeps its sessions with no socket and their state', () => {
     const path = tempDatabasePath();
-    const before = openDatabase(path);
+    const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
     recordSession(before, {
       id: 's1',
@@ -48,10 +56,10 @@ describe('upgrading a database from before tmux sockets were recorded', () => {
     });
     setSessionState(before, 's1', 'working');
     before.exec(
-      'ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;',
+      'DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;',
     );
     before.close();
-    const after = openDatabase(path);
+    const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     expect(getSession(after, 's1')).toMatchObject({
       tmuxTarget: '%3',
@@ -65,7 +73,7 @@ describe('upgrading a database from before tmux sockets were recorded', () => {
 describe('upgrading a database from before tmux server pids were recorded', () => {
   it('keeps its sessions with a socket and no server pid', () => {
     const path = tempDatabasePath();
-    const before = openDatabase(path);
+    const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
     recordSession(before, {
       id: 's1',
@@ -75,13 +83,30 @@ describe('upgrading a database from before tmux server pids were recorded', () =
       tmuxServerPid: 42,
       cardIdHint: null,
     });
-    before.exec('ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;');
+    before.exec(
+      'DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;',
+    );
     before.close();
-    expect(getSession(openDatabase(path), 's1')).toMatchObject({
+    expect(getSession(openClosingDatabase(path), 's1')).toMatchObject({
       tmuxTarget: '%3',
       tmuxSocket: '/tmp/tmux-1000/default',
       tmuxServerPid: null,
     });
+  });
+});
+
+describe('upgrading a database from before session handoffs existed', () => {
+  it('adds the handoff table and keeps its cards', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    before.exec('DROP TABLE session_handoff; PRAGMA user_version = 3;');
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    recordHandoff(after, { ...noTmux, processId: 7 }, 1);
+    expect(takeHandoff(after, { ...noTmux, processId: 7 }, 60)).toBe(1);
   });
 });
 

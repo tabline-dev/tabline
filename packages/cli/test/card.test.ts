@@ -72,7 +72,7 @@ describe('trk card', () => {
   it('fails with exit code 1 for a card that does not exist', () => {
     expect(createSandbox().run(['card', 'show', '42'])).toMatchObject({
       status: 1,
-      stderr: 'Card #42 does not exist\n',
+      stderr: 'trk: Card #42 does not exist\n',
     });
   });
 

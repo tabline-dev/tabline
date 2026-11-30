@@ -2,13 +2,19 @@ import { appendFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type CardSummary,
+  cardExists,
   ensureProject,
+  getCard,
   getCardView,
+  type HandoffKey,
+  inTransaction,
   listCardSummaries,
+  recordHandoff,
   recordSession,
   recordStop,
   type Session,
   setSessionState,
+  takeHandoff,
 } from '@tracker/core';
 import { positiveIntegerOf } from '../args.ts';
 import { projectRootOf } from '../git-root.ts';
@@ -31,6 +37,7 @@ export const continueInProgressInstruction =
   '\n\nCards already in progress in this project. If you are continuing one of them, run `trk card take <id>` instead of creating a new card:';
 
 const lastMessageLimit = 500;
+const handoffMaxAgeSeconds = 60;
 
 const waitingNotificationTypes = new Set([
   'permission_prompt',
@@ -62,14 +69,19 @@ export function handleHook(event: string, input: HookInput, db: DatabaseSync, io
       }
       return;
     case 'session-end':
-      setSessionState(db, sight(input, db, io).id, 'ended');
+      endSession(input, db, io);
       return;
     default:
       throw new Error(`Unknown hook event: ${event}`);
   }
 }
 
-function sight(input: HookInput, db: DatabaseSync, io: Io): Session {
+function sight(
+  input: HookInput,
+  db: DatabaseSync,
+  io: Io,
+  cardIdHint: number | null = cardIdHintOf(io.env),
+): Session {
   const tmux = parseTmuxEnvironment(io.env['TMUX']);
   return recordSession(db, {
     id: input.sessionId,
@@ -77,7 +89,44 @@ function sight(input: HookInput, db: DatabaseSync, io: Io): Session {
     tmuxTarget: io.env['TMUX'] === undefined ? null : (io.env['TMUX_PANE'] ?? null),
     tmuxSocket: tmux?.socketPath ?? null,
     tmuxServerPid: tmux?.serverPid ?? null,
-    cardIdHint: cardIdHintOf(io.env),
+    cardIdHint,
+  });
+}
+
+function handoffKeyOf(env: NodeJS.ProcessEnv): HandoffKey {
+  const tmux = parseTmuxEnvironment(env['TMUX']);
+  const claudePid = env['CLAUDE_PID'];
+  return {
+    processId: claudePid === undefined ? null : positiveIntegerOf(claudePid),
+    tmuxSocket: tmux?.socketPath ?? null,
+    tmuxServerPid: tmux?.serverPid ?? null,
+    tmuxTarget: tmux === null ? null : (env['TMUX_PANE'] ?? null),
+  };
+}
+
+function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
+  const session = sight(input, db, io);
+  setSessionState(db, session.id, 'ended');
+  if (input.reason === 'clear' && session.cardId !== null && !isDone(db, session.cardId)) {
+    recordHandoff(db, handoffKeyOf(io.env), session.cardId);
+  }
+}
+
+function isDone(db: DatabaseSync, cardId: number): boolean {
+  return cardExists(db, cardId) && getCard(db, cardId).status === 'done';
+}
+
+function sightAtStart(input: HookInput, db: DatabaseSync, io: Io): Session {
+  if (input.source !== 'clear') return sight(input, db, io);
+  return inTransaction(db, () => {
+    const session = sight(input, db, io, null);
+    if (session.cardId !== null) return session;
+    const handedOver = takeHandoff(db, handoffKeyOf(io.env), handoffMaxAgeSeconds);
+    const carried = handedOver !== null && !isDone(db, handedOver) ? handedOver : null;
+    const launchHint = cardIdHintOf(io.env);
+    const fallback = launchHint !== null && !isDone(db, launchHint) ? launchHint : null;
+    const hint = carried ?? fallback;
+    return hint === null ? session : sight(input, db, io, hint);
   });
 }
 
@@ -87,7 +136,7 @@ function cardIdHintOf(env: NodeJS.ProcessEnv): number | null {
 }
 
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
-  const session = sight(input, db, io);
+  const session = sightAtStart(input, db, io);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
   const additionalContext =
     session.cardId === null
@@ -119,13 +168,16 @@ function unattachedContextWith(inProgress: readonly CardSummary[]): string {
 
 function exportSessionId(envFile: string | undefined, sessionId: string): void {
   if (envFile === undefined || envFile === '') return;
-  appendFileSync(envFile, `export TRK_SESSION_ID=${shellQuote(sessionId)}\n`);
+  appendFileSync(envFile, `export TRK_SESSION_ID=${singleQuoted(sessionId)}\n`);
 }
 
-function shellQuote(value: string): string {
+function singleQuoted(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function shorten(message: string, limit: number): string {
-  return message.length > limit ? `${message.slice(0, limit - 1)}…` : message;
+  if (message.length <= limit) return message;
+  const lastKept = message.charCodeAt(limit - 2);
+  const cut = lastKept >= 0xd800 && lastKept <= 0xdbff ? limit - 2 : limit - 1;
+  return `${message.slice(0, cut)}…`;
 }

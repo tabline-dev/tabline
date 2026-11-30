@@ -261,6 +261,12 @@ button[type="submit"] {
   margin: 20px 0 8px;
 }
 
+.panel-heading {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
 .panel-title {
   font-size: 18px;
   font-weight: 600;

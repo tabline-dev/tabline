@@ -1,14 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, realpathSync } from 'node:fs';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { ensureProject, recordSession, setSessionState } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { WebSocket } from 'ws';
 import { launchSession, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer, type TestServer } from './harness.ts';
-import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
+import { tempFolder } from './temp-folder.ts';
+import { fakeClaude, privateTmux, stopTmuxServer, waitFor } from './tmux-harness.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
@@ -19,7 +17,7 @@ async function startWithProgram(script: string, maxTerminals?: number) {
     env,
     ...(maxTerminals === undefined ? {} : { maxTerminals }),
   });
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-terminal-')));
+  const folder = tempFolder('trk-terminal-');
   const target = launchSession(
     tmux,
     { cwd: folder, cardId: null, resume: null, claudeArgs: [] },
@@ -163,7 +161,7 @@ describe.skipIf(!tmuxAvailable())('the /term WebSocket', () => {
   });
 
   it('refuses a session recorded under an earlier tmux server although its pane id is live again', async () => {
-    const { server, target, tmux, folder } = await startWithCat();
+    const { server, target, tmux, folder, socket } = await startWithCat();
     const paneOf = () => tmux.run(['display-message', '-p', '-t', '=other:', '#{pane_id}']).trim();
     const pane = tmux.run(['display-message', '-p', '-t', `=${target}:`, '#{pane_id}']).trim();
     const earlierPid = Number(tmux.run(['display-message', '-p', '#{pid}']).trim());
@@ -176,7 +174,7 @@ describe.skipIf(!tmuxAvailable())('the /term WebSocket', () => {
       tmuxServerPid: earlierPid,
       cardIdHint: null,
     });
-    tmux.run(['kill-server']);
+    stopTmuxServer(tmux, socket);
     tmux.run(['new-session', '-d', '-s', 'other', '--', 'sleep', '30']);
     expect(paneOf()).toBe(pane);
     expect(await refusedWith(termUrl(server, `session=${sessionId}`))).toBe(404);

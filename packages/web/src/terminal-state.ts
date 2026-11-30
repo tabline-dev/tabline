@@ -43,13 +43,6 @@ export function terminalReducer(state: TerminalState, event: TerminalEvent): Ter
 }
 
 function followAction(state: TerminalState, action: TerminalAction): TerminalState {
-  if (state.source === null) return state;
-  if (state.launching) {
-    return action.kind === 'open' ? { ...state, launching: false } : state;
-  }
-  if (action.kind !== 'open') return { ...state, source: null };
-  if (state.source.sessionId !== undefined && state.source.sessionId !== action.sessionId) {
-    return { ...state, source: null };
-  }
+  if (state.launching && action.kind === 'open') return { ...state, launching: false };
   return state;
 }

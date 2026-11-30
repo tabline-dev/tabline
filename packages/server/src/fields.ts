@@ -1,5 +1,5 @@
 import { isAbsolute, resolve } from 'node:path';
-import { type CardStatus, cardStatuses } from '@tracker/core';
+import { type CardStatus, cardStatuses, type ItemPlacement } from '@tracker/core';
 import { HttpError, type JsonObject } from './http-json.ts';
 
 export function requiredText(body: JsonObject, field: string): string {
@@ -30,10 +30,21 @@ export function optionalBoolean(body: JsonObject, field: string): boolean | unde
 
 export function requiredPositiveInteger(body: JsonObject, field: string): number {
   const value = body[field];
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
     throw new HttpError(400, `${field} must be a positive integer`);
   }
   return value;
+}
+
+export function itemPlacementOf(body: JsonObject): ItemPlacement {
+  const given = (['to', 'before', 'after'] as const).filter((field) => body[field] !== undefined);
+  const [field] = given;
+  if (field === undefined || given.length > 1) {
+    throw new HttpError(400, 'Give exactly one of to, before or after');
+  }
+  const value = requiredPositiveInteger(body, field);
+  if (field === 'to') return { to: value };
+  return field === 'before' ? { before: value } : { after: value };
 }
 
 export function optionalStatus(body: JsonObject, field: string): CardStatus | undefined {
@@ -89,7 +100,8 @@ export function numberParam(params: readonly string[], index: number): number {
 export function projectFilterOf(query: URLSearchParams): { projectId?: number } {
   const raw = query.get('projectId');
   if (raw === null) return {};
-  if (!/^[1-9]\d*$/.test(raw)) throw new HttpError(400, 'projectId must be a positive integer');
+  if (!/^[1-9]\d{0,14}$/.test(raw))
+    throw new HttpError(400, 'projectId must be a positive integer');
   return { projectId: Number(raw) };
 }
 

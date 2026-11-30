@@ -1,4 +1,9 @@
-export class TrackerError extends Error {}
+export class TrackerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
 
 export class CardNotFound extends TrackerError {
   readonly cardId: number;

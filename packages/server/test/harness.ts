@@ -1,11 +1,9 @@
-import { mkdtempSync } from 'node:fs';
 import { type IncomingHttpHeaders, request } from 'node:http';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import { startServer } from '../src/index.ts';
+import { tempFolder } from './temp-folder.ts';
 
 const neverReconcileMs = 2 ** 31 - 1;
 
@@ -32,7 +30,7 @@ export interface TestServerOptions {
 }
 
 export function tempHome(): string {
-  return mkdtempSync(join(tmpdir(), 'trk-server-'));
+  return tempFolder('trk-server-');
 }
 
 export async function startTestServer(options: TestServerOptions = {}): Promise<TestServer> {

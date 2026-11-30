@@ -1,11 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { liveTargets, tmuxAvailable } from '@tracker/server';
 import { describe, expect, it } from 'vitest';
+import { tempFolder } from '../../server/test/temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from '../../server/test/tmux-harness.ts';
 import { planAttach } from '../src/commands/run.ts';
+import { firstLineOf } from '../src/errors.ts';
+import { unexpectedFailure } from '../src/run.ts';
 import { sendHook } from './hook-fixtures.ts';
 import { createSandbox } from './sandbox.ts';
 
@@ -36,6 +38,15 @@ describe('planAttach', () => {
     expect(planAttach('/tmp/tmux-1000/default,99,1', named, 'trk-0a1b2c3d')).toEqual({
       kind: 'print',
       message: 'Started trk-0a1b2c3d. Attach with: tmux -L work attach -t trk-0a1b2c3d',
+    });
+  });
+
+  it('quotes socket paths and names that a shell would split', () => {
+    const spaced = { baseArgs: ['-S', '/tmp/my dir/it`s'], socketPath: '/tmp/my dir/it`s' };
+    expect(planAttach('/tmp/other,1,0', spaced, 'trk-0a1b2c3d')).toEqual({
+      kind: 'print',
+      message:
+        "Started trk-0a1b2c3d. Attach with: tmux -S '/tmp/my dir/it`s' attach -t trk-0a1b2c3d",
     });
   });
 
@@ -124,7 +135,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
       env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
     });
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe(`Session ${unknown} is not known to the tracker\n`);
+    expect(result.stderr).toBe(`trk: Session ${unknown} is not known to the tracker\n`);
   });
 
   it('refuses claude arguments that end in a backslash and a semicolon', () => {
@@ -135,6 +146,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr.trim().split('\n')).toHaveLength(1);
+    expect(result.stderr).toMatch(/^trk: /);
   });
 
   it('reports a claude that exits at once as a one-line error', () => {
@@ -145,17 +157,71 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr.trim().split('\n')).toHaveLength(1);
-    expect(result.stderr).toContain('exited as soon as it started');
+    expect(result.stderr).toMatch(/^trk: .* exited as soon as it started\n$/);
+  });
+
+  it('reports a tmux failure that is not a known launch failure as an unexpected one-line error', () => {
+    const sandbox = createSandbox();
+    const blocker = join(sandbox.root, 'blocker');
+    writeFileSync(blocker, 'a file where the tmux folder should be');
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const result = sandbox.run(['run', '--detached'], {
+      env: {
+        TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'],
+        TRK_CLAUDE: env['TRK_CLAUDE'],
+        TMUX_TMPDIR: blocker,
+      },
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toMatch(/^trk: [^\n]+\n$/);
+  });
+
+  it('reports a project folder that no longer exists as a runtime error', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    rmSync(sandbox.project, { recursive: true });
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const result = sandbox.run(['run', '--card', '1', '--detached'], {
+      cwd: sandbox.root,
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toBe(`trk: Folder ${sandbox.project} does not exist\n`);
+  });
+
+  it('refuses words that are not after -- and says where claude arguments go', () => {
+    const sandbox = createSandbox();
+    const { env } = privateTmux();
+    const result = sandbox.run(['run', '--detached', 'fix', 'the', 'bug'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
+    });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('after --');
+    expect(result.stderr).toContain('Usage: trk run');
   });
 });
 
 describe('trk run without tmux', () => {
   it('explains that tmux is needed', () => {
     const sandbox = createSandbox();
-    const emptyPath = mkdtempSync(join(tmpdir(), 'trk-no-tmux-'));
+    const emptyPath = tempFolder('trk-no-tmux-');
     const result = sandbox.run(['run', '--detached'], { env: { PATH: emptyPath } });
     expect(spawnSync('tmux', ['-V'], { env: { PATH: emptyPath } }).error).toBeDefined();
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('trk run needs tmux');
+  });
+});
+
+describe('error messages', () => {
+  it('names an error with an empty message by its class in an unexpected failure', () => {
+    expect(unexpectedFailure(new RangeError(''), false)).toBe('trk: RangeError');
+  });
+
+  it('names an error with an empty message by its class in a launch failure line', () => {
+    expect(firstLineOf(new RangeError(''))).toBe('RangeError');
+  });
+
+  it('keeps only the first line of a launch failure message', () => {
+    expect(firstLineOf(new Error('first\nsecond'))).toBe('first');
   });
 });

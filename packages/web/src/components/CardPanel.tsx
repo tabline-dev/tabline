@@ -4,6 +4,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useReducer,
@@ -55,6 +56,11 @@ function tabAfterKey(current: TabName, key: string): TabName | null {
   }
 }
 
+function ownsEscape(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.closest('input, textarea, select, [contenteditable="true"], .terminal') !== null;
+}
+
 const statusLabels: Readonly<Record<CardStatus, string>> = {
   backlog: 'Backlog',
   in_progress: 'In progress',
@@ -74,6 +80,24 @@ export function CardPanel({ cardId, onClose }: CardPanelProps) {
   const [terminal, dispatchTerminal] = useReducer(terminalReducer, initialTerminalState);
   const tabButtons = useRef<Partial<Record<TabName, HTMLButtonElement | null>>>({});
   const idPrefix = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const headingFocused = useRef(false);
+  const ready = view.status === 'ready';
+  const closeOnEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !ownsEscape(event.target)) onClose();
+  });
+  useEffect(() => {
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, []);
+  useEffect(() => {
+    if (ready && !headingFocused.current) {
+      headingFocused.current = true;
+      heading.current?.focus();
+    }
+  }, [ready]);
   const loadedSessions = view.status === 'ready' ? view.value.sessions : null;
   const action = useMemo(
     () => (loadedSessions === null ? null : terminalActionOf(loadedSessions)),
@@ -105,6 +129,16 @@ export function CardPanel({ cardId, onClose }: CardPanelProps) {
         <span title={project.path}>{`${project.name} · #${String(card.id)}`}</span>
         {close}
       </header>
+      <h2 className="panel-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
+        <EditableText
+          className="panel-title"
+          label="title"
+          value={card.title}
+          onSave={(title) => {
+            perform(() => updateCard(cardId, { title }));
+          }}
+        />
+      </h2>
       <div
         className="tabs"
         role="tablist"
@@ -144,42 +178,44 @@ export function CardPanel({ cardId, onClose }: CardPanelProps) {
         aria-labelledby={`${idPrefix}-tab-terminal`}
         hidden={tab !== 'terminal'}
       >
-        {tab === 'terminal' && (
-          <>
-            {launch.error !== null && (
-              <p role="alert" className="error">
-                {launch.error}
+        {launch.error !== null && (
+          <p role="alert" className="error">
+            {launch.error}
+          </p>
+        )}
+        <SessionControls
+          action={terminalActionOf(sessions)}
+          disabled={launch.pending || terminal.launching}
+          onOpen={(sessionId) => {
+            dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
+          }}
+          onStart={(resume) => {
+            launch.perform(async () => {
+              const { target } = await startSession(cardId, resume);
+              dispatchTerminal({ type: 'attach', source: { target }, launched: true });
+            });
+          }}
+        />
+        {terminal.source !== null && (
+          <Suspense
+            fallback={
+              <p role="status" className="muted">
+                Loading terminal…
               </p>
-            )}
-            <SessionControls
-              action={terminalActionOf(sessions)}
-              disabled={launch.pending || terminal.launching}
-              onOpen={(sessionId) => {
-                dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
+            }
+          >
+            <TerminalView
+              key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
+              source={terminal.source}
+              focusOnMount={terminal.focusPending}
+              onFocused={() => {
+                dispatchTerminal({ type: 'focused' });
               }}
-              onStart={(resume) => {
-                launch.perform(async () => {
-                  const { target } = await startSession(cardId, resume);
-                  dispatchTerminal({ type: 'attach', source: { target }, launched: true });
-                });
+              onClosed={() => {
+                dispatchTerminal({ type: 'closed' });
               }}
             />
-            {terminal.source !== null && (
-              <Suspense fallback={<p className="muted">Loading terminal…</p>}>
-                <TerminalView
-                  key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
-                  source={terminal.source}
-                  focusOnMount={terminal.focusPending}
-                  onFocused={() => {
-                    dispatchTerminal({ type: 'focused' });
-                  }}
-                  onClosed={() => {
-                    dispatchTerminal({ type: 'closed' });
-                  }}
-                />
-              </Suspense>
-            )}
-          </>
+          </Suspense>
         )}
       </div>
       <div
@@ -190,14 +226,6 @@ export function CardPanel({ cardId, onClose }: CardPanelProps) {
       >
         {tab === 'card' && (
           <>
-            <EditableText
-              className="panel-title"
-              label="title"
-              value={card.title}
-              onSave={(title) => {
-                perform(() => updateCard(cardId, { title }));
-              }}
-            />
             <select
               aria-label="Status"
               value={card.status}
@@ -236,8 +264,8 @@ export function CardPanel({ cardId, onClose }: CardPanelProps) {
               onRename={(itemId, text) => {
                 perform(() => updateItem(cardId, itemId, { text }));
               }}
-              onMove={(itemId, to) => {
-                perform(() => moveItem(cardId, itemId, to));
+              onMove={(itemId, placement) => {
+                perform(() => moveItem(cardId, itemId, placement));
               }}
             />
             <h3>Notes</h3>

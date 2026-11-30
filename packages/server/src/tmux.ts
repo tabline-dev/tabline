@@ -1,17 +1,31 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
+const tmuxTimeoutMs = 5000;
 
 export interface Tmux {
   readonly run: (args: readonly string[]) => string;
+  readonly runAsync: (args: readonly string[]) => Promise<string>;
   readonly baseArgs: readonly string[];
   readonly socketPath: string;
 }
 
-export class ProgramExitedAtOnce extends Error {}
+export class LaunchFailure extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = new.target.name;
+  }
+}
 
-export class FolderMissing extends Error {}
+export class ProgramExitedAtOnce extends LaunchFailure {}
+
+export class FolderMissing extends LaunchFailure {}
+
+export class UnsafeTmuxArgument extends LaunchFailure {}
 
 export interface Launch {
   readonly cwd: string;
@@ -42,6 +56,16 @@ export function tmuxAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
   return spawnSync('tmux', ['-V'], { env }).status === 0;
 }
 
+const availabilityByEnvironment = new WeakMap<NodeJS.ProcessEnv, boolean>();
+
+export function tmuxAvailableCached(env: NodeJS.ProcessEnv = process.env): boolean {
+  const known = availabilityByEnvironment.get(env);
+  if (known !== undefined) return known;
+  const available = tmuxAvailable(env);
+  availabilityByEnvironment.set(env, available);
+  return available;
+}
+
 export function createTmux(env: NodeJS.ProcessEnv): Tmux {
   const name = env['TRK_TMUX_SOCKET'];
   const named = name !== undefined && name !== '';
@@ -65,18 +89,34 @@ function tmuxWith(env: NodeJS.ProcessEnv, baseArgs: readonly string[], socketPat
     baseArgs,
     socketPath,
     run: (args) =>
-      execFileSync('tmux', [...baseArgs, ...args].map(tmuxArgument), {
+      execFileSync('tmux', tmuxCommand(baseArgs, args), {
         encoding: 'utf8',
         env: withoutTmux(env),
         stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 5000,
+        timeout: tmuxTimeoutMs,
       }),
+    runAsync: async (args) => {
+      const running = execFileAsync('tmux', tmuxCommand(baseArgs, args), {
+        encoding: 'utf8',
+        env: withoutTmux(env),
+        timeout: tmuxTimeoutMs,
+      });
+      running.child.stdin?.end();
+      const { stdout } = await running;
+      return stdout;
+    },
   };
+}
+
+function tmuxCommand(baseArgs: readonly string[], args: readonly string[]): string[] {
+  return [...baseArgs, ...args].map(tmuxArgument);
 }
 
 export function tmuxArgument(argument: string): string {
   if (argument.endsWith('\\;')) {
-    throw new TypeError(`tmux cannot pass an argument ending in a backslash and ";": ${argument}`);
+    throw new UnsafeTmuxArgument(
+      `tmux cannot pass an argument ending in a backslash and ";": ${argument}`,
+    );
   }
   return argument.endsWith(';') ? `${argument.slice(0, -1)}\\;` : argument;
 }
@@ -87,34 +127,70 @@ export function withoutTmux(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   );
 }
 
-export function launchSession(tmux: Tmux, launch: Launch, env: NodeJS.ProcessEnv): string {
+interface LaunchPlan {
+  readonly name: string;
+  readonly claude: string;
+  readonly create: readonly string[];
+  readonly configure: readonly string[];
+}
+
+function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   if (!isDirectory(launch.cwd)) throw new FolderMissing(`Folder ${launch.cwd} does not exist`);
   const name = `trk-${randomBytes(4).toString('hex')}`;
   const claude = env['TRK_CLAUDE'] ?? 'claude';
   const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
-  tmux.run([
-    'new-session',
-    '-d',
-    '-s',
+  return {
     name,
-    '-c',
-    launch.cwd.replaceAll('#', '##'),
-    ...cardEnv,
-    '--',
-    'env',
-    '--',
     claude,
-    ...resume,
-    ...launch.claudeArgs,
-  ]);
+    create: [
+      'new-session',
+      '-d',
+      '-s',
+      name,
+      '-c',
+      launch.cwd.replaceAll('#', '##'),
+      ...cardEnv,
+      '--',
+      'env',
+      '--',
+      claude,
+      ...resume,
+      ...launch.claudeArgs,
+    ],
+    configure: ['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest'],
+  };
+}
+
+function launchFailure(plan: LaunchPlan, live: LiveTargets | null, error: unknown): unknown {
+  if (live?.targets.has(plan.name) === true) return error;
+  return new ProgramExitedAtOnce(`${plan.claude} exited as soon as it started`, { cause: error });
+}
+
+export function launchSession(tmux: Tmux, launch: Launch, env: NodeJS.ProcessEnv): string {
+  const plan = planLaunch(launch, env);
+  tmux.run(plan.create);
   try {
-    tmux.run(['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest']);
+    tmux.run(plan.configure);
   } catch (error) {
-    if (liveTargets(tmux)?.targets.has(name) === true) throw error;
-    throw new ProgramExitedAtOnce(`${claude} exited as soon as it started`, { cause: error });
+    throw launchFailure(plan, liveTargets(tmux), error);
   }
-  return name;
+  return plan.name;
+}
+
+export async function launchSessionAsync(
+  tmux: Tmux,
+  launch: Launch,
+  env: NodeJS.ProcessEnv,
+): Promise<string> {
+  const plan = planLaunch(launch, env);
+  await tmux.runAsync(plan.create);
+  try {
+    await tmux.runAsync(plan.configure);
+  } catch (error) {
+    throw launchFailure(plan, await liveTargetsAsync(tmux), error);
+  }
+  return plan.name;
 }
 
 export interface LiveTargets {
@@ -124,18 +200,34 @@ export interface LiveTargets {
 
 const noServerPid = 0;
 
+const listPanesArgs = [
+  'list-panes',
+  '-a',
+  '-F',
+  '#{pid}\t#{pane_dead}\t#{pane_id}\t#{session_name}',
+];
+
 export function liveTargets(tmux: Tmux): LiveTargets | null {
-  let listing: string;
   try {
-    listing = tmux.run([
-      'list-panes',
-      '-a',
-      '-F',
-      '#{pid}\t#{pane_dead}\t#{pane_id}\t#{session_name}',
-    ]);
+    return parseListing(tmux.run(listPanesArgs));
   } catch (error) {
-    return isNoServer(error) ? { pid: noServerPid, targets: new Set() } : null;
+    return withoutListing(error);
   }
+}
+
+export async function liveTargetsAsync(tmux: Tmux): Promise<LiveTargets | null> {
+  try {
+    return parseListing(await tmux.runAsync(listPanesArgs));
+  } catch (error) {
+    return withoutListing(error);
+  }
+}
+
+function withoutListing(error: unknown): LiveTargets | null {
+  return isNoServer(error) ? { pid: noServerPid, targets: new Set() } : null;
+}
+
+function parseListing(listing: string): LiveTargets {
   let pid = noServerPid;
   const targets = new Set<string>();
   for (const line of listing.split('\n')) {

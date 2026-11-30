@@ -22,7 +22,7 @@ export function parsePositiveInteger(
 }
 
 export function positiveIntegerOf(raw: string): number | null {
-  return /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
+  return /^[1-9]\d{0,14}$/.test(raw) ? Number(raw) : null;
 }
 
 function isParseArgsError(error: unknown): error is Error {

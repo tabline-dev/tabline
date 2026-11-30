@@ -1,9 +1,11 @@
 import net from 'node:net';
+import type { DatabaseSync } from 'node:sqlite';
 import { createCard, databasePath, ensureProject, openDatabase } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createChangeFeed } from '../src/change-feed.ts';
 import { startTestServer, tempHome } from './harness.ts';
+import { waitFor } from './tmux-harness.ts';
 
 const handshakeKey = 'dGhlIHNhbXBsZSBub25jZQ==';
 
@@ -63,17 +65,59 @@ function nextMessage(socket: WebSocket): Promise<string> {
   });
 }
 
+function failingPrepare(db: DatabaseSync, failures: (call: number) => boolean) {
+  const state = { calls: 0 };
+  const proxy = new Proxy(db, {
+    get(target, key) {
+      if (key === 'prepare') {
+        return (sql: string) => {
+          state.calls += 1;
+          if (failures(state.calls)) throw new Error('database is busy');
+          return target.prepare(sql);
+        };
+      }
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? (value.bind(target) as unknown) : value;
+    },
+  });
+  return { proxy, state };
+}
+
 describe('a change feed whose database fails', () => {
-  it('reports the failure to the logger and stops polling', async () => {
+  it('reports each failure and stops polling after five in a row', async () => {
     const db = openDatabase(databasePath(tempHome()));
     const failures: unknown[] = [];
     const feed = createChangeFeed(db, 10, (error) => {
       failures.push(error);
     });
     db.close();
+    await waitFor(() => failures.length >= 5);
     await pause(100);
     feed.stop();
-    expect(failures).toHaveLength(1);
+    expect(failures).toHaveLength(5);
+  });
+
+  it('keeps polling after a transient failure', async () => {
+    const db = openDatabase(databasePath(tempHome()));
+    const failures: unknown[] = [];
+    const { proxy, state } = failingPrepare(db, (call) => call > 1 && call <= 4);
+    const feed = createChangeFeed(proxy, 10, (error) => {
+      failures.push(error);
+    });
+    await waitFor(() => failures.length === 3 && state.calls > 8);
+    feed.stop();
+    expect(failures).toHaveLength(3);
+  });
+
+  it('does not count failures that are not consecutive towards stopping', async () => {
+    const db = openDatabase(databasePath(tempHome()));
+    const failures: unknown[] = [];
+    const { proxy, state } = failingPrepare(db, (call) => call > 1 && call % 2 === 0);
+    const feed = createChangeFeed(proxy, 10, (error) => {
+      failures.push(error);
+    });
+    await waitFor(() => failures.length > 5 && state.calls > 12);
+    feed.stop();
   });
 });
 

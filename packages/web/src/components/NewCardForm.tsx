@@ -11,7 +11,13 @@ export interface NewCardFormProps {
 
 export function NewCardForm({ projects, preferredProjectId, onCreated }: NewCardFormProps) {
   const [title, setTitle] = useState('');
+  const [seenFilter, setSeenFilter] = useState(preferredProjectId);
   const [chosenProjectId, setChosenProjectId] = useState<number | null>(null);
+  if (seenFilter !== preferredProjectId) {
+    setSeenFilter(preferredProjectId);
+    setChosenProjectId(null);
+  }
+  const [titleMissing, setTitleMissing] = useState(false);
   const { error, perform } = useAction();
   const projectId = chosenProjectId ?? preferredProjectId ?? projects[0]?.id ?? null;
   if (projectId === null) {
@@ -23,7 +29,10 @@ export function NewCardForm({ projects, preferredProjectId, onCreated }: NewCard
       onSubmit={(event) => {
         event.preventDefault();
         const trimmed = title.trim();
-        if (trimmed === '') return;
+        if (trimmed === '') {
+          setTitleMissing(true);
+          return;
+        }
         perform(async () => {
           const view = await createCard({ projectId, title: trimmed });
           setTitle('');
@@ -34,9 +43,11 @@ export function NewCardForm({ projects, preferredProjectId, onCreated }: NewCard
       <input
         aria-label="New card title"
         placeholder="New card"
+        aria-invalid={titleMissing}
         value={title}
         onChange={(event) => {
           setTitle(event.target.value);
+          setTitleMissing(false);
         }}
       />
       <select
@@ -53,9 +64,9 @@ export function NewCardForm({ projects, preferredProjectId, onCreated }: NewCard
         ))}
       </select>
       <button type="submit">Create</button>
-      {error !== null && (
+      {(titleMissing || error !== null) && (
         <span role="alert" className="error">
-          {error}
+          {titleMissing ? 'Enter a title for the card' : error}
         </span>
       )}
     </form>

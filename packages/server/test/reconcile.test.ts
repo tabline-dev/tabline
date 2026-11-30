@@ -1,25 +1,9 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import {
-  databasePath,
-  ensureProject,
-  getSession,
-  openDatabase,
-  recordSession,
-} from '@tracker/core';
+import { ensureProject, getSession, recordSession } from '@tracker/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { startReconciling } from '../src/reconcile.ts';
 import { type Tmux, tmuxAvailable } from '../src/tmux.ts';
-import { privateTmux, waitFor } from './tmux-harness.ts';
-
-function openTemporaryDatabase() {
-  const db = openDatabase(databasePath(mkdtempSync(join(tmpdir(), 'trk-reconcile-'))));
-  onTestFinished(() => {
-    if (db.isOpen) db.close();
-  });
-  return db;
-}
+import { openTemporaryDatabase } from './reconcile-harness.ts';
+import { privateTmux, stopTmuxServer, waitFor } from './tmux-harness.ts';
 
 const noTmuxEnv: NodeJS.ProcessEnv = { PATH: '/nonexistent' };
 
@@ -110,7 +94,7 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
   });
 
   it('ends a session whose pane id was reused by a restarted tmux server', async () => {
-    const { tmux, env } = privateTmux();
+    const { tmux, env, socket } = privateTmux();
     const pane = startSleeper(tmux, 'first');
     const earlierPid = Number(tmux.run(['display-message', '-p', '#{pid}']).trim());
     const db = openTemporaryDatabase();
@@ -123,7 +107,7 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
       tmuxServerPid: earlierPid,
       cardIdHint: null,
     });
-    tmux.run(['kill-server']);
+    stopTmuxServer(tmux, socket);
     expect(startSleeper(tmux, 'second')).toBe(pane);
     const stop = startReconciling(
       db,
@@ -137,7 +121,7 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
   });
 
   it('ends a session when the tmux server behind its socket is gone', async () => {
-    const { tmux, env } = privateTmux();
+    const { tmux, env, socket } = privateTmux();
     const pane = startSleeper(tmux, 'doomed');
     const db = openTemporaryDatabase();
     const project = ensureProject(db, '/work/app');
@@ -149,7 +133,7 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
       tmuxServerPid: null,
       cardIdHint: null,
     });
-    tmux.run(['kill-server']);
+    stopTmuxServer(tmux, socket);
     const stop = startReconciling(
       db,
       env,

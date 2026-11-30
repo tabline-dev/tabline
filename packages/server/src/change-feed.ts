@@ -9,6 +9,8 @@ export interface ChangeFeed {
   readonly stop: () => void;
 }
 
+const maxConsecutiveFailures = 5;
+
 export function createChangeFeed(
   db: DatabaseSync,
   pollMs: number,
@@ -21,13 +23,16 @@ export function createChangeFeed(
     }
   };
   let seenVersion = dataVersion(db);
+  let consecutiveFailures = 0;
   const timer = setInterval(() => {
     let version: number;
     try {
       version = dataVersion(db);
+      consecutiveFailures = 0;
     } catch (error) {
       logFailure(error);
-      clearInterval(timer);
+      consecutiveFailures += 1;
+      if (consecutiveFailures >= maxConsecutiveFailures) clearInterval(timer);
       return;
     }
     if (version !== seenVersion) {
@@ -62,12 +67,13 @@ function dataVersion(db: DatabaseSync): number {
   return typeof value === 'number' ? value : Number(value);
 }
 
-export function rejectUpgrade(socket: Duplex, status: 400 | 401 | 403 | 404 | 503): void {
+export function rejectUpgrade(socket: Duplex, status: 400 | 401 | 403 | 404 | 500 | 503): void {
   const reason = {
     400: 'Bad Request',
     401: 'Unauthorized',
     403: 'Forbidden',
     404: 'Not Found',
+    500: 'Internal Server Error',
     503: 'Service Unavailable',
   }[status];
   const grace = setTimeout(() => {

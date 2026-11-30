@@ -5,7 +5,7 @@ import { noteUsage, runNoteCommand } from './commands/note.ts';
 import { planUsage, runPlanCommand } from './commands/plan.ts';
 import { runRunCommand, runUsage } from './commands/run.ts';
 import { openContext } from './context.ts';
-import { UsageError } from './errors.ts';
+import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
 import type { Io } from './io.ts';
 
@@ -37,12 +37,22 @@ export async function run(io: Io): Promise<number> {
     if (group === 'board') return await runBoardCommand(rest, io);
     return runCommand(group, rest, io);
   } catch (error) {
-    if (error instanceof TrackerError || error instanceof UsageError) {
-      io.err(error.message);
+    if (
+      error instanceof TrackerError ||
+      error instanceof UsageError ||
+      error instanceof LaunchFailed
+    ) {
+      io.err(`trk: ${error.message}`);
       return 1;
     }
-    throw error;
+    io.err(unexpectedFailure(error, io.env['TRK_DEBUG'] === '1'));
+    return 2;
   }
+}
+
+export function unexpectedFailure(error: unknown, debug: boolean): string {
+  if (debug && error instanceof Error && error.stack !== undefined) return `trk: ${error.stack}`;
+  return `trk: ${firstLineOf(error)}`;
 }
 
 function runCommand(group: string, args: readonly string[], io: Io): number {

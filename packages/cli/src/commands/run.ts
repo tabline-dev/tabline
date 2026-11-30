@@ -5,8 +5,9 @@ import { getCard, getProject, getSession } from '@tracker/core';
 import type { Launch, Tmux } from '@tracker/server';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { openContext } from '../context.ts';
-import { UsageError } from '../errors.ts';
+import { firstLineOf, LaunchFailed, UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
+import { shellQuote } from '../shell-quote.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 
 export const runUsage =
@@ -15,10 +16,13 @@ export const runUsage =
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export async function runRunCommand(args: readonly string[], io: Io): Promise<number> {
+  const separator = args.indexOf('--');
+  const ownArgs = separator === -1 ? args : args.slice(0, separator);
+  const claudeArgs = separator === -1 ? [] : args.slice(separator + 1);
   const { values, positionals } = parseOrExplain(
     () =>
       parseArgs({
-        args: [...args],
+        args: [...ownArgs],
         allowPositionals: true,
         options: {
           card: { type: 'string' },
@@ -28,12 +32,24 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
       }),
     runUsage,
   );
+  if (positionals.length > 0) {
+    throw new UsageError(
+      `Unexpected argument ${positionals.join(' ')}: put claude arguments after --\nUsage: ${runUsage}`,
+    );
+  }
   const resume = values.resume ?? null;
   if (resume !== null && !sessionIdPattern.test(resume)) {
     throw new UsageError(`Expected a Claude session id, got ${resume}\nUsage: ${runUsage}`);
   }
-  const { attachArgs, createTmux, launchSession, switchArgs, tmuxAvailable, withoutTmux } =
-    await import('@tracker/server');
+  const {
+    attachArgs,
+    createTmux,
+    LaunchFailure,
+    launchSession,
+    switchArgs,
+    tmuxAvailable,
+    withoutTmux,
+  } = await import('@tracker/server');
   if (!tmuxAvailable(io.env)) {
     throw new UsageError(
       'trk run needs tmux. Install it (for example `sudo apt install tmux`) and try again.',
@@ -42,7 +58,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
   const context = openContext(io);
   let launch: Launch;
   try {
-    launch = launchOf(context.db, io.cwd, values.card, resume, positionals);
+    launch = launchOf(context.db, io.cwd, values.card, resume, claudeArgs);
   } finally {
     context.db.close();
   }
@@ -51,7 +67,8 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
   try {
     name = launchSession(tmux, launch, io.env);
   } catch (error) {
-    throw new UsageError(firstLineOf(error));
+    if (!(error instanceof LaunchFailure)) throw error;
+    throw new LaunchFailed(firstLineOf(error), { cause: error });
   }
   if (values.detached || !process.stdin.isTTY) {
     io.out(`Started ${name}`);
@@ -85,10 +102,11 @@ export function planAttach(
   if (parseTmuxEnvironment(tmuxVariable)?.socketPath === tmux.socketPath) {
     return { kind: 'switch' };
   }
-  const socketArguments = tmux.baseArgs.length === 0 ? '' : ` ${tmux.baseArgs.join(' ')}`;
+  const socketArguments =
+    tmux.baseArgs.length === 0 ? '' : ` ${tmux.baseArgs.map(shellQuote).join(' ')}`;
   return {
     kind: 'print',
-    message: `Started ${name}. Attach with: tmux${socketArguments} attach -t ${name}`,
+    message: `Started ${name}. Attach with: tmux${socketArguments} attach -t ${shellQuote(name)}`,
   };
 }
 
@@ -111,9 +129,4 @@ function launchOf(
     resume,
     claudeArgs,
   };
-}
-
-function firstLineOf(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.split('\n')[0] ?? message;
 }

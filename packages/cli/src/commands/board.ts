@@ -19,6 +19,7 @@ export async function runBoardCommand(args: readonly string[], io: Io): Promise<
     boardUsage,
   );
   const port = portOf(values.port);
+  const stopped = io.untilStopped();
   const { defaultWebRoot, startServer } = await import('@tracker/server');
   const server = await startServer({
     home: trackerHome(io.env),
@@ -34,7 +35,7 @@ export async function runBoardCommand(args: readonly string[], io: Io): Promise<
     throw error;
   });
   io.out(`Board: ${server.loginUrl}`);
-  await io.untilStopped();
+  await stopped;
   await server.close();
   return 0;
 }

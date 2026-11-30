@@ -75,3 +75,11 @@ describe('reading a JSON body', () => {
     expect(await post(url, ['[1,2]'], true)).toBe(400);
   });
 });
+
+describe('HttpError', () => {
+  it('carries its class name and status', () => {
+    const error = new HttpError(413, 'too large');
+    expect(error.name).toBe('HttpError');
+    expect(error.status).toBe(413);
+  });
+});

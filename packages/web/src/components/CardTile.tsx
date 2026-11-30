@@ -13,6 +13,7 @@ export function CardTile({ summary, onOpen }: CardTileProps) {
     <button
       type="button"
       className="tile"
+      data-card-id={card.id}
       onClick={() => {
         onOpen(card.id);
       }}

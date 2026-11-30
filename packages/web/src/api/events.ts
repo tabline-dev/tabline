@@ -1,10 +1,17 @@
+import { listProjects } from './client.ts';
 import { currentToken } from './token.ts';
 
 type Listener = () => void;
 
 const listeners = new Set<Listener>();
-const reconnectDelayMs = 1000;
+const baseDelayMs = 1000;
+const maxDelayMs = 30_000;
+const failuresBeforeProbe = 3;
 let socket: WebSocket | null = null;
+let failedAttempts = 0;
+let failingToken: string | null = null;
+let probedToken: string | null = null;
+let probingToken: string | null = null;
 
 export function onChange(listener: Listener): () => void {
   listeners.add(listener);
@@ -16,21 +23,56 @@ export function onChange(listener: Listener): () => void {
 
 function connect(): void {
   if (socket !== null) return;
+  const token = currentToken();
+  if (token !== failingToken) {
+    failingToken = token;
+    failedAttempts = 0;
+  }
   const url = new URL('/events', window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  const token = currentToken();
   if (token !== '') url.searchParams.set('token', token);
-  const opened = new WebSocket(url);
-  socket = opened;
-  opened.addEventListener('message', notifyAll);
-  opened.addEventListener('close', () => {
-    socket = null;
-    setTimeout(() => {
-      if (listeners.size === 0) return;
-      connect();
-      notifyAll();
-    }, reconnectDelayMs);
+  const connection = new WebSocket(url);
+  socket = connection;
+  let wasOpen = false;
+  connection.addEventListener('open', () => {
+    wasOpen = true;
+    failedAttempts = 0;
+    probedToken = null;
   });
+  connection.addEventListener('message', notifyAll);
+  connection.addEventListener('close', () => {
+    socket = null;
+    if (!wasOpen) {
+      failedAttempts += 1;
+      if (failedAttempts >= failuresBeforeProbe) probeOnce(token);
+    }
+    setTimeout(reconnect, reconnectDelayMs());
+  });
+}
+
+function reconnect(): void {
+  if (listeners.size === 0 || currentToken() === '') return;
+  connect();
+  notifyAll();
+}
+
+function reconnectDelayMs(): number {
+  if (failedAttempts === 0) return baseDelayMs;
+  return Math.min(baseDelayMs * 2 ** (failedAttempts - 1), maxDelayMs);
+}
+
+function probeOnce(token: string): void {
+  if (probedToken === token || probingToken === token) return;
+  probingToken = token;
+  listProjects().then(
+    () => {
+      probingToken = null;
+      probedToken = token;
+    },
+    () => {
+      probingToken = null;
+    },
+  );
 }
 
 function notifyAll(): void {

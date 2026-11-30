@@ -1,13 +1,9 @@
 export { getCardView, listCardSummaries } from './card-view.ts';
 export {
-  type CardChanges,
   cardExists,
   createCard,
   getCard,
-  type NewCard,
   setCardStatus,
-  toCard,
-  touchCard,
   updateCard,
 } from './cards.ts';
 export { openDatabase } from './database.ts';
@@ -15,12 +11,11 @@ export {
   CardNotFound,
   PlanItemNotFound,
   ProjectNotFound,
-  SessionHasNoCard,
   SessionNotFound,
   SessionNotOnCard,
   TrackerError,
 } from './errors.ts';
-export { migrate, schemaVersion, userVersion } from './migrations.ts';
+export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
 export { addNote, listNotes } from './notes.ts';
 export { databasePath, errorLogPath, tokenPath, trackerHome } from './paths.ts';
 export {
@@ -28,6 +23,7 @@ export {
   editPlanItem,
   listPlanItems,
   movePlanItem,
+  positionBeside,
   positionOfItem,
   setPlanItemDone,
 } from './plan.ts';
@@ -39,7 +35,6 @@ export {
   getSession,
   recordSession,
   recordStop,
-  type SessionSighting,
   sessionsOfCard,
   setSessionState,
   tmuxSocketsInUse,

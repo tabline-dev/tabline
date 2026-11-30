@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -6,14 +6,22 @@ import {
   attachArgs,
   createTmux,
   exactTarget,
+  FolderMissing,
   isTmuxTarget,
+  LaunchFailure,
   launchSession,
+  launchSessionAsync,
   liveTargets,
+  liveTargetsAsync,
+  ProgramExitedAtOnce,
   type Tmux,
   tmuxArgument,
   tmuxAt,
   tmuxAvailable,
+  tmuxAvailableCached,
+  UnsafeTmuxArgument,
 } from '../src/tmux.ts';
+import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
 
 describe('isTmuxTarget', () => {
@@ -27,6 +35,16 @@ describe('isTmuxTarget', () => {
       expect(isTmuxTarget(target)).toBe(false);
     },
   );
+});
+
+describe('tmuxAvailableCached', () => {
+  it('probes tmux once per environment and remembers the answer', () => {
+    const env: NodeJS.ProcessEnv = { PATH: '/nonexistent' };
+    expect(tmuxAvailableCached(env)).toBe(false);
+    env['PATH'] = process.env['PATH'];
+    expect(tmuxAvailableCached(env)).toBe(false);
+    expect(tmuxAvailable(env)).toBe(tmuxAvailable());
+  });
 });
 
 describe('createTmux socketPath', () => {
@@ -90,7 +108,7 @@ describe('exactTarget', () => {
 
 describe.skipIf(!tmuxAvailable())('launchSession', () => {
   it('runs a program whose folder name contains a space with no arguments', async () => {
-    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'trk-run-')));
+    const cwd = tempFolder('trk-run-');
     const out = join(cwd, 'seen');
     const claude = fakeClaude(`echo ran > "${out}"; sleep 30`, 'with space');
     const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
@@ -116,7 +134,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('passes arguments ending in a semicolon to the program instead of running them as tmux commands', async () => {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-semi-')));
+    const folder = tempFolder('trk-semi-');
     const out = join(folder, 'args');
     const pwned = join(folder, 'pwned');
     const claude = fakeClaude(`for a in "$@"; do printf '[%s]' "$a"; done > "${out}"; sleep 30`);
@@ -143,7 +161,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('starts the program in a named tmux session in the given folder with the card id', async () => {
-    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'trk-run-')));
+    const cwd = tempFolder('trk-run-');
     const out = join(cwd, 'seen');
     const claude = fakeClaude(`echo "$PWD $TRK_CARD_ID $*" > "${out}"; sleep 30`);
     const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
@@ -197,7 +215,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
     'starts the program in a folder named %s exactly',
     async (folderName) => {
       const marker = `trk-marker-${String(process.pid)}-${Math.random().toString(16).slice(2, 8)}`;
-      const parent = realpathSync(mkdtempSync(join(tmpdir(), 'trk-hash-')));
+      const parent = tempFolder('trk-hash-');
       const cwd = join(parent, folderName.replace('TRK_MARKER', marker));
       mkdirSync(cwd);
       const markerPaths = [join(process.cwd(), marker), join(homedir(), marker), join(cwd, marker)];
@@ -226,6 +244,7 @@ function failingTmux(error: Error): Tmux {
     run: () => {
       throw error;
     },
+    runAsync: () => Promise.reject(error),
     baseArgs: [],
     socketPath: '/tmp/tmux-1000/default',
   };
@@ -271,6 +290,8 @@ describe('liveTargets without tmux', () => {
       run: () => {
         throw Object.assign(new Error('spawn tmux ENOENT'), { code: 'ENOENT' });
       },
+      runAsync: () =>
+        Promise.reject(Object.assign(new Error('spawn tmux ENOENT'), { code: 'ENOENT' })),
       baseArgs: [],
       socketPath: '/tmp/tmux-1000/default',
     };
@@ -286,6 +307,51 @@ describe('tmuxArgument', () => {
   });
 
   it('refuses an argument that ends in a backslash and a semicolon', () => {
-    expect(() => tmuxArgument('x\\;')).toThrow(TypeError);
+    expect(() => tmuxArgument('x\\;')).toThrow(UnsafeTmuxArgument);
+  });
+});
+
+describe('launch failures', () => {
+  it.each([
+    ['ProgramExitedAtOnce', ProgramExitedAtOnce],
+    ['FolderMissing', FolderMissing],
+    ['UnsafeTmuxArgument', UnsafeTmuxArgument],
+  ])('names the %s class on its instances', (name, failure) => {
+    expect(new failure('x').name).toBe(name);
+    expect(new failure('x')).toBeInstanceOf(LaunchFailure);
+  });
+});
+
+describe('liveTargetsAsync failures', () => {
+  it('sees no targets when the server is not running', async () => {
+    const tmux = failingTmux(withStderr('no server running on /tmp/tmux-1000/default\n'));
+    expect(await liveTargetsAsync(tmux)).toEqual({ pid: 0, targets: new Set() });
+  });
+
+  it('cannot tell when tmux fails for an unknown reason', async () => {
+    expect(await liveTargetsAsync(failingTmux(withStderr('something odd')))).toBeNull();
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
+  it('starts the program in a named session that liveTargetsAsync then sees', async () => {
+    const claude = fakeClaude('sleep 30');
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const folder = tempFolder('trk-async-');
+    const target = await launchSessionAsync(
+      tmux,
+      { cwd: folder, cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    expect((await liveTargetsAsync(tmux))?.targets.has(target)).toBe(true);
+  });
+
+  it('explains a program that exits at once', async () => {
+    const claude = fakeClaude('exit 3');
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const folder = tempFolder('trk-async-');
+    await expect(
+      launchSessionAsync(tmux, { cwd: folder, cardId: null, resume: null, claudeArgs: [] }, env),
+    ).rejects.toThrow('exited as soon as it started');
   });
 });

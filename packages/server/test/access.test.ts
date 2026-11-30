@@ -1,14 +1,14 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { startServer } from '../src/index.ts';
 import { rawRequest, startTestServer, tempHome } from './harness.ts';
+import { tempFolder } from './temp-folder.ts';
 
 function builtWebRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'trk-web-'));
+  const root = tempFolder('trk-web-');
   writeFileSync(join(root, 'index.html'), '<html><head></head><body>board</body></html>');
   writeFileSync(join(root, 'app.js'), 'console.log(1)');
   return root;
@@ -85,6 +85,21 @@ describe('access to the API', () => {
       status: 404,
       body: { error: 'No such endpoint' },
     });
+  });
+});
+
+describe('an API path without an endpoint', () => {
+  it.each(['/api', '/api/', '/api/cards/', '/api/cards/9007199254740993'])(
+    'answers a JSON 404 for %s',
+    async (path) => {
+      const { api } = await startTestServer();
+      expect(await api('GET', path)).toEqual({ status: 404, body: { error: 'No such endpoint' } });
+    },
+  );
+
+  it('refuses /api without the token instead of serving the board', async () => {
+    const { url } = await startTestServer({ webRoot: builtWebRoot() });
+    expect((await rawRequest(url, { path: '/api' })).status).toBe(401);
   });
 });
 
@@ -314,17 +329,20 @@ describe('a request the server cannot handle', () => {
     expect((await api('GET', '/api/projects')).status).toBe(200);
   });
 
-  it('answers 500 and logs when an asset cannot be read, then keeps serving', async () => {
-    const root = builtWebRoot();
-    writeFileSync(join(root, 'locked.js'), 'x');
-    chmodSync(join(root, 'locked.js'), 0o000);
-    const { url, home } = await startTestServer({ webRoot: root });
-    const response = await rawRequest(url, { path: '/locked.js' });
-    expect(response.status).toBe(500);
-    expect(JSON.parse(response.body)).toEqual({ error: 'Internal error' });
-    expect(readFileSync(join(home, 'errors.log'), 'utf8')).toContain('EACCES');
-    expect((await rawRequest(url, { path: '/app.js' })).status).toBe(200);
-  });
+  it.skipIf(process.getuid?.() === 0)(
+    'answers 500 and logs when an asset cannot be read, then keeps serving',
+    async () => {
+      const root = builtWebRoot();
+      writeFileSync(join(root, 'locked.js'), 'x');
+      chmodSync(join(root, 'locked.js'), 0o000);
+      const { url, home } = await startTestServer({ webRoot: root });
+      const response = await rawRequest(url, { path: '/locked.js' });
+      expect(response.status).toBe(500);
+      expect(JSON.parse(response.body)).toEqual({ error: 'Internal error' });
+      expect(readFileSync(join(home, 'errors.log'), 'utf8')).toContain('EACCES');
+      expect((await rawRequest(url, { path: '/app.js' })).status).toBe(200);
+    },
+  );
 });
 
 describe('starting on a port that is taken', () => {

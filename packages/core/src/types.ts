@@ -9,6 +9,11 @@ export type CardCreator = (typeof cardCreators)[number];
 
 export const userAuthor = 'user';
 
+export type ItemPlacement =
+  | { readonly to: number; readonly before?: never; readonly after?: never }
+  | { readonly before: number; readonly to?: never; readonly after?: never }
+  | { readonly after: number; readonly to?: never; readonly before?: never };
+
 export interface Project {
   readonly id: number;
   readonly path: string;

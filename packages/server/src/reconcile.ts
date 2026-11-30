@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { endSessionsMissingFrom, tmuxSocketsInUse } from '@tracker/core';
-import { liveTargets, tmuxAt } from './tmux.ts';
+import { liveTargetsAsync, tmuxAt } from './tmux.ts';
 
 export function startReconciling(
   db: DatabaseSync,
@@ -9,23 +9,31 @@ export function startReconciling(
   onChange: () => void,
   onFailure: (error: unknown) => void,
 ): () => void {
-  const reconcile = () => {
+  let running = false;
+  let stopped = false;
+  const reconcile = async () => {
+    if (running) return;
+    running = true;
     try {
       let changed = false;
       for (const socketPath of tmuxSocketsInUse(db)) {
-        const live = liveTargets(tmuxAt(env, socketPath));
+        const live = await liveTargetsAsync(tmuxAt(env, socketPath));
+        if (stopped) return;
         if (live === null) continue;
         if (endSessionsMissingFrom(db, socketPath, live.pid, live.targets) > 0) changed = true;
       }
       if (changed) onChange();
     } catch (error) {
-      onFailure(error);
+      if (!stopped) onFailure(error);
+    } finally {
+      running = false;
     }
   };
-  reconcile();
-  const timer = setInterval(reconcile, intervalMs);
+  void reconcile();
+  const timer = setInterval(() => void reconcile(), intervalMs);
   timer.unref();
   return () => {
+    stopped = true;
     clearInterval(timer);
   };
 }
