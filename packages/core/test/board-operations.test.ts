@@ -114,7 +114,14 @@ describe('card summaries', () => {
   it('carry the most recently started session of the card', () => {
     const { db, project, card } = cardWithPlan([]);
     for (const id of ['first', 'second']) {
-      recordSession(db, { id, projectId: project.id, tmuxTarget: null, cardIdHint: null });
+      recordSession(db, {
+        id,
+        projectId: project.id,
+        tmuxTarget: null,
+        tmuxSocket: null,
+        tmuxServerPid: null,
+        cardIdHint: null,
+      });
       attachSessionToCard(db, id, card.id);
     }
     setSessionState(db, 'second', 'working');

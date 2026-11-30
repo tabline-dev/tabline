@@ -18,7 +18,14 @@ describe('getCardView', () => {
       items: ['A'],
     });
     addNote(db, card.id, 'user', 'Check Safari');
-    recordSession(db, { id: 's1', projectId: project.id, tmuxTarget: null, cardIdHint: card.id });
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: card.id,
+    });
     const view = getCardView(db, card.id);
     expect(view.project.name).toBe('app');
     expect(view.items.map((item) => item.text)).toEqual(['A']);

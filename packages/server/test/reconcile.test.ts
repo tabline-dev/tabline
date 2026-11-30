@@ -1,0 +1,232 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  databasePath,
+  ensureProject,
+  getSession,
+  openDatabase,
+  recordSession,
+} from '@tracker/core';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { startReconciling } from '../src/reconcile.ts';
+import { type Tmux, tmuxAvailable } from '../src/tmux.ts';
+import { privateTmux, waitFor } from './tmux-harness.ts';
+
+function openTemporaryDatabase() {
+  const db = openDatabase(databasePath(mkdtempSync(join(tmpdir(), 'trk-reconcile-'))));
+  onTestFinished(() => {
+    if (db.isOpen) db.close();
+  });
+  return db;
+}
+
+const noTmuxEnv: NodeJS.ProcessEnv = { PATH: '/nonexistent' };
+
+function paneOf(tmux: Tmux, name: string): string {
+  return tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_id}']).trim();
+}
+
+function startSleeper(tmux: Tmux, name: string): string {
+  tmux.run(['new-session', '-d', '-s', name, '--', 'sleep', '30']);
+  return paneOf(tmux, name);
+}
+
+describe.skipIf(!tmuxAvailable())('startReconciling', () => {
+  it('ends a session whose pane died on its socket and announces the change', async () => {
+    const { tmux, env } = privateTmux();
+    const pane = startSleeper(tmux, 'doomed');
+    startSleeper(tmux, 'keepalive');
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    tmux.run(['kill-session', '-t', '=doomed']);
+    const onChange = vi.fn();
+    const stop = startReconciling(db, env, 20, onChange, () => undefined);
+    onTestFinished(stop);
+    await waitFor(() => getSession(db, 's1').state === 'ended');
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('keeps a session whose pane is still alive', async () => {
+    const { tmux, env } = privateTmux();
+    const pane = startSleeper(tmux, 'alive');
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const onChange = vi.fn();
+    const stop = startReconciling(db, env, 20, onChange, () => undefined);
+    onTestFinished(stop);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(getSession(db, 's1').state).toBe('idle');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('keeps a live session on one socket although a dead one on another has the same pane id', async () => {
+    const first = privateTmux();
+    const second = privateTmux();
+    const deadPane = startSleeper(first.tmux, 'doomed');
+    startSleeper(first.tmux, 'keepalive');
+    const livePane = startSleeper(second.tmux, 'alive');
+    expect(livePane).toBe(deadPane);
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    const sighting = (id: string, socketPath: string) => ({
+      id,
+      projectId: project.id,
+      tmuxTarget: livePane,
+      tmuxSocket: socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    recordSession(db, sighting('dead', first.tmux.socketPath));
+    recordSession(db, sighting('live', second.tmux.socketPath));
+    first.tmux.run(['kill-session', '-t', '=doomed']);
+    const stop = startReconciling(
+      db,
+      process.env,
+      20,
+      () => undefined,
+      () => undefined,
+    );
+    onTestFinished(stop);
+    await waitFor(() => getSession(db, 'dead').state === 'ended');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(getSession(db, 'live').state).toBe('idle');
+  });
+
+  it('ends a session whose pane id was reused by a restarted tmux server', async () => {
+    const { tmux, env } = privateTmux();
+    const pane = startSleeper(tmux, 'first');
+    const earlierPid = Number(tmux.run(['display-message', '-p', '#{pid}']).trim());
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: earlierPid,
+      cardIdHint: null,
+    });
+    tmux.run(['kill-server']);
+    expect(startSleeper(tmux, 'second')).toBe(pane);
+    const stop = startReconciling(
+      db,
+      env,
+      20,
+      () => undefined,
+      () => undefined,
+    );
+    onTestFinished(stop);
+    await waitFor(() => getSession(db, 's1').state === 'ended');
+  });
+
+  it('ends a session when the tmux server behind its socket is gone', async () => {
+    const { tmux, env } = privateTmux();
+    const pane = startSleeper(tmux, 'doomed');
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    tmux.run(['kill-server']);
+    const stop = startReconciling(
+      db,
+      env,
+      20,
+      () => undefined,
+      () => undefined,
+    );
+    onTestFinished(stop);
+    await waitFor(() => getSession(db, 's1').state === 'ended');
+  });
+});
+
+describe('startReconciling without a working tmux', () => {
+  it('ends nothing when tmux cannot be run', async () => {
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: '%1',
+      tmuxSocket: '/tmp/tmux-1000/gone',
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const onChange = vi.fn();
+    const stop = startReconciling(db, noTmuxEnv, 20, onChange, () => undefined);
+    onTestFinished(stop);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(getSession(db, 's1').state).toBe('idle');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('never ends a session recorded without a socket', async () => {
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: '%1',
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const onChange = vi.fn();
+    const stop = startReconciling(db, process.env, 20, onChange, () => undefined);
+    onTestFinished(stop);
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(getSession(db, 's1').state).toBe('idle');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('reports a failure inside the timer to onFailure instead of throwing', async () => {
+    const db = openTemporaryDatabase();
+    const onFailure = vi.fn();
+    const stop = startReconciling(db, process.env, 20, () => undefined, onFailure);
+    onTestFinished(stop);
+    db.close();
+    await waitFor(() => onFailure.mock.calls.length > 0);
+    expect(onFailure.mock.calls[0]?.[0]).toBeInstanceOf(Error);
+  });
+
+  it('stops checking after the stop function is called', async () => {
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: '%1',
+      tmuxSocket: '/tmp/tmux-1000/gone',
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const onFailure = vi.fn();
+    const stop = startReconciling(db, noTmuxEnv, 20, () => undefined, onFailure);
+    stop();
+    db.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(onFailure).not.toHaveBeenCalled();
+  });
+});

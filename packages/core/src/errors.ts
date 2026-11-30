@@ -40,6 +40,17 @@ export class SessionNotFound extends TrackerError {
   }
 }
 
+export class SessionNotOnCard extends TrackerError {
+  readonly sessionId: string;
+  readonly cardId: number;
+
+  constructor(sessionId: string, cardId: number) {
+    super(`Session ${sessionId} does not belong to card #${String(cardId)}`);
+    this.sessionId = sessionId;
+    this.cardId = cardId;
+  }
+}
+
 export class SessionHasNoCard extends TrackerError {
   readonly sessionId: string;
 

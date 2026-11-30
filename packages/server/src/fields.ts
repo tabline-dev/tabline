@@ -58,12 +58,24 @@ export function optionalTextList(body: JsonObject, field: string): string[] | un
   return value.map((item: string) => item.trim());
 }
 
+const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function optionalSessionId(body: JsonObject, field: string): string | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !sessionIdPattern.test(value)) {
+    throw new HttpError(400, `${field} must be a Claude session id`);
+  }
+  return value;
+}
+
 export function absolutePath(body: JsonObject, field: string): string {
   const value = requiredText(body, field);
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
   if (/[\u0000-\u001f\u007f]/.test(value)) {
     throw new HttpError(400, `${field} must not contain control characters`);
   }
+  if (value.endsWith('\\;')) throw new HttpError(400, `${field} cannot end in \\;`);
   if (!isAbsolute(value)) throw new HttpError(400, `${field} must be an absolute path`);
   return resolve(value);
 }

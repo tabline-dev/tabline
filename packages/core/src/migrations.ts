@@ -54,6 +54,12 @@ const migrations: readonly string[] = [
 
   CREATE INDEX session_by_card ON session (card_id);
   `,
+  `
+  ALTER TABLE session ADD COLUMN tmux_socket TEXT;
+  `,
+  `
+  ALTER TABLE session ADD COLUMN tmux_server_pid INTEGER;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

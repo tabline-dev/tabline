@@ -6,6 +6,7 @@ import {
   createCard,
   editPlanItem,
   ensureProject,
+  getCard,
   getCardView,
   getProject,
   inTransaction,
@@ -13,6 +14,8 @@ import {
   listProjects,
   movePlanItem,
   positionOfItem,
+  SessionNotOnCard,
+  sessionsOfCard,
   setPlanItemDone,
   updateCard,
   userAuthor,
@@ -22,6 +25,7 @@ import {
   numberParam,
   optionalBoolean,
   optionalNonEmptyText,
+  optionalSessionId,
   optionalStatus,
   optionalText,
   optionalTextList,
@@ -30,8 +34,9 @@ import {
   requiredText,
   requireSomeChange,
 } from './fields.ts';
-import type { JsonObject } from './http-json.ts';
+import { HttpError, type JsonObject } from './http-json.ts';
 import { created, ok, type Route } from './routes.ts';
+import { FolderMissing, launchSession, ProgramExitedAtOnce, tmuxAvailable } from './tmux.ts';
 
 const id = '([1-9][0-9]*)';
 
@@ -136,6 +141,33 @@ export const apiRoutes: readonly Route[] = [
       const cardId = numberParam(params, 0);
       addNote(db, cardId, userAuthor, requiredText(body, 'body'));
       return created(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/sessions'),
+    changesData: true,
+    handle: ({ db, params, body, tmux, env }) => {
+      const resume = optionalSessionId(body, 'resume') ?? null;
+      const cardId = numberParam(params, 0);
+      const project = getProject(db, getCard(db, cardId).projectId);
+      if (resume !== null && !sessionsOfCard(db, cardId).some((session) => session.id === resume)) {
+        throw new SessionNotOnCard(resume, cardId);
+      }
+      if (!tmuxAvailable(env)) throw new HttpError(409, 'The board needs tmux to start sessions');
+      try {
+        const target = launchSession(
+          tmux,
+          { cwd: project.path, cardId, resume, claudeArgs: [] },
+          env,
+        );
+        return created({ target });
+      } catch (error) {
+        if (error instanceof ProgramExitedAtOnce || error instanceof FolderMissing) {
+          throw new HttpError(409, error.message);
+        }
+        throw error;
+      }
     },
   },
 ];

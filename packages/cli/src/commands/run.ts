@@ -1,0 +1,119 @@
+import { spawnSync } from 'node:child_process';
+import type { DatabaseSync } from 'node:sqlite';
+import { parseArgs } from 'node:util';
+import { getCard, getProject, getSession } from '@tracker/core';
+import type { Launch, Tmux } from '@tracker/server';
+import { parseOrExplain, parsePositiveInteger } from '../args.ts';
+import { openContext } from '../context.ts';
+import { UsageError } from '../errors.ts';
+import type { Io } from '../io.ts';
+import { parseTmuxEnvironment } from '../tmux-environment.ts';
+
+export const runUsage =
+  'trk run [--card <id>] [--resume <session_id>] [--detached] [-- <claude args>]';
+
+const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export async function runRunCommand(args: readonly string[], io: Io): Promise<number> {
+  const { values, positionals } = parseOrExplain(
+    () =>
+      parseArgs({
+        args: [...args],
+        allowPositionals: true,
+        options: {
+          card: { type: 'string' },
+          resume: { type: 'string' },
+          detached: { type: 'boolean', default: false },
+        },
+      }),
+    runUsage,
+  );
+  const resume = values.resume ?? null;
+  if (resume !== null && !sessionIdPattern.test(resume)) {
+    throw new UsageError(`Expected a Claude session id, got ${resume}\nUsage: ${runUsage}`);
+  }
+  const { attachArgs, createTmux, launchSession, switchArgs, tmuxAvailable, withoutTmux } =
+    await import('@tracker/server');
+  if (!tmuxAvailable(io.env)) {
+    throw new UsageError(
+      'trk run needs tmux. Install it (for example `sudo apt install tmux`) and try again.',
+    );
+  }
+  const context = openContext(io);
+  let launch: Launch;
+  try {
+    launch = launchOf(context.db, io.cwd, values.card, resume, positionals);
+  } finally {
+    context.db.close();
+  }
+  const tmux = createTmux(io.env);
+  let name: string;
+  try {
+    name = launchSession(tmux, launch, io.env);
+  } catch (error) {
+    throw new UsageError(firstLineOf(error));
+  }
+  if (values.detached || !process.stdin.isTTY) {
+    io.out(`Started ${name}`);
+    return 0;
+  }
+  const plan = planAttach(io.env['TMUX'], tmux, name);
+  if (plan.kind === 'print') {
+    io.out(plan.message);
+    return 0;
+  }
+  io.out(`Started ${name}`);
+  const command = plan.kind === 'switch' ? switchArgs(tmux, name) : attachArgs(tmux, name);
+  const result = spawnSync('tmux', command, {
+    stdio: 'inherit',
+    env: plan.kind === 'switch' ? io.env : withoutTmux(io.env),
+  });
+  return result.status ?? 1;
+}
+
+export type AttachPlan =
+  | { readonly kind: 'attach' }
+  | { readonly kind: 'switch' }
+  | { readonly kind: 'print'; readonly message: string };
+
+export function planAttach(
+  tmuxVariable: string | undefined,
+  tmux: Pick<Tmux, 'baseArgs' | 'socketPath'>,
+  name: string,
+): AttachPlan {
+  if (tmuxVariable === undefined || tmuxVariable === '') return { kind: 'attach' };
+  if (parseTmuxEnvironment(tmuxVariable)?.socketPath === tmux.socketPath) {
+    return { kind: 'switch' };
+  }
+  const socketArguments = tmux.baseArgs.length === 0 ? '' : ` ${tmux.baseArgs.join(' ')}`;
+  return {
+    kind: 'print',
+    message: `Started ${name}. Attach with: tmux${socketArguments} attach -t ${name}`,
+  };
+}
+
+function launchOf(
+  db: DatabaseSync,
+  cwd: string,
+  cardOption: string | undefined,
+  resume: string | null,
+  claudeArgs: readonly string[],
+): Launch {
+  const session = resume === null ? null : getSession(db, resume);
+  if (cardOption !== undefined) {
+    const card = getCard(db, parsePositiveInteger(cardOption, 'a card id', runUsage));
+    return { cwd: getProject(db, card.projectId).path, cardId: card.id, resume, claudeArgs };
+  }
+  if (session === null) return { cwd, cardId: null, resume, claudeArgs };
+  return {
+    cwd: getProject(db, session.projectId).path,
+    cardId: session.cardId,
+    resume,
+    claudeArgs,
+  };
+}
+
+function firstLineOf(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.split('\n')[0] ?? message;
+}

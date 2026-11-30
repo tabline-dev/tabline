@@ -46,6 +46,16 @@ describe('projects', () => {
   });
 });
 
+describe('project paths tmux cannot pass', () => {
+  it('refuses a path ending in a backslash and a semicolon', async () => {
+    const server = await startTestServer();
+    expect(await server.api('POST', '/api/projects', { path: '/work/app\\;' })).toEqual({
+      status: 400,
+      body: { error: 'path cannot end in \\;' },
+    });
+  });
+});
+
 describe('project paths with control characters', () => {
   it('refuses a path containing a control character', async () => {
     const server = await startTestServer();

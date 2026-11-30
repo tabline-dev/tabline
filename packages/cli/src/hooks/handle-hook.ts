@@ -14,6 +14,7 @@ import { positiveIntegerOf } from '../args.ts';
 import { projectRootOf } from '../git-root.ts';
 import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
+import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
 
 export const contextLimit = 10_000;
@@ -69,10 +70,13 @@ export function handleHook(event: string, input: HookInput, db: DatabaseSync, io
 }
 
 function sight(input: HookInput, db: DatabaseSync, io: Io): Session {
+  const tmux = parseTmuxEnvironment(io.env['TMUX']);
   return recordSession(db, {
     id: input.sessionId,
     projectId: ensureProject(db, projectRootOf(input.cwd)).id,
     tmuxTarget: io.env['TMUX'] === undefined ? null : (io.env['TMUX_PANE'] ?? null),
+    tmuxSocket: tmux?.socketPath ?? null,
+    tmuxServerPid: tmux?.serverPid ?? null,
     cardIdHint: cardIdHintOf(io.env),
   });
 }

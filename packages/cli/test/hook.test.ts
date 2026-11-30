@@ -153,6 +153,51 @@ describe('recorded /clear sequence', () => {
   });
 });
 
+describe('tmux environment', () => {
+  it('records the tmux socket and pane the hook runs in', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      env: { TMUX: '/tmp/tmux-1000/work,123,0', TMUX_PANE: '%3' },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      tmuxSocket: '/tmp/tmux-1000/work',
+      tmuxTarget: '%3',
+      tmuxServerPid: 123,
+    });
+  });
+
+  it('keeps a comma inside the socket path', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      env: { TMUX: '/tmp/a,b/tmux-1000/default,123,0', TMUX_PANE: '%3' },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      tmuxSocket: '/tmp/a,b/tmux-1000/default',
+      tmuxServerPid: 123,
+    });
+  });
+
+  it('records no socket when TMUX does not end in a server pid and session index', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      env: { TMUX: '/tmp/tmux-1000/default', TMUX_PANE: '%3' },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ tmuxSocket: null, tmuxServerPid: null });
+  });
+
+  it('records no socket outside tmux or when TMUX is empty', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's2', { env: { TMUX: '' } });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      tmuxSocket: null,
+      tmuxTarget: null,
+      tmuxServerPid: null,
+    });
+    expect(sessionIn(sandbox, 's2')).toMatchObject({ tmuxSocket: null });
+  });
+});
+
 describe('session state hooks', () => {
   it('marks the session as working when the user sends a prompt', () => {
     const sandbox = createSandbox();

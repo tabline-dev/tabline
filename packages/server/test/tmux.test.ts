@@ -1,0 +1,291 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  attachArgs,
+  createTmux,
+  exactTarget,
+  isTmuxTarget,
+  launchSession,
+  liveTargets,
+  type Tmux,
+  tmuxArgument,
+  tmuxAt,
+  tmuxAvailable,
+} from '../src/tmux.ts';
+import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
+
+describe('isTmuxTarget', () => {
+  it.each(['%0', '%12', 'trk-0a1b2c3d'])('accepts %s', (target) => {
+    expect(isTmuxTarget(target)).toBe(true);
+  });
+
+  it.each(['', '%', '%1a', 'trk-0A1B2C3D', 'trk-0a1b2c3', '-t', 'main', 'trk-0a1b2c3d;x'])(
+    'refuses %j',
+    (target) => {
+      expect(isTmuxTarget(target)).toBe(false);
+    },
+  );
+});
+
+describe('createTmux socketPath', () => {
+  const uid = String(process.getuid?.() ?? 0);
+
+  it('is the default socket under /tmp without configuration', () => {
+    expect(createTmux({}).socketPath).toBe(`/tmp/tmux-${uid}/default`);
+  });
+
+  it('follows TRK_TMUX_SOCKET and TMUX_TMPDIR', () => {
+    const env = { TRK_TMUX_SOCKET: 'work', TMUX_TMPDIR: '/var/tmp' };
+    expect(createTmux(env).socketPath).toBe(`/var/tmp/tmux-${uid}/work`);
+  });
+});
+
+describe('tmuxAt', () => {
+  it('talks to the given socket file', () => {
+    const tmux = tmuxAt({}, '/run/work.sock');
+    expect(tmux.baseArgs).toEqual(['-S', '/run/work.sock']);
+    expect(tmux.socketPath).toBe('/run/work.sock');
+  });
+
+  it.skipIf(!tmuxAvailable())('sees the panes of the server behind a named socket', () => {
+    const { tmux, env } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '30']);
+    expect(liveTargets(tmuxAt(env, tmux.socketPath))).toEqual(liveTargets(tmux));
+    expect(liveTargets(tmuxAt(env, tmux.socketPath))?.targets.has('trk-0a1b2c3d')).toBe(true);
+  });
+});
+
+describe('attachArgs', () => {
+  it('attaches to a session name exactly through the tmux base arguments', () => {
+    const tmux = tmuxAt({}, '/run/work.sock');
+    expect(attachArgs(tmux, 'trk-0a1b2c3d')).toEqual([
+      '-S',
+      '/run/work.sock',
+      'attach-session',
+      '-t',
+      '=trk-0a1b2c3d',
+    ]);
+  });
+
+  it('attaches to a pane id as it is', () => {
+    expect(attachArgs(tmuxAt({}, '/run/work.sock'), '%4').slice(-2)).toEqual(['-t', '%4']);
+  });
+
+  it('escapes a trailing semicolon in the socket path', () => {
+    expect(attachArgs(tmuxAt({}, '/run/a;'), '%4').slice(0, 2)).toEqual(['-S', '/run/a\\;']);
+  });
+});
+
+describe('exactTarget', () => {
+  it('pins a session name to an exact match', () => {
+    expect(exactTarget('trk-0a1b2c3d')).toBe('=trk-0a1b2c3d');
+  });
+
+  it('leaves a pane id unchanged', () => {
+    expect(exactTarget('%12')).toBe('%12');
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('launchSession', () => {
+  it('runs a program whose folder name contains a space with no arguments', async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'trk-run-')));
+    const out = join(cwd, 'seen');
+    const claude = fakeClaude(`echo ran > "${out}"; sleep 30`, 'with space');
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    launchSession(tmux, { cwd, cardId: null, resume: null, claudeArgs: [] }, env);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe('ran');
+  });
+
+  it('explains a program that exits at once instead of failing on tmux setup', async () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exit 1') });
+    let name = '';
+    try {
+      name = launchSession(
+        tmux,
+        { cwd: tmpdir(), cardId: null, resume: null, claudeArgs: [] },
+        env,
+      );
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/exited as soon as it started$/);
+    }
+    await waitFor(() => name === '' || !(liveTargets(tmux)?.targets.has(name) ?? false));
+  });
+
+  it('passes arguments ending in a semicolon to the program instead of running them as tmux commands', async () => {
+    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-semi-')));
+    const out = join(folder, 'args');
+    const pwned = join(folder, 'pwned');
+    const claude = fakeClaude(`for a in "$@"; do printf '[%s]' "$a"; done > "${out}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    launchSession(
+      tmux,
+      {
+        cwd: folder,
+        cardId: null,
+        resume: 'x;',
+        claudeArgs: ['run-shell', `touch ${pwned}`, 'y;'],
+      },
+      env,
+    );
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8')).toBe(`[--resume][x;][run-shell][touch ${pwned}][y;]`);
+    expect(existsSync(pwned)).toBe(false);
+  });
+
+  it('does not list a user session whose name merely ends with a tracker name', () => {
+    const { tmux } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', 'x trk-0a1b2c3d', '--', 'sleep', '30']);
+    expect(liveTargets(tmux)?.targets.has('trk-0a1b2c3d')).toBe(false);
+  });
+
+  it('starts the program in a named tmux session in the given folder with the card id', async () => {
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'trk-run-')));
+    const out = join(cwd, 'seen');
+    const claude = fakeClaude(`echo "$PWD $TRK_CARD_ID $*" > "${out}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const name = launchSession(
+      tmux,
+      { cwd, cardId: 7, resume: 'abc', claudeArgs: ['--model', 'x'] },
+      env,
+    );
+    expect(name).toMatch(/^trk-[0-9a-f]{8}$/);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe(`${cwd} 7 --resume abc --model x`);
+    expect(tmux.run(['show-options', '-t', name, '-v', 'window-size']).trim()).toBe('latest');
+  });
+
+  it('lists the panes and session names that are alive', () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const name = launchSession(
+      tmux,
+      { cwd: tmpdir(), cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    const targets = liveTargets(tmux)?.targets;
+    expect(targets?.has(name)).toBe(true);
+    expect([...(targets ?? [])].some((target) => /^%\d+$/.test(target))).toBe(true);
+  });
+
+  it('sees no targets when no tmux server runs', () => {
+    const { tmux } = privateTmux();
+    expect(liveTargets(tmux)).toEqual({ pid: 0, targets: new Set() });
+  });
+
+  it('reports the pid of the tmux server behind the panes', () => {
+    const { tmux } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    launchSession(tmux, { cwd: tmpdir(), cardId: null, resume: null, claudeArgs: [] }, {});
+    const serverPid = Number(tmux.run(['display-message', '-p', '#{pid}']).trim());
+    expect(liveTargets(tmux)?.pid).toBe(serverPid);
+  });
+
+  it('ignores a pane whose program has exited and was kept by remain-on-exit', async () => {
+    const { tmux } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '30']);
+    tmux.run(['set-option', '-g', 'remain-on-exit', 'on']);
+    tmux.run(['new-session', '-d', '-s', 'trk-1a1b2c3d', '--', 'true']);
+    await waitFor(() => tmux.run(['list-panes', '-a', '-F', '#{pane_dead}']).includes('1'));
+    const targets = liveTargets(tmux)?.targets;
+    expect(targets?.has('trk-0a1b2c3d')).toBe(true);
+    expect(targets?.has('trk-1a1b2c3d')).toBe(false);
+  });
+
+  it.each(['a#{session_name}b', 'p#(touch TRK_MARKER)', '#', '##x#'])(
+    'starts the program in a folder named %s exactly',
+    async (folderName) => {
+      const marker = `trk-marker-${String(process.pid)}-${Math.random().toString(16).slice(2, 8)}`;
+      const parent = realpathSync(mkdtempSync(join(tmpdir(), 'trk-hash-')));
+      const cwd = join(parent, folderName.replace('TRK_MARKER', marker));
+      mkdirSync(cwd);
+      const markerPaths = [join(process.cwd(), marker), join(homedir(), marker), join(cwd, marker)];
+      try {
+        const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+        const name = launchSession(tmux, { cwd, cardId: null, resume: null, claudeArgs: [] }, env);
+        const shown = tmux.run([
+          'display-message',
+          '-p',
+          '-t',
+          `=${name}:`,
+          '#{pane_current_path}',
+        ]);
+        expect(shown.trim()).toBe(cwd);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(markerPaths.filter((path) => existsSync(path))).toEqual([]);
+      } finally {
+        for (const path of markerPaths) rmSync(path, { force: true });
+      }
+    },
+  );
+});
+
+function failingTmux(error: Error): Tmux {
+  return {
+    run: () => {
+      throw error;
+    },
+    baseArgs: [],
+    socketPath: '/tmp/tmux-1000/default',
+  };
+}
+
+function withStderr(stderr: string, extra: object = {}): Error {
+  return Object.assign(new Error('Command failed'), { stderr, ...extra });
+}
+
+describe('liveTargets failures', () => {
+  it('sees no targets when the server is not running', () => {
+    const tmux = failingTmux(withStderr('no server running on /tmp/tmux-1000/default\n'));
+    expect(liveTargets(tmux)).toEqual({ pid: 0, targets: new Set() });
+  });
+
+  it('sees no targets when the socket file does not exist', () => {
+    const tmux = failingTmux(
+      withStderr('error connecting to /tmp/tmux-1000/x (No such file or directory)\n'),
+    );
+    expect(liveTargets(tmux)).toEqual({ pid: 0, targets: new Set() });
+  });
+
+  it('cannot tell when the socket is not permitted', () => {
+    const tmux = failingTmux(
+      withStderr('error connecting to /tmp/tmux-1000/x (Permission denied)\n'),
+    );
+    expect(liveTargets(tmux)).toBeNull();
+  });
+
+  it('cannot tell when tmux fails for an unknown reason', () => {
+    expect(liveTargets(failingTmux(withStderr('something odd')))).toBeNull();
+  });
+
+  it('cannot tell when tmux times out', () => {
+    const tmux = failingTmux(withStderr('', { code: 'ETIMEDOUT' }));
+    expect(liveTargets(tmux)).toBeNull();
+  });
+});
+
+describe('liveTargets without tmux', () => {
+  it('reports that it cannot tell when tmux cannot be run', () => {
+    const missing = {
+      run: () => {
+        throw Object.assign(new Error('spawn tmux ENOENT'), { code: 'ENOENT' });
+      },
+      baseArgs: [],
+      socketPath: '/tmp/tmux-1000/default',
+    };
+    expect(liveTargets(missing)).toBeNull();
+  });
+});
+
+describe('tmuxArgument', () => {
+  it('escapes a trailing semicolon so tmux does not split the command there', () => {
+    expect(tmuxArgument('x;')).toBe('x\\;');
+    expect(tmuxArgument('a;b')).toBe('a;b');
+    expect(tmuxArgument('plain')).toBe('plain');
+  });
+
+  it('refuses an argument that ends in a backslash and a semicolon', () => {
+    expect(() => tmuxArgument('x\\;')).toThrow(TypeError);
+  });
+});

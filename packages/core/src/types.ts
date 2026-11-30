@@ -49,6 +49,8 @@ export interface Session {
   readonly projectId: number;
   readonly cardId: number | null;
   readonly tmuxTarget: string | null;
+  readonly tmuxSocket: string | null;
+  readonly tmuxServerPid: number | null;
   readonly state: SessionState;
   readonly startedAt: string;
   readonly lastActivityAt: string;

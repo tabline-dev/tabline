@@ -2,6 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../src/database.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
+import { ensureProject } from '../src/projects.ts';
+import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
 import { inTransaction } from '../src/transaction.ts';
 import { tempDatabase, tempDatabasePath } from './temp-database.ts';
 
@@ -28,6 +30,58 @@ describe('openDatabase', () => {
     const path = tempDatabasePath();
     openDatabase(path).close();
     expect(userVersion(openDatabase(path))).toBe(schemaVersion);
+  });
+});
+
+describe('upgrading a database from before tmux sockets were recorded', () => {
+  it('keeps its sessions with no socket and their state', () => {
+    const path = tempDatabasePath();
+    const before = openDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: '%3',
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    setSessionState(before, 's1', 'working');
+    before.exec(
+      'ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;',
+    );
+    before.close();
+    const after = openDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 's1')).toMatchObject({
+      tmuxTarget: '%3',
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      state: 'working',
+    });
+  });
+});
+
+describe('upgrading a database from before tmux server pids were recorded', () => {
+  it('keeps its sessions with a socket and no server pid', () => {
+    const path = tempDatabasePath();
+    const before = openDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: '%3',
+      tmuxSocket: '/tmp/tmux-1000/default',
+      tmuxServerPid: 42,
+      cardIdHint: null,
+    });
+    before.exec('ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;');
+    before.close();
+    expect(getSession(openDatabase(path), 's1')).toMatchObject({
+      tmuxTarget: '%3',
+      tmuxSocket: '/tmp/tmux-1000/default',
+      tmuxServerPid: null,
+    });
   });
 });
 

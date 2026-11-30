@@ -3,14 +3,21 @@ import { boardUsage, runBoardCommand } from './commands/board.ts';
 import { cardUsage, runCardCommand } from './commands/card.ts';
 import { noteUsage, runNoteCommand } from './commands/note.ts';
 import { planUsage, runPlanCommand } from './commands/plan.ts';
+import { runRunCommand, runUsage } from './commands/run.ts';
 import { openContext } from './context.ts';
 import { UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
 import type { Io } from './io.ts';
 
-const usage = ['Usage:', cardUsage, planUsage, noteUsage, boardUsage, 'trk hook <event>'].join(
-  '\n',
-);
+const usage = [
+  'Usage:',
+  cardUsage,
+  planUsage,
+  noteUsage,
+  boardUsage,
+  runUsage,
+  'trk hook <event>',
+].join('\n');
 
 const commands = {
   card: runCardCommand,
@@ -26,6 +33,7 @@ export async function run(io: Io): Promise<number> {
     return 0;
   }
   try {
+    if (group === 'run') return await runRunCommand(rest, io);
     if (group === 'board') return await runBoardCommand(rest, io);
     return runCommand(group, rest, io);
   } catch (error) {

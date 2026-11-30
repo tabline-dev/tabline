@@ -97,3 +97,9 @@ export function moveItem(cardId: number, itemId: number, to: number): Promise<Ca
 export function addNote(cardId: number, body: string): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/notes`, { body }) as Promise<CardView>;
 }
+
+export function startSession(cardId: number, resume: string | null): Promise<{ target: string }> {
+  return request('POST', `${cardPath(cardId)}/sessions`, {
+    ...(resume === null ? {} : { resume }),
+  }) as Promise<{ target: string }>;
+}

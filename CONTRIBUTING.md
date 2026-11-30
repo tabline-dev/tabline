@@ -13,11 +13,17 @@ Node 24 or newer is required. The TypeScript in `core`, `server` and `cli` runs 
 
 - `packages/core`: the SQLite schema and every operation on cards, plan items, notes and sessions. It knows nothing about HTTP, terminals or Claude Code.
 - `packages/cli`: the `trk` command and the `trk hook <event>` entry points that Claude Code calls.
-- `packages/server`: the board's HTTP API and the `/events` WebSocket, on top of `core`.
+- `packages/server`: the board's HTTP API, the `/events` WebSocket, tmux launching and reconciliation, and the `/term` WebSocket that attaches a browser terminal through `node-pty`, on top of `core`.
 - `packages/web`: the board, React and Vite. It talks to the server over HTTP and WebSocket only; from `core` it imports only `@tracker/core/types`.
 - `plugin`: the Claude Code plugin (hooks and the `tracker` skill).
 
 Dependencies point down only: `cli` uses `server` and `core`, `server` uses `core`, `web` uses neither at runtime. `trk` loads the server lazily, so hooks never pay for it.
+
+## tmux and install scripts
+
+The tmux and terminal tests need tmux; without it they are skipped, and CI installs it. Tests never touch your own tmux server or the real `claude`: `TRK_TMUX_SOCKET` makes every tmux call use a private `-L` socket and `TRK_CLAUDE` replaces the program a session runs (see `packages/server/test/tmux-harness.ts`).
+
+`node-pty` is the only dependency allowed to run an install script. `.npmrc` sets `strict-allow-scripts`, and `allowScripts` in `package.json` lists the exact versions allowed (`node-pty`) and denied (`fsevents`, macOS only). A new dependency with an install script fails `npm install` until it is reviewed and listed there.
 
 ## Working on the board
 

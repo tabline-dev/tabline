@@ -23,6 +23,8 @@ const summary: CardSummary = {
     projectId: 1,
     cardId: 7,
     tmuxTarget: '%1',
+    tmuxSocket: '/tmp/tmux-1000/default',
+    tmuxServerPid: null,
     state: 'waiting_for_you',
     startedAt: '2026-11-27T12:00:00.000Z',
     lastActivityAt: '2026-11-27T12:21:00.000Z',

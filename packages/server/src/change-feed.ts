@@ -62,10 +62,14 @@ function dataVersion(db: DatabaseSync): number {
   return typeof value === 'number' ? value : Number(value);
 }
 
-export function rejectUpgrade(socket: Duplex, status: 400 | 401 | 403 | 404): void {
-  const reason = { 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found' }[
-    status
-  ];
+export function rejectUpgrade(socket: Duplex, status: 400 | 401 | 403 | 404 | 503): void {
+  const reason = {
+    400: 'Bad Request',
+    401: 'Unauthorized',
+    403: 'Forbidden',
+    404: 'Not Found',
+    503: 'Service Unavailable',
+  }[status];
   const grace = setTimeout(() => {
     socket.destroy();
   }, 1000);

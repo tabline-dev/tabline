@@ -17,6 +17,7 @@ export {
   ProjectNotFound,
   SessionHasNoCard,
   SessionNotFound,
+  SessionNotOnCard,
   TrackerError,
 } from './errors.ts';
 export { migrate, schemaVersion, userVersion } from './migrations.ts';
@@ -34,12 +35,14 @@ export { ensureProject, findProjectByPath, getProject, listProjects } from './pr
 export {
   attachSessionToCard,
   cardOfSession,
+  endSessionsMissingFrom,
   getSession,
   recordSession,
   recordStop,
   type SessionSighting,
   sessionsOfCard,
   setSessionState,
+  tmuxSocketsInUse,
 } from './sessions.ts';
 export { inTransaction } from './transaction.ts';
 export * from './types.ts';

@@ -1,11 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { JsonObject } from './http-json.ts';
+import type { Tmux } from './tmux.ts';
 
 export interface RouteContext {
   readonly db: DatabaseSync;
   readonly params: readonly string[];
   readonly body: JsonObject;
   readonly query: URLSearchParams;
+  readonly tmux: Tmux;
+  readonly env: NodeJS.ProcessEnv;
 }
 
 export interface RouteResult {

@@ -7,6 +7,8 @@ import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import { startServer } from '../src/index.ts';
 
+const neverReconcileMs = 2 ** 31 - 1;
+
 export interface ApiResponse {
   readonly status: number;
   readonly body: unknown;
@@ -17,6 +19,7 @@ export interface TestServer {
   readonly token: string;
   readonly home: string;
   readonly seed: DatabaseSync;
+  readonly close: () => Promise<void>;
   readonly api: (method: string, path: string, body?: unknown) => Promise<ApiResponse>;
 }
 
@@ -24,6 +27,8 @@ export interface TestServerOptions {
   readonly home?: string;
   readonly webRoot?: string | null;
   readonly allowedOrigins?: readonly string[];
+  readonly env?: NodeJS.ProcessEnv;
+  readonly maxTerminals?: number;
 }
 
 export function tempHome(): string {
@@ -38,17 +43,26 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     webRoot: options.webRoot ?? null,
     allowedOrigins: options.allowedOrigins ?? [],
     changePollMs: 50,
+    reconcileMs: neverReconcileMs,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    ...(options.maxTerminals === undefined ? {} : { maxTerminals: options.maxTerminals }),
   });
   const seed = openDatabase(databasePath(home));
+  let closing: Promise<void> | null = null;
+  const close = () => {
+    closing ??= server.close();
+    return closing;
+  };
   onTestFinished(async () => {
     seed.close();
-    await server.close();
+    await close();
   });
   return {
     url: server.url,
     token: server.token,
     home,
     seed,
+    close,
     api: async (method, path, body) => {
       const response = await fetch(`${server.url}${path}`, {
         method,

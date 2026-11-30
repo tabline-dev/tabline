@@ -18,12 +18,16 @@ import { apiRoutes } from './api.ts';
 import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
 import { createGuard, type Guard, refusalOf } from './guard.ts';
 import { HttpError, readJsonObject, sendJson } from './http-json.ts';
+import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
 import { serveStatic } from './static-files.ts';
+import { createTerminals, type Terminals } from './terminal.ts';
+import { createTmux, type Tmux } from './tmux.ts';
 import { ensureToken } from './token.ts';
 
 export const loopback = '127.0.0.1';
 export const defaultPort = 4477;
+const defaultReconcileMs = 10_000;
 export const defaultWebRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 export interface ServerOptions {
@@ -32,6 +36,9 @@ export interface ServerOptions {
   readonly webRoot: string | null;
   readonly allowedOrigins?: readonly string[];
   readonly changePollMs?: number;
+  readonly reconcileMs?: number;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly maxTerminals?: number;
 }
 
 export interface RunningServer {
@@ -47,11 +54,14 @@ interface Setup {
   readonly guard: Guard;
   readonly webRoot: string | null;
   readonly announceChange: () => void;
+  readonly tmux: Tmux;
+  readonly env: NodeJS.ProcessEnv;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const token = ensureToken(options.home);
   const db = openDatabase(databasePath(options.home));
+  const env = options.env ?? process.env;
   const server = createServer();
   let port: number;
   try {
@@ -63,6 +73,23 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const changes = createChangeFeed(db, options.changePollMs ?? 500, (error) => {
     logFailure(options.home, error);
   });
+  const stopReconciling = startReconciling(
+    db,
+    env,
+    options.reconcileMs ?? defaultReconcileMs,
+    changes.announce,
+    (error) => {
+      logFailure(options.home, error);
+    },
+  );
+  const terminals = createTerminals(
+    db,
+    env,
+    (error) => {
+      logFailure(options.home, error);
+    },
+    options.maxTerminals,
+  );
   const url = `http://${loopback}:${String(port)}`;
   const setup: Setup = {
     home: options.home,
@@ -70,6 +97,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     guard: createGuard(loopback, port, token, options.allowedOrigins ?? []),
     webRoot: options.webRoot,
     announceChange: changes.announce,
+    tmux: createTmux(env),
+    env,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -78,14 +107,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     });
   });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    upgrade(setup, changes, request, socket, head);
+    upgrade(setup, changes, terminals, request, socket, head);
   });
   return {
     url,
     loginUrl: `${url}/#token=${token}`,
     token,
     close: async () => {
+      stopReconciling();
       changes.stop();
+      terminals.stop();
       server.closeAllConnections();
       await new Promise<void>((resolve) => {
         server.close(() => {
@@ -100,6 +131,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 function upgrade(
   setup: Setup,
   changes: ChangeFeed,
+  terminals: Terminals,
   request: IncomingMessage,
   socket: Duplex,
   head: Buffer,
@@ -109,7 +141,7 @@ function upgrade(
   });
   try {
     const url = parseUrl(request);
-    if (url.pathname !== '/events') {
+    if (url.pathname !== '/events' && url.pathname !== '/term') {
       rejectUpgrade(socket, 404);
       return;
     }
@@ -118,7 +150,12 @@ function upgrade(
       rejectUpgrade(socket, refusal === 'forbidden' ? 403 : 401);
       return;
     }
-    changes.accept(request, socket, head);
+    if (url.pathname === '/events') {
+      changes.accept(request, socket, head);
+      return;
+    }
+    const outcome = terminals.accept(request, socket, head);
+    if (outcome !== 'accepted') rejectUpgrade(socket, outcome);
   } catch (error) {
     if (!(error instanceof HttpError)) logFailure(setup.home, error);
     rejectUpgrade(socket, error instanceof HttpError ? 400 : 404);
@@ -188,6 +225,8 @@ async function dispatch(
     params: match.params,
     body,
     query: url.searchParams,
+    tmux: setup.tmux,
+    env: setup.env,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();
