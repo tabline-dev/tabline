@@ -2,6 +2,7 @@ import type { CardSummary, Project } from '@tracker/core/types';
 import { useState } from 'react';
 import { type GroupName, groupCards, groupOrder, groupTitles } from '../workbench/groups.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
+import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { SidebarNewCard } from './SidebarNewCard.tsx';
 
 const collapsedKey = 'tracker.collapsed';
@@ -49,8 +50,9 @@ function SidebarRow({ summary, group, active, showProjectName, onOpen }: Sidebar
           onOpen(card.id);
         }}
       >
-        <span className={`dot dot-${group}`} aria-hidden="true" />
+        <SessionIndicator group={group} />
         <span className="row-title">{card.title}</span>
+        <span className="visually-hidden">{`, ${groupStateNames[group]}`}</span>
         {itemCount > 0 && (
           <span className="row-progress">{`${String(doneCount)}/${String(itemCount)}`}</span>
         )}

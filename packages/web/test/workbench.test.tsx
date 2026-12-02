@@ -106,7 +106,7 @@ describe('Workbench', () => {
     render(<Workbench />);
     await userEvent.click(await within(sidebar()).findByRole('button', { name: /Alpha working/ }));
     expect(within(editor()).getByText('editing card 3')).toBeDefined();
-    expect(within(editor()).getByRole('tab', { name: 'Alpha working' })).toBeDefined();
+    expect(within(editor()).getByRole('tab', { name: 'Alpha working, working' })).toBeDefined();
     expect(window.location.hash).toBe('#card/3');
     await userEvent.click(within(editor()).getByRole('button', { name: 'Close Alpha working' }));
     expect(within(editor()).queryByText('editing card 3')).toBeNull();
@@ -125,14 +125,14 @@ describe('Workbench', () => {
     window.history.replaceState(null, '', '/#card/9');
     render(<Workbench />);
     await within(sidebar()).findByText('Alpha waiting');
-    expect(within(editor()).getByRole('tab', { name: '#9' }).textContent).toBe('#9');
+    expect(within(editor()).getByRole('tab', { name: '#9' }).textContent).toContain('#9');
   });
 
   it('shows no card number as a tab title while the list loads', () => {
     client.listCards.mockReturnValue(new Promise(() => undefined));
     window.history.replaceState(null, '', '/#card/3');
     render(<Workbench />);
-    expect(within(editor()).getByRole('tab', { name: '#3' }).textContent).toBe('…');
+    expect(within(editor()).getByRole('tab', { name: '#3' }).textContent).toContain('…');
   });
 
   it('names the page with a level one heading', () => {
@@ -143,7 +143,9 @@ describe('Workbench', () => {
   it('switches the editor between open tabs', async () => {
     localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 3], active: 3 }));
     render(<Workbench />);
-    await userEvent.click(await within(editor()).findByRole('tab', { name: 'Alpha waiting' }));
+    await userEvent.click(
+      await within(editor()).findByRole('tab', { name: 'Alpha waiting, needs you' }),
+    );
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
 
@@ -235,7 +237,7 @@ describe('Workbench', () => {
       await within(editor()).findByRole('button', { name: 'Close Alpha working' }),
     );
     expect(document.activeElement).toBe(
-      within(editor()).getByRole('tab', { name: 'Alpha waiting' }),
+      within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
     );
   });
 

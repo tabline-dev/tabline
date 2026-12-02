@@ -29,7 +29,11 @@ describe('EditorTabs', () => {
     renderTabs();
     expect(screen.getByRole('tablist', { name: 'Open cards' })).toBeDefined();
     const shown = screen.getAllByRole('tab');
-    expect(shown.map((tab) => tab.textContent)).toEqual(['Rate limiter', 'Dark theme', '#3']);
+    expect(shown.map((tab) => tab.querySelector('.editor-tab-label')?.textContent)).toEqual([
+      'Rate limiter',
+      'Dark theme',
+      '#3',
+    ]);
     expect(shown.map((tab) => tab.getAttribute('aria-selected'))).toEqual([
       'false',
       'true',
@@ -41,18 +45,20 @@ describe('EditorTabs', () => {
 
   it('names the project of a tab in its tooltip', () => {
     renderTabs();
-    expect(screen.getByRole('tab', { name: 'Rate limiter' }).title).toBe('api');
+    expect(screen.getByRole('tab', { name: 'Rate limiter, needs you' }).title).toBe('api');
   });
 
-  it('marks each tab with the state dot of its group', () => {
+  it('marks each tab with the session indicator of its group and names the state', () => {
     renderTabs();
-    const tab = screen.getByRole('tab', { name: 'Rate limiter' });
-    expect(tab.querySelector('.dot-needs-you')).not.toBeNull();
+    const tab = screen.getByRole('tab', { name: 'Rate limiter, needs you' });
+    expect(tab.querySelector('.indicator-breathing')).not.toBeNull();
+    expect(screen.getByRole('tab', { name: 'Dark theme, working' })).toBeDefined();
+    expect(screen.getByRole('tab', { name: '#3' })).toBeDefined();
   });
 
   it('activates a tab on click', async () => {
     const { onActivate } = renderTabs();
-    await userEvent.click(screen.getByRole('tab', { name: 'Rate limiter' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Rate limiter, needs you' }));
     expect(onActivate).toHaveBeenCalledWith(1);
   });
 
@@ -66,7 +72,7 @@ describe('EditorTabs', () => {
   it('closes a tab on middle click', () => {
     const { onClose } = renderTabs();
     fireEvent(
-      screen.getByRole('tab', { name: 'Dark theme' }),
+      screen.getByRole('tab', { name: 'Dark theme, working' }),
       new MouseEvent('auxclick', { bubbles: true, button: 1 }),
     );
     expect(onClose).toHaveBeenCalledWith(2);
@@ -75,7 +81,7 @@ describe('EditorTabs', () => {
   it('ignores other auxiliary clicks', () => {
     const { onClose } = renderTabs();
     fireEvent(
-      screen.getByRole('tab', { name: 'Dark theme' }),
+      screen.getByRole('tab', { name: 'Dark theme, working' }),
       new MouseEvent('auxclick', { bubbles: true, button: 2 }),
     );
     expect(onClose).not.toHaveBeenCalled();
@@ -83,7 +89,7 @@ describe('EditorTabs', () => {
 
   it('moves between tabs with the arrow, Home and End keys', () => {
     const { onActivate } = renderTabs();
-    const active = screen.getByRole('tab', { name: 'Dark theme' });
+    const active = screen.getByRole('tab', { name: 'Dark theme, working' });
     fireEvent.keyDown(active, { key: 'ArrowRight' });
     fireEvent.keyDown(active, { key: 'ArrowLeft' });
     fireEvent.keyDown(active, { key: 'Home' });
@@ -109,7 +115,7 @@ describe('EditorTabs', () => {
       />,
     );
     const tab = screen.getByRole('tab', { name: '#4' });
-    expect(tab.textContent).toBe('…');
+    expect(tab.querySelector('.editor-tab-label')?.textContent).toBe('…');
     expect(screen.getByRole('button', { name: 'Close #4' })).toBeDefined();
   });
 });

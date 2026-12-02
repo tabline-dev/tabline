@@ -2,6 +2,7 @@ import type { Project } from '@tracker/core/types';
 import type { Live } from '../api/use-live.ts';
 import { LiveStatus } from './LiveStatus.tsx';
 import { ProjectMenu } from './ProjectMenu.tsx';
+import { SessionIndicator } from './SessionIndicator.tsx';
 
 export interface StatusBarProps {
   readonly waitingCount: number;
@@ -28,12 +29,12 @@ export function StatusBar({
     <footer className="status-bar">
       {waitingCount > 0 && (
         <button type="button" className="status-item status-waiting" onClick={onOpenWaiting}>
-          <span className="dot dot-needs-you" aria-hidden="true" />
+          <SessionIndicator group="needs-you" />
           {`${String(waitingCount)} need you`}
         </button>
       )}
       <span className="status-item">
-        <span className="dot dot-working" aria-hidden="true" />
+        <SessionIndicator group="working" />
         {`${String(workingCount)} working`}
       </span>
       <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />

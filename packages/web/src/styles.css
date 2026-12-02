@@ -174,6 +174,7 @@ body {
 }
 
 .row {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   column-gap: 8px;
@@ -216,26 +217,65 @@ body {
   font-size: 14px;
 }
 
-.dot {
+.indicator {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--idle);
   flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 1px;
+  border-radius: 50%;
 }
 
-.dot-needs-you {
+.indicator-still {
+  background: var(--idle);
+}
+
+.indicator-hollow {
+  box-shadow: inset 0 0 0 1.5px var(--idle);
+}
+
+.indicator-breathing {
   background: var(--waiting);
+  animation: indicator-breathe 2s ease-in-out infinite;
 }
 
-.dot-working {
-  background: var(--working);
+.indicator-spinner {
+  width: 10px;
+  height: 10px;
+  margin: 0;
+  border: 2px solid color-mix(in srgb, var(--working) 25%, transparent);
+  border-top-color: var(--working);
+  animation: indicator-spin 1s linear infinite;
 }
 
-.dot-done {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--idle);
+@keyframes indicator-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes indicator-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--waiting) 0%, transparent);
+  }
+
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--waiting) 28%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .indicator-spinner,
+  .indicator-breathing {
+    animation: none;
+  }
+
+  .indicator-spinner {
+    transform: rotate(45deg);
+  }
 }
 
 .sidebar-new-card {

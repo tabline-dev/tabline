@@ -40,7 +40,7 @@ describe('Workbench with the card editor', () => {
       .getByRole('button', { name: /Open card/ })
       .focus();
     await userEvent.keyboard('{Escape}');
-    screen.getByRole('tab', { name: 'Open card' }).focus();
+    screen.getByRole('tab', { name: 'Open card, idle' }).focus();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('heading', { level: 2, name: 'Open card' })).toBeDefined();
     expect(window.location.hash).toBe('#card/1');

@@ -1,5 +1,6 @@
 import type { KeyboardEvent, Ref } from 'react';
 import type { GroupName } from '../workbench/groups.ts';
+import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
 export interface EditorTab {
   readonly cardId: number;
@@ -89,8 +90,11 @@ export function EditorTabs({
                 if (event.button === middleButton) event.preventDefault();
               }}
             >
-              {tab.group !== null && <span className={`dot dot-${tab.group}`} aria-hidden="true" />}
-              {tab.title ?? '…'}
+              {tab.group !== null && <SessionIndicator group={tab.group} />}
+              <span className="editor-tab-label">{tab.title ?? '…'}</span>
+              {tab.group !== null && tab.title !== null && (
+                <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
+              )}
             </button>
             <button
               type="button"

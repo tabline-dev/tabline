@@ -119,11 +119,18 @@ describe('Sidebar', () => {
     expect(row(1).hasAttribute('aria-current')).toBe(false);
   });
 
-  it('colours the state dot by group', () => {
+  it('shows the session indicator of each group', () => {
     renderSidebar();
-    expect(row(1).querySelector('.dot-needs-you')).not.toBeNull();
-    expect(row(2).querySelector('.dot-working')).not.toBeNull();
-    expect(row(3).querySelector('.dot-backlog')).not.toBeNull();
+    expect(row(1).querySelector('.indicator-breathing')).not.toBeNull();
+    expect(row(2).querySelector('.indicator-spinner')).not.toBeNull();
+    expect(row(3).querySelector('.indicator-still')).not.toBeNull();
+  });
+
+  it('names the state of each row after its title', () => {
+    renderSidebar();
+    expect(screen.getByRole('button', { name: /^Waiting card, needs you/ })).toBe(row(1));
+    expect(screen.getByRole('button', { name: /^Working card, working/ })).toBe(row(2));
+    expect(screen.getByRole('button', { name: /^Backlog card, backlog/ })).toBe(row(3));
   });
 
   it('shows the last message under a card that needs you', () => {
