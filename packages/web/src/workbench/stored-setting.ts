@@ -7,20 +7,23 @@ export interface StoredSetting<T> {
   readonly subscribe: (listener: () => void) => () => void;
 }
 
-export function storedSetting<T>(
+export function createStoredSetting<T>(
   key: string,
   parse: (raw: string | null) => T,
   serialize: (value: T) => string,
 ): StoredSetting<T> {
   const listeners = new Set<() => void>();
   let parsedFrom: { readonly raw: string | null; readonly value: T } | null = null;
+  let unsaved: string | null = null;
   const read = (): T => {
-    const raw = readStored(key);
+    const raw = unsaved ?? readStored(key);
     if (parsedFrom?.raw !== raw) parsedFrom = { raw, value: parse(raw) };
     return parsedFrom.value;
   };
   const write = (value: T) => {
-    writeStored(key, serialize(value));
+    const raw = serialize(value);
+    writeStored(key, raw);
+    unsaved = readStored(key) === raw ? null : raw;
     for (const listener of listeners) listener();
   };
   const subscribe = (listener: () => void) => {

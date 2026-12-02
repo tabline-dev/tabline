@@ -47,10 +47,11 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
   const [draftLayout, setDraftLayout] = useState<PaneLayout | null>(null);
   const storedLayout = draftLayout ?? persistedLayout;
   const [stackedLayout, setStackedLayout] = useState<PaneLayout | null>(null);
-  const [stackedBasis, setStackedBasis] = useState({ narrow, persistedLayout });
-  if (stackedBasis.narrow !== narrow || stackedBasis.persistedLayout !== persistedLayout) {
-    setStackedBasis({ narrow, persistedLayout });
+  const [layoutBasis, setLayoutBasis] = useState({ narrow, persistedLayout });
+  if (layoutBasis.narrow !== narrow || layoutBasis.persistedLayout !== persistedLayout) {
+    setLayoutBasis({ narrow, persistedLayout });
     setStackedLayout(null);
+    setDraftLayout(null);
   }
   const layout: PaneLayout = narrow
     ? (stackedLayout ?? { ...storedLayout, direction: 'column' })

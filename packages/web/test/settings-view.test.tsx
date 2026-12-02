@@ -125,4 +125,14 @@ describe('SettingsView', () => {
     expect(within(group('Keyboard shortcuts')).getByText('Ctrl+K')).toBeDefined();
     expect(within(group('Keyboard shortcuts')).getByText('Close tab')).toBeDefined();
   });
+
+  it('announces every reset of the pane layout anew', async () => {
+    render(<SettingsView projects={projects} />);
+    const reset = screen.getByRole('button', { name: 'Reset pane layout' });
+    await userEvent.click(reset);
+    const firstMessage = within(group('Layout')).getByText('Pane layout reset.');
+    await userEvent.click(reset);
+    const secondMessage = within(group('Layout')).getByText('Pane layout reset.');
+    expect(secondMessage).not.toBe(firstMessage);
+  });
 });

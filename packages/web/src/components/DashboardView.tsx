@@ -181,9 +181,15 @@ export function DashboardView({ cards, projects, onOpenCard, onShowProject }: Da
         />
       </DashboardSection>
       <DashboardSection id="projects" title="Projects">
-        {projects === null || projects.length === 0 ? (
+        {projects === null && (
+          <p role="status" className="muted dashboard-nothing">
+            Loading…
+          </p>
+        )}
+        {projects?.length === 0 && (
           <p className="muted dashboard-nothing">No projects yet. Add one in Settings.</p>
-        ) : (
+        )}
+        {projects !== null && projects.length > 0 && (
           <div className="project-tiles">
             {projects.map((project) => (
               <ProjectTile

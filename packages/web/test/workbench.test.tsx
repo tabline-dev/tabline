@@ -624,4 +624,15 @@ describe('Workbench views', () => {
     expect(currentView()).toMatch(/^Sessions/);
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
+
+  it('keeps focus in the editor when the active card is opened from the dashboard', async () => {
+    startWithTabs([1], 1);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Alpha waiting' }));
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(document.activeElement).toBe(
+      within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
+    );
+  });
 });

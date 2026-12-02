@@ -1,56 +1,41 @@
 :root {
   color-scheme: light dark;
-  --bg: #f6f6f4;
-  --surface: #ffffff;
-  --surface-sunk: #efefec;
-  --text: #1d1d1b;
-  --muted: #6b6b66;
-  --line: #e0e0db;
-  --accent: #2f6fed;
-  --on-accent: #ffffff;
+  --bg: light-dark(#f6f6f4, #161615);
+  --surface: light-dark(#ffffff, #1f1f1d);
+  --surface-sunk: light-dark(#efefec, #121211);
+  --text: light-dark(#1d1d1b, #ececea);
+  --muted: light-dark(#6b6b66, #9a9a94);
+  --line: light-dark(#e0e0db, #30302d);
+  --accent: light-dark(#2f6fed, #6d9bff);
+  --on-accent: light-dark(#ffffff, #0e1420);
   --working: #1f9d55;
   --waiting: #d97706;
   --idle: #8a8a84;
-  --danger: #c53030;
+  --danger: light-dark(#c53030, #ff7b72);
   --radius: 8px;
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #161615;
-    --surface: #1f1f1d;
-    --surface-sunk: #121211;
-    --text: #ececea;
-    --muted: #9a9a94;
-    --line: #30302d;
-    --accent: #6d9bff;
-    --on-accent: #0e1420;
-    --danger: #ff7b72;
-  }
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #161615;
-  --surface: #1f1f1d;
-  --surface-sunk: #121211;
-  --text: #ececea;
-  --muted: #9a9a94;
-  --line: #30302d;
-  --accent: #6d9bff;
-  --on-accent: #0e1420;
-  --danger: #ff7b72;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 :root {
   --text-base: 16px;
   font-size: var(--text-base);
+}
+
+:root[data-text-size="small"] {
+  --text-base: 14px;
+}
+
+:root[data-text-size="large"] {
+  --text-base: 18px;
 }
 
 * {
@@ -170,7 +155,7 @@ body {
   padding: 0 4px;
   border-radius: 8px;
   background: var(--waiting);
-  color: var(--surface);
+  color: light-dark(var(--text), var(--surface));
   font-size: 11px;
   font-weight: 600;
   line-height: 16px;
@@ -490,13 +475,8 @@ button.dashboard-card-title:hover {
 }
 
 .editor {
-  grid-row: 1;
-  grid-column: 2;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--surface);
 }
 
 .tab-bar {
@@ -1170,12 +1150,6 @@ button.status-item:hover {
 
 .splitter:focus-visible {
   box-shadow: 0 0 0 1px var(--accent);
-}
-
-.workbench > .splitter {
-  grid-row: 1;
-  grid-column: 1;
-  justify-self: end;
 }
 
 .card-pane {

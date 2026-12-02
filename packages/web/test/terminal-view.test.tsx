@@ -242,4 +242,12 @@ describe('TerminalView font', () => {
       { type: 'resize', cols: 110, rows: 36 },
     ]);
   });
+
+  it('sends no resize while a hidden terminal changes its font size', () => {
+    const { rerender } = render(<TerminalView source={{ target: 'trk-1' }} fontSize={13} />);
+    rerender(<TerminalView source={{ target: 'trk-1' }} fontSize={15} />);
+    expect(createdOptions[0]?.fontSize).toBe(15);
+    expect(fitCalls.count).toBe(0);
+    expect(FakeSocket.instances).toHaveLength(0);
+  });
 });

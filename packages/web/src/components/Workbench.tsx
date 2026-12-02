@@ -112,6 +112,9 @@ export function Workbench() {
   };
   const firstWaitingCardId = waiting[0]?.card.id ?? null;
   const openInEditor = (cardId: number) => {
+    if (view !== 'sessions' && cardId === active) {
+      setTabFocusRequest((request) => request + 1);
+    }
     setView('sessions');
     setEditorTakesFocus(true);
     setPickerOpen(false);

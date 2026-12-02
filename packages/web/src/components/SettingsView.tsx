@@ -156,20 +156,20 @@ function ProjectsSetting({ projects }: { readonly projects: readonly Project[] |
 }
 
 function LayoutSetting() {
-  const [reset, setReset] = useState(false);
+  const [resetCount, setResetCount] = useState(0);
   return (
     <div className="settings-row">
       <button
         type="button"
         onClick={() => {
           paneLayoutSetting.write(defaultPaneLayout);
-          setReset(true);
+          setResetCount((count) => count + 1);
         }}
       >
         Reset pane layout
       </button>
       <span role="status" className="muted">
-        {reset ? 'Pane layout reset.' : ''}
+        {resetCount > 0 && <span key={resetCount}>Pane layout reset.</span>}
       </span>
     </div>
   );

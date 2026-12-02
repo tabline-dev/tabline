@@ -154,4 +154,12 @@ describe('DashboardView', () => {
     );
     expect(screen.getByRole('status').textContent).toBe('Loading…');
   });
+
+  it('says the projects are loading until they arrive', () => {
+    render(
+      <DashboardView cards={cards} projects={null} onOpenCard={vi.fn()} onShowProject={vi.fn()} />,
+    );
+    expect(within(section('Projects')).getByRole('status').textContent).toBe('Loading…');
+    expect(within(section('Projects')).queryByText(/No projects yet/)).toBeNull();
+  });
 });

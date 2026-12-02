@@ -257,6 +257,20 @@ describe('CardPanes', () => {
     expect(storedLayout()).toMatchObject({ firstPercent: 60 });
   });
 
+  it('takes up a stored layout after a splitter drag was cancelled', () => {
+    renderPanes();
+    const container = separator().parentElement;
+    if (container === null) throw new Error('no pane container');
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
+    fireEvent.pointerDown(separator(), { button: 0, pointerId: 1, clientX: 400, clientY: 10 });
+    fireEvent.pointerMove(separator(), { pointerId: 1, clientX: 500, clientY: 10 });
+    fireEvent.pointerCancel(separator(), { pointerId: 1 });
+    act(() => {
+      paneLayoutSetting.write({ ...defaultPaneLayout, firstPercent: 30 });
+    });
+    expect(separator().getAttribute('aria-valuenow')).toBe('30');
+  });
+
   describe('on a narrow screen', () => {
     afterEach(() => {
       vi.unstubAllGlobals();

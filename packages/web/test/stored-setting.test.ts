@@ -1,14 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { storedSetting, useStoredSetting } from '../src/workbench/stored-setting.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createStoredSetting, useStoredSetting } from '../src/workbench/stored-setting.ts';
 
-const colour = storedSetting(
+const colour = createStoredSetting(
   'test.colour',
   (raw) => (raw === 'red' || raw === 'blue' ? raw : 'blue'),
   (value) => value,
 );
 
-describe('storedSetting', () => {
+describe('createStoredSetting', () => {
   beforeEach(() => {
     localStorage.clear();
   });
@@ -20,7 +20,7 @@ describe('storedSetting', () => {
   });
 
   it('returns the same value while storage holds the same text', () => {
-    const wide = storedSetting(
+    const wide = createStoredSetting(
       'test.object',
       (raw) => ({ raw }),
       (value) => String(value.raw),
@@ -55,5 +55,20 @@ describe('storedSetting', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'test.colour' }));
     });
     expect(result.current).toBe('red');
+  });
+
+  describe('without working storage', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('keeps the last written value in memory', () => {
+      const fail = (): never => {
+        throw new Error('storage unavailable');
+      };
+      vi.stubGlobal('localStorage', { getItem: fail, setItem: fail });
+      colour.write('red');
+      expect(colour.read()).toBe('red');
+    });
   });
 });
