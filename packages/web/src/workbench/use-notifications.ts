@@ -38,6 +38,14 @@ function isWatchingCard(context: NotificationContext, cardId: number): boolean {
 }
 
 function showWaitingNotification(summary: CardSummary, openCard: (cardId: number) => void): void {
+  try {
+    announceWaiting(summary, openCard);
+  } catch {
+    return;
+  }
+}
+
+function announceWaiting(summary: CardSummary, openCard: (cardId: number) => void): void {
   const notification = new Notification(`${summary.card.title} needs you`, {
     body: summary.latestSession?.lastMessage ?? summary.projectName,
     tag: `card-${String(summary.card.id)}`,
@@ -69,20 +77,41 @@ export function useNotifications(
     if (!isEnabled) return;
     for (const summary of arrived) {
       if (!isWatchingCard(current, summary.card.id)) {
-        showWaitingNotification(summary, current.onOpenCard);
+        showWaitingNotification(summary, (cardId) => {
+          latest.current.context.onOpenCard(cardId);
+        });
       }
     }
   }, [cards]);
+  useEffect(() => {
+    const refreshPermission = () => {
+      setPermission(currentPermission());
+    };
+    window.addEventListener('focus', refreshPermission);
+    document.addEventListener('visibilitychange', refreshPermission);
+    return () => {
+      window.removeEventListener('focus', refreshPermission);
+      document.removeEventListener('visibilitychange', refreshPermission);
+    };
+  }, []);
+  const requesting = useRef(false);
   const toggle = () => {
     if (enabled) {
       notifySetting.write(false);
       return;
     }
     if (unavailableReason !== null) return;
-    void Notification.requestPermission().then((answer) => {
-      setPermission(answer);
-      if (answer === 'granted') notifySetting.write(true);
-    });
+    if (requesting.current) return;
+    requesting.current = true;
+    Notification.requestPermission()
+      .then((answer) => {
+        setPermission(answer);
+        if (answer === 'granted') notifySetting.write(true);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        requesting.current = false;
+      });
   };
   return { enabled, unavailableReason, toggle };
 }

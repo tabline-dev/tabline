@@ -225,4 +225,111 @@ describe('useNotifications', () => {
     expect(focus).toHaveBeenCalledOnce();
     expect(onOpenCard).toHaveBeenCalledWith(1);
   });
+
+  it('opens the card through the latest callback when the notification is clicked', async () => {
+    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+    const first = vi.fn();
+    const second = vi.fn();
+    const { result, rerender } = renderHook(
+      (props: Props & { onOpenCard: (cardId: number) => void }) =>
+        useNotifications(props.cards, {
+          view: props.view,
+          activeCardId: props.activeCardId,
+          onOpenCard: props.onOpenCard,
+        }),
+      { initialProps: { ...sessionsView, onOpenCard: first } },
+    );
+    await enable(result);
+    rerender({ ...sessionsView, cards: [waiting], onOpenCard: first });
+    rerender({ ...sessionsView, cards: [waiting], onOpenCard: second });
+    shown[0]?.onclick?.();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith(1);
+  });
+
+  it('stays off and unblocked when the permission prompt is dismissed', async () => {
+    requestPermission.mockResolvedValue('default');
+    const { result } = renderNotifications(sessionsView);
+    await enable(result);
+    expect(result.current.enabled).toBe(false);
+    expect(result.current.unavailableReason).toBeNull();
+    expect(localStorage.getItem('tracker.notify')).toBeNull();
+  });
+
+  it('stays off and can try again when the permission request fails', async () => {
+    requestPermission.mockRejectedValueOnce(new Error('no prompt'));
+    const { result } = renderNotifications(sessionsView);
+    await enable(result);
+    expect(result.current.enabled).toBe(false);
+    await enable(result);
+    expect(result.current.enabled).toBe(true);
+  });
+
+  it('asks for permission once while a request is pending', async () => {
+    let answer: (value: NotificationPermission) => void = () => undefined;
+    requestPermission.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { result } = renderNotifications(sessionsView);
+    act(() => {
+      result.current.toggle();
+      result.current.toggle();
+    });
+    expect(requestPermission).toHaveBeenCalledOnce();
+    await act(() => {
+      permission = 'granted';
+      answer('granted');
+      return Promise.resolve();
+    });
+    expect(result.current.enabled).toBe(true);
+  });
+
+  it('notifies for each of two cards that start waiting together', async () => {
+    const other = summaryOf(2, { title: 'Test', sessionState: 'waiting_for_you' });
+    const { result, rerender } = renderNotifications({
+      ...sessionsView,
+      cards: [working, summaryOf(2, { title: 'Test', sessionState: 'working' })],
+    });
+    await enable(result);
+    rerender({ ...sessionsView, cards: [waiting, other] });
+    expect(shown.map((entry) => entry.title)).toEqual(['Build needs you', 'Test needs you']);
+  });
+
+  it('keeps notifying the other cards when one notification cannot be shown', async () => {
+    const other = summaryOf(2, { title: 'Test', sessionState: 'waiting_for_you' });
+    const { result, rerender } = renderNotifications({
+      ...sessionsView,
+      cards: [working, summaryOf(2, { title: 'Test', sessionState: 'working' })],
+    });
+    await enable(result);
+    const Working = Notification;
+    let calls = 0;
+    vi.stubGlobal(
+      'Notification',
+      new Proxy(Working, {
+        construct(target, args: [string, NotificationOptions?]) {
+          calls += 1;
+          if (calls === 1) throw new Error('needs a service worker');
+          return Reflect.construct(target, args);
+        },
+      }),
+    );
+    expect(() => {
+      rerender({ ...sessionsView, cards: [waiting, other] });
+    }).not.toThrow();
+    expect(shown.map((entry) => entry.title)).toEqual(['Test needs you']);
+  });
+
+  it('notices a permission change when the window regains focus', () => {
+    permission = 'granted';
+    const { result } = renderNotifications(sessionsView);
+    expect(result.current.unavailableReason).toBeNull();
+    permission = 'denied';
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(result.current.unavailableReason).toMatch(/blocked/);
+  });
 });

@@ -635,4 +635,49 @@ describe('Workbench views', () => {
       within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
     );
   });
+
+  it('notifies when a session starts waiting and opens that card from the notification', async () => {
+    const shown: { title: string; onclick: (() => void) | null }[] = [];
+    class StubNotification {
+      static permission: NotificationPermission = 'default';
+      static requestPermission = () => {
+        StubNotification.permission = 'granted';
+        return Promise.resolve<NotificationPermission>('granted');
+      };
+      title: string;
+      onclick: (() => void) | null = null;
+      constructor(title: string) {
+        this.title = title;
+        shown.push(this);
+      }
+    }
+    vi.stubGlobal('Notification', StubNotification);
+    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+    startWithTabs([1], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Desktop notifications' }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Desktop notifications' }).ariaPressed).toBe(
+        'true',
+      );
+    });
+    client.listCards.mockResolvedValue([
+      ...cards,
+      summaryOf(4, { title: 'Fresh', sessionState: 'waiting_for_you' }),
+    ]);
+    refreshEverything();
+    await waitFor(() => {
+      expect(shown.map((entry) => entry.title)).toEqual(['Fresh needs you']);
+    });
+    act(() => {
+      shown[0]?.onclick?.();
+    });
+    await waitFor(() => {
+      expect(
+        within(editor()).getByRole('tab', { name: 'Fresh, needs you', selected: true }),
+      ).toBeDefined();
+    });
+    vi.unstubAllGlobals();
+  });
 });
