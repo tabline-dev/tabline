@@ -34,6 +34,8 @@ function renderSidebar(
 ) {
   return render(
     <Sidebar
+      id="sidebar"
+      hidden={false}
       cards={overrides.cards ?? mixedCards}
       activeCardId={overrides.activeCardId ?? null}
       showProjectNames={overrides.showProjectNames ?? true}

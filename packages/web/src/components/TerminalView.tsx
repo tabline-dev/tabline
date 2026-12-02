@@ -6,6 +6,7 @@ import { currentToken } from '../api/token.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
+import { shortcutOf } from '../workbench/shortcuts.ts';
 
 export type { TerminalSource } from '../terminal-state.ts';
 
@@ -61,6 +62,7 @@ export function TerminalView({
     const terminal = new Terminal({ cursorBlink: true, fontSize: 13 });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
+    terminal.attachCustomKeyEventHandler((event) => shortcutOf(event) === null);
     terminal.open(host);
     let socket: WebSocket | null = null;
     let sentSize: TerminalSize | null = null;

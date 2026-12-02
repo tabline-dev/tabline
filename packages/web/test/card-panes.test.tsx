@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardPanes } from '../src/components/CardPanes.tsx';
+import { emulateScreenWidth } from './screen-width.ts';
 
 const cardPane = () => screen.getByRole('region', { name: 'Card pane' });
 const terminalPane = () => screen.getByRole('region', { name: 'Terminal pane', hidden: true });
@@ -239,5 +240,33 @@ describe('CardPanes', () => {
     fireEvent.doubleClick(separator());
     expect(storedLayout()).toMatchObject({ firstPercent: 60 });
     expect(separator().getAttribute('aria-valuenow')).toBe('60');
+  });
+
+  describe('on a narrow screen', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('stacks the panes in a column without changing the stored layout', () => {
+      localStorage.setItem(
+        'tracker.paneLayout',
+        JSON.stringify({ direction: 'row', first: 'terminal', firstPercent: 55, maximized: null }),
+      );
+      emulateScreenWidth(800);
+      renderPanes();
+      expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
+      expect(storedLayout()).toEqual({
+        direction: 'row',
+        first: 'terminal',
+        firstPercent: 55,
+        maximized: null,
+      });
+    });
+
+    it('keeps the stored row layout on a wide screen', () => {
+      emulateScreenWidth(1200);
+      renderPanes();
+      expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+    });
   });
 });

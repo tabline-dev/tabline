@@ -1,5 +1,5 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { useState } from 'react';
+import { type Ref, useState } from 'react';
 import { type GroupName, groupCards, groupOrder, groupTitles } from '../workbench/groups.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
@@ -63,6 +63,9 @@ function SidebarRow({ summary, group, active, showProjectName, onOpen }: Sidebar
 }
 
 export interface SidebarProps {
+  readonly id: string;
+  readonly hidden: boolean;
+  readonly ref?: Ref<HTMLElement>;
   readonly cards: readonly CardSummary[] | null;
   readonly activeCardId: number | null;
   readonly showProjectNames: boolean;
@@ -73,6 +76,9 @@ export interface SidebarProps {
 }
 
 export function Sidebar({
+  id,
+  hidden,
+  ref,
   cards,
   activeCardId,
   showProjectNames,
@@ -91,7 +97,7 @@ export function Sidebar({
   };
   const groups = cards === null ? [] : groupCards(cards);
   return (
-    <aside className="sidebar" aria-label="Cards">
+    <aside className="sidebar" id={id} hidden={hidden} ref={ref} aria-label="Cards">
       {cards === null && <p className="sidebar-empty">Loading…</p>}
       {cards?.length === 0 && <p className="sidebar-empty">No cards</p>}
       {groups.map((group) => {

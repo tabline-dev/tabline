@@ -11,6 +11,7 @@ import {
   resizedLayout,
 } from '../workbench/pane-layout.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
+import { useNarrowScreen } from '../workbench/use-narrow-screen.ts';
 import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
 import { Splitter } from './Splitter.tsx';
 
@@ -45,6 +46,7 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
   const [drag, setDrag] = useState<PaneDrag | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const paneElements = useRef<Partial<Record<PaneName, HTMLElement | null>>>({});
+  const direction = useNarrowScreen() ? 'column' : layout.direction;
   useEffect(() => {
     writeStored(paneLayoutKey, JSON.stringify(layout));
   }, [layout]);
@@ -71,7 +73,7 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
   const percentAt = (pointer: PanePoint): number => {
     const rect = container.current?.getBoundingClientRect();
     if (rect === undefined) return layout.firstPercent;
-    return layout.direction === 'row'
+    return direction === 'row'
       ? ((pointer.x - rect.left) / rect.width) * 100
       : ((pointer.y - rect.top) / rect.height) * 100;
   };
@@ -119,12 +121,12 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
   return (
     <div
       ref={container}
-      className={`card-panes card-panes-${layout.direction}${drag === null ? '' : ' card-panes-dragging'}`}
+      className={`card-panes card-panes-${direction}${drag === null ? '' : ' card-panes-dragging'}`}
     >
       {layout.maximized !== 'terminal' && frameOf('card', cardPane)}
       {layout.maximized === null && (
         <Splitter
-          orientation={layout.direction === 'row' ? 'vertical' : 'horizontal'}
+          orientation={direction === 'row' ? 'vertical' : 'horizontal'}
           label="Resize panes"
           value={layout.firstPercent}
           min={20}

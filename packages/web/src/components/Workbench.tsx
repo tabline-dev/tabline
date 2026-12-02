@@ -1,18 +1,22 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type Ref, useEffect, useRef, useState } from 'react';
 import { listCards, listProjects } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
-import { pageTitle, waitingCards } from '../workbench/attention.ts';
+import { nextWaitingCardId, pageTitle, waitingCards } from '../workbench/attention.ts';
 import { groupOf } from '../workbench/groups.ts';
+import { type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
+import { sidebarWidths, useSidebar } from '../workbench/use-sidebar.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
 import { Sidebar } from './Sidebar.tsx';
+import { Splitter } from './Splitter.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const projectKey = 'tracker.project';
 const editorPanelId = 'card-editor';
+const sidebarId = 'sidebar';
 
 const shortcuts: readonly { readonly keys: string; readonly action: string }[] = [
   { keys: 'Ctrl+K', action: 'Command palette' },
@@ -25,6 +29,25 @@ const shortcuts: readonly { readonly keys: string; readonly action: string }[] =
 function storedProjectId(): number | null {
   const stored = Number(readStored(projectKey) ?? '');
   return Number.isInteger(stored) && stored > 0 ? stored : null;
+}
+
+function useShortcuts(run: (shortcut: Shortcut) => void): void {
+  const runner = useRef(run);
+  useEffect(() => {
+    runner.current = run;
+  });
+  useEffect(() => {
+    const runRecognised = (event: KeyboardEvent) => {
+      const shortcut = shortcutOf(event);
+      if (shortcut === null) return;
+      event.preventDefault();
+      runner.current(shortcut);
+    };
+    window.addEventListener('keydown', runRecognised, true);
+    return () => {
+      window.removeEventListener('keydown', runRecognised, true);
+    };
+  }, []);
 }
 
 function useLastReady<T>(live: Live<T>): T | null {
@@ -86,6 +109,9 @@ export function Workbench() {
   const tabFocusPending = useRef(false);
   const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
+  const workbench = useRef<HTMLDivElement>(null);
+  const sidebarElement = useRef<HTMLElement>(null);
+  const sidebar = useSidebar();
   const editorTabOf = (cardId: number): EditorTab => {
     const summary = allCards.find((candidate) => candidate.card.id === cardId);
     if (summary === undefined) {
@@ -120,6 +146,7 @@ export function Workbench() {
   });
   const openInEditor = (cardId: number) => {
     setEditorTakesFocus(true);
+    sidebar.closeOverlay();
     openCard(cardId);
   };
   const closeFromTab = (cardId: number) => {
@@ -127,9 +154,47 @@ export function Workbench() {
     setEditorTakesFocus(false);
     closeCard(cardId);
   };
+  const toggleSidebar = () => {
+    if (sidebarElement.current?.contains(document.activeElement) === true) {
+      tabFocusPending.current = true;
+    }
+    sidebar.toggle();
+  };
+  const openPalette = () => undefined;
+  useShortcuts((shortcut) => {
+    switch (shortcut.kind) {
+      case 'palette':
+        openPalette();
+        return;
+      case 'toggle-sidebar':
+        toggleSidebar();
+        return;
+      case 'close-tab':
+        if (active !== null) closeFromTab(active);
+        return;
+      case 'tab': {
+        const cardId = tabs.open[shortcut.index];
+        if (cardId !== undefined) openInEditor(cardId);
+        return;
+      }
+      case 'next-waiting': {
+        const cardId = nextWaitingCardId(waiting, active);
+        if (cardId !== null) openInEditor(cardId);
+        return;
+      }
+    }
+  });
+  const sidebarWidth = { '--sidebar-width': `${String(sidebar.width)}px` } as CSSProperties;
   return (
-    <div className="workbench">
+    <div
+      ref={workbench}
+      className={`workbench workbench-sidebar-${sidebar.placement}`}
+      style={sidebarWidth}
+    >
       <Sidebar
+        id={sidebarId}
+        hidden={sidebar.placement === 'hidden'}
+        ref={sidebarElement}
         cards={shownCards}
         activeCardId={active}
         showProjectNames={filterProjectId === null}
@@ -138,6 +203,21 @@ export function Workbench() {
         preferredProjectId={filterProjectId}
         onCreated={openInEditor}
       />
+      {sidebar.placement === 'docked' && (
+        <Splitter
+          orientation="vertical"
+          label="Resize sidebar"
+          value={sidebar.width}
+          min={sidebarWidths.min}
+          max={sidebarWidths.max}
+          step={sidebarWidths.step}
+          toValue={(pointer) => pointer.x - (workbench.current?.getBoundingClientRect().left ?? 0)}
+          onChange={sidebar.resize}
+          onReset={() => {
+            sidebar.resize(sidebarWidths.initial);
+          }}
+        />
+      )}
       <main className="editor">
         <h1 className="visually-hidden">tracker</h1>
         {tabs.open.length > 0 && (
@@ -187,6 +267,16 @@ export function Workbench() {
         projects={projects ?? []}
         projectId={filterProjectId}
         onProjectChange={chooseProject}
+        onOpenPalette={openPalette}
+        sidebarToggle={
+          sidebar.narrow
+            ? {
+                expanded: sidebar.placement === 'overlay',
+                controls: sidebarId,
+                onToggle: toggleSidebar,
+              }
+            : null
+        }
       />
     </div>
   );

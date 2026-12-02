@@ -13,6 +13,13 @@ export interface StatusBarProps {
   readonly projectId: number | null;
   readonly onProjectChange: (projectId: number | null) => void;
   readonly onOpenPalette?: () => void;
+  readonly sidebarToggle?: SidebarToggle | null;
+}
+
+export interface SidebarToggle {
+  readonly expanded: boolean;
+  readonly controls: string;
+  readonly onToggle: () => void;
 }
 
 export function StatusBar({
@@ -24,9 +31,21 @@ export function StatusBar({
   projectId,
   onProjectChange,
   onOpenPalette,
+  sidebarToggle = null,
 }: StatusBarProps) {
   return (
     <footer className="status-bar">
+      {sidebarToggle !== null && (
+        <button
+          type="button"
+          className="status-item status-cards"
+          aria-expanded={sidebarToggle.expanded}
+          aria-controls={sidebarToggle.controls}
+          onClick={sidebarToggle.onToggle}
+        >
+          Cards
+        </button>
+      )}
       {waitingCount > 0 && (
         <button type="button" className="status-item status-waiting" onClick={onOpenWaiting}>
           <SessionIndicator group="needs-you" />

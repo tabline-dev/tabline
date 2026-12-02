@@ -1,7 +1,8 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { fitCalls, fitResult, terminalSize } = vi.hoisted(() => ({
+const { fitCalls, fitResult, terminalSize, keyHandler } = vi.hoisted(() => ({
+  keyHandler: { current: null as ((event: KeyboardEvent) => boolean) | null },
   fitCalls: { count: 0 },
   fitResult: { cols: 132, rows: 43 },
   terminalSize: { cols: 80, rows: 24 },
@@ -25,6 +26,9 @@ vi.mock('@xterm/xterm', () => ({
     }
     onBinary() {
       return { dispose() {} };
+    }
+    attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
+      keyHandler.current = handler;
     }
   },
 }));
@@ -156,5 +160,37 @@ describe('TerminalView sizing', () => {
       Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
       Reflect.deleteProperty(HTMLElement.prototype, 'clientHeight');
     }
+  });
+});
+
+describe('TerminalView keys', () => {
+  beforeEach(() => {
+    keyHandler.current = null;
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const terminalTakes = (init: KeyboardEventInit): boolean | undefined =>
+    keyHandler.current?.(new KeyboardEvent('keydown', init));
+
+  it('leaves the workbench shortcuts to the page', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} />);
+    expect(terminalTakes({ key: 'w', code: 'KeyW', altKey: true })).toBe(false);
+    expect(terminalTakes({ key: '2', code: 'Digit2', altKey: true })).toBe(false);
+    expect(terminalTakes({ key: 'n', code: 'KeyN', altKey: true })).toBe(false);
+    expect(terminalTakes({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(false);
+    expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(false);
+  });
+
+  it('passes every other key to the terminal', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} />);
+    expect(terminalTakes({ key: 'a', code: 'KeyA' })).toBe(true);
+    expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'Escape', code: 'Escape' })).toBe(true);
+    expect(terminalTakes({ key: 'b', code: 'KeyB', altKey: true })).toBe(true);
   });
 });

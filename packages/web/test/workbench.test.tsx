@@ -1,7 +1,8 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
+import { emulateScreenWidth } from './screen-width.ts';
 
 const client = vi.hoisted(() => ({
   listCards: vi.fn(),
@@ -21,8 +22,16 @@ vi.mock('../src/api/events.ts', () => ({
 }));
 vi.mock('../src/api/client.ts', () => client);
 vi.mock('../src/components/CardEditor.tsx', () => ({
-  CardEditor: ({ cardId, onMissing }: { cardId: number; onMissing: () => void }) => (
-    <section aria-label="Card editor">
+  CardEditor: ({
+    cardId,
+    focusOnLoad,
+    onMissing,
+  }: {
+    cardId: number;
+    focusOnLoad: boolean;
+    onMissing: () => void;
+  }) => (
+    <section aria-label="Card editor" data-focus-on-load={String(focusOnLoad)}>
       {`editing card ${String(cardId)}`}
       <button type="button" onClick={onMissing}>
         Report missing
@@ -55,6 +64,9 @@ const cards = [
 
 const sidebar = () => screen.getByRole('complementary', { name: 'Cards' });
 const editor = () => screen.getByRole('main');
+const press = (init: KeyboardEventInit): boolean =>
+  fireEvent.keyDown(document.activeElement ?? document.body, init);
+const sidebarSeparator = () => screen.getByRole('separator', { name: 'Resize sidebar' });
 const refreshEverything = () => {
   act(() => {
     for (const listener of changeListeners) listener();
@@ -248,5 +260,141 @@ describe('Workbench', () => {
       await within(editor()).findByRole('button', { name: 'Close Alpha working' }),
     );
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'No card open' }));
+  });
+
+  it('hides the sidebar with Ctrl+B and keeps it hidden after a reload', async () => {
+    const { unmount } = render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    expect(press({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(false);
+    expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+    expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull();
+    expect(localStorage.getItem('tracker.sidebar')).toBe('hidden');
+    unmount();
+    render(<Workbench />);
+    expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+    press({ key: 'b', code: 'KeyB', ctrlKey: true });
+    expect(await within(sidebar()).findByText('Alpha waiting')).toBeDefined();
+  });
+
+  it('moves focus out of the sidebar when Ctrl+B hides it', async () => {
+    render(<Workbench />);
+    (await within(sidebar()).findByRole('button', { name: /Alpha working/ })).focus();
+    press({ key: 'b', code: 'KeyB', ctrlKey: true });
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'No card open' }));
+  });
+
+  it('leaves keys that are not shortcuts to the browser', () => {
+    render(<Workbench />);
+    expect(press({ key: 'w', code: 'KeyW' })).toBe(true);
+    expect(press({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
+  });
+
+  it('activates tabs by their position with Alt and a digit, handing focus to the editor', async () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 3], active: 3 }));
+    render(<Workbench />);
+    const cardEditor = () => within(editor()).getByRole('region', { name: 'Card editor' });
+    await userEvent.click(
+      await within(editor()).findByRole('tab', { name: 'Alpha waiting, needs you' }),
+    );
+    expect(cardEditor().dataset['focusOnLoad']).toBe('false');
+    expect(press({ key: '2', code: 'Digit2', altKey: true })).toBe(false);
+    expect(within(editor()).getByText('editing card 3')).toBeDefined();
+    expect(cardEditor().dataset['focusOnLoad']).toBe('true');
+    press({ key: '1', code: 'Digit1', altKey: true });
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+    press({ key: '5', code: 'Digit5', altKey: true });
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+  });
+
+  it('closes the active tab with Alt+W and focuses the tab that takes its place', async () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 3], active: 3 }));
+    render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    expect(press({ key: 'w', code: 'KeyW', altKey: true })).toBe(false);
+    expect(within(editor()).queryByRole('tab', { name: 'Alpha working, working' })).toBeNull();
+    expect(document.activeElement).toBe(
+      within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
+    );
+  });
+
+  it('does nothing on Alt+W when no tab is open', () => {
+    render(<Workbench />);
+    press({ key: 'w', code: 'KeyW', altKey: true });
+    expect(screen.getByRole('region', { name: 'No card open' })).toBeDefined();
+  });
+
+  it('opens the cards that need you in turn with Alt+N', async () => {
+    render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    press({ key: 'n', code: 'KeyN', altKey: true });
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+    press({ key: 'n', code: 'KeyN', altKey: true });
+    expect(within(editor()).getByText('editing card 2')).toBeDefined();
+    press({ key: 'n', code: 'KeyN', altKey: true });
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+  });
+
+  it('resizes the sidebar with its separator and remembers the width', async () => {
+    const { container, unmount } = render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    expect(sidebarSeparator().getAttribute('aria-valuenow')).toBe('300');
+    sidebarSeparator().focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(sidebarSeparator().getAttribute('aria-valuenow')).toBe('316');
+    expect(localStorage.getItem('tracker.sidebarWidth')).toBe('316');
+    const workbench = container.firstElementChild as HTMLElement;
+    expect(workbench.style.getPropertyValue('--sidebar-width')).toBe('316px');
+    unmount();
+    render(<Workbench />);
+    expect(sidebarSeparator().getAttribute('aria-valuenow')).toBe('316');
+    fireEvent.doubleClick(sidebarSeparator());
+    expect(sidebarSeparator().getAttribute('aria-valuenow')).toBe('300');
+  });
+
+  it('keeps a stored sidebar width within 180 to 480 pixels', () => {
+    localStorage.setItem('tracker.sidebarWidth', '900');
+    render(<Workbench />);
+    expect(sidebarSeparator().getAttribute('aria-valuenow')).toBe('480');
+    expect(sidebarSeparator().getAttribute('aria-valuemin')).toBe('180');
+  });
+
+  describe('on a narrow screen', () => {
+    beforeEach(() => {
+      emulateScreenWidth(800);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('hides the sidebar until the Cards button shows it over the editor', async () => {
+      render(<Workbench />);
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+      const toggle = screen.getByRole('button', { name: 'Cards' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      await userEvent.click(toggle);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+      expect(sidebar().id).toBe(toggle.getAttribute('aria-controls'));
+      expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull();
+    });
+
+    it('closes the sidebar overlay once a card is opened from it', async () => {
+      render(<Workbench />);
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      await userEvent.click(
+        await within(sidebar()).findByRole('button', { name: /Alpha working/ }),
+      );
+      expect(within(editor()).getByText('editing card 3')).toBeDefined();
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+    });
+
+    it('toggles the overlay with Ctrl+B without changing the stored wide-screen choice', () => {
+      render(<Workbench />);
+      press({ key: 'b', code: 'KeyB', ctrlKey: true });
+      expect(sidebar()).toBeDefined();
+      press({ key: 'b', code: 'KeyB', ctrlKey: true });
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+      expect(localStorage.getItem('tracker.sidebar')).toBeNull();
+    });
   });
 });

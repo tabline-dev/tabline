@@ -97,6 +97,32 @@ describe('StatusBar', () => {
     );
     expect(screen.getByRole('alert').textContent).toBe('The server answered 500');
   });
+
+  it('offers no Cards toggle when the sidebar has its own column', () => {
+    renderStatusBar();
+    expect(screen.queryByRole('button', { name: 'Cards' })).toBeNull();
+  });
+
+  it('toggles the sidebar overlay from its Cards button', async () => {
+    const onToggle = vi.fn();
+    render(
+      <StatusBar
+        waitingCount={0}
+        workingCount={0}
+        onOpenWaiting={vi.fn()}
+        connection={connected}
+        projects={projects}
+        projectId={null}
+        onProjectChange={vi.fn()}
+        sidebarToggle={{ expanded: false, controls: 'sidebar', onToggle }}
+      />,
+    );
+    const toggle = screen.getByRole('button', { name: 'Cards' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-controls')).toBe('sidebar');
+    await userEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
 });
 
 const menuButton = (value: string) =>
