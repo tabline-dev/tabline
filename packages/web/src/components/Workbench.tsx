@@ -1,5 +1,5 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { type Ref, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { listCards, listProjects } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import { nextWaitingCardId, pageTitle, waitingCards } from '../workbench/attention.ts';
@@ -8,29 +8,20 @@ import { groupOf } from '../workbench/groups.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
-import { CardEditor } from './CardEditor.tsx';
+import { useView } from '../workbench/use-view.ts';
+import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
-import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
+import { DashboardView } from './DashboardView.tsx';
+import type { EditorTab } from './EditorTabs.tsx';
+import { SessionsView } from './SessionsView.tsx';
+import { SettingsView } from './SettingsView.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const projectKey = 'tracker.project';
-const editorPanelId = 'card-editor';
-
-const shortcuts: readonly { readonly keys: string; readonly action: string }[] = [
-  { keys: 'Ctrl+K', action: 'Open a card' },
-  { keys: 'Alt+W', action: 'Close tab' },
-  { keys: 'Alt+1…9', action: 'Go to tab' },
-  { keys: 'Alt+N', action: 'Next card that needs you' },
-];
 
 function storedProjectId(): number | null {
   const stored = Number(readStored(projectKey) ?? '');
   return Number.isInteger(stored) && stored > 0 ? stored : null;
-}
-
-function focusActiveTabOrEditor(tabStrip: HTMLElement | null, emptyEditor: HTMLElement | null) {
-  const activeTab = tabStrip?.querySelector<HTMLElement>('[aria-selected="true"]');
-  (activeTab ?? emptyEditor)?.focus();
 }
 
 function useShortcuts(run: (shortcut: Shortcut) => boolean): void {
@@ -58,43 +49,6 @@ function useLastReady<T>(live: Live<T>): T | null {
   return live.status === 'ready' ? live.value : lastReady;
 }
 
-interface EmptyEditorProps {
-  readonly firstWaitingCardId: number | null;
-  readonly onOpen: (cardId: number) => void;
-  readonly ref: Ref<HTMLElement>;
-}
-
-function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
-  return (
-    <section className="editor-empty" aria-label="No card open" tabIndex={-1} ref={ref}>
-      <p className="editor-empty-hint">
-        Open a card with <kbd>+</kbd> or <kbd>Ctrl+K</kbd>. Cards whose sessions start or need you
-        open by themselves.
-      </p>
-      <dl className="shortcut-list">
-        {shortcuts.map((shortcut) => (
-          <div key={shortcut.keys}>
-            <dt>
-              <kbd>{shortcut.keys}</kbd>
-            </dt>
-            <dd>{shortcut.action}</dd>
-          </div>
-        ))}
-      </dl>
-      {firstWaitingCardId !== null && (
-        <button
-          type="button"
-          onClick={() => {
-            onOpen(firstWaitingCardId);
-          }}
-        >
-          Open next that needs you
-        </button>
-      )}
-    </section>
-  );
-}
-
 function useTabsFollowingSessions(
   allCards: readonly CardSummary[] | null,
   projectId: number | null,
@@ -113,7 +67,8 @@ function useTabsFollowingSessions(
 
 export function Workbench() {
   const [projectId, setProjectId] = useState(storedProjectId);
-  const { tabs, hadStoredTabs, openCard, addCard, closeCard } = useTabs();
+  const [view, setView] = useView();
+  const { tabs, hadStoredTabs, openCard, addCard, closeCard } = useTabs(view);
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
@@ -125,9 +80,7 @@ export function Workbench() {
     projects === null || projects.some((project) => project.id === projectId) ? projectId : null;
   const [editorTakesFocus, setEditorTakesFocus] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const tabFocusPending = useRef(false);
-  const tabStrip = useRef<HTMLDivElement>(null);
-  const emptyEditor = useRef<HTMLElement>(null);
+  const [tabFocusRequest, setTabFocusRequest] = useState(0);
   const { active } = tabs;
   useTabsFollowingSessions(loadedCards, filterProjectId, hadStoredTabs, (cardIds) => {
     if (active === null) setEditorTakesFocus(false);
@@ -158,18 +111,14 @@ export function Workbench() {
     writeStored(projectKey, next === null ? '' : String(next));
   };
   const firstWaitingCardId = waiting[0]?.card.id ?? null;
-  useEffect(() => {
-    if (!tabFocusPending.current) return;
-    tabFocusPending.current = false;
-    focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
-  });
   const openInEditor = (cardId: number) => {
+    setView('sessions');
     setEditorTakesFocus(true);
     setPickerOpen(false);
     openCard(cardId);
   };
   const closeFromTab = (cardId: number) => {
-    tabFocusPending.current = true;
+    setTabFocusRequest((request) => request + 1);
     setEditorTakesFocus(false);
     closeCard(cardId);
   };
@@ -182,7 +131,7 @@ export function Workbench() {
         openPicker();
         return true;
       case 'close-tab':
-        if (active === null) return false;
+        if (active === null || view !== 'sessions') return false;
         closeFromTab(active);
         return true;
       case 'tab': {
@@ -201,44 +150,41 @@ export function Workbench() {
   });
   return (
     <div className="workbench">
-      <main className="editor">
-        <h1 className="visually-hidden">tracker</h1>
-        <EditorTabs
-          ref={tabStrip}
-          tabs={tabs.open.map(editorTabOf)}
-          activeCardId={active}
-          panelId={editorPanelId}
-          onActivate={(cardId) => {
-            setEditorTakesFocus(false);
-            openCard(cardId);
-          }}
-          onClose={closeFromTab}
-          onOpenPicker={openPicker}
-        />
-        {active === null ? (
-          <EmptyEditor
-            ref={emptyEditor}
-            firstWaitingCardId={firstWaitingCardId}
-            onOpen={openInEditor}
+      <ActivityBar view={view} waitingCount={waiting.length} onSelect={setView} />
+      <SessionsView
+        hidden={view !== 'sessions'}
+        tabs={tabs}
+        editorTabOf={editorTabOf}
+        editorTakesFocus={editorTakesFocus}
+        tabFocusRequest={tabFocusRequest}
+        firstWaitingCardId={firstWaitingCardId}
+        onActivate={(cardId) => {
+          setEditorTakesFocus(false);
+          openCard(cardId);
+        }}
+        onOpen={openInEditor}
+        onClose={closeFromTab}
+        onMissing={closeCard}
+        onOpenPicker={openPicker}
+      />
+      {view === 'dashboard' && (
+        <main className="view view-scroll">
+          <DashboardView
+            cards={loadedCards}
+            projects={projects}
+            onOpenCard={openInEditor}
+            onShowProject={(shownProjectId) => {
+              chooseProject(shownProjectId);
+              setView('sessions');
+            }}
           />
-        ) : (
-          <div
-            className="editor-body"
-            role="tabpanel"
-            id={editorPanelId}
-            aria-labelledby={editorTabId(active)}
-          >
-            <CardEditor
-              key={active}
-              cardId={active}
-              focusOnLoad={editorTakesFocus}
-              onMissing={() => {
-                closeCard(active);
-              }}
-            />
-          </div>
-        )}
-      </main>
+        </main>
+      )}
+      {view === 'settings' && (
+        <main className="view view-scroll">
+          <SettingsView projects={projects} />
+        </main>
+      )}
       <StatusBar
         waitingCount={waiting.length}
         workingCount={workingCount}

@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cardIdFromHash, useTabs } from '../src/workbench/use-tabs.ts';
+import type { ViewName } from '../src/workbench/view.ts';
 
 const storedTabs = () => JSON.parse(localStorage.getItem('tracker.tabs') ?? 'null') as unknown;
 
@@ -103,5 +104,34 @@ describe('useTabs', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(result.current.tabs).toEqual({ open: [7], active: 7 });
+  });
+});
+
+describe('useTabs in another view', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState(null, '', '/board');
+  });
+
+  it('puts the view in the address instead of the active card', () => {
+    const { result, rerender } = renderHook(({ view }) => useTabs(view), {
+      initialProps: { view: 'dashboard' as ViewName },
+    });
+    act(() => {
+      result.current.openCard(7);
+    });
+    expect(window.location.hash).toBe('#dashboard');
+    rerender({ view: 'sessions' });
+    expect(window.location.hash).toBe('#card/7');
+    rerender({ view: 'settings' });
+    expect(window.location.hash).toBe('#settings');
+  });
+
+  it('keeps the view named in the address on load', () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [3], active: 3 }));
+    window.history.replaceState(null, '', '/board#dashboard');
+    const { result } = renderHook(() => useTabs('dashboard'));
+    expect(result.current.tabs).toEqual({ open: [3], active: 3 });
+    expect(window.location.hash).toBe('#dashboard');
   });
 });

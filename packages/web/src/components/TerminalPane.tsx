@@ -4,6 +4,9 @@ import { startSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { initialTerminalState, terminalReducer } from '../terminal-state.ts';
+import { terminalFontSizeOf } from '../workbench/appearance.ts';
+import { textSizeSetting } from '../workbench/settings.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { SessionControls } from './SessionControls.tsx';
 
 const TerminalView = lazy(() =>
@@ -18,6 +21,7 @@ export interface TerminalPaneProps {
 
 export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps) {
   const launch = useAction();
+  const textSize = useStoredSetting(textSizeSetting);
   const [terminal, dispatchTerminal] = useReducer(terminalReducer, initialTerminalState);
   const [closedAttempt, setClosedAttempt] = useState<number | null>(null);
   const [focusOnAttach, setFocusOnAttach] = useState(takeFocus);
@@ -82,6 +86,7 @@ export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps)
         <TerminalView
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
           source={terminal.source}
+          fontSize={terminalFontSizeOf(textSize)}
           focusOnMount={terminal.focusPending && focusOnAttach}
           onFocused={() => {
             dispatchTerminal({ type: 'focused' });

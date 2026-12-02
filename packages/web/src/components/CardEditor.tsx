@@ -4,7 +4,8 @@ import { addItem, addNote, getCard, moveItem, updateCard, updateItem } from '../
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
-import { CardPanes, readStoredPaneLayout } from './CardPanes.tsx';
+import { paneLayoutSetting } from '../workbench/settings.ts';
+import { CardPanes } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
@@ -42,7 +43,7 @@ export function CardEditor({ cardId, focusOnLoad, onMissing }: CardEditorProps) 
   const { error, perform, performAndWait } = useAction();
   const heading = useRef<HTMLHeadingElement>(null);
   const settled = useRef(false);
-  const [terminalCanTakeFocus] = useState(() => readStoredPaneLayout().maximized !== 'card');
+  const [terminalCanTakeFocus] = useState(() => paneLayoutSetting.read().maximized !== 'card');
   const loaded = view.status === 'ready' ? view.value : undefined;
   const missing = loaded === null;
   const attachesByItself =

@@ -1,7 +1,8 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { fitCalls, fitResult, terminalSize, keyHandler } = vi.hoisted(() => ({
+const { fitCalls, fitResult, terminalSize, keyHandler, createdOptions } = vi.hoisted(() => ({
+  createdOptions: [] as { fontSize?: number }[],
   keyHandler: { current: null as ((event: KeyboardEvent) => boolean) | null },
   fitCalls: { count: 0 },
   fitResult: { cols: 132, rows: 43 },
@@ -10,6 +11,11 @@ const { fitCalls, fitResult, terminalSize, keyHandler } = vi.hoisted(() => ({
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
+    options: { fontSize?: number };
+    constructor(options: { fontSize?: number } = {}) {
+      this.options = { ...options };
+      createdOptions.push(this.options);
+    }
     get cols() {
       return terminalSize.cols;
     }
@@ -193,5 +199,47 @@ describe('TerminalView keys', () => {
     expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: '5', code: 'Digit5', altKey: true })).toBe(true);
     expect(terminalTakes({ key: 'Dead', code: 'KeyN', altKey: true })).toBe(true);
+  });
+});
+
+describe('TerminalView font', () => {
+  beforeEach(() => {
+    createdOptions.length = 0;
+    fitCalls.count = 0;
+    fitResult.cols = 132;
+    fitResult.rows = 43;
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('opens the terminal at the given font size', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} fontSize={15} />);
+    expect(createdOptions).toEqual([expect.objectContaining({ fontSize: 15 })]);
+  });
+
+  it('changes the font size in place, refits and tells the server the new size', () => {
+    const { container, rerender } = render(
+      <TerminalView source={{ target: 'trk-1' }} fontSize={13} />,
+    );
+    const host = container.querySelector('section');
+    if (host === null) throw new Error('no terminal host');
+    setHostSize(host, 800, 600);
+    act(() => {
+      resizeCallback();
+    });
+    fitResult.cols = 110;
+    fitResult.rows = 36;
+    rerender(<TerminalView source={{ target: 'trk-1' }} fontSize={15} />);
+    expect(createdOptions).toHaveLength(1);
+    expect(createdOptions[0]?.fontSize).toBe(15);
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(FakeSocket.instances[0]?.sent.map((frame): unknown => JSON.parse(frame))).toEqual([
+      { type: 'resize', cols: 110, rows: 36 },
+    ]);
   });
 });

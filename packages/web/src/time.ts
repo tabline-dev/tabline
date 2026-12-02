@@ -12,3 +12,15 @@ export function clockTime(iso: string): string {
 export function dateTime(iso: string): string {
   return `${day.format(new Date(iso))}, ${clockTime(iso)}`;
 }
+
+const minute = 60_000;
+const hour = 60 * minute;
+const dayLength = 24 * hour;
+
+export function timeSince(iso: string, now: number): string {
+  const elapsed = now - Date.parse(iso);
+  if (elapsed < minute) return 'just now';
+  if (elapsed < hour) return `${String(Math.floor(elapsed / minute))} min ago`;
+  if (elapsed < dayLength) return `${String(Math.floor(elapsed / hour))} h ago`;
+  return `${String(Math.floor(elapsed / dayLength))} d ago`;
+}

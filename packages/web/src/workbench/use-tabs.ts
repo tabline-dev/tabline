@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { readStored, writeStored } from './stored.ts';
 import { parseStoredTabs, type TabsState, tabsReducer } from './tabs.ts';
+import { hashOfView, type ViewName } from './view.ts';
 
 const tabsKey = 'tracker.tabs';
 
@@ -15,9 +16,8 @@ function initialTabs(): TabsState {
   return addressed === null ? stored : tabsReducer(stored, { type: 'open', cardId: addressed });
 }
 
-function mirrorIntoAddress(active: number | null): void {
+function mirrorIntoAddress(hash: string): void {
   const { pathname, search, hash: currentHash, href } = window.location;
-  const hash = active === null ? '' : `#card/${String(active)}`;
   if (currentHash === hash && !href.endsWith('#')) return;
   window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`);
 }
@@ -31,13 +31,15 @@ export interface Tabs {
   readonly activateIndex: (index: number) => void;
 }
 
-export function useTabs(): Tabs {
+export function useTabs(view: ViewName = 'sessions'): Tabs {
   const [hadStoredTabs] = useState(() => readStored(tabsKey) !== null);
   const [tabs, dispatch] = useReducer(tabsReducer, undefined, initialTabs);
   useEffect(() => {
     writeStored(tabsKey, JSON.stringify(tabs));
-    mirrorIntoAddress(tabs.active);
   }, [tabs]);
+  useEffect(() => {
+    mirrorIntoAddress(hashOfView(view, tabs.active));
+  }, [view, tabs.active]);
   useEffect(() => {
     const follow = () => {
       const cardId = cardIdFromHash(window.location.hash);

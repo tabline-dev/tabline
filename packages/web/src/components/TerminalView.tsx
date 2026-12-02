@@ -38,15 +38,21 @@ export interface TerminalViewProps {
   readonly onClosed?: () => void;
   readonly focusOnMount?: boolean;
   readonly onFocused?: () => void;
+  readonly fontSize?: number;
 }
+
+const defaultFontSize = 13;
 
 export function TerminalView({
   source,
   onClosed,
   focusOnMount = false,
   onFocused,
+  fontSize = defaultFontSize,
 }: TerminalViewProps) {
   const container = useRef<HTMLElement>(null);
+  const initialFontSize = useRef(fontSize);
+  const changeFontSize = useRef<((size: number) => void) | null>(null);
   const closedHandler = useRef(onClosed);
   const focusRequest = useRef({ focusOnMount, onFocused });
   useEffect(() => {
@@ -58,7 +64,7 @@ export function TerminalView({
     const host = container.current;
     if (host === null) return;
     let disposed = false;
-    const terminal = new Terminal({ cursorBlink: true, fontSize: 13 });
+    const terminal = new Terminal({ cursorBlink: true, fontSize: initialFontSize.current });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.attachCustomKeyEventHandler((event) => !event.defaultPrevented);
@@ -101,7 +107,7 @@ export function TerminalView({
       });
     };
     const hasSize = () => host.clientWidth > 0 && host.clientHeight > 0;
-    const observer = new ResizeObserver(() => {
+    const refit = () => {
       if (!hasSize()) return;
       if (socket === null) {
         connect();
@@ -112,7 +118,13 @@ export function TerminalView({
       if (sameSize(sentSize, size)) return;
       sentSize = size;
       sendFrame({ type: 'resize', ...size });
-    });
+    };
+    const observer = new ResizeObserver(refit);
+    changeFontSize.current = (size) => {
+      if (terminal.options.fontSize === size) return;
+      terminal.options.fontSize = size;
+      refit();
+    };
     observer.observe(host);
     if (hasSize()) connect();
     if (focusRequest.current.focusOnMount) {
@@ -121,6 +133,7 @@ export function TerminalView({
     }
     return () => {
       disposed = true;
+      changeFontSize.current = null;
       observer.disconnect();
       pacer.stop();
       typing.dispose();
@@ -129,5 +142,9 @@ export function TerminalView({
       terminal.dispose();
     };
   }, [parameter, value]);
+  useEffect(() => {
+    initialFontSize.current = fontSize;
+    changeFontSize.current?.(fontSize);
+  }, [fontSize]);
   return <section className="terminal" ref={container} aria-label="Terminal" />;
 }

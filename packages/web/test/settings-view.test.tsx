@@ -1,0 +1,128 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
+
+vi.mock('../src/api/client.ts', () => ({ addProject }));
+
+const { SettingsView } = await import('../src/components/SettingsView.tsx');
+
+const projects = [
+  { id: 1, name: 'alpha', path: '/work/alpha' },
+  { id: 2, name: 'beta', path: '/work/beta' },
+];
+
+const group = (name: string) => screen.getByRole('region', { name });
+const storedLayout = (): unknown =>
+  JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
+
+describe('SettingsView', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    addProject.mockReset();
+  });
+
+  it('shows its groups in order under one heading', () => {
+    render(<SettingsView projects={projects} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Appearance', 'Notifications', 'Projects', 'Layout', 'Keyboard shortcuts']);
+  });
+
+  it('follows the system theme and medium text size by default', () => {
+    render(<SettingsView projects={projects} />);
+    const theme = within(group('Appearance')).getByRole('radiogroup', { name: 'Theme' });
+    const size = within(group('Appearance')).getByRole('radiogroup', { name: 'Text size' });
+    expect(within(theme).getByRole<HTMLInputElement>('radio', { name: 'System' }).checked).toBe(
+      true,
+    );
+    expect(within(size).getByRole<HTMLInputElement>('radio', { name: 'Medium' }).checked).toBe(
+      true,
+    );
+  });
+
+  it('remembers the chosen theme and text size', async () => {
+    render(<SettingsView projects={projects} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Large' }));
+    expect(localStorage.getItem('tracker.theme')).toBe('dark');
+    expect(localStorage.getItem('tracker.textSize')).toBe('large');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Dark' }).checked).toBe(true);
+  });
+
+  it('shows the stored theme and text size', () => {
+    localStorage.setItem('tracker.theme', 'light');
+    localStorage.setItem('tracker.textSize', 'small');
+    render(<SettingsView projects={projects} />);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Small' }).checked).toBe(true);
+  });
+
+  it('offers the notifications toggle as not yet available without notifications', () => {
+    render(<SettingsView projects={projects} />);
+    const toggle = within(group('Notifications')).getByRole<HTMLInputElement>('checkbox', {
+      name: 'Desktop notifications',
+    });
+    expect(toggle.disabled).toBe(true);
+    expect(within(group('Notifications')).getByText('Available soon')).toBeDefined();
+  });
+
+  it('toggles desktop notifications when they are available', async () => {
+    const onToggle = vi.fn();
+    render(<SettingsView projects={projects} notifications={{ enabled: true, onToggle }} />);
+    const toggle = screen.getByRole<HTMLInputElement>('checkbox', {
+      name: 'Desktop notifications',
+    });
+    expect(toggle.checked).toBe(true);
+    await userEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Available soon')).toBeNull();
+  });
+
+  it('lists the projects with their paths', () => {
+    render(<SettingsView projects={projects} />);
+    const rows = within(group('Projects')).getAllByRole('listitem');
+    expect(rows.map((row) => row.textContent)).toEqual(['alpha/work/alpha', 'beta/work/beta']);
+  });
+
+  it('adds a project by its path', async () => {
+    addProject.mockResolvedValue({ id: 3, name: 'gamma', path: '/work/gamma' });
+    render(<SettingsView projects={projects} />);
+    await userEvent.click(within(group('Projects')).getByRole('button', { name: 'Add project' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '/work/gamma');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(addProject).toHaveBeenCalledWith('/work/gamma');
+    expect(await within(group('Projects')).findByRole('button', { name: 'Add project' })).toBe(
+      document.activeElement,
+    );
+  });
+
+  it('resets the pane layout to the default', async () => {
+    localStorage.setItem(
+      'tracker.paneLayout',
+      JSON.stringify({
+        direction: 'column',
+        first: 'terminal',
+        firstPercent: 70,
+        maximized: 'card',
+      }),
+    );
+    render(<SettingsView projects={projects} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
+    expect(storedLayout()).toEqual({
+      direction: 'row',
+      first: 'card',
+      firstPercent: 40,
+      maximized: null,
+    });
+    expect(within(group('Layout')).getByRole('status').textContent).toBe('Pane layout reset.');
+  });
+
+  it('lists the keyboard shortcuts', () => {
+    render(<SettingsView projects={projects} />);
+    expect(within(group('Keyboard shortcuts')).getByText('Ctrl+K')).toBeDefined();
+    expect(within(group('Keyboard shortcuts')).getByText('Close tab')).toBeDefined();
+  });
+});

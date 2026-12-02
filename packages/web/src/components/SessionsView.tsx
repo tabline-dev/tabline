@@ -1,0 +1,109 @@
+import { type Ref, useEffect, useRef } from 'react';
+import type { TabsState } from '../workbench/tabs.ts';
+import { CardEditor } from './CardEditor.tsx';
+import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
+import { ShortcutList } from './ShortcutList.tsx';
+
+const editorPanelId = 'card-editor';
+
+interface EmptyEditorProps {
+  readonly firstWaitingCardId: number | null;
+  readonly onOpen: (cardId: number) => void;
+  readonly ref: Ref<HTMLElement>;
+}
+
+function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
+  return (
+    <section className="editor-empty" aria-label="No card open" tabIndex={-1} ref={ref}>
+      <p className="editor-empty-hint">
+        Open a card with <kbd>+</kbd> or <kbd>Ctrl+K</kbd>. Cards whose sessions start or need you
+        open by themselves.
+      </p>
+      <ShortcutList />
+      {firstWaitingCardId !== null && (
+        <button
+          type="button"
+          onClick={() => {
+            onOpen(firstWaitingCardId);
+          }}
+        >
+          Open next that needs you
+        </button>
+      )}
+    </section>
+  );
+}
+
+function focusActiveTabOrEditor(tabStrip: HTMLElement | null, emptyEditor: HTMLElement | null) {
+  const activeTab = tabStrip?.querySelector<HTMLElement>('[aria-selected="true"]');
+  (activeTab ?? emptyEditor)?.focus();
+}
+
+export interface SessionsViewProps {
+  readonly hidden: boolean;
+  readonly tabs: TabsState;
+  readonly editorTabOf: (cardId: number) => EditorTab;
+  readonly editorTakesFocus: boolean;
+  readonly tabFocusRequest: number;
+  readonly firstWaitingCardId: number | null;
+  readonly onActivate: (cardId: number) => void;
+  readonly onOpen: (cardId: number) => void;
+  readonly onClose: (cardId: number) => void;
+  readonly onMissing: (cardId: number) => void;
+  readonly onOpenPicker: () => void;
+}
+
+export function SessionsView({
+  hidden,
+  tabs,
+  editorTabOf,
+  editorTakesFocus,
+  tabFocusRequest,
+  firstWaitingCardId,
+  onActivate,
+  onOpen,
+  onClose,
+  onMissing,
+  onOpenPicker,
+}: SessionsViewProps) {
+  const tabStrip = useRef<HTMLDivElement>(null);
+  const emptyEditor = useRef<HTMLElement>(null);
+  const { active } = tabs;
+  useEffect(() => {
+    if (tabFocusRequest === 0) return;
+    focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
+  }, [tabFocusRequest]);
+  return (
+    <main className="editor view" hidden={hidden}>
+      <h1 className="visually-hidden">tracker</h1>
+      <EditorTabs
+        ref={tabStrip}
+        tabs={tabs.open.map(editorTabOf)}
+        activeCardId={active}
+        panelId={editorPanelId}
+        onActivate={onActivate}
+        onClose={onClose}
+        onOpenPicker={onOpenPicker}
+      />
+      {active === null ? (
+        <EmptyEditor ref={emptyEditor} firstWaitingCardId={firstWaitingCardId} onOpen={onOpen} />
+      ) : (
+        <div
+          className="editor-body"
+          role="tabpanel"
+          id={editorPanelId}
+          aria-labelledby={editorTabId(active)}
+        >
+          <CardEditor
+            key={active}
+            cardId={active}
+            focusOnLoad={editorTakesFocus}
+            onMissing={() => {
+              onMissing(active);
+            }}
+          />
+        </div>
+      )}
+    </main>
+  );
+}

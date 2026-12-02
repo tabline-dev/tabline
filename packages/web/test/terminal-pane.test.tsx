@@ -10,12 +10,20 @@ const terminalMounts = vi.hoisted(() => ({ sources: [] as unknown[] }));
 
 vi.mock('../src/api/client.ts', () => ({ startSession }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
-  TerminalView: ({ source, onClosed }: { source: TerminalSource; onClosed: () => void }) => {
+  TerminalView: ({
+    source,
+    onClosed,
+    fontSize,
+  }: {
+    source: TerminalSource;
+    onClosed: () => void;
+    fontSize: number;
+  }) => {
     useEffect(() => {
       terminalMounts.sources.push(source);
     }, [source]);
     return (
-      <div data-testid="terminal-view">
+      <div data-testid="terminal-view" data-font-size={String(fontSize)}>
         <button type="button" onClick={onClosed}>
           drop connection
         </button>
@@ -53,6 +61,13 @@ describe('TerminalPane', () => {
   beforeEach(() => {
     startSession.mockReset();
     terminalMounts.sources = [];
+    localStorage.clear();
+  });
+
+  it('sizes the terminal font by the chosen text size', async () => {
+    localStorage.setItem('tracker.textSize', 'large');
+    renderPane([session()]);
+    expect((await screen.findByTestId('terminal-view')).dataset['fontSize']).toBe('15');
   });
 
   it('attaches the terminal of a live tmux session by itself', async () => {

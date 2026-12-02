@@ -1,0 +1,217 @@
+import type { Project } from '@tracker/core/types';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type TextSize, type Theme, textSizes, themes } from '../workbench/appearance.ts';
+import { defaultPaneLayout } from '../workbench/pane-layout.ts';
+import { paneLayoutSetting, textSizeSetting, themeSetting } from '../workbench/settings.ts';
+import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
+import { AddProjectForm } from './ProjectMenu.tsx';
+import { ShortcutList } from './ShortcutList.tsx';
+
+const themeLabels: Readonly<Record<Theme, string>> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+};
+
+const textSizeLabels: Readonly<Record<TextSize, string>> = {
+  small: 'Small',
+  medium: 'Medium',
+  large: 'Large',
+};
+
+function SettingsGroup({
+  id,
+  title,
+  children,
+}: {
+  readonly id: string;
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  const headingId = `settings-${id}`;
+  return (
+    <section className="settings-group" aria-labelledby={headingId}>
+      <h2 id={headingId} className="view-heading">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+interface SegmentedChoiceProps<T extends string> {
+  readonly name: string;
+  readonly label: string;
+  readonly options: readonly T[];
+  readonly labels: Readonly<Record<T, string>>;
+  readonly setting: StoredSetting<T>;
+}
+
+function SegmentedChoice<T extends string>({
+  name,
+  label,
+  options,
+  labels,
+  setting,
+}: SegmentedChoiceProps<T>) {
+  const chosen = useStoredSetting(setting);
+  const labelId = `${name}-label`;
+  return (
+    <div className="settings-row">
+      <span id={labelId} className="settings-label">
+        {label}
+      </span>
+      <div className="segmented" role="radiogroup" aria-labelledby={labelId}>
+        {options.map((option) => (
+          <label key={option} className="segment">
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={option === chosen}
+              onChange={() => {
+                setting.write(option);
+              }}
+            />
+            <span>{labels[option]}</span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface NotificationsToggle {
+  readonly enabled: boolean;
+  readonly onToggle: () => void;
+}
+
+function NotificationsSetting({
+  notifications,
+}: {
+  readonly notifications: NotificationsToggle | undefined;
+}) {
+  return (
+    <div className="settings-row">
+      <label className="settings-check">
+        <input
+          type="checkbox"
+          checked={notifications?.enabled ?? false}
+          disabled={notifications === undefined}
+          onChange={notifications?.onToggle}
+        />
+        Desktop notifications
+      </label>
+      {notifications === undefined && <span className="muted">Available soon</span>}
+    </div>
+  );
+}
+
+function ProjectsSetting({ projects }: { readonly projects: readonly Project[] | null }) {
+  const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const addButtonWantsFocus = useRef(false);
+  useEffect(() => {
+    if (adding || !addButtonWantsFocus.current) return;
+    addButtonWantsFocus.current = false;
+    addButton.current?.focus();
+  }, [adding]);
+  const stopAdding = () => {
+    addButtonWantsFocus.current = true;
+    setAdding(false);
+  };
+  return (
+    <>
+      {projects !== null && projects.length > 0 ? (
+        <ul className="settings-projects">
+          {projects.map((project) => (
+            <li key={project.id}>
+              <span className="settings-project-name">{project.name}</span>
+              <span className="settings-project-path">{project.path}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{projects === null ? 'Loading…' : 'No projects yet.'}</p>
+      )}
+      {adding ? (
+        <AddProjectForm
+          className="settings-add-project"
+          onAdded={stopAdding}
+          onCancel={stopAdding}
+        />
+      ) : (
+        <button
+          ref={addButton}
+          type="button"
+          onClick={() => {
+            setAdding(true);
+          }}
+        >
+          Add project
+        </button>
+      )}
+    </>
+  );
+}
+
+function LayoutSetting() {
+  const [reset, setReset] = useState(false);
+  return (
+    <div className="settings-row">
+      <button
+        type="button"
+        onClick={() => {
+          paneLayoutSetting.write(defaultPaneLayout);
+          setReset(true);
+        }}
+      >
+        Reset pane layout
+      </button>
+      <span role="status" className="muted">
+        {reset ? 'Pane layout reset.' : ''}
+      </span>
+    </div>
+  );
+}
+
+export interface SettingsViewProps {
+  readonly projects: readonly Project[] | null;
+  readonly notifications?: NotificationsToggle;
+}
+
+export function SettingsView({ projects, notifications }: SettingsViewProps) {
+  return (
+    <div className="view-page settings">
+      <h1 className="view-title">Settings</h1>
+      <SettingsGroup id="appearance" title="Appearance">
+        <SegmentedChoice
+          name="theme"
+          label="Theme"
+          options={themes}
+          labels={themeLabels}
+          setting={themeSetting}
+        />
+        <SegmentedChoice
+          name="text-size"
+          label="Text size"
+          options={textSizes}
+          labels={textSizeLabels}
+          setting={textSizeSetting}
+        />
+      </SettingsGroup>
+      <SettingsGroup id="notifications" title="Notifications">
+        <NotificationsSetting notifications={notifications} />
+      </SettingsGroup>
+      <SettingsGroup id="projects" title="Projects">
+        <ProjectsSetting projects={projects} />
+      </SettingsGroup>
+      <SettingsGroup id="layout" title="Layout">
+        <LayoutSetting />
+      </SettingsGroup>
+      <SettingsGroup id="shortcuts" title="Keyboard shortcuts">
+        <ShortcutList />
+      </SettingsGroup>
+    </div>
+  );
+}

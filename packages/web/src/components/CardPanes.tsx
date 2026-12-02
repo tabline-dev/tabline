@@ -7,19 +7,13 @@ import {
   layoutAfterDrop,
   type PaneLayout,
   type PaneName,
-  parseStoredPaneLayout,
   resizedLayout,
 } from '../workbench/pane-layout.ts';
-import { readStored, writeStored } from '../workbench/stored.ts';
+import { paneLayoutSetting } from '../workbench/settings.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useNarrowScreen } from '../workbench/use-narrow-screen.ts';
 import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
 import { Splitter } from './Splitter.tsx';
-
-const paneLayoutKey = 'tracker.paneLayout';
-
-export function readStoredPaneLayout(): PaneLayout {
-  return parseStoredPaneLayout(readStored(paneLayoutKey));
-}
 
 const paneTitles: Readonly<Record<PaneName, string>> = { card: 'Card', terminal: 'Terminal' };
 
@@ -49,11 +43,13 @@ export interface CardPanesProps {
 
 export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
   const narrow = useNarrowScreen();
-  const [storedLayout, setStoredLayout] = useState(readStoredPaneLayout);
+  const persistedLayout = useStoredSetting(paneLayoutSetting);
+  const [draftLayout, setDraftLayout] = useState<PaneLayout | null>(null);
+  const storedLayout = draftLayout ?? persistedLayout;
   const [stackedLayout, setStackedLayout] = useState<PaneLayout | null>(null);
-  const [stackedForNarrow, setStackedForNarrow] = useState(narrow);
-  if (stackedForNarrow !== narrow) {
-    setStackedForNarrow(narrow);
+  const [stackedBasis, setStackedBasis] = useState({ narrow, persistedLayout });
+  if (stackedBasis.narrow !== narrow || stackedBasis.persistedLayout !== persistedLayout) {
+    setStackedBasis({ narrow, persistedLayout });
     setStackedLayout(null);
   }
   const layout: PaneLayout = narrow
@@ -65,8 +61,12 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
       setStackedLayout(next);
       return;
     }
-    setStoredLayout(next);
-    if (persist) writeStored(paneLayoutKey, JSON.stringify(next));
+    if (!persist) {
+      setDraftLayout(next);
+      return;
+    }
+    setDraftLayout(null);
+    paneLayoutSetting.write(next);
   };
   const [drag, setDrag] = useState<PaneDrag | null>(null);
   const container = useRef<HTMLDivElement>(null);

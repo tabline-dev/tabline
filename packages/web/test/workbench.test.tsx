@@ -510,3 +510,118 @@ describe('Workbench', () => {
     }
   });
 });
+
+describe('Workbench views', () => {
+  const view = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+  const currentView = () =>
+    within(screen.getByRole('navigation', { name: 'Views' }))
+      .getAllByRole('button')
+      .find((button) => button.getAttribute('aria-current') === 'page')
+      ?.getAttribute('aria-label');
+
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    client.listCards.mockResolvedValue(cards);
+    client.listProjects.mockResolvedValue(projects);
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('starts on the sessions view and shows the sessions that need you on its badge', async () => {
+    render(<Workbench />);
+    expect(await screen.findByRole('button', { name: 'Sessions, 2 need you' })).toBeDefined();
+    expect(currentView()).toBe('Sessions, 2 need you');
+  });
+
+  it('switches views from the activity bar, keeping the open card mounted, with the view in the address', async () => {
+    startWithTabs([1], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(view('Dashboard'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
+    expect(window.location.hash).toBe('#dashboard');
+    expect(screen.queryByRole('region', { name: 'Card editor' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Card editor', hidden: true })).toBeDefined();
+    await userEvent.click(view('Settings'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
+    expect(window.location.hash).toBe('#settings');
+    await userEvent.click(view('Sessions'));
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+    expect(window.location.hash).toBe('#card/1');
+    expect(screen.getByRole('contentinfo')).toBeDefined();
+  });
+
+  it('opens on the view named in the address and follows the address', async () => {
+    startWithTabs([1], 1);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(currentView()).toBe('Dashboard');
+    expect(window.location.hash).toBe('#dashboard');
+    act(() => {
+      window.history.pushState(null, '', '/#settings');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(currentView()).toBe('Settings');
+    act(() => {
+      window.history.pushState(null, '', '/#card/3');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getByText('editing card 3')).toBeDefined();
+  });
+
+  it('opens a card from the dashboard in its tab on the sessions view', async () => {
+    startWithTabs([], null);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Beta waiting' }));
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getByRole('tab', { name: 'Beta waiting, needs you' })).toBeDefined();
+    expect(within(editor()).getByText('editing card 2')).toBeDefined();
+    expect(window.location.hash).toBe('#card/2');
+  });
+
+  it('shows the sessions of a project from its dashboard tile', async () => {
+    startWithTabs([], null);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    const projectsSection = await screen.findByRole('region', { name: 'Projects' });
+    await userEvent.click(within(projectsSection).getByRole('button', { name: /^beta/ }));
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(screen.getByRole('button', { name: 'Project filter: beta' })).toBeDefined();
+    expect(localStorage.getItem('tracker.project')).toBe('2');
+  });
+
+  it('opens a card picked on another view on the sessions view', async () => {
+    startWithTabs([], null);
+    window.history.replaceState(null, '', '/#settings');
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(press({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(false);
+    await userEvent.click(within(picker()).getByRole('option', { name: /Alpha working/ }));
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getByText('editing card 3')).toBeDefined();
+  });
+
+  it('goes to a tab with Alt and a digit from another view but leaves Alt+W to the page there', async () => {
+    startWithTabs([1, 3], 1);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(press({ key: 'w', code: 'KeyW', altKey: true })).toBe(true);
+    expect(press({ key: '2', code: 'Digit2', altKey: true })).toBe(false);
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getAllByRole('tab')).toHaveLength(2);
+    expect(within(editor()).getByText('editing card 3')).toBeDefined();
+  });
+
+  it('opens the first card that needs you from the status bar on another view', async () => {
+    startWithTabs([], null);
+    window.history.replaceState(null, '', '/#settings');
+    render(<Workbench />);
+    await userEvent.click(await cardsLoaded());
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+  });
+});

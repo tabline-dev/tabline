@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardPanes } from '../src/components/CardPanes.tsx';
+import { defaultPaneLayout } from '../src/workbench/pane-layout.ts';
+import { paneLayoutSetting } from '../src/workbench/settings.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
 const cardPane = () => screen.getByRole('region', { name: 'Card pane' });
@@ -320,5 +322,19 @@ describe('CardPanes', () => {
       renderPanes();
       expect(separator().getAttribute('aria-orientation')).toBe('vertical');
     });
+  });
+
+  it('takes up a layout reset written elsewhere without a reload', async () => {
+    renderPanes();
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Move Terminal pane' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Top' }));
+    expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));
+    act(() => {
+      paneLayoutSetting.write(defaultPaneLayout);
+    });
+    expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
   });
 });

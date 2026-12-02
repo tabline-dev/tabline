@@ -6,12 +6,17 @@ import { moveFocusWithin } from '../menu-focus.ts';
 
 type MenuState = 'closed' | 'choosing' | 'adding';
 
-interface AddProjectFormProps {
+export interface AddProjectFormProps {
   readonly onAdded: (projectId: number) => void;
   readonly onCancel: () => void;
+  readonly className?: string;
 }
 
-function AddProjectForm({ onAdded, onCancel }: AddProjectFormProps) {
+export function AddProjectForm({
+  onAdded,
+  onCancel,
+  className = 'project-menu-popup',
+}: AddProjectFormProps) {
   const [path, setPath] = useState('');
   const [pathMissing, setPathMissing] = useState(false);
   const pathField = useRef<HTMLInputElement>(null);
@@ -21,7 +26,7 @@ function AddProjectForm({ onAdded, onCancel }: AddProjectFormProps) {
   }, []);
   return (
     <form
-      className="project-menu-popup add-project"
+      className={`${className} add-project`}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return;
         event.preventDefault();

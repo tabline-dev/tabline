@@ -59,3 +59,10 @@ export function shortcutOf(
   }
   return null;
 }
+
+export const shortcutReference: readonly { readonly keys: string; readonly action: string }[] = [
+  { keys: 'Ctrl+K', action: 'Open a card' },
+  { keys: 'Alt+W', action: 'Close tab' },
+  { keys: 'Alt+1…9', action: 'Go to tab' },
+  { keys: 'Alt+N', action: 'Next card that needs you' },
+];
