@@ -16,6 +16,10 @@ import { Splitter } from './Splitter.tsx';
 
 const paneLayoutKey = 'tracker.paneLayout';
 
+export function readStoredPaneLayout(): PaneLayout {
+  return parseStoredPaneLayout(readStored(paneLayoutKey));
+}
+
 const paneTitles: Readonly<Record<PaneName, string>> = { card: 'Card', terminal: 'Terminal' };
 
 interface PaneDrag {
@@ -37,7 +41,7 @@ export interface CardPanesProps {
 }
 
 export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
-  const [layout, setLayout] = useState(() => parseStoredPaneLayout(readStored(paneLayoutKey)));
+  const [layout, setLayout] = useState(readStoredPaneLayout);
   const [drag, setDrag] = useState<PaneDrag | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const paneElements = useRef<Partial<Record<PaneName, HTMLElement | null>>>({});
@@ -48,11 +52,14 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
   useEffect(() => {
     if (dragged === null) return;
     const cancelOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setDrag(null);
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      setDrag(null);
     };
-    window.addEventListener('keydown', cancelOnEscape);
+    window.addEventListener('keydown', cancelOnEscape, true);
     return () => {
-      window.removeEventListener('keydown', cancelOnEscape);
+      window.removeEventListener('keydown', cancelOnEscape, true);
     };
   }, [dragged]);
   const sideUnder = (pane: PaneName, point: PanePoint): DropSide | null => {

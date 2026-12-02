@@ -1,10 +1,10 @@
 import { type CardStatus, cardStatuses } from '@tracker/core/types';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addItem, addNote, getCard, moveItem, updateCard, updateItem } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
-import { CardPanes } from './CardPanes.tsx';
+import { CardPanes, readStoredPaneLayout } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
@@ -42,10 +42,14 @@ export function CardEditor({ cardId, focusOnLoad, onMissing }: CardEditorProps) 
   const { error, perform, performAndWait } = useAction();
   const heading = useRef<HTMLHeadingElement>(null);
   const settled = useRef(false);
+  const [terminalCanTakeFocus] = useState(() => readStoredPaneLayout().maximized !== 'card');
   const loaded = view.status === 'ready' ? view.value : undefined;
   const missing = loaded === null;
   const attachesByItself =
-    loaded !== undefined && loaded !== null && terminalActionOf(loaded.sessions).kind === 'open';
+    terminalCanTakeFocus &&
+    loaded !== undefined &&
+    loaded !== null &&
+    terminalActionOf(loaded.sessions).kind === 'open';
   const ready = loaded !== undefined && loaded !== null;
   useEffect(() => {
     if (missing) onMissing();
@@ -133,7 +137,13 @@ export function CardEditor({ cardId, focusOnLoad, onMissing }: CardEditorProps) 
             <SessionHistory sessions={sessions} />
           </div>
         }
-        terminalPane={<TerminalPane cardId={cardId} sessions={sessions} takeFocus={focusOnLoad} />}
+        terminalPane={
+          <TerminalPane
+            cardId={cardId}
+            sessions={sessions}
+            takeFocus={focusOnLoad && terminalCanTakeFocus}
+          />
+        }
       />
     </div>
   );

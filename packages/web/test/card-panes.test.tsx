@@ -27,9 +27,21 @@ function renderPanes() {
   render(
     <CardPanes
       cardPane={<p>card body</p>}
-      terminalPane={<p data-testid="terminal-body">terminal body</p>}
+      terminalPane={
+        <div data-testid="terminal-body">
+          <input aria-label="terminal input" />
+        </div>
+      }
     />,
   );
+}
+
+function dragTerminalOverCard(point: { clientX: number; clientY: number }) {
+  placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+  const bar = titleBarOf(terminalPane());
+  fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+  fireEvent.pointerMove(bar, { pointerId: 1, ...point });
+  return bar;
 }
 
 describe('CardPanes', () => {
@@ -48,7 +60,7 @@ describe('CardPanes', () => {
   it('shows the card on the left of the terminal by default', () => {
     renderPanes();
     expect(within(cardPane()).getByText('card body')).toBeDefined();
-    expect(within(terminalPane()).getByText('terminal body')).toBeDefined();
+    expect(within(terminalPane()).getByTestId('terminal-body')).toBeDefined();
     expect(separator().getAttribute('aria-orientation')).toBe('vertical');
     expect(separator().getAttribute('aria-valuenow')).toBe('40');
     expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
@@ -151,6 +163,49 @@ describe('CardPanes', () => {
     expect(maximize.getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('region', { name: 'Terminal pane' })).toBeDefined();
     expect(screen.getByTestId('terminal-body')).toBe(mounted);
+  });
+
+  it('keeps the Escape that cancels a drag away from the focused terminal', () => {
+    renderPanes();
+    const input = screen.getByRole('textbox', { name: 'terminal input' });
+    const seen = vi.fn();
+    input.addEventListener('keydown', seen);
+    input.focus();
+    dragTerminalOverCard({ clientX: 20, clientY: 300 });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(seen).not.toHaveBeenCalled();
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a drag when the title bar loses the pointer capture', () => {
+    renderPanes();
+    const bar = dragTerminalOverCard({ clientX: 20, clientY: 300 });
+    fireEvent.lostPointerCapture(bar, { pointerId: 1 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+  });
+
+  it('keeps the same terminal node through moves, drops, maximize and restore', async () => {
+    renderPanes();
+    const mounted = screen.getByTestId('terminal-body');
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Move Terminal pane' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Left' }));
+    expect(screen.getByTestId('terminal-body')).toBe(mounted);
+    const bar = dragTerminalOverCard({ clientX: 200, clientY: 580 });
+    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 200, clientY: 580 });
+    expect(storedLayout()).toMatchObject({ direction: 'column', first: 'card' });
+    expect(screen.getByTestId('terminal-body')).toBe(mounted);
+    const maximize = within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' });
+    await userEvent.click(maximize);
+    expect(screen.getByTestId('terminal-body')).toBe(mounted);
+    await userEvent.click(maximize);
+    expect(screen.getByTestId('terminal-body')).toBe(mounted);
+    expect(mounted.isConnected).toBe(true);
   });
 
   it('maximizes the terminal and unmounts the card', async () => {

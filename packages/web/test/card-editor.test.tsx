@@ -158,6 +158,16 @@ describe('CardEditor', () => {
     expect(terminal.dataset['focusOnMount']).toBe('false');
   });
 
+  it('focuses the heading when the card pane is maximized over a terminal that attaches', async () => {
+    localStorage.setItem('tracker.paneLayout', JSON.stringify({ maximized: 'card' }));
+    renderEditor({ sessions: [runningSession] });
+    const loaded = await heading();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(loaded);
+    });
+    expect(screen.getByTestId('terminal-view').dataset['focusOnMount']).toBe('false');
+  });
+
   it('stays open when Escape is pressed outside a field', async () => {
     const onMissing = renderEditor();
     await heading();

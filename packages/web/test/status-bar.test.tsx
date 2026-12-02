@@ -61,6 +61,13 @@ describe('StatusBar', () => {
     expect(screen.getByText('3 working').querySelector('.indicator-spinner')).not.toBeNull();
   });
 
+  it('keeps the working indicator still while nothing works', () => {
+    renderStatusBar({ workingCount: 0 });
+    const item = screen.getByText('0 working');
+    expect(item.querySelector('.indicator-spinner')).toBeNull();
+    expect(item.querySelector('.indicator-still')).not.toBeNull();
+  });
+
   it('shows how many sessions are working', () => {
     renderStatusBar({ workingCount: 3 });
     expect(screen.getByText('3 working')).toBeDefined();

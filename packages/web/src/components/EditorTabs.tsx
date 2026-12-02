@@ -1,4 +1,4 @@
-import type { KeyboardEvent, Ref } from 'react';
+import { type KeyboardEvent, type Ref, useEffect } from 'react';
 import type { GroupName } from '../workbench/groups.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
@@ -47,6 +47,13 @@ export function EditorTabs({
   onClose,
   ref,
 }: EditorTabsProps) {
+  useEffect(() => {
+    if (activeCardId === null) return;
+    const tab = document.getElementById(editorTabId(activeCardId));
+    if (tab !== null && 'scrollIntoView' in tab) {
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeCardId]);
   const moveFocus = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = indexAfterKey(index, tabs.length, event.key);
     const target = next === null ? undefined : tabs[next];

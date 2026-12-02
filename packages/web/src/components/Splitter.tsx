@@ -70,6 +70,9 @@ export function Splitter({
       onPointerCancel={() => {
         setDragging(false);
       }}
+      onLostPointerCapture={() => {
+        setDragging(false);
+      }}
       onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
         const target = keyTargets[event.key];
         if (target === undefined) return;

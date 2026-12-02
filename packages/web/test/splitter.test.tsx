@@ -50,6 +50,14 @@ describe('Splitter', () => {
     expect(props.onChange).toHaveBeenCalledWith(55);
   });
 
+  it('stops following the pointer once it loses the pointer capture', () => {
+    const { props, separator } = renderSplitter();
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 1, clientX: 400, clientY: 0 });
+    fireEvent.lostPointerCapture(separator, { pointerId: 1 });
+    fireEvent.pointerMove(separator, { pointerId: 1, clientX: 550, clientY: 0 });
+    expect(props.onChange).not.toHaveBeenCalled();
+  });
+
   it('ignores pointer moves without a press', () => {
     const { props, separator } = renderSplitter();
     fireEvent.pointerMove(separator, { pointerId: 1, clientX: 550, clientY: 0 });

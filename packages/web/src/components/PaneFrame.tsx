@@ -171,6 +171,9 @@ export function PaneFrame({
           if (dragging) onDrop(pointOf(event));
         }}
         onPointerCancel={onDragCancel}
+        onLostPointerCapture={() => {
+          if (dragging) onDragCancel();
+        }}
       >
         <span className="pane-name">{title}</span>
         <MoveMenu paneTitle={title} onMove={onMove} />

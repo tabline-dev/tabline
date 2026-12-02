@@ -34,7 +34,7 @@ export function StatusBar({
         </button>
       )}
       <span className="status-item">
-        <SessionIndicator group="working" />
+        <SessionIndicator group={workingCount > 0 ? 'working' : 'idle'} />
         {`${String(workingCount)} working`}
       </span>
       <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
