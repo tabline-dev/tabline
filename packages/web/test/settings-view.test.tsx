@@ -69,6 +69,21 @@ describe('SettingsView', () => {
     expect(within(group('Notifications')).getByText('Available soon')).toBeDefined();
   });
 
+  it('disables the notifications toggle and says why when they are unavailable', () => {
+    render(
+      <SettingsView
+        projects={projects}
+        notifications={{ enabled: false, onToggle: vi.fn(), unavailableReason: 'Blocked' }}
+      />,
+    );
+    const toggle = within(group('Notifications')).getByRole<HTMLInputElement>('checkbox', {
+      name: 'Desktop notifications',
+    });
+    expect(toggle.disabled).toBe(true);
+    expect(within(group('Notifications')).getByText('Blocked')).toBeDefined();
+    expect(within(group('Notifications')).queryByText('Available soon')).toBeNull();
+  });
+
   it('toggles desktop notifications when they are available', async () => {
     const onToggle = vi.fn();
     render(<SettingsView projects={projects} notifications={{ enabled: true, onToggle }} />);

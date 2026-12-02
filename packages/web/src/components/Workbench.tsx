@@ -7,6 +7,7 @@ import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
+import { useNotifications } from '../workbench/use-notifications.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
 import { useView } from '../workbench/use-view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
@@ -120,6 +121,11 @@ export function Workbench() {
     setPickerOpen(false);
     openCard(cardId);
   };
+  const notifications = useNotifications(loadedCards, {
+    view,
+    activeCardId: active,
+    onOpenCard: openInEditor,
+  });
   const closeFromTab = (cardId: number) => {
     setTabFocusRequest((request) => request + 1);
     setEditorTakesFocus(false);
@@ -185,7 +191,14 @@ export function Workbench() {
       )}
       {view === 'settings' && (
         <main className="view view-scroll">
-          <SettingsView projects={projects} />
+          <SettingsView
+            projects={projects}
+            notifications={{
+              enabled: notifications.enabled,
+              onToggle: notifications.toggle,
+              unavailableReason: notifications.unavailableReason,
+            }}
+          />
         </main>
       )}
       <StatusBar
@@ -199,6 +212,11 @@ export function Workbench() {
         projectId={filterProjectId}
         onProjectChange={chooseProject}
         onOpenPicker={openPicker}
+        notifications={{
+          enabled: notifications.enabled,
+          unavailableReason: notifications.unavailableReason,
+          onToggle: notifications.toggle,
+        }}
       />
       {pickerOpen && (
         <CardPicker
@@ -207,6 +225,9 @@ export function Workbench() {
           projectId={filterProjectId}
           onOpenCard={openInEditor}
           onProjectChange={chooseProject}
+          {...(notifications.unavailableReason === null
+            ? { notifications: { enabled: notifications.enabled, onToggle: notifications.toggle } }
+            : {})}
           onClose={() => {
             setPickerOpen(false);
           }}

@@ -15,3 +15,9 @@ export const paneLayoutSetting = createStoredSetting(
   parseStoredPaneLayout,
   (layout) => JSON.stringify(layout),
 );
+
+export const notifySetting = createStoredSetting(
+  'tracker.notify',
+  (raw) => raw === 'on',
+  (enabled) => (enabled ? 'on' : 'off'),
+);

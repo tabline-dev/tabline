@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { Project } from '@tracker/core/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live } from '../src/api/use-live.ts';
+import type { NotificationsControl } from '../src/components/StatusBar.tsx';
 
 const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
 
@@ -18,6 +19,12 @@ const projects: Project[] = [
 
 const connected: Live<unknown> = { status: 'ready', value: null };
 
+const notificationsOff: NotificationsControl = {
+  enabled: false,
+  unavailableReason: null,
+  onToggle: vi.fn(),
+};
+
 function renderStatusBar(
   overrides: Partial<{
     waitingCount: number;
@@ -25,6 +32,7 @@ function renderStatusBar(
     onOpenWaiting: () => void;
     onOpenPicker: () => void;
     connection: Live<unknown>;
+    notifications: NotificationsControl;
   }> = {},
 ) {
   return render(
@@ -37,6 +45,7 @@ function renderStatusBar(
       projects={projects}
       projectId={null}
       onProjectChange={vi.fn()}
+      notifications={overrides.notifications ?? notificationsOff}
     />,
   );
 }
@@ -80,6 +89,45 @@ describe('StatusBar', () => {
     expect(onOpenPicker).toHaveBeenCalledOnce();
   });
 
+  it('shows the desktop notifications toggle pressed only while they are on', () => {
+    const { rerender } = renderStatusBar();
+    const bell = () => screen.getByRole('button', { name: 'Desktop notifications' });
+    expect(bell().getAttribute('aria-pressed')).toBe('false');
+    rerender(
+      <StatusBar
+        waitingCount={0}
+        workingCount={0}
+        onOpenWaiting={vi.fn()}
+        onOpenPicker={vi.fn()}
+        connection={connected}
+        projects={projects}
+        projectId={null}
+        onProjectChange={vi.fn()}
+        notifications={{ ...notificationsOff, enabled: true }}
+      />,
+    );
+    expect(bell().getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('toggles desktop notifications from the bell', async () => {
+    const onToggle = vi.fn();
+    renderStatusBar({ notifications: { ...notificationsOff, onToggle } });
+    await userEvent.click(screen.getByRole('button', { name: 'Desktop notifications' }));
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
+  it('disables the bell and says why when notifications are unavailable', async () => {
+    const onToggle = vi.fn();
+    renderStatusBar({
+      notifications: { enabled: false, unavailableReason: 'Blocked by the browser', onToggle },
+    });
+    const bell = screen.getByRole<HTMLButtonElement>('button', { name: 'Desktop notifications' });
+    expect(bell.disabled).toBe(true);
+    expect(bell.title).toBe('Blocked by the browser');
+    await userEvent.click(bell);
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
   it('shows the connection failure and says nothing while connected', () => {
     const { rerender } = renderStatusBar();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -94,6 +142,7 @@ describe('StatusBar', () => {
         projects={projects}
         projectId={null}
         onProjectChange={vi.fn()}
+        notifications={notificationsOff}
       />,
     );
     expect(screen.getByRole('alert').textContent).toBe('The server answered 500');

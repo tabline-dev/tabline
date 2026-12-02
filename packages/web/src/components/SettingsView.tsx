@@ -84,6 +84,7 @@ function SegmentedChoice<T extends string>({
 export interface NotificationsToggle {
   readonly enabled: boolean;
   readonly onToggle: () => void;
+  readonly unavailableReason?: string | null;
 }
 
 function NotificationsSetting({
@@ -97,12 +98,17 @@ function NotificationsSetting({
         <input
           type="checkbox"
           checked={notifications?.enabled ?? false}
-          disabled={notifications === undefined}
+          disabled={
+            notifications === undefined || (notifications.unavailableReason ?? null) !== null
+          }
           onChange={notifications?.onToggle}
         />
         Desktop notifications
       </label>
       {notifications === undefined && <span className="muted">Available soon</span>}
+      {notifications?.unavailableReason != null && (
+        <span className="muted">{notifications.unavailableReason}</span>
+      )}
     </div>
   );
 }
