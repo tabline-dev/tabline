@@ -2,7 +2,7 @@ import type { Session } from '@tracker/core/types';
 import { dateTime } from '../time.ts';
 import { SessionBadge } from './SessionBadge.tsx';
 
-export function SessionHistory({ sessions }: { readonly sessions: readonly Session[] }) {
+function SessionList({ sessions }: { readonly sessions: readonly Session[] }) {
   if (sessions.length === 0) return <p className="muted">No session has worked on this card.</p>;
   const newestFirst = [...sessions].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   return (
@@ -21,5 +21,14 @@ export function SessionHistory({ sessions }: { readonly sessions: readonly Sessi
         </li>
       ))}
     </ul>
+  );
+}
+
+export function SessionHistory({ sessions }: { readonly sessions: readonly Session[] }) {
+  return (
+    <details className="session-history">
+      <summary>{`Sessions (${String(sessions.length)})`}</summary>
+      <SessionList sessions={sessions} />
+    </details>
   );
 }

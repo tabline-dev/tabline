@@ -2,6 +2,7 @@ import type { Project } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { addProject } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { moveFocusWithin } from '../menu-focus.ts';
 
 type MenuState = 'closed' | 'choosing' | 'adding';
 
@@ -60,21 +61,6 @@ function AddProjectForm({ onAdded, onCancel }: AddProjectFormProps) {
       )}
     </form>
   );
-}
-
-function moveFocusWithin(menu: HTMLElement, key: string): boolean {
-  const items = [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
-  const current = items.findIndex((item) => item === document.activeElement);
-  const targets: Readonly<Record<string, number>> = {
-    ArrowDown: (current + 1) % items.length,
-    ArrowUp: (current - 1 + items.length) % items.length,
-    Home: 0,
-    End: items.length - 1,
-  };
-  const target = targets[key];
-  if (target === undefined) return false;
-  items[target]?.focus();
-  return true;
 }
 
 export interface ProjectMenuProps {

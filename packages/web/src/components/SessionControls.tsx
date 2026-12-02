@@ -65,6 +65,7 @@ export function SessionControls({
       return (
         <button
           type="button"
+          className="button-primary"
           disabled={disabled}
           onClick={() => {
             onStart(null);

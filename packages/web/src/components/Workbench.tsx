@@ -6,11 +6,13 @@ import { pageTitle, waitingCards } from '../workbench/attention.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
-import { CardPanel } from './CardPanel.tsx';
+import { CardEditor } from './CardEditor.tsx';
+import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const projectKey = 'tracker.project';
+const editorPanelId = 'card-editor';
 
 const shortcuts: readonly { readonly keys: string; readonly action: string }[] = [
   { keys: 'Ctrl+K', action: 'Command palette' },
@@ -66,7 +68,7 @@ function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
 
 export function Workbench() {
   const [projectId, setProjectId] = useState(storedProjectId);
-  const { tabs, openCard, closeCard, activateIndex } = useTabs();
+  const { tabs, openCard, closeCard } = useTabs();
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
@@ -82,10 +84,25 @@ export function Workbench() {
       : loadedCards.filter((summary) => summary.card.projectId === filterProjectId);
   const [editorTakesFocus, setEditorTakesFocus] = useState(true);
   const tabFocusPending = useRef(false);
-  const tabStrip = useRef<HTMLElement>(null);
+  const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
-  const titleOf = (cardId: number) =>
-    allCards.find((summary) => summary.card.id === cardId)?.card.title ?? `#${String(cardId)}`;
+  const editorTabOf = (cardId: number): EditorTab => {
+    const summary = allCards.find((candidate) => candidate.card.id === cardId);
+    if (summary === undefined) {
+      return {
+        cardId,
+        title: loadedCards === null ? null : `#${String(cardId)}`,
+        projectName: null,
+        group: null,
+      };
+    }
+    return {
+      cardId,
+      title: summary.card.title,
+      projectName: summary.projectName,
+      group: groupOf(summary),
+    };
+  };
   useEffect(() => {
     document.title = pageTitle(waiting.length);
   }, [waiting.length]);
@@ -98,7 +115,7 @@ export function Workbench() {
   useEffect(() => {
     if (!tabFocusPending.current) return;
     tabFocusPending.current = false;
-    const activeTab = tabStrip.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    const activeTab = tabStrip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     (activeTab ?? emptyEditor.current)?.focus();
   });
   const openInEditor = (cardId: number) => {
@@ -122,37 +139,19 @@ export function Workbench() {
         onCreated={openInEditor}
       />
       <main className="editor">
+        <h1 className="visually-hidden">tracker</h1>
         {tabs.open.length > 0 && (
-          <nav className="tab-strip" aria-label="Open cards" ref={tabStrip}>
-            {tabs.open.map((cardId, index) => (
-              <span
-                key={cardId}
-                className={cardId === active ? 'editor-tab editor-tab-active' : 'editor-tab'}
-              >
-                <button
-                  type="button"
-                  className="editor-tab-title"
-                  aria-current={cardId === active ? 'true' : undefined}
-                  onClick={() => {
-                    setEditorTakesFocus(false);
-                    activateIndex(index);
-                  }}
-                >
-                  {titleOf(cardId)}
-                </button>
-                <button
-                  type="button"
-                  className="editor-tab-close"
-                  aria-label={`Close ${titleOf(cardId)}`}
-                  onClick={() => {
-                    closeFromTab(cardId);
-                  }}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </nav>
+          <EditorTabs
+            ref={tabStrip}
+            tabs={tabs.open.map(editorTabOf)}
+            activeCardId={active}
+            panelId={editorPanelId}
+            onActivate={(cardId) => {
+              setEditorTakesFocus(false);
+              openCard(cardId);
+            }}
+            onClose={closeFromTab}
+          />
         )}
         {active === null ? (
           <EmptyEditor
@@ -161,12 +160,17 @@ export function Workbench() {
             onOpen={openInEditor}
           />
         ) : (
-          <div className="editor-body">
-            <CardPanel
+          <div
+            className="editor-body"
+            role="tabpanel"
+            id={editorPanelId}
+            aria-labelledby={editorTabId(active)}
+          >
+            <CardEditor
               key={active}
               cardId={active}
               focusOnLoad={editorTakesFocus}
-              onClose={() => {
+              onMissing={() => {
                 closeCard(active);
               }}
             />

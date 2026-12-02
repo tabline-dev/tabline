@@ -20,12 +20,12 @@ vi.mock('../src/api/events.ts', () => ({
   },
 }));
 vi.mock('../src/api/client.ts', () => client);
-vi.mock('../src/components/CardPanel.tsx', () => ({
-  CardPanel: ({ cardId, onClose }: { cardId: number; onClose: () => void }) => (
+vi.mock('../src/components/CardEditor.tsx', () => ({
+  CardEditor: ({ cardId, onMissing }: { cardId: number; onMissing: () => void }) => (
     <section aria-label="Card editor">
       {`editing card ${String(cardId)}`}
-      <button type="button" onClick={onClose}>
-        Close card
+      <button type="button" onClick={onMissing}>
+        Report missing
       </button>
     </section>
   ),
@@ -106,24 +106,44 @@ describe('Workbench', () => {
     render(<Workbench />);
     await userEvent.click(await within(sidebar()).findByRole('button', { name: /Alpha working/ }));
     expect(within(editor()).getByText('editing card 3')).toBeDefined();
-    expect(within(editor()).getByRole('button', { name: 'Alpha working' })).toBeDefined();
+    expect(within(editor()).getByRole('tab', { name: 'Alpha working' })).toBeDefined();
     expect(window.location.hash).toBe('#card/3');
     await userEvent.click(within(editor()).getByRole('button', { name: 'Close Alpha working' }));
     expect(within(editor()).queryByText('editing card 3')).toBeNull();
     expect(window.location.hash).toBe('');
   });
 
-  it('closes the tab when the card editor asks to close', async () => {
+  it('closes the tab of a card the server no longer has', async () => {
     window.history.replaceState(null, '', '/#card/3');
     render(<Workbench />);
-    await userEvent.click(within(editor()).getByRole('button', { name: 'Close card' }));
+    await userEvent.click(within(editor()).getByRole('button', { name: 'Report missing' }));
     expect(within(editor()).queryByText('editing card 3')).toBeNull();
+    expect(within(editor()).queryByRole('tab')).toBeNull();
+  });
+
+  it('titles a tab by its card number when the card is missing from the list', async () => {
+    window.history.replaceState(null, '', '/#card/9');
+    render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    expect(within(editor()).getByRole('tab', { name: '#9' }).textContent).toBe('#9');
+  });
+
+  it('shows no card number as a tab title while the list loads', () => {
+    client.listCards.mockReturnValue(new Promise(() => undefined));
+    window.history.replaceState(null, '', '/#card/3');
+    render(<Workbench />);
+    expect(within(editor()).getByRole('tab', { name: '#3' }).textContent).toBe('…');
+  });
+
+  it('names the page with a level one heading', () => {
+    render(<Workbench />);
+    expect(screen.getByRole('heading', { level: 1, name: 'tracker' })).toBeDefined();
   });
 
   it('switches the editor between open tabs', async () => {
     localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 3], active: 3 }));
     render(<Workbench />);
-    await userEvent.click(await within(editor()).findByRole('button', { name: 'Alpha waiting' }));
+    await userEvent.click(await within(editor()).findByRole('tab', { name: 'Alpha waiting' }));
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
 
@@ -215,7 +235,7 @@ describe('Workbench', () => {
       await within(editor()).findByRole('button', { name: 'Close Alpha working' }),
     );
     expect(document.activeElement).toBe(
-      within(editor()).getByRole('button', { name: 'Alpha waiting' }),
+      within(editor()).getByRole('tab', { name: 'Alpha waiting' }),
     );
   });
 

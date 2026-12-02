@@ -1,0 +1,138 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  cardPercentReset,
+  type DropSide,
+  dropSideOf,
+  isInside,
+  layoutAfterDrop,
+  type PaneLayout,
+  type PaneName,
+  parseStoredPaneLayout,
+  resizedLayout,
+} from '../workbench/pane-layout.ts';
+import { readStored, writeStored } from '../workbench/stored.ts';
+import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
+import { Splitter } from './Splitter.tsx';
+
+const paneLayoutKey = 'tracker.paneLayout';
+
+const paneTitles: Readonly<Record<PaneName, string>> = { card: 'Card', terminal: 'Terminal' };
+
+interface PaneDrag {
+  readonly dragged: PaneName;
+  readonly side: DropSide | null;
+}
+
+function otherPane(pane: PaneName): PaneName {
+  return pane === 'card' ? 'terminal' : 'card';
+}
+
+function shareOf(layout: PaneLayout, pane: PaneName): number {
+  return layout.first === pane ? layout.firstPercent : 100 - layout.firstPercent;
+}
+
+export interface CardPanesProps {
+  readonly cardPane: ReactNode;
+  readonly terminalPane: ReactNode;
+}
+
+export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
+  const [layout, setLayout] = useState(() => parseStoredPaneLayout(readStored(paneLayoutKey)));
+  const [drag, setDrag] = useState<PaneDrag | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const paneElements = useRef<Partial<Record<PaneName, HTMLElement | null>>>({});
+  useEffect(() => {
+    writeStored(paneLayoutKey, JSON.stringify(layout));
+  }, [layout]);
+  const dragged = drag?.dragged ?? null;
+  useEffect(() => {
+    if (dragged === null) return;
+    const cancelOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrag(null);
+    };
+    window.addEventListener('keydown', cancelOnEscape);
+    return () => {
+      window.removeEventListener('keydown', cancelOnEscape);
+    };
+  }, [dragged]);
+  const sideUnder = (pane: PaneName, point: PanePoint): DropSide | null => {
+    const target = paneElements.current[otherPane(pane)];
+    if (target === null || target === undefined) return null;
+    const rect = target.getBoundingClientRect();
+    return isInside(rect, point) ? dropSideOf(rect, point) : null;
+  };
+  const percentAt = (pointer: PanePoint): number => {
+    const rect = container.current?.getBoundingClientRect();
+    if (rect === undefined) return layout.firstPercent;
+    return layout.direction === 'row'
+      ? ((pointer.x - rect.left) / rect.width) * 100
+      : ((pointer.y - rect.top) / rect.height) * 100;
+  };
+  const frameOf = (pane: PaneName, content: ReactNode) => (
+    <PaneFrame
+      key={pane}
+      ref={(element) => {
+        paneElements.current[pane] = element;
+      }}
+      name={pane}
+      title={paneTitles[pane]}
+      order={layout.first === pane ? 1 : 3}
+      grow={layout.maximized === null ? shareOf(layout, pane) : 1}
+      hidden={layout.maximized !== null && layout.maximized !== pane}
+      maximized={layout.maximized === pane}
+      dragging={dragged === pane}
+      dropSide={drag !== null && drag.dragged !== pane ? drag.side : null}
+      onMove={(side) => {
+        setLayout((current) => layoutAfterDrop(current, pane, side));
+      }}
+      onToggleMaximize={() => {
+        setLayout((current) => ({
+          ...current,
+          maximized: current.maximized === pane ? null : pane,
+        }));
+      }}
+      onDragStart={() => {
+        setDrag({ dragged: pane, side: null });
+      }}
+      onDragMove={(point) => {
+        setDrag({ dragged: pane, side: sideUnder(pane, point) });
+      }}
+      onDrop={(point) => {
+        const side = sideUnder(pane, point);
+        setDrag(null);
+        if (side !== null) setLayout((current) => layoutAfterDrop(current, pane, side));
+      }}
+      onDragCancel={() => {
+        setDrag(null);
+      }}
+    >
+      {content}
+    </PaneFrame>
+  );
+  return (
+    <div
+      ref={container}
+      className={`card-panes card-panes-${layout.direction}${drag === null ? '' : ' card-panes-dragging'}`}
+    >
+      {layout.maximized !== 'terminal' && frameOf('card', cardPane)}
+      {layout.maximized === null && (
+        <Splitter
+          orientation={layout.direction === 'row' ? 'vertical' : 'horizontal'}
+          label="Resize panes"
+          value={layout.firstPercent}
+          min={20}
+          max={80}
+          step={5}
+          toValue={percentAt}
+          onChange={(percent) => {
+            setLayout((current) => resizedLayout(current, percent));
+          }}
+          onReset={() => {
+            setLayout(cardPercentReset);
+          }}
+        />
+      )}
+      {frameOf('terminal', terminalPane)}
+    </div>
+  );
+}

@@ -1,0 +1,140 @@
+import { type CardStatus, cardStatuses } from '@tracker/core/types';
+import { useEffect, useRef } from 'react';
+import { addItem, addNote, getCard, moveItem, updateCard, updateItem } from '../api/client.ts';
+import { useAction } from '../api/use-action.ts';
+import { useLive } from '../api/use-live.ts';
+import { terminalActionOf } from '../terminal-action.ts';
+import { CardPanes } from './CardPanes.tsx';
+import { EditableText } from './EditableText.tsx';
+import { LiveStatus } from './LiveStatus.tsx';
+import { NotesFeed } from './NotesFeed.tsx';
+import { PlanChecklist } from './PlanChecklist.tsx';
+import { SessionHistory } from './SessionHistory.tsx';
+import { TerminalPane } from './TerminalPane.tsx';
+
+const statusLabels: Readonly<Record<CardStatus, string>> = {
+  backlog: 'Backlog',
+  in_progress: 'In progress',
+  done: 'Done',
+};
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof Error && 'status' in error && error.status === 404;
+}
+
+async function cardOrNull(cardId: number) {
+  try {
+    return await getCard(cardId);
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
+  }
+}
+
+export interface CardEditorProps {
+  readonly cardId: number;
+  readonly focusOnLoad: boolean;
+  readonly onMissing: () => void;
+}
+
+export function CardEditor({ cardId, focusOnLoad, onMissing }: CardEditorProps) {
+  const view = useLive(`card:${String(cardId)}`, () => cardOrNull(cardId));
+  const { error, perform, performAndWait } = useAction();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const settled = useRef(false);
+  const loaded = view.status === 'ready' ? view.value : undefined;
+  const missing = loaded === null;
+  const attachesByItself =
+    loaded !== undefined && loaded !== null && terminalActionOf(loaded.sessions).kind === 'open';
+  const ready = loaded !== undefined && loaded !== null;
+  useEffect(() => {
+    if (missing) onMissing();
+  }, [missing, onMissing]);
+  useEffect(() => {
+    if (!ready || settled.current) return;
+    settled.current = true;
+    if (focusOnLoad && !attachesByItself) heading.current?.focus();
+  }, [ready, focusOnLoad, attachesByItself]);
+  if (view.status !== 'ready' || view.value === null) {
+    return (
+      <div className="card-editor">
+        <LiveStatus live={view} />
+      </div>
+    );
+  }
+  const { card, project, items, notes, sessions } = view.value;
+  return (
+    <div className="card-editor">
+      <header className="card-editor-header">
+        <span className="card-editor-origin" title={project.path}>
+          {`${project.name} · #${String(card.id)}`}
+        </span>
+        <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
+          <EditableText
+            className="card-editor-title"
+            label="title"
+            value={card.title}
+            onSave={(title) => {
+              perform(() => updateCard(cardId, { title }));
+            }}
+          />
+        </h2>
+        <select
+          aria-label="Status"
+          value={card.status}
+          onChange={(event) => {
+            const status = cardStatuses.find((candidate) => candidate === event.target.value);
+            if (status !== undefined) perform(() => updateCard(cardId, { status }));
+          }}
+        >
+          {cardStatuses.map((status) => (
+            <option key={status} value={status}>
+              {statusLabels[status]}
+            </option>
+          ))}
+        </select>
+      </header>
+      <CardPanes
+        cardPane={
+          <div className="card-pane">
+            <EditableText
+              multiline
+              label="description"
+              placeholder="Add a description"
+              value={card.description}
+              onSave={(description) => {
+                perform(() => updateCard(cardId, { description }));
+              }}
+            />
+            {error !== null && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <h3>Plan</h3>
+            <PlanChecklist
+              items={items}
+              onToggle={(itemId, done) => {
+                perform(() => updateItem(cardId, itemId, { done }));
+              }}
+              onAdd={(text) => performAndWait(() => addItem(cardId, text))}
+              onRename={(itemId, text) => {
+                perform(() => updateItem(cardId, itemId, { text }));
+              }}
+              onMove={(itemId, placement) => {
+                perform(() => moveItem(cardId, itemId, placement));
+              }}
+            />
+            <h3>Notes</h3>
+            <NotesFeed
+              notes={notes}
+              onAdd={(body) => performAndWait(() => addNote(cardId, body))}
+            />
+            <SessionHistory sessions={sessions} />
+          </div>
+        }
+        terminalPane={<TerminalPane cardId={cardId} sessions={sessions} takeFocus={focusOnLoad} />}
+      />
+    </div>
+  );
+}

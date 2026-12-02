@@ -21,6 +21,13 @@ function session(overrides: Partial<Session>): Session {
 }
 
 describe('SessionHistory', () => {
+  it('folds the sessions into a closed disclosure that counts them', () => {
+    render(<SessionHistory sessions={[session({}), session({ id: 'bbbbbbbb' })]} />);
+    const summary = screen.getByText('Sessions (2)');
+    expect(summary.tagName).toBe('SUMMARY');
+    expect(summary.closest('details')?.open).toBe(false);
+  });
+
   it('says no session has worked on the card when there are none', () => {
     render(<SessionHistory sessions={[]} />);
     expect(screen.getByText('No session has worked on this card.')).toBeDefined();

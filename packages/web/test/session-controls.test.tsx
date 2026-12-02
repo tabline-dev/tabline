@@ -24,6 +24,13 @@ describe('SessionControls', () => {
     expect(onStart).toHaveBeenCalledWith(null);
   });
 
+  it('makes Start session the prominent action', () => {
+    setup({ kind: 'start' });
+    expect(screen.getByRole('button', { name: 'Start session' }).className).toContain(
+      'button-primary',
+    );
+  });
+
   it('resumes an ended session without a warning', () => {
     const { onStart } = setup({ kind: 'resume', sessionId: 's2' });
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));

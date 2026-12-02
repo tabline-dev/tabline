@@ -1,0 +1,213 @@
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { moveFocusWithin } from '../menu-focus.ts';
+import type { DropSide, PaneName } from '../workbench/pane-layout.ts';
+
+const sideLabels: readonly (readonly [DropSide, string])[] = [
+  ['left', 'Left'],
+  ['right', 'Right'],
+  ['top', 'Top'],
+  ['bottom', 'Bottom'],
+];
+
+interface MoveMenuProps {
+  readonly paneTitle: string;
+  readonly onMove: (side: DropSide) => void;
+}
+
+function MoveMenu({ paneTitle, onMove }: MoveMenuProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [open]);
+  const closeAndRefocus = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
+  return (
+    <div className="pane-menu" ref={root}>
+      <button
+        ref={toggle}
+        type="button"
+        className="pane-button"
+        aria-label={`Move ${paneTitle} pane`}
+        title="Move"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path
+            d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinecap="round"
+          />
+        </svg>
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          role="menu"
+          aria-label={`Move ${paneTitle} pane to`}
+          className="pane-menu-popup"
+          tabIndex={-1}
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (!(next instanceof Node && root.current?.contains(next) === true)) setOpen(false);
+          }}
+          onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              closeAndRefocus();
+              return;
+            }
+            if (menu.current !== null && moveFocusWithin(menu.current, event.key)) {
+              event.preventDefault();
+            }
+          }}
+        >
+          {sideLabels.map(([side, label]) => (
+            <button
+              key={side}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                closeAndRefocus();
+                onMove(side);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface PanePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface PaneFrameProps {
+  readonly name: PaneName;
+  readonly title: string;
+  readonly order: number;
+  readonly grow: number;
+  readonly hidden: boolean;
+  readonly maximized: boolean;
+  readonly dragging: boolean;
+  readonly dropSide: DropSide | null;
+  readonly onMove: (side: DropSide) => void;
+  readonly onToggleMaximize: () => void;
+  readonly onDragStart: () => void;
+  readonly onDragMove: (point: PanePoint) => void;
+  readonly onDrop: (point: PanePoint) => void;
+  readonly onDragCancel: () => void;
+  readonly ref?: Ref<HTMLElement>;
+  readonly children: ReactNode;
+}
+
+function pointOf(event: PointerEvent): PanePoint {
+  return { x: event.clientX, y: event.clientY };
+}
+
+export function PaneFrame({
+  name,
+  title,
+  order,
+  grow,
+  hidden,
+  maximized,
+  dragging,
+  dropSide,
+  onMove,
+  onToggleMaximize,
+  onDragStart,
+  onDragMove,
+  onDrop,
+  onDragCancel,
+  ref,
+  children,
+}: PaneFrameProps) {
+  return (
+    <section
+      ref={ref}
+      className={`pane pane-${name}${dragging ? ' pane-dragged' : ''}`}
+      aria-label={`${title} pane`}
+      hidden={hidden}
+      style={{ order, flexGrow: grow }}
+    >
+      <div
+        className="pane-title-bar"
+        onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
+          if (event.button !== 0) return;
+          if (event.target instanceof Element && event.target.closest('button') !== null) return;
+          event.preventDefault();
+          event.currentTarget.setPointerCapture(event.pointerId);
+          onDragStart();
+        }}
+        onPointerMove={(event) => {
+          if (dragging) onDragMove(pointOf(event));
+        }}
+        onPointerUp={(event) => {
+          if (dragging) onDrop(pointOf(event));
+        }}
+        onPointerCancel={onDragCancel}
+      >
+        <span className="pane-name">{title}</span>
+        <MoveMenu paneTitle={title} onMove={onMove} />
+        <button
+          type="button"
+          className="pane-button"
+          aria-label={`Maximize ${title} pane`}
+          title={maximized ? 'Restore' : 'Maximize'}
+          aria-pressed={maximized}
+          onClick={onToggleMaximize}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+            {maximized ? (
+              <path
+                d="M5.5 2.5h8v8M2.5 5.5h8v8h-8z"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+            ) : (
+              <rect
+                x="2.5"
+                y="2.5"
+                width="11"
+                height="11"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.3"
+              />
+            )}
+          </svg>
+        </button>
+      </div>
+      <div className="pane-body">{children}</div>
+      {dropSide !== null && (
+        <div className="drop-zone" data-drop-side={dropSide} aria-hidden="true" />
+      )}
+    </section>
+  );
+}

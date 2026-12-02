@@ -1,0 +1,188 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CardPanes } from '../src/components/CardPanes.tsx';
+
+const cardPane = () => screen.getByRole('region', { name: 'Card pane' });
+const terminalPane = () => screen.getByRole('region', { name: 'Terminal pane', hidden: true });
+const separator = () => screen.getByRole('separator', { name: 'Resize panes' });
+const storedLayout = (): unknown =>
+  JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
+
+function titleBarOf(pane: HTMLElement): HTMLElement {
+  const bar = pane.querySelector<HTMLElement>('.pane-title-bar');
+  if (bar === null) throw new Error('missing title bar');
+  return bar;
+}
+
+function placePane(
+  pane: HTMLElement,
+  rect: { left: number; top: number; width: number; height: number },
+) {
+  const placed = new DOMRect(rect.left, rect.top, rect.width, rect.height);
+  pane.getBoundingClientRect = () => placed;
+}
+
+function renderPanes() {
+  render(
+    <CardPanes
+      cardPane={<p>card body</p>}
+      terminalPane={<p data-testid="terminal-body">terminal body</p>}
+    />,
+  );
+}
+
+describe('CardPanes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    Object.defineProperty(HTMLElement.prototype, 'releasePointerCapture', {
+      configurable: true,
+      value: vi.fn(),
+    });
+  });
+
+  it('shows the card on the left of the terminal by default', () => {
+    renderPanes();
+    expect(within(cardPane()).getByText('card body')).toBeDefined();
+    expect(within(terminalPane()).getByText('terminal body')).toBeDefined();
+    expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+    expect(separator().getAttribute('aria-valuenow')).toBe('40');
+    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+  });
+
+  it('moves the terminal below the card from its Move menu and remembers it', async () => {
+    renderPanes();
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Move Terminal pane' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bottom' }));
+    expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
+    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+    expect(storedLayout()).toMatchObject({ direction: 'column', first: 'card' });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('closes the Move menu with Escape and returns focus to its button', async () => {
+    renderPanes();
+    const move = within(cardPane()).getByRole('button', { name: 'Move Card pane' });
+    await userEvent.click(move);
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Left' }));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Right' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(move);
+  });
+
+  it('docks the dragged pane on the side of the other pane it is dropped on', () => {
+    renderPanes();
+    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+    const bar = titleBarOf(terminalPane());
+    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 200, clientY: 560 });
+    expect(cardPane().querySelector('[data-drop-side="bottom"]')).not.toBeNull();
+    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 200, clientY: 560 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
+    expect(Number(terminalPane().style.order)).toBeGreaterThan(Number(cardPane().style.order));
+    expect(storedLayout()).toMatchObject({ direction: 'column', first: 'card', firstPercent: 40 });
+  });
+
+  it('puts the dragged pane first when dropped on the left half', () => {
+    renderPanes();
+    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+    const bar = titleBarOf(terminalPane());
+    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));
+    expect(storedLayout()).toMatchObject({ direction: 'row', first: 'terminal', firstPercent: 60 });
+  });
+
+  it('cancels a drag dropped outside the other pane', () => {
+    renderPanes();
+    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+    const bar = titleBarOf(terminalPane());
+    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 700, clientY: 300 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 700, clientY: 300 });
+    expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+  });
+
+  it('cancels a drag on Escape', () => {
+    renderPanes();
+    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+    const bar = titleBarOf(terminalPane());
+    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+  });
+
+  it('does not start a drag from the title bar buttons', () => {
+    renderPanes();
+    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+    const maximize = within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' });
+    fireEvent.pointerDown(maximize, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+    fireEvent.pointerMove(titleBarOf(terminalPane()), { pointerId: 1, clientX: 20, clientY: 300 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+  });
+
+  it('maximizes the card and keeps the terminal mounted but hidden', async () => {
+    renderPanes();
+    const mounted = screen.getByTestId('terminal-body');
+    const maximize = within(cardPane()).getByRole('button', { name: 'Maximize Card pane' });
+    await userEvent.click(maximize);
+    expect(maximize.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
+    expect(mounted.isConnected).toBe(true);
+    expect(storedLayout()).toMatchObject({ maximized: 'card' });
+    await userEvent.click(maximize);
+    expect(maximize.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('region', { name: 'Terminal pane' })).toBeDefined();
+    expect(screen.getByTestId('terminal-body')).toBe(mounted);
+  });
+
+  it('maximizes the terminal and unmounts the card', async () => {
+    renderPanes();
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' }),
+    );
+    expect(screen.queryByText('card body')).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
+  });
+
+  it('restores a stored layout', () => {
+    localStorage.setItem(
+      'tracker.paneLayout',
+      JSON.stringify({ direction: 'column', first: 'terminal', firstPercent: 70, maximized: null }),
+    );
+    renderPanes();
+    expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
+    expect(separator().getAttribute('aria-valuenow')).toBe('70');
+    expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));
+  });
+
+  it('resizes with the separator and resets the card to 40 percent on double click', () => {
+    localStorage.setItem(
+      'tracker.paneLayout',
+      JSON.stringify({ direction: 'row', first: 'terminal', firstPercent: 50, maximized: null }),
+    );
+    renderPanes();
+    fireEvent.keyDown(separator(), { key: 'ArrowRight' });
+    expect(storedLayout()).toMatchObject({ firstPercent: 55 });
+    fireEvent.doubleClick(separator());
+    expect(storedLayout()).toMatchObject({ firstPercent: 60 });
+    expect(separator().getAttribute('aria-valuenow')).toBe('60');
+  });
+});

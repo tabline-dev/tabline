@@ -58,9 +58,12 @@ describe('PlanChecklist', () => {
     expect(onToggle).toHaveBeenCalledWith(10, false);
   });
 
-  it('says who checked a step', () => {
+  it('says who checked a step in the tooltip of its row only', () => {
     renderChecklist();
-    expect(screen.getByText(/Session d0dc0497, \d{2}:\d{2}/)).toBeDefined();
+    const [done, open] = screen.getAllByRole('listitem');
+    expect(done?.title).toMatch(/^Session d0dc0497, \d{2}:\d{2}$/);
+    expect(open?.title).toBe('');
+    expect(screen.queryByText(/Session d0dc0497/)).toBeNull();
   });
 
   it('adds a trimmed step and ignores a blank one', async () => {

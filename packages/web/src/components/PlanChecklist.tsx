@@ -25,6 +25,11 @@ export function PlanChecklist({ items, onToggle, onAdd, onRename, onMove }: Plan
             <li
               key={item.id}
               className={`step${item.done ? ' step-done' : ''}${dragged === item.id ? ' dragging' : ''}`}
+              title={
+                item.done && item.doneBy !== null && item.doneAt !== null
+                  ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
+                  : undefined
+              }
               draggable
               onDragStart={() => {
                 setDragged(item.id);
@@ -85,9 +90,6 @@ export function PlanChecklist({ items, onToggle, onAdd, onRename, onMove }: Plan
                   </button>
                 )}
               </span>
-              {item.done && item.doneBy !== null && item.doneAt !== null && (
-                <span className="checked-by">{`${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`}</span>
-              )}
             </li>
           );
         })}
