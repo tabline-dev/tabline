@@ -1,0 +1,53 @@
+import type { Project } from '@tracker/core/types';
+import type { Live } from '../api/use-live.ts';
+import { LiveStatus } from './LiveStatus.tsx';
+import { ProjectMenu } from './ProjectMenu.tsx';
+
+export interface StatusBarProps {
+  readonly waitingCount: number;
+  readonly workingCount: number;
+  readonly onOpenWaiting: () => void;
+  readonly connection: Live<unknown>;
+  readonly projects: readonly Project[];
+  readonly projectId: number | null;
+  readonly onProjectChange: (projectId: number | null) => void;
+  readonly onOpenPalette?: () => void;
+}
+
+export function StatusBar({
+  waitingCount,
+  workingCount,
+  onOpenWaiting,
+  connection,
+  projects,
+  projectId,
+  onProjectChange,
+  onOpenPalette,
+}: StatusBarProps) {
+  return (
+    <footer className="status-bar">
+      {waitingCount > 0 && (
+        <button type="button" className="status-item status-waiting" onClick={onOpenWaiting}>
+          <span className="dot dot-needs-you" aria-hidden="true" />
+          {`${String(waitingCount)} need you`}
+        </button>
+      )}
+      <span className="status-item">
+        <span className="dot dot-working" aria-hidden="true" />
+        {`${String(workingCount)} working`}
+      </span>
+      <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
+      <span className="status-connection">
+        <LiveStatus live={connection} />
+      </span>
+      <button
+        type="button"
+        className="status-item status-palette"
+        aria-label="Command palette (Ctrl+K)"
+        onClick={onOpenPalette}
+      >
+        Ctrl+K
+      </button>
+    </footer>
+  );
+}

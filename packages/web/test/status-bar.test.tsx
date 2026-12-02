@@ -1,0 +1,199 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Project } from '@tracker/core/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Live } from '../src/api/use-live.ts';
+
+const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
+
+vi.mock('../src/api/client.ts', () => ({ addProject }));
+
+const { StatusBar } = await import('../src/components/StatusBar.tsx');
+const { ProjectMenu } = await import('../src/components/ProjectMenu.tsx');
+
+const projects: Project[] = [
+  { id: 1, name: 'alpha', path: '/a' },
+  { id: 2, name: 'beta', path: '/b' },
+];
+
+const connected: Live<unknown> = { status: 'ready', value: null };
+
+function renderStatusBar(
+  overrides: Partial<{
+    waitingCount: number;
+    workingCount: number;
+    onOpenWaiting: () => void;
+    onOpenPalette: () => void;
+    connection: Live<unknown>;
+  }> = {},
+) {
+  return render(
+    <StatusBar
+      waitingCount={overrides.waitingCount ?? 0}
+      workingCount={overrides.workingCount ?? 0}
+      onOpenWaiting={overrides.onOpenWaiting ?? vi.fn()}
+      onOpenPalette={overrides.onOpenPalette ?? vi.fn()}
+      connection={overrides.connection ?? connected}
+      projects={projects}
+      projectId={null}
+      onProjectChange={vi.fn()}
+    />,
+  );
+}
+
+describe('StatusBar', () => {
+  it('opens the first card that needs you from the waiting count', async () => {
+    const onOpenWaiting = vi.fn();
+    renderStatusBar({ waitingCount: 2, onOpenWaiting });
+    await userEvent.click(screen.getByRole('button', { name: '2 need you' }));
+    expect(onOpenWaiting).toHaveBeenCalledOnce();
+  });
+
+  it('hides the waiting count when no session needs you', () => {
+    renderStatusBar({ waitingCount: 0, workingCount: 1 });
+    expect(screen.queryByRole('button', { name: /need you/ })).toBeNull();
+  });
+
+  it('shows how many sessions are working', () => {
+    renderStatusBar({ workingCount: 3 });
+    expect(screen.getByText('3 working')).toBeDefined();
+  });
+
+  it('opens the palette from the shortcut hint', async () => {
+    const onOpenPalette = vi.fn();
+    renderStatusBar({ onOpenPalette });
+    await userEvent.click(screen.getByRole('button', { name: /Ctrl\+K/ }));
+    expect(onOpenPalette).toHaveBeenCalledOnce();
+  });
+
+  it('shows the connection failure and says nothing while connected', () => {
+    const { rerender } = renderStatusBar();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(
+      <StatusBar
+        waitingCount={0}
+        workingCount={0}
+        onOpenWaiting={vi.fn()}
+        connection={{ status: 'failed', message: 'The server answered 500' }}
+        projects={projects}
+        projectId={null}
+        onProjectChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toBe('The server answered 500');
+  });
+});
+
+const menuButton = (name: string) => screen.getByRole('button', { name });
+const pathField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
+
+async function openAddProject() {
+  await userEvent.click(screen.getByRole('button', { name: 'All projects' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Add project…' }));
+}
+
+describe('ProjectMenu', () => {
+  beforeEach(() => {
+    addProject.mockReset();
+  });
+
+  it('shows the current project, or All projects without a filter', () => {
+    const { rerender } = render(
+      <ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />,
+    );
+    expect(menuButton('All projects')).toBeDefined();
+    rerender(<ProjectMenu projects={projects} projectId={2} onChange={vi.fn()} />);
+    expect(menuButton('beta')).toBeDefined();
+  });
+
+  it('lists all projects and each project with the current one checked', async () => {
+    render(<ProjectMenu projects={projects} projectId={2} onChange={vi.fn()} />);
+    await userEvent.click(menuButton('beta'));
+    const items = screen.getAllByRole('menuitemradio');
+    expect(items.map((item) => item.textContent)).toEqual(['All projects', 'alpha', 'beta']);
+    expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'false',
+      'true',
+    ]);
+    expect(screen.getByRole('menuitem', { name: 'Add project…' })).toBeDefined();
+  });
+
+  it('reports the chosen project and null for all projects, closing the menu', async () => {
+    const onChange = vi.fn();
+    render(<ProjectMenu projects={projects} projectId={null} onChange={onChange} />);
+    await userEvent.click(menuButton('All projects'));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'beta' }));
+    expect(onChange).toHaveBeenLastCalledWith(2);
+    expect(screen.queryByRole('menu')).toBeNull();
+    await userEvent.click(menuButton('All projects'));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'All projects' }));
+    expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('closes on Escape and returns focus to its button', async () => {
+    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
+    await userEvent.click(menuButton('All projects'));
+    expect(screen.getByRole('menu')).toBeDefined();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(menuButton('All projects'));
+  });
+
+  it('moves between items with the arrow keys', async () => {
+    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
+    await userEvent.click(menuButton('All projects'));
+    expect(document.activeElement?.textContent).toBe('All projects');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement?.textContent).toBe('alpha');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}');
+    expect(document.activeElement?.textContent).toBe('Add project…');
+  });
+
+  it('adds the trimmed path, selects the new project and closes', async () => {
+    addProject.mockResolvedValue({ id: 9, name: 'gamma', path: '/g' });
+    const onChange = vi.fn();
+    render(<ProjectMenu projects={projects} projectId={null} onChange={onChange} />);
+    await openAddProject();
+    await userEvent.type(pathField(), ' /g ');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => {
+      expect(onChange).toHaveBeenCalledWith(9);
+    });
+    expect(addProject).toHaveBeenCalledWith('/g');
+    expect(screen.queryByRole('textbox', { name: 'Project path' })).toBeNull();
+  });
+
+  it('shows the error and keeps the path when adding the project fails', async () => {
+    addProject.mockRejectedValue(new Error('Not a directory'));
+    const onChange = vi.fn();
+    render(<ProjectMenu projects={projects} projectId={null} onChange={onChange} />);
+    await openAddProject();
+    await userEvent.type(pathField(), '/nope');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Not a directory');
+    expect(pathField().value).toBe('/nope');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('says a path is needed instead of ignoring an empty submit', async () => {
+    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
+    await openAddProject();
+    fireEvent.submit(screen.getByRole('button', { name: 'Add' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Enter the path of a project folder',
+    );
+    expect(addProject).not.toHaveBeenCalled();
+    await userEvent.type(pathField(), '/');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closes the path field on Escape', async () => {
+    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
+    await openAddProject();
+    expect(document.activeElement).toBe(pathField());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Project path' })).toBeNull();
+  });
+});

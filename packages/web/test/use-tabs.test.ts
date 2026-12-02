@@ -1,0 +1,107 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { cardIdFromHash, useTabs } from '../src/workbench/use-tabs.ts';
+
+const storedTabs = () => JSON.parse(localStorage.getItem('tracker.tabs') ?? 'null') as unknown;
+
+describe('cardIdFromHash', () => {
+  it('reads the card from the address', () => {
+    expect(cardIdFromHash('#card/12')).toBe(12);
+  });
+
+  it.each(['', '#', '#card/', '#card/0', '#card/1x', '#cards/1'])('ignores %j', (hash) => {
+    expect(cardIdFromHash(hash)).toBeNull();
+  });
+});
+
+describe('useTabs', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState(null, '', '/board?x=1');
+  });
+
+  it('starts with no tabs when nothing is stored and the address names no card', () => {
+    const { result } = renderHook(() => useTabs());
+    expect(result.current.tabs).toEqual({ open: [], active: null });
+  });
+
+  it('restores the stored tabs', () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [3, 4], active: 3 }));
+    const { result } = renderHook(() => useTabs());
+    expect(result.current.tabs).toEqual({ open: [3, 4], active: 3 });
+  });
+
+  it('opens and activates the card named by the address on load, after the stored tabs', () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [3, 4], active: 3 }));
+    window.history.replaceState(null, '', '/board?x=1#card/9');
+    const { result } = renderHook(() => useTabs());
+    expect(result.current.tabs).toEqual({ open: [3, 4, 9], active: 9 });
+  });
+
+  it('writes the tabs to storage on every change', () => {
+    const { result } = renderHook(() => useTabs());
+    act(() => {
+      result.current.openCard(7);
+    });
+    expect(storedTabs()).toEqual({ open: [7], active: 7 });
+    act(() => {
+      result.current.openCard(8);
+      result.current.activateIndex(0);
+    });
+    expect(storedTabs()).toEqual({ open: [7, 8], active: 7 });
+    act(() => {
+      result.current.closeCard(7);
+    });
+    expect(storedTabs()).toEqual({ open: [8], active: 8 });
+  });
+
+  it('mirrors the active card into the address without adding history entries', () => {
+    const { result } = renderHook(() => useTabs());
+    const lengthBefore = window.history.length;
+    act(() => {
+      result.current.openCard(7);
+    });
+    expect(window.location.hash).toBe('#card/7');
+    act(() => {
+      result.current.openCard(8);
+    });
+    expect(window.location.hash).toBe('#card/8');
+    expect(window.history.length).toBe(lengthBefore);
+    expect(window.location.pathname + window.location.search).toBe('/board?x=1');
+  });
+
+  it('removes the card from the address when the last tab closes', () => {
+    const { result } = renderHook(() => useTabs());
+    act(() => {
+      result.current.openCard(7);
+    });
+    act(() => {
+      result.current.closeCard(7);
+    });
+    expect(window.location.href.endsWith('/board?x=1')).toBe(true);
+  });
+
+  it('opens the card when the user puts it in the address', () => {
+    const { result } = renderHook(() => useTabs());
+    act(() => {
+      result.current.openCard(7);
+    });
+    act(() => {
+      window.history.pushState(null, '', '/board?x=1#card/9');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current.tabs).toEqual({ open: [7, 9], active: 9 });
+  });
+
+  it('keeps the tabs when the address changes to something that names no card', () => {
+    const { result } = renderHook(() => useTabs());
+    act(() => {
+      result.current.openCard(7);
+    });
+    act(() => {
+      window.history.pushState(null, '', '/board?x=1#elsewhere');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(result.current.tabs).toEqual({ open: [7], active: 7 });
+  });
+});

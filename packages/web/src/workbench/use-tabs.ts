@@ -1,0 +1,58 @@
+import { useCallback, useEffect, useReducer } from 'react';
+import { readStored, writeStored } from './stored.ts';
+import { parseStoredTabs, type TabsState, tabsReducer } from './tabs.ts';
+
+const tabsKey = 'tracker.tabs';
+
+export function cardIdFromHash(hash: string): number | null {
+  const match = /^#card\/([1-9]\d*)$/.exec(hash);
+  return match?.[1] === undefined ? null : Number(match[1]);
+}
+
+function initialTabs(): TabsState {
+  const stored = parseStoredTabs(readStored(tabsKey));
+  const addressed = cardIdFromHash(window.location.hash);
+  return addressed === null ? stored : tabsReducer(stored, { type: 'open', cardId: addressed });
+}
+
+function mirrorIntoAddress(active: number | null): void {
+  const { pathname, search, hash: currentHash, href } = window.location;
+  const hash = active === null ? '' : `#card/${String(active)}`;
+  if (currentHash === hash && !href.endsWith('#')) return;
+  window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`);
+}
+
+export interface Tabs {
+  readonly tabs: TabsState;
+  readonly openCard: (cardId: number) => void;
+  readonly closeCard: (cardId: number) => void;
+  readonly activateIndex: (index: number) => void;
+}
+
+export function useTabs(): Tabs {
+  const [tabs, dispatch] = useReducer(tabsReducer, undefined, initialTabs);
+  useEffect(() => {
+    writeStored(tabsKey, JSON.stringify(tabs));
+    mirrorIntoAddress(tabs.active);
+  }, [tabs]);
+  useEffect(() => {
+    const follow = () => {
+      const cardId = cardIdFromHash(window.location.hash);
+      if (cardId !== null) dispatch({ type: 'open', cardId });
+    };
+    window.addEventListener('hashchange', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+    };
+  }, []);
+  const openCard = useCallback((cardId: number) => {
+    dispatch({ type: 'open', cardId });
+  }, []);
+  const closeCard = useCallback((cardId: number) => {
+    dispatch({ type: 'close', cardId });
+  }, []);
+  const activateIndex = useCallback((index: number) => {
+    dispatch({ type: 'activate-index', index });
+  }, []);
+  return { tabs, openCard, closeCard, activateIndex };
+}

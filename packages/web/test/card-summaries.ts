@@ -1,0 +1,48 @@
+import type { CardStatus, CardSummary, SessionState } from '@tracker/core/types';
+
+export interface SummaryOptions {
+  readonly title?: string;
+  readonly status?: CardStatus;
+  readonly sessionState?: SessionState | null;
+  readonly lastMessage?: string | null;
+  readonly projectId?: number;
+  readonly projectName?: string;
+  readonly doneCount?: number;
+  readonly itemCount?: number;
+  readonly lastActivityAt?: string;
+}
+
+export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
+  const sessionState = options.sessionState ?? null;
+  const projectId = options.projectId ?? 1;
+  return {
+    card: {
+      id,
+      projectId,
+      title: options.title ?? `card ${String(id)}`,
+      description: '',
+      status: options.status ?? 'in_progress',
+      createdBy: 'user',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    },
+    projectName: options.projectName ?? 'alpha',
+    doneCount: options.doneCount ?? 0,
+    itemCount: options.itemCount ?? 0,
+    latestSession:
+      sessionState === null
+        ? null
+        : {
+            id: `session-${String(id)}`,
+            projectId,
+            cardId: id,
+            tmuxTarget: null,
+            tmuxSocket: null,
+            tmuxServerPid: null,
+            state: sessionState,
+            startedAt: '2026-12-01T10:00:00.000Z',
+            lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
+            lastMessage: options.lastMessage ?? null,
+          },
+  };
+}
