@@ -17,6 +17,12 @@ describe('tabsReducer', () => {
     expect(state).toEqual({ open: [1, 2], active: 1 });
   });
 
+  it('returns the same state when opening the active tab or activating the active index', () => {
+    const state = { open: [1, 2], active: 2 };
+    expect(tabsReducer(state, { type: 'open', cardId: 2 })).toBe(state);
+    expect(tabsReducer(state, { type: 'activate-index', index: 1 })).toBe(state);
+  });
+
   it('activates the right neighbour when the active tab is closed', () => {
     const state = tabsReducer({ open: [1, 2, 3], active: 2 }, { type: 'close', cardId: 2 });
     expect(state).toEqual({ open: [1, 3], active: 3 });

@@ -40,6 +40,27 @@ describe('fuzzyScore', () => {
   });
 });
 
+describe('fuzzyScore alignment', () => {
+  it('finds the contiguous run even when the first letter also appears earlier', () => {
+    const attached = fuzzyScore('term', 'attach terminal');
+    const greedyScore = 9;
+    expect(attached).toBeGreaterThanOrEqual(greedyScore);
+    expect(fuzzyScore('term', 'terminal')).toBeGreaterThan(attached ?? Number.POSITIVE_INFINITY);
+  });
+
+  it('ranks an exact word late in the text above scattered word-initial letters', () => {
+    const exactWord = fuzzyScore('fix', 'Update the fix');
+    const scattered = fuzzyScore('fix', 'Fox in xylophone');
+    expect(exactWord).toBeGreaterThan(scattered ?? Number.POSITIVE_INFINITY);
+  });
+
+  it('treats non-ASCII letters as part of a word', () => {
+    const wordStart = fuzzyScore('тест', 'Мой тест');
+    const midWord = fuzzyScore('тест', 'мойтест');
+    expect(wordStart).toBeGreaterThan(midWord ?? Number.POSITIVE_INFINITY);
+  });
+});
+
 describe('fuzzyRank', () => {
   it('returns only matching items, best first', () => {
     const items = ['axbxc', 'nothing', 'abc'];

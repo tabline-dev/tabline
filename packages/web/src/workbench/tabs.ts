@@ -13,6 +13,7 @@ export const emptyTabs: TabsState = { open: [], active: null };
 export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
   switch (event.type) {
     case 'open':
+      if (state.active === event.cardId) return state;
       return {
         open: state.open.includes(event.cardId) ? state.open : [...state.open, event.cardId],
         active: event.cardId,
@@ -26,7 +27,9 @@ export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
     }
     case 'activate-index': {
       const cardId = state.open[event.index];
-      return cardId === undefined ? state : { open: state.open, active: cardId };
+      return cardId === undefined || cardId === state.active
+        ? state
+        : { open: state.open, active: cardId };
     }
   }
 }
