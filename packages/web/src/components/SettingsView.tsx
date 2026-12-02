@@ -84,29 +84,22 @@ function SegmentedChoice<T extends string>({
 export interface NotificationsToggle {
   readonly enabled: boolean;
   readonly onToggle: () => void;
-  readonly unavailableReason?: string | null;
+  readonly unavailableReason: string | null;
 }
 
-function NotificationsSetting({
-  notifications,
-}: {
-  readonly notifications: NotificationsToggle | undefined;
-}) {
+function NotificationsSetting({ notifications }: { readonly notifications: NotificationsToggle }) {
   return (
     <div className="settings-row">
       <label className="settings-check">
         <input
           type="checkbox"
-          checked={notifications?.enabled ?? false}
-          disabled={
-            notifications === undefined || (notifications.unavailableReason ?? null) !== null
-          }
-          onChange={notifications?.onToggle}
+          checked={notifications.enabled}
+          disabled={notifications.unavailableReason !== null}
+          onChange={notifications.onToggle}
         />
         Desktop notifications
       </label>
-      {notifications === undefined && <span className="muted">Available soon</span>}
-      {notifications?.unavailableReason != null && (
+      {notifications.unavailableReason !== null && (
         <span className="muted">{notifications.unavailableReason}</span>
       )}
     </div>
@@ -183,7 +176,7 @@ function LayoutSetting() {
 
 export interface SettingsViewProps {
   readonly projects: readonly Project[] | null;
-  readonly notifications?: NotificationsToggle;
+  readonly notifications: NotificationsToggle;
 }
 
 export function SettingsView({ projects, notifications }: SettingsViewProps) {

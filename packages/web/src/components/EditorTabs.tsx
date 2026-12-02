@@ -52,7 +52,7 @@ export function EditorTabs({
   useEffect(() => {
     if (activeCardId === null) return;
     const tab = document.getElementById(editorTabId(activeCardId));
-    if (tab !== null && 'scrollIntoView' in tab) {
+    if (tab !== null) {
       tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }, [activeCardId]);

@@ -17,10 +17,9 @@ describe('tabsReducer', () => {
     expect(state).toEqual({ open: [1, 2], active: 1 });
   });
 
-  it('returns the same state when opening the active tab or activating the active index', () => {
+  it('returns the same state when opening the active tab', () => {
     const state = { open: [1, 2], active: 2 };
     expect(tabsReducer(state, { type: 'open', cardId: 2 })).toBe(state);
-    expect(tabsReducer(state, { type: 'activate-index', index: 1 })).toBe(state);
   });
 
   it('adds a card at the end without taking the active tab', () => {
@@ -61,19 +60,6 @@ describe('tabsReducer', () => {
   it('ignores closing a card that is not open', () => {
     const state = { open: [1], active: 1 };
     expect(tabsReducer(state, { type: 'close', cardId: 9 })).toBe(state);
-  });
-
-  it('activates a tab by zero-based index', () => {
-    expect(tabsReducer({ open: [5, 6], active: 6 }, { type: 'activate-index', index: 0 })).toEqual({
-      open: [5, 6],
-      active: 5,
-    });
-  });
-
-  it('ignores an index outside the open tabs', () => {
-    const state = { open: [5, 6], active: 6 };
-    expect(tabsReducer(state, { type: 'activate-index', index: 2 })).toBe(state);
-    expect(tabsReducer(state, { type: 'activate-index', index: -1 })).toBe(state);
   });
 });
 

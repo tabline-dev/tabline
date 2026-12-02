@@ -47,9 +47,8 @@ describe('useTabs', () => {
     expect(storedTabs()).toEqual({ open: [7], active: 7 });
     act(() => {
       result.current.openCard(8);
-      result.current.activateIndex(0);
     });
-    expect(storedTabs()).toEqual({ open: [7, 8], active: 7 });
+    expect(storedTabs()).toEqual({ open: [7, 8], active: 8 });
     act(() => {
       result.current.closeCard(7);
     });

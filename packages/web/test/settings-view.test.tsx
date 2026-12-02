@@ -17,6 +17,8 @@ const group = (name: string) => screen.getByRole('region', { name });
 const storedLayout = (): unknown =>
   JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
 
+const idleNotifications = { enabled: false, onToggle: vi.fn(), unavailableReason: null };
+
 describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -24,7 +26,7 @@ describe('SettingsView', () => {
   });
 
   it('shows its groups in order under one heading', () => {
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
@@ -32,7 +34,7 @@ describe('SettingsView', () => {
   });
 
   it('follows the system theme and medium text size by default', () => {
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     const theme = within(group('Appearance')).getByRole('radiogroup', { name: 'Theme' });
     const size = within(group('Appearance')).getByRole('radiogroup', { name: 'Text size' });
     expect(within(theme).getByRole<HTMLInputElement>('radio', { name: 'System' }).checked).toBe(
@@ -44,7 +46,7 @@ describe('SettingsView', () => {
   });
 
   it('remembers the chosen theme and text size', async () => {
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Large' }));
     expect(localStorage.getItem('tracker.theme')).toBe('dark');
@@ -55,18 +57,9 @@ describe('SettingsView', () => {
   it('shows the stored theme and text size', () => {
     localStorage.setItem('tracker.theme', 'light');
     localStorage.setItem('tracker.textSize', 'small');
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Small' }).checked).toBe(true);
-  });
-
-  it('offers the notifications toggle as not yet available without notifications', () => {
-    render(<SettingsView projects={projects} />);
-    const toggle = within(group('Notifications')).getByRole<HTMLInputElement>('checkbox', {
-      name: 'Desktop notifications',
-    });
-    expect(toggle.disabled).toBe(true);
-    expect(within(group('Notifications')).getByText('Available soon')).toBeDefined();
   });
 
   it('disables the notifications toggle and says why when they are unavailable', () => {
@@ -81,30 +74,33 @@ describe('SettingsView', () => {
     });
     expect(toggle.disabled).toBe(true);
     expect(within(group('Notifications')).getByText('Blocked')).toBeDefined();
-    expect(within(group('Notifications')).queryByText('Available soon')).toBeNull();
   });
 
   it('toggles desktop notifications when they are available', async () => {
     const onToggle = vi.fn();
-    render(<SettingsView projects={projects} notifications={{ enabled: true, onToggle }} />);
+    render(
+      <SettingsView
+        projects={projects}
+        notifications={{ enabled: true, onToggle, unavailableReason: null }}
+      />,
+    );
     const toggle = screen.getByRole<HTMLInputElement>('checkbox', {
       name: 'Desktop notifications',
     });
     expect(toggle.checked).toBe(true);
     await userEvent.click(toggle);
     expect(onToggle).toHaveBeenCalledOnce();
-    expect(screen.queryByText('Available soon')).toBeNull();
   });
 
   it('lists the projects with their paths', () => {
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     const rows = within(group('Projects')).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual(['alpha/work/alpha', 'beta/work/beta']);
   });
 
   it('adds a project by its path', async () => {
     addProject.mockResolvedValue({ id: 3, name: 'gamma', path: '/work/gamma' });
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     await userEvent.click(within(group('Projects')).getByRole('button', { name: 'Add project' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '/work/gamma');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -124,7 +120,7 @@ describe('SettingsView', () => {
         maximized: 'card',
       }),
     );
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
     expect(storedLayout()).toEqual({
       direction: 'row',
@@ -136,13 +132,13 @@ describe('SettingsView', () => {
   });
 
   it('lists the keyboard shortcuts', () => {
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     expect(within(group('Keyboard shortcuts')).getByText('Ctrl+K')).toBeDefined();
     expect(within(group('Keyboard shortcuts')).getByText('Close tab')).toBeDefined();
   });
 
   it('announces every reset of the pane layout anew', async () => {
-    render(<SettingsView projects={projects} />);
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
     const reset = screen.getByRole('button', { name: 'Reset pane layout' });
     await userEvent.click(reset);
     const firstMessage = within(group('Layout')).getByText('Pane layout reset.');

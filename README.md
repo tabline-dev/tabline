@@ -1,13 +1,13 @@
 # tracker
 
-A local task board for people who run several Claude Code sessions at once,
+A local task board and workbench for people who run several Claude Code sessions at once,
 across different projects.
 
 Each card holds a plan: a checklist of what is done and what is left, plus notes.
 A session attaches to a card and keeps it current while it works. You edit cards
-in the web UI and open the session behind a card in an embedded terminal.
+in the web UI and work in the session behind a card in an embedded terminal, next to its plan.
 
-Status: early. Cards, plans and notes work from the command line, from Claude Code sessions and from the web board, and the board opens each card's session in a browser terminal.
+Status: early. Cards, plans and notes work from the command line, from Claude Code sessions and from the web workbench, and the workbench opens each card's session in a browser terminal.
 
 ## Try it
 
@@ -26,11 +26,23 @@ After `git pull`, run `npm install && npm run build` again, otherwise `trk board
 
 Open the board with `trk board`. It prints a link whose `#token=` part signs this browser in; the token is kept in the browser's storage for that address. The board listens only on 127.0.0.1 and every API request needs the token, so other local users and other sites cannot use the board without it. Changes made by sessions show up on the open page within a second.
 
+## The workbench
+
+The web page is laid out like an editor. An activity bar on the left switches between three views: Dashboard (every project at a glance, with the sessions that need you first), Sessions and Settings (theme, text size, notifications, projects, pane layout and the shortcut list).
+
+Sessions shows one tab per card you are following. Tabs open by themselves when a session starts or begins waiting for you, and each tab carries an indicator for its state: working, needs you, idle or ended. The status bar counts the sessions that need you and filters by project.
+
+An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its Move menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
+
+Press Ctrl+K (Cmd+K on macOS) or the `+` button to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
+
+Desktop notifications are off by default. Turn them on with the bell in the status bar or in Settings, and the browser tells you when a session starts waiting for you while you are in another window.
+
 ## Sessions in tmux
 
 `trk run --card <id>` starts Claude Code for that card in a tmux session named `trk-…` in the card's project folder and attaches it to your terminal; `trk run --resume <session id>` resumes a session the same way, and arguments after `--` go to `claude`. Add `--detached` to leave it running in the background.
 
-On the board, a card's Terminal tab shows one button for its current session: Open terminal when it runs in tmux, Resume here when it runs in a terminal outside tmux (close it there first), Resume when it has ended, Start session when there is none. Closing the tab only detaches; the session keeps running. Sessions whose tmux pane disappears are marked ended within ten seconds. A tmux setting that closes the session by itself at once, such as `destroy-unattached on`, shows up as "exited as soon as it started".
+In the workbench, the Terminal pane of a live tmux session attaches by itself when the card's tab is active. When there is nothing to attach it shows one button for the card's current session: Resume here when it runs in a terminal outside tmux (close it there first), Resume when it has ended, Start session when there is none, and Open terminal after a dropped connection. Closing the card's tab only detaches; the session keeps running. Sessions whose tmux pane disappears are marked ended within ten seconds. A tmux setting that closes the session by itself at once, such as `destroy-unattached on`, shows up as "exited as soon as it started".
 
 Inside tmux, `trk run` switches your client to the new session when it runs on the same tmux socket; otherwise it prints the `tmux attach` command instead of nesting.
 

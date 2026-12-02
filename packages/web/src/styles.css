@@ -404,14 +404,6 @@ button.dashboard-card-title:hover {
   min-width: 16rem;
 }
 
-.settings .shortcut-list {
-  justify-content: start;
-}
-
-.settings .shortcut-list dt {
-  text-align: left;
-}
-
 .indicator {
   display: inline-block;
   flex: none;
@@ -601,6 +593,14 @@ button.dashboard-card-title:hover {
 
 .shortcut-list dd {
   margin: 0;
+}
+
+.settings .shortcut-list {
+  justify-content: start;
+}
+
+.settings .shortcut-list dt {
+  text-align: left;
 }
 
 kbd {

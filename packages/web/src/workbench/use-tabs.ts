@@ -28,7 +28,6 @@ export interface Tabs {
   readonly openCard: (cardId: number) => void;
   readonly addCard: (cardId: number) => void;
   readonly closeCard: (cardId: number) => void;
-  readonly activateIndex: (index: number) => void;
 }
 
 export function useTabs(view: ViewName = 'sessions'): Tabs {
@@ -59,8 +58,5 @@ export function useTabs(view: ViewName = 'sessions'): Tabs {
   const closeCard = useCallback((cardId: number) => {
     dispatch({ type: 'close', cardId });
   }, []);
-  const activateIndex = useCallback((index: number) => {
-    dispatch({ type: 'activate-index', index });
-  }, []);
-  return { tabs, hadStoredTabs, openCard, addCard, closeCard, activateIndex };
+  return { tabs, hadStoredTabs, openCard, addCard, closeCard };
 }

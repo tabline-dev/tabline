@@ -29,15 +29,14 @@ function renderTabs(activeCardId: number | null = 2) {
 describe('EditorTabs', () => {
   it('scrolls the active tab into view', () => {
     const scrolled = vi.fn();
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value(this: HTMLElement) {
+    const scrollIntoView = vi
+      .spyOn(Element.prototype, 'scrollIntoView')
+      .mockImplementation(function (this: Element) {
         scrolled(this.id);
-      },
-    });
+      });
     renderTabs(3);
     expect(scrolled).toHaveBeenLastCalledWith('editor-tab-3');
-    Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    scrollIntoView.mockRestore();
   });
 
   it('lists one tab per open card with the active one selected', () => {

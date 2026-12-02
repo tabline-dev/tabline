@@ -297,7 +297,7 @@ export function CardPicker({
   useEffect(() => {
     if (activeIndex === -1) return;
     const option = document.getElementById(`${listId}-option-${String(activeIndex)}`);
-    if (option !== null && 'scrollIntoView' in option) option.scrollIntoView({ block: 'nearest' });
+    option?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex, listId]);
 
   const run = (row: PickerRow) => {
