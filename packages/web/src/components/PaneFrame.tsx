@@ -115,6 +115,7 @@ export interface PaneFrameProps {
   readonly maximized: boolean;
   readonly dragging: boolean;
   readonly dropSide: DropSide | null;
+  readonly movable: boolean;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
   readonly onDragStart: () => void;
@@ -138,6 +139,7 @@ export function PaneFrame({
   maximized,
   dragging,
   dropSide,
+  movable,
   onMove,
   onToggleMaximize,
   onDragStart,
@@ -150,7 +152,7 @@ export function PaneFrame({
   return (
     <section
       ref={ref}
-      className={`pane pane-${name}${dragging ? ' pane-dragged' : ''}`}
+      className={`pane pane-${name}${dragging ? ' pane-dragged' : ''}${movable ? '' : ' pane-fixed'}`}
       aria-label={`${title} pane`}
       hidden={hidden}
       style={{ order, flexGrow: grow }}
@@ -158,7 +160,7 @@ export function PaneFrame({
       <div
         className="pane-title-bar"
         onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
-          if (event.button !== 0) return;
+          if (!movable || event.button !== 0) return;
           if (event.target instanceof Element && event.target.closest('button') !== null) return;
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -176,7 +178,7 @@ export function PaneFrame({
         }}
       >
         <span className="pane-name">{title}</span>
-        <MoveMenu paneTitle={title} onMove={onMove} />
+        {movable && <MoveMenu paneTitle={title} onMove={onMove} />}
         <button
           type="button"
           className="pane-button"

@@ -122,7 +122,6 @@ body {
   z-index: 10;
   justify-self: start;
   width: min(var(--sidebar-width, 300px), 85vw);
-  box-shadow: 6px 0 24px rgb(0 0 0 / 0.2);
 }
 
 .sidebar-empty,
@@ -830,6 +829,10 @@ button.status-item:hover {
   touch-action: none;
 }
 
+.pane-fixed .pane-title-bar {
+  cursor: default;
+}
+
 .pane-dragged .pane-title-bar {
   color: var(--accent);
   cursor: grabbing;
@@ -1091,5 +1094,5 @@ button.status-item:hover {
   grid-row: 1;
   grid-column: 1 / -1;
   z-index: 9;
-  background: rgb(0 0 0 / 0.25);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
 }

@@ -9,6 +9,7 @@ export interface SplitterProps {
   readonly step: number;
   readonly toValue: (pointer: { x: number; y: number }) => number;
   readonly onChange: (value: number) => void;
+  readonly onCommit: (value: number) => void;
   readonly onReset: () => void;
 }
 
@@ -31,6 +32,7 @@ export function Splitter({
   step,
   toValue,
   onChange,
+  onCommit,
   onReset,
 }: SplitterProps) {
   const [dragging, setDragging] = useState(false);
@@ -66,6 +68,7 @@ export function Splitter({
         if (!dragging) return;
         event.currentTarget.releasePointerCapture(event.pointerId);
         setDragging(false);
+        onCommit(clamp(toValue({ x: event.clientX, y: event.clientY })));
       }}
       onPointerCancel={() => {
         setDragging(false);
@@ -78,6 +81,7 @@ export function Splitter({
         if (target === undefined) return;
         event.preventDefault();
         onChange(clamp(target));
+        onCommit(clamp(target));
       }}
       onDoubleClick={onReset}
     />

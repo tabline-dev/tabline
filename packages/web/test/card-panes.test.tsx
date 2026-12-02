@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardPanes } from '../src/components/CardPanes.tsx';
@@ -242,6 +242,19 @@ describe('CardPanes', () => {
     expect(separator().getAttribute('aria-valuenow')).toBe('60');
   });
 
+  it('writes the pane split once a drag ends, not while it moves', () => {
+    renderPanes();
+    const container = separator().parentElement;
+    if (container === null) throw new Error('no pane container');
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
+    fireEvent.pointerDown(separator(), { button: 0, pointerId: 1, clientX: 400, clientY: 10 });
+    fireEvent.pointerMove(separator(), { pointerId: 1, clientX: 500, clientY: 10 });
+    expect(separator().getAttribute('aria-valuenow')).toBe('50');
+    expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
+    fireEvent.pointerUp(separator(), { pointerId: 1, clientX: 600, clientY: 10 });
+    expect(storedLayout()).toMatchObject({ firstPercent: 60 });
+  });
+
   describe('on a narrow screen', () => {
     afterEach(() => {
       vi.unstubAllGlobals();
@@ -261,6 +274,45 @@ describe('CardPanes', () => {
         firstPercent: 55,
         maximized: null,
       });
+    });
+
+    it('offers no Move menu and no dragging by the title bar', () => {
+      emulateScreenWidth(800);
+      renderPanes();
+      expect(within(cardPane()).queryByRole('button', { name: 'Move Card pane' })).toBeNull();
+      expect(
+        within(terminalPane()).queryByRole('button', { name: 'Move Terminal pane' }),
+      ).toBeNull();
+      dragTerminalOverCard({ clientX: 200, clientY: 20 });
+      expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    });
+
+    it('resizes and maximizes the stacked panes without writing the stored layout', async () => {
+      const stored = JSON.stringify({
+        direction: 'row',
+        first: 'card',
+        firstPercent: 40,
+        maximized: null,
+      });
+      localStorage.setItem('tracker.paneLayout', stored);
+      emulateScreenWidth(800);
+      renderPanes();
+      fireEvent.keyDown(separator(), { key: 'ArrowDown' });
+      expect(separator().getAttribute('aria-valuenow')).toBe('45');
+      await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
+      expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
+      expect(localStorage.getItem('tracker.paneLayout')).toBe(stored);
+    });
+
+    it('returns to the stored layout when the window widens', () => {
+      emulateScreenWidth(800);
+      renderPanes();
+      fireEvent.keyDown(separator(), { key: 'ArrowDown' });
+      act(() => {
+        emulateScreenWidth(1200);
+      });
+      expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+      expect(separator().getAttribute('aria-valuenow')).toBe('40');
     });
 
     it('keeps the stored row layout on a wide screen', () => {

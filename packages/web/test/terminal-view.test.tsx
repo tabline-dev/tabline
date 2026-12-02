@@ -174,27 +174,24 @@ describe('TerminalView keys', () => {
     vi.unstubAllGlobals();
   });
 
-  const terminalTakes = (init: KeyboardEventInit): boolean | undefined =>
-    keyHandler.current?.(new KeyboardEvent('keydown', init));
+  const terminalTakes = (init: KeyboardEventInit, takenByPage = false): boolean | undefined => {
+    const event = new KeyboardEvent('keydown', { ...init, cancelable: true });
+    if (takenByPage) event.preventDefault();
+    return keyHandler.current?.(event);
+  };
 
-  it('leaves the Alt shortcuts to the page', () => {
+  it('keeps a key the page already took as a shortcut away from the terminal', () => {
     render(<TerminalView source={{ target: 'trk-1' }} />);
-    expect(terminalTakes({ key: 'w', code: 'KeyW', altKey: true })).toBe(false);
-    expect(terminalTakes({ key: '2', code: 'Digit2', altKey: true })).toBe(false);
-    expect(terminalTakes({ key: 'n', code: 'KeyN', altKey: true })).toBe(false);
+    expect(terminalTakes({ key: 'w', code: 'KeyW', altKey: true }, true)).toBe(false);
+    expect(terminalTakes({ key: '2', code: 'Digit2', altKey: true }, true)).toBe(false);
   });
 
-  it('keeps Ctrl+B and Ctrl+K for the terminal', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} />);
-    expect(terminalTakes({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(true);
-    expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
-  });
-
-  it('passes every other key to the terminal', () => {
+  it('passes every key the page did not take to the terminal', () => {
     render(<TerminalView source={{ target: 'trk-1' }} />);
     expect(terminalTakes({ key: 'a', code: 'KeyA' })).toBe(true);
     expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
-    expect(terminalTakes({ key: 'Escape', code: 'Escape' })).toBe(true);
-    expect(terminalTakes({ key: 'b', code: 'KeyB', altKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(true);
+    expect(terminalTakes({ key: '5', code: 'Digit5', altKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'Dead', code: 'KeyN', altKey: true })).toBe(true);
   });
 });

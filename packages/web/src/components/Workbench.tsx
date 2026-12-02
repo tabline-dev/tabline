@@ -1,5 +1,5 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { type CSSProperties, type Ref, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { listCards, listProjects } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import { nextWaitingCardId, pageTitle, waitingCards } from '../workbench/attention.ts';
@@ -31,18 +31,22 @@ function storedProjectId(): number | null {
   return Number.isInteger(stored) && stored > 0 ? stored : null;
 }
 
-function useShortcuts(run: (shortcut: Shortcut) => void): void {
+function focusActiveTabOrEditor(tabStrip: HTMLElement | null, emptyEditor: HTMLElement | null) {
+  const activeTab = tabStrip?.querySelector<HTMLElement>('[aria-selected="true"]');
+  (activeTab ?? emptyEditor)?.focus();
+}
+
+function useShortcuts(run: (shortcut: Shortcut) => boolean): void {
   const runner = useRef(run);
-  useEffect(() => {
+  useLayoutEffect(() => {
     runner.current = run;
   });
   useEffect(() => {
     const runRecognised = (event: KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const shortcut = shortcutOf(event, focusContextOf(target));
-      if (shortcut === null) return;
+      if (shortcut === null || !runner.current(shortcut)) return;
       event.preventDefault();
-      runner.current(shortcut);
     };
     window.addEventListener('keydown', runRecognised, true);
     return () => {
@@ -144,8 +148,7 @@ export function Workbench() {
   useEffect(() => {
     if (!tabFocusPending.current) return;
     tabFocusPending.current = false;
-    const activeTab = tabStrip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    (activeTab ?? emptyEditor.current)?.focus();
+    focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
   });
   useEffect(() => {
     const target = sidebarFocusPending.current;
@@ -161,6 +164,16 @@ export function Workbench() {
       sidebarRoot?.querySelector<HTMLElement>('button');
     firstRow?.focus();
   });
+  const sidebarWasNarrow = useRef(sidebar.narrow);
+  useEffect(() => {
+    if (sidebarWasNarrow.current === sidebar.narrow) return;
+    sidebarWasNarrow.current = sidebar.narrow;
+    const sidebarRoot = sidebarElement.current;
+    const focused = document.activeElement;
+    if (sidebarRoot?.hidden !== true) return;
+    if (focused !== null && focused !== document.body && !sidebarRoot.contains(focused)) return;
+    focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
+  }, [sidebar.narrow]);
   const openInEditor = (cardId: number) => {
     setEditorTakesFocus(true);
     sidebar.closeOverlay();
@@ -188,22 +201,25 @@ export function Workbench() {
     switch (shortcut.kind) {
       case 'palette':
         openPalette();
-        return;
+        return true;
       case 'toggle-sidebar':
         toggleSidebar();
-        return;
+        return true;
       case 'close-tab':
-        if (active !== null) closeFromTab(active);
-        return;
+        if (active === null) return false;
+        closeFromTab(active);
+        return true;
       case 'tab': {
         const cardId = tabs.open[shortcut.index];
-        if (cardId !== undefined) openInEditor(cardId);
-        return;
+        if (cardId === undefined) return false;
+        openInEditor(cardId);
+        return true;
       }
       case 'next-waiting': {
         const cardId = nextWaitingCardId(waiting, active);
-        if (cardId !== null) openInEditor(cardId);
-        return;
+        if (cardId === null) return false;
+        openInEditor(cardId);
+        return true;
       }
     }
   });
@@ -240,12 +256,13 @@ export function Workbench() {
           step={sidebarWidths.step}
           toValue={(pointer) => pointer.x - (workbench.current?.getBoundingClientRect().left ?? 0)}
           onChange={sidebar.resize}
+          onCommit={sidebar.commitWidth}
           onReset={() => {
-            sidebar.resize(sidebarWidths.initial);
+            sidebar.commitWidth(sidebarWidths.initial);
           }}
         />
       )}
-      <main className="editor">
+      <main className="editor" inert={sidebar.placement === 'overlay'}>
         <h1 className="visually-hidden">tracker</h1>
         {tabs.open.length > 0 && (
           <EditorTabs

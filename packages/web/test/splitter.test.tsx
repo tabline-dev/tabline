@@ -13,6 +13,7 @@ function renderSplitter(overrides: Partial<SplitterProps> = {}) {
     toValue: (pointer) => pointer.x / 10,
     onChange: vi.fn(),
     onReset: vi.fn(),
+    onCommit: vi.fn(),
     ...overrides,
   };
   render(<Splitter {...props} />);
@@ -105,5 +106,28 @@ describe('Splitter', () => {
     const { props, separator } = renderSplitter();
     fireEvent.doubleClick(separator);
     expect(props.onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('commits the value where a drag ends, not while it moves', () => {
+    const { props, separator } = renderSplitter();
+    fireEvent.pointerDown(separator, { button: 0, pointerId: 1, clientX: 400, clientY: 0 });
+    fireEvent.pointerMove(separator, { pointerId: 1, clientX: 500, clientY: 0 });
+    fireEvent.pointerMove(separator, { pointerId: 1, clientX: 600, clientY: 0 });
+    expect(props.onCommit).not.toHaveBeenCalled();
+    fireEvent.pointerUp(separator, { pointerId: 1, clientX: 620, clientY: 0 });
+    expect(props.onCommit).toHaveBeenCalledOnce();
+    expect(props.onCommit).toHaveBeenCalledWith(62);
+  });
+
+  it('commits each key step', () => {
+    const { props, separator } = renderSplitter();
+    fireEvent.keyDown(separator, { key: 'ArrowRight' });
+    expect(props.onCommit).toHaveBeenCalledWith(45);
+  });
+
+  it('commits nothing when released without a drag', () => {
+    const { props, separator } = renderSplitter();
+    fireEvent.pointerUp(separator, { pointerId: 1, clientX: 620, clientY: 0 });
+    expect(props.onCommit).not.toHaveBeenCalled();
   });
 });

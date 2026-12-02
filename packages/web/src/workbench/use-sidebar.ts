@@ -16,6 +16,7 @@ export interface SidebarState {
   readonly toggle: () => void;
   readonly closeOverlay: () => void;
   readonly resize: (width: number) => void;
+  readonly commitWidth: (width: number) => void;
 }
 
 function storedWidth(): number {
@@ -31,6 +32,11 @@ export function useSidebar(): SidebarState {
   const narrow = useNarrowScreen();
   const [docked, setDocked] = useState(() => readStored(sidebarKey) !== 'hidden');
   const [overlayOpen, setOverlayOpen] = useState(false);
+  const [overlayForNarrow, setOverlayForNarrow] = useState(narrow);
+  if (overlayForNarrow !== narrow) {
+    setOverlayForNarrow(narrow);
+    setOverlayOpen(false);
+  }
   const [width, setWidth] = useState(storedWidth);
   const placement: SidebarPlacement = narrow
     ? overlayOpen
@@ -45,16 +51,19 @@ export function useSidebar(): SidebarState {
     width,
     toggle: () => {
       if (narrow) {
-        setOverlayOpen(!overlayOpen);
+        setOverlayOpen((open) => !open);
         return;
       }
-      setDocked(!docked);
+      setDocked((shown) => !shown);
       writeStored(sidebarKey, docked ? 'hidden' : 'shown');
     },
     closeOverlay: () => {
       setOverlayOpen(false);
     },
     resize: (next) => {
+      setWidth(Math.round(next));
+    },
+    commitWidth: (next) => {
       const rounded = Math.round(next);
       setWidth(rounded);
       writeStored(sidebarWidthKey, String(rounded));

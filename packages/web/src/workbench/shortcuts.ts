@@ -54,6 +54,7 @@ export function shortcutOf(
   }
   if (event.altKey && !command) {
     if (focusContext === 'text-field') return null;
+    if (focusContext === 'terminal' && event.key === 'Dead') return null;
     const index = tabIndexOf(event.code);
     if (index !== null) return { kind: 'tab', index };
     return altShortcuts[event.code] ?? null;

@@ -32,6 +32,12 @@ function otherPane(pane: PaneName): PaneName {
   return pane === 'card' ? 'terminal' : 'card';
 }
 
+function sideOver(target: HTMLElement | null | undefined, point: PanePoint): DropSide | null {
+  if (target === null || target === undefined) return null;
+  const rect = target.getBoundingClientRect();
+  return isInside(rect, point) ? dropSideOf(rect, point) : null;
+}
+
 function shareOf(layout: PaneLayout, pane: PaneName): number {
   return layout.first === pane ? layout.firstPercent : 100 - layout.firstPercent;
 }
@@ -42,14 +48,30 @@ export interface CardPanesProps {
 }
 
 export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
-  const [layout, setLayout] = useState(readStoredPaneLayout);
+  const narrow = useNarrowScreen();
+  const [storedLayout, setStoredLayout] = useState(readStoredPaneLayout);
+  const [stackedLayout, setStackedLayout] = useState<PaneLayout | null>(null);
+  const [stackedForNarrow, setStackedForNarrow] = useState(narrow);
+  if (stackedForNarrow !== narrow) {
+    setStackedForNarrow(narrow);
+    setStackedLayout(null);
+  }
+  const layout: PaneLayout = narrow
+    ? (stackedLayout ?? { ...storedLayout, direction: 'column' })
+    : storedLayout;
+  const changeLayout = (change: (current: PaneLayout) => PaneLayout, persist = true) => {
+    const next = change(layout);
+    if (narrow) {
+      setStackedLayout(next);
+      return;
+    }
+    setStoredLayout(next);
+    if (persist) writeStored(paneLayoutKey, JSON.stringify(next));
+  };
   const [drag, setDrag] = useState<PaneDrag | null>(null);
   const container = useRef<HTMLDivElement>(null);
-  const paneElements = useRef<Partial<Record<PaneName, HTMLElement | null>>>({});
-  const direction = useNarrowScreen() ? 'column' : layout.direction;
-  useEffect(() => {
-    writeStored(paneLayoutKey, JSON.stringify(layout));
-  }, [layout]);
+  const [paneElements] = useState(() => new Map<PaneName, HTMLElement | null>());
+  const { direction } = layout;
   const dragged = drag?.dragged ?? null;
   useEffect(() => {
     if (dragged === null) return;
@@ -64,12 +86,8 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
       window.removeEventListener('keydown', cancelOnEscape, true);
     };
   }, [dragged]);
-  const sideUnder = (pane: PaneName, point: PanePoint): DropSide | null => {
-    const target = paneElements.current[otherPane(pane)];
-    if (target === null || target === undefined) return null;
-    const rect = target.getBoundingClientRect();
-    return isInside(rect, point) ? dropSideOf(rect, point) : null;
-  };
+  const sideUnder = (pane: PaneName, point: PanePoint): DropSide | null =>
+    sideOver(paneElements.get(otherPane(pane)), point);
   const percentAt = (pointer: PanePoint): number => {
     const rect = container.current?.getBoundingClientRect();
     if (rect === undefined) return layout.firstPercent;
@@ -81,7 +99,7 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
     <PaneFrame
       key={pane}
       ref={(element) => {
-        paneElements.current[pane] = element;
+        paneElements.set(pane, element);
       }}
       name={pane}
       title={paneTitles[pane]}
@@ -91,11 +109,12 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
       maximized={layout.maximized === pane}
       dragging={dragged === pane}
       dropSide={drag !== null && drag.dragged !== pane ? drag.side : null}
+      movable={!narrow}
       onMove={(side) => {
-        setLayout((current) => layoutAfterDrop(current, pane, side));
+        changeLayout((current) => layoutAfterDrop(current, pane, side));
       }}
       onToggleMaximize={() => {
-        setLayout((current) => ({
+        changeLayout((current) => ({
           ...current,
           maximized: current.maximized === pane ? null : pane,
         }));
@@ -109,7 +128,7 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
       onDrop={(point) => {
         const side = sideUnder(pane, point);
         setDrag(null);
-        if (side !== null) setLayout((current) => layoutAfterDrop(current, pane, side));
+        if (side !== null) changeLayout((current) => layoutAfterDrop(current, pane, side));
       }}
       onDragCancel={() => {
         setDrag(null);
@@ -134,10 +153,13 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
           step={5}
           toValue={percentAt}
           onChange={(percent) => {
-            setLayout((current) => resizedLayout(current, percent));
+            changeLayout((current) => resizedLayout(current, percent), false);
+          }}
+          onCommit={(percent) => {
+            changeLayout((current) => resizedLayout(current, percent));
           }}
           onReset={() => {
-            setLayout(cardPercentReset);
+            changeLayout(cardPercentReset);
           }}
         />
       )}

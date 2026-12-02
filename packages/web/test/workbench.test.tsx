@@ -317,10 +317,43 @@ describe('Workbench', () => {
     );
   });
 
-  it('does nothing on Alt+W when no tab is open', () => {
+  it('leaves Alt+W to the page when no tab is open', () => {
     render(<Workbench />);
-    press({ key: 'w', code: 'KeyW', altKey: true });
+    expect(press({ key: 'w', code: 'KeyW', altKey: true })).toBe(true);
     expect(screen.getByRole('region', { name: 'No card open' })).toBeDefined();
+  });
+
+  it('leaves Alt and a digit to the page when there is no such tab', async () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 3], active: 3 }));
+    render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    expect(press({ key: '5', code: 'Digit5', altKey: true })).toBe(true);
+  });
+
+  it('leaves Alt+N to the page when no card needs you', async () => {
+    client.listCards.mockResolvedValue([summaryOf(3, { sessionState: 'working' })]);
+    render(<Workbench />);
+    await within(sidebar()).findByText('card 3');
+    expect(press({ key: 'n', code: 'KeyN', altKey: true })).toBe(true);
+  });
+
+  it('writes the sidebar width once a drag ends, not while it moves', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'setPointerCapture', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    Object.defineProperty(HTMLElement.prototype, 'releasePointerCapture', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    fireEvent.pointerDown(sidebarSeparator(), { button: 0, pointerId: 1, clientX: 300 });
+    fireEvent.pointerMove(sidebarSeparator(), { pointerId: 1, clientX: 350 });
+    expect(sidebarSeparator().getAttribute('aria-valuenow')).toBe('350');
+    expect(localStorage.getItem('tracker.sidebarWidth')).toBeNull();
+    fireEvent.pointerUp(sidebarSeparator(), { pointerId: 1, clientX: 360 });
+    expect(localStorage.getItem('tracker.sidebarWidth')).toBe('360');
   });
 
   it('opens the cards that need you in turn with Alt+N', async () => {
@@ -381,6 +414,8 @@ describe('Workbench', () => {
       expect(press({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(true);
       expect(sidebar()).toBeDefined();
       expect(press({ key: 'n', code: 'KeyN', altKey: true })).toBe(false);
+      expect(within(editor()).getByText('editing card 1')).toBeDefined();
+      expect(press({ key: 'Dead', code: 'KeyN', altKey: true })).toBe(true);
       expect(within(editor()).getByText('editing card 1')).toBeDefined();
     } finally {
       terminal.remove();
@@ -456,6 +491,41 @@ describe('Workbench', () => {
       expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
       expect(container.querySelector('.sidebar-backdrop')).toBeNull();
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cards' }));
+    });
+
+    it('makes the editor inert while the overlay is open', async () => {
+      const { container } = render(<Workbench />);
+      const main = () => container.querySelector('main');
+      expect(main()?.hasAttribute('inert')).toBe(false);
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      expect(main()?.hasAttribute('inert')).toBe(true);
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      expect(main()?.hasAttribute('inert')).toBe(false);
+    });
+
+    it('closes the overlay when the window widens and keeps it closed when it narrows again', async () => {
+      localStorage.setItem('tracker.sidebar', 'hidden');
+      render(<Workbench />);
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      act(() => {
+        emulateScreenWidth(1200);
+      });
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('region', { name: 'No card open' }));
+      act(() => {
+        emulateScreenWidth(800);
+      });
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+    });
+
+    it('moves focus to the editor when the window narrows while focus is in the sidebar', async () => {
+      emulateScreenWidth(1200);
+      render(<Workbench />);
+      (await within(sidebar()).findByRole('button', { name: /Alpha working/ })).focus();
+      act(() => {
+        emulateScreenWidth(800);
+      });
+      expect(document.activeElement).toBe(screen.getByRole('region', { name: 'No card open' }));
     });
 
     it('toggles the overlay with Ctrl+B without changing the stored wide-screen choice', () => {

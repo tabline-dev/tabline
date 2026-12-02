@@ -102,6 +102,20 @@ describe('shortcutOf', () => {
   });
 });
 
+describe('shortcutOf with dead keys', () => {
+  it('leaves a dead key to the terminal so a macOS accent is not left half typed', () => {
+    expect(
+      shortcutOf({ ...plain, key: 'Dead', code: 'KeyN', altKey: true }, 'terminal'),
+    ).toBeNull();
+  });
+
+  it('still opens the next waiting card from a dead key outside the terminal', () => {
+    expect(shortcutOf({ ...plain, key: 'Dead', code: 'KeyN', altKey: true })).toEqual({
+      kind: 'next-waiting',
+    });
+  });
+});
+
 describe('focusContextOf', () => {
   const element = (html: string): Element => {
     const host = document.createElement('div');

@@ -2,8 +2,12 @@ import { useSyncExternalStore } from 'react';
 
 const narrowScreenQuery = '(max-width: 899px)';
 
+let narrowScreenList: MediaQueryList | null = null;
+
 function narrowScreenMedia(): MediaQueryList | null {
-  return typeof window.matchMedia === 'function' ? window.matchMedia(narrowScreenQuery) : null;
+  if (typeof window.matchMedia !== 'function') return null;
+  narrowScreenList ??= window.matchMedia(narrowScreenQuery);
+  return narrowScreenList;
 }
 
 function subscribe(onChange: () => void): () => void {
