@@ -169,31 +169,10 @@ describe('CardPanel keyboard and focus', () => {
     ]);
   });
 
-  it('closes on Escape pressed outside a field', async () => {
+  it('stays open when Escape is pressed outside a field', async () => {
     const onClose = renderPanel();
     await screen.findByRole('heading', { level: 2 });
     fireEvent.keyDown(document.body, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves Escape to the field being edited', async () => {
-    const onClose = renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit title' }));
-    const field = screen.getByRole('textbox', { name: 'title' });
-    fireEvent.keyDown(field, { key: 'Escape' });
-    expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('leaves Escape to the terminal', async () => {
-    const onClose = renderPanel();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Terminal' }));
-    const terminal = document.createElement('section');
-    terminal.className = 'terminal';
-    const helper = document.createElement('div');
-    terminal.append(helper);
-    document.body.append(terminal);
-    fireEvent.keyDown(helper, { key: 'Escape' });
-    terminal.remove();
     expect(onClose).not.toHaveBeenCalled();
   });
 

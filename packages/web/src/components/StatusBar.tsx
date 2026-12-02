@@ -37,9 +37,9 @@ export function StatusBar({
         {`${String(workingCount)} working`}
       </span>
       <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
-      <span className="status-connection">
+      <div className="status-connection">
         <LiveStatus live={connection} />
-      </span>
+      </div>
       <button
         type="button"
         className="status-item status-palette"

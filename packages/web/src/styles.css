@@ -354,6 +354,10 @@ body {
   font-size: 15px;
 }
 
+.editor-empty:focus {
+  outline: none;
+}
+
 .shortcut-list {
   display: grid;
   grid-template-columns: auto auto;
@@ -421,10 +425,14 @@ button.status-item:hover {
 
 .status-connection {
   margin-left: auto;
+  min-width: 0;
 }
 
 .status-connection p {
   margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .status-palette {
@@ -463,9 +471,13 @@ button.status-item:hover {
 }
 
 .project-menu-popup [role^="menuitem"]:hover,
-.project-menu-popup [role^="menuitem"]:focus-visible {
+.project-menu-popup [role^="menuitem"]:focus {
   background: var(--row-active);
-  outline: none;
+}
+
+.project-menu-popup [role^="menuitem"]:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
 .project-menu-popup [aria-checked="true"]::before {

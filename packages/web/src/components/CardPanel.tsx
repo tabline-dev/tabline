@@ -4,7 +4,6 @@ import {
   lazy,
   Suspense,
   useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useReducer,
@@ -56,11 +55,6 @@ function tabAfterKey(current: TabName, key: string): TabName | null {
   }
 }
 
-function ownsEscape(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.closest('input, textarea, select, [contenteditable="true"], .terminal') !== null;
-}
-
 const statusLabels: Readonly<Record<CardStatus, string>> = {
   backlog: 'Backlog',
   in_progress: 'In progress',
@@ -70,9 +64,10 @@ const statusLabels: Readonly<Record<CardStatus, string>> = {
 export interface CardPanelProps {
   readonly cardId: number;
   readonly onClose: () => void;
+  readonly focusOnLoad?: boolean;
 }
 
-export function CardPanel({ cardId, onClose }: CardPanelProps) {
+export function CardPanel({ cardId, onClose, focusOnLoad = true }: CardPanelProps) {
   const view = useLive(`card:${String(cardId)}`, () => getCard(cardId));
   const { error, perform, performAndWait } = useAction();
   const launch = useAction();
@@ -83,21 +78,12 @@ export function CardPanel({ cardId, onClose }: CardPanelProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingFocused = useRef(false);
   const ready = view.status === 'ready';
-  const closeOnEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !ownsEscape(event.target)) onClose();
-  });
-  useEffect(() => {
-    document.addEventListener('keydown', closeOnEscape);
-    return () => {
-      document.removeEventListener('keydown', closeOnEscape);
-    };
-  }, []);
   useEffect(() => {
     if (ready && !headingFocused.current) {
       headingFocused.current = true;
-      heading.current?.focus();
+      if (focusOnLoad) heading.current?.focus();
     }
-  }, [ready]);
+  }, [ready, focusOnLoad]);
   const loadedSessions = view.status === 'ready' ? view.value.sessions : null;
   const action = useMemo(
     () => (loadedSessions === null ? null : terminalActionOf(loadedSessions)),

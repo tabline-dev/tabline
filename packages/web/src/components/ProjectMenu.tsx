@@ -125,6 +125,7 @@ export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps)
         className="status-item"
         aria-haspopup="menu"
         aria-expanded={state === 'choosing'}
+        aria-label={`Project filter: ${currentName}`}
         onClick={() => {
           setState(state === 'closed' ? 'choosing' : 'closed');
         }}
@@ -138,6 +139,12 @@ export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps)
           aria-label="Project filter"
           className="project-menu-popup"
           tabIndex={-1}
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (!(next instanceof Node && root.current?.contains(next) === true)) {
+              setState('closed');
+            }
+          }}
           onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
             if (event.key === 'Escape') {
               event.preventDefault();

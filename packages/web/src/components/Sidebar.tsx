@@ -61,7 +61,7 @@ function SidebarRow({ summary, group, active, showProjectName, onOpen }: Sidebar
 }
 
 export interface SidebarProps {
-  readonly cards: readonly CardSummary[];
+  readonly cards: readonly CardSummary[] | null;
   readonly activeCardId: number | null;
   readonly showProjectNames: boolean;
   readonly onOpen: (cardId: number) => void;
@@ -87,10 +87,11 @@ export function Sidebar({
     setCollapsed(next);
     writeStored(collapsedKey, JSON.stringify(next));
   };
-  const groups = groupCards(cards);
+  const groups = cards === null ? [] : groupCards(cards);
   return (
     <aside className="sidebar" aria-label="Cards">
-      {groups.length === 0 && <p className="sidebar-empty">No cards</p>}
+      {cards === null && <p className="sidebar-empty">Loading…</p>}
+      {cards?.length === 0 && <p className="sidebar-empty">No cards</p>}
       {groups.map((group) => {
         const expanded = !collapsed.includes(group.name);
         const title = groupTitles[group.name];

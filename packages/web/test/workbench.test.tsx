@@ -81,14 +81,14 @@ describe('Workbench', () => {
   it('filters the sidebar by the chosen project and remembers the choice', async () => {
     const { unmount } = render(<Workbench />);
     await within(sidebar()).findByText('Beta waiting');
-    await userEvent.click(screen.getByRole('button', { name: 'All projects' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Project filter: All projects' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'alpha' }));
     expect(within(sidebar()).queryByText('Beta waiting')).toBeNull();
     expect(within(sidebar()).getByText('Alpha waiting')).toBeDefined();
     expect(localStorage.getItem('tracker.project')).toBe('1');
     unmount();
     render(<Workbench />);
-    expect(await screen.findByRole('button', { name: 'alpha' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Project filter: alpha' })).toBeDefined();
     expect(within(sidebar()).queryByText('Beta waiting')).toBeNull();
   });
 
@@ -189,5 +189,42 @@ describe('Workbench', () => {
     client.listCards.mockReturnValue(new Promise(() => undefined));
     render(<Workbench />);
     expect(await screen.findByRole('status')).toBeDefined();
+    expect(within(sidebar()).getByText('Loading…')).toBeDefined();
+    expect(within(sidebar()).queryByText('No cards')).toBeNull();
+  });
+
+  it('shows all projects when the remembered project no longer exists', async () => {
+    localStorage.setItem('tracker.project', '9');
+    render(<Workbench />);
+    expect(
+      await screen.findByRole('button', { name: 'Project filter: All projects' }),
+    ).toBeDefined();
+    expect(await within(sidebar()).findByText('Beta waiting')).toBeDefined();
+  });
+
+  it('opens the first card that needs you from the status bar', async () => {
+    render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: '2 need you' }));
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+  });
+
+  it('moves focus to the newly active tab after closing a tab with its ×', async () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 3], active: 3 }));
+    render(<Workbench />);
+    await userEvent.click(
+      await within(editor()).findByRole('button', { name: 'Close Alpha working' }),
+    );
+    expect(document.activeElement).toBe(
+      within(editor()).getByRole('button', { name: 'Alpha waiting' }),
+    );
+  });
+
+  it('moves focus to the empty editor after closing the last tab with its ×', async () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [3], active: 3 }));
+    render(<Workbench />);
+    await userEvent.click(
+      await within(editor()).findByRole('button', { name: 'Close Alpha working' }),
+    );
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'No card open' }));
   });
 });

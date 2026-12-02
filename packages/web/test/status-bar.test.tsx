@@ -85,11 +85,12 @@ describe('StatusBar', () => {
   });
 });
 
-const menuButton = (name: string) => screen.getByRole('button', { name });
+const menuButton = (value: string) =>
+  screen.getByRole('button', { name: `Project filter: ${value}` });
 const pathField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
 
 async function openAddProject() {
-  await userEvent.click(screen.getByRole('button', { name: 'All projects' }));
+  await userEvent.click(menuButton('All projects'));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Add project…' }));
 }
 
@@ -139,6 +140,18 @@ describe('ProjectMenu', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(menuButton('All projects'));
+  });
+
+  it('closes when Tab moves focus out of the menu', async () => {
+    render(
+      <>
+        <ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />
+        <button type="button">After</button>
+      </>,
+    );
+    await userEvent.click(menuButton('All projects'));
+    await userEvent.tab();
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('moves between items with the arrow keys', async () => {
