@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readStored, readStoredNumber, writeStored } from '../src/workbench/stored.ts';
+import { readStored, writeStored } from '../src/workbench/stored.ts';
 
 function memoryStorage(): Storage {
   const entries = new Map<string, string>();
@@ -55,32 +55,5 @@ describe('readStored and writeStored', () => {
       writeStored('key', 'value');
     }).not.toThrow();
     expect(readStored('key')).toBeNull();
-  });
-});
-
-describe('readStoredNumber', () => {
-  it('returns the stored number', () => {
-    writeStored('width', '300');
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(300);
-  });
-
-  it('clamps to the minimum and maximum', () => {
-    writeStored('width', '50');
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(200);
-    writeStored('width', '900');
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(500);
-  });
-
-  it('returns the fallback for a missing or non-numeric value', () => {
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(260);
-    writeStored('width', 'wide');
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(260);
-    writeStored('width', '');
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(260);
-  });
-
-  it('returns the fallback when storage throws', () => {
-    vi.stubGlobal('localStorage', throwingStorage());
-    expect(readStoredNumber('width', 260, 200, 500)).toBe(260);
   });
 });

@@ -4,32 +4,28 @@ import { focusContextOf, shortcutOf } from '../src/workbench/shortcuts.ts';
 const plain = { key: '', code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 
 describe('shortcutOf', () => {
-  it('opens the palette with Ctrl+K and Cmd+K', () => {
+  it('opens the card picker with Ctrl+K and Cmd+K', () => {
     expect(shortcutOf({ ...plain, key: 'k', code: 'KeyK', ctrlKey: true })).toEqual({
-      kind: 'palette',
+      kind: 'card-picker',
     });
     expect(shortcutOf({ ...plain, key: 'k', code: 'KeyK', metaKey: true })).toEqual({
-      kind: 'palette',
+      kind: 'card-picker',
     });
   });
 
-  it('toggles the sidebar with Ctrl+B and Cmd+B', () => {
-    expect(shortcutOf({ ...plain, key: 'b', code: 'KeyB', ctrlKey: true })).toEqual({
-      kind: 'toggle-sidebar',
-    });
-    expect(shortcutOf({ ...plain, key: 'B', code: 'KeyB', metaKey: true })).toEqual({
-      kind: 'toggle-sidebar',
-    });
+  it('leaves Ctrl+B and Cmd+B to the page', () => {
+    expect(shortcutOf({ ...plain, key: 'b', code: 'KeyB', ctrlKey: true })).toBeNull();
+    expect(shortcutOf({ ...plain, key: 'B', code: 'KeyB', metaKey: true })).toBeNull();
   });
 
   it('recognises Ctrl+K by its physical key when the layout types another letter', () => {
     expect(shortcutOf({ ...plain, key: 'л', code: 'KeyK', ctrlKey: true })).toEqual({
-      kind: 'palette',
+      kind: 'card-picker',
     });
   });
 
   it('follows the typed letter for Ctrl shortcuts on a Latin layout', () => {
-    expect(shortcutOf({ ...plain, key: 'x', code: 'KeyB', ctrlKey: true })).toBeNull();
+    expect(shortcutOf({ ...plain, key: 'x', code: 'KeyK', ctrlKey: true })).toBeNull();
   });
 
   it('activates tabs one to nine with Alt and a digit, counting from zero', () => {
@@ -83,21 +79,21 @@ describe('shortcutOf', () => {
     ).toBeNull();
   });
 
-  it('leaves Ctrl+K and Ctrl+B to the terminal while it has focus but keeps the Alt shortcuts', () => {
-    expect(shortcutOf({ ...plain, key: 'b', code: 'KeyB', ctrlKey: true }, 'terminal')).toBeNull();
+  it('leaves Ctrl+K and Cmd+K to the terminal while it has focus but keeps the Alt shortcuts', () => {
+    expect(shortcutOf({ ...plain, key: 'k', code: 'KeyK', ctrlKey: true }, 'terminal')).toBeNull();
     expect(shortcutOf({ ...plain, key: 'k', code: 'KeyK', metaKey: true }, 'terminal')).toBeNull();
     expect(shortcutOf({ ...plain, key: 'w', code: 'KeyW', altKey: true }, 'terminal')).toEqual({
       kind: 'close-tab',
     });
   });
 
-  it('ignores the Alt shortcuts while a text field has focus but keeps Ctrl+K and Ctrl+B', () => {
+  it('ignores the Alt shortcuts while a text field has focus but keeps Ctrl+K', () => {
     expect(shortcutOf({ ...plain, key: 'n', code: 'KeyN', altKey: true }, 'text-field')).toBeNull();
     expect(
       shortcutOf({ ...plain, key: '1', code: 'Digit1', altKey: true }, 'text-field'),
     ).toBeNull();
-    expect(shortcutOf({ ...plain, key: 'b', code: 'KeyB', ctrlKey: true }, 'text-field')).toEqual({
-      kind: 'toggle-sidebar',
+    expect(shortcutOf({ ...plain, key: 'k', code: 'KeyK', ctrlKey: true }, 'text-field')).toEqual({
+      kind: 'card-picker',
     });
   });
 });

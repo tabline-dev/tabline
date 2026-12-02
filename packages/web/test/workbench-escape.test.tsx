@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
@@ -32,14 +32,9 @@ describe('Workbench with the card editor', () => {
     window.history.replaceState(null, '', '/#card/1');
   });
 
-  it('keeps the tab open when Escape is pressed on a sidebar row or on the tab', async () => {
+  it('keeps the tab open when Escape is pressed on the tab', async () => {
     render(<Workbench />);
     await screen.findByRole('heading', { level: 2, name: 'Open card' });
-    const sidebar = screen.getByRole('complementary', { name: 'Cards' });
-    within(sidebar)
-      .getByRole('button', { name: /Open card/ })
-      .focus();
-    await userEvent.keyboard('{Escape}');
     screen.getByRole('tab', { name: 'Open card, idle' }).focus();
     await userEvent.keyboard('{Escape}');
     expect(screen.getByRole('heading', { level: 2, name: 'Open card' })).toBeDefined();

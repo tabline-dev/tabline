@@ -23,7 +23,7 @@ function renderStatusBar(
     waitingCount: number;
     workingCount: number;
     onOpenWaiting: () => void;
-    onOpenPalette: () => void;
+    onOpenPicker: () => void;
     connection: Live<unknown>;
   }> = {},
 ) {
@@ -32,7 +32,7 @@ function renderStatusBar(
       waitingCount={overrides.waitingCount ?? 0}
       workingCount={overrides.workingCount ?? 0}
       onOpenWaiting={overrides.onOpenWaiting ?? vi.fn()}
-      onOpenPalette={overrides.onOpenPalette ?? vi.fn()}
+      onOpenPicker={overrides.onOpenPicker ?? vi.fn()}
       connection={overrides.connection ?? connected}
       projects={projects}
       projectId={null}
@@ -73,11 +73,11 @@ describe('StatusBar', () => {
     expect(screen.getByText('3 working')).toBeDefined();
   });
 
-  it('opens the palette from the shortcut hint', async () => {
-    const onOpenPalette = vi.fn();
-    renderStatusBar({ onOpenPalette });
-    await userEvent.click(screen.getByRole('button', { name: /Ctrl\+K/ }));
-    expect(onOpenPalette).toHaveBeenCalledOnce();
+  it('opens the card picker from the shortcut hint', async () => {
+    const onOpenPicker = vi.fn();
+    renderStatusBar({ onOpenPicker });
+    await userEvent.click(screen.getByRole('button', { name: 'Open a card (Ctrl+K)' }));
+    expect(onOpenPicker).toHaveBeenCalledOnce();
   });
 
   it('shows the connection failure and says nothing while connected', () => {
@@ -89,6 +89,7 @@ describe('StatusBar', () => {
         waitingCount={0}
         workingCount={0}
         onOpenWaiting={vi.fn()}
+        onOpenPicker={vi.fn()}
         connection={{ status: 'failed', message: 'The server answered 500' }}
         projects={projects}
         projectId={null}
@@ -96,32 +97,6 @@ describe('StatusBar', () => {
       />,
     );
     expect(screen.getByRole('alert').textContent).toBe('The server answered 500');
-  });
-
-  it('offers no Cards toggle when the sidebar has its own column', () => {
-    renderStatusBar();
-    expect(screen.queryByRole('button', { name: 'Cards' })).toBeNull();
-  });
-
-  it('toggles the sidebar overlay from its Cards button', async () => {
-    const onToggle = vi.fn();
-    render(
-      <StatusBar
-        waitingCount={0}
-        workingCount={0}
-        onOpenWaiting={vi.fn()}
-        connection={connected}
-        projects={projects}
-        projectId={null}
-        onProjectChange={vi.fn()}
-        sidebarToggle={{ expanded: false, controls: 'sidebar', onToggle }}
-      />,
-    );
-    const toggle = screen.getByRole('button', { name: 'Cards' });
-    expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.getAttribute('aria-controls')).toBe('sidebar');
-    await userEvent.click(toggle);
-    expect(onToggle).toHaveBeenCalledOnce();
   });
 });
 

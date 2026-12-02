@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer } from 'react';
+import { useCallback, useEffect, useReducer, useState } from 'react';
 import { readStored, writeStored } from './stored.ts';
 import { parseStoredTabs, type TabsState, tabsReducer } from './tabs.ts';
 
@@ -24,12 +24,15 @@ function mirrorIntoAddress(active: number | null): void {
 
 export interface Tabs {
   readonly tabs: TabsState;
+  readonly hadStoredTabs: boolean;
   readonly openCard: (cardId: number) => void;
+  readonly addCard: (cardId: number) => void;
   readonly closeCard: (cardId: number) => void;
   readonly activateIndex: (index: number) => void;
 }
 
 export function useTabs(): Tabs {
+  const [hadStoredTabs] = useState(() => readStored(tabsKey) !== null);
   const [tabs, dispatch] = useReducer(tabsReducer, undefined, initialTabs);
   useEffect(() => {
     writeStored(tabsKey, JSON.stringify(tabs));
@@ -48,11 +51,14 @@ export function useTabs(): Tabs {
   const openCard = useCallback((cardId: number) => {
     dispatch({ type: 'open', cardId });
   }, []);
+  const addCard = useCallback((cardId: number) => {
+    dispatch({ type: 'add', cardId });
+  }, []);
   const closeCard = useCallback((cardId: number) => {
     dispatch({ type: 'close', cardId });
   }, []);
   const activateIndex = useCallback((index: number) => {
     dispatch({ type: 'activate-index', index });
   }, []);
-  return { tabs, openCard, closeCard, activateIndex };
+  return { tabs, hadStoredTabs, openCard, addCard, closeCard, activateIndex };
 }

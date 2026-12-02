@@ -10,6 +10,7 @@ export interface SummaryOptions {
   readonly doneCount?: number;
   readonly itemCount?: number;
   readonly lastActivityAt?: string;
+  readonly sessionId?: string;
 }
 
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
@@ -33,7 +34,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
       sessionState === null
         ? null
         : {
-            id: `session-${String(id)}`,
+            id: options.sessionId ?? `session-${String(id)}`,
             projectId,
             cardId: id,
             tmuxTarget: null,

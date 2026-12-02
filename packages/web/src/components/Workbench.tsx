@@ -1,26 +1,23 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { type CSSProperties, type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { listCards, listProjects } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import { nextWaitingCardId, pageTitle, waitingCards } from '../workbench/attention.ts';
+import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
-import { sidebarWidths, useSidebar } from '../workbench/use-sidebar.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
 import { CardEditor } from './CardEditor.tsx';
+import { CardPicker } from './CardPicker.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
-import { Sidebar } from './Sidebar.tsx';
-import { Splitter } from './Splitter.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const projectKey = 'tracker.project';
 const editorPanelId = 'card-editor';
-const sidebarId = 'sidebar';
 
 const shortcuts: readonly { readonly keys: string; readonly action: string }[] = [
-  { keys: 'Ctrl+K', action: 'Command palette' },
-  { keys: 'Ctrl+B', action: 'Toggle sidebar' },
+  { keys: 'Ctrl+K', action: 'Open a card' },
   { keys: 'Alt+W', action: 'Close tab' },
   { keys: 'Alt+1…9', action: 'Go to tab' },
   { keys: 'Alt+N', action: 'Next card that needs you' },
@@ -70,6 +67,10 @@ interface EmptyEditorProps {
 function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
   return (
     <section className="editor-empty" aria-label="No card open" tabIndex={-1} ref={ref}>
+      <p className="editor-empty-hint">
+        Open a card with <kbd>+</kbd> or <kbd>Ctrl+K</kbd>. Cards whose sessions start or need you
+        open by themselves.
+      </p>
       <dl className="shortcut-list">
         {shortcuts.map((shortcut) => (
           <div key={shortcut.keys}>
@@ -94,9 +95,25 @@ function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
   );
 }
 
+function useTabsFollowingSessions(
+  allCards: readonly CardSummary[] | null,
+  projectId: number | null,
+  hadStoredTabs: boolean,
+  openTabs: (cardIds: readonly number[]) => void,
+): void {
+  const previousCards = useRef<readonly CardSummary[] | null>(null);
+  const openTabsOnce = useEffectEvent(openTabs);
+  useEffect(() => {
+    if (allCards === null || allCards === previousCards.current) return;
+    const cardIds = cardsToAutoOpen(previousCards.current, allCards, projectId, hadStoredTabs);
+    previousCards.current = allCards;
+    if (cardIds.length > 0) openTabsOnce(cardIds);
+  }, [allCards, projectId, hadStoredTabs]);
+}
+
 export function Workbench() {
   const [projectId, setProjectId] = useState(storedProjectId);
-  const { tabs, openCard, closeCard } = useTabs();
+  const { tabs, hadStoredTabs, openCard, addCard, closeCard } = useTabs();
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
@@ -106,19 +123,16 @@ export function Workbench() {
   const workingCount = allCards.filter((summary) => groupOf(summary) === 'working').length;
   const filterProjectId =
     projects === null || projects.some((project) => project.id === projectId) ? projectId : null;
-  const shownCards =
-    loadedCards === null || filterProjectId === null
-      ? loadedCards
-      : loadedCards.filter((summary) => summary.card.projectId === filterProjectId);
   const [editorTakesFocus, setEditorTakesFocus] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const tabFocusPending = useRef(false);
   const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
-  const workbench = useRef<HTMLDivElement>(null);
-  const sidebarElement = useRef<HTMLElement>(null);
-  const sidebar = useSidebar();
-  const cardsButton = useRef<HTMLButtonElement>(null);
-  const sidebarFocusPending = useRef<'first-row' | 'cards-button' | null>(null);
+  const { active } = tabs;
+  useTabsFollowingSessions(loadedCards, filterProjectId, hadStoredTabs, (cardIds) => {
+    if (active === null) setEditorTakesFocus(false);
+    for (const cardId of cardIds) addCard(cardId);
+  });
   const editorTabOf = (cardId: number): EditorTab => {
     const summary = allCards.find((candidate) => candidate.card.id === cardId);
     if (summary === undefined) {
@@ -144,39 +158,14 @@ export function Workbench() {
     writeStored(projectKey, next === null ? '' : String(next));
   };
   const firstWaitingCardId = waiting[0]?.card.id ?? null;
-  const { active } = tabs;
   useEffect(() => {
     if (!tabFocusPending.current) return;
     tabFocusPending.current = false;
     focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
   });
-  useEffect(() => {
-    const target = sidebarFocusPending.current;
-    if (target === null) return;
-    sidebarFocusPending.current = null;
-    if (target === 'cards-button') {
-      cardsButton.current?.focus();
-      return;
-    }
-    const sidebarRoot = sidebarElement.current;
-    const firstRow =
-      sidebarRoot?.querySelector<HTMLElement>('.row') ??
-      sidebarRoot?.querySelector<HTMLElement>('button');
-    firstRow?.focus();
-  });
-  const sidebarWasNarrow = useRef(sidebar.narrow);
-  useEffect(() => {
-    if (sidebarWasNarrow.current === sidebar.narrow) return;
-    sidebarWasNarrow.current = sidebar.narrow;
-    const sidebarRoot = sidebarElement.current;
-    const focused = document.activeElement;
-    if (sidebarRoot?.hidden !== true) return;
-    if (focused !== null && focused !== document.body && !sidebarRoot.contains(focused)) return;
-    focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
-  }, [sidebar.narrow]);
   const openInEditor = (cardId: number) => {
     setEditorTakesFocus(true);
-    sidebar.closeOverlay();
+    setPickerOpen(false);
     openCard(cardId);
   };
   const closeFromTab = (cardId: number) => {
@@ -184,26 +173,13 @@ export function Workbench() {
     setEditorTakesFocus(false);
     closeCard(cardId);
   };
-  const toggleSidebar = () => {
-    if (sidebar.narrow) {
-      sidebarFocusPending.current = sidebar.placement === 'overlay' ? 'cards-button' : 'first-row';
-    } else if (sidebarElement.current?.contains(document.activeElement) === true) {
-      tabFocusPending.current = true;
-    }
-    sidebar.toggle();
+  const openPicker = () => {
+    setPickerOpen(true);
   };
-  const dismissOverlay = () => {
-    sidebarFocusPending.current = 'cards-button';
-    sidebar.closeOverlay();
-  };
-  const openPalette = () => undefined;
   useShortcuts((shortcut) => {
     switch (shortcut.kind) {
-      case 'palette':
-        openPalette();
-        return true;
-      case 'toggle-sidebar':
-        toggleSidebar();
+      case 'card-picker':
+        openPicker();
         return true;
       case 'close-tab':
         if (active === null) return false;
@@ -223,60 +199,22 @@ export function Workbench() {
       }
     }
   });
-  const sidebarWidth = { '--sidebar-width': `${String(sidebar.width)}px` } as CSSProperties;
   return (
-    <div
-      ref={workbench}
-      className={`workbench workbench-sidebar-${sidebar.placement}`}
-      style={sidebarWidth}
-    >
-      <Sidebar
-        id={sidebarId}
-        hidden={sidebar.placement === 'hidden'}
-        ref={sidebarElement}
-        onDismiss={sidebar.placement === 'overlay' ? dismissOverlay : null}
-        cards={shownCards}
-        activeCardId={active}
-        showProjectNames={filterProjectId === null}
-        onOpen={openInEditor}
-        projects={projects}
-        preferredProjectId={filterProjectId}
-        onCreated={openInEditor}
-      />
-      {sidebar.placement === 'overlay' && (
-        <div className="sidebar-backdrop" aria-hidden="true" onClick={dismissOverlay} />
-      )}
-      {sidebar.placement === 'docked' && (
-        <Splitter
-          orientation="vertical"
-          label="Resize sidebar"
-          value={sidebar.width}
-          min={sidebarWidths.min}
-          max={sidebarWidths.max}
-          step={sidebarWidths.step}
-          toValue={(pointer) => pointer.x - (workbench.current?.getBoundingClientRect().left ?? 0)}
-          onChange={sidebar.resize}
-          onCommit={sidebar.commitWidth}
-          onReset={() => {
-            sidebar.commitWidth(sidebarWidths.initial);
-          }}
-        />
-      )}
-      <main className="editor" inert={sidebar.placement === 'overlay'}>
+    <div className="workbench">
+      <main className="editor">
         <h1 className="visually-hidden">tracker</h1>
-        {tabs.open.length > 0 && (
-          <EditorTabs
-            ref={tabStrip}
-            tabs={tabs.open.map(editorTabOf)}
-            activeCardId={active}
-            panelId={editorPanelId}
-            onActivate={(cardId) => {
-              setEditorTakesFocus(false);
-              openCard(cardId);
-            }}
-            onClose={closeFromTab}
-          />
-        )}
+        <EditorTabs
+          ref={tabStrip}
+          tabs={tabs.open.map(editorTabOf)}
+          activeCardId={active}
+          panelId={editorPanelId}
+          onActivate={(cardId) => {
+            setEditorTakesFocus(false);
+            openCard(cardId);
+          }}
+          onClose={closeFromTab}
+          onOpenPicker={openPicker}
+        />
         {active === null ? (
           <EmptyEditor
             ref={emptyEditor}
@@ -311,18 +249,20 @@ export function Workbench() {
         projects={projects ?? []}
         projectId={filterProjectId}
         onProjectChange={chooseProject}
-        onOpenPalette={openPalette}
-        sidebarToggleRef={cardsButton}
-        sidebarToggle={
-          sidebar.narrow
-            ? {
-                expanded: sidebar.placement === 'overlay',
-                controls: sidebarId,
-                onToggle: toggleSidebar,
-              }
-            : null
-        }
+        onOpenPicker={openPicker}
       />
+      {pickerOpen && (
+        <CardPicker
+          cards={loadedCards}
+          projects={projects}
+          projectId={filterProjectId}
+          onOpenCard={openInEditor}
+          onProjectChange={chooseProject}
+          onClose={() => {
+            setPickerOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

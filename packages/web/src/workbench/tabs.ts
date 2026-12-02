@@ -5,6 +5,7 @@ export interface TabsState {
 
 export type TabsEvent =
   | { readonly type: 'open'; readonly cardId: number }
+  | { readonly type: 'add'; readonly cardId: number }
   | { readonly type: 'close'; readonly cardId: number }
   | { readonly type: 'activate-index'; readonly index: number };
 
@@ -18,6 +19,9 @@ export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
         open: state.open.includes(event.cardId) ? state.open : [...state.open, event.cardId],
         active: event.cardId,
       };
+    case 'add':
+      if (state.open.includes(event.cardId)) return state;
+      return { open: [...state.open, event.cardId], active: state.active ?? event.cardId };
     case 'close': {
       const index = state.open.indexOf(event.cardId);
       if (index === -1) return state;

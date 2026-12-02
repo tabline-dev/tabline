@@ -1,6 +1,5 @@
 export type Shortcut =
-  | { readonly kind: 'palette' }
-  | { readonly kind: 'toggle-sidebar' }
+  | { readonly kind: 'card-picker' }
   | { readonly kind: 'close-tab' }
   | { readonly kind: 'tab'; readonly index: number }
   | { readonly kind: 'next-waiting' };
@@ -21,8 +20,7 @@ export function focusContextOf(element: Element | null): FocusContext {
 }
 
 const commandShortcuts: Readonly<Record<string, Shortcut>> = {
-  k: { kind: 'palette' },
-  b: { kind: 'toggle-sidebar' },
+  k: { kind: 'card-picker' },
 };
 
 const altShortcuts: Readonly<Record<string, Shortcut>> = {

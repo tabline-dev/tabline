@@ -190,7 +190,7 @@ describe('TerminalView keys', () => {
     render(<TerminalView source={{ target: 'trk-1' }} />);
     expect(terminalTakes({ key: 'a', code: 'KeyA' })).toBe(true);
     expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
-    expect(terminalTakes({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: '5', code: 'Digit5', altKey: true })).toBe(true);
     expect(terminalTakes({ key: 'Dead', code: 'KeyN', altKey: true })).toBe(true);
   });
