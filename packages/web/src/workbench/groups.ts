@@ -1,0 +1,47 @@
+import type { CardSummary } from '@tracker/core/types';
+
+export type GroupName = 'needs-you' | 'working' | 'idle' | 'backlog' | 'done';
+
+export const groupOrder: readonly GroupName[] = ['needs-you', 'working', 'idle', 'backlog', 'done'];
+
+export const groupTitles: Readonly<Record<GroupName, string>> = {
+  'needs-you': 'Needs you',
+  working: 'Working',
+  idle: 'Idle',
+  backlog: 'Backlog',
+  done: 'Done',
+};
+
+export interface CardGroup {
+  readonly name: GroupName;
+  readonly cards: readonly CardSummary[];
+}
+
+export function groupOf(summary: CardSummary): GroupName {
+  if (summary.card.status === 'done') return 'done';
+  const sessionState = summary.latestSession?.state;
+  if (sessionState === 'waiting_for_you') return 'needs-you';
+  if (sessionState === 'working') return 'working';
+  if (summary.card.status === 'in_progress') return 'idle';
+  return 'backlog';
+}
+
+function activityOf(summary: CardSummary): string {
+  return summary.latestSession?.lastActivityAt ?? summary.card.updatedAt;
+}
+
+function compareNewestFirst(left: CardSummary, right: CardSummary): number {
+  const leftActivity = activityOf(left);
+  const rightActivity = activityOf(right);
+  if (leftActivity !== rightActivity) return leftActivity < rightActivity ? 1 : -1;
+  return right.card.id - left.card.id;
+}
+
+export function groupCards(summaries: readonly CardSummary[]): readonly CardGroup[] {
+  return groupOrder
+    .map((name) => ({
+      name,
+      cards: summaries.filter((summary) => groupOf(summary) === name).sort(compareNewestFirst),
+    }))
+    .filter((group) => group.cards.length > 0);
+}

@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import { emptyTabs, parseStoredTabs, tabsReducer } from '../src/workbench/tabs.ts';
+
+describe('tabsReducer', () => {
+  it('opens a card at the end and activates it', () => {
+    const state = tabsReducer(tabsReducer(emptyTabs, { type: 'open', cardId: 1 }), {
+      type: 'open',
+      cardId: 2,
+    });
+    expect(state).toEqual({ open: [1, 2], active: 2 });
+  });
+
+  it('keeps one tab when the same card is opened twice and activates it', () => {
+    let state = tabsReducer(emptyTabs, { type: 'open', cardId: 1 });
+    state = tabsReducer(state, { type: 'open', cardId: 2 });
+    state = tabsReducer(state, { type: 'open', cardId: 1 });
+    expect(state).toEqual({ open: [1, 2], active: 1 });
+  });
+
+  it('activates the right neighbour when the active tab is closed', () => {
+    const state = tabsReducer({ open: [1, 2, 3], active: 2 }, { type: 'close', cardId: 2 });
+    expect(state).toEqual({ open: [1, 3], active: 3 });
+  });
+
+  it('activates the left neighbour when the last active tab is closed', () => {
+    const state = tabsReducer({ open: [1, 2, 3], active: 3 }, { type: 'close', cardId: 3 });
+    expect(state).toEqual({ open: [1, 2], active: 2 });
+  });
+
+  it('clears the active tab when the only tab is closed', () => {
+    expect(tabsReducer({ open: [1], active: 1 }, { type: 'close', cardId: 1 })).toEqual(emptyTabs);
+  });
+
+  it('keeps the active tab when another tab is closed', () => {
+    const state = tabsReducer({ open: [1, 2, 3], active: 3 }, { type: 'close', cardId: 1 });
+    expect(state).toEqual({ open: [2, 3], active: 3 });
+  });
+
+  it('ignores closing a card that is not open', () => {
+    const state = { open: [1], active: 1 };
+    expect(tabsReducer(state, { type: 'close', cardId: 9 })).toBe(state);
+  });
+
+  it('activates a tab by zero-based index', () => {
+    expect(tabsReducer({ open: [5, 6], active: 6 }, { type: 'activate-index', index: 0 })).toEqual({
+      open: [5, 6],
+      active: 5,
+    });
+  });
+
+  it('ignores an index outside the open tabs', () => {
+    const state = { open: [5, 6], active: 6 };
+    expect(tabsReducer(state, { type: 'activate-index', index: 2 })).toBe(state);
+    expect(tabsReducer(state, { type: 'activate-index', index: -1 })).toBe(state);
+  });
+});
+
+describe('parseStoredTabs', () => {
+  it('restores a valid state', () => {
+    expect(parseStoredTabs('{"open":[4,7],"active":4}')).toEqual({ open: [4, 7], active: 4 });
+  });
+
+  it('returns empty tabs for missing, invalid or wrongly shaped input', () => {
+    expect(parseStoredTabs(null)).toEqual(emptyTabs);
+    expect(parseStoredTabs('not json')).toEqual(emptyTabs);
+    expect(parseStoredTabs('null')).toEqual(emptyTabs);
+    expect(parseStoredTabs('42')).toEqual(emptyTabs);
+    expect(parseStoredTabs('{"open":"1,2"}')).toEqual(emptyTabs);
+  });
+
+  it('drops ids that are not positive integers and duplicates', () => {
+    const parsed = parseStoredTabs('{"open":[3,0,-1,2.5,"4",null,3,5],"active":5}');
+    expect(parsed).toEqual({ open: [3, 5], active: 5 });
+  });
+
+  it('falls back to the last open tab when the active one is not open', () => {
+    expect(parseStoredTabs('{"open":[1,2],"active":9}')).toEqual({ open: [1, 2], active: 2 });
+    expect(parseStoredTabs('{"open":[1,2]}')).toEqual({ open: [1, 2], active: 2 });
+  });
+
+  it('has no active tab when nothing is open', () => {
+    expect(parseStoredTabs('{"open":[],"active":3}')).toEqual(emptyTabs);
+  });
+});

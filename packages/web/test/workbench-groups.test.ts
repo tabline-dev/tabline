@@ -1,0 +1,117 @@
+import type { CardStatus, CardSummary, SessionState } from '@tracker/core/types';
+import { describe, expect, it } from 'vitest';
+import { groupCards, groupOf, groupOrder, groupTitles } from '../src/workbench/groups.ts';
+
+function summary(
+  id: number,
+  status: CardStatus,
+  sessionState: SessionState | null = null,
+  options: { updatedAt?: string; lastActivityAt?: string } = {},
+): CardSummary {
+  return {
+    card: {
+      id,
+      projectId: 1,
+      title: `card ${String(id)}`,
+      description: '',
+      status,
+      createdBy: 'user',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: options.updatedAt ?? '2026-12-01T10:00:00.000Z',
+    },
+    projectName: 'tracker',
+    doneCount: 0,
+    itemCount: 0,
+    latestSession:
+      sessionState === null
+        ? null
+        : {
+            id: `session-${String(id)}`,
+            projectId: 1,
+            cardId: id,
+            tmuxTarget: null,
+            tmuxSocket: null,
+            tmuxServerPid: null,
+            state: sessionState,
+            startedAt: '2026-12-01T10:00:00.000Z',
+            lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
+            lastMessage: null,
+          },
+  };
+}
+
+describe('groupOf', () => {
+  it('puts a done card in done even when its session is waiting for you', () => {
+    expect(groupOf(summary(1, 'done', 'waiting_for_you'))).toBe('done');
+  });
+
+  it('puts a card whose session waits for you in needs-you', () => {
+    expect(groupOf(summary(1, 'in_progress', 'waiting_for_you'))).toBe('needs-you');
+  });
+
+  it('puts a card with a working session in working', () => {
+    expect(groupOf(summary(1, 'in_progress', 'working'))).toBe('working');
+  });
+
+  it('puts a backlog card with a working session in working', () => {
+    expect(groupOf(summary(1, 'backlog', 'working'))).toBe('working');
+  });
+
+  it('puts an in-progress card with an idle, ended or missing session in idle', () => {
+    expect(groupOf(summary(1, 'in_progress', 'idle'))).toBe('idle');
+    expect(groupOf(summary(2, 'in_progress', 'ended'))).toBe('idle');
+    expect(groupOf(summary(3, 'in_progress'))).toBe('idle');
+  });
+
+  it('puts a backlog card without an active session in backlog', () => {
+    expect(groupOf(summary(1, 'backlog'))).toBe('backlog');
+    expect(groupOf(summary(2, 'backlog', 'ended'))).toBe('backlog');
+  });
+});
+
+describe('groupOrder and groupTitles', () => {
+  it('lists the groups from most to least urgent with a title each', () => {
+    expect(groupOrder).toEqual(['needs-you', 'working', 'idle', 'backlog', 'done']);
+    expect(groupOrder.map((name) => groupTitles[name])).toEqual([
+      'Needs you',
+      'Working',
+      'Idle',
+      'Backlog',
+      'Done',
+    ]);
+  });
+});
+
+describe('groupCards', () => {
+  it('drops empty groups and keeps the group order', () => {
+    const groups = groupCards([
+      summary(1, 'done'),
+      summary(2, 'backlog'),
+      summary(3, 'in_progress', 'working'),
+    ]);
+    expect(groups.map((group) => group.name)).toEqual(['working', 'backlog', 'done']);
+  });
+
+  it('returns no groups for no cards', () => {
+    expect(groupCards([])).toEqual([]);
+  });
+
+  it('sorts a group newest first by session activity, falling back to the card update time', () => {
+    const older = summary(1, 'in_progress', 'idle', { lastActivityAt: '2026-12-01T11:00:00.000Z' });
+    const newer = summary(2, 'in_progress', 'idle', { lastActivityAt: '2026-12-01T12:00:00.000Z' });
+    const withoutSession = summary(3, 'in_progress', null, {
+      updatedAt: '2026-12-01T11:30:00.000Z',
+    });
+    const [group] = groupCards([older, newer, withoutSession]);
+    expect(group?.cards.map((card) => card.card.id)).toEqual([2, 3, 1]);
+  });
+
+  it('breaks ties by the higher card id first', () => {
+    const [group] = groupCards([
+      summary(1, 'backlog'),
+      summary(3, 'backlog'),
+      summary(2, 'backlog'),
+    ]);
+    expect(group?.cards.map((card) => card.card.id)).toEqual([3, 2, 1]);
+  });
+});

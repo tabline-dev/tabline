@@ -26,6 +26,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: boardServer, changeOrigin: true },
       '/events': { target: boardServer.replace(/^http/, 'ws'), ws: true, changeOrigin: true },
+      '/term': { target: boardServer.replace(/^http/, 'ws'), ws: true, changeOrigin: true },
     },
   },
   build: { outDir: 'dist', emptyOutDir: true },

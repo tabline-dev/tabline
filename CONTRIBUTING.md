@@ -30,7 +30,7 @@ The tmux and terminal tests need tmux; without it they are skipped, and CI insta
     trk board --allow-origin http://localhost:5173
     npm run dev:web
 
-Vite serves the board with hot reload on port 5173 and forwards `/api` and `/events` to the running server.
+Vite serves the board with hot reload on port 5173 and forwards `/api`, `/events` and `/term` to the running server.
 
 Open the Vite page at http://localhost:5173, not at 127.0.0.1: that origin is the one `--allow-origin` allows. `TRK_BOARD_URL` points Vite's proxy at a server on another address (default http://127.0.0.1:4477). The Vite dev server injects the real token into its page at localhost:5173, so run it only on a machine you do not share. `npm run build` writes the production board to `packages/web/dist`, which `trk board` serves.
 
