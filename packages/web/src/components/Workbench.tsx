@@ -4,7 +4,7 @@ import { listCards, listProjects } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import { nextWaitingCardId, pageTitle, waitingCards } from '../workbench/attention.ts';
 import { groupOf } from '../workbench/groups.ts';
-import { type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
+import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { sidebarWidths, useSidebar } from '../workbench/use-sidebar.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
@@ -38,7 +38,8 @@ function useShortcuts(run: (shortcut: Shortcut) => void): void {
   });
   useEffect(() => {
     const runRecognised = (event: KeyboardEvent) => {
-      const shortcut = shortcutOf(event);
+      const target = event.target instanceof Element ? event.target : null;
+      const shortcut = shortcutOf(event, focusContextOf(target));
       if (shortcut === null) return;
       event.preventDefault();
       runner.current(shortcut);
@@ -112,6 +113,8 @@ export function Workbench() {
   const workbench = useRef<HTMLDivElement>(null);
   const sidebarElement = useRef<HTMLElement>(null);
   const sidebar = useSidebar();
+  const cardsButton = useRef<HTMLButtonElement>(null);
+  const sidebarFocusPending = useRef<'first-row' | 'cards-button' | null>(null);
   const editorTabOf = (cardId: number): EditorTab => {
     const summary = allCards.find((candidate) => candidate.card.id === cardId);
     if (summary === undefined) {
@@ -144,6 +147,20 @@ export function Workbench() {
     const activeTab = tabStrip.current?.querySelector<HTMLElement>('[aria-selected="true"]');
     (activeTab ?? emptyEditor.current)?.focus();
   });
+  useEffect(() => {
+    const target = sidebarFocusPending.current;
+    if (target === null) return;
+    sidebarFocusPending.current = null;
+    if (target === 'cards-button') {
+      cardsButton.current?.focus();
+      return;
+    }
+    const sidebarRoot = sidebarElement.current;
+    const firstRow =
+      sidebarRoot?.querySelector<HTMLElement>('.row') ??
+      sidebarRoot?.querySelector<HTMLElement>('button');
+    firstRow?.focus();
+  });
   const openInEditor = (cardId: number) => {
     setEditorTakesFocus(true);
     sidebar.closeOverlay();
@@ -155,10 +172,16 @@ export function Workbench() {
     closeCard(cardId);
   };
   const toggleSidebar = () => {
-    if (sidebarElement.current?.contains(document.activeElement) === true) {
+    if (sidebar.narrow) {
+      sidebarFocusPending.current = sidebar.placement === 'overlay' ? 'cards-button' : 'first-row';
+    } else if (sidebarElement.current?.contains(document.activeElement) === true) {
       tabFocusPending.current = true;
     }
     sidebar.toggle();
+  };
+  const dismissOverlay = () => {
+    sidebarFocusPending.current = 'cards-button';
+    sidebar.closeOverlay();
   };
   const openPalette = () => undefined;
   useShortcuts((shortcut) => {
@@ -195,6 +218,7 @@ export function Workbench() {
         id={sidebarId}
         hidden={sidebar.placement === 'hidden'}
         ref={sidebarElement}
+        onDismiss={sidebar.placement === 'overlay' ? dismissOverlay : null}
         cards={shownCards}
         activeCardId={active}
         showProjectNames={filterProjectId === null}
@@ -203,6 +227,9 @@ export function Workbench() {
         preferredProjectId={filterProjectId}
         onCreated={openInEditor}
       />
+      {sidebar.placement === 'overlay' && (
+        <div className="sidebar-backdrop" aria-hidden="true" onClick={dismissOverlay} />
+      )}
       {sidebar.placement === 'docked' && (
         <Splitter
           orientation="vertical"
@@ -268,6 +295,7 @@ export function Workbench() {
         projectId={filterProjectId}
         onProjectChange={chooseProject}
         onOpenPalette={openPalette}
+        sidebarToggleRef={cardsButton}
         sidebarToggle={
           sidebar.narrow
             ? {

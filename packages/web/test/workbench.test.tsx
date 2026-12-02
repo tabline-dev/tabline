@@ -358,6 +358,35 @@ describe('Workbench', () => {
     expect(sidebarSeparator().getAttribute('aria-valuemin')).toBe('180');
   });
 
+  it('ignores the Alt shortcuts while typing in a text field but still toggles the sidebar', async () => {
+    render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: 'New card' }));
+    screen.getByRole('textbox', { name: 'New card title' }).focus();
+    expect(press({ key: 'n', code: 'KeyN', altKey: true })).toBe(true);
+    expect(within(editor()).queryByText('editing card 1')).toBeNull();
+    expect(press({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(false);
+    expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+  });
+
+  it('leaves Ctrl+B to the terminal while it has focus but takes Alt+N', async () => {
+    render(<Workbench />);
+    await within(sidebar()).findByText('Alpha waiting');
+    const terminal = document.createElement('div');
+    terminal.className = 'xterm';
+    const terminalInput = document.createElement('textarea');
+    terminal.append(terminalInput);
+    document.body.append(terminal);
+    try {
+      terminalInput.focus();
+      expect(press({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(true);
+      expect(sidebar()).toBeDefined();
+      expect(press({ key: 'n', code: 'KeyN', altKey: true })).toBe(false);
+      expect(within(editor()).getByText('editing card 1')).toBeDefined();
+    } finally {
+      terminal.remove();
+    }
+  });
+
   describe('on a narrow screen', () => {
     beforeEach(() => {
       emulateScreenWidth(800);
@@ -386,6 +415,47 @@ describe('Workbench', () => {
       );
       expect(within(editor()).getByText('editing card 3')).toBeDefined();
       expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+    });
+
+    it('moves focus to the first row when the overlay opens and back to Cards when it closes', async () => {
+      render(<Workbench />);
+      await screen.findByRole('button', { name: '2 need you' });
+      const toggle = screen.getByRole('button', { name: 'Cards' });
+      await userEvent.click(toggle);
+      expect(document.activeElement).toBe(
+        within(sidebar()).getByRole('button', { name: /Alpha waiting/ }),
+      );
+      await userEvent.click(toggle);
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+      expect(document.activeElement).toBe(toggle);
+    });
+
+    it('closes the overlay on Escape from a row and returns focus to Cards', async () => {
+      render(<Workbench />);
+      await screen.findByRole('button', { name: '2 need you' });
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cards' }));
+    });
+
+    it('keeps the overlay open on Escape in its new card title field', async () => {
+      render(<Workbench />);
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      await userEvent.click(await within(sidebar()).findByRole('button', { name: 'New card' }));
+      await userEvent.keyboard('{Escape}');
+      expect(sidebar()).toBeDefined();
+    });
+
+    it('closes the overlay on a click on the backdrop', async () => {
+      const { container } = render(<Workbench />);
+      await userEvent.click(screen.getByRole('button', { name: 'Cards' }));
+      const backdrop = container.querySelector('.sidebar-backdrop');
+      if (backdrop === null) throw new Error('no backdrop');
+      await userEvent.click(backdrop);
+      expect(screen.queryByRole('complementary', { name: 'Cards' })).toBeNull();
+      expect(container.querySelector('.sidebar-backdrop')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cards' }));
     });
 
     it('toggles the overlay with Ctrl+B without changing the stored wide-screen choice', () => {

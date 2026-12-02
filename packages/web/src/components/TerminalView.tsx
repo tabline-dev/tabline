@@ -62,7 +62,7 @@ export function TerminalView({
     const terminal = new Terminal({ cursorBlink: true, fontSize: 13 });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
-    terminal.attachCustomKeyEventHandler((event) => shortcutOf(event) === null);
+    terminal.attachCustomKeyEventHandler((event) => shortcutOf(event, 'terminal') === null);
     terminal.open(host);
     let socket: WebSocket | null = null;
     let sentSize: TerminalSize | null = null;

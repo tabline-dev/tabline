@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shortcutOf } from '../src/workbench/shortcuts.ts';
+import { focusContextOf, shortcutOf } from '../src/workbench/shortcuts.ts';
 
 const plain = { key: '', code: '', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false };
 
@@ -81,5 +81,53 @@ describe('shortcutOf', () => {
     expect(
       shortcutOf({ ...plain, key: 'W', code: 'KeyW', altKey: true, shiftKey: true }),
     ).toBeNull();
+  });
+
+  it('leaves Ctrl+K and Ctrl+B to the terminal while it has focus but keeps the Alt shortcuts', () => {
+    expect(shortcutOf({ ...plain, key: 'b', code: 'KeyB', ctrlKey: true }, 'terminal')).toBeNull();
+    expect(shortcutOf({ ...plain, key: 'k', code: 'KeyK', metaKey: true }, 'terminal')).toBeNull();
+    expect(shortcutOf({ ...plain, key: 'w', code: 'KeyW', altKey: true }, 'terminal')).toEqual({
+      kind: 'close-tab',
+    });
+  });
+
+  it('ignores the Alt shortcuts while a text field has focus but keeps Ctrl+K and Ctrl+B', () => {
+    expect(shortcutOf({ ...plain, key: 'n', code: 'KeyN', altKey: true }, 'text-field')).toBeNull();
+    expect(
+      shortcutOf({ ...plain, key: '1', code: 'Digit1', altKey: true }, 'text-field'),
+    ).toBeNull();
+    expect(shortcutOf({ ...plain, key: 'b', code: 'KeyB', ctrlKey: true }, 'text-field')).toEqual({
+      kind: 'toggle-sidebar',
+    });
+  });
+});
+
+describe('focusContextOf', () => {
+  const element = (html: string): Element => {
+    const host = document.createElement('div');
+    host.innerHTML = html;
+    const found = host.querySelector('[data-focused]');
+    if (found === null) throw new Error('nothing marked as focused');
+    return found;
+  };
+
+  it('treats inputs, text areas, selects and editable content as text fields', () => {
+    expect(focusContextOf(element('<input data-focused>'))).toBe('text-field');
+    expect(focusContextOf(element('<textarea data-focused></textarea>'))).toBe('text-field');
+    expect(focusContextOf(element('<select data-focused></select>'))).toBe('text-field');
+    expect(focusContextOf(element('<div contenteditable="true"><b data-focused>x</b></div>'))).toBe(
+      'text-field',
+    );
+  });
+
+  it('treats the terminal input as the terminal, not as a text field', () => {
+    expect(
+      focusContextOf(element('<div class="xterm"><textarea data-focused></textarea></div>')),
+    ).toBe('terminal');
+  });
+
+  it('treats buttons, the page and nothing as other', () => {
+    expect(focusContextOf(element('<button data-focused>go</button>'))).toBe('other');
+    expect(focusContextOf(null)).toBe('other');
   });
 });

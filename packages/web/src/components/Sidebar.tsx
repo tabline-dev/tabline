@@ -1,6 +1,7 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { type Ref, useState } from 'react';
+import { type KeyboardEvent, type Ref, useState } from 'react';
 import { type GroupName, groupCards, groupOrder, groupTitles } from '../workbench/groups.ts';
+import { focusContextOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { SidebarNewCard } from './SidebarNewCard.tsx';
@@ -66,6 +67,7 @@ export interface SidebarProps {
   readonly id: string;
   readonly hidden: boolean;
   readonly ref?: Ref<HTMLElement>;
+  readonly onDismiss?: (() => void) | null;
   readonly cards: readonly CardSummary[] | null;
   readonly activeCardId: number | null;
   readonly showProjectNames: boolean;
@@ -79,6 +81,7 @@ export function Sidebar({
   id,
   hidden,
   ref,
+  onDismiss = null,
   cards,
   activeCardId,
   showProjectNames,
@@ -96,8 +99,21 @@ export function Sidebar({
     writeStored(collapsedKey, JSON.stringify(next));
   };
   const groups = cards === null ? [] : groupCards(cards);
+  const dismissOnEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (onDismiss === null || event.key !== 'Escape' || event.defaultPrevented) return;
+    if (event.target instanceof Element && focusContextOf(event.target) === 'text-field') return;
+    event.preventDefault();
+    onDismiss();
+  };
   return (
-    <aside className="sidebar" id={id} hidden={hidden} ref={ref} aria-label="Cards">
+    <aside
+      className="sidebar"
+      id={id}
+      hidden={hidden}
+      ref={ref}
+      aria-label="Cards"
+      onKeyDown={dismissOnEscape}
+    >
       {cards === null && <p className="sidebar-empty">Loading…</p>}
       {cards?.length === 0 && <p className="sidebar-empty">No cards</p>}
       {groups.map((group) => {

@@ -177,13 +177,17 @@ describe('TerminalView keys', () => {
   const terminalTakes = (init: KeyboardEventInit): boolean | undefined =>
     keyHandler.current?.(new KeyboardEvent('keydown', init));
 
-  it('leaves the workbench shortcuts to the page', () => {
+  it('leaves the Alt shortcuts to the page', () => {
     render(<TerminalView source={{ target: 'trk-1' }} />);
     expect(terminalTakes({ key: 'w', code: 'KeyW', altKey: true })).toBe(false);
     expect(terminalTakes({ key: '2', code: 'Digit2', altKey: true })).toBe(false);
     expect(terminalTakes({ key: 'n', code: 'KeyN', altKey: true })).toBe(false);
-    expect(terminalTakes({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(false);
-    expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(false);
+  });
+
+  it('keeps Ctrl+B and Ctrl+K for the terminal', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} />);
+    expect(terminalTakes({ key: 'b', code: 'KeyB', ctrlKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
   });
 
   it('passes every other key to the terminal', () => {

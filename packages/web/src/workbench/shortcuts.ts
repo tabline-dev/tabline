@@ -10,6 +10,16 @@ export type ShortcutKeys = Pick<
   'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'
 >;
 
+export type FocusContext = 'terminal' | 'text-field' | 'other';
+
+export function focusContextOf(element: Element | null): FocusContext {
+  if (element === null) return 'other';
+  if (element.closest('.xterm') !== null) return 'terminal';
+  if (element.matches('input, textarea, select')) return 'text-field';
+  const editable = element.closest('[contenteditable]:not([contenteditable="false"])');
+  return editable === null ? 'other' : 'text-field';
+}
+
 const commandShortcuts: Readonly<Record<string, Shortcut>> = {
   k: { kind: 'palette' },
   b: { kind: 'toggle-sidebar' },
@@ -31,14 +41,19 @@ function tabIndexOf(code: string): number | null {
   return digit === undefined ? null : Number(digit) - 1;
 }
 
-export function shortcutOf(event: ShortcutKeys): Shortcut | null {
+export function shortcutOf(
+  event: ShortcutKeys,
+  focusContext: FocusContext = 'other',
+): Shortcut | null {
   if (event.shiftKey) return null;
   const command = event.ctrlKey || event.metaKey;
   if (command && !event.altKey) {
+    if (focusContext === 'terminal') return null;
     const letter = letterOf(event);
     return letter === null ? null : (commandShortcuts[letter] ?? null);
   }
   if (event.altKey && !command) {
+    if (focusContext === 'text-field') return null;
     const index = tabIndexOf(event.code);
     if (index !== null) return { kind: 'tab', index };
     return altShortcuts[event.code] ?? null;
