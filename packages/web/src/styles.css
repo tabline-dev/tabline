@@ -39,7 +39,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px / 1.45 var(--font);
+  font: 16px / 1.45 var(--font);
 }
 
 button,
@@ -98,7 +98,7 @@ body {
 
 .workbench {
   display: grid;
-  grid-template-columns: var(--sidebar-width, 260px) 1fr;
+  grid-template-columns: var(--sidebar-width, 300px) 1fr;
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100vh;
 }
@@ -110,14 +110,14 @@ body {
   background: var(--surface-sunk);
   border-right: 1px solid var(--line);
   padding: 6px 0 12px;
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .sidebar-empty,
 .sidebar-hint {
   margin: 8px 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .group-heading {
@@ -135,7 +135,7 @@ body {
   background: none;
   padding: 6px 12px 4px 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -203,7 +203,7 @@ body {
 
 .row-progress {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -213,7 +213,7 @@ body {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .dot {
@@ -277,7 +277,7 @@ body {
 
 .sidebar-new-card-form .error {
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .editor {
@@ -296,7 +296,7 @@ body {
   overflow-x: auto;
   background: var(--surface-sunk);
   border-bottom: 1px solid var(--line);
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .editor-tab {
@@ -351,7 +351,7 @@ body {
   align-items: center;
   gap: 20px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 15px;
 }
 
 .shortcut-list {
@@ -375,7 +375,7 @@ body {
 
 kbd {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 14px;
   color: var(--text);
   background: var(--surface-sunk);
   border: 1px solid var(--line);
@@ -394,7 +394,7 @@ kbd {
   border-top: 1px solid var(--line);
   background: var(--surface-sunk);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .status-item {
@@ -429,7 +429,7 @@ button.status-item:hover {
 
 .status-palette {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .project-menu {
@@ -449,7 +449,7 @@ button.status-item:hover {
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
-  font-size: 13px;
+  font-size: 15px;
   color: var(--text);
 }
 
@@ -500,14 +500,14 @@ button.status-item:hover {
 .add-project .error {
   flex-basis: 100%;
   margin: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .session {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .badge {
@@ -551,11 +551,11 @@ button.status-item:hover {
   justify-content: space-between;
   align-items: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .panel h3 {
-  font-size: 12px;
+  font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
@@ -569,7 +569,7 @@ button.status-item:hover {
 }
 
 .panel-title {
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 600;
 }
 
@@ -624,7 +624,7 @@ button.status-item:hover {
   gap: 2px;
   align-items: center;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .step-tools button {
@@ -636,7 +636,7 @@ button.status-item:hover {
 .checked-by {
   grid-column: 2;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .notes {
@@ -658,7 +658,7 @@ button.status-item:hover {
 .note-meta,
 .session-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .sessions {
@@ -672,13 +672,13 @@ button.status-item:hover {
 
 .session-id {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .icon-button {
   border: none;
   background: none;
-  font-size: 18px;
+  font-size: 21px;
   line-height: 1;
 }
 
@@ -708,7 +708,7 @@ button.status-item:hover {
 
 .warning {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   margin: 6px 0 0;
 }
 
