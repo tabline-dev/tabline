@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useState } from 'react';
 import { readStored, writeStored } from './stored.ts';
 import { parseStoredTabs, type TabsState, tabsReducer } from './tabs.ts';
-import { hashOfView, type ViewName } from './view.ts';
+import { hashAfterChange, hashOfView, type ViewName } from './view.ts';
 
 const tabsKey = 'tracker.tabs';
 
@@ -40,8 +40,8 @@ export function useTabs(view: ViewName = 'sessions'): Tabs {
     mirrorIntoAddress(hashOfView(view, tabs.active));
   }, [view, tabs.active]);
   useEffect(() => {
-    const follow = () => {
-      const cardId = cardIdFromHash(window.location.hash);
+    const follow = (event: HashChangeEvent) => {
+      const cardId = cardIdFromHash(hashAfterChange(event));
       if (cardId !== null) dispatch({ type: 'open', cardId });
     };
     window.addEventListener('hashchange', follow);

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { type ViewName, viewFromHash } from './view.ts';
+import { hashAfterChange, type ViewName, viewFromHash } from './view.ts';
 
 export function useView(): readonly [ViewName, (view: ViewName) => void] {
   const [view, setView] = useState(() => viewFromHash(window.location.hash));
   useEffect(() => {
-    const follow = () => {
-      setView(viewFromHash(window.location.hash));
+    const follow = (event: HashChangeEvent) => {
+      setView(viewFromHash(hashAfterChange(event)));
     };
     window.addEventListener('hashchange', follow);
     return () => {

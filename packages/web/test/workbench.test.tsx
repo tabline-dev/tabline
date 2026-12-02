@@ -571,6 +571,25 @@ describe('Workbench views', () => {
     expect(within(editor()).getByText('editing card 3')).toBeDefined();
   });
 
+  it('opens the card named by a hash change even when the address was rewritten meanwhile', async () => {
+    startWithTabs([7], 7);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    await cardsLoaded();
+    act(() => {
+      window.history.replaceState(null, '', '/#card/7');
+      window.dispatchEvent(
+        new HashChangeEvent('hashchange', {
+          oldURL: 'http://localhost:3000/#dashboard',
+          newURL: 'http://localhost:3000/#card/3',
+        }),
+      );
+    });
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getByText('editing card 3')).toBeDefined();
+    expect(window.location.hash).toBe('#card/3');
+  });
+
   it('opens a card from the dashboard in its tab on the sessions view', async () => {
     startWithTabs([], null);
     window.history.replaceState(null, '', '/#dashboard');
