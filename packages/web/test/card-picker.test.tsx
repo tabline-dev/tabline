@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CardSummary, Project } from '@tracker/core/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -150,7 +150,7 @@ describe('CardPicker', () => {
     );
   });
 
-  it('says it is loading until the cards arrive and when there are none', () => {
+  it('says it is loading until the cards arrive', () => {
     renderPicker({ cards: null });
     expect(screen.getByText('Loading…')).toBeDefined();
   });
@@ -186,11 +186,30 @@ describe('CardPicker', () => {
     ).toEqual(['New card “Fix” in beta']);
   });
 
-  it('makes the best matching card the active row, ahead of the new card rows', async () => {
+  it('makes a card whose title contains the query the active row, ahead of the new card rows', async () => {
     renderPicker();
-    await userEvent.type(input(), 'wrk');
+    await userEvent.type(input(), 'WORK');
     expect(activeOption()?.textContent).toMatch(/^Working card/);
     expect(activeOption()?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('makes a card whose project contains the query the active row', async () => {
+    renderPicker();
+    await userEvent.type(input(), 'bet');
+    expect(activeOption()?.textContent).toMatch(/^Working card/);
+  });
+
+  it('keeps the new card active when cards match the query only loosely', async () => {
+    renderPicker({ projectId: 1 });
+    await userEvent.type(input(), 'wtng');
+    expect(screen.getByRole('option', { name: /^Waiting card/ })).toBeDefined();
+    expect(activeOption()?.textContent).toBe('New card “wtng” in alpha');
+  });
+
+  it('makes a command whose name contains the query the active row when no card does', async () => {
+    renderPicker({ projectId: 1 });
+    await userEvent.type(input(), 'switch');
+    expect(activeOption()?.textContent).toBe('Switch project…');
   });
 
   it('makes the new card the active row when nothing else matches', async () => {
@@ -240,12 +259,43 @@ describe('CardPicker', () => {
     expect(onOpenCard).not.toHaveBeenCalled();
   });
 
-  it('says a title is needed instead of creating a card from blanks', async () => {
-    renderPicker({ projectId: 1, cards: [] });
-    await userEvent.type(input(), '   {Enter}');
-    expect((await screen.findByRole('alert')).textContent).toBe('Enter a title for the card');
+  it('offers no new card for a query of blanks and keeps the first row active', async () => {
+    const { onOpenCard } = renderPicker({ projectId: 1 });
+    await userEvent.type(input(), '   ');
+    expect(screen.queryByRole('option', { name: /^New card/ })).toBeNull();
+    await userEvent.keyboard('{Enter}');
+    expect(onOpenCard).toHaveBeenCalledWith(1);
     expect(client.createCard).not.toHaveBeenCalled();
-    await userEvent.type(input(), 'x');
+  });
+
+  it('creates one card when Enter is pressed again while the first create is pending', async () => {
+    let finish: (view: { card: { id: number } }) => void = () => undefined;
+    client.createCard.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { onOpenCard } = renderPicker({ projectId: 1 });
+    await userEvent.type(input(), 'Fix login{Enter}');
+    const row = screen.getByRole('option', { name: /^New card/ });
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(row);
+    expect(client.createCard).toHaveBeenCalledOnce();
+    finish({ card: { id: 42 } });
+    await waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(42);
+    });
+    expect(onOpenCard).toHaveBeenCalledOnce();
+  });
+
+  it('forgets a failed create once another step opens', async () => {
+    client.createCard.mockRejectedValue(new Error('The server answered 500'));
+    renderPicker({ projectId: 1 });
+    await userEvent.type(input(), 'zzz{Enter}');
+    await screen.findByRole('alert');
+    await userEvent.clear(input());
+    await userEvent.click(screen.getByRole('option', { name: 'Switch project…' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -261,8 +311,16 @@ describe('CardPicker', () => {
   it('switches the project filter from a second step', async () => {
     const { onProjectChange } = renderPicker({ projectId: 1 });
     await userEvent.click(screen.getByRole('option', { name: 'Switch project…' }));
+    expect(screen.getByRole('dialog', { name: 'Switch project' })).toBeDefined();
     expect(optionNames()).toEqual(['All projects', 'alpha, current', 'beta']);
-    expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Find a project' }));
+    expect(
+      within(screen.getByRole('option', { name: /^alpha/ })).getByText('current'),
+    ).toBeDefined();
+    const projectField = screen.getByRole('combobox', { name: 'Find a project' });
+    expect(projectField.getAttribute('aria-activedescendant')).toBe(
+      screen.getByRole('option', { name: /^alpha/ }).id,
+    );
+    expect(document.activeElement).toBe(projectField);
     await userEvent.keyboard('bet{Enter}');
     expect(onProjectChange).toHaveBeenCalledWith(2);
   });
@@ -295,6 +353,7 @@ describe('CardPicker', () => {
     await userEvent.type(path, '/nope{Enter}');
     expect((await screen.findByRole('alert')).textContent).toBe('Not a directory');
     expect(path.value).toBe('/nope');
+    expect(document.activeElement).toBe(path);
     expect(onProjectChange).not.toHaveBeenCalled();
   });
 
@@ -332,5 +391,42 @@ describe('CardPicker', () => {
     await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '{Escape}');
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes on a click on the backdrop but not on a click inside', async () => {
+    const { onClose } = renderPicker({ cards: [] });
+    await userEvent.click(screen.getByText('No cards'));
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('dialog'));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('closes when the browser cancels the dialog', () => {
+    const { onClose } = renderPicker();
+    fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('returns focus to the element that had it when it closes', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    try {
+      opener.focus();
+      const { unmount } = render(
+        <CardPicker
+          cards={mixedCards}
+          projects={projects}
+          projectId={null}
+          onOpenCard={vi.fn()}
+          onProjectChange={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(document.activeElement).toBe(input());
+      unmount();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      opener.remove();
+    }
   });
 });

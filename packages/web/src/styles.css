@@ -947,11 +947,13 @@ button.status-item:hover {
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
+  overflow: hidden;
 }
 
-.picker[open] {
+.picker-body {
   display: flex;
   flex-direction: column;
+  max-height: inherit;
 }
 
 .picker::backdrop {
@@ -1032,10 +1034,20 @@ button.status-item:hover {
 }
 
 .picker-aside {
+  grid-column: 3;
+  justify-self: end;
   color: var(--muted);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.picker-progress {
+  grid-column: 4;
+}
+
+.picker-aside-wide {
+  grid-column: 3 / -1;
 }
 
 .picker-detail {

@@ -161,8 +161,14 @@ describe('Workbench', () => {
     render(<Workbench />);
     await cardsLoaded();
     await userEvent.click(within(editor()).getByRole('button', { name: 'Close Alpha working' }));
+    client.listCards.mockResolvedValue(cards.map((summary) => ({ ...summary })));
     refreshEverything();
-    await cardsLoaded();
+    await waitFor(() => {
+      expect(client.listCards).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(tabNames()).toEqual([]);
     client.listCards.mockResolvedValue([
       cards[0],
@@ -210,7 +216,7 @@ describe('Workbench', () => {
     await cardsLoaded();
     await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
     await userEvent.click(within(picker()).getByRole('option', { name: 'Switch project…' }));
-    await userEvent.click(within(picker()).getByRole('option', { name: 'beta' }));
+    await userEvent.click(screen.getByRole('option', { name: 'beta' }));
     expect(screen.getByRole('button', { name: 'Project filter: beta' })).toBeDefined();
     expect(localStorage.getItem('tracker.project')).toBe('2');
     expect(within(picker()).queryByRole('option', { name: /Alpha waiting/ })).toBeNull();

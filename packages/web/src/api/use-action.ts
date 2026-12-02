@@ -5,6 +5,7 @@ export interface Action {
   readonly pending: boolean;
   readonly perform: (action: () => Promise<unknown>) => void;
   readonly performAndWait: (action: () => Promise<unknown>) => Promise<void>;
+  readonly clearError: () => void;
 }
 
 export function useAction(): Action {
@@ -28,7 +29,10 @@ export function useAction(): Action {
     },
     [performAndWait],
   );
-  return { error, pending, perform, performAndWait };
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+  return { error, pending, perform, performAndWait, clearError };
 }
 
 export function messageOf(error: unknown): string {

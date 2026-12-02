@@ -50,7 +50,7 @@ function ids(summaries: readonly CardSummary[]): number[] {
 }
 
 describe('waitingCards', () => {
-  it('returns only cards in needs-you, in sidebar order', () => {
+  it('returns only cards in needs-you, in group order', () => {
     const cards = [
       summary(1, 'waiting_for_you', 'in_progress', '2026-12-01T10:00:00.000Z'),
       summary(2, 'working'),
