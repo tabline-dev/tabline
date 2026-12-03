@@ -13,14 +13,32 @@ Status: early. Cards, plans and notes work from the command line, from Claude Co
 
 Requires Node 24, Claude Code, and tmux for terminals (`sudo apt install tmux`), plus python3, make and a C++ compiler on Linux (Xcode command line tools on macOS), because `node-pty` is built by node-gyp on install. npm 11.16 or newer enforces the install-script policy in `.npmrc` (`strict-allow-scripts`); older npm ignores it. The `node` and `trk` on the PATH that Claude Code sees must be Node 24 (with nvm: `nvm alias default 24`).
 
-    git clone <this repository> && cd tracker
-    npm install
-    npm run build
-    (cd packages/cli && npm link)
-    claude plugin marketplace add "$PWD"
-    claude plugin install tracker@tracker
+### Setup on a new machine
 
+1.  Install `trk`:
+
+        git clone <this repository> && cd tracker
+        npm install
+        npm run build
+        (cd packages/cli && npm link)
+
+2.  Add the plugin marketplace and install the plugin, which brings the hooks and the `tracker` skill:
+
+        claude plugin marketplace add "$PWD"
+        claude plugin install tracker@tracker
+
+3.  Install the status line, so the board sees your Claude usage:
+
+        trk statusline --install
+
+    It prints what it writes to `settings.json` in `$CLAUDE_CONFIG_DIR` when that is set, else in `~/.claude`. The command it writes names `node` and the `trk` entry by absolute paths, so it works in shells where `trk` is not on the PATH; run it again after moving or upgrading Node. It refuses to replace a status line you already have unless you pass `--replace`.
+
+4.  Start the board:
+
+        trk board
 Start `claude` in any project. Once a session has a plan, it creates a card and keeps it current. See the cards with `trk card list --all` and `trk card show <id>`.
+
+The plugin's hooks call `trk`, which must be on the PATH that Claude Code sees (step 1 links it next to `node`); the status line does not need it.
 
 After `git pull`, run `npm install && npm run build` again, otherwise `trk board` serves the old board, and run `claude plugin update tracker@tracker` so sessions get the current hooks and skill (restart running sessions to load it).
 
@@ -30,19 +48,25 @@ Open the board with `trk board`. It prints a link whose `#token=` part signs thi
 
 The web page is laid out like an editor. An activity bar on the left switches between three views: Dashboard (every project at a glance, with the sessions that need you first), Sessions and Settings (theme, text size, terminal colors, notifications, projects, pane layout and the shortcut list).
 
-Sessions shows one tab per card you are following. Tabs open by themselves when a session starts or begins waiting for you, and each tab carries an indicator for its state: working, needs you, idle or ended. Drag a tab along the strip to reorder the tabs, or move the active one with Alt+Shift+Left and Alt+Shift+Right; the order is remembered. The status bar counts the sessions that need you and filters by project.
+Sessions shows one tab per card you are following. Tabs open by themselves when a session starts or begins waiting for you, and each tab carries an indicator for its state: working, needs you, paused, idle or ended. Drag a tab along the strip to reorder the tabs, or move the active one with Alt+Shift+Left and Alt+Shift+Right; the order is remembered. The status bar counts the sessions that need you and filters by project.
 
 An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its pane menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
 
 In the Card pane, the fields for a new step or note wrap long text and grow with it; Enter adds, Shift+Enter starts a new line. Hover a step or note to delete it; the toast that follows, at the bottom of the Card pane, offers ✓ (keep it deleted) and ✕ (undo the delete) for six seconds, takes the keyboard focus on ✕ and waits while the pointer is over it. `trk plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.
 
-When the card's session is live in tmux, Send open steps next to the Plan heading types the open steps into the session as one message and presses Enter; the arrow on a step's row sends that step alone. A working session queues the message, and the board says so. The board types only into a pane that still runs the session's own Claude Code; if the pane now runs something else, it sends nothing and says why. The step the agent is on shows a spinner instead of its checkbox: the agent marks it with `trk plan start <n>`, and checking the step clears it. Each message also asks the agent to run `trk plan start <n>` and `trk plan check <n>` as it goes. The Auto-send switch in the Terminal pane's title bar makes the board send each step you add (from the board, or with `trk plan add` outside the card's own session) once the session is waiting or idle, one message for the steps added within two seconds; it never interrupts a working session.
+When the card's session is live in tmux, Send open steps next to the Plan heading types the open steps into the session as one message and presses Enter; the arrow on a step's row sends that step alone. A working session queues the message, and the board says so. The board types only into a pane that still runs the session's own Claude Code; if the pane now runs something else, it sends nothing and says why. The step the agent is on shows a spinner instead of its checkbox: the agent marks it with `trk plan start <n>`, and checking the step clears it. Each message also asks the agent to run `trk plan start <n>` and `trk plan check <n>` as it goes. The Auto-send switch in the session settings (the gear in the Terminal pane's title bar) makes the board send each step you add (from the board, or with `trk plan add` outside the card's own session) once the session is waiting or idle, one message for the steps added within two seconds; it never interrupts a working session.
 
 Press Ctrl+K (Cmd+K on macOS) to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. The `+` button after the tabs lists the live sessions not already open, including those started without a card, by name and the full path of their project. The name is the card's title, else the session's own Claude Code title (the one `/rename` sets, or the one Claude Code generates), else the first line of its last reply. Choosing a session without a card makes a card for it, named the same way, and opens it. New session, at the top of that list, asks for a folder and a session name, adds the folder as a project if it is new, makes a card with that name and starts Claude Code for it in tmux. The agent in that session learns about its new card with your next prompt: when a session's card changed since its context was last given, the prompt hook hands it the card the way session start does. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
 
 On Linux with GNOME Terminal, the embedded terminal takes the colours, font and cursor of your default GNOME Terminal profile. Choose Tracker under Settings → Terminal colors for the board's own look. When the program in the terminal follows the mouse, as Claude Code does, the wheel and the touchpad scroll it by one line per text line of movement, without the damping xterm.js applies; Settings → Terminal scroll speed makes that slower or faster.
 
 Desktop notifications are off by default. Turn them on with the bell in the status bar or in Settings, and the browser tells you when a session starts waiting for you while you are in another window.
+
+## Usage and pausing at a limit
+
+Claude Code reports the plan's usage only to its status line command, so `trk statusline` is that command (step 3 above). It prints `5h 23% · 7d 41%` for the 5-hour and 7-day windows, plus `· paused` when the session is paused, and records the latest usage for the board. The status bar shows the same numbers with the reset times in the tooltip, and the Dashboard shows both windows as bars. Usage older than ten minutes is shown muted, "as of" the time it was seen. Usage appears only for subscription plans and after the first reply of a session.
+
+The gear in a card's Terminal pane opens the session settings: Auto-send, "Pause when usage reaches N%" (off by default, 50 to 100) and Pause now. With a threshold set, once either window reaches it, the hooks deny the agent's next tool call and block new prompts with a message that names the usage and the reset time, and the session shows as paused: an amber pause icon in its tab, the `+` list, the Dashboard and the status bar, and on the step it was working on. The board checks paused sessions every 30 seconds and, once the window has reset, types "The usage limit has reset. Continue where you left off." into the session's pane, with the same checks as sending steps. The Terminal pane shows "Paused until HH:MM (usage)" with Resume now, which refuses while usage is still at the threshold; raise or turn off the threshold to go on anyway. Pause now presses Escape in the session to interrupt it and marks it paused until you resume it.
 
 ## Sessions in tmux
 

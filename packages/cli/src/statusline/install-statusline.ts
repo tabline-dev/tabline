@@ -1,19 +1,46 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseOrExplain } from '../args.ts';
 import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
+import { shellQuote } from '../shell-quote.ts';
 
 export const statusLineUsage = 'trk statusline [--install [--replace]]';
 
-const trackerStatusLine = { type: 'command', command: 'trk statusline' } as const;
+const bareCommand = 'trk statusline';
 
 type Settings = Record<string, unknown>;
 
+interface StatusLineSetting {
+  readonly type: 'command';
+  readonly command: string;
+}
+
+function trackerStatusLine(): StatusLineSetting {
+  const entry = realpathSync(fileURLToPath(new URL('../main.ts', import.meta.url)));
+  return {
+    type: 'command',
+    command: `${shellQuote(process.execPath)} ${shellQuote(entry)} statusline`,
+  };
+}
+
 function settingsPathOf(env: NodeJS.ProcessEnv): string {
-  return join(env['HOME'] ?? homedir(), '.claude', 'settings.json');
+  const configDir = env['CLAUDE_CONFIG_DIR'];
+  const claudeDir =
+    configDir === undefined || configDir === ''
+      ? join(env['HOME'] ?? homedir(), '.claude')
+      : configDir;
+  return join(claudeDir, 'settings.json');
 }
 
 function readSettings(path: string): Settings {
@@ -30,15 +57,11 @@ function readSettings(path: string): Settings {
   return settings as Settings;
 }
 
-function isTrackerStatusLine(statusLine: unknown): boolean {
-  return JSON.stringify(statusLine) === JSON.stringify(trackerStatusLine);
-}
-
-function describeStatusLine(statusLine: unknown): string {
-  if (typeof statusLine === 'object' && statusLine !== null && 'command' in statusLine) {
-    return String(statusLine.command);
+function commandOf(statusLine: unknown): string | null {
+  if (typeof statusLine !== 'object' || statusLine === null || !('command' in statusLine)) {
+    return null;
   }
-  return JSON.stringify(statusLine);
+  return typeof statusLine.command === 'string' ? statusLine.command : null;
 }
 
 export function installStatusLine(args: readonly string[], io: Io): number {
@@ -55,23 +78,26 @@ export function installStatusLine(args: readonly string[], io: Io): number {
   const path = settingsPathOf(io.env);
   const settings = readSettings(path);
   const current = settings['statusLine'];
-  if (isTrackerStatusLine(current)) {
+  const wanted = trackerStatusLine();
+  const currentCommand = commandOf(current);
+  if (currentCommand === wanted.command) {
     io.out(`The tracker status line is already set in ${path}`);
     return 0;
   }
-  if (current !== undefined && values.replace !== true) {
+  if (current !== undefined && currentCommand !== bareCommand && values.replace !== true) {
     throw new UsageError(
-      `${path} already sets a status line (${describeStatusLine(current)}); pass --replace to replace it`,
+      `${path} already sets a status line (${currentCommand ?? JSON.stringify(current)}); pass --replace to replace it`,
     );
   }
-  const addition = JSON.stringify({ statusLine: trackerStatusLine }, null, 2);
-  io.out(`Writing to ${path}:\n${addition}`);
+  const addition = JSON.stringify({ statusLine: wanted }, null, 2);
+  io.out(
+    `Writing to ${path}:\n${addition}\n` +
+      'The command names node and trk by absolute paths, so it works where trk is not on PATH. ' +
+      'Run trk statusline --install again after moving or upgrading Node.',
+  );
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.tmp`;
-  writeFileSync(
-    temporary,
-    `${JSON.stringify({ ...settings, statusLine: trackerStatusLine }, null, 2)}\n`,
-  );
+  writeFileSync(temporary, `${JSON.stringify({ ...settings, statusLine: wanted }, null, 2)}\n`);
   renameSync(temporary, path);
   return 0;
 }

@@ -63,6 +63,7 @@ describe.skipIf(!tmuxAvailable())('resuming a session paused at the usage limit'
     const { server, recorder, pasted } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
     pauseSession(server.seed, sessionId, 'usage', longAgo);
     await waitFor(() => recorder.received() === pasted(resetMessage), 5000);
+    await waitFor(() => getSession(server.seed, sessionId).state === 'idle');
     expect(getSession(server.seed, sessionId)).toMatchObject({
       state: 'idle',
       pauseReason: null,

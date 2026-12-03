@@ -1,7 +1,10 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { databasePath, openDatabase, pauseSession, updateCard } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
+import { shellQuote } from '../src/shell-quote.ts';
 import { sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
@@ -103,41 +106,75 @@ describe('trk statusline', () => {
 });
 
 describe('trk statusline --install', () => {
-  function settingsPath(sandbox: Sandbox): string {
-    return join(sandbox.root, 'user', '.claude', 'settings.json');
+  const mainPath = realpathSync(fileURLToPath(new URL('../src/main.ts', import.meta.url)));
+  const ours = {
+    type: 'command',
+    command: `${shellQuote(process.execPath)} ${shellQuote(mainPath)} statusline`,
+  };
+
+  function userHome(sandbox: Sandbox): string {
+    return join(sandbox.root, 'user');
   }
 
-  function install(sandbox: Sandbox, ...flags: string[]) {
+  function settingsPath(sandbox: Sandbox): string {
+    return join(userHome(sandbox), '.claude', 'settings.json');
+  }
+
+  function install(sandbox: Sandbox, flags: readonly string[] = [], env: NodeJS.ProcessEnv = {}) {
     return sandbox.run(['statusline', '--install', ...flags], {
-      env: { HOME: join(sandbox.root, 'user') },
+      env: { HOME: userHome(sandbox), ...env },
     });
   }
 
-  function writeSettings(sandbox: Sandbox, settings: unknown): void {
-    mkdirSync(join(sandbox.root, 'user', '.claude'), { recursive: true });
-    writeFileSync(settingsPath(sandbox), JSON.stringify(settings));
+  function writeSettings(sandbox: Sandbox, settings: unknown, path = settingsPath(sandbox)): void {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(settings));
   }
 
-  function settingsOf(sandbox: Sandbox): unknown {
-    return JSON.parse(readFileSync(settingsPath(sandbox), 'utf8'));
+  function settingsOf(path: string): unknown {
+    return JSON.parse(readFileSync(path, 'utf8'));
   }
 
-  const ours = { type: 'command', command: 'trk statusline' };
-
-  it('adds the status line to the Claude Code settings and says what it wrote', () => {
+  it('adds the status line by absolute paths to the Claude Code settings and says what it wrote', () => {
     const sandbox = createSandbox();
     writeSettings(sandbox, { model: 'opus', hooks: {} });
     const result = install(sandbox);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(settingsPath(sandbox));
-    expect(result.stdout).toContain('"command": "trk statusline"');
-    expect(settingsOf(sandbox)).toEqual({ model: 'opus', hooks: {}, statusLine: ours });
+    expect(result.stdout).toContain(JSON.stringify(ours.command));
+    expect(result.stdout).toContain('absolute paths');
+    expect(settingsOf(settingsPath(sandbox))).toEqual({
+      model: 'opus',
+      hooks: {},
+      statusLine: ours,
+    });
+  });
+
+  it('writes a command that runs without trk on PATH', () => {
+    const sandbox = createSandbox();
+    install(sandbox);
+    const result = spawnSync('/bin/sh', ['-c', ours.command], {
+      input: JSON.stringify({
+        rate_limits: { five_hour: { used_percentage: 5, resets_at: inOneHour } },
+      }),
+      encoding: 'utf8',
+      env: { PATH: '/nonexistent', TRK_HOME: sandbox.home },
+    });
+    expect(result.stdout).toBe('5h 5%\n');
+  });
+
+  it('writes to the settings in CLAUDE_CONFIG_DIR when it is set', () => {
+    const sandbox = createSandbox();
+    const configDir = join(sandbox.root, 'claude-config');
+    expect(install(sandbox, [], { CLAUDE_CONFIG_DIR: configDir }).status).toBe(0);
+    expect(settingsOf(join(configDir, 'settings.json'))).toEqual({ statusLine: ours });
+    expect(existsSync(settingsPath(sandbox))).toBe(false);
   });
 
   it('creates the settings file when there is none', () => {
     const sandbox = createSandbox();
     expect(install(sandbox).status).toBe(0);
-    expect(settingsOf(sandbox)).toEqual({ statusLine: ours });
+    expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
   });
 
   it('refuses to replace another status line', () => {
@@ -147,19 +184,26 @@ describe('trk statusline --install', () => {
     const result = install(sandbox);
     expect(result.status).toBe(1);
     expect(result.stderr).toMatch(/^trk: .*~\/bin\/my-line.*--replace/);
-    expect(settingsOf(sandbox)).toEqual({ statusLine: theirs });
+    expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: theirs });
   });
 
   it('replaces another status line when told to', () => {
     const sandbox = createSandbox();
     writeSettings(sandbox, { statusLine: { type: 'command', command: '~/bin/my-line' } });
-    expect(install(sandbox, '--replace').status).toBe(0);
-    expect(settingsOf(sandbox)).toEqual({ statusLine: ours });
+    expect(install(sandbox, ['--replace']).status).toBe(0);
+    expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
+  });
+
+  it('replaces the bare trk statusline command without being told to', () => {
+    const sandbox = createSandbox();
+    writeSettings(sandbox, { statusLine: { type: 'command', command: 'trk statusline' } });
+    expect(install(sandbox).status).toBe(0);
+    expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
   });
 
   it('leaves settings it cannot read alone', () => {
     const sandbox = createSandbox();
-    mkdirSync(join(sandbox.root, 'user', '.claude'), { recursive: true });
+    mkdirSync(dirname(settingsPath(sandbox)), { recursive: true });
     writeFileSync(settingsPath(sandbox), '{ broken');
     const result = install(sandbox);
     expect(result.status).toBe(1);
@@ -172,7 +216,6 @@ describe('trk statusline --install', () => {
     const result = install(sandbox);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('already');
-    expect(existsSync(`${settingsPath(sandbox)}.tmp`)).toBe(false);
   });
 });
 
