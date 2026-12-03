@@ -349,9 +349,10 @@ describe('Workbench', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
     expect(
       within(sessionList())
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual([expect.stringContaining('May I delete'), expect.stringContaining('Alpha working')]);
+        .getAllByRole('treeitem')
+        .filter((row) => !row.hasAttribute('aria-expanded'))
+        .map((row) => row.getAttribute('aria-label')),
+    ).toEqual([expect.stringContaining('Alpha working'), expect.stringContaining('May I delete')]);
   });
 
   it('makes a card for a session without one chosen on +, and opens it in a tab', async () => {
@@ -361,7 +362,7 @@ describe('Workbench', () => {
     render(<Workbench />);
     await screen.findByRole('button', { name: '3 need you' });
     await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
-    await userEvent.click(within(sessionList()).getByRole('option', { name: /May I delete/ }));
+    await userEvent.click(within(sessionList()).getByRole('treeitem', { name: /May I delete/ }));
     expect(await within(editor()).findByText('editing card 8')).toBeDefined();
     expect(client.createCardForSession).toHaveBeenCalledWith(looseWaiting.session.id);
     expect(screen.queryByRole('dialog')).toBeNull();

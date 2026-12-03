@@ -33,3 +33,9 @@ export const notifySetting = createStoredSetting(
   (raw) => raw === 'on',
   (enabled) => (enabled ? 'on' : 'off'),
 );
+
+export const allSessionsSetting = createStoredSetting(
+  'tracker.allSessions',
+  (raw) => raw === 'on',
+  (enabled) => (enabled ? 'on' : 'off'),
+);

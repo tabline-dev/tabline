@@ -3,6 +3,7 @@ import type {
   CardSummary,
   CardView,
   ItemPlacement,
+  MachineSessionList,
   Project,
   Session,
   SessionSummary,
@@ -263,6 +264,18 @@ export function getUsage(): Promise<UsageSnapshot | null> {
 
 export function listSessions(): Promise<readonly SessionSummary[]> {
   return request('GET', '/api/sessions') as Promise<readonly SessionSummary[]>;
+}
+
+export function listMachineSessions(): Promise<MachineSessionList> {
+  return request('GET', '/api/sessions?scope=machine') as Promise<MachineSessionList>;
+}
+
+export interface ResumedSession extends Launched {
+  readonly cardId: number;
+}
+
+export function resumeMachineSession(sessionId: string): Promise<ResumedSession> {
+  return request('POST', `${sessionPath(sessionId)}/resume`, {}) as Promise<ResumedSession>;
 }
 
 const sessionHasCardStatus = 409;

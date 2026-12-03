@@ -1713,6 +1713,74 @@ button.status-item:hover {
   font-size: 0.875rem;
 }
 
+.picker-check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.picker-check input {
+  margin: 0;
+}
+
+.session-tree {
+  min-height: 0;
+  outline: none;
+}
+
+.session-tree:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.tree-row {
+  --tree-depth: 0;
+  padding-inline-start: calc(10px + var(--tree-depth) * 16px);
+}
+
+.tree-disclosure,
+.tree-leaf-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 12px;
+}
+
+.tree-disclosure::before {
+  content: "";
+  border-block: 4px solid transparent;
+  border-inline-start: 6px solid var(--muted);
+  transition: transform 120ms ease;
+}
+
+.tree-folder[aria-expanded="true"] .tree-disclosure::before {
+  transform: rotate(90deg);
+}
+
+.tree-folder-label {
+  font-weight: 600;
+}
+
+.tree-session-history {
+  color: var(--muted);
+}
+
+@media (max-width: 599px) {
+  .tree-row {
+    padding-inline-start: calc(8px + var(--tree-depth) * 10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tree-disclosure::before {
+    transition: none;
+  }
+}
+
 .status-usage {
   font-variant-numeric: tabular-nums;
 }

@@ -1,12 +1,25 @@
-import type { Project, SessionSummary } from '@tracker/core/types';
+import type { MachineSession, Project, SessionSummary } from '@tracker/core/types';
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { resumeMachineSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { timeSince } from '../time.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
+import {
+  ancestorKeysOf,
+  buildSessionTree,
+  collapsedByDefault,
+  shownPathOf,
+  type TreeLeafInput,
+  treeKeyAction,
+  visibleTreeRows,
+} from '../workbench/session-tree.ts';
+import { allSessionsSetting } from '../workbench/settings.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { useMachineSessions } from '../workbench/use-machine-sessions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
-import { SessionIndicator } from './SessionIndicator.tsx';
+import { SessionTree, type SessionTreeEntry } from './SessionTree.tsx';
 
 export interface SessionPickerProps {
   readonly sessions: readonly SessionSummary[] | null;
@@ -114,9 +127,46 @@ function NewSessionForm({ projects, defaultFolder, onStarted, onBack }: NewSessi
   );
 }
 
-interface SessionRow {
-  readonly summary: SessionSummary;
-  readonly title: string;
+type PickerSession =
+  | { readonly kind: 'live'; readonly summary: SessionSummary }
+  | { readonly kind: 'history'; readonly machine: MachineSession };
+
+interface PickerLeaf extends SessionTreeEntry {
+  readonly session: PickerSession;
+}
+
+function liveLeaf(summary: SessionSummary, pending: boolean): TreeLeafInput<PickerLeaf> {
+  return {
+    key: summary.session.id,
+    folder: summary.projectPath,
+    item: {
+      session: { kind: 'live', summary },
+      title: sessionTitleOf(summary),
+      lastActivityAt: summary.session.lastActivityAt,
+      paused: summary.session.state === 'paused',
+      running: true,
+      busy: summary.session.cardId === null && pending,
+    },
+  };
+}
+
+function historyLeaf(machine: MachineSession, pending: boolean): TreeLeafInput<PickerLeaf> {
+  return {
+    key: machine.id,
+    folder: machine.cwd,
+    item: {
+      session: { kind: 'history', machine },
+      title: machine.title,
+      lastActivityAt: machine.lastActivityAt,
+      paused: false,
+      running: false,
+      busy: pending,
+    },
+  };
+}
+
+function newestFirst(left: TreeLeafInput<PickerLeaf>, right: TreeLeafInput<PickerLeaf>): number {
+  return right.item.lastActivityAt.localeCompare(left.item.lastActivityAt);
 }
 
 export function SessionPicker({
@@ -131,55 +181,104 @@ export function SessionPicker({
 }: SessionPickerProps) {
   const [startingNew, setStartingNew] = useState(false);
   const [query, setQuery] = useState('');
-  const [chosenIndex, setChosenIndex] = useState<number | null>(null);
+  const [chosenKey, setChosenKey] = useState<string | null>(null);
+  const [expandedByHand, setExpandedByHand] = useState<ReadonlyMap<string, boolean>>(
+    () => new Map(),
+  );
   const [openedAt] = useState(Date.now);
+  const allSessions = useStoredSetting(allSessionsSetting);
+  const machine = useMachineSessions(allSessions);
   const { error, pending, perform } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
-  const listId = useId();
-  const candidates: readonly SessionRow[] = sessionsToAdd(sessions ?? [], openCardIds).map(
-    (summary) => ({ summary, title: sessionTitleOf(summary) }),
-  );
+  const treeId = useId();
+  const liveCandidates = sessionsToAdd(sessions ?? [], openCardIds);
+  const liveIds = new Set(liveCandidates.map((summary) => summary.session.id));
+  const leaves = [
+    ...liveCandidates.map((summary) => liveLeaf(summary, pending)),
+    ...(allSessions ? (machine.list?.machine ?? []) : [])
+      .filter((entry) => !liveIds.has(entry.id))
+      .map((entry) => historyLeaf(entry, pending)),
+  ].sort(newestFirst);
   const search = query.trim();
-  const rows = fuzzyRank(search, candidates, (row) => `${row.title} ${row.summary.projectPath}`);
-  const highlightedIndex = rows.findIndex((row) => row.summary.session.id === highlightedSessionId);
+  const home = allSessions ? (machine.list?.home ?? null) : null;
+  const matching = new Set(
+    fuzzyRank(search, leaves, (leaf) => `${leaf.item.title} ${shownPathOf(leaf.folder, home)}`),
+  );
+  const shown = search === '' ? leaves : leaves.filter((leaf) => matching.has(leaf));
+  const tree = buildSessionTree(shown, home);
+  const highlightPath = new Set(
+    highlightedSessionId === null ? [] : ancestorKeysOf(tree, highlightedSessionId),
+  );
+  const startsCollapsed = search === '' && collapsedByDefault(leaves.length);
+  const rows = visibleTreeRows(
+    tree,
+    (key) => expandedByHand.get(key) ?? (highlightPath.has(key) || !startsCollapsed),
+  );
+  const indexOfKey = (key: string | null) =>
+    key === null ? -1 : rows.findIndex((row) => row.node.key === key);
+  const firstSessionIndex = rows.findIndex((row) => row.node.kind === 'session');
+  const fallbackIndex = [indexOfKey(highlightedSessionId), firstSessionIndex, 0].find(
+    (index) => index !== -1,
+  );
+  const chosenIndex = indexOfKey(chosenKey);
   const activeIndex =
-    rows.length === 0
-      ? -1
-      : Math.min(chosenIndex ?? Math.max(highlightedIndex, 0), rows.length - 1);
-  const optionId = (index: number) => `${listId}-option-${String(index)}`;
+    rows.length === 0 ? -1 : chosenIndex === -1 ? (fallbackIndex ?? 0) : chosenIndex;
+  const rowId = (index: number) => `${treeId}-row-${String(index)}`;
 
   useEffect(() => {
     if (activeIndex === -1) return;
-    const option = document.getElementById(`${listId}-option-${String(activeIndex)}`);
-    option?.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex, listId]);
+    const row = document.getElementById(`${treeId}-row-${String(activeIndex)}`);
+    row?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, treeId]);
 
-  const choose = (row: SessionRow) => {
-    const { cardId } = row.summary.session;
-    if (cardId !== null) {
-      onOpenCard(cardId);
+  const setExpanded = (key: string, expanded: boolean) => {
+    setExpandedByHand((previous) => new Map(previous).set(key, expanded));
+  };
+
+  const choose = (session: PickerSession) => {
+    if (session.kind === 'live') {
+      const { cardId } = session.summary.session;
+      if (cardId !== null) {
+        onOpenCard(cardId);
+        return;
+      }
+      if (pending) return;
+      perform(async () => {
+        onOpenCard(await ensureCardOfSession(session.summary));
+      });
       return;
     }
     if (pending) return;
     perform(async () => {
-      onOpenCard(await ensureCardOfSession(row.summary));
+      onOpenCard((await resumeMachineSession(session.machine.id)).cardId);
     });
   };
 
-  const moveActive = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (rows.length === 0) return;
-    const offsets: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1 };
-    const offset = offsets[event.key];
-    if (offset !== undefined) {
-      event.preventDefault();
-      setChosenIndex((activeIndex + offset + rows.length) % rows.length);
-      return;
-    }
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    const row = rows[activeIndex];
-    if (row !== undefined) choose(row);
+  const pick = (index: number) => {
+    const row = rows[index];
+    if (row === undefined) return;
+    if (row.node.kind === 'session') choose(row.node.item.session);
+    else setExpanded(row.node.key, row.expanded !== true);
   };
+
+  const followKey = (event: KeyboardEvent<HTMLElement>, arrowsAcross: boolean) => {
+    if (!arrowsAcross && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
+    const action = treeKeyAction(rows, activeIndex, event.key);
+    if (action === null) return;
+    event.preventDefault();
+    if (action.kind === 'move') setChosenKey(rows[action.index]?.node.key ?? null);
+    else if (action.kind === 'expand') setExpanded(action.key, true);
+    else if (action.kind === 'collapse') setExpanded(action.key, false);
+    else pick(action.index);
+  };
+
+  const followFieldKey = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Home' || event.key === 'End') return;
+    followKey(event, query === '');
+  };
+
+  const machineFailure = allSessions ? machine.failure : null;
+  const readingMachine = allSessions && machine.list === null && machineFailure === null;
 
   return (
     <dialog {...dialogProps} className="picker" aria-label="Add a session">
@@ -212,16 +311,28 @@ export function SessionPicker({
             aria-label="Find a session"
             placeholder="Find a session"
             aria-expanded="true"
-            aria-controls={listId}
+            aria-haspopup="tree"
+            aria-controls={treeId}
             aria-autocomplete="list"
-            aria-activedescendant={activeIndex === -1 ? undefined : optionId(activeIndex)}
+            aria-activedescendant={activeIndex === -1 ? undefined : rowId(activeIndex)}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              setChosenIndex(null);
+              setChosenKey(null);
+              setExpandedByHand(new Map());
             }}
-            onKeyDown={moveActive}
+            onKeyDown={followFieldKey}
           />
+          <label className="picker-check">
+            <input
+              type="checkbox"
+              checked={allSessions}
+              onChange={(event) => {
+                allSessionsSetting.write(event.target.checked);
+              }}
+            />
+            All sessions on this machine
+          </label>
           {error !== null && (
             <p role="alert" className="picker-error error">
               {error}
@@ -232,58 +343,39 @@ export function SessionPicker({
               {`Could not load the sessions: ${failure}`}
             </p>
           )}
+          {machineFailure !== null && (
+            <p role="alert" className="picker-error error">
+              {`Could not read the sessions on this machine: ${machineFailure}`}
+            </p>
+          )}
           {sessions === null && failure === null && <p className="picker-note">Loading…</p>}
-          {sessions !== null && candidates.length === 0 && (
+          {readingMachine && <p className="picker-note">Reading the sessions on this machine…</p>}
+          {sessions !== null && !allSessions && liveCandidates.length === 0 && (
             <p className="picker-note">
               No other live sessions. Start one with <code>trk run</code> in a project, or open a
               card with <kbd>Ctrl+K</kbd>.
             </p>
           )}
-          {candidates.length > 0 && rows.length === 0 && (
+          {sessions !== null && machine.list !== null && allSessions && leaves.length === 0 && (
+            <p className="picker-note">No sessions recorded on this machine.</p>
+          )}
+          {leaves.length > 0 && rows.length === 0 && (
             <p className="picker-note">No matching sessions</p>
           )}
-          <div className="picker-list" role="listbox" id={listId} aria-label="Sessions">
-            {rows.map((row, index) => {
-              const active = index === activeIndex;
-              return (
-                <div
-                  key={row.summary.session.id}
-                  id={optionId(index)}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={active}
-                  aria-disabled={row.summary.session.cardId === null && pending ? true : undefined}
-                  className={active ? 'picker-row picker-row-active' : 'picker-row'}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                  }}
-                  onMouseMove={() => {
-                    if (!active) setChosenIndex(index);
-                  }}
-                  onClick={() => {
-                    choose(row);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') choose(row);
-                  }}
-                >
-                  {row.summary.session.state === 'paused' && <SessionIndicator group="paused" />}
-                  <span className="picker-title">{row.title}</span>
-                  {row.summary.session.state === 'paused' && (
-                    <span className="visually-hidden">, paused</span>
-                  )}
-                  <span className="visually-hidden">,</span>{' '}
-                  <span className="picker-aside picker-path" title={row.summary.projectPath}>
-                    {row.summary.projectPath}
-                  </span>
-                  <span className="visually-hidden">,</span>{' '}
-                  <span className="picker-aside picker-time">
-                    {timeSince(row.summary.session.lastActivityAt, openedAt)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+          <SessionTree
+            id={treeId}
+            rows={rows}
+            activeIndex={activeIndex}
+            rowId={rowId}
+            timeOf={(iso) => timeSince(iso, openedAt)}
+            onActivate={(index) => {
+              setChosenKey(rows[index]?.node.key ?? null);
+            }}
+            onPick={pick}
+            onKeyDown={(event) => {
+              followKey(event, true);
+            }}
+          />
         </div>
       )}
     </dialog>

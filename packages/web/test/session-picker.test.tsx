@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Project, SessionSummary } from '@tracker/core/types';
+import type {
+  MachineSession,
+  MachineSessionList,
+  Project,
+  SessionSummary,
+} from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionSummaryOf } from './session-summaries.ts';
 
@@ -11,6 +16,8 @@ const client = vi.hoisted(() => ({
   updateCard: vi.fn(),
   startSession: vi.fn(),
   deleteEmptyCard: vi.fn(),
+  listMachineSessions: vi.fn(),
+  resumeMachineSession: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -74,15 +81,41 @@ function renderPicker(options: PickerOptions = {}) {
 }
 
 const input = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Find a session' });
-const optionNames = () => screen.getAllByRole('option').map((option) => option.textContent);
-const activeOption = () => {
+const tree = () => screen.getByRole('tree', { name: 'Sessions' });
+const rowNames = () =>
+  screen.getAllByRole('treeitem').map((row) => {
+    const level = Number(row.getAttribute('aria-level'));
+    const mark = row.hasAttribute('aria-expanded')
+      ? `${row.getAttribute('aria-expanded') === 'true' ? 'v' : '>'} `
+      : '';
+    return `${'  '.repeat(level - 1)}${mark}${row.getAttribute('aria-label') ?? ''}`;
+  });
+const activeRow = () => {
   const id = input().getAttribute('aria-activedescendant');
   return id === null ? null : document.getElementById(id);
+};
+const allSessionsBox = () =>
+  screen.getByRole<HTMLInputElement>('checkbox', { name: 'All sessions on this machine' });
+
+const historicId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+
+function machineList(machine: readonly MachineSession[], complete = true): MachineSessionList {
+  return { sessions: [], machine, complete, home: '/home/someone' };
+}
+
+const historic: MachineSession = {
+  id: historicId,
+  title: 'Old parser work',
+  cwd: '/home/someone/Projects/parser',
+  lastActivityAt: '2026-11-20T12:00:00.000Z',
+  live: false,
+  cardId: null,
 };
 
 describe('SessionPicker', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    localStorage.clear();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'));
   });
@@ -97,15 +130,19 @@ describe('SessionPicker', () => {
     expect(document.activeElement).toBe(input());
   });
 
-  it('lists the live sessions not shown in a tab by title, full path and time since activity, without states', () => {
+  it('shows the live sessions not in a tab as a folder tree with titles and times, without states', () => {
     renderPicker();
-    expect(optionNames()).toEqual([
-      'May I delete the cache?, /work/infra, 5 min ago',
-      'Rate limiter, /work/api, 3 h ago',
-      'New session, /work/web, 2 d ago',
-      'Трекер для агент-сессий, /home/someone/Projects/tracker, 3 d ago',
+    expect(rowNames()).toEqual([
+      'v /home/someone/Projects/tracker, 1 session',
+      '  Трекер для агент-сессий, 3 d ago',
+      'v /work, 3 sessions',
+      '  v api, 1 session',
+      '    Rate limiter, 3 h ago',
+      '  v infra, 1 session',
+      '    May I delete the cache?, 5 min ago',
+      '  v web, 1 session',
+      '    New session, 2 d ago',
     ]);
-    expect(screen.getByRole('option', { name: 'Rate limiter, /work/api, 3 h ago' })).toBeDefined();
     expect(document.querySelector('.session-indicator')).toBeNull();
     expect(screen.queryByText(/needs you|working|idle/i)).toBeNull();
   });
@@ -114,32 +151,61 @@ describe('SessionPicker', () => {
     renderPicker({
       sessions: [sessionSummaryOf('held', { state: 'paused', title: 'Held', projectPath: '/w' })],
     });
-    const [option] = screen.getAllByRole('option');
-    expect(option?.querySelector('.indicator-paused')).not.toBeNull();
-    expect(option?.textContent).toContain('paused');
+    const row = screen.getByRole('treeitem', { name: /Held/ });
+    expect(row.querySelector('.indicator-paused')).not.toBeNull();
+    expect(row.getAttribute('aria-label')).toBe('Held, paused, 1 d ago');
   });
 
-  it('filters the sessions by title and folder', async () => {
+  it('starts folders closed from 30 sessions on, keeping the way to the highlighted session open', () => {
+    const many = Array.from({ length: 30 }, (_, index) =>
+      sessionSummaryOf(`s${String(index)}`, {
+        title: `Task ${String(index)}`,
+        projectPath: `/work/${index < 15 ? 'app' : 'api'}`,
+      }),
+    );
+    renderPicker({ sessions: many, highlightedSessionId: 's3' });
+    expect(rowNames().slice(0, 4)).toEqual([
+      'v /work, 30 sessions',
+      '  > api, 15 sessions',
+      '  v app, 15 sessions',
+      '    Task 0, 1 d ago',
+    ]);
+    expect(activeRow()?.getAttribute('aria-label')).toBe('Task 3, 1 d ago');
+  });
+
+  it('gives the tree its roles, levels and open states', () => {
     renderPicker();
-    await userEvent.type(input(), 'api');
-    expect(optionNames()).toEqual(['Rate limiter, /work/api, 3 h ago']);
+    expect(input().getAttribute('aria-controls')).toBe(tree().id);
+    const folder = screen.getByRole('treeitem', { name: '/work, 3 sessions' });
+    expect(folder.getAttribute('aria-level')).toBe('1');
+    expect(folder.getAttribute('aria-expanded')).toBe('true');
+    const session = screen.getByRole('treeitem', { name: /Rate limiter/ });
+    expect(session.getAttribute('aria-level')).toBe('3');
+    expect(session.hasAttribute('aria-expanded')).toBe(false);
+  });
+
+  it('filters the tree by title and folder, keeping the folders of the matches', async () => {
+    renderPicker();
+    await userEvent.type(input(), 'limiter');
+    expect(rowNames()).toEqual(['v /work/api, 1 session', '  Rate limiter, 3 h ago']);
     await userEvent.clear(input());
     await userEvent.type(input(), 'агент');
-    expect(optionNames()).toEqual([
-      'Трекер для агент-сессий, /home/someone/Projects/tracker, 3 d ago',
+    expect(rowNames()).toEqual([
+      'v /home/someone/Projects/tracker, 1 session',
+      '  Трекер для агент-сессий, 3 d ago',
     ]);
   });
 
   it('says so when no session matches the search', async () => {
     renderPicker();
     await userEvent.type(input(), 'zzz');
-    expect(screen.queryByRole('option')).toBeNull();
+    expect(screen.queryByRole('treeitem')).toBeNull();
     expect(screen.getByText('No matching sessions')).toBeDefined();
   });
 
   it('opens the card of a session that has one', async () => {
     const { onOpenCard } = renderPicker();
-    await userEvent.click(screen.getByRole('option', { name: /Rate limiter/ }));
+    await userEvent.click(screen.getByRole('treeitem', { name: /Rate limiter/ }));
     expect(onOpenCard).toHaveBeenCalledWith(2);
     expect(client.createCardForSession).not.toHaveBeenCalled();
   });
@@ -147,7 +213,7 @@ describe('SessionPicker', () => {
   it('creates a card for a session without one and opens it', async () => {
     client.createCardForSession.mockResolvedValue({ card: { id: 9 } });
     const { onOpenCard } = renderPicker();
-    await userEvent.type(input(), '{Enter}');
+    await userEvent.type(input(), 'cache{Enter}');
     expect(client.createCardForSession).toHaveBeenCalledWith('loose');
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(9);
@@ -157,21 +223,65 @@ describe('SessionPicker', () => {
   it('shows why a card could not be made for a session', async () => {
     client.createCardForSession.mockRejectedValue(new Error('Session is gone'));
     const { onOpenCard } = renderPicker();
-    await userEvent.click(screen.getByRole('option', { name: /May I delete/ }));
+    await userEvent.click(screen.getByRole('treeitem', { name: /May I delete/ }));
     expect((await screen.findByRole('alert')).textContent).toBe('Session is gone');
     expect(onOpenCard).not.toHaveBeenCalled();
   });
 
   it('starts on the highlighted session and moves with the arrow keys', async () => {
     renderPicker({ highlightedSessionId: 'silent' });
-    expect(activeOption()?.textContent).toContain('New session');
-    await userEvent.keyboard('{ArrowDown}');
-    expect(activeOption()?.textContent).toContain('Трекер для агент-сессий');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('New session, 2 d ago');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('web, 1 session');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('New session, 2 d ago');
+  });
+
+  it('starts on the first session when none is highlighted', () => {
+    renderPicker();
+    expect(activeRow()?.getAttribute('aria-label')).toBe('Трекер для агент-сессий, 3 d ago');
+  });
+
+  it('closes and opens folders with Left and Right, and climbs to the parent with Left', async () => {
+    renderPicker({ highlightedSessionId: 'hidden-card' });
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('api, 1 session');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(screen.queryByRole('treeitem', { name: /Rate limiter/ })).toBeNull();
+    expect(activeRow()?.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('Rate limiter, 3 h ago');
+  });
+
+  it('toggles a folder with Enter and with a click', async () => {
+    renderPicker({ highlightedSessionId: 'hidden-card' });
+    await userEvent.keyboard('{ArrowUp}{Enter}');
+    expect(screen.queryByRole('treeitem', { name: /Rate limiter/ })).toBeNull();
+    await userEvent.click(screen.getByRole('treeitem', { name: 'api, 1 session' }));
+    expect(screen.getByRole('treeitem', { name: /Rate limiter/ })).toBeDefined();
+  });
+
+  it('leaves Left and Right to the search field while it holds text', async () => {
+    renderPicker({ highlightedSessionId: 'hidden-card' });
+    await userEvent.type(input(), 'rate{ArrowLeft}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('Rate limiter, 3 h ago');
+  });
+
+  it('takes every key in the tree itself', async () => {
+    renderPicker({ highlightedSessionId: 'hidden-card' });
+    tree().focus();
+    expect(tree().getAttribute('aria-activedescendant')).toBe(activeRow()?.id);
+    await userEvent.keyboard('{Home}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe(
+      '/home/someone/Projects/tracker, 1 session',
+    );
+    await userEvent.keyboard('{End}');
+    expect(activeRow()?.getAttribute('aria-label')).toBe('New session, 2 d ago');
   });
 
   it('says how to start a session when no other session is live', () => {
     renderPicker({ sessions: [sessionSummaryOf('in-tab', { cardId: 1 })] });
-    expect(screen.queryByRole('option')).toBeNull();
+    expect(screen.queryByRole('treeitem')).toBeNull();
     expect(screen.getByText(/No other live sessions\./).textContent).toBe(
       'No other live sessions. Start one with trk run in a project, or open a card with Ctrl+K.',
     );
@@ -194,6 +304,117 @@ describe('SessionPicker', () => {
     const { onClose } = renderPicker();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SessionPicker with all sessions on this machine', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('starts unchecked and reads nothing from the machine', () => {
+    renderPicker();
+    expect(allSessionsBox().checked).toBe(false);
+    expect(client.listMachineSessions).not.toHaveBeenCalled();
+  });
+
+  it('adds the recorded sessions of the machine, remembering the choice', async () => {
+    client.listMachineSessions.mockResolvedValue(machineList([historic]));
+    renderPicker({ sessions: [] });
+    await userEvent.click(allSessionsBox());
+    expect(localStorage.getItem('tracker.allSessions')).toBe('on');
+    expect(
+      await screen.findByRole('treeitem', { name: 'Old parser work, not running, 12 d ago' }),
+    ).toBeDefined();
+    expect(rowNames()[0]).toBe('v ~/Projects/parser, 1 session');
+  });
+
+  it('reads the machine again once when the first answer was partial', async () => {
+    vi.useRealTimers();
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions
+      .mockResolvedValueOnce(machineList([], false))
+      .mockResolvedValueOnce(machineList([historic], false));
+    renderPicker({ sessions: [] });
+    expect(
+      await screen.findByRole('treeitem', { name: /Old parser work/ }, { timeout: 3000 }),
+    ).toBeDefined();
+    expect(client.listMachineSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it('searches the folders as shown, without the home folder in front', async () => {
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions.mockResolvedValue(machineList([historic]));
+    renderPicker({ sessions: [] });
+    await screen.findByRole('treeitem', { name: /Old parser work/ });
+    await userEvent.type(input(), 'someone');
+    expect(screen.queryByRole('treeitem')).toBeNull();
+    await userEvent.clear(input());
+    await userEvent.type(input(), 'projects/parser');
+    expect(rowNames()).toEqual([
+      'v ~/Projects/parser, 1 session',
+      '  Old parser work, not running, 12 d ago',
+    ]);
+  });
+
+  it('hides the recorded sessions again when unchecked', async () => {
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions.mockResolvedValue(machineList([historic]));
+    renderPicker({ sessions: [] });
+    await screen.findByRole('treeitem', { name: /Old parser work/ });
+    await userEvent.click(allSessionsBox());
+    expect(screen.queryByRole('treeitem', { name: /Old parser work/ })).toBeNull();
+    expect(localStorage.getItem('tracker.allSessions')).toBe('off');
+  });
+
+  it('resumes a recorded session into a card and opens it', async () => {
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions.mockResolvedValue(machineList([historic]));
+    client.resumeMachineSession.mockResolvedValue({
+      cardId: 14,
+      target: 'trk-0a1b2c3d',
+      sessionId: historicId,
+    });
+    const { onOpenCard } = renderPicker({ sessions: [] });
+    await userEvent.click(await screen.findByRole('treeitem', { name: /Old parser work/ }));
+    expect(client.resumeMachineSession).toHaveBeenCalledWith(historicId);
+    await waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(14);
+    });
+    expect(client.createCardForSession).not.toHaveBeenCalled();
+  });
+
+  it('shows why a recorded session could not be resumed', async () => {
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions.mockResolvedValue(machineList([historic]));
+    client.resumeMachineSession.mockRejectedValue(new Error('Folder /gone does not exist'));
+    const { onOpenCard } = renderPicker({ sessions: [] });
+    await userEvent.click(await screen.findByRole('treeitem', { name: /Old parser work/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Folder /gone does not exist');
+    expect(onOpenCard).not.toHaveBeenCalled();
+  });
+
+  it('says why the machine sessions could not be read', async () => {
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions.mockRejectedValue(new Error('The server answered 500'));
+    renderPicker();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Could not read the sessions on this machine: The server answered 500',
+    );
+  });
+
+  it('says the machine has no recorded sessions when there are none at all', async () => {
+    localStorage.setItem('tracker.allSessions', 'on');
+    client.listMachineSessions.mockResolvedValue(machineList([]));
+    renderPicker({ sessions: [] });
+    expect(await screen.findByText('No sessions recorded on this machine.')).toBeDefined();
   });
 });
 
