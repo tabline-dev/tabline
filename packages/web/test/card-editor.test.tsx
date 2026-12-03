@@ -124,7 +124,7 @@ describe('CardEditor', () => {
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
     expect(client.deleteItem).toHaveBeenCalledWith(1, 7);
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await screen.findByRole('button', { name: 'Undo delete' });
     expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
       'Step deleted',
     );
@@ -144,7 +144,7 @@ describe('CardEditor', () => {
     });
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await screen.findByRole('button', { name: 'Undo delete' });
     await waitFor(() => {
       expect(document.activeElement).toBe(undo);
     });
@@ -162,7 +162,7 @@ describe('CardEditor', () => {
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'Delete note' }));
     expect(client.deleteNote).toHaveBeenCalledWith(1, 9);
-    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo delete' }));
     expect(client.restoreNote).toHaveBeenCalledWith(1, 9);
   });
 

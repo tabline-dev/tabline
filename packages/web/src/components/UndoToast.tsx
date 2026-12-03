@@ -86,16 +86,29 @@ export function UndoToast({ message, onUndo, onDismiss, onReturnFocus }: UndoToa
   return (
     <div ref={root} className="undo-toast">
       <span ref={region} role="status" />
-      <span aria-hidden="true"> · </span>
+      <button
+        type="button"
+        className="undo-toast-button undo-toast-keep"
+        aria-label="Keep deleted"
+        title="Keep deleted"
+        onClick={() => {
+          close(true);
+        }}
+      >
+        ✓
+      </button>
       <button
         ref={undoButton}
         type="button"
+        className="undo-toast-button undo-toast-undo"
+        aria-label="Undo delete"
+        title="Undo delete"
         onClick={() => {
           onUndo();
           close(true);
         }}
       >
-        Undo
+        ✕
       </button>
     </div>
   );

@@ -1341,12 +1341,36 @@ button.status-item:hover {
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
 }
 
-.undo-toast button {
-  border: none;
+.undo-toast span[role="status"] {
+  margin-right: 8px;
+}
+
+.undo-toast-button {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
   background: none;
-  color: var(--accent);
-  font-weight: 600;
-  padding: 2px 6px;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+}
+
+.undo-toast-keep {
+  color: var(--working);
+}
+
+.undo-toast-undo {
+  color: var(--danger);
+}
+
+.undo-toast-button:hover,
+.undo-toast-button:focus-visible {
+  background: var(--row-hover);
+  border-color: currentColor;
 }
 
 .terminal-pane {

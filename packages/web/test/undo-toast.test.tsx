@@ -20,10 +20,23 @@ describe('UndoToast', () => {
     vi.useRealTimers();
   });
 
-  it('announces what was deleted next to an Undo button', () => {
+  it('announces what was deleted next to a check icon that keeps it and a cross that undoes it', () => {
     renderToast();
     expect(screen.getByRole('status').textContent).toBe('Step deleted');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    const keep = screen.getByRole('button', { name: 'Keep deleted' });
+    const undo = screen.getByRole('button', { name: 'Undo delete' });
+    expect(keep.textContent).toBe('✓');
+    expect(keep.title).toBe('Keep deleted');
+    expect(undo.textContent).toBe('✕');
+    expect(undo.title).toBe('Undo delete');
+  });
+
+  it('goes away without undoing and gives focus back when Keep deleted is pressed', async () => {
+    const { onUndo, onDismiss, onReturnFocus } = renderToast();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep deleted' }));
+    expect(onUndo).not.toHaveBeenCalled();
+    expect(onReturnFocus).toHaveBeenCalledTimes(1);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('puts the message into its live region after the region is on the page', async () => {
@@ -38,20 +51,20 @@ describe('UndoToast', () => {
     expect(changedRegions).toContain(screen.getByRole('status'));
   });
 
-  it('takes focus on its Undo button when it appears', () => {
+  it('takes focus on its Undo delete button when it appears', () => {
     renderToast();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo delete' }));
   });
 
-  it('undoes, gives focus back and goes away when Undo is pressed', async () => {
+  it('undoes, gives focus back and goes away when Undo delete is pressed', async () => {
     const { onUndo, onDismiss, onReturnFocus } = renderToast();
-    await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Undo delete' }));
     expect(onUndo).toHaveBeenCalledTimes(1);
     expect(onReturnFocus).toHaveBeenCalledTimes(1);
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it('goes away by itself after six seconds and gives focus back from Undo', () => {
+  it('goes away by itself after six seconds and gives focus back from Undo delete', () => {
     vi.useFakeTimers();
     const { onDismiss, onReturnFocus } = renderToast();
     expect(undoToastDuration).toBe(6000);
@@ -66,7 +79,7 @@ describe('UndoToast', () => {
     vi.useFakeTimers();
     const { onDismiss, onReturnFocus } = renderToast();
     act(() => {
-      screen.getByRole('button', { name: 'Undo' }).blur();
+      screen.getByRole('button', { name: 'Undo delete' }).blur();
     });
     elapse(undoToastDuration);
     expect(onDismiss).toHaveBeenCalledTimes(1);
@@ -91,7 +104,7 @@ describe('UndoToast', () => {
   it('waits while the user brings focus back into it', () => {
     vi.useFakeTimers();
     const { onDismiss } = renderToast();
-    const undo = screen.getByRole('button', { name: 'Undo' });
+    const undo = screen.getByRole('button', { name: 'Undo delete' });
     act(() => {
       undo.blur();
     });
