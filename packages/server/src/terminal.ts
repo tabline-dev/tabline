@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import {
   attachArgs,
   createTmux,
+  hideStatusLine,
   isTmuxTarget,
   liveTargetsAsync,
   type Tmux,
@@ -139,6 +140,7 @@ async function liveAttachment(
   const live = await liveTargetsAsync(tmux);
   if (live === null || !live.targets.has(target)) return null;
   if (recordedServerPid !== null && recordedServerPid !== live.pid) return null;
+  await hideStatusLine(tmux, target).catch(() => undefined);
   return { tmux, target };
 }
 

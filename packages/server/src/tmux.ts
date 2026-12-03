@@ -131,7 +131,7 @@ interface LaunchPlan {
   readonly name: string;
   readonly claude: string;
   readonly create: readonly string[];
-  readonly configure: readonly string[];
+  readonly configure: readonly (readonly string[])[];
 }
 
 function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
@@ -158,8 +158,19 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       ...resume,
       ...launch.claudeArgs,
     ],
-    configure: ['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest'],
+    configure: [
+      ['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest'],
+      statusLineOff(name),
+    ],
   };
+}
+
+function statusLineOff(target: string): string[] {
+  return ['set-option', '-t', `${exactTarget(target)}:`, 'status', 'off'];
+}
+
+export async function hideStatusLine(tmux: Tmux, target: string): Promise<void> {
+  await tmux.runAsync(statusLineOff(target));
 }
 
 function launchFailure(plan: LaunchPlan, live: LiveTargets | null, error: unknown): unknown {
@@ -171,7 +182,7 @@ export function launchSession(tmux: Tmux, launch: Launch, env: NodeJS.ProcessEnv
   const plan = planLaunch(launch, env);
   tmux.run(plan.create);
   try {
-    tmux.run(plan.configure);
+    for (const command of plan.configure) tmux.run(command);
   } catch (error) {
     throw launchFailure(plan, liveTargets(tmux), error);
   }
@@ -186,7 +197,7 @@ export async function launchSessionAsync(
   const plan = planLaunch(launch, env);
   await tmux.runAsync(plan.create);
   try {
-    await tmux.runAsync(plan.configure);
+    for (const command of plan.configure) await tmux.runAsync(command);
   } catch (error) {
     throw launchFailure(plan, await liveTargetsAsync(tmux), error);
   }

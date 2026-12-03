@@ -7,6 +7,7 @@ import {
   createTmux,
   exactTarget,
   FolderMissing,
+  hideStatusLine,
   isTmuxTarget,
   LaunchFailure,
   launchSession,
@@ -174,6 +175,28 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').trim()).toBe(`${cwd} 7 --resume abc --model x`);
     expect(tmux.run(['show-options', '-t', name, '-v', 'window-size']).trim()).toBe('latest');
+  });
+
+  it('hides the tmux status line of a session it launches', () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const name = launchSession(
+      tmux,
+      { cwd: tempFolder('trk-cwd-'), cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    expect(tmux.run(['show-options', '-t', name, '-v', 'status']).trim()).toBe('off');
+  });
+
+  it('hides the status line of a session started before that rule', async () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const name = launchSession(
+      tmux,
+      { cwd: tempFolder('trk-cwd-'), cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    tmux.run(['set-option', '-t', name, 'status', 'on']);
+    await hideStatusLine(tmux, name);
+    expect(tmux.run(['show-options', '-t', name, '-v', 'status']).trim()).toBe('off');
   });
 
   it('lists the panes and session names that are alive', () => {
