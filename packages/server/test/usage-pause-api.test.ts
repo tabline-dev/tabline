@@ -4,6 +4,7 @@ import {
   getSession,
   pauseSession,
   recordUsage,
+  schemaVersion,
   setSessionState,
   updateCard,
 } from '@tracker/core';
@@ -70,6 +71,15 @@ describe.skipIf(!tmuxAvailable())('resuming a session paused at the usage limit'
       pauseReason: null,
       pausedUntil: null,
     });
+  });
+
+  it('leaves a due pause alone while a newer trk owns the database', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
+    server.seed.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
+    pauseSession(server.seed, sessionId, 'usage', longAgo);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(recorder.received()).toBe('');
+    expect(getSession(server.seed, sessionId).state).toBe('paused');
   });
 
   it('waits while the window has not reset', async () => {

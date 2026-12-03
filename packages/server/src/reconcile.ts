@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { endSessionsMissingFrom, tmuxSocketsInUse } from '@tracker/core';
+import { endSessionsMissingFrom, schemaIsNewer, tmuxSocketsInUse } from '@tracker/core';
 import { liveTargetsAsync, tmuxAt } from './tmux.ts';
 
 export function startReconciling(
@@ -15,6 +15,7 @@ export function startReconciling(
     if (running) return;
     running = true;
     try {
+      if (schemaIsNewer(db)) return;
       let changed = false;
       for (const socketPath of tmuxSocketsInUse(db)) {
         const live = await liveTargetsAsync(tmuxAt(env, socketPath));

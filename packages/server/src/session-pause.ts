@@ -5,6 +5,7 @@ import {
   pauseCheckOf,
   pauseSession,
   type Session,
+  schemaIsNewer,
   usageLimitOf,
   usagePausesDue,
 } from '@tracker/core';
@@ -95,6 +96,7 @@ export function startResumingAfterUsageReset(
     if (running) return;
     running = true;
     try {
+      if (schemaIsNewer(sender.db)) return;
       for (const session of usagePausesDue(sender.db, new Date())) {
         if (stopped) return;
         try {

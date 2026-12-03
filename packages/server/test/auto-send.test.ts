@@ -10,6 +10,7 @@ import {
   recordSession,
   type Session,
   type SessionState,
+  schemaVersion,
   setSessionState,
   stepsAwaitingSend,
   updateCard,
@@ -146,6 +147,14 @@ describe('sending new steps automatically', () => {
     sender.notice();
     await waitFor(() => delivered.length === 1);
     expect(delivered[0]?.steps).toEqual(['Patch']);
+  });
+
+  it('sends nothing while a newer trk owns the database', async () => {
+    const { add, delivered, db } = setup();
+    db.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
+    add('Patch');
+    await pause(batchMs * 3);
+    expect(delivered).toEqual([]);
   });
 
   it('sends nothing for a card that does not send new steps', async () => {

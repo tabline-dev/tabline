@@ -7,7 +7,7 @@ export {
   setCardStatus,
   updateCard,
 } from './cards.ts';
-export { ensureSchemaNotNewer, openDatabase } from './database.ts';
+export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
   CardNotEmpty,
   CardNotFound,

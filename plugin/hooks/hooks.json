@@ -38,6 +38,9 @@
       { "hooks": [{ "type": "command", "command": "trk hook notification", "timeout": 10 }] }
     ],
     "Stop": [{ "hooks": [{ "type": "command", "command": "trk hook stop", "timeout": 10 }] }],
+    "Interrupt": [
+      { "hooks": [{ "type": "command", "command": "trk hook interrupt", "timeout": 5 }] }
+    ],
     "SessionEnd": [
       { "hooks": [{ "type": "command", "command": "trk hook session-end", "timeout": 10 }] }
     ]

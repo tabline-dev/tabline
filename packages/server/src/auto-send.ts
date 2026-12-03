@@ -5,6 +5,7 @@ import {
   type PlanItem,
   type Session,
   type SessionState,
+  schemaIsNewer,
   stepsAwaitingSend,
 } from '@tracker/core';
 import type { KeyedLock } from './keyed-lock.ts';
@@ -121,6 +122,7 @@ export function createAutoSender(db: DatabaseSync, options: AutoSendOptions): Au
   };
 
   const sendDueSteps = async () => {
+    if (schemaIsNewer(db)) return;
     const waiting = cardsWithStepsAwaitingSend(db);
     forgetCardsNoLongerWaiting(waiting);
     for (const cardId of waiting) {

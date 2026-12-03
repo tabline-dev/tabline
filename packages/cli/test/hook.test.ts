@@ -42,6 +42,7 @@ describe('the plugin hooks', () => {
     ['PostToolUse', 'trk hook post-tool-use'],
     ['PostToolUseFailure', 'trk hook post-tool-use-failure'],
     ['PermissionDenied', 'trk hook permission-denied'],
+    ['Interrupt', 'trk hook interrupt'],
     ['SubagentStop', 'trk hook subagent-stop'],
     ['Notification', 'trk hook notification'],
     ['Stop', 'trk hook stop'],
@@ -502,13 +503,42 @@ describe('session state hooks', () => {
   });
 
   it.each([
-    ['permission is denied', 'permission-denied'],
+    ["auto mode denies the main agent's call", 'permission-denied'],
     ['permitted tool fails', 'post-tool-use-failure'],
   ])('leaves asking when the %s', (_, event) => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
     sendHook(sandbox, event, event, 's1');
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', askingMessage: null });
+  });
+
+  it('marks the turn done when the user denies the permission prompt', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    sendHook(sandbox, 'interrupt', 'interrupt', 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'done', askingMessage: null });
+  });
+
+  it('marks the turn done when the user interrupts with Esc', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    sendHook(sandbox, 'interrupt', 'interrupt', 's1', { overrides: { reason: 'stop' } });
+    expect(sessionIn(sandbox, 's1').state).toBe('done');
+  });
+
+  it('keeps a paused session paused when its turn is interrupted', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      pauseSession(db, 's1', 'manual', null);
+    } finally {
+      db.close();
+    }
+    sendHook(sandbox, 'interrupt', 'interrupt', 's1', { overrides: { reason: 'stop' } });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
   });
 
   it('turns a session idle when Claude Code reports it idle after a done turn', () => {

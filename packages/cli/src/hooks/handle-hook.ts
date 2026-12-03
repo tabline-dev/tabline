@@ -165,6 +165,9 @@ export function handleHook(
         recordStop(db, sight(input, db, io).id, message);
       }
       return;
+    case 'interrupt':
+      setSessionState(db, sight(input, db, io).id, 'done');
+      return;
     case 'session-end':
       endSession(input, db, io);
       return;

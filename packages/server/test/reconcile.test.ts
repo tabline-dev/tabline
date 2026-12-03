@@ -1,4 +1,4 @@
-import { ensureProject, getSession, recordSession } from '@tracker/core';
+import { ensureProject, getSession, recordSession, schemaVersion } from '@tracker/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { startReconciling } from '../src/reconcile.ts';
 import { type Tmux, tmuxAvailable } from '../src/tmux.ts';
@@ -37,6 +37,30 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
     onTestFinished(stop);
     await waitFor(() => getSession(db, 's1').state === 'ended');
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it('ends nothing while a newer trk owns the database', async () => {
+    const { tmux, env } = privateTmux();
+    const pane = startSleeper(tmux, 'doomed');
+    startSleeper(tmux, 'keepalive');
+    const db = openTemporaryDatabase();
+    const project = ensureProject(db, '/work/app');
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    tmux.run(['kill-session', '-t', '=doomed']);
+    db.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
+    const onFailure = vi.fn();
+    const stop = startReconciling(db, env, 20, vi.fn(), onFailure);
+    onTestFinished(stop);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(getSession(db, 's1').state).not.toBe('ended');
+    expect(onFailure).not.toHaveBeenCalled();
   });
 
   it('keeps a session whose pane is still alive', async () => {
