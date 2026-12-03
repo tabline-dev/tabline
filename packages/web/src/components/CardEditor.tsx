@@ -5,6 +5,7 @@ import {
   addNote,
   deleteItem,
   deleteNote,
+  endSession,
   getCard,
   moveItem,
   pauseSession,
@@ -283,6 +284,10 @@ export function CardEditor({
             }}
             onPauseNow={() => {
               if (currentSession !== null) perform(() => pauseSession(currentSession.id));
+            }}
+            endable={sessionLive && currentSession !== null}
+            onEndSession={() => {
+              if (currentSession !== null) perform(() => endSession(currentSession.id));
             }}
           />
         }

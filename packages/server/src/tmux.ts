@@ -83,7 +83,9 @@ export async function pasteIntoPane(
   }
 }
 
-export async function sendKeyToPane(tmux: Tmux, target: string, key: 'Escape'): Promise<void> {
+export type PaneKey = 'Escape' | 'C-c';
+
+export async function sendKeyToPane(tmux: Tmux, target: string, key: PaneKey): Promise<void> {
   await tmux.runAsync(['send-keys', '-t', exactPaneTarget(target), key]);
 }
 

@@ -1599,6 +1599,7 @@ button.status-item:hover {
 .terminal {
   flex: 1;
   min-height: 0;
+  overflow: hidden;
   background: var(--terminal-background, var(--surface-sunk));
   padding: 6px;
 }
@@ -1980,6 +1981,25 @@ button.status-item:hover {
   margin: 0;
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+.session-settings-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.session-settings-confirm legend {
+  padding: 0 4px;
+}
+
+.session-settings-confirm p {
+  flex-basis: 100%;
 }
 
 .paused-notice {

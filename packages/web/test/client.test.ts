@@ -11,6 +11,7 @@ const {
   ApiError,
   addNote,
   continueSession,
+  endSession,
   createCard,
   createCardForSession,
   getSessionProcess,
@@ -126,6 +127,16 @@ describe('client requests', () => {
       method: 'GET',
       headers: { authorization: 'Bearer secret' },
       body: null,
+    });
+  });
+
+  it('asks the server to end a session', async () => {
+    answer(200, { id: 's1', state: 'done' });
+    expect(await endSession('s1')).toEqual({ id: 's1', state: 'done' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/end', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: '{}',
     });
   });
 

@@ -11,6 +11,8 @@ function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
     onAutoSendChange: vi.fn(),
     onPauseAtPercentChange: vi.fn(),
     onPauseNow: vi.fn(),
+    endable: true,
+    onEndSession: vi.fn(),
     ...overrides,
   };
   render(<SessionSettings {...props} />);
@@ -112,5 +114,48 @@ describe('SessionSettings', () => {
     renderSettings({ pausable: false });
     await userEvent.click(gear());
     expect(screen.getByRole('button', { name: 'Pause now' })).toHaveProperty('disabled', true);
+  });
+
+  it('asks before ending the session and ends it once confirmed', async () => {
+    const props = renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+    expect(props.onEndSession).not.toHaveBeenCalled();
+    const confirm = screen.getByRole('group', { name: 'End the session?' });
+    expect(confirm.textContent).toContain('Claude Code exits');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, end session' }));
+    expect(props.onEndSession).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(gear());
+  });
+
+  it('keeps the session running when ending it is cancelled', async () => {
+    const props = renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(props.onEndSession).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: 'End the session?' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'End session' }));
+  });
+
+  it('asks again after the dialog was closed with the question open', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(gear());
+    expect(screen.queryByRole('group', { name: 'End the session?' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'End session' })).toBeDefined();
+  });
+
+  it('offers no end while the session is not running and says why', async () => {
+    renderSettings({ endable: false });
+    await userEvent.click(gear());
+    const end = screen.getByRole('button', { name: 'End session' });
+    expect(end).toHaveProperty('disabled', true);
+    const reason = screen.getByText('End session needs a running session.');
+    expect(end.getAttribute('aria-describedby')).toBe(reason.id);
   });
 });

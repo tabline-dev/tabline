@@ -250,6 +250,10 @@ export function continueSession(sessionId: string): Promise<SessionProcess> {
   return request('POST', `${sessionPath(sessionId)}/continue`, {}) as Promise<SessionProcess>;
 }
 
+export function endSession(sessionId: string): Promise<Session> {
+  return request('POST', `${sessionPath(sessionId)}/end`, {}) as Promise<Session>;
+}
+
 export function pauseSession(sessionId: string): Promise<Session> {
   return request('POST', `${sessionPath(sessionId)}/pause`, {}) as Promise<Session>;
 }

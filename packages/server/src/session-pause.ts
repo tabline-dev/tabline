@@ -20,7 +20,7 @@ export const defaultResumeCheckMs = 30_000;
 const resetMessage = 'The usage limit has reset. Continue where you left off.';
 const continueMessage = 'Continue where you left off.';
 
-type Unreachable = 'no-pane' | 'other-program' | { readonly unverifiable: string };
+export type Unreachable = 'no-pane' | 'other-program' | { readonly unverifiable: string };
 type Resumption = 'resumed' | Unreachable;
 
 async function clearPauseAndPaste(sender: StepSender, session: Session): Promise<Resumption> {
@@ -125,7 +125,7 @@ function senderOf(context: RouteContext): StepSender {
   return { db, env, processes, sends };
 }
 
-function refuseUnreachable(kind: Unreachable): never {
+export function refuseUnreachable(kind: Unreachable): never {
   if (typeof kind === 'object') refuseUnverifiable(kind.unverifiable);
   if (kind === 'other-program') {
     throw new HttpError(

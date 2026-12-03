@@ -53,6 +53,7 @@ import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { sendStepsToSession } from './send-steps.ts';
+import { endSessionFromBoard } from './session-end.ts';
 import {
   keepShownCopy,
   listSessionCopies,
@@ -327,6 +328,12 @@ export const apiRoutes: readonly Route[] = [
     changesData: false,
     handle: (context) =>
       reportSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/end$/,
+    changesData: true,
+    handle: (context) => endSessionFromBoard(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'POST',

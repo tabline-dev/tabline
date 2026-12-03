@@ -33,6 +33,7 @@ const {
   fitResult,
   terminalSize,
   keyHandler,
+  dataHandler,
   createdOptions,
   wheelHandler,
   mouseTracking,
@@ -40,6 +41,7 @@ const {
   mouseTracking: { mode: 'none' },
   createdOptions: [] as TerminalOptions[],
   keyHandler: { current: null as ((event: KeyboardEvent) => boolean) | null },
+  dataHandler: { current: null as ((data: string) => void) | null },
   wheelHandler: { current: null as ((event: WheelEvent) => boolean) | null },
   fitCalls: { count: 0 },
   fitResult: { cols: 132, rows: 43 },
@@ -64,7 +66,8 @@ vi.mock('@xterm/xterm', () => ({
     focus() {}
     write() {}
     dispose() {}
-    onData() {
+    onData(handler: (data: string) => void) {
+      dataHandler.current = handler;
       return { dispose() {} };
     }
     onBinary() {
@@ -321,6 +324,72 @@ describe('TerminalView keys', () => {
       expect(keyHandler.current?.(event)).toBe(false);
     });
     expect(screen.getByRole('status').textContent).toBe('');
+  });
+});
+
+describe('TerminalView typing /exit', () => {
+  beforeEach(() => {
+    dataHandler.current = null;
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function connectedTerminal() {
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
+    const host = container.querySelector('section');
+    if (host === null) throw new Error('no terminal host');
+    setHostSize(host, 800, 600);
+    act(() => {
+      resizeCallback();
+    });
+    const type = (...keys: readonly string[]) => {
+      act(() => {
+        for (const key of keys) dataHandler.current?.(key);
+        vi.advanceTimersByTime(100);
+      });
+    };
+    const sentInput = () =>
+      (FakeSocket.instances[0]?.sent ?? [])
+        .map((frame) => JSON.parse(frame) as { type: string; data?: string })
+        .filter((frame) => frame.type === 'input')
+        .map((frame) => frame.data)
+        .join('');
+    return { type, sentInput };
+  }
+
+  it('holds back the Enter that would submit /exit and says how to end the session', () => {
+    const { type, sentInput } = connectedTerminal();
+    type('/', 'e', 'x', 'i', 't', '\r');
+    expect(sentInput()).toBe('/exit');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Closing the session from the board is off; use End session in the session settings',
+    );
+    act(() => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  it('sends the Enter of any other line and says nothing', () => {
+    const { type, sentInput } = connectedTerminal();
+    type('/', 'h', 'e', 'l', 'p', '\r');
+    expect(sentInput()).toBe('/help\r');
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  it('sends a pasted /exit with its Enter as it is', () => {
+    const { type, sentInput } = connectedTerminal();
+    type('/exit\r');
+    expect(sentInput()).toBe('/exit\r');
   });
 });
 

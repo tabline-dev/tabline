@@ -20,6 +20,7 @@ const client = vi.hoisted(() => ({
   sendSteps: vi.fn(),
   pauseSession: vi.fn(),
   unpauseSession: vi.fn(),
+  endSession: vi.fn(),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
@@ -237,6 +238,24 @@ describe('CardEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
     await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
     expect(client.updateCard).toHaveBeenCalledWith(1, { autoSend: true });
+  });
+
+  it('ends the running session from the session settings once confirmed', async () => {
+    client.endSession.mockResolvedValue(runningSession);
+    renderEditor({ sessions: [runningSession] });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
+    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
+    expect(client.endSession).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Yes, end session' }));
+    expect(client.endSession).toHaveBeenCalledWith(runningSession.id);
+  });
+
+  it('offers no End session without a live session', async () => {
+    renderEditor();
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
+    expect(screen.getByRole('button', { name: 'End session' })).toHaveProperty('disabled', true);
   });
 
   it('sets the pause threshold of the card from the session settings', async () => {

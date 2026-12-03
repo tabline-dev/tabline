@@ -13,6 +13,8 @@ export interface SessionSettingsProps {
   readonly onAutoSendChange: (autoSend: boolean) => void;
   readonly onPauseAtPercentChange: (pauseAtPercent: number | null) => void;
   readonly onPauseNow: () => void;
+  readonly endable: boolean;
+  readonly onEndSession: () => void;
 }
 
 function thresholdOf(draft: string): number | null {
@@ -47,8 +49,15 @@ export function SessionSettings({
   onAutoSendChange,
   onPauseAtPercentChange,
   onPauseNow,
+  endable,
+  onEndSession,
 }: SessionSettingsProps) {
   const [open, setOpen] = useState(false);
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const endReasonId = useId();
+  const endButton = useRef<HTMLButtonElement>(null);
+  const cancelEnd = useRef<HTMLButtonElement>(null);
+  if (confirmingEnd && (!open || !endable)) setConfirmingEnd(false);
   const [draft, setDraft] = useState(String(pauseAtPercent ?? defaultPauseAtPercent));
   const [shownThreshold, setShownThreshold] = useState(pauseAtPercent);
   const [problem, setProblem] = useState<string | null>(null);
@@ -66,6 +75,9 @@ export function SessionSettings({
   useEffect(() => {
     if (open) popup.current?.querySelector<HTMLElement>('button, input')?.focus();
   }, [open]);
+  useEffect(() => {
+    if (confirmingEnd) cancelEnd.current?.focus();
+  }, [confirmingEnd]);
   const closeAndRefocus = () => {
     setOpen(false);
     toggle.current?.focus();
@@ -179,6 +191,51 @@ export function SessionSettings({
             <p id={pauseReasonId} className="session-settings-hint">
               Pause now needs a running session.
             </p>
+          )}
+          <button
+            ref={endButton}
+            type="button"
+            disabled={!endable}
+            title="Exit Claude Code in this session"
+            aria-expanded={confirmingEnd}
+            {...(endable ? {} : { 'aria-describedby': endReasonId })}
+            onClick={() => {
+              setConfirmingEnd(true);
+            }}
+          >
+            End session
+          </button>
+          {!endable && (
+            <p id={endReasonId} className="session-settings-hint">
+              End session needs a running session.
+            </p>
+          )}
+          {confirmingEnd && (
+            <fieldset className="session-settings-confirm">
+              <legend className="session-settings-heading">End the session?</legend>
+              <p className="session-settings-hint">
+                Claude Code exits. Resume brings the session back with the same arguments.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  closeAndRefocus();
+                  onEndSession();
+                }}
+              >
+                Yes, end session
+              </button>
+              <button
+                ref={cancelEnd}
+                type="button"
+                onClick={() => {
+                  endButton.current?.focus();
+                  setConfirmingEnd(false);
+                }}
+              >
+                Cancel
+              </button>
+            </fieldset>
           )}
         </div>
       )}
