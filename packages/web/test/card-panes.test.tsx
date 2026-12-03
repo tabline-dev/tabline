@@ -39,12 +39,14 @@ function renderPanes() {
   );
 }
 
-function renderPanesWithOption(onChange: (checked: boolean) => void, checked = false) {
+function renderPanesWithSwitch(onChange: (checked: boolean) => void, checked = false) {
   render(
     <CardPanes
       cardPane={<p>card body</p>}
       terminalPane={() => <div data-testid="terminal-body" />}
-      terminalOptions={[{ label: 'Send new steps automatically', checked, onChange }]}
+      terminalSwitches={[
+        { label: 'Auto-send', description: 'Send new steps automatically', checked, onChange },
+      ]}
     />,
   );
 }
@@ -93,29 +95,42 @@ describe('CardPanes', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('offers the terminal settings as checkboxes in the Terminal pane menu', async () => {
+  it('shows the terminal settings as labelled switches in the Terminal pane title bar', async () => {
     const onChange = vi.fn();
-    renderPanesWithOption(onChange);
-    await userEvent.click(
-      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
-    );
-    const option = screen.getByRole('menuitemcheckbox', { name: 'Send new steps automatically' });
-    expect(option.getAttribute('aria-checked')).toBe('false');
-    expect(document.activeElement).toBe(option);
-    await userEvent.click(option);
+    renderPanesWithSwitch(onChange);
+    const toggle = within(titleBarOf(terminalPane())).getByRole('switch', { name: 'Auto-send' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(toggle.title).toBe('Send new steps automatically');
+    expect(toggle.textContent).toContain('Auto-send');
+    await userEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith(true);
   });
 
-  it('shows a terminal setting that is on as checked', async () => {
-    renderPanesWithOption(vi.fn(), true);
+  it('shows a terminal switch that is on as checked and turns it off', async () => {
+    const onChange = vi.fn();
+    renderPanesWithSwitch(onChange, true);
+    const toggle = screen.getByRole('switch', { name: 'Auto-send' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
+
+  it('keeps the terminal switches out of the Terminal pane menu', async () => {
+    renderPanesWithSwitch(vi.fn());
     await userEvent.click(
       within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
-    expect(
-      screen
-        .getByRole('menuitemcheckbox', { name: 'Send new steps automatically' })
-        .getAttribute('aria-checked'),
-    ).toBe('true');
+    expect(within(screen.getByRole('menu')).queryByRole('menuitemcheckbox')).toBeNull();
+    expect(within(screen.getByRole('menu')).queryByRole('switch')).toBeNull();
+  });
+
+  it('does not start dragging the pane when the switch is pressed', () => {
+    renderPanesWithSwitch(vi.fn());
+    fireEvent.pointerDown(screen.getByRole('switch', { name: 'Auto-send' }), {
+      button: 0,
+      pointerId: 1,
+    });
+    expect(terminalPane().className).not.toContain('pane-dragged');
   });
 
   it('closes the pane menu with Escape and returns focus to its button', async () => {
@@ -338,16 +353,13 @@ describe('CardPanes', () => {
       });
     });
 
-    it('still offers the terminal settings in its menu, without the Move choices', async () => {
+    it('still shows the terminal switches in the title bar, without a pane menu', () => {
       emulateScreenWidth(800);
-      renderPanesWithOption(vi.fn());
-      await userEvent.click(
-        within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
-      );
+      renderPanesWithSwitch(vi.fn());
+      expect(screen.getByRole('switch', { name: 'Auto-send' })).toBeDefined();
       expect(
-        screen.getByRole('menuitemcheckbox', { name: 'Send new steps automatically' }),
-      ).toBeDefined();
-      expect(screen.queryByRole('menuitem', { name: 'Left' })).toBeNull();
+        within(terminalPane()).queryByRole('button', { name: 'Terminal pane menu' }),
+      ).toBeNull();
     });
 
     it('offers no pane menu and no dragging by the title bar', () => {

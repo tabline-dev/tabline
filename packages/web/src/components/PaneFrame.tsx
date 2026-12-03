@@ -17,20 +17,39 @@ const sideLabels: readonly (readonly [DropSide, string])[] = [
   ['bottom', 'Bottom'],
 ];
 
-export interface PaneOption {
+export interface PaneSwitch {
   readonly label: string;
+  readonly description: string;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
 }
 
+function PaneSwitchButton({ label, description, checked, onChange }: PaneSwitch) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      className="pane-switch"
+      aria-checked={checked}
+      title={description}
+      onClick={() => {
+        onChange(!checked);
+      }}
+    >
+      <span className="pane-switch-track" aria-hidden="true">
+        <span className="pane-switch-thumb" />
+      </span>
+      {label}
+    </button>
+  );
+}
+
 interface PaneMenuProps {
   readonly paneTitle: string;
-  readonly movable: boolean;
-  readonly options: readonly PaneOption[];
   readonly onMove: (side: DropSide) => void;
 }
 
-function PaneMenu({ paneTitle, movable, options, onMove }: PaneMenuProps) {
+function PaneMenu({ paneTitle, onMove }: PaneMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -49,7 +68,7 @@ function PaneMenu({ paneTitle, movable, options, onMove }: PaneMenuProps) {
         type="button"
         className="pane-button"
         aria-label={`${paneTitle} pane menu`}
-        title={movable ? 'Move and settings' : 'Settings'}
+        title="Move pane"
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -85,45 +104,25 @@ function PaneMenu({ paneTitle, movable, options, onMove }: PaneMenuProps) {
             }
           }}
         >
-          {options.map((option) => (
-            <button
-              key={option.label}
-              type="button"
-              role="menuitemcheckbox"
-              aria-checked={option.checked}
-              tabIndex={-1}
-              onClick={() => {
-                closeAndRefocus();
-                option.onChange(!option.checked);
-              }}
-            >
-              <span className="pane-menu-check" aria-hidden="true">
-                {option.checked ? '✓' : ''}
-              </span>
-              {option.label}
-            </button>
-          ))}
-          {movable && (
-            <div className="pane-menu-group">
-              <span className="pane-menu-heading" aria-hidden="true">
-                Move to
-              </span>
-              {sideLabels.map(([side, label]) => (
-                <button
-                  key={side}
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  onClick={() => {
-                    closeAndRefocus();
-                    onMove(side);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="pane-menu-group">
+            <span className="pane-menu-heading" aria-hidden="true">
+              Move to
+            </span>
+            {sideLabels.map(([side, label]) => (
+              <button
+                key={side}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  closeAndRefocus();
+                  onMove(side);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -145,7 +144,7 @@ export interface PaneFrameProps {
   readonly dragging: boolean;
   readonly dropSide: DropSide | null;
   readonly movable: boolean;
-  readonly options?: readonly PaneOption[];
+  readonly switches?: readonly PaneSwitch[];
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
   readonly onDragStart: () => void;
@@ -170,7 +169,7 @@ export function PaneFrame({
   dragging,
   dropSide,
   movable,
-  options = [],
+  switches = [],
   onMove,
   onToggleMaximize,
   onDragStart,
@@ -209,9 +208,10 @@ export function PaneFrame({
         }}
       >
         <span className="pane-name">{title}</span>
-        {(movable || options.length > 0) && (
-          <PaneMenu paneTitle={title} movable={movable} options={options} onMove={onMove} />
-        )}
+        {switches.map((paneSwitch) => (
+          <PaneSwitchButton key={paneSwitch.label} {...paneSwitch} />
+        ))}
+        {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
         <button
           type="button"
           className="pane-button"

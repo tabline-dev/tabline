@@ -208,13 +208,10 @@ describe('CardEditor', () => {
     expect(client.sendSteps).not.toHaveBeenCalled();
   });
 
-  it('turns on sending new steps automatically from the Terminal pane menu', async () => {
+  it('turns on sending new steps automatically from the Auto-send switch in the Terminal title bar', async () => {
     renderEditor();
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Terminal pane menu' }));
-    await userEvent.click(
-      screen.getByRole('menuitemcheckbox', { name: 'Send new steps automatically' }),
-    );
+    await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
     expect(client.updateCard).toHaveBeenCalledWith(1, { autoSend: true });
   });
 

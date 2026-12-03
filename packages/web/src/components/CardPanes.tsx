@@ -12,7 +12,7 @@ import {
 import { paneLayoutSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useNarrowScreen } from '../workbench/use-narrow-screen.ts';
-import { PaneFrame, type PaneOption, type PanePoint } from './PaneFrame.tsx';
+import { PaneFrame, type PanePoint, type PaneSwitch } from './PaneFrame.tsx';
 import { Splitter } from './Splitter.tsx';
 
 const paneTitles: Readonly<Record<PaneName, string>> = { card: 'Card', terminal: 'Terminal' };
@@ -39,10 +39,10 @@ function shareOf(layout: PaneLayout, pane: PaneName): number {
 export interface CardPanesProps {
   readonly cardPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
-  readonly terminalOptions?: readonly PaneOption[];
+  readonly terminalSwitches?: readonly PaneSwitch[];
 }
 
-export function CardPanes({ cardPane, terminalPane, terminalOptions = [] }: CardPanesProps) {
+export function CardPanes({ cardPane, terminalPane, terminalSwitches = [] }: CardPanesProps) {
   const narrow = useNarrowScreen();
   const persistedLayout = useStoredSetting(paneLayoutSetting);
   const [draftLayout, setDraftLayout] = useState<PaneLayout | null>(null);
@@ -112,7 +112,7 @@ export function CardPanes({ cardPane, terminalPane, terminalOptions = [] }: Card
       dragging={dragged === pane}
       dropSide={drag !== null && drag.dragged !== pane ? drag.side : null}
       movable={!narrow}
-      options={pane === 'terminal' ? terminalOptions : []}
+      switches={pane === 'terminal' ? terminalSwitches : []}
       onMove={(side) => {
         changeLayout((current) => layoutAfterDrop(current, pane, side));
       }}

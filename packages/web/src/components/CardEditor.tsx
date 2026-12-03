@@ -261,9 +261,10 @@ export function CardEditor({
             )}
           </div>
         }
-        terminalOptions={[
+        terminalSwitches={[
           {
-            label: 'Send new steps automatically',
+            label: 'Auto-send',
+            description: 'Send new steps automatically',
             checked: card.autoSend,
             onChange: (autoSend) => {
               perform(() => updateCard(cardId, { autoSend }));
