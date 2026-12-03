@@ -71,14 +71,34 @@ const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'CLAUDE_ENV_FILE',
 ]);
 
-function runsUnderAnotherSession(input: HookInput, env: NodeJS.ProcessEnv): boolean {
-  const runningSessionId = env['CLAUDE_CODE_SESSION_ID'];
-  if (runningSessionId === undefined || runningSessionId === '') return false;
-  return runningSessionId !== input.sessionId && input.source !== 'clear';
+function clearedInTheSameProcess(
+  db: DatabaseSync,
+  clearedSessionId: string,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const claudePid = claudePidOf(env);
+  if (claudePid === null) return false;
+  try {
+    return getSession(db, clearedSessionId).claudePid === claudePid;
+  } catch (error) {
+    if (error instanceof SessionNotFound) return false;
+    throw error;
+  }
 }
 
-function ioOwnedBy(input: HookInput, io: Io): Io {
-  if (!runsUnderAnotherSession(input, io.env)) return io;
+function runsUnderAnotherSession(
+  input: HookInput,
+  db: DatabaseSync,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const runningSessionId = env['CLAUDE_CODE_SESSION_ID'];
+  if (runningSessionId === undefined || runningSessionId === '') return false;
+  if (runningSessionId === input.sessionId) return false;
+  return !(input.source === 'clear' && clearedInTheSameProcess(db, runningSessionId, env));
+}
+
+function ioOwnedBy(input: HookInput, db: DatabaseSync, io: Io): Io {
+  if (!runsUnderAnotherSession(input, db, io.env)) return io;
   const env = Object.fromEntries(
     Object.entries(io.env).filter(([key]) => !variablesOfTheRunningSession.has(key)),
   );
@@ -92,7 +112,7 @@ export function handleHook(
   receivedIo: Io,
   processes: ProcessTable = procProcessTable(),
 ): void {
-  const io = ioOwnedBy(input, receivedIo);
+  const io = ioOwnedBy(input, db, receivedIo);
   const stalePid = staleCopyPid(input.sessionId, db, io.env, processes);
   if (stalePid !== undefined) {
     logStaleHook(io.env, event, stalePid, input.sessionId);

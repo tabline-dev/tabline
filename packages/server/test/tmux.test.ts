@@ -21,9 +21,28 @@ import {
   tmuxAvailable,
   tmuxAvailableCached,
   UnsafeTmuxArgument,
+  withoutOuterSession,
 } from '../src/tmux.ts';
 import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
+
+describe('withoutOuterSession', () => {
+  it('leaves out the tmux pane, Claude session and tracker card of the shell the board runs in', () => {
+    expect(
+      withoutOuterSession({
+        PATH: '/usr/bin',
+        TRK_HOME: '/home/me/.tracker',
+        TMUX: '/tmp/tmux-1000/default,123,0',
+        TMUX_PANE: '%10',
+        CLAUDE_PID: '4242',
+        CLAUDE_CODE_SESSION_ID: 'session-a',
+        TRK_CARD_ID: '3',
+        TRK_SESSION_ID: 'session-a',
+        CLAUDE_ENV_FILE: '/tmp/claude-env',
+      }),
+    ).toEqual({ PATH: '/usr/bin', TRK_HOME: '/home/me/.tracker' });
+  });
+});
 
 describe('isTmuxTarget', () => {
   it.each(['%0', '%12', 'trk-0a1b2c3d'])('accepts %s', (target) => {

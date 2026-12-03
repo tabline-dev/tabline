@@ -216,4 +216,19 @@ describe('sending new steps automatically', () => {
     await pause(batchMs * 2);
     expect(delivered).toEqual([]);
   });
+
+  it('logs a session without a pane once for the same steps and again when new steps arrive', async () => {
+    const { add, sender, setOutcome, attempts, refusals } = setup();
+    setOutcome('no-pane');
+    add('Patch');
+    const until = Date.now() + batchMs * 8;
+    while (Date.now() < until) {
+      sender.notice();
+      await pause(10);
+    }
+    expect(attempts()).toBeGreaterThanOrEqual(2);
+    expect(refusals).toHaveLength(1);
+    add('Ship');
+    await waitFor(() => refusals.length === 2);
+  });
 });

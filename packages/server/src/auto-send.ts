@@ -50,6 +50,7 @@ export function createAutoSender(db: DatabaseSync, options: AutoSendOptions): Au
   const { batchMs, deliver, sends, logRefusal, logFailure } = options;
   const firstSeen = new Map<number, number>();
   const retries = new Map<number, Retry>();
+  const loggedRefusals = new Map<number, string>();
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   let running = false;
   let checkAgain = false;
@@ -79,9 +80,14 @@ export function createAutoSender(db: DatabaseSync, options: AutoSendOptions): Au
     const delivery = await deliver(session, cardId, steps);
     const card = `card #${String(cardId)}`;
     if (delivery === 'no-pane' || delivery === 'other-program') {
-      logRefusal(`could not send new steps of ${card}: ${refusalReasons[delivery]}`);
+      const refusedSteps = `${delivery} ${steps.map((step) => String(step.id)).join(',')}`;
+      if (delivery === 'other-program' || loggedRefusals.get(cardId) !== refusedSteps) {
+        logRefusal(`could not send new steps of ${card}: ${refusalReasons[delivery]}`);
+      }
+      loggedRefusals.set(cardId, refusedSteps);
       return 'refused';
     }
+    loggedRefusals.delete(cardId);
     if (delivery === 'pasted-without-enter') {
       logRefusal(`pasted new steps of ${card} but could not press Enter`);
     }
@@ -101,7 +107,7 @@ export function createAutoSender(db: DatabaseSync, options: AutoSendOptions): Au
   };
 
   const forgetCardsNoLongerWaiting = (waiting: readonly number[]) => {
-    for (const known of [firstSeen, retries]) {
+    for (const known of [firstSeen, retries, loggedRefusals]) {
       for (const cardId of known.keys()) {
         if (!waiting.includes(cardId)) known.delete(cardId);
       }

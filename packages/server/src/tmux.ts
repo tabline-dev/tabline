@@ -160,6 +160,9 @@ const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
   'TMUX_PANE',
   'CLAUDE_PID',
   'CLAUDE_CODE_SESSION_ID',
+  'CLAUDE_ENV_FILE',
+  'TRK_CARD_ID',
+  'TRK_SESSION_ID',
 ]);
 
 export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {

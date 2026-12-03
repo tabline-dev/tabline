@@ -1,4 +1,6 @@
 import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   attachSessionToCard,
@@ -40,6 +42,8 @@ describe.skipIf(!tmuxAvailable())('a hook run by hand from inside another Claude
       createdBy: 'user',
       items: ['Reproduce'],
     });
+    const envFile = join(tempFolder('trk-foreign-env-'), 'claude-env');
+    writeFileSync(envFile, '');
     const hook = spawnSync(process.execPath, [mainPath, 'hook', 'session-start'], {
       cwd: project,
       input: hookInput('session-start-startup', { session_id: sessionB, cwd: project }),
@@ -51,9 +55,11 @@ describe.skipIf(!tmuxAvailable())('a hook run by hand from inside another Claude
         CLAUDE_PID: String(claudeOfA.pid()),
         TMUX: `${tmux.socketPath},${tmuxServerPid},0`,
         TMUX_PANE: paneOfA,
+        CLAUDE_ENV_FILE: envFile,
       },
     });
     expect(hook.status).toBe(0);
+    expect(readFileSync(envFile, 'utf8')).toBe('');
     attachSessionToCard(server.seed, sessionB, card.id);
     setSessionState(server.seed, sessionB, 'waiting_for_you');
     expect(getSession(server.seed, sessionB)).toMatchObject({

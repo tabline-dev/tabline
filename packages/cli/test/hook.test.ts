@@ -750,6 +750,32 @@ describe('a hook run under the Claude of another session', () => {
     expect(sessionIn(sandbox, 's2')).toMatchObject({ cardId: 1, claudePid: 4242 });
   });
 
+  it('treats a clear whose environment names no recorded session as the hook of another session', () => {
+    const sandbox = createSandbox();
+    const envFile = join(sandbox.root, 'claude-env');
+    writeFileSync(envFile, '');
+    sandbox.run(['card', 'new', 'Fix login']);
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+      env: { ...otherClaude, TRK_CARD_ID: '1', CLAUDE_ENV_FILE: envFile },
+    });
+    expect(sessionIn(sandbox, 's2')).toMatchObject({
+      cardId: null,
+      claudePid: null,
+      tmuxTarget: null,
+      tmuxSocket: null,
+    });
+    expect(readFileSync(envFile, 'utf8')).toBe('');
+  });
+
+  it('treats a clear whose environment names a session of another Claude process as the hook of another session', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 'session-a', {
+      env: { ...otherClaude, CLAUDE_PID: '5151' },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: otherClaude });
+    expect(sessionIn(sandbox, 's2')).toMatchObject({ claudePid: null, tmuxTarget: null });
+  });
+
   it('carries the card over /clear when the environment already names the new session', () => {
     const sandbox = createSandbox();
     sandbox.run(['card', 'new', 'Fix login']);
