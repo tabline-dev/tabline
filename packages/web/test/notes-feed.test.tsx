@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { dateTime } from '../src/time.ts';
 
+function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
+  const returnFocus: unknown = onDelete.mock.calls[call]?.[1];
+  if (typeof returnFocus !== 'function') throw new Error('onDelete got no focus return');
+  return returnFocus as () => void;
+}
+
 describe('NotesFeed', () => {
   it('shows each note with its author, time and text', () => {
     const notes = [
@@ -68,7 +74,29 @@ describe('NotesFeed', () => {
     };
     render(<NotesFeed notes={[note]} onAdd={vi.fn()} onDelete={onDelete} />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete note' }));
-    expect(onDelete).toHaveBeenCalledWith(4);
+    expect(onDelete).toHaveBeenCalledWith(4, expect.any(Function));
+  });
+
+  it("hands over a way to focus the next note's delete button, or the note field after the last", async () => {
+    const onDelete = vi.fn();
+    const note = (id: number, body: string) => ({
+      id,
+      cardId: 1,
+      author: 'user',
+      body,
+      createdAt: '2026-11-27T10:00:00.000Z',
+    });
+    render(
+      <NotesFeed notes={[note(4, 'Old'), note(5, 'New')]} onAdd={vi.fn()} onDelete={onDelete} />,
+    );
+    const [first, second] = screen.getAllByRole('button', { name: 'Delete note' });
+    if (first === undefined || second === undefined) throw new Error('missing delete buttons');
+    await userEvent.click(first);
+    returnFocusOf(onDelete, 0)();
+    expect(document.activeElement).toBe(second);
+    await userEvent.click(second);
+    returnFocusOf(onDelete, 1)();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New note' }));
   });
 
   it('clears the note field once the note was added', async () => {

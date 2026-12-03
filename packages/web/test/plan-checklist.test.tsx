@@ -47,6 +47,12 @@ function renderChecklist() {
   return handlers;
 }
 
+function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
+  const returnFocus: unknown = onDelete.mock.calls[call]?.[1];
+  if (typeof returnFocus !== 'function') throw new Error('onDelete got no focus return');
+  return returnFocus as () => void;
+}
+
 describe('PlanChecklist', () => {
   it('checks a step', async () => {
     const { onToggle } = renderChecklist();
@@ -120,7 +126,29 @@ describe('PlanChecklist', () => {
   it('deletes a step with its delete button', async () => {
     const { onDelete } = renderChecklist();
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
-    expect(onDelete).toHaveBeenCalledWith(20);
+    expect(onDelete).toHaveBeenCalledWith(20, expect.any(Function));
+  });
+
+  it("hands over a way to focus the next step's delete button after deleting a step", async () => {
+    const { onDelete } = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    returnFocusOf(onDelete, 0)();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete step Test' }));
+  });
+
+  it('hands over a way to focus the new step field after deleting the last step', async () => {
+    const { onDelete } = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Test' }));
+    returnFocusOf(onDelete, 0)();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New step' }));
+  });
+
+  it('reserves room for the Add step button only while the button shows', async () => {
+    renderChecklist();
+    const field = screen.getByRole('textbox', { name: 'New step' });
+    expect(field.classList.contains('compose-field-with-button')).toBe(false);
+    await userEvent.type(field, 'Ship');
+    expect(field.classList.contains('compose-field-with-button')).toBe(true);
   });
 
   it('renames a step', async () => {

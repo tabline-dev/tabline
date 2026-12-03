@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,5 +66,64 @@ describe('AutoGrowTextArea', () => {
     await userEvent.type(field, 'one{Shift>}{Enter}{/Shift}two');
     expect(onEnter).not.toHaveBeenCalled();
     expect((field as HTMLTextAreaElement).value).toBe('one\ntwo');
+  });
+
+  it('measures again when its width changes without a render', async () => {
+    const observed: { callback: ResizeObserverCallback | null } = { callback: null };
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          observed.callback = callback;
+        }
+        observe() {
+          return undefined;
+        }
+        disconnect() {
+          return undefined;
+        }
+      },
+    );
+    let wrappedLines = 1;
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        return wrappedLines * lineHeight;
+      },
+    });
+    render(<Field onEnter={vi.fn()} />);
+    const field = screen.getByRole('textbox', { name: 'Draft' });
+    await userEvent.type(field, 'a long line');
+    wrappedLines = 2;
+    act(() => {
+      observed.callback?.([], {} as ResizeObserver);
+    });
+    expect(field.style.height).toBe(`${String(2 * lineHeight)}px`);
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps its scroll position when it grows past eight lines', async () => {
+    render(<Field onEnter={vi.fn()} />);
+    const field = screen.getByRole('textbox', { name: 'Draft' });
+    let scrolled = 0;
+    let height = '';
+    Object.defineProperty(field, 'scrollTop', {
+      configurable: true,
+      get: () => scrolled,
+      set: (value: number) => {
+        scrolled = value;
+      },
+    });
+    Object.defineProperty(field.style, 'height', {
+      configurable: true,
+      get: () => height,
+      set: (value: string) => {
+        height = value;
+        if (value === 'auto') scrolled = 0;
+      },
+    });
+    scrolled = 140;
+    await userEvent.type(field, 'x');
+    expect(scrolled).toBe(140);
   });
 });

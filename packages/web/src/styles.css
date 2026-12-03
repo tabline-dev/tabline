@@ -1209,7 +1209,7 @@ button.status-item:hover {
   position: relative;
 }
 
-.compose-field {
+.compose-field-with-button {
   padding-right: 6.5rem;
 }
 
@@ -1248,11 +1248,11 @@ button.status-item:hover {
 }
 
 .undo-toast {
-  position: fixed;
-  left: 50%;
-  bottom: 48px;
-  transform: translateX(-50%);
+  position: sticky;
+  bottom: 16px;
   z-index: 10;
+  width: fit-content;
+  margin: 16px auto 0;
   display: flex;
   align-items: center;
   gap: 4px;

@@ -1,5 +1,5 @@
 import type { Note } from '@tracker/core/types';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { authorName } from '../authors.ts';
 import { dateTime } from '../time.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
@@ -7,11 +7,22 @@ import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
   readonly onAdd: (body: string) => Promise<void>;
-  readonly onDelete: (noteId: number) => void;
+  readonly onDelete: (noteId: number, returnFocus: () => void) => void;
 }
 
 export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
   const [body, setBody] = useState('');
+  const list = useRef<HTMLUListElement>(null);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const focusAfterDeleting = (nextId: number | undefined) => () => {
+    const nextDelete =
+      nextId === undefined
+        ? null
+        : list.current?.querySelector<HTMLElement>(
+            `[data-note-id="${String(nextId)}"] .delete-button`,
+          );
+    (nextDelete ?? noteField.current)?.focus();
+  };
   const addNote = () => {
     const trimmed = body.trim();
     if (trimmed === '') return;
@@ -27,9 +38,9 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
       {notes.length === 0 ? (
         <p className="muted">No notes yet.</p>
       ) : (
-        <ul className="notes">
-          {notes.map((note) => (
-            <li key={note.id} className="note">
+        <ul ref={list} className="notes">
+          {notes.map((note, index) => (
+            <li key={note.id} data-note-id={note.id} className="note">
               <div className="note-header">
                 <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
                 <button
@@ -37,7 +48,7 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
                   className="delete-button note-delete"
                   aria-label="Delete note"
                   onClick={() => {
-                    onDelete(note.id);
+                    onDelete(note.id, focusAfterDeleting(notes[index + 1]?.id));
                   }}
                 >
                   ×
@@ -56,9 +67,10 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
         }}
       >
         <AutoGrowTextArea
+          ref={noteField}
           aria-label="New note"
           placeholder="Write a note"
-          className="compose-field"
+          className={`compose-field${body.trim() === '' ? '' : ' compose-field-with-button'}`}
           value={body}
           onEnter={addNote}
           onChange={(event) => {

@@ -1,5 +1,5 @@
 import type { ItemPlacement, PlanItem } from '@tracker/core/types';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
@@ -12,7 +12,7 @@ export interface PlanChecklistProps {
   readonly onAdd: (text: string) => Promise<void>;
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
-  readonly onDelete: (itemId: number) => void;
+  readonly onDelete: (itemId: number, returnFocus: () => void) => void;
 }
 
 export function PlanChecklist({
@@ -25,6 +25,17 @@ export function PlanChecklist({
 }: PlanChecklistProps) {
   const [dragged, setDragged] = useState<number | null>(null);
   const [newStep, setNewStep] = useState('');
+  const list = useRef<HTMLOListElement>(null);
+  const newStepField = useRef<HTMLTextAreaElement>(null);
+  const focusAfterDeleting = (nextId: number | undefined) => () => {
+    const nextDelete =
+      nextId === undefined
+        ? null
+        : list.current?.querySelector<HTMLElement>(
+            `[data-step-id="${String(nextId)}"] .delete-button`,
+          );
+    (nextDelete ?? newStepField.current)?.focus();
+  };
   const addNewStep = () => {
     const text = singleLine(newStep);
     if (text === '') return;
@@ -37,13 +48,14 @@ export function PlanChecklist({
   };
   return (
     <div className="checklist">
-      <ol>
+      <ol ref={list}>
         {items.map((item, index) => {
           const previous = items[index - 1];
           const next = items[index + 1];
           return (
             <li
               key={item.id}
+              data-step-id={item.id}
               className={`step${item.done ? ' step-done' : ''}${dragged === item.id ? ' dragging' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
@@ -115,7 +127,7 @@ export function PlanChecklist({
                   className="delete-button"
                   aria-label={`Delete step ${item.text}`}
                   onClick={() => {
-                    onDelete(item.id);
+                    onDelete(item.id, focusAfterDeleting(next?.id));
                   }}
                 >
                   ×
@@ -133,9 +145,10 @@ export function PlanChecklist({
         }}
       >
         <AutoGrowTextArea
+          ref={newStepField}
           aria-label="New step"
           placeholder="Add a step"
-          className="compose-field"
+          className={`compose-field${newStep.trim() === '' ? '' : ' compose-field-with-button'}`}
           value={newStep}
           onEnter={addNewStep}
           onChange={(event) => {

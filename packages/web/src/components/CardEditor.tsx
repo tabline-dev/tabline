@@ -39,6 +39,7 @@ interface Deletion {
   readonly key: number;
   readonly message: string;
   readonly restore: () => Promise<unknown>;
+  readonly returnFocus: () => void;
 }
 
 async function cardOrNull(cardId: number) {
@@ -79,11 +80,12 @@ export function CardEditor({
     message: string,
     remove: () => Promise<unknown>,
     restore: () => Promise<unknown>,
+    returnFocus: () => void,
   ) => {
     performAndWait(remove).then(
       () => {
         deletionCount.current += 1;
-        setDeletion({ key: deletionCount.current, message, restore });
+        setDeletion({ key: deletionCount.current, message, restore, returnFocus });
       },
       () => undefined,
     );
@@ -173,11 +175,12 @@ export function CardEditor({
               onMove={(itemId, placement) => {
                 perform(() => moveItem(cardId, itemId, placement));
               }}
-              onDelete={(itemId) => {
+              onDelete={(itemId, returnFocus) => {
                 deleteThenOfferUndo(
                   'Step deleted',
                   () => deleteItem(cardId, itemId),
                   () => restoreItem(cardId, itemId),
+                  returnFocus,
                 );
               }}
             />
@@ -185,11 +188,12 @@ export function CardEditor({
             <NotesFeed
               notes={notes}
               onAdd={(body) => performAndWait(() => addNote(cardId, body))}
-              onDelete={(noteId) => {
+              onDelete={(noteId, returnFocus) => {
                 deleteThenOfferUndo(
                   'Note deleted',
                   () => deleteNote(cardId, noteId),
                   () => restoreNote(cardId, noteId),
+                  returnFocus,
                 );
               }}
             />
@@ -202,6 +206,7 @@ export function CardEditor({
                   perform(deletion.restore);
                 }}
                 onDismiss={dismissDeletion}
+                onReturnFocus={deletion.returnFocus}
               />
             )}
           </div>

@@ -124,12 +124,28 @@ describe('CardEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
     expect(client.deleteItem).toHaveBeenCalledWith(1, 7);
     const undo = await screen.findByRole('button', { name: 'Undo' });
-    expect(undo.closest('[role="status"]')?.textContent).toBe('Step deleted · Undo');
+    expect(screen.getByRole('status').textContent).toBe('Step deleted');
     await userEvent.click(undo);
     expect(client.restoreItem).toHaveBeenCalledWith(1, 7);
     await waitFor(() => {
       expect(screen.queryByText('Step deleted')).toBeNull();
     });
+  });
+
+  it('moves focus to Undo inside the Card pane after a step is deleted', async () => {
+    client.deleteItem.mockResolvedValue(view);
+    renderEditor({
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(undo);
+    });
+    expect(screen.getByRole('region', { name: 'Card pane' }).contains(undo)).toBe(true);
   });
 
   it('deletes a note and brings it back from the Undo toast', async () => {
