@@ -14,14 +14,23 @@ import type { TerminalAppearance } from '../src/terminal-appearance.ts';
 import type { TerminalSource } from '../src/terminal-state.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { startSession, moveSession, getTerminalTheme, listSessionCopies, keepSessionCopy } =
-  vi.hoisted(() => ({
-    startSession: vi.fn(),
-    moveSession: vi.fn(),
-    getTerminalTheme: vi.fn(),
-    listSessionCopies: vi.fn(),
-    keepSessionCopy: vi.fn(),
-  }));
+const {
+  startSession,
+  moveSession,
+  getTerminalTheme,
+  listSessionCopies,
+  keepSessionCopy,
+  getSessionProcess,
+  continueSession,
+} = vi.hoisted(() => ({
+  startSession: vi.fn(),
+  moveSession: vi.fn(),
+  getTerminalTheme: vi.fn(),
+  listSessionCopies: vi.fn(),
+  keepSessionCopy: vi.fn(),
+  getSessionProcess: vi.fn(),
+  continueSession: vi.fn(),
+}));
 const terminalMounts = vi.hoisted(() => ({
   sources: [] as unknown[],
   backgrounds: [] as string[],
@@ -33,6 +42,8 @@ vi.mock('../src/api/client.ts', () => ({
   getTerminalTheme,
   listSessionCopies,
   keepSessionCopy,
+  getSessionProcess,
+  continueSession,
 }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
   TerminalView: ({
@@ -136,6 +147,9 @@ describe('TerminalPane', () => {
     listSessionCopies.mockReset();
     listSessionCopies.mockResolvedValue({ copies: [] });
     keepSessionCopy.mockReset();
+    getSessionProcess.mockReset();
+    getSessionProcess.mockResolvedValue({ state: 'running' });
+    continueSession.mockReset();
     forgetAttemptedMoves();
     forgetCardLaunch(1);
     setPageVisibility('visible');
@@ -460,5 +474,75 @@ describe('TerminalPane', () => {
     update([session({ state: 'ended' })]);
     expect(await screen.findByRole('button', { name: 'Resume' })).toBeDefined();
     expect(screen.getByTestId('terminal-view')).toBeDefined();
+  });
+
+  it('says the session is paused and continues it on request', async () => {
+    getSessionProcess.mockResolvedValue({ state: 'paused' });
+    continueSession.mockImplementation(() => {
+      getSessionProcess.mockResolvedValue({ state: 'running' });
+      return Promise.resolve({ state: 'running' });
+    });
+    renderPane([session()]);
+    expect(await screen.findByText('The session is paused')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => {
+      expect(screen.queryByText('The session is paused')).toBeNull();
+    });
+    expect(continueSession).toHaveBeenCalledWith('s1');
+    expect(screen.getByTestId('terminal-view')).toBeDefined();
+  });
+
+  it('shows why the session could not be continued', async () => {
+    getSessionProcess.mockResolvedValue({ state: 'paused' });
+    continueSession.mockRejectedValue(new Error('The session pane runs another program'));
+    renderPane([session()]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The session pane runs another program',
+    );
+  });
+
+  it('shows nothing about the process while the session runs', async () => {
+    renderPane([session()]);
+    await screen.findByTestId('terminal-view');
+    await waitFor(() => {
+      expect(getSessionProcess).toHaveBeenCalledWith('s1');
+    });
+    expect(screen.queryByText('The session is paused')).toBeNull();
+    expect(screen.queryByText('The session ended')).toBeNull();
+  });
+
+  it('says the session ended and offers Resume once the process in its pane has exited', async () => {
+    getSessionProcess.mockResolvedValue({ state: 'ended' });
+    startSession.mockResolvedValue({ target: '%4', sessionId: 's1' });
+    renderPane([session()]);
+    expect(await screen.findByText('The session ended')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => {
+      expect(startSession).toHaveBeenCalledWith(1, 's1');
+    });
+  });
+
+  it('says the session ended next to Resume once the shown session has ended', async () => {
+    const update = renderPane([session()]);
+    await screen.findByTestId('terminal-view');
+    update([session({ state: 'ended' })]);
+    expect(await screen.findByText('The session ended')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeDefined();
+  });
+
+  it('checks the session process again as soon as the terminal closes', async () => {
+    renderPane([session()]);
+    fireEvent.click(await screen.findByRole('button', { name: 'drop connection' }));
+    await waitFor(() => {
+      expect(getSessionProcess).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('asks nothing about the process of a session it does not show', () => {
+    renderPane([session({ state: 'ended' })]);
+    expect(getSessionProcess).not.toHaveBeenCalled();
+    expect(screen.queryByText('The session ended')).toBeNull();
   });
 });

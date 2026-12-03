@@ -15,6 +15,8 @@ const client = vi.hoisted(() => ({
   restoreNote: vi.fn(),
   startSession: vi.fn(),
   listSessionCopies: vi.fn(() => Promise.resolve({ copies: [] })),
+  getSessionProcess: vi.fn(() => Promise.resolve({ state: 'running' })),
+  continueSession: vi.fn(),
   sendSteps: vi.fn(),
 }));
 

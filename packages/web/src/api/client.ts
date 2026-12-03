@@ -232,6 +232,20 @@ export function keepSessionCopy(sessionId: string): Promise<KeptCopy> {
   return request('POST', `${sessionPath(sessionId)}/keep`, {}) as Promise<KeptCopy>;
 }
 
+export type SessionProcessState = 'running' | 'paused' | 'ended' | 'unknown';
+
+export interface SessionProcess {
+  readonly state: SessionProcessState;
+}
+
+export function getSessionProcess(sessionId: string): Promise<SessionProcess> {
+  return request('GET', `${sessionPath(sessionId)}/process`) as Promise<SessionProcess>;
+}
+
+export function continueSession(sessionId: string): Promise<SessionProcess> {
+  return request('POST', `${sessionPath(sessionId)}/continue`, {}) as Promise<SessionProcess>;
+}
+
 export function listSessions(): Promise<readonly SessionSummary[]> {
   return request('GET', '/api/sessions') as Promise<readonly SessionSummary[]>;
 }

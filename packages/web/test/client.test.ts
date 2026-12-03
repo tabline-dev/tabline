@@ -10,8 +10,10 @@ vi.mock('../src/api/token.ts', () => ({ currentToken, rejectToken }));
 const {
   ApiError,
   addNote,
+  continueSession,
   createCard,
   createCardForSession,
+  getSessionProcess,
   getTerminalTheme,
   listCards,
   listSessions,
@@ -114,6 +116,26 @@ describe('client requests', () => {
       method: 'GET',
       headers: { authorization: 'Bearer secret' },
       body: null,
+    });
+  });
+
+  it('asks how the process of a session is doing', async () => {
+    answer(200, { state: 'paused' });
+    expect(await getSessionProcess('s 1')).toEqual({ state: 'paused' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s%201/process', {
+      method: 'GET',
+      headers: { authorization: 'Bearer secret' },
+      body: null,
+    });
+  });
+
+  it('asks the server to continue a paused session', async () => {
+    answer(200, { state: 'running' });
+    expect(await continueSession('s1')).toEqual({ state: 'running' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/continue', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: '{}',
     });
   });
 

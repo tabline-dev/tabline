@@ -24,9 +24,13 @@ import { forgetCardLaunch, pendingLaunchOf } from '../workbench/pending-launches
 import { terminalLookSetting, textSizeSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePageVisible } from '../workbench/use-page-visible.ts';
+import { useSessionProcess } from '../workbench/use-session-process.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { CopiesWarning } from './CopiesWarning.tsx';
+import { PausedSessionNotice } from './PausedSessionNotice.tsx';
 import { type MoveState, SessionControls } from './SessionControls.tsx';
+
+export const endedSessionMessage = 'The session ended';
 
 const TerminalView = lazy(() =>
   import('./TerminalView.tsx').then((module) => ({ default: module.TerminalView })),
@@ -139,6 +143,8 @@ export function TerminalPane({
     if (sessionToMove === null || !claimMoveAttempt(sessionToMove)) return;
     moveOnSight(sessionToMove);
   }, [sessionToMove]);
+  const shownSessionId = action.kind === 'open' ? action.sessionId : null;
+  const sessionProcess = useSessionProcess(shownSessionId);
   const currentSessionId = action.kind === 'start' ? null : action.sessionId;
   const moveFailedHere = failedMove !== null && failedMove.sessionId === currentSessionId;
   const moveState: MoveState = move.pending
@@ -150,9 +156,25 @@ export function TerminalPane({
       : 'idle';
   const waitingForMovedSession =
     terminal.launching && movedSessionId !== null && movedSessionId === currentSessionId;
+  const launchBusy = launch.pending || terminal.launching;
+  const endedSessionId =
+    action.kind === 'resume' && terminal.source !== null && !launchBusy
+      ? action.sessionId
+      : sessionProcess.state === 'ended'
+        ? shownSessionId
+        : null;
   const showControls =
-    !waitingForMovedSession && (action.kind !== 'open' || closedAttempt === terminal.attempt);
+    endedSessionId !== null ||
+    (!waitingForMovedSession && (action.kind !== 'open' || closedAttempt === terminal.attempt));
   const error = move.error ?? launch.error;
+  const startHere = (resume: string | null) => {
+    launch.perform(async () => {
+      const launched = await startSession(cardId, resume);
+      launchedHere.current = true;
+      setFocusOnAttach(true);
+      dispatchTerminal({ type: 'attach', source: sourceOf(launched), launched: true });
+    });
+  };
   const controls = (
     <>
       {error !== null && (
@@ -160,25 +182,33 @@ export function TerminalPane({
           {error}
         </p>
       )}
-      <SessionControls
-        action={action}
-        move={moveState}
-        disabled={launch.pending || move.pending || terminal.launching}
-        starting={action.kind === 'start' && (launch.pending || terminal.launching)}
-        onOpen={(sessionId) => {
-          setFocusOnAttach(true);
-          dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
-        }}
-        onStart={(resume) => {
-          launch.perform(async () => {
-            const launched = await startSession(cardId, resume);
-            launchedHere.current = true;
+      {endedSessionId === null ? (
+        <SessionControls
+          action={action}
+          move={moveState}
+          disabled={launch.pending || move.pending || terminal.launching}
+          starting={action.kind === 'start' && (launch.pending || terminal.launching)}
+          onOpen={(sessionId) => {
             setFocusOnAttach(true);
-            dispatchTerminal({ type: 'attach', source: sourceOf(launched), launched: true });
-          });
-        }}
-        onMove={moveHere}
-      />
+            dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
+          }}
+          onStart={startHere}
+          onMove={moveHere}
+        />
+      ) : (
+        <div className="session-controls">
+          <p>{endedSessionMessage}</p>
+          <button
+            type="button"
+            disabled={launch.pending || move.pending}
+            onClick={() => {
+              startHere(endedSessionId);
+            }}
+          >
+            Resume
+          </button>
+        </div>
+      )}
     </>
   );
   if (terminal.source === null) {
@@ -192,11 +222,19 @@ export function TerminalPane({
   if (!appearanceKnown) {
     return <div className="terminal-pane">{loadingTerminal}</div>;
   }
-  const shownSessionId = action.kind === 'open' ? action.sessionId : null;
   return (
     <div className="terminal-pane">
       {showControls && <div className="terminal-pane-controls">{controls}</div>}
-      {shownSessionId !== null && <CopiesWarning key={shownSessionId} sessionId={shownSessionId} />}
+      {shownSessionId !== null && sessionProcess.state === 'paused' && (
+        <PausedSessionNotice
+          key={`paused:${shownSessionId}`}
+          sessionId={shownSessionId}
+          onContinued={sessionProcess.checkAgain}
+        />
+      )}
+      {shownSessionId !== null && (
+        <CopiesWarning key={`copies:${shownSessionId}`} sessionId={shownSessionId} />
+      )}
       <Suspense fallback={loadingTerminal}>
         <TerminalView
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
@@ -210,6 +248,7 @@ export function TerminalPane({
             forgetCardLaunch(cardId);
             setClosedAttempt(terminal.attempt);
             dispatchTerminal({ type: 'closed' });
+            sessionProcess.checkAgain();
           }}
         />
       </Suspense>
