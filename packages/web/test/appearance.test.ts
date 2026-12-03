@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseScrollSpeed,
   parseTerminalLook,
   parseTextSize,
   parseTheme,
+  scrollSpeedMultipliers,
   terminalFontSizeOf,
   textSizePixels,
 } from '../src/workbench/appearance.ts';
@@ -46,5 +48,19 @@ describe('text sizes', () => {
     expect(terminalFontSizeOf('small')).toBe(11);
     expect(terminalFontSizeOf('medium')).toBe(13);
     expect(terminalFontSizeOf('large')).toBe(15);
+  });
+});
+
+describe('scroll speeds', () => {
+  it.each(['slow', 'normal', 'fast'] as const)('reads the stored %s scroll speed', (speed) => {
+    expect(parseScrollSpeed(speed)).toBe(speed);
+  });
+
+  it.each([null, '', 'turbo', '2'])('scrolls at normal speed for %j', (raw) => {
+    expect(parseScrollSpeed(raw)).toBe('normal');
+  });
+
+  it('halves the lines when slow and doubles them when fast', () => {
+    expect(scrollSpeedMultipliers).toEqual({ slow: 0.5, normal: 1, fast: 2 });
   });
 });

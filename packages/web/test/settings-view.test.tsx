@@ -113,6 +113,22 @@ describe('SettingsView', () => {
     );
   });
 
+  it('scrolls the terminal at normal speed by default and remembers the chosen speed', async () => {
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    const speed = within(group('Appearance')).getByRole('radiogroup', {
+      name: 'Terminal scroll speed',
+    });
+    const radio = (name: string) => within(speed).getByRole<HTMLInputElement>('radio', { name });
+    expect(['Slow', 'Normal', 'Fast'].map((name) => radio(name).checked)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    await userEvent.click(radio('Fast'));
+    expect(localStorage.getItem('tracker.scrollSpeed')).toBe('fast');
+    expect(radio('Fast').checked).toBe(true);
+  });
+
   it('disables the notifications toggle and says why when they are unavailable', () => {
     render(
       <SettingsView

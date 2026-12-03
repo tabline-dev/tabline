@@ -28,9 +28,19 @@ const systemLook: TerminalAppearance = {
 
 const withFontSize = (fontSize: number): TerminalAppearance => ({ ...trackerLook, fontSize });
 
-const { fitCalls, fitResult, terminalSize, keyHandler, createdOptions } = vi.hoisted(() => ({
+const {
+  fitCalls,
+  fitResult,
+  terminalSize,
+  keyHandler,
+  createdOptions,
+  wheelHandler,
+  mouseTracking,
+} = vi.hoisted(() => ({
+  mouseTracking: { mode: 'none' },
   createdOptions: [] as TerminalOptions[],
   keyHandler: { current: null as ((event: KeyboardEvent) => boolean) | null },
+  wheelHandler: { current: null as ((event: WheelEvent) => boolean) | null },
   fitCalls: { count: 0 },
   fitResult: { cols: 132, rows: 43 },
   terminalSize: { cols: 80, rows: 24 },
@@ -62,6 +72,12 @@ vi.mock('@xterm/xterm', () => ({
     }
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
       keyHandler.current = handler;
+    }
+    attachCustomWheelEventHandler(handler: (event: WheelEvent) => boolean) {
+      wheelHandler.current = handler;
+    }
+    get modes() {
+      return { mouseTrackingMode: mouseTracking.mode };
     }
   },
 }));
@@ -327,5 +343,73 @@ describe('TerminalView font', () => {
     expect(createdOptions[0]?.fontSize).toBe(15);
     expect(fitCalls.count).toBe(0);
     expect(FakeSocket.instances).toHaveLength(0);
+  });
+});
+
+describe('TerminalView wheel', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    wheelHandler.current = null;
+    mouseTracking.mode = 'none';
+    fitResult.cols = 80;
+    fitResult.rows = 24;
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const connectedTerminal = () => {
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
+    const host = container.querySelector('section');
+    if (host === null) throw new Error('no terminal host');
+    setHostSize(host, 800, 480);
+    host.getBoundingClientRect = () => new DOMRect(0, 0, 800, 480);
+    act(() => {
+      resizeCallback();
+    });
+  };
+
+  const scrollDown = (deltaY: number) =>
+    wheelHandler.current?.(new WheelEvent('wheel', { deltaY, clientX: 15, clientY: 25 }));
+
+  const sentInput = () =>
+    FakeSocket.instances[0]?.sent
+      .map((frame) => JSON.parse(frame) as { type: string; data?: string })
+      .filter((frame) => frame.type === 'input')
+      .map((frame) => frame.data);
+
+  it('sends a wheel report per line at the pointer cell while the app tracks the mouse', () => {
+    connectedTerminal();
+    mouseTracking.mode = 'vt200';
+    expect(scrollDown(40)).toBe(false);
+    expect(sentInput()).toEqual(['\x1b[<65;2;2M\x1b[<65;2;2M']);
+  });
+
+  it('carries part of a line over to the next wheel event', () => {
+    connectedTerminal();
+    mouseTracking.mode = 'any';
+    scrollDown(12);
+    scrollDown(12);
+    expect(sentInput()).toEqual(['\x1b[<65;2;2M']);
+  });
+
+  it('scrolls at the chosen speed', () => {
+    localStorage.setItem('tracker.scrollSpeed', 'fast');
+    connectedTerminal();
+    mouseTracking.mode = 'vt200';
+    scrollDown(20);
+    expect(sentInput()).toEqual(['\x1b[<65;2;2M\x1b[<65;2;2M']);
+  });
+
+  it('leaves the wheel to the terminal while the app does not track the mouse', () => {
+    connectedTerminal();
+    expect(scrollDown(40)).toBe(true);
+    expect(sentInput()).toEqual([]);
   });
 });

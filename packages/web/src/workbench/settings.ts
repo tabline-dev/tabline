@@ -1,4 +1,4 @@
-import { parseTerminalLook, parseTextSize, parseTheme } from './appearance.ts';
+import { parseScrollSpeed, parseTerminalLook, parseTextSize, parseTheme } from './appearance.ts';
 import { parseStoredPaneLayout } from './pane-layout.ts';
 import { createStoredSetting } from './stored-setting.ts';
 
@@ -14,6 +14,12 @@ export const terminalLookSetting = createStoredSetting(
   'tracker.terminalTheme',
   parseTerminalLook,
   (look) => look,
+);
+
+export const scrollSpeedSetting = createStoredSetting(
+  'tracker.scrollSpeed',
+  parseScrollSpeed,
+  (speed) => speed,
 );
 
 export const paneLayoutSetting = createStoredSetting(

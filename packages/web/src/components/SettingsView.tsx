@@ -1,6 +1,8 @@
 import type { Project } from '@tracker/core/types';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  type ScrollSpeed,
+  scrollSpeeds,
   type TerminalLook,
   type TextSize,
   type Theme,
@@ -11,6 +13,7 @@ import {
 import { defaultPaneLayout } from '../workbench/pane-layout.ts';
 import {
   paneLayoutSetting,
+  scrollSpeedSetting,
   terminalLookSetting,
   textSizeSetting,
   themeSetting,
@@ -112,6 +115,12 @@ function SegmentedChoice<T extends string>({
     </div>
   );
 }
+
+const scrollSpeedLabels: Readonly<Record<ScrollSpeed, string>> = {
+  slow: 'Slow',
+  normal: 'Normal',
+  fast: 'Fast',
+};
 
 const noSystemTerminal: UnavailableOption<TerminalLook> = {
   option: 'system',
@@ -258,6 +267,13 @@ export function SettingsView({ projects, notifications }: SettingsViewProps) {
           setting={textSizeSetting}
         />
         <TerminalColorsSetting />
+        <SegmentedChoice
+          name="scroll-speed"
+          label="Terminal scroll speed"
+          options={scrollSpeeds}
+          labels={scrollSpeedLabels}
+          setting={scrollSpeedSetting}
+        />
       </SettingsGroup>
       <SettingsGroup id="notifications" title="Notifications">
         <NotificationsSetting notifications={notifications} />

@@ -7,6 +7,9 @@ import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
+import { initialWheelState, pointerCellOf, wheelReports } from '../terminal-wheel.ts';
+import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
+import { scrollSpeedSetting } from '../workbench/settings.ts';
 
 export type { TerminalSource } from '../terminal-state.ts';
 
@@ -49,6 +52,30 @@ function terminalOptionsOf(appearance: TerminalAppearance) {
     fontSize: appearance.fontSize,
     cursorStyle: appearance.cursorStyle,
     cursorBlink: appearance.cursorBlink,
+  };
+}
+
+function screenElementOf(terminal: Terminal, host: HTMLElement): Element {
+  return terminal.element?.querySelector('.xterm-screen') ?? host;
+}
+
+function reportWheelToApp(terminal: Terminal, host: HTMLElement, send: (data: string) => void) {
+  let state = initialWheelState;
+  return (event: WheelEvent): boolean => {
+    if (terminal.modes.mouseTrackingMode === 'none') return true;
+    const screen = screenElementOf(terminal, host).getBoundingClientRect();
+    const size = { cols: terminal.cols, rows: terminal.rows };
+    const result = wheelReports(
+      event,
+      state,
+      { height: size.rows > 0 ? screen.height / size.rows : 0 },
+      size.rows,
+      scrollSpeedMultipliers[scrollSpeedSetting.read()],
+      pointerCellOf({ x: event.clientX, y: event.clientY }, screen, size),
+    );
+    state = result.state;
+    if (result.reports.length > 0) send(result.reports.join(''));
+    return false;
   };
 }
 
@@ -97,6 +124,11 @@ export function TerminalView({
     const binaryTyping = terminal.onBinary((data) => {
       if (isAscii(data)) pacer.push(data);
     });
+    terminal.attachCustomWheelEventHandler(
+      reportWheelToApp(terminal, host, (reports) => {
+        pacer.push(reports);
+      }),
+    );
     const connect = () => {
       fit.fit();
       const requestedSize = clampSize(terminal);
