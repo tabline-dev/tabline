@@ -22,7 +22,11 @@ import { createSandbox, type Sandbox } from './sandbox.ts';
 
 const utc = { TZ: 'UTC' };
 const inOneHour = Math.floor(Date.now() / 1000 / 60) * 60 + 3600;
-const resetClock = new Date(inOneHour * 1000).toISOString().slice(11, 16);
+const resetIso = new Date(inOneHour * 1000).toISOString();
+const resetClock =
+  resetIso.slice(0, 10) === new Date().toISOString().slice(0, 10)
+    ? resetIso.slice(11, 16)
+    : `${resetIso.slice(11, 16)} on ${resetIso.slice(0, 10)}`;
 
 function statusInput(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({
