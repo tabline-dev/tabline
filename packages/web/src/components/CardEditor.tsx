@@ -184,6 +184,7 @@ export function CardEditor({
         </select>
       </header>
       <CardPanes
+        cardId={card.id}
         cardPane={
           <div className="card-pane">
             <EditableText

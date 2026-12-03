@@ -7,9 +7,10 @@ export interface KeyRowModes {
   readonly applicationCursor: boolean;
 }
 
-export type ControlledInput =
-  | { readonly kind: 'send'; readonly data: string }
-  | { readonly kind: 'kept-away'; readonly key: string };
+export interface ControlledInput {
+  readonly data: string;
+  readonly keptAway: string | null;
+}
 
 const escapeCharacter = '\u001b';
 const arrowFinals: Readonly<Record<'up' | 'down' | 'right' | 'left', string>> = {
@@ -36,11 +37,17 @@ export function keyRowInput(key: KeyRowKey, modes: KeyRowModes): string {
   return `${escapeCharacter}${modes.applicationCursor ? 'O' : '['}${final}`;
 }
 
-export function controlledInput(data: string): ControlledInput {
-  const keptAway = suspendingKeyOf({ key: data, code: '', ctrlKey: true, metaKey: false });
-  if (keptAway !== null) return { kind: 'kept-away', key: keptAway };
-  if (/^[a-z]$/i.test(data)) {
-    return { kind: 'send', data: String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64) };
+function controlCharacterOf(character: string): string {
+  if (/^[a-z]$/i.test(character)) {
+    return String.fromCharCode(character.toUpperCase().charCodeAt(0) - 64);
   }
-  return { kind: 'send', data: controlPunctuation[data] ?? data };
+  return controlPunctuation[character] ?? character;
+}
+
+export function controlledInput(data: string): ControlledInput {
+  const [first = '', ...rest] = Array.from(data);
+  const remainder = rest.join('');
+  const keptAway = suspendingKeyOf({ key: first, code: '', ctrlKey: true, metaKey: false });
+  if (keptAway !== null) return { data: remainder, keptAway };
+  return { data: controlCharacterOf(first) + remainder, keptAway: null };
 }

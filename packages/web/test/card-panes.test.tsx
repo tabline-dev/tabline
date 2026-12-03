@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardPanes } from '../src/components/CardPanes.tsx';
-import { defaultPaneLayout } from '../src/workbench/pane-layout.ts';
-import { paneLayoutSetting } from '../src/workbench/settings.ts';
+import { defaultPaneLayout, phonePaneOf, withPhonePane } from '../src/workbench/pane-layout.ts';
+import { paneLayoutSetting, phonePanesSetting } from '../src/workbench/settings.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
 const cardPane = () => screen.getByRole('region', { name: 'Card pane' });
@@ -29,6 +29,7 @@ function placePane(
 function renderPanes() {
   render(
     <CardPanes
+      cardId={7}
       cardPane={<p>card body</p>}
       terminalPane={(shown) => (
         <div data-testid="terminal-body" data-shown={String(shown)}>
@@ -42,6 +43,7 @@ function renderPanes() {
 function renderPanesWithControls(onClick: () => void = vi.fn()) {
   render(
     <CardPanes
+      cardId={7}
       cardPane={<p>card body</p>}
       terminalPane={() => <div data-testid="terminal-body" />}
       terminalControls={
@@ -113,6 +115,7 @@ describe('CardPanes', () => {
   it('does not start dragging the pane when a field inside a title bar control is pressed', () => {
     render(
       <CardPanes
+        cardId={7}
         cardPane={<p>card body</p>}
         terminalPane={() => <div />}
         terminalControls={<input type="checkbox" aria-label="Pause when usage reaches" />}
@@ -458,6 +461,23 @@ describe('CardPanes', () => {
       renderPanesWithControls();
       await userEvent.click(paneSwitch('Terminal'));
       expect(screen.getByRole('button', { name: 'Session settings' })).toBeDefined();
+    });
+
+    it('shows the pane last chosen for this card first', () => {
+      phonePanesSetting.write(withPhonePane(withPhonePane([], 7, 'terminal'), 8, 'card'));
+      emulateScreenWidth(390);
+      renderPanes();
+      expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('true');
+      expect(terminalShown()).toBe('true');
+    });
+
+    it('remembers the chosen pane for this card only', async () => {
+      phonePanesSetting.write(withPhonePane([], 8, 'card'));
+      emulateScreenWidth(390);
+      renderPanes();
+      await userEvent.click(paneSwitch('Terminal'));
+      expect(phonePaneOf(phonePanesSetting.read(), 7)).toBe('terminal');
+      expect(phonePaneOf(phonePanesSetting.read(), 8)).toBe('card');
     });
 
     it('brings the split back when the screen widens', () => {

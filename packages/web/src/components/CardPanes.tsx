@@ -8,9 +8,11 @@ import {
   type PaneLayout,
   type PaneName,
   phonePaneLayout,
+  phonePaneOf,
   resizedLayout,
+  withPhonePane,
 } from '../workbench/pane-layout.ts';
-import { paneLayoutSetting } from '../workbench/settings.ts';
+import { paneLayoutSetting, phonePanesSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
@@ -38,6 +40,7 @@ function shareOf(layout: PaneLayout, pane: PaneName): number {
 }
 
 export interface CardPanesProps {
+  readonly cardId: number;
   readonly cardPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
   readonly terminalControls?: ReactNode;
@@ -68,10 +71,18 @@ function PaneSwitch({ shown, onShow }: PaneSwitchProps) {
   );
 }
 
-export function CardPanes({ cardPane, terminalPane, terminalControls = null }: CardPanesProps) {
+export function CardPanes({
+  cardId,
+  cardPane,
+  terminalPane,
+  terminalControls = null,
+}: CardPanesProps) {
   const narrow = useNarrowScreen();
   const phone = usePhoneScreen();
-  const [phonePane, setPhonePane] = useState<PaneName>('card');
+  const phonePane = phonePaneOf(useStoredSetting(phonePanesSetting), cardId);
+  const showOnPhone = (pane: PaneName) => {
+    phonePanesSetting.write(withPhonePane(phonePanesSetting.read(), cardId, pane));
+  };
   const persistedLayout = useStoredSetting(paneLayoutSetting);
   const [draftLayout, setDraftLayout] = useState<PaneLayout | null>(null);
   const storedLayout = draftLayout ?? persistedLayout;
@@ -172,7 +183,7 @@ export function CardPanes({ cardPane, terminalPane, terminalControls = null }: C
   );
   return (
     <>
-      {phone && <PaneSwitch shown={phonePane} onShow={setPhonePane} />}
+      {phone && <PaneSwitch shown={phonePane} onShow={showOnPhone} />}
       <div
         ref={container}
         className={`card-panes card-panes-${direction}${drag === null ? '' : ' card-panes-dragging'}`}

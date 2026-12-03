@@ -5,9 +5,12 @@ import {
   dropSideOf,
   layoutAfterDrop,
   type PaneLayout,
+  parsePhonePanes,
   parseStoredPaneLayout,
   phonePaneLayout,
+  phonePaneOf,
   resizedLayout,
+  withPhonePane,
 } from '../src/workbench/pane-layout.ts';
 
 const terminalFirst: PaneLayout = {
@@ -155,5 +158,34 @@ describe('phonePaneLayout', () => {
     expect(phonePaneLayout({ ...terminalFirst, maximized: 'terminal' }, 'card').maximized).toBe(
       'card',
     );
+  });
+});
+
+describe('phone panes per card', () => {
+  it('shows the card first for a card with no remembered choice', () => {
+    expect(phonePaneOf(parsePhonePanes(null), 4)).toBe('card');
+  });
+
+  it('remembers the pane of each card on its own', () => {
+    const panes = withPhonePane(withPhonePane(parsePhonePanes(null), 4, 'terminal'), 5, 'card');
+    expect(phonePaneOf(panes, 4)).toBe('terminal');
+    expect(phonePaneOf(panes, 5)).toBe('card');
+  });
+
+  it('reads back what it stored and drops anything that is not a card and a pane', () => {
+    expect(parsePhonePanes('[[4,"terminal"],[5,"sideways"],["x","card"],7]')).toEqual([
+      [4, 'terminal'],
+    ]);
+    expect(parsePhonePanes('not json')).toEqual([]);
+    expect(parsePhonePanes('{"4":"card"}')).toEqual([]);
+  });
+
+  it('keeps only the most recent 100 cards', () => {
+    let panes = parsePhonePanes(null);
+    for (let cardId = 1; cardId <= 105; cardId += 1)
+      panes = withPhonePane(panes, cardId, 'terminal');
+    expect(panes).toHaveLength(100);
+    expect(phonePaneOf(panes, 105)).toBe('terminal');
+    expect(phonePaneOf(panes, 1)).toBe('card');
   });
 });

@@ -641,6 +641,15 @@ describe('TerminalView key row', () => {
     expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('applies Ctrl to the first character of a multi-character input, then turns it off', () => {
+    const { type, sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    type('cd');
+    type('c');
+    expect(sentInput()).toBe('\u0003dc');
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('adds Ctrl to an on-screen arrow', () => {
     const { sentInput, key } = touchTerminal();
     fireEvent.click(key('Ctrl'));

@@ -1,5 +1,5 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { SheetBar } from './SheetBar.tsx';
 import { Switch } from './Switch.tsx';
 
@@ -55,6 +55,7 @@ export function SessionSettings({
   onEndSession,
 }: SessionSettingsProps) {
   const phone = usePhoneScreen();
+  const closable = useNarrowScreen();
   const [open, setOpen] = useState(false);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const endReasonId = useId();
@@ -126,7 +127,7 @@ export function SessionSettings({
             closeAndRefocus();
           }}
         >
-          {phone ? (
+          {closable ? (
             <SheetBar title="Session settings" onClose={closeAndRefocus} />
           ) : (
             <p className="session-settings-heading">Session settings</p>

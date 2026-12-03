@@ -616,6 +616,19 @@ describe('SessionPicker new session form', () => {
 });
 
 describe('SessionPicker on a phone', () => {
+  it('has a Close button on a mid-width screen too, and none on a wide one', async () => {
+    emulateScreenWidth(768);
+    const { onClose } = renderPicker();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('has no Close button on a wide screen', () => {
+    emulateScreenWidth(1200);
+    renderPicker();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  });
+
   afterEach(() => {
     vi.unstubAllGlobals();
   });

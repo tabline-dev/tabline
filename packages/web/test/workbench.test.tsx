@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { phonePaneOf, withPhonePane } from '../src/workbench/pane-layout.ts';
+import { phonePanesSetting } from '../src/workbench/settings.ts';
 import { summaryOf } from './card-summaries.ts';
+import { emulateScreenWidth } from './screen-width.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 
 const client = vi.hoisted(() => ({
@@ -897,5 +900,70 @@ describe('Workbench views', () => {
     const activeId = field.getAttribute('aria-activedescendant') ?? '';
     expect(document.getElementById(activeId)?.textContent).toContain('May I delete');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Workbench on a phone', () => {
+  const rememberedPane = (cardId: number) => phonePaneOf(phonePanesSetting.read(), cardId);
+
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    client.listCards.mockResolvedValue(cards);
+    client.listProjects.mockResolvedValue(projects);
+    client.listSessions.mockResolvedValue([]);
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+    startWithTabs([], null);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('opens the card picker from the search button of the bottom tab bar', async () => {
+    emulateScreenWidth(390);
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(
+      within(screen.getByRole('navigation', { name: 'Views' })).getByRole('button', {
+        name: 'Open a card',
+      }),
+    );
+    expect(picker()).toBeDefined();
+  });
+
+  it('shows the card first for a card opened from the picker', async () => {
+    phonePanesSetting.write(withPhonePane([], 3, 'terminal'));
+    startWithTabs([], null);
+    render(<Workbench />);
+    await cardsLoaded();
+    await openCardPicker();
+    await userEvent.click(within(picker()).getByRole('option', { name: /Alpha working/ }));
+    expect(rememberedPane(3)).toBe('card');
+  });
+
+  it('shows the terminal first for a card opened because it needs you', async () => {
+    render(<Workbench />);
+    await userEvent.click(await cardsLoaded());
+    expect(rememberedPane(1)).toBe('terminal');
+  });
+
+  it('shows the terminal first for a card opened from the dashboard', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Beta asking' }));
+    expect(rememberedPane(2)).toBe('terminal');
+  });
+
+  it('shows the terminal first for a session opened from +', async () => {
+    client.listSessions.mockResolvedValue([looseWaiting]);
+    client.createCardForSession.mockResolvedValue({ card: { id: 8 } });
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '3 need you' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    await userEvent.click(within(sessionList()).getByRole('treeitem', { name: /May I delete/ }));
+    await within(editor()).findByText('editing card 8');
+    expect(rememberedPane(8)).toBe('terminal');
   });
 });

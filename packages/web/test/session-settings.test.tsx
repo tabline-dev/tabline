@@ -177,7 +177,19 @@ describe('SessionSettings on a phone', () => {
     expect(document.activeElement).toBe(gear());
   });
 
-  it('stays a small popup under the gear on a wider screen', async () => {
+  it('stays a popup under the gear on a mid-width screen, with a Close button', async () => {
+    emulateScreenWidth(768);
+    renderSettings();
+    await userEvent.click(gear());
+    expect(
+      screen.getByRole('dialog', { name: 'Session settings' }).classList.contains('sheet'),
+    ).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(gear());
+  });
+
+  it('stays a small popup under the gear on a wide screen', async () => {
     emulateScreenWidth(1200);
     renderSettings();
     await userEvent.click(gear());

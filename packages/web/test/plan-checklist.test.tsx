@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem } from '@tracker/core/types';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
+import { emulateTouchScreen } from './screen-width.ts';
 
 function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
   return {
@@ -470,13 +471,69 @@ describe('PlanChecklist', () => {
 });
 
 describe('PlanChecklist on a touch screen', () => {
-  it('takes focus on a tapped step so its send and delete buttons show without hover', async () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const stepRow = (text: string): HTMLElement => {
+    const row = screen.getByText(text).closest('li');
+    if (row === null) throw new Error(`no step ${text}`);
+    return row;
+  };
+
+  it('keeps the step actions out of the row until it is tapped, so the text has the full width', () => {
+    emulateTouchScreen(true);
     renderChecklist();
-    const step = screen.getByRole('button', { name: 'Delete step Patch' }).closest('li');
-    if (step === null) throw new Error('no step row');
-    const grip = step.querySelector('.step-grip');
-    if (grip === null) throw new Error('no grip');
-    await userEvent.click(grip);
-    expect(document.activeElement).toBe(step);
+    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(stepRow('Patch').querySelector('.step-grip')).toBeNull();
+  });
+
+  it('shows the send and delete buttons and the grip in an overlay row on the tapped step only', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(stepRow('Patch'));
+    const overlay = stepRow('Patch').querySelector<HTMLElement>('.step-overlay');
+    if (overlay === null) throw new Error('no overlay row');
+    expect(within(overlay).getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(
+      within(overlay).getByRole('button', { name: 'Send step Patch to the session' }),
+    ).toBeDefined();
+    expect(overlay.querySelector('.step-grip')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete step Test' })).toBeNull();
+  });
+
+  it('reveals the actions on the first tap on the text and edits it on the next', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+    expect(screen.queryByRole('textbox', { name: 'step 2' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+    expect(screen.getByRole('textbox', { name: 'step 2' })).toBeDefined();
+  });
+
+  it('hides the actions again on a tap elsewhere', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(stepRow('Patch'));
+    await userEvent.click(document.body);
+    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+  });
+
+  it('moves the actions to another step tapped next', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(stepRow('Patch'));
+    await userEvent.click(stepRow('Test'));
+    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete step Test' })).toBeDefined();
+  });
+
+  it('keeps the actions shown while one of them is used', async () => {
+    emulateTouchScreen(true);
+    const handlers = renderChecklist();
+    await userEvent.click(stepRow('Patch'));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    expect(handlers.onDelete).toHaveBeenCalledOnce();
   });
 });

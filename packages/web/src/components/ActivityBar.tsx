@@ -59,9 +59,10 @@ export interface ActivityBarProps {
   readonly view: ViewName;
   readonly waitingCount: number;
   readonly onSelect: (view: ViewName) => void;
+  readonly onOpenPicker?: () => void;
 }
 
-export function ActivityBar({ view, waitingCount, onSelect }: ActivityBarProps) {
+export function ActivityBar({ view, waitingCount, onSelect, onOpenPicker }: ActivityBarProps) {
   const phone = usePhoneScreen();
   return (
     <nav className={phone ? 'activity-bar activity-bar-bottom' : 'activity-bar'} aria-label="Views">
@@ -94,6 +95,23 @@ export function ActivityBar({ view, waitingCount, onSelect }: ActivityBarProps) 
           </button>
         );
       })}
+      {phone && onOpenPicker !== undefined && (
+        <button
+          type="button"
+          className="activity-item"
+          title="Open a card"
+          aria-label="Open a card"
+          onClick={onOpenPicker}
+        >
+          <ViewIcon>
+            <circle cx="10.5" cy="10.5" r="6" />
+            <path d="M15 15l5.5 5.5" />
+          </ViewIcon>
+          <span className="activity-label" aria-hidden="true">
+            Open card
+          </span>
+        </button>
+      )}
     </nav>
   );
 }

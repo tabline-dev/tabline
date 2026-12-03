@@ -20,10 +20,6 @@ export type { TerminalSource } from '../terminal-state.ts';
 
 const sessionEnded = 1000;
 
-function isSingleCharacter(data: string): boolean {
-  return Array.from(data).length === 1;
-}
-
 function keptAwayNote(key: string): string {
   return `${key} is disabled in the board terminal`;
 }
@@ -161,14 +157,14 @@ export function TerminalView({
       setControlShown(false);
     };
     const typing = terminal.onData((data) => {
-      if (!controlOn.current || !isSingleCharacter(data)) {
+      if (!controlOn.current) {
         typeIn(data);
         return;
       }
       releaseControl();
       const controlled = controlledInput(data);
-      if (controlled.kind === 'kept-away') showNote(keptAwayNote(controlled.key));
-      else typeIn(controlled.data);
+      if (controlled.keptAway !== null) showNote(keptAwayNote(controlled.keptAway));
+      if (controlled.data !== '') typeIn(controlled.data);
     });
     pressKeyRowKey.current = (key) => {
       typeIn(

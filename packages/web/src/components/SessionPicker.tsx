@@ -26,7 +26,7 @@ import { allSessionsSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMachineSessions } from '../workbench/use-machine-sessions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
-import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useNarrowScreen } from '../workbench/use-screen.ts';
 import { SessionTree, type SessionTreeEntry } from './SessionTree.tsx';
 import { SheetBar } from './SheetBar.tsx';
 
@@ -205,7 +205,7 @@ export function SessionPicker({
   const machine = useMachineSessions(allSessions);
   const { error, pending, perform } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
-  const phone = usePhoneScreen();
+  const closable = useNarrowScreen();
   const treeId = useId();
   const liveCandidates = useMemo(
     () => sessionsToAdd(sessions ?? [], openCardIds),
@@ -322,7 +322,7 @@ export function SessionPicker({
 
   return (
     <dialog {...dialogProps} className="picker" aria-label="Add a session">
-      {phone && <SheetBar title="Add a session" onClose={onClose} />}
+      {closable && <SheetBar title="Add a session" onClose={onClose} />}
       {startingNew ? (
         <div className="picker-body">
           <NewSessionForm

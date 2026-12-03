@@ -449,7 +449,14 @@ describe('CardPicker on a phone', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('has no Close button on a wider screen, where Escape and the backdrop close it', () => {
+  it('has a Close button on a mid-width screen too', async () => {
+    emulateScreenWidth(768);
+    const { onClose } = renderPicker();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('has no Close button on a wide screen, where Escape and the backdrop close it', () => {
     emulateScreenWidth(1200);
     renderPicker();
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();

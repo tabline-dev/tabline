@@ -4,6 +4,7 @@ import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
+import { useCoarsePointer } from '../workbench/use-screen.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
 
@@ -116,6 +117,19 @@ export function PlanChecklist({
     setAnnouncement(`Step moved to ${String(up ? index : index + 2)} of ${String(items.length)}`);
   };
   const markedGap = movesStep(drag) ? drag.gap : null;
+  const touch = useCoarsePointer();
+  const [revealedStepId, setRevealedStepId] = useState<number | null>(null);
+  useEffect(() => {
+    if (revealedStepId === null) return;
+    const hideOnTapElsewhere = (event: globalThis.PointerEvent) => {
+      const row = event.target instanceof Element ? event.target.closest('[data-step-id]') : null;
+      if (row?.getAttribute('data-step-id') !== String(revealedStepId)) setRevealedStepId(null);
+    };
+    document.addEventListener('pointerdown', hideOnTapElsewhere, true);
+    return () => {
+      document.removeEventListener('pointerdown', hideOnTapElsewhere, true);
+    };
+  }, [revealedStepId]);
   const [newStep, setNewStep] = useState('');
   const list = useRef<HTMLOListElement>(null);
   const newStepField = useRef<HTMLTextAreaElement>(null);
@@ -144,12 +158,44 @@ export function PlanChecklist({
         {items.map((item, index) => {
           const next = items[index + 1];
           const started = item.startedAt !== null && !item.done;
+          const grip = (
+            <span className="step-grip" aria-hidden="true">
+              ⋮⋮
+            </span>
+          );
+          const tools = (
+            <span className="step-tools">
+              {!item.done && (
+                <button
+                  type="button"
+                  className="send-button"
+                  aria-label={`Send step ${item.text} to the session`}
+                  aria-disabled={!sendable}
+                  title={sendable ? 'Send to the session' : unsendableReason}
+                  onClick={() => {
+                    if (sendable) onSend([item.id]);
+                  }}
+                >
+                  ➤
+                </button>
+              )}
+              <button
+                type="button"
+                className="delete-button"
+                aria-label={`Delete step ${item.text}`}
+                onClick={() => {
+                  onDelete(item.id, focusAfterDeleting(next?.id));
+                }}
+              >
+                ×
+              </button>
+            </span>
+          );
           return (
             <li
               key={item.id}
               data-step-id={item.id}
-              tabIndex={-1}
-              className={`step${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === items.length - 1 ? ' step-gap-after' : ''}`}
+              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === items.length - 1 ? ' step-gap-after' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
                   ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
@@ -178,14 +224,19 @@ export function PlanChecklist({
               }}
               onPointerCancel={endDrag}
               onLostPointerCapture={endDrag}
+              onClickCapture={(event) => {
+                if (!touch || revealedStepId === item.id) return;
+                setRevealedStepId(item.id);
+                if (event.target instanceof Element && event.target.closest('.editable') !== null) {
+                  event.stopPropagation();
+                }
+              }}
               aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
               onKeyDown={(event) => {
                 moveByKey(event, item, index);
               }}
             >
-              <span className="step-grip" aria-hidden="true">
-                ⋮⋮
-              </span>
+              {!touch && grip}
               <span className={`step-check${started ? ' step-check-started' : ''}`}>
                 <input
                   type="checkbox"
@@ -216,32 +267,13 @@ export function PlanChecklist({
                   onRename(item.id, text);
                 }}
               />
-              <span className="step-tools">
-                {!item.done && (
-                  <button
-                    type="button"
-                    className="send-button"
-                    aria-label={`Send step ${item.text} to the session`}
-                    aria-disabled={!sendable}
-                    title={sendable ? 'Send to the session' : unsendableReason}
-                    onClick={() => {
-                      if (sendable) onSend([item.id]);
-                    }}
-                  >
-                    ➤
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="delete-button"
-                  aria-label={`Delete step ${item.text}`}
-                  onClick={() => {
-                    onDelete(item.id, focusAfterDeleting(next?.id));
-                  }}
-                >
-                  ×
-                </button>
-              </span>
+              {!touch && tools}
+              {touch && revealedStepId === item.id && (
+                <span className="step-overlay">
+                  {grip}
+                  {tools}
+                </span>
+              )}
             </li>
           );
         })}

@@ -11,6 +11,8 @@ import {
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
+import { type PaneName, withPhonePane } from '../workbench/pane-layout.ts';
+import { phonePanesSetting } from '../workbench/settings.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
@@ -135,7 +137,7 @@ export function Workbench() {
     writeStored(projectKey, next === null ? '' : String(next));
   };
   const firstWaitingCardId = waiting[0]?.card.id ?? null;
-  const openInEditor = (cardId: number) => {
+  const openInEditor = (cardId: number, firstPaneOnPhone: PaneName | null = null) => {
     if (view !== 'sessions' && cardId === active) {
       setTabFocusRequest((request) => request + 1);
     }
@@ -143,6 +145,9 @@ export function Workbench() {
     setEditorTakesFocus(true);
     setPickerOpen(false);
     setSessionListRequest(null);
+    if (firstPaneOnPhone !== null) {
+      phonePanesSetting.write(withPhonePane(phonePanesSetting.read(), cardId, firstPaneOnPhone));
+    }
     openCard(cardId);
   };
   const openSessionList = (highlightedSessionId: string | null) => {
@@ -152,7 +157,7 @@ export function Workbench() {
   const firstWaitingSessionId = waitingWithoutCard[0]?.session.id ?? null;
   const openWaiting = (cardId: number | null): boolean => {
     if (cardId !== null) {
-      openInEditor(cardId);
+      openInEditor(cardId, 'terminal');
       return true;
     }
     if (firstWaitingSessionId === null) return false;
@@ -162,7 +167,9 @@ export function Workbench() {
   const notifications = useNotifications(loadedCards, loadedSessions, {
     view,
     activeCardId: active,
-    onOpenCard: openInEditor,
+    onOpenCard: (cardId) => {
+      openInEditor(cardId, 'terminal');
+    },
     onOpenSession: openSessionList,
   });
   const closeFromTab = (cardId: number) => {
@@ -202,7 +209,12 @@ export function Workbench() {
   });
   return (
     <div className="workbench">
-      <ActivityBar view={view} waitingCount={needYouCount} onSelect={setView} />
+      <ActivityBar
+        view={view}
+        waitingCount={needYouCount}
+        onSelect={setView}
+        onOpenPicker={openPicker}
+      />
       <SessionsView
         hidden={view !== 'sessions'}
         tabs={tabs}
@@ -232,7 +244,9 @@ export function Workbench() {
             cards={loadedCards}
             sessions={loadedSessions}
             projects={projects}
-            onOpenCard={openInEditor}
+            onOpenCard={(cardId) => {
+              openInEditor(cardId, 'terminal');
+            }}
             onShowProject={(shownProjectId) => {
               chooseProject(shownProjectId);
               setView('sessions');
@@ -283,7 +297,9 @@ export function Workbench() {
           projects={projects}
           defaultFolder={defaultFolderOf(projects ?? [], filterProjectId, allCards)}
           userHome={userHome}
-          onOpenCard={openInEditor}
+          onOpenCard={(cardId) => {
+            openInEditor(cardId, 'terminal');
+          }}
           onClose={() => {
             setSessionListRequest(null);
           }}
@@ -294,7 +310,9 @@ export function Workbench() {
           cards={loadedCards}
           projects={projects}
           projectId={filterProjectId}
-          onOpenCard={openInEditor}
+          onOpenCard={(cardId) => {
+            openInEditor(cardId, 'card');
+          }}
           onProjectChange={chooseProject}
           {...(notifications.unavailableReason === null
             ? { notifications: { enabled: notifications.enabled, onToggle: notifications.toggle } }

@@ -1,5 +1,5 @@
 import { parseScrollSpeed, parseTerminalLook, parseTextSize, parseTheme } from './appearance.ts';
-import { parseStoredPaneLayout } from './pane-layout.ts';
+import { parsePhonePanes, parseStoredPaneLayout } from './pane-layout.ts';
 import { createStoredSetting } from './stored-setting.ts';
 
 export const themeSetting = createStoredSetting('tracker.theme', parseTheme, (theme) => theme);
@@ -38,4 +38,10 @@ export const allSessionsSetting = createStoredSetting(
   'tracker.allSessions',
   (raw) => raw === 'on',
   (enabled) => (enabled ? 'on' : 'off'),
+);
+
+export const phonePanesSetting = createStoredSetting(
+  'tracker.phonePanes',
+  parsePhonePanes,
+  (panes) => JSON.stringify(panes),
 );

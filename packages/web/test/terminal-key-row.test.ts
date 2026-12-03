@@ -34,27 +34,34 @@ describe('keyRowInput', () => {
 
 describe('controlledInput', () => {
   it('turns a typed letter into its control character in either case', () => {
-    expect(controlledInput('c')).toEqual({ kind: 'send', data: '\u0003' });
-    expect(controlledInput('D')).toEqual({ kind: 'send', data: '\u0004' });
-    expect(controlledInput('m')).toEqual({ kind: 'send', data: '\r' });
+    expect(controlledInput('c')).toEqual({ data: '\u0003', keptAway: null });
+    expect(controlledInput('D')).toEqual({ data: '\u0004', keptAway: null });
+    expect(controlledInput('m')).toEqual({ data: '\r', keptAway: null });
   });
 
   it('turns the punctuation a terminal knows into control characters', () => {
-    expect(controlledInput('[')).toEqual({ kind: 'send', data: '\u001b' });
-    expect(controlledInput(']')).toEqual({ kind: 'send', data: '\u001d' });
-    expect(controlledInput(' ')).toEqual({ kind: 'send', data: '\u0000' });
-    expect(controlledInput('?')).toEqual({ kind: 'send', data: '\u007f' });
+    expect(controlledInput('[')).toEqual({ data: '\u001b', keptAway: null });
+    expect(controlledInput(']')).toEqual({ data: '\u001d', keptAway: null });
+    expect(controlledInput(' ')).toEqual({ data: '\u0000', keptAway: null });
+    expect(controlledInput('?')).toEqual({ data: '\u007f', keptAway: null });
   });
 
   it('keeps Ctrl+Z, Ctrl+Backslash and Ctrl+4 away like the keyboard shortcuts', () => {
-    expect(controlledInput('z')).toEqual({ kind: 'kept-away', key: 'Ctrl+Z' });
-    expect(controlledInput('\\')).toEqual({ kind: 'kept-away', key: 'Ctrl+\\' });
-    expect(controlledInput('4')).toEqual({ kind: 'kept-away', key: 'Ctrl+4' });
+    expect(controlledInput('z')).toEqual({ data: '', keptAway: 'Ctrl+Z' });
+    expect(controlledInput('\\')).toEqual({ data: '', keptAway: 'Ctrl+\\' });
+    expect(controlledInput('4')).toEqual({ data: '', keptAway: 'Ctrl+4' });
   });
 
-  it('sends anything else unchanged', () => {
-    expect(controlledInput('é')).toEqual({ kind: 'send', data: 'é' });
-    expect(controlledInput('hello')).toEqual({ kind: 'send', data: 'hello' });
-    expect(controlledInput('\u001b[A')).toEqual({ kind: 'send', data: '\u001b[A' });
+  it('sends a character without a control form unchanged', () => {
+    expect(controlledInput('é')).toEqual({ data: 'é', keptAway: null });
+  });
+
+  it('applies Ctrl to the first character of a longer input only', () => {
+    expect(controlledInput('hello')).toEqual({ data: '\bello', keptAway: null });
+    expect(controlledInput('\u001b[A')).toEqual({ data: '\u001b[A', keptAway: null });
+  });
+
+  it('keeps a suspending first character away and still sends the rest', () => {
+    expect(controlledInput('zap')).toEqual({ data: 'ap', keptAway: 'Ctrl+Z' });
   });
 });

@@ -117,3 +117,27 @@ export function isInside(
 export function phonePaneLayout(layout: PaneLayout, shown: PaneName): PaneLayout {
   return { ...layout, direction: 'column', maximized: shown };
 }
+
+export type PhonePanes = readonly (readonly [number, PaneName])[];
+
+const rememberedPhonePanes = 100;
+
+function isPhonePaneEntry(entry: unknown): entry is readonly [number, PaneName] {
+  return (
+    Array.isArray(entry) && entry.length === 2 && Number.isInteger(entry[0]) && isPaneName(entry[1])
+  );
+}
+
+export function parsePhonePanes(raw: string | null): PhonePanes {
+  const parsed = raw === null ? null : parseJson(raw);
+  return Array.isArray(parsed) ? parsed.filter(isPhonePaneEntry) : [];
+}
+
+export function phonePaneOf(panes: PhonePanes, cardId: number): PaneName {
+  return panes.find(([remembered]) => remembered === cardId)?.[1] ?? 'card';
+}
+
+export function withPhonePane(panes: PhonePanes, cardId: number, pane: PaneName): PhonePanes {
+  const others = panes.filter(([remembered]) => remembered !== cardId);
+  return [...others, [cardId, pane] as const].slice(-rememberedPhonePanes);
+}
