@@ -363,5 +363,108 @@ describe('PlanChecklist', () => {
       await userEvent.keyboard('{ArrowUp}');
       expect(onMove).not.toHaveBeenCalled();
     });
+
+    it('announces the new position after a keyboard move', async () => {
+      renderChecklist();
+      screen.getByRole('checkbox', { name: 'Done: Patch' }).focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowDown}{/Shift}{/Alt}');
+      expect(screen.getByRole('status').textContent).toBe('Step moved to 3 of 3');
+    });
+
+    it('announces nothing when a step cannot move further', async () => {
+      renderChecklist();
+      screen.getByRole('checkbox', { name: 'Done: Reproduce' }).focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowUp}{/Shift}{/Alt}');
+      expect(screen.getByRole('status').textContent).toBe('');
+    });
+
+    it('advertises the keyboard shortcut on every step', () => {
+      renderChecklist();
+      for (const row of screen.getAllByRole('listitem')) {
+        expect(row.getAttribute('aria-keyshortcuts')).toBe('Alt+Shift+ArrowUp Alt+Shift+ArrowDown');
+      }
+    });
+
+    it('keeps focus on the moved step after a keyboard move reorders the list', async () => {
+      const onMove = vi.fn();
+      const { rerender } = render(<PlanChecklist items={items} {...noHandlers} onMove={onMove} />);
+      const checkbox = screen.getByRole('checkbox', { name: 'Done: Patch' });
+      checkbox.focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowDown}{/Shift}{/Alt}');
+      const [first, patch, test] = items;
+      if (first === undefined || patch === undefined || test === undefined)
+        throw new Error('items');
+      rerender(<PlanChecklist items={[first, test, patch]} {...noHandlers} onMove={onMove} />);
+      expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Done: Patch' }));
+    });
+
+    it('ignores Alt+Shift+Arrow while a step is being edited', async () => {
+      const { onMove } = renderChecklist();
+      await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowDown}{/Shift}{/Alt}');
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('forgets a press released outside the row before any drag began', () => {
+      const { onMove } = renderChecklist();
+      placeRows();
+      const row = rowOf('1');
+      fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 20, clientY: 20 });
+      fireEvent.pointerUp(document.body, { pointerId: 1, clientX: 400, clientY: 400 });
+      fireEvent.pointerMove(row, { pointerId: 1, clientX: 20, clientY: 110 });
+      expect(row.classList.contains('dragging')).toBe(false);
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 110 });
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('captures the pointer only once a press moves 4 pixels', () => {
+      const captured = vi.spyOn(Element.prototype, 'setPointerCapture');
+      try {
+        renderChecklist();
+        const row = startDrag('1', 20, 22);
+        expect(captured).not.toHaveBeenCalled();
+        fireEvent.pointerMove(row, { pointerId: 1, clientX: 20, clientY: 90 });
+        expect(captured).toHaveBeenCalledOnce();
+      } finally {
+        captured.mockRestore();
+      }
+    });
+
+    it('still edits, sends and deletes from a step that can be dragged', async () => {
+      const onSend = vi.fn();
+      const onDelete = vi.fn();
+      const onRename = vi.fn();
+      render(
+        <PlanChecklist
+          items={items}
+          {...noHandlers}
+          sendable
+          onSend={onSend}
+          onDelete={onDelete}
+          onRename={onRename}
+        />,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+      await userEvent.type(screen.getByRole('textbox', { name: 'step 2' }), '!{Enter}');
+      expect(onSend).toHaveBeenCalledWith([20]);
+      expect(onDelete).toHaveBeenCalledWith(20, expect.any(Function));
+      expect(onRename).toHaveBeenCalledWith(20, 'Patch!');
+    });
+
+    it('does not start a drag from the send and delete buttons', () => {
+      renderChecklist();
+      placeRows();
+      const row = rowOf('2');
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Delete step Patch' }), {
+        button: 0,
+        pointerId: 1,
+        clientX: 20,
+        clientY: 60,
+      });
+      fireEvent.pointerMove(row, { pointerId: 1, clientX: 20, clientY: 120 });
+      expect(row.classList.contains('dragging')).toBe(false);
+    });
   });
 });

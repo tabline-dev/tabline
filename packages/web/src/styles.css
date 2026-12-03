@@ -857,11 +857,26 @@ button.status-item:hover {
 .step {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto;
   gap: 8px;
   align-items: start;
   padding: 4px 0;
   border-radius: 6px;
+}
+
+.step-grip {
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  line-height: 1.5;
+  letter-spacing: -0.2em;
+  padding: 0 4px;
+}
+
+.checklist ol.reordering {
+  cursor: grabbing;
+  user-select: none;
 }
 
 .step.dragging {
@@ -1617,7 +1632,6 @@ button.status-item:hover {
   background: var(--surface);
   color: var(--accent);
   white-space: nowrap;
-  box-shadow: 0 -6px 16px rgb(0 0 0 / 0.1);
 }
 
 .picker-new-session:hover,

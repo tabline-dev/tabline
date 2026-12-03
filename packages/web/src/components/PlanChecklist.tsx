@@ -3,6 +3,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
+import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
 
@@ -46,26 +47,6 @@ function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement 
   return target === undefined ? null : { after: target.id };
 }
 
-function useEscapeCancelsDrag(dragging: boolean, cancel: () => void): void {
-  const cancelDrag = useRef(cancel);
-  useEffect(() => {
-    cancelDrag.current = cancel;
-  });
-  useEffect(() => {
-    if (!dragging) return;
-    const cancelOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      cancelDrag.current();
-    };
-    window.addEventListener('keydown', cancelOnEscape, true);
-    return () => {
-      window.removeEventListener('keydown', cancelOnEscape, true);
-    };
-  }, [dragging]);
-}
-
 function startsOnControl(target: EventTarget): boolean {
   return target instanceof Element && target.closest('input, textarea, .step-tools') !== null;
 }
@@ -102,6 +83,18 @@ export function PlanChecklist({
     setDrag(null);
   };
   useEscapeCancelsDrag(drag !== null, endDrag);
+  const [announcement, setAnnouncement] = useState('');
+  useEffect(() => {
+    const forgetPress = () => {
+      press.current = null;
+    };
+    window.addEventListener('pointerup', forgetPress);
+    window.addEventListener('pointercancel', forgetPress);
+    return () => {
+      window.removeEventListener('pointerup', forgetPress);
+      window.removeEventListener('pointercancel', forgetPress);
+    };
+  }, []);
   const dragAt = (event: PointerEvent<HTMLElement>): StepDrag | null => {
     const pressed = press.current;
     if (pressed === null) return null;
@@ -112,6 +105,7 @@ export function PlanChecklist({
     return { itemId: pressed.itemId, fromIndex: pressed.fromIndex, gap };
   };
   const moveByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
+    if (event.target instanceof HTMLTextAreaElement) return;
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
@@ -119,6 +113,7 @@ export function PlanChecklist({
     const neighbour = items[up ? index - 1 : index + 1];
     if (neighbour === undefined) return;
     onMove(item.id, up ? { before: neighbour.id } : { after: neighbour.id });
+    setAnnouncement(`Step moved to ${String(up ? index : index + 2)} of ${String(items.length)}`);
   };
   const markedGap = movesStep(drag) ? drag.gap : null;
   const [newStep, setNewStep] = useState('');
@@ -145,7 +140,7 @@ export function PlanChecklist({
   };
   return (
     <div className="checklist">
-      <ol ref={list}>
+      <ol ref={list} className={drag === null ? undefined : 'reordering'}>
         {items.map((item, index) => {
           const next = items[index + 1];
           const started = item.startedAt !== null && !item.done;
@@ -169,10 +164,10 @@ export function PlanChecklist({
                 };
               }}
               onPointerMove={(event) => {
-                const next = dragAt(event);
-                if (next === null || next === drag) return;
+                const nextDrag = dragAt(event);
+                if (nextDrag === null || nextDrag === drag) return;
                 if (drag === null) event.currentTarget.setPointerCapture(event.pointerId);
-                setDrag(next);
+                setDrag(nextDrag);
               }}
               onPointerUp={(event) => {
                 const dropped = drag === null ? null : dragAt(event);
@@ -182,10 +177,14 @@ export function PlanChecklist({
               }}
               onPointerCancel={endDrag}
               onLostPointerCapture={endDrag}
+              aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
               onKeyDown={(event) => {
                 moveByKey(event, item, index);
               }}
             >
+              <span className="step-grip" aria-hidden="true">
+                ⋮⋮
+              </span>
               <span className={`step-check${started ? ' step-check-started' : ''}`}>
                 <input
                   type="checkbox"
@@ -246,6 +245,9 @@ export function PlanChecklist({
           );
         })}
       </ol>
+      <p role="status" className="visually-hidden">
+        {announcement}
+      </p>
       <form
         className="compose"
         onSubmit={(event) => {

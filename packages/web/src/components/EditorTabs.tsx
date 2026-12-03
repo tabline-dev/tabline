@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import type { GroupName } from '../workbench/groups.ts';
+import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
 export interface EditorTab {
@@ -60,26 +61,6 @@ function indexAfterDrop(drag: TabDrag): number {
 
 function movesTab(drag: TabDrag | null): drag is TabDrag {
   return drag !== null && indexAfterDrop(drag) !== drag.fromIndex;
-}
-
-function useEscapeCancelsDrag(dragging: boolean, cancel: () => void): void {
-  const cancelDrag = useRef(cancel);
-  useEffect(() => {
-    cancelDrag.current = cancel;
-  });
-  useEffect(() => {
-    if (!dragging) return;
-    const cancelOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault();
-      event.stopPropagation();
-      cancelDrag.current();
-    };
-    window.addEventListener('keydown', cancelOnEscape, true);
-    return () => {
-      window.removeEventListener('keydown', cancelOnEscape, true);
-    };
-  }, [dragging]);
 }
 
 export function editorTabId(cardId: number): string {
