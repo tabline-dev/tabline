@@ -67,7 +67,9 @@ async function copiesOf(context: RouteContext, sessionId: string): Promise<Sessi
       : (panes.find((pane) => paneShowsTarget(pane, tmuxTarget, tmuxSocket)) ?? null);
   return {
     session,
-    copies: findSessionCopies(context.processes, panes, session.id, recordedPid),
+    copies: findSessionCopies(context.processes, panes, session.id, recordedPid).filter(
+      (copy) => !pidSightedLaterByAnotherSession(context.db, session.id, copy.pid),
+    ),
     shownPane,
     recordedPid,
   };

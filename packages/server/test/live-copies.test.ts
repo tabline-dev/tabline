@@ -207,6 +207,24 @@ describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
     expect(board.processes.terminated).toEqual([]);
   });
 
+  it('never counts or stops a process that went on to another session', async () => {
+    const switchedPid = 4343;
+    const board = await boardWithCard({
+      fixed: new Map([
+        [originalPid, claudeEntry()],
+        [switchedPid, claudeEntry('--resume', sessionId)],
+      ]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    recordOutside(board, laterSessionId, switchedPid);
+    const { copies } = (await board.server.api('GET', copiesPath)).body as {
+      copies: { pid: number }[];
+    };
+    expect(copies.map((copy) => copy.pid)).toEqual([originalPid]);
+    expect((await board.server.api('POST', movePath, {})).status).toBe(201);
+    expect(board.processes.terminated).toEqual([originalPid]);
+  });
+
   it('stops every copy outside tmux that resumes the session before moving it', async () => {
     const strayPid = 4343;
     const board = await boardWithCard({
