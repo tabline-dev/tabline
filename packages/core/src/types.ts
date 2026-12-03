@@ -132,3 +132,26 @@ export interface SessionSummary {
   readonly projectPath: string;
   readonly cardTitle: string | null;
 }
+
+export interface TrackedSession {
+  readonly id: string;
+  readonly state: SessionState;
+  readonly cardId: number | null;
+  readonly cardTitle: string | null;
+}
+
+export interface MachineSession {
+  readonly id: string;
+  readonly title: string;
+  readonly cwd: string;
+  readonly lastActivityAt: string;
+  readonly live: false;
+  readonly cardId: number | null;
+}
+
+export interface MachineSessionList {
+  readonly sessions: readonly SessionSummary[];
+  readonly machine: readonly MachineSession[];
+  readonly complete: boolean;
+  readonly home: string;
+}

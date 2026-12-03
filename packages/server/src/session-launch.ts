@@ -131,9 +131,10 @@ async function launchResumed(
   context: RouteContext,
   session: Session,
   cardId: number | null,
+  cwd: string | null = null,
 ): Promise<RouteResult> {
-  const project = getProject(context.db, session.projectId);
-  const name = await launchInTmux(context, project.path, cardId, session.id);
+  const folder = cwd ?? getProject(context.db, session.projectId).path;
+  const name = await launchInTmux(context, folder, cardId, session.id);
   const pane = await paneOfSessionAsync(context.tmux, name);
   recordLaunch(context.db, session.id, {
     tmuxTarget: name,
@@ -152,6 +153,7 @@ export function resumeSession(
   context: RouteContext,
   sessionId: string,
   cardId: number,
+  cwd: string | null = null,
 ): Promise<RouteResult> {
   requireTmux(context.env);
   return context.launches.hold(sessionKey(sessionId), async () => {
@@ -166,7 +168,7 @@ export function resumeSession(
         'running-elsewhere',
       );
     }
-    return await launchResumed(context, found.session, cardId);
+    return await launchResumed(context, found.session, cardId, cwd);
   });
 }
 

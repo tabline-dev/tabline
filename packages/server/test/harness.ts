@@ -35,6 +35,8 @@ export interface TestServerOptions {
   readonly claudeStopTimeoutMs?: number;
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
+  readonly claudeProjectsFolder?: string;
+  readonly machineScanWaitMs?: number;
 }
 
 function isolatedEnv(): NodeJS.ProcessEnv {
@@ -70,6 +72,10 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       : { claudeStopTimeoutMs: options.claudeStopTimeoutMs }),
     ...(options.autoSendBatchMs === undefined ? {} : { autoSendBatchMs: options.autoSendBatchMs }),
     ...(options.resumeCheckMs === undefined ? {} : { resumeCheckMs: options.resumeCheckMs }),
+    claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
+    ...(options.machineScanWaitMs === undefined
+      ? {}
+      : { machineScanWaitMs: options.machineScanWaitMs }),
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

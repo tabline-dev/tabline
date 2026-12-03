@@ -50,6 +50,7 @@ import {
   sessionIdParam,
 } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
+import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { sendStepsToSession } from './send-steps.ts';
 import {
@@ -253,7 +254,10 @@ export const apiRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/sessions$/,
     changesData: false,
-    handle: ({ db }) => ok(listLiveSessions(db)),
+    handle: (context) =>
+      context.query.get('scope') === 'machine'
+        ? listMachineSessions(context)
+        : ok(listLiveSessions(context.db)),
   },
   {
     method: 'GET',
@@ -285,6 +289,13 @@ export const apiRoutes: readonly Route[] = [
     pattern: /^\/api\/sessions\/([^/]+)\/card$/,
     changesData: true,
     handle: ({ db, params }) => createSessionCard(db, sessionIdParam(params, 0, 'session')),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/resume$/,
+    changesData: true,
+    handle: (context) =>
+      resumeMachineSession(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'POST',

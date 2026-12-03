@@ -10,13 +10,13 @@ import {
   getSession,
   inTransaction,
   listCardSummaries,
+  projectRootOf,
   recordCardContext,
   setCardStatus,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { type Context, requireSessionId, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
-import { projectRootOf } from '../git-root.ts';
 import { renderCard } from '../render-card.ts';
 
 const usage = {

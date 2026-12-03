@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
+import type { MachineSessionScanner } from './machine-sessions.ts';
 import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
 
@@ -19,6 +20,9 @@ export interface RouteContext {
   readonly launches: KeyedLock;
   readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
+  readonly machineSessions: MachineSessionScanner;
+  readonly machineScanWaitMs: number;
+  readonly home: string;
 }
 
 export interface RouteResult {

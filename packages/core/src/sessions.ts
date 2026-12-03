@@ -3,7 +3,7 @@ import { getCardView } from './card-view.ts';
 import { cardExists, createCard, getCard, setCardStatus } from './cards.ts';
 import * as column from './columns.ts';
 import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from './errors.ts';
-import { getProject } from './projects.ts';
+import { ensureProject, getProject } from './projects.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import {
@@ -17,6 +17,7 @@ import {
   type SessionTitle,
   sessionStates,
   sessionTitleKinds,
+  type TrackedSession,
 } from './types.ts';
 
 export interface SessionSighting {
@@ -276,12 +277,16 @@ export function listLiveSessions(db: DatabaseSync): SessionSummary[] {
 
 const sessionCardTitleLength = 60;
 
+function cutCardTitle(text: string): string {
+  return Array.from(text).slice(0, sessionCardTitleLength).join('').trimEnd();
+}
+
 function cardTitleForSession(session: Session, projectName: string): string {
   const title = session.title?.trim() ?? '';
   if (title !== '') return title;
   const firstLine = (session.lastMessage ?? '').split('\n', 1)[0]?.trim() ?? '';
   if (firstLine === '') return `Session in ${projectName}`;
-  return Array.from(firstLine).slice(0, sessionCardTitleLength).join('').trimEnd();
+  return cutCardTitle(firstLine);
 }
 
 export function createCardForSession(db: DatabaseSync, sessionId: string): CardView {
@@ -297,6 +302,68 @@ export function createCardForSession(db: DatabaseSync, sessionId: string): CardV
     attachSessionToCard(db, sessionId, card.id);
     return getCardView(db, card.id);
   });
+}
+
+export interface MachineSessionAdoption {
+  readonly sessionId: string;
+  readonly projectPath: string;
+  readonly title: SessionTitle | null;
+  readonly fallbackTitle: string;
+}
+
+function findSession(db: DatabaseSync, sessionId: string): Session | null {
+  const row = db.prepare('SELECT * FROM session WHERE id = ?').get(sessionId);
+  return row === undefined ? null : toSession(row);
+}
+
+function bindNewCard(db: DatabaseSync, session: Session, title: string): CardView {
+  const card = createCard(db, { projectId: session.projectId, title, createdBy: 'user' });
+  attachSessionToCard(db, session.id, card.id);
+  return getCardView(db, card.id);
+}
+
+export function adoptMachineSession(db: DatabaseSync, adoption: MachineSessionAdoption): CardView {
+  return inTransaction(db, () => {
+    const title = cutCardTitle(adoption.title?.text ?? adoption.fallbackTitle);
+    const tracked = findSession(db, adoption.sessionId);
+    if (tracked?.cardId != null) return getCardView(db, tracked.cardId);
+    if (tracked !== null) {
+      return bindNewCard(db, keepTitle(db, tracked, adoption.title), title);
+    }
+    const project = ensureProject(db, adoption.projectPath);
+    const row = db
+      .prepare(
+        `INSERT INTO session (id, project_id, state, title, title_kind)
+         VALUES (?, ?, 'ended', ?, ?) RETURNING *`,
+      )
+      .get(
+        adoption.sessionId,
+        project.id,
+        adoption.title?.text ?? null,
+        adoption.title?.kind ?? null,
+      );
+    return bindNewCard(
+      db,
+      toSession(column.requireRow(row, () => new SessionNotFound(adoption.sessionId))),
+      title,
+    );
+  });
+}
+
+export function listTrackedSessions(db: DatabaseSync): TrackedSession[] {
+  return db
+    .prepare(
+      `SELECT session.id, session.state, session.card_id, card.title AS card_title
+       FROM session LEFT JOIN card ON card.id = session.card_id
+       ORDER BY session.id`,
+    )
+    .all()
+    .map((row) => ({
+      id: column.text(row, 'id'),
+      state: column.oneOf(row, 'state', sessionStates),
+      cardId: column.nullableInteger(row, 'card_id'),
+      cardTitle: column.nullableText(row, 'card_title'),
+    }));
 }
 
 export function toSession(row: column.Row): Session {

@@ -16,6 +16,7 @@ import {
   pauseCheckOf,
   pauseSession,
   pidSightedLaterByAnotherSession,
+  projectRootOf,
   readTranscriptTitle,
   recordCardContext,
   recordHandoff,
@@ -34,7 +35,6 @@ import {
   processTableOfThisSystem,
 } from '@tracker/server/claude-process';
 import { positiveIntegerOf } from '../args.ts';
-import { projectRootOf } from '../git-root.ts';
 import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
 import {

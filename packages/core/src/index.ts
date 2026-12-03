@@ -39,8 +39,10 @@ export {
   startPlanItem,
   stepsAwaitingSend,
 } from './plan.ts';
+export { projectRootOf } from './project-root.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
 export {
+  adoptMachineSession,
   attachSessionToCard,
   cardOfSession,
   clearPause,
@@ -48,6 +50,8 @@ export {
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  listTrackedSessions,
+  type MachineSessionAdoption,
   pauseSession,
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,

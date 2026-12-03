@@ -1,11 +1,13 @@
 import { appendFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { homedir } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
   CardNotFound,
+  claudeProjectsFolder,
   databasePath,
   errorLogPath,
   NoteNotFound,
@@ -28,6 +30,7 @@ import {
 import { createGuard, type Guard, refusalOf } from './guard.ts';
 import { HttpError, readJsonObject, sendJson } from './http-json.ts';
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
+import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
@@ -46,6 +49,7 @@ import { ensureToken } from './token.ts';
 export const loopback = '127.0.0.1';
 export const defaultPort = 4477;
 const defaultReconcileMs = 10_000;
+const defaultMachineScanWaitMs = 2000;
 export const defaultWebRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
 
 export interface ServerOptions {
@@ -62,6 +66,8 @@ export interface ServerOptions {
   readonly claudeStopTimeoutMs?: number;
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
+  readonly claudeProjectsFolder?: string;
+  readonly machineScanWaitMs?: number;
 }
 
 export interface RunningServer {
@@ -86,6 +92,9 @@ interface Setup {
   readonly launches: KeyedLock;
   readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
+  readonly machineSessions: MachineSessionScanner;
+  readonly machineScanWaitMs: number;
+  readonly userHome: string;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -149,6 +158,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   );
   const url = `http://${loopback}:${String(port)}`;
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
+  const userHome = env['HOME'] ?? homedir();
   const setup: Setup = {
     home: options.home,
     db,
@@ -164,6 +174,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     launches: createKeyedLock(),
     sends,
     cardLaunches: new Map(),
+    machineSessions: createMachineSessionScanner(
+      options.claudeProjectsFolder ?? claudeProjectsFolder(env, userHome),
+    ),
+    machineScanWaitMs: options.machineScanWaitMs ?? defaultMachineScanWaitMs,
+    userHome,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -302,6 +317,9 @@ async function dispatch(
     launches: setup.launches,
     sends: setup.sends,
     cardLaunches: setup.cardLaunches,
+    machineSessions: setup.machineSessions,
+    machineScanWaitMs: setup.machineScanWaitMs,
+    home: setup.userHome,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();
