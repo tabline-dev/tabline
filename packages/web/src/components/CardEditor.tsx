@@ -1,6 +1,17 @@
 import { type CardStatus, cardStatuses } from '@tracker/core/types';
-import { useEffect, useRef, useState } from 'react';
-import { addItem, addNote, getCard, moveItem, updateCard, updateItem } from '../api/client.ts';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  addItem,
+  addNote,
+  deleteItem,
+  deleteNote,
+  getCard,
+  moveItem,
+  restoreItem,
+  restoreNote,
+  updateCard,
+  updateItem,
+} from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
@@ -12,6 +23,7 @@ import { NotesFeed } from './NotesFeed.tsx';
 import { PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
+import { UndoToast } from './UndoToast.tsx';
 
 const statusLabels: Readonly<Record<CardStatus, string>> = {
   backlog: 'Backlog',
@@ -21,6 +33,12 @@ const statusLabels: Readonly<Record<CardStatus, string>> = {
 
 function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
+}
+
+interface Deletion {
+  readonly key: number;
+  readonly message: string;
+  readonly restore: () => Promise<unknown>;
 }
 
 async function cardOrNull(cardId: number) {
@@ -52,6 +70,24 @@ export function CardEditor({
   const heading = useRef<HTMLHeadingElement>(null);
   const settled = useRef(false);
   const [terminalCanTakeFocus] = useState(() => paneLayoutSetting.read().maximized !== 'card');
+  const [deletion, setDeletion] = useState<Deletion | null>(null);
+  const deletionCount = useRef(0);
+  const dismissDeletion = useCallback(() => {
+    setDeletion(null);
+  }, []);
+  const deleteThenOfferUndo = (
+    message: string,
+    remove: () => Promise<unknown>,
+    restore: () => Promise<unknown>,
+  ) => {
+    performAndWait(remove).then(
+      () => {
+        deletionCount.current += 1;
+        setDeletion({ key: deletionCount.current, message, restore });
+      },
+      () => undefined,
+    );
+  };
   const loaded = view.status === 'ready' ? view.value : undefined;
   const missing = loaded === null;
   const attachesByItself =
@@ -137,13 +173,37 @@ export function CardEditor({
               onMove={(itemId, placement) => {
                 perform(() => moveItem(cardId, itemId, placement));
               }}
+              onDelete={(itemId) => {
+                deleteThenOfferUndo(
+                  'Step deleted',
+                  () => deleteItem(cardId, itemId),
+                  () => restoreItem(cardId, itemId),
+                );
+              }}
             />
             <h3>Notes</h3>
             <NotesFeed
               notes={notes}
               onAdd={(body) => performAndWait(() => addNote(cardId, body))}
+              onDelete={(noteId) => {
+                deleteThenOfferUndo(
+                  'Note deleted',
+                  () => deleteNote(cardId, noteId),
+                  () => restoreNote(cardId, noteId),
+                );
+              }}
             />
             <SessionHistory sessions={sessions} />
+            {deletion !== null && (
+              <UndoToast
+                key={deletion.key}
+                message={deletion.message}
+                onUndo={() => {
+                  perform(deletion.restore);
+                }}
+                onDismiss={dismissDeletion}
+              />
+            )}
           </div>
         }
         terminalPane={(shown) => (

@@ -1,10 +1,13 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { singleLine } from '../single-line.ts';
+import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 
 export interface EditableTextProps {
   readonly value: string;
   readonly label: string;
   readonly onSave: (value: string) => void;
   readonly multiline?: boolean;
+  readonly wraps?: boolean;
   readonly placeholder?: string;
   readonly className?: string;
 }
@@ -14,6 +17,7 @@ export function EditableText({
   label,
   onSave,
   multiline = false,
+  wraps = false,
   placeholder = '',
   className = '',
 }: EditableTextProps) {
@@ -44,9 +48,13 @@ export function EditableText({
     );
   }
   const save = () => {
-    const next = multiline ? draft : draft.trim();
+    const next = multiline ? draft : singleLine(draft);
     if (next !== value && (multiline || next !== '')) onSave(next);
     setDraft(null);
+  };
+  const saveByKeyboard = () => {
+    endedByKeyboard.current = true;
+    save();
   };
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -54,10 +62,9 @@ export function EditableText({
       endedByKeyboard.current = true;
       setDraft(null);
     }
-    if (event.key === 'Enter' && !multiline) {
+    if (event.key === 'Enter' && !multiline && !wraps) {
       event.preventDefault();
-      endedByKeyboard.current = true;
-      save();
+      saveByKeyboard();
     }
   };
   const shared = {
@@ -70,6 +77,17 @@ export function EditableText({
     },
     onKeyDown,
   };
+  if (wraps) {
+    return (
+      <AutoGrowTextArea
+        {...shared}
+        onEnter={saveByKeyboard}
+        onChange={(event) => {
+          setDraft(event.target.value);
+        }}
+      />
+    );
+  }
   return multiline ? (
     <textarea
       {...shared}

@@ -32,6 +32,7 @@ const noHandlers = {
   onAdd: vi.fn(() => Promise.resolve()),
   onRename: vi.fn(),
   onMove: vi.fn(),
+  onDelete: vi.fn(),
 };
 
 function renderChecklist() {
@@ -40,6 +41,7 @@ function renderChecklist() {
     onAdd: vi.fn(() => Promise.resolve()),
     onRename: vi.fn(),
     onMove: vi.fn(),
+    onDelete: vi.fn(),
   };
   render(<PlanChecklist items={items} {...handlers} />);
   return handlers;
@@ -95,10 +97,45 @@ describe('PlanChecklist', () => {
     expect((field as HTMLInputElement).value).toBe('Ship');
   });
 
+  it('shows the Add step button only while the new step has text', async () => {
+    const { onAdd } = renderChecklist();
+    const field = screen.getByRole('textbox', { name: 'New step' });
+    expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull();
+    await userEvent.type(field, '   ');
+    expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull();
+    await userEvent.type(field, 'Ship');
+    await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
+    expect(onAdd).toHaveBeenCalledWith('Ship');
+  });
+
+  it('keeps a line break typed into a new step as a space', async () => {
+    const { onAdd } = renderChecklist();
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'New step' }),
+      'Ship{Shift>}{Enter}{/Shift}to staging{Enter}',
+    );
+    expect(onAdd).toHaveBeenCalledWith('Ship to staging');
+  });
+
+  it('deletes a step with its delete button', async () => {
+    const { onDelete } = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    expect(onDelete).toHaveBeenCalledWith(20);
+  });
+
   it('renames a step', async () => {
     const { onRename } = renderChecklist();
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 3' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'step 3' }), ' on Safari{Enter}');
+    expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari');
+  });
+
+  it('renames a step in a field that wraps, keeping a line break as a space', async () => {
+    const { onRename } = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 3' }));
+    const field = screen.getByRole('textbox', { name: 'step 3' });
+    expect(field.tagName).toBe('TEXTAREA');
+    await userEvent.type(field, '{Shift>}{Enter}{/Shift}on Safari{Enter}');
     expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari');
   });
 

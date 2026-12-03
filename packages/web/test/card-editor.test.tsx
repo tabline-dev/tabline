@@ -9,6 +9,10 @@ const client = vi.hoisted(() => ({
   moveItem: vi.fn(),
   addItem: vi.fn(),
   addNote: vi.fn(),
+  deleteItem: vi.fn(),
+  restoreItem: vi.fn(),
+  deleteNote: vi.fn(),
+  restoreNote: vi.fn(),
   startSession: vi.fn(),
   listSessionCopies: vi.fn(() => Promise.resolve({ copies: [] })),
 }));
@@ -106,6 +110,41 @@ describe('CardEditor', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), 'Seen on iOS');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
     expect(client.addNote).toHaveBeenCalledWith(1, 'Seen on iOS');
+  });
+
+  it('deletes a step and brings it back from the Undo toast', async () => {
+    client.deleteItem.mockResolvedValue(view);
+    client.restoreItem.mockResolvedValue(view);
+    renderEditor({
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    expect(client.deleteItem).toHaveBeenCalledWith(1, 7);
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    expect(undo.closest('[role="status"]')?.textContent).toBe('Step deleted · Undo');
+    await userEvent.click(undo);
+    expect(client.restoreItem).toHaveBeenCalledWith(1, 7);
+    await waitFor(() => {
+      expect(screen.queryByText('Step deleted')).toBeNull();
+    });
+  });
+
+  it('deletes a note and brings it back from the Undo toast', async () => {
+    client.deleteNote.mockResolvedValue(view);
+    client.restoreNote.mockResolvedValue(view);
+    renderEditor({
+      notes: [
+        { id: 9, cardId: 1, author: 'user', body: 'Old', createdAt: '2026-11-27T10:00:00.000Z' },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete note' }));
+    expect(client.deleteNote).toHaveBeenCalledWith(1, 9);
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    expect(client.restoreNote).toHaveBeenCalledWith(1, 9);
   });
 
   it('shows the alert when saving the status fails', async () => {

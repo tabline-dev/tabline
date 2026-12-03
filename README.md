@@ -34,6 +34,8 @@ Sessions shows one tab per card you are following. Tabs open by themselves when 
 
 An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its Move menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
 
+In the Card pane, the fields for a new step or note wrap long text and grow with it; Enter adds, Shift+Enter starts a new line. Hover a step or note to delete it; the toast that follows offers Undo for six seconds. `trk plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.
+
 Press Ctrl+K (Cmd+K on macOS) to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. The `+` button after the tabs lists the live sessions not already open, including those started without a card, by name and the full path of their project. The name is the card's title, else the session's own Claude Code title (the one `/rename` sets, or the one Claude Code generates), else the first line of its last reply. Choosing a session without a card makes a card for it, named the same way, and opens it. New session, at the top of that list, asks for a folder and a session name, adds the folder as a project if it is new, makes a card with that name and starts Claude Code for it in tmux. The agent in that session learns about its new card with your next prompt: when a session's card changed since its context was last given, the prompt hook hands it the card the way session start does. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
 
 On Linux with GNOME Terminal, the embedded terminal takes the colours, font and cursor of your default GNOME Terminal profile. Choose Tracker under Settings → Terminal colors for the board's own look. When the program in the terminal follows the mouse, as Claude Code does, the wheel and the touchpad scroll it by one line per text line of movement, without the damping xterm.js applies; Settings → Terminal scroll speed makes that slower or faster.
@@ -58,7 +60,7 @@ After `/clear` the new session keeps the card only when Claude Code exports `CLA
 
 A session started outside tmux cannot be shown in the browser and in its own terminal at once: moving it into the board ends it in the original terminal. Start sessions with `trk run` when you want both, since a tmux session can be attached from a normal terminal and from the board together.
 
-Step numbers can change when someone reorders the plan on the board; `trk plan check`, `uncheck` and `edit` echo the step they touched so an agent can notice.
+Step numbers can change when someone reorders or deletes steps on the board; `trk plan check`, `uncheck`, `edit` and `remove` echo the step they touched so an agent can notice.
 
 ## License
 

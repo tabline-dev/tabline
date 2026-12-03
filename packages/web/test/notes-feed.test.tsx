@@ -22,7 +22,7 @@ describe('NotesFeed', () => {
         createdAt: '2026-11-27T11:00:00.000Z',
       },
     ];
-    render(<NotesFeed notes={notes} onAdd={vi.fn()} />);
+    render(<NotesFeed notes={notes} onAdd={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText(`You · ${dateTime(notes[0]?.createdAt ?? '')}`)).toBeDefined();
     expect(
       screen.getByText(`Session abcdef12 · ${dateTime(notes[1]?.createdAt ?? '')}`),
@@ -33,21 +33,47 @@ describe('NotesFeed', () => {
   });
 
   it('says there are no notes yet when the card has none', () => {
-    render(<NotesFeed notes={[]} onAdd={vi.fn()} />);
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText('No notes yet.')).toBeDefined();
   });
 
-  it('does not add a blank note', async () => {
+  it('offers Add note only while the note has text and adds nothing blank', async () => {
     const onAdd = vi.fn(() => Promise.resolve());
-    render(<NotesFeed notes={[]} onAdd={onAdd} />);
-    await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), '   ');
-    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
+    await userEvent.type(field, '   {Enter}');
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
     expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('adds a note on Enter and keeps the line breaks typed with Shift+Enter', async () => {
+    const onAdd = vi.fn(() => Promise.resolve());
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'New note' }),
+      'Seen on iOS{Shift>}{Enter}{/Shift}and Android{Enter}',
+    );
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS\nand Android');
+  });
+
+  it('deletes a note with its delete button', async () => {
+    const onDelete = vi.fn();
+    const note = {
+      id: 4,
+      cardId: 1,
+      author: 'user',
+      body: 'Old',
+      createdAt: '2026-11-27T10:00:00.000Z',
+    };
+    render(<NotesFeed notes={[note]} onAdd={vi.fn()} onDelete={onDelete} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete note' }));
+    expect(onDelete).toHaveBeenCalledWith(4);
   });
 
   it('clears the note field once the note was added', async () => {
     const onAdd = vi.fn(() => Promise.resolve());
-    render(<NotesFeed notes={[]} onAdd={onAdd} />);
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
     const field = screen.getByRole('textbox', { name: 'New note' });
     await userEvent.type(field, '  Seen on iOS  ');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
@@ -59,7 +85,7 @@ describe('NotesFeed', () => {
 
   it('keeps the typed note when adding it fails', async () => {
     const onAdd = vi.fn(() => Promise.reject(new Error('offline')));
-    render(<NotesFeed notes={[]} onAdd={onAdd} />);
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
     const field = screen.getByRole('textbox', { name: 'New note' });
     await userEvent.type(field, 'Seen on iOS');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));

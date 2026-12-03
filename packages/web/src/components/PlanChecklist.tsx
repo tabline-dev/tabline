@@ -1,7 +1,9 @@
 import type { ItemPlacement, PlanItem } from '@tracker/core/types';
 import { useState } from 'react';
 import { authorName } from '../authors.ts';
+import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
+import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
 
 export interface PlanChecklistProps {
@@ -10,11 +12,29 @@ export interface PlanChecklistProps {
   readonly onAdd: (text: string) => Promise<void>;
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
+  readonly onDelete: (itemId: number) => void;
 }
 
-export function PlanChecklist({ items, onToggle, onAdd, onRename, onMove }: PlanChecklistProps) {
+export function PlanChecklist({
+  items,
+  onToggle,
+  onAdd,
+  onRename,
+  onMove,
+  onDelete,
+}: PlanChecklistProps) {
   const [dragged, setDragged] = useState<number | null>(null);
   const [newStep, setNewStep] = useState('');
+  const addNewStep = () => {
+    const text = singleLine(newStep);
+    if (text === '') return;
+    onAdd(text).then(
+      () => {
+        setNewStep('');
+      },
+      () => undefined,
+    );
+  };
   return (
     <div className="checklist">
       <ol>
@@ -60,6 +80,7 @@ export function PlanChecklist({ items, onToggle, onAdd, onRename, onMove }: Plan
                 }}
               />
               <EditableText
+                wraps
                 value={item.text}
                 label={`step ${String(item.position)}`}
                 onSave={(text) => {
@@ -89,32 +110,43 @@ export function PlanChecklist({ items, onToggle, onAdd, onRename, onMove }: Plan
                     ↓
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="delete-button"
+                  aria-label={`Delete step ${item.text}`}
+                  onClick={() => {
+                    onDelete(item.id);
+                  }}
+                >
+                  ×
+                </button>
               </span>
             </li>
           );
         })}
       </ol>
       <form
+        className="compose"
         onSubmit={(event) => {
           event.preventDefault();
-          const text = newStep.trim();
-          if (text === '') return;
-          onAdd(text).then(
-            () => {
-              setNewStep('');
-            },
-            () => undefined,
-          );
+          addNewStep();
         }}
       >
-        <input
+        <AutoGrowTextArea
           aria-label="New step"
           placeholder="Add a step"
+          className="compose-field"
           value={newStep}
+          onEnter={addNewStep}
           onChange={(event) => {
             setNewStep(event.target.value);
           }}
         />
+        {newStep.trim() !== '' && (
+          <button type="submit" className="compose-button">
+            Add step
+          </button>
+        )}
       </form>
     </div>
   );

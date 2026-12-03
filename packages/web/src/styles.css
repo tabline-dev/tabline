@@ -1197,6 +1197,80 @@ button.status-item:hover {
   opacity: 1;
 }
 
+.auto-grow {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow-y: auto;
+  max-height: calc(8lh + 14px);
+}
+
+.compose {
+  position: relative;
+}
+
+.compose-field {
+  padding-right: 6.5rem;
+}
+
+.compose-button {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  padding: 1px 8px;
+  font-size: 0.875rem;
+}
+
+.note-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.delete-button:hover,
+.delete-button:focus-visible {
+  color: var(--danger);
+}
+
+.note-delete {
+  opacity: 0;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.note:hover .note-delete,
+.note:focus-within .note-delete {
+  opacity: 1;
+}
+
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}
+
+.undo-toast button {
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  padding: 2px 6px;
+}
+
 .terminal-pane {
   height: 100%;
   display: flex;

@@ -2,14 +2,26 @@ import type { Note } from '@tracker/core/types';
 import { useState } from 'react';
 import { authorName } from '../authors.ts';
 import { dateTime } from '../time.ts';
+import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
   readonly onAdd: (body: string) => Promise<void>;
+  readonly onDelete: (noteId: number) => void;
 }
 
-export function NotesFeed({ notes, onAdd }: NotesFeedProps) {
+export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
   const [body, setBody] = useState('');
+  const addNote = () => {
+    const trimmed = body.trim();
+    if (trimmed === '') return;
+    onAdd(trimmed).then(
+      () => {
+        setBody('');
+      },
+      () => undefined,
+    );
+  };
   return (
     <div>
       {notes.length === 0 ? (
@@ -18,36 +30,46 @@ export function NotesFeed({ notes, onAdd }: NotesFeedProps) {
         <ul className="notes">
           {notes.map((note) => (
             <li key={note.id} className="note">
-              <div className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</div>
+              <div className="note-header">
+                <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
+                <button
+                  type="button"
+                  className="delete-button note-delete"
+                  aria-label="Delete note"
+                  onClick={() => {
+                    onDelete(note.id);
+                  }}
+                >
+                  ×
+                </button>
+              </div>
               {note.body}
             </li>
           ))}
         </ul>
       )}
       <form
+        className="compose"
         onSubmit={(event) => {
           event.preventDefault();
-          const trimmed = body.trim();
-          if (trimmed === '') return;
-          onAdd(trimmed).then(
-            () => {
-              setBody('');
-            },
-            () => undefined,
-          );
+          addNote();
         }}
       >
-        <textarea
+        <AutoGrowTextArea
           aria-label="New note"
           placeholder="Write a note"
-          rows={2}
-          className="editable-field"
+          className="compose-field"
           value={body}
+          onEnter={addNote}
           onChange={(event) => {
             setBody(event.target.value);
           }}
         />
-        <button type="submit">Add note</button>
+        {body.trim() !== '' && (
+          <button type="submit" className="compose-button">
+            Add note
+          </button>
+        )}
       </form>
     </div>
   );

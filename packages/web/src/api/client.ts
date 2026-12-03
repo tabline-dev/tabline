@@ -155,6 +155,28 @@ export function moveItem(
   ) as Promise<CardView>;
 }
 
+export function deleteItem(cardId: number, itemId: number): Promise<CardView> {
+  return request('DELETE', `${cardPath(cardId)}/items/${String(itemId)}`) as Promise<CardView>;
+}
+
+export function restoreItem(cardId: number, itemId: number): Promise<CardView> {
+  return request(
+    'POST',
+    `${cardPath(cardId)}/items/${String(itemId)}/restore`,
+  ) as Promise<CardView>;
+}
+
+export function deleteNote(cardId: number, noteId: number): Promise<CardView> {
+  return request('DELETE', `${cardPath(cardId)}/notes/${String(noteId)}`) as Promise<CardView>;
+}
+
+export function restoreNote(cardId: number, noteId: number): Promise<CardView> {
+  return request(
+    'POST',
+    `${cardPath(cardId)}/notes/${String(noteId)}/restore`,
+  ) as Promise<CardView>;
+}
+
 export function addNote(cardId: number, body: string): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/notes`, { body }) as Promise<CardView>;
 }
