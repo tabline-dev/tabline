@@ -7,7 +7,6 @@ import {
   createCardForSession,
   deleteEmptyCard,
   deleteNote,
-  deletePlanItem,
   editPlanItem,
   ensureProject,
   getCard,
@@ -63,6 +62,7 @@ import {
 } from './session-launch.ts';
 import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
 import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
+import { deleteStepTellingSession } from './step-cancel.ts';
 
 const id = '([1-9][0-9]{0,14})';
 
@@ -176,10 +176,14 @@ export const apiRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: cardRoute(`/items/${id}`),
     changesData: true,
-    handle: ({ db, params }) => {
+    handle: async ({ db, env, processes, sends, params }) => {
       const cardId = numberParam(params, 0);
-      deletePlanItem(db, cardId, numberParam(params, 1));
-      return ok(getCardView(db, cardId));
+      const sessionNotice = await deleteStepTellingSession(
+        { db, env, processes, sends },
+        cardId,
+        numberParam(params, 1),
+      );
+      return ok({ ...getCardView(db, cardId), sessionNotice });
     },
   },
   {

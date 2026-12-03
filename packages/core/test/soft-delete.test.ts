@@ -6,10 +6,12 @@ import { addNote, deleteNote, listNotes, restoreNote } from '../src/notes.ts';
 import {
   addPlanItem,
   deletePlanItem,
+  forgetStepStart,
   listPlanItems,
   movePlanItem,
   restorePlanItem,
   setPlanItemDone,
+  startPlanItem,
 } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -188,5 +190,17 @@ describe('deleted steps and notes', () => {
     deleteNote(db, card.id, addNote(db, card.id, 'user', 'gone').id);
     deleteEmptyCard(db, card.id);
     expect(cardExists(db, card.id)).toBe(false);
+  });
+});
+
+describe('forgetting the start of a cancelled step', () => {
+  it('brings a deleted step back as open, not in progress', () => {
+    const { db, card } = cardWithPlan();
+    const patch = idOfStep(db, card.id, 'Patch');
+    startPlanItem(db, card.id, 2);
+    deletePlanItem(db, card.id, patch);
+    forgetStepStart(db, card.id, patch);
+    restorePlanItem(db, card.id, patch);
+    expect(listPlanItems(db, card.id).find((item) => item.id === patch)?.startedAt).toBeNull();
   });
 });

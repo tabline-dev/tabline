@@ -31,6 +31,7 @@ export {
   cardsWithStepsAwaitingSend,
   deletePlanItem,
   editPlanItem,
+  forgetStepStart,
   listPlanItems,
   markStepsSent,
   movePlanItem,

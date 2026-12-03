@@ -41,3 +41,7 @@ export function stepsMessage(
 ): string {
   return `${workRequest(cardId, steps, choice)}\n${progressRequest}`;
 }
+
+export function stepCancelledMessage(cardId: number, step: PlanItem): string {
+  return `The user cancelled step ${String(step.position)} "${pastableText(step.text)}" on card #${String(cardId)}. Stop working on it and do not redo it.`;
+}
