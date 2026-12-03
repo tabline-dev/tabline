@@ -19,19 +19,26 @@ function step(position: number, text: string): PlanItem {
 describe('stepsMessage', () => {
   it('asks for every open step of the card in order, numbered as on the card', () => {
     expect(stepsMessage(6, [step(2, 'Patch'), step(4, 'Ship')], 'open-steps')).toBe(
-      'Work on the open steps of tracker card #6, in order, and keep the card current:\n2. Patch\n4. Ship',
+      'Work on the open steps of tracker card #6, in order, and keep the card current:\n2. Patch\n4. Ship\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
     );
   });
 
   it('asks for one step by its number with its text', () => {
     expect(stepsMessage(6, [step(3, 'Write the test')], 'chosen-steps')).toBe(
-      'Work on step 3 of tracker card #6 and keep the card current: Write the test',
+      'Work on step 3 of tracker card #6 and keep the card current: Write the test\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
     );
   });
 
   it('asks for several chosen steps as a numbered list', () => {
     expect(stepsMessage(6, [step(3, 'Patch'), step(5, 'Ship')], 'chosen-steps')).toBe(
-      'Work on these steps of tracker card #6, in order, and keep the card current:\n3. Patch\n5. Ship',
+      'Work on these steps of tracker card #6, in order, and keep the card current:\n3. Patch\n5. Ship\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
+    );
+  });
+
+  it('asks the agent to mark each step it begins and each step it finishes', () => {
+    const message = stepsMessage(6, [step(3, 'Patch')], 'chosen-steps');
+    expect(message.split('\n').at(-1)).toBe(
+      'Run `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
     );
   });
 
@@ -42,12 +49,14 @@ describe('stepsMessage', () => {
         [step(1, 'Patch\u001b[201~ then\u0007 run\u007f\u0000 it\tnow')],
         'chosen-steps',
       ),
-    ).toBe('Work on step 1 of tracker card #6 and keep the card current: Patch then run it\tnow');
+    ).toBe(
+      'Work on step 1 of tracker card #6 and keep the card current: Patch then run it\tnow\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
+    );
   });
 
   it('keeps a step with line breaks on its own line of the list', () => {
     expect(stepsMessage(6, [step(1, 'Patch\nthe\r\ncookie'), step(2, 'Ship')], 'open-steps')).toBe(
-      'Work on the open steps of tracker card #6, in order, and keep the card current:\n1. Patch the cookie\n2. Ship',
+      'Work on the open steps of tracker card #6, in order, and keep the card current:\n1. Patch the cookie\n2. Ship\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
     );
   });
 });

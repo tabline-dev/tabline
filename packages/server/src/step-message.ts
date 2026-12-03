@@ -21,11 +21,10 @@ function numbered(steps: readonly PlanItem[]): string {
   return steps.map((step) => `${String(step.position)}. ${pastableText(step.text)}`).join('\n');
 }
 
-export function stepsMessage(
-  cardId: number,
-  steps: readonly PlanItem[],
-  choice: StepsChoice,
-): string {
+const progressRequest =
+  'Run `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.';
+
+function workRequest(cardId: number, steps: readonly PlanItem[], choice: StepsChoice): string {
   const card = `tracker card #${String(cardId)}`;
   const [onlyStep] = steps;
   if (choice === 'chosen-steps' && steps.length === 1 && onlyStep !== undefined) {
@@ -33,4 +32,12 @@ export function stepsMessage(
   }
   const which = choice === 'open-steps' ? 'the open steps' : 'these steps';
   return `Work on ${which} of ${card}, in order, and keep the card current:\n${numbered(steps)}`;
+}
+
+export function stepsMessage(
+  cardId: number,
+  steps: readonly PlanItem[],
+  choice: StepsChoice,
+): string {
+  return `${workRequest(cardId, steps, choice)}\n${progressRequest}`;
 }

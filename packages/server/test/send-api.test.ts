@@ -88,7 +88,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     const response = await server.api('POST', sendPath, { itemIds: [] });
     expect(response).toEqual({ status: 200, body: { queued: false } });
     const expected = pasted(
-      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship`,
+      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -97,7 +97,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
     await server.api('POST', sendPath, { itemIds: [stepId('Patch')] });
     const expected = pasted(
-      `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch`,
+      `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -149,7 +149,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     setSessionState(server.seed, laterSessionId, 'ended');
     expect((await server.api('POST', sendPath, { itemIds: [stepId('Ship')] })).status).toBe(200);
     const expected = pasted(
-      `Work on step 3 of tracker card #${String(cardId)} and keep the card current: Ship`,
+      `Work on step 3 of tracker card #${String(cardId)} and keep the card current: Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -168,7 +168,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     expect((patch.body as { card: { autoSend: boolean } }).card.autoSend).toBe(true);
     await server.api('POST', `/api/cards/${String(cardId)}/items`, { text: 'Deploy' });
     const expected = pasted(
-      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy`,
+      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected, 5000);
   });
@@ -181,7 +181,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     expect(recorder.received()).toBe('');
     setSessionState(server.seed, sessionId, 'waiting_for_you');
     const expected = pasted(
-      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy`,
+      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected, 5000);
     expect(getCard(server.seed, cardId).autoSend).toBe(true);

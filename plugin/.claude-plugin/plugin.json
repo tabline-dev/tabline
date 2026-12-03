@@ -1,6 +1,6 @@
 {
   "name": "tracker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Keeps a tracker card with the plan, progress and notes of each Claude Code session",
   "author": { "name": "liubimba" },
   "license": "MIT"
