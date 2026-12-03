@@ -55,6 +55,34 @@ describe('useTabs', () => {
     expect(storedTabs()).toEqual({ open: [8], active: 8 });
   });
 
+  it('marks only the cards the user opened, not restored or added ones', () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [3], active: 3 }));
+    const { result } = renderHook(() => useTabs());
+    act(() => {
+      result.current.addCard(4);
+      result.current.openCard(5);
+    });
+    expect(result.current.openedByUser).toEqual(new Set([5]));
+    act(() => {
+      result.current.openCard(3);
+    });
+    expect(result.current.openedByUser).toEqual(new Set([5, 3]));
+  });
+
+  it('forgets that the user opened a card once its tab closes', () => {
+    const { result } = renderHook(() => useTabs());
+    act(() => {
+      result.current.openCard(5);
+    });
+    act(() => {
+      result.current.closeCard(5);
+    });
+    act(() => {
+      result.current.addCard(5);
+    });
+    expect(result.current.openedByUser).toEqual(new Set());
+  });
+
   it('mirrors the active card into the address without adding history entries', () => {
     const { result } = renderHook(() => useTabs());
     const lengthBefore = window.history.length;

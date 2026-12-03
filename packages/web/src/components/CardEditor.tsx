@@ -36,10 +36,17 @@ export interface CardEditorProps {
   readonly cardId: number;
   readonly focusOnLoad: boolean;
   readonly visible: boolean;
+  readonly openedByUser: boolean;
   readonly onMissing: () => void;
 }
 
-export function CardEditor({ cardId, focusOnLoad, visible, onMissing }: CardEditorProps) {
+export function CardEditor({
+  cardId,
+  focusOnLoad,
+  visible,
+  openedByUser,
+  onMissing,
+}: CardEditorProps) {
   const view = useLive(`card:${String(cardId)}`, () => cardOrNull(cardId));
   const { error, perform, performAndWait } = useAction();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -145,6 +152,7 @@ export function CardEditor({ cardId, focusOnLoad, visible, onMissing }: CardEdit
             sessions={sessions}
             takeFocus={focusOnLoad && terminalCanTakeFocus}
             visible={visible && shown}
+            openedByUser={openedByUser}
           />
         )}
       />

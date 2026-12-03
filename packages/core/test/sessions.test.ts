@@ -9,6 +9,8 @@ import {
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  pidSightedLaterByAnotherSession,
+  recordLaunch,
   recordSession,
   recordStop,
   type SessionSighting,
@@ -380,5 +382,64 @@ describe('createCardForSession', () => {
     const { db } = setup();
     expect(() => createCardForSession(db, 'missing')).toThrow(SessionNotFound);
     expect(db.prepare('SELECT count(*) AS count FROM card').get()).toEqual({ count: 1 });
+  });
+});
+
+describe('recordLaunch', () => {
+  const launch = {
+    tmuxTarget: 'trk-0a1b2c3d',
+    tmuxSocket: '/tmp/tmux-1000/board',
+    tmuxServerPid: 77,
+    claudePid: 4321,
+  };
+
+  it('records the tmux target, socket and process of a launch at once', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ claudePid: 42 }));
+    expect(recordLaunch(db, 's1', launch)).toMatchObject(launch);
+  });
+
+  it('brings an ended session back to idle so its terminal can attach', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'ended');
+    expect(recordLaunch(db, 's1', launch).state).toBe('idle');
+  });
+
+  it('keeps the state of a live session', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordStop(db, 's1', null);
+    expect(recordLaunch(db, 's1', launch).state).toBe('waiting_for_you');
+  });
+
+  it('throws SessionNotFound for an unknown session', () => {
+    expect(() => recordLaunch(tempDatabase(), 'ghost', launch)).toThrow(SessionNotFound);
+  });
+});
+
+describe('pidSightedLaterByAnotherSession', () => {
+  it('is false when no other session was seen with the process', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ claudePid: 42 }));
+    recordSession(db, sighting({ id: 's2', claudePid: 43 }));
+    expect(pidSightedLaterByAnotherSession(db, 's1', 42)).toBe(false);
+  });
+
+  it('is true when another session was seen with the same process afterwards', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ claudePid: 42 }));
+    recordSession(db, sighting({ id: 's2', claudePid: 42 }));
+    expect(pidSightedLaterByAnotherSession(db, 's1', 42)).toBe(true);
+  });
+
+  it('is false when the session itself was seen with the process last', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ id: 's2', claudePid: 42 }));
+    db.prepare(
+      "UPDATE session SET last_activity_at = '2000-01-01T00:00:00.000Z' WHERE id = 's2'",
+    ).run();
+    recordSession(db, sighting({ claudePid: 42 }));
+    expect(pidSightedLaterByAnotherSession(db, 's1', 42)).toBe(false);
   });
 });

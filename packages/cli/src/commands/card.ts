@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import {
   attachSessionToCard,
@@ -9,6 +10,7 @@ import {
   getSession,
   inTransaction,
   listCardSummaries,
+  recordCardContext,
   setCardStatus,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
@@ -101,11 +103,18 @@ function newCard(args: readonly string[], context: Context): number {
       createdBy: session === null ? 'user' : 'agent',
       items: values.item ?? [],
     });
-    if (session !== null) attachSessionToCard(context.db, session.id, created.id);
+    if (session !== null) bindByAgent(context.db, session.id, created.id);
     return created;
   });
   context.io.out(`Created card #${String(card.id)}: ${card.title}`);
   return 0;
+}
+
+function bindByAgent(db: DatabaseSync, sessionId: string, cardId: number): void {
+  inTransaction(db, () => {
+    attachSessionToCard(db, sessionId, cardId);
+    recordCardContext(db, sessionId, cardId);
+  });
 }
 
 function takeCard(args: readonly string[], context: Context): number {
@@ -114,7 +123,7 @@ function takeCard(args: readonly string[], context: Context): number {
     usage.take,
   );
   const cardId = parsePositiveInteger(positionals[0], 'a card id', usage.take);
-  attachSessionToCard(context.db, requireSessionId(context), cardId);
+  bindByAgent(context.db, requireSessionId(context), cardId);
   context.io.out(renderCard(getCardView(context.db, cardId)));
   return 0;
 }

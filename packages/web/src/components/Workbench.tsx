@@ -82,7 +82,8 @@ export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
   const [projectId, setProjectId] = useState(storedProjectId);
   const [view, setView] = useView();
-  const { tabs, hadStoredTabs, openCard, addCard, closeCard, moveCard } = useTabs(view);
+  const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } =
+    useTabs(view);
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
@@ -201,6 +202,7 @@ export function Workbench() {
       <SessionsView
         hidden={view !== 'sessions'}
         tabs={tabs}
+        openedByUser={openedByUser}
         editorTabOf={editorTabOf}
         editorTakesFocus={editorTakesFocus}
         tabFocusRequest={tabFocusRequest}

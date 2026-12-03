@@ -37,6 +37,7 @@ function focusActiveTabOrEditor(tabStrip: HTMLElement | null, emptyEditor: HTMLE
 export interface SessionsViewProps {
   readonly hidden: boolean;
   readonly tabs: TabsState;
+  readonly openedByUser: ReadonlySet<number>;
   readonly editorTabOf: (cardId: number) => EditorTab;
   readonly editorTakesFocus: boolean;
   readonly tabFocusRequest: number;
@@ -52,6 +53,7 @@ export interface SessionsViewProps {
 export function SessionsView({
   hidden,
   tabs,
+  openedByUser,
   editorTabOf,
   editorTakesFocus,
   tabFocusRequest,
@@ -97,6 +99,7 @@ export function SessionsView({
             cardId={active}
             focusOnLoad={editorTakesFocus}
             visible={!hidden}
+            openedByUser={openedByUser.has(active)}
             onMissing={() => {
               onMissing(active);
             }}

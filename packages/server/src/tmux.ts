@@ -169,8 +169,72 @@ function statusLineOff(target: string): string[] {
   return ['set-option', '-t', `${exactTarget(target)}:`, 'status', 'off'];
 }
 
+const boardSessionPattern = /^trk-[0-9a-f]{8}$/;
+
+export function isBoardSessionName(name: string): boolean {
+  return boardSessionPattern.test(name);
+}
+
 export async function hideStatusLine(tmux: Tmux, target: string): Promise<void> {
-  await tmux.runAsync(statusLineOff(target));
+  const name = await tmux.runAsync([
+    'display-message',
+    '-p',
+    '-t',
+    target.startsWith('trk-') ? `=${target}:` : target,
+    '#{session_name}',
+  ]);
+  if (isBoardSessionName(name.trim())) await tmux.runAsync(statusLineOff(name.trim()));
+}
+
+export interface Pane {
+  readonly socketPath: string;
+  readonly serverPid: number;
+  readonly paneId: string;
+  readonly pid: number;
+  readonly sessionName: string;
+}
+
+const paneFormat = '#{pid}\t#{pane_dead}\t#{pane_id}\t#{pane_pid}\t#{session_name}';
+
+export async function listPanesAsync(tmux: Tmux): Promise<Pane[]> {
+  try {
+    return parsePanes(tmux, await tmux.runAsync(['list-panes', '-a', '-F', paneFormat]));
+  } catch {
+    return [];
+  }
+}
+
+export async function paneOfSessionAsync(tmux: Tmux, name: string): Promise<Pane | null> {
+  try {
+    const listing = await tmux.runAsync([
+      'list-panes',
+      '-s',
+      '-t',
+      exactTarget(name),
+      '-F',
+      paneFormat,
+    ]);
+    return parsePanes(tmux, listing)[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function parsePanes(tmux: Tmux, listing: string): Pane[] {
+  return listing.split('\n').flatMap((line) => {
+    const [serverPid, dead, paneId, pid, ...nameParts] = line.split('\t');
+    if (dead !== '0' || paneId === undefined || !/^%[0-9]+$/.test(paneId)) return [];
+    if (!/^[0-9]+$/.test(serverPid ?? '') || !/^[0-9]+$/.test(pid ?? '')) return [];
+    return [
+      {
+        socketPath: tmux.socketPath,
+        serverPid: Number(serverPid),
+        paneId,
+        pid: Number(pid),
+        sessionName: nameParts.join('\t'),
+      },
+    ];
+  });
 }
 
 function launchFailure(plan: LaunchPlan, live: LiveTargets | null, error: unknown): unknown {

@@ -9,6 +9,10 @@ export const movingMessage = 'Moving the session from your terminal…';
 
 export const workingElsewhereMessage = 'Claude is working in another terminal';
 
+export const runningElsewhereMessage = 'This session runs in another terminal';
+
+export const startingMessage = 'Starting…';
+
 export type MoveState = 'idle' | 'moving' | 'failed';
 
 export interface SessionControlsProps {
@@ -18,6 +22,8 @@ export interface SessionControlsProps {
   readonly onStart: (resume: string | null) => void;
   readonly onMove: (sessionId: string) => void;
   readonly disabled?: boolean;
+  readonly starting?: boolean;
+  readonly movesByItself?: boolean;
 }
 
 export function SessionControls({
@@ -27,6 +33,8 @@ export function SessionControls({
   onStart,
   onMove,
   disabled = false,
+  starting = false,
+  movesByItself = true,
 }: SessionControlsProps) {
   switch (action.kind) {
     case 'open':
@@ -61,10 +69,10 @@ export function SessionControls({
           </p>
         );
       }
-      if (action.working && move === 'idle') {
+      if ((action.working || !movesByItself) && move === 'idle') {
         return (
           <div className="session-controls">
-            <p>{workingElsewhereMessage}</p>
+            <p>{action.working ? workingElsewhereMessage : runningElsewhereMessage}</p>
             <button
               type="button"
               disabled={disabled}
@@ -95,6 +103,13 @@ export function SessionControls({
         </div>
       );
     case 'start':
+      if (starting) {
+        return (
+          <p role="status" className="muted">
+            {startingMessage}
+          </p>
+        );
+      }
       return (
         <button
           type="button"

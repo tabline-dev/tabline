@@ -1,5 +1,6 @@
 import type { CardSummary, Project } from '@tracker/core/types';
 import { addProject, createCard, startSession, updateCard } from '../api/client.ts';
+import { rememberCardLaunch } from './pending-launches.ts';
 
 function comparableFolder(path: string): string {
   const trimmed = path.trim();
@@ -53,6 +54,7 @@ export async function startNamedSession(
     progress.cardId ?? (await createCard({ projectId: project.id, title: name })).card.id;
   progress.cardId = cardId;
   await updateCard(cardId, { status: 'in_progress' });
-  await startSession(cardId, null);
+  const { target } = await startSession(cardId, null);
+  rememberCardLaunch(cardId, target);
   return cardId;
 }

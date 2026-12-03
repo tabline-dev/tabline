@@ -143,16 +143,46 @@ export function addNote(cardId: number, body: string): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/notes`, { body }) as Promise<CardView>;
 }
 
-export function startSession(cardId: number, resume: string | null): Promise<{ target: string }> {
-  return request('POST', `${cardPath(cardId)}/sessions`, {
-    ...(resume === null ? {} : { resume }),
-  }) as Promise<{ target: string }>;
+export interface Launched {
+  readonly target: string;
+  readonly sessionId: string | null;
 }
 
-export function moveSession(sessionId: string): Promise<{ target: string }> {
-  return request('POST', `/api/sessions/${encodeURIComponent(sessionId)}/move`, {}) as Promise<{
-    target: string;
+export function startSession(cardId: number, resume: string | null): Promise<Launched> {
+  return request('POST', `${cardPath(cardId)}/sessions`, {
+    ...(resume === null ? {} : { resume }),
+  }) as Promise<Launched>;
+}
+
+function sessionPath(sessionId: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}`;
+}
+
+export function moveSession(sessionId: string): Promise<Launched> {
+  return request('POST', `${sessionPath(sessionId)}/move`, {}) as Promise<Launched>;
+}
+
+export interface SessionCopy {
+  readonly pid: number;
+  readonly target: string | null;
+  readonly shown: boolean;
+}
+
+export function listSessionCopies(
+  sessionId: string,
+): Promise<{ readonly copies: readonly SessionCopy[] }> {
+  return request('GET', `${sessionPath(sessionId)}/copies`) as Promise<{
+    readonly copies: readonly SessionCopy[];
   }>;
+}
+
+export interface KeptCopy {
+  readonly stopped: readonly number[];
+  readonly refused: readonly { readonly pid: number; readonly reason: string }[];
+}
+
+export function keepSessionCopy(sessionId: string): Promise<KeptCopy> {
+  return request('POST', `${sessionPath(sessionId)}/keep`, {}) as Promise<KeptCopy>;
 }
 
 export function listSessions(): Promise<readonly SessionSummary[]> {

@@ -25,6 +25,7 @@ function mirrorIntoAddress(hash: string): void {
 export interface Tabs {
   readonly tabs: TabsState;
   readonly hadStoredTabs: boolean;
+  readonly openedByUser: ReadonlySet<number>;
   readonly openCard: (cardId: number) => void;
   readonly addCard: (cardId: number) => void;
   readonly closeCard: (cardId: number) => void;
@@ -50,17 +51,25 @@ export function useTabs(view: ViewName = 'sessions'): Tabs {
       window.removeEventListener('hashchange', follow);
     };
   }, []);
+  const [openedByUser, setOpenedByUser] = useState<ReadonlySet<number>>(() => new Set());
   const openCard = useCallback((cardId: number) => {
+    setOpenedByUser((opened) => (opened.has(cardId) ? opened : new Set(opened).add(cardId)));
     dispatch({ type: 'open', cardId });
   }, []);
   const addCard = useCallback((cardId: number) => {
     dispatch({ type: 'add', cardId });
   }, []);
   const closeCard = useCallback((cardId: number) => {
+    setOpenedByUser((opened) => {
+      if (!opened.has(cardId)) return opened;
+      const remaining = new Set(opened);
+      remaining.delete(cardId);
+      return remaining;
+    });
     dispatch({ type: 'close', cardId });
   }, []);
   const moveCard = useCallback((cardId: number, toIndex: number) => {
     dispatch({ type: 'move', cardId, toIndex });
   }, []);
-  return { tabs, hadStoredTabs, openCard, addCard, closeCard, moveCard };
+  return { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard };
 }

@@ -1,23 +1,33 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type CardSummary,
   cardExists,
   ensureProject,
+  errorLogPath,
   getCard,
   getCardView,
+  getSession,
   type HandoffKey,
   inTransaction,
   listCardSummaries,
+  pidSightedLaterByAnotherSession,
   recordCardContext,
   recordHandoff,
   recordSession,
   recordStop,
   type Session,
+  SessionNotFound,
   setSessionState,
   takeHandoff,
+  trackerHome,
 } from '@tracker/core';
+import {
+  isClaudeOfUser,
+  type ProcessTable,
+  procProcessTable,
+} from '@tracker/server/claude-process';
 import { positiveIntegerOf } from '../args.ts';
 import { projectRootOf } from '../git-root.ts';
 import type { Io } from '../io.ts';
@@ -37,7 +47,7 @@ export const cardContextReminder =
   '\n\nThis session works on the card above. Keep it current as you go: see the tracker skill.';
 
 export function cardAttachedNotice(cardId: number): string {
-  return `This session was attached to tracker card #${String(cardId)} on the board after it started. The card follows.\n\n`;
+  return `This session works on tracker card #${String(cardId)}. The card follows.\n\n`;
 }
 
 export const continueInProgressInstruction =
@@ -53,7 +63,18 @@ const waitingNotificationTypes = new Set([
   'agent_needs_input',
 ]);
 
-export function handleHook(event: string, input: HookInput, db: DatabaseSync, io: Io): void {
+export function handleHook(
+  event: string,
+  input: HookInput,
+  db: DatabaseSync,
+  io: Io,
+  processes: ProcessTable = procProcessTable(),
+): void {
+  const stalePid = staleCopyPid(input.sessionId, db, io.env, processes);
+  if (stalePid !== undefined) {
+    logStaleHook(io.env, event, stalePid, input.sessionId);
+    return;
+  }
   switch (event) {
     case 'session-start':
       startSession(input, db, io);
@@ -100,6 +121,39 @@ function sight(
     title: readTranscriptTitle(input.transcriptPath, io.env['HOME'] ?? homedir()),
     claudePid: claudePidOf(io.env),
   });
+}
+
+function staleCopyPid(
+  sessionId: string,
+  db: DatabaseSync,
+  env: NodeJS.ProcessEnv,
+  processes: ProcessTable,
+): number | null | undefined {
+  let recordedPid: number | null;
+  try {
+    recordedPid = getSession(db, sessionId).claudePid;
+  } catch (error) {
+    if (error instanceof SessionNotFound) return undefined;
+    throw error;
+  }
+  const hookPid = claudePidOf(env);
+  if (recordedPid === null || recordedPid === hookPid) return undefined;
+  if (pidSightedLaterByAnotherSession(db, sessionId, recordedPid)) return undefined;
+  return isClaudeOfUser(processes, processes.read(recordedPid)) ? hookPid : undefined;
+}
+
+function logStaleHook(
+  env: NodeJS.ProcessEnv,
+  event: string,
+  stalePid: number | null,
+  sessionId: string,
+): void {
+  const home = trackerHome(env);
+  mkdirSync(home, { recursive: true });
+  appendFileSync(
+    errorLogPath(home),
+    `${new Date().toISOString()} ${event} from stale Claude Code process ${String(stalePid)} of session ${sessionId} ignored\n`,
+  );
 }
 
 function claudePidOf(env: NodeJS.ProcessEnv): number | null {

@@ -1,0 +1,258 @@
+import {
+  getProject,
+  getSession,
+  pidSightedLaterByAnotherSession,
+  recordLaunch,
+  type Session,
+  tmuxSocketsInUse,
+} from '@tracker/core';
+import type { StopOutcome } from './claude-process.ts';
+import { HttpError } from './http-json.ts';
+import { created, ok, type RouteContext, type RouteResult } from './routes.ts';
+import {
+  type ClaudeCopy,
+  findCardLaunches,
+  findSessionCopies,
+  paneShowsTarget,
+} from './session-copies.ts';
+import {
+  isBoardSessionName,
+  LaunchFailure,
+  launchSessionAsync,
+  listPanesAsync,
+  liveTargetsAsync,
+  type Pane,
+  paneOfSessionAsync,
+  type Tmux,
+  tmuxAt,
+  tmuxAvailableCached,
+} from './tmux.ts';
+
+export function requireTmux(env: NodeJS.ProcessEnv): void {
+  if (!tmuxAvailableCached(env)) {
+    throw new HttpError(
+      409,
+      'The board needs tmux to start sessions; install it and restart the board',
+    );
+  }
+}
+
+async function panesInView(context: RouteContext): Promise<Pane[]> {
+  const servers = new Map<string, Tmux>([[context.tmux.socketPath, context.tmux]]);
+  for (const socketPath of tmuxSocketsInUse(context.db)) {
+    if (!servers.has(socketPath)) servers.set(socketPath, tmuxAt(context.env, socketPath));
+  }
+  return (await Promise.all([...servers.values()].map(listPanesAsync))).flat();
+}
+
+interface SessionCopies {
+  readonly session: Session;
+  readonly copies: readonly ClaudeCopy[];
+  readonly shownPane: Pane | null;
+  readonly recordedPid: number | null;
+}
+
+async function copiesOf(context: RouteContext, sessionId: string): Promise<SessionCopies> {
+  const session = getSession(context.db, sessionId);
+  const panes = await panesInView(context);
+  const recordedPid =
+    session.claudePid !== null &&
+    !pidSightedLaterByAnotherSession(context.db, session.id, session.claudePid)
+      ? session.claudePid
+      : null;
+  const { tmuxTarget, tmuxSocket } = session;
+  const shownPane =
+    tmuxTarget === null || tmuxSocket === null
+      ? null
+      : (panes.find((pane) => paneShowsTarget(pane, tmuxTarget, tmuxSocket)) ?? null);
+  return {
+    session,
+    copies: findSessionCopies(context.processes, panes, session.id, recordedPid),
+    shownPane,
+    recordedPid,
+  };
+}
+
+function isShown(copy: ClaudeCopy, shownPane: Pane | null): boolean {
+  return (
+    copy.pane !== null &&
+    shownPane !== null &&
+    copy.pane.paneId === shownPane.paneId &&
+    copy.pane.socketPath === shownPane.socketPath
+  );
+}
+
+function attachExisting(context: RouteContext, found: SessionCopies): RouteResult | null {
+  const { session, copies, shownPane } = found;
+  if (shownPane !== null && session.tmuxTarget !== null) {
+    const shownCopy = copies.find((copy) => isShown(copy, shownPane));
+    recordLaunch(context.db, session.id, {
+      tmuxTarget: session.tmuxTarget,
+      tmuxSocket: shownPane.socketPath,
+      tmuxServerPid: shownPane.serverPid,
+      claudePid: shownCopy?.pid ?? session.claudePid,
+    });
+    return ok({ target: session.tmuxTarget, sessionId: session.id });
+  }
+  const inPane = copies.find((copy) => copy.pane !== null);
+  if (inPane?.pane == null) return null;
+  recordLaunch(context.db, session.id, {
+    tmuxTarget: inPane.pane.paneId,
+    tmuxSocket: inPane.pane.socketPath,
+    tmuxServerPid: inPane.pane.serverPid,
+    claudePid: inPane.pid,
+  });
+  return ok({ target: inPane.pane.paneId, sessionId: session.id });
+}
+
+async function launchInTmux(
+  context: RouteContext,
+  cwd: string,
+  cardId: number | null,
+  resume: string | null,
+): Promise<string> {
+  try {
+    return await launchSessionAsync(
+      context.tmux,
+      { cwd, cardId, resume, claudeArgs: [] },
+      context.env,
+    );
+  } catch (error) {
+    if (error instanceof LaunchFailure) throw new HttpError(409, error.message);
+    throw error;
+  }
+}
+
+async function launchResumed(
+  context: RouteContext,
+  session: Session,
+  cardId: number | null,
+): Promise<RouteResult> {
+  const project = getProject(context.db, session.projectId);
+  const name = await launchInTmux(context, project.path, cardId, session.id);
+  const pane = await paneOfSessionAsync(context.tmux, name);
+  recordLaunch(context.db, session.id, {
+    tmuxTarget: name,
+    tmuxSocket: context.tmux.socketPath,
+    tmuxServerPid: pane?.serverPid ?? null,
+    claudePid: pane?.pid ?? null,
+  });
+  return created({ target: name, sessionId: session.id });
+}
+
+function sessionKey(sessionId: string): string {
+  return `session:${sessionId}`;
+}
+
+export function resumeSession(
+  context: RouteContext,
+  sessionId: string,
+  cardId: number,
+): Promise<RouteResult> {
+  requireTmux(context.env);
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const found = await copiesOf(context, sessionId);
+    return attachExisting(context, found) ?? (await launchResumed(context, found.session, cardId));
+  });
+}
+
+function stopRefusal(outcome: StopOutcome, pid: number, timeoutMs: number): string | null {
+  switch (outcome) {
+    case 'not-claude':
+      return `Process ${String(pid)} is not your Claude Code, so the board left it running`;
+    case 'still-running':
+      return `Claude Code (process ${String(pid)}) did not exit within ${String(timeoutMs / 1000)} seconds; close it in its terminal`;
+    case 'stopped':
+    case 'not-running':
+      return null;
+  }
+}
+
+export function moveSession(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const found = await copiesOf(context, sessionId);
+    const { session } = found;
+    if (session.state === 'ended') {
+      throw new HttpError(409, 'The session has ended; resume it instead');
+    }
+    const attached = attachExisting(context, found);
+    if (attached !== null) return attached;
+    if (session.tmuxTarget !== null) {
+      throw new HttpError(409, 'The session already runs in tmux; open its terminal instead');
+    }
+    requireTmux(context.env);
+    const originals = new Set(found.copies.map((copy) => copy.pid));
+    if (found.recordedPid !== null) originals.add(found.recordedPid);
+    for (const pid of originals) {
+      const refusal = stopRefusal(await context.stopClaude(pid), pid, context.claudeStopTimeoutMs);
+      if (refusal !== null) throw new HttpError(409, refusal);
+    }
+    return await launchResumed(context, session, session.cardId);
+  });
+}
+
+export function startCardSession(
+  context: RouteContext,
+  cardId: number,
+  cwd: string,
+): Promise<RouteResult> {
+  requireTmux(context.env);
+  return context.launches.hold(`card:${String(cardId)}`, async () => {
+    const remembered = context.cardLaunches.get(cardId);
+    if (remembered !== undefined) {
+      const live = await liveTargetsAsync(context.tmux);
+      if (live?.targets.has(remembered) === true)
+        return ok({ target: remembered, sessionId: null });
+      context.cardLaunches.delete(cardId);
+    }
+    const running = findCardLaunches(context.processes, await panesInView(context), cardId);
+    const onBoard = running.find(
+      (copy) =>
+        copy.pane !== null &&
+        copy.pane.socketPath === context.tmux.socketPath &&
+        isBoardSessionName(copy.pane.sessionName),
+    );
+    if (onBoard?.pane != null) return ok({ target: onBoard.pane.sessionName, sessionId: null });
+    const elsewhere = running[0];
+    if (elsewhere !== undefined) {
+      throw new HttpError(
+        409,
+        `Claude Code for this card already runs (process ${String(elsewhere.pid)}); continue it there`,
+      );
+    }
+    const name = await launchInTmux(context, cwd, cardId, null);
+    context.cardLaunches.set(cardId, name);
+    return created({ target: name, sessionId: null });
+  });
+}
+
+export async function listSessionCopies(
+  context: RouteContext,
+  sessionId: string,
+): Promise<RouteResult> {
+  const { copies, shownPane } = await copiesOf(context, sessionId);
+  return ok({
+    copies: copies.map((copy) => ({
+      pid: copy.pid,
+      target: copy.pane?.paneId ?? null,
+      shown: isShown(copy, shownPane),
+    })),
+  });
+}
+
+export function keepShownCopy(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const { copies, shownPane } = await copiesOf(context, sessionId);
+    if (!copies.some((copy) => isShown(copy, shownPane))) {
+      throw new HttpError(409, 'The board shows no copy of this session to keep');
+    }
+    const stopped: number[] = [];
+    const refused: { pid: number; reason: StopOutcome }[] = [];
+    for (const copy of copies.filter((candidate) => !isShown(candidate, shownPane))) {
+      const outcome = await context.stopClaude(copy.pid);
+      if (outcome === 'stopped' || outcome === 'not-running') stopped.push(copy.pid);
+      else refused.push({ pid: copy.pid, reason: outcome });
+    }
+    return ok({ stopped, refused });
+  });
+}

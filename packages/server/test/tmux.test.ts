@@ -199,6 +199,29 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
     expect(tmux.run(['show-options', '-t', name, '-v', 'status']).trim()).toBe('off');
   });
 
+  it('hides the status line of a board session attached by its pane id', async () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const name = launchSession(
+      tmux,
+      { cwd: tempFolder('trk-cwd-'), cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    tmux.run(['set-option', '-t', name, 'status', 'on']);
+    const paneId = tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_id}']).trim();
+    await hideStatusLine(tmux, paneId);
+    expect(tmux.run(['show-options', '-t', name, '-v', 'status']).trim()).toBe('off');
+  });
+
+  it('leaves the status line of a tmux session the board did not name', async () => {
+    const { tmux } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', 'work', 'sleep 30']);
+    tmux.run(['set-option', '-t', 'work', 'status', 'on']);
+    const paneId = tmux.run(['display-message', '-p', '-t', 'work:', '#{pane_id}']).trim();
+    await hideStatusLine(tmux, paneId);
+    await hideStatusLine(tmux, 'work');
+    expect(tmux.run(['show-options', '-t', 'work', '-v', 'status']).trim()).toBe('on');
+  });
+
   it('lists the panes and session names that are alive', () => {
     const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
     const name = launchSession(

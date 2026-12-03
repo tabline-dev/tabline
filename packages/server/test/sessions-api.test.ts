@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createCard, ensureProject, recordSession, recordStop } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import type { ProcessEntry, ProcessTable } from '../src/claude-process.ts';
 import { liveTargets, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer, type TestServerOptions } from './harness.ts';
+import { claudeEntry, type TestProcesses, testProcesses, testUserId } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
 
@@ -99,25 +99,19 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
   });
 });
 
-interface FakeProcesses extends ProcessTable {
-  readonly terminated: number[];
-}
+type FakeProcesses = TestProcesses;
 
 const claudePid = 4242;
-const runningClaude: ProcessEntry = { userId: 1000, commandLine: ['claude', '--resume'] };
+const runningClaude = claudeEntry('--resume');
 
-function fakeProcesses(entry: ProcessEntry | null, exitsOnTerm = true): FakeProcesses {
-  const terminated: number[] = [];
-  let running = entry;
-  return {
-    userId: 1000,
-    terminated,
-    read: (pid) => (pid === claudePid ? running : null),
-    terminate: (pid) => {
-      terminated.push(pid);
-      if (exitsOnTerm) running = null;
-    },
-  };
+function fakeProcesses(
+  entry: ReturnType<typeof claudeEntry> | null,
+  exitsOnTerm = true,
+): FakeProcesses {
+  return testProcesses({
+    fixed: new Map(entry === null ? [] : [[claudePid, entry]]),
+    exitsOnTerm,
+  });
 }
 
 function outsideTmux(
@@ -211,7 +205,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () =>
   });
 
   it('answers 409 and starts nothing when the recorded process is not Claude Code', async () => {
-    const processes = fakeProcesses({ userId: 1000, commandLine: ['vim'] });
+    const processes = fakeProcesses({ userId: testUserId, parentId: 1, commandLine: ['vim'] });
     const setup = await movable(processes);
     outsideTmux(setup, claudePid);
     const response = await setup.server.api('POST', movePath, {});

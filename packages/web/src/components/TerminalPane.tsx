@@ -9,14 +9,23 @@ import {
   useRef,
   useState,
 } from 'react';
-import { moveSession, startSession } from '../api/client.ts';
+import { type Launched, moveSession, startSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
-import { terminalActionOf } from '../terminal-action.ts';
+import { type TerminalAction, terminalActionOf } from '../terminal-action.ts';
 import { terminalAppearanceOf } from '../terminal-appearance.ts';
-import { initialTerminalState, terminalReducer } from '../terminal-state.ts';
+import {
+  initialTerminalState,
+  type TerminalSource,
+  type TerminalState,
+  terminalReducer,
+} from '../terminal-state.ts';
+import { claimMoveAttempt } from '../workbench/move-attempts.ts';
+import { forgetCardLaunch, pendingLaunchOf } from '../workbench/pending-launches.ts';
 import { terminalLookSetting, textSizeSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { usePageVisible } from '../workbench/use-page-visible.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
+import { CopiesWarning } from './CopiesWarning.tsx';
 import { type MoveState, SessionControls } from './SessionControls.tsx';
 
 const TerminalView = lazy(() =>
@@ -28,14 +37,37 @@ export interface TerminalPaneProps {
   readonly sessions: readonly Session[];
   readonly takeFocus: boolean;
   readonly visible: boolean;
+  readonly openedByUser: boolean;
 }
 
-export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalPaneProps) {
+function sourceOf(launched: Launched): TerminalSource {
+  return typeof launched.sessionId === 'string'
+    ? { sessionId: launched.sessionId }
+    : { target: launched.target };
+}
+
+function initialStateFor(cardId: number, action: TerminalAction): TerminalState {
+  const pendingTarget = action.kind === 'start' ? pendingLaunchOf(cardId) : null;
+  if (pendingTarget === null) return initialTerminalState;
+  return terminalReducer(initialTerminalState, {
+    type: 'attach',
+    source: { target: pendingTarget },
+    launched: true,
+  });
+}
+
+export function TerminalPane({
+  cardId,
+  sessions,
+  takeFocus,
+  visible,
+  openedByUser,
+}: TerminalPaneProps) {
   const launch = useAction();
   const move = useAction();
+  const pageVisible = usePageVisible();
   const [movedSessionId, setMovedSessionId] = useState<string | null>(null);
   const [failedMoveSessionId, setFailedMoveSessionId] = useState<string | null>(null);
-  const moveAttempted = useRef<string | null>(null);
   const textSize = useStoredSetting(textSizeSetting);
   const terminalLook = useStoredSetting(terminalLookSetting);
   const systemTerminalTheme = useSystemTerminalTheme();
@@ -46,12 +78,17 @@ export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalP
     [terminalLook, knownSystemTheme, textSize],
   );
   const appearanceKnown = terminalLook !== 'system' || systemTerminalTheme.status !== 'loading';
-  const [terminal, dispatchTerminal] = useReducer(terminalReducer, initialTerminalState);
+  const action = useMemo(() => terminalActionOf(sessions), [sessions]);
+  const [terminal, dispatchTerminal] = useReducer(terminalReducer, undefined, () =>
+    initialStateFor(cardId, action),
+  );
   const [closedAttempt, setClosedAttempt] = useState<number | null>(null);
   const [focusOnAttach, setFocusOnAttach] = useState(takeFocus);
   const attachedSessionId = useRef<string | null>(null);
-  const launchedHere = useRef(false);
-  const action = useMemo(() => terminalActionOf(sessions), [sessions]);
+  const launchedHere = useRef(terminal.launching);
+  useEffect(() => {
+    if (action.kind !== 'start') forgetCardLaunch(cardId);
+  }, [action, cardId]);
   useEffect(() => {
     dispatchTerminal({ type: 'action-changed', action });
     if (action.kind !== 'open') return;
@@ -69,14 +106,13 @@ export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalP
     });
   }, [action]);
   const moveHere = (sessionId: string) => {
-    moveAttempted.current = sessionId;
     move.perform(async () => {
       try {
-        const { target } = await moveSession(sessionId);
+        const launched = await moveSession(sessionId);
         launchedHere.current = true;
         setMovedSessionId(sessionId);
         setFocusOnAttach(true);
-        dispatchTerminal({ type: 'attach', source: { target }, launched: true });
+        dispatchTerminal({ type: 'attach', source: sourceOf(launched), launched: true });
       } catch (error) {
         setFailedMoveSessionId(sessionId);
         throw error;
@@ -84,10 +120,13 @@ export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalP
     });
   };
   const moveOnSight = useEffectEvent(moveHere);
+  const movesByItself = openedByUser && pageVisible;
   const sessionToMove =
-    visible && action.kind === 'resume-here' && !action.working ? action.sessionId : null;
+    visible && movesByItself && action.kind === 'resume-here' && !action.working
+      ? action.sessionId
+      : null;
   useEffect(() => {
-    if (sessionToMove === null || moveAttempted.current === sessionToMove) return;
+    if (sessionToMove === null || !claimMoveAttempt(sessionToMove)) return;
     moveOnSight(sessionToMove);
   }, [sessionToMove]);
   const currentSessionId = action.kind === 'start' ? null : action.sessionId;
@@ -112,16 +151,18 @@ export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalP
         action={action}
         move={moveState}
         disabled={launch.pending || move.pending || terminal.launching}
+        starting={action.kind === 'start' && (launch.pending || terminal.launching)}
+        movesByItself={movesByItself}
         onOpen={(sessionId) => {
           setFocusOnAttach(true);
           dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
         }}
         onStart={(resume) => {
           launch.perform(async () => {
-            const { target } = await startSession(cardId, resume);
+            const launched = await startSession(cardId, resume);
             launchedHere.current = true;
             setFocusOnAttach(true);
-            dispatchTerminal({ type: 'attach', source: { target }, launched: true });
+            dispatchTerminal({ type: 'attach', source: sourceOf(launched), launched: true });
           });
         }}
         onMove={moveHere}
@@ -139,9 +180,11 @@ export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalP
   if (!appearanceKnown) {
     return <div className="terminal-pane">{loadingTerminal}</div>;
   }
+  const shownSessionId = action.kind === 'open' ? action.sessionId : null;
   return (
     <div className="terminal-pane">
       {showControls && <div className="terminal-pane-controls">{controls}</div>}
+      {shownSessionId !== null && <CopiesWarning sessionId={shownSessionId} />}
       <Suspense fallback={loadingTerminal}>
         <TerminalView
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
@@ -152,6 +195,7 @@ export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalP
             dispatchTerminal({ type: 'focused' });
           }}
           onClosed={() => {
+            forgetCardLaunch(cardId);
             setClosedAttempt(terminal.attempt);
             dispatchTerminal({ type: 'closed' });
           }}

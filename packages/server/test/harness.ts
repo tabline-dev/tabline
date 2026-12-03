@@ -5,6 +5,7 @@ import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
+import { noProcesses } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const neverReconcileMs = 2 ** 31 - 1;
@@ -34,6 +35,15 @@ export interface TestServerOptions {
   readonly claudeStopTimeoutMs?: number;
 }
 
+function isolatedEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    TMUX: undefined,
+    TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
+    TRK_CLAUDE: '/nonexistent/claude',
+  };
+}
+
 export function tempHome(): string {
   return tempFolder('trk-server-');
 }
@@ -47,12 +57,12 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     allowedOrigins: options.allowedOrigins ?? [],
     changePollMs: 50,
     reconcileMs: neverReconcileMs,
-    ...(options.env === undefined ? {} : { env: options.env }),
+    env: options.env ?? isolatedEnv(),
     ...(options.maxTerminals === undefined ? {} : { maxTerminals: options.maxTerminals }),
     ...(options.terminalThemeSystem === undefined
       ? {}
       : { terminalThemeSystem: options.terminalThemeSystem }),
-    ...(options.claudeProcesses === undefined ? {} : { claudeProcesses: options.claudeProcesses }),
+    claudeProcesses: options.claudeProcesses ?? noProcesses(),
     ...(options.claudeStopTimeoutMs === undefined
       ? {}
       : { claudeStopTimeoutMs: options.claudeStopTimeoutMs }),

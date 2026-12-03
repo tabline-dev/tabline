@@ -25,6 +25,7 @@ import {
 } from './claude-process.ts';
 import { createGuard, type Guard, refusalOf } from './guard.ts';
 import { HttpError, readJsonObject, sendJson } from './http-json.ts';
+import { createLaunchLock, type LaunchLock } from './launch-lock.ts';
 import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
 import { serveStatic } from './static-files.ts';
@@ -74,6 +75,10 @@ interface Setup {
   readonly env: NodeJS.ProcessEnv;
   readonly terminalTheme: (refresh: boolean) => Promise<TerminalTheme>;
   readonly stopClaude: (pid: number) => Promise<StopOutcome>;
+  readonly processes: ProcessTable;
+  readonly claudeStopTimeoutMs: number;
+  readonly launches: LaunchLock;
+  readonly cardLaunches: Map<number, string>;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -109,6 +114,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     options.maxTerminals,
   );
   const url = `http://${loopback}:${String(port)}`;
+  const processes = options.claudeProcesses ?? procProcessTable();
+  const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const setup: Setup = {
     home: options.home,
     db,
@@ -118,12 +125,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     tmux: createTmux(env),
     env,
     terminalTheme: createTerminalThemeCache(options.terminalThemeSystem ?? createSystemAccess(env)),
-    stopClaude: (pid) =>
-      stopClaudeProcess(
-        options.claudeProcesses ?? procProcessTable(),
-        pid,
-        options.claudeStopTimeoutMs ?? claudeStopTimeoutMs,
-      ),
+    stopClaude: (pid) => stopClaudeProcess(processes, pid, stopTimeoutMs),
+    processes,
+    claudeStopTimeoutMs: stopTimeoutMs,
+    launches: createLaunchLock(),
+    cardLaunches: new Map(),
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -254,6 +260,10 @@ async function dispatch(
     env: setup.env,
     terminalTheme: setup.terminalTheme,
     stopClaude: setup.stopClaude,
+    processes: setup.processes,
+    claudeStopTimeoutMs: setup.claudeStopTimeoutMs,
+    launches: setup.launches,
+    cardLaunches: setup.cardLaunches,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();

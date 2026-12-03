@@ -71,6 +71,40 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
   });
 }
 
+export interface SessionLaunch {
+  readonly tmuxTarget: string;
+  readonly tmuxSocket: string;
+  readonly tmuxServerPid: number | null;
+  readonly claudePid: number | null;
+}
+
+export function recordLaunch(db: DatabaseSync, sessionId: string, launch: SessionLaunch): Session {
+  const row = db
+    .prepare(
+      `UPDATE session SET tmux_target = ?, tmux_socket = ?, tmux_server_pid = ?, claude_pid = ?,
+         state = CASE WHEN state = 'ended' THEN 'idle' ELSE state END
+       WHERE id = ? RETURNING *`,
+    )
+    .get(launch.tmuxTarget, launch.tmuxSocket, launch.tmuxServerPid, launch.claudePid, sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function pidSightedLaterByAnotherSession(
+  db: DatabaseSync,
+  sessionId: string,
+  claudePid: number,
+): boolean {
+  const row = db
+    .prepare(
+      `SELECT 1 FROM session AS other, session AS this
+       WHERE this.id = ? AND other.id != this.id AND other.claude_pid = ?
+         AND other.last_activity_at >= this.last_activity_at
+       LIMIT 1`,
+    )
+    .get(sessionId, claudePid);
+  return row !== undefined;
+}
+
 export function getSession(db: DatabaseSync, sessionId: string): Session {
   const row = db.prepare('SELECT * FROM session WHERE id = ?').get(sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));

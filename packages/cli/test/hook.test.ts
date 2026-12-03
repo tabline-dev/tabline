@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { attachSessionToCard, databasePath, openDatabase } from '@tracker/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   cardAttachedNotice,
   cardContextReminder,
@@ -476,6 +477,29 @@ describe('card context after the session started', () => {
     expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
   });
 
+  it('gives nothing on the next prompt after the agent created its own card', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    sandbox.run(['card', 'new', 'TG Bot'], { env: { TRK_SESSION_ID: 's1' } });
+    expect(sessionIn(sandbox, 's1').cardId).toBe(1);
+    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+  });
+
+  it('gives nothing on the next prompt after the agent took a card', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'TG Bot']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    sandbox.run(['card', 'take', '1'], { env: { TRK_SESSION_ID: 's1' } });
+    expect(sessionIn(sandbox, 's1').cardId).toBe(1);
+    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+  });
+
+  it('words the card given after start neutrally', () => {
+    expect(cardAttachedNotice(7)).toBe(
+      'This session works on tracker card #7. The card follows.\n\n',
+    );
+  });
+
   it('gives the new card when the session moves to another card', () => {
     const sandbox = createSandbox();
     sandbox.run(['card', 'new', 'First']);
@@ -556,6 +580,100 @@ describe('session titles and process ids', () => {
     expect(sessionIn(sandbox, 's1').claudePid).toBe(4242);
     sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
     expect(sessionIn(sandbox, 's1').claudePid).toBeNull();
+  });
+});
+
+describe('hooks from a stale copy of a session', () => {
+  function liveClaude(sandbox: Sandbox): number {
+    const folder = join(sandbox.root, 'bin');
+    mkdirSync(folder, { recursive: true });
+    const script = join(folder, 'claude');
+    writeFileSync(script, 'setInterval(() => {}, 1000);\n');
+    chmodSync(script, 0o755);
+    const child = spawn(process.execPath, [script], { stdio: 'ignore' });
+    onTestFinished(() => {
+      child.kill();
+    });
+    if (child.pid === undefined) throw new Error('The stand-in Claude Code did not start');
+    return child.pid;
+  }
+
+  const pane = { TMUX: '/tmp/tmux-1000/board,123,0', TMUX_PANE: '%3' };
+  const stalePid = '2147483646';
+
+  it('does not end a session whose current Claude Code is alive', () => {
+    const sandbox = createSandbox();
+    const current = String(liveClaude(sandbox));
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { ...pane, CLAUDE_PID: current },
+    });
+    const result = sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', {
+      env: { CLAUDE_PID: stalePid },
+    });
+    expect(result.status).toBe(0);
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'idle',
+      tmuxTarget: '%3',
+      tmuxSocket: '/tmp/tmux-1000/board',
+      claudePid: Number(current),
+    });
+    expect(readFileSync(join(sandbox.home, 'errors.log'), 'utf8')).toContain(
+      `session-end from stale Claude Code process ${stalePid} of session s1 ignored`,
+    );
+  });
+
+  it('does not let a stop from a stale copy mark the live session as waiting', () => {
+    const sandbox = createSandbox();
+    const current = String(liveClaude(sandbox));
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      env: { ...pane, CLAUDE_PID: current },
+    });
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: { stop_hook_active: false },
+      env: { CLAUDE_PID: stalePid },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', tmuxTarget: '%3' });
+  });
+
+  it('ends the session on a session end from its current Claude Code', () => {
+    const sandbox = createSandbox();
+    const current = String(liveClaude(sandbox));
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { ...pane, CLAUDE_PID: current },
+    });
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', {
+      env: { ...pane, CLAUDE_PID: current },
+    });
+    expect(sessionIn(sandbox, 's1').state).toBe('ended');
+  });
+
+  it('takes over a session whose recorded Claude Code is gone', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { CLAUDE_PID: stalePid },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { ...pane, CLAUDE_PID: '2147483645' },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ claudePid: 2147483645, tmuxTarget: '%3' });
+  });
+
+  it('takes over a session whose recorded Claude Code went on to another session', () => {
+    const sandbox = createSandbox();
+    const shared = String(liveClaude(sandbox));
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { CLAUDE_PID: shared },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's2', {
+      env: { CLAUDE_PID: shared },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { ...pane, CLAUDE_PID: stalePid },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      claudePid: Number(stalePid),
+      tmuxTarget: '%3',
+    });
   });
 });
 

@@ -1,0 +1,339 @@
+import { getSession, recordSession, setSessionState } from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { liveTargets, type Tmux, tmuxAvailable } from '../src/tmux.ts';
+import { startTestServer, type TestServerOptions } from './harness.ts';
+import { claudeEntry, type TestProcesses, testProcesses } from './process-harness.ts';
+import { tempFolder } from './temp-folder.ts';
+import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
+
+const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+const laterSessionId = '1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+const originalPid = 4242;
+
+interface Board {
+  readonly server: Awaited<ReturnType<typeof startTestServer>>;
+  readonly tmux: Tmux;
+  readonly stub: string;
+  readonly processes: TestProcesses;
+  readonly projectId: number;
+  readonly cardId: number;
+  readonly folder: string;
+}
+
+async function boardWithCard(
+  setup: {
+    readonly fixed?: ReadonlyMap<number, ReturnType<typeof claudeEntry>>;
+    readonly exitsOnTerm?: boolean;
+    readonly options?: TestServerOptions;
+  } = {},
+): Promise<Board> {
+  const stub = fakeClaude('sleep 30');
+  const { tmux, env } = privateTmux({ TRK_CLAUDE: stub });
+  const processes = testProcesses({
+    stubs: [stub],
+    ...(setup.fixed === undefined ? {} : { fixed: setup.fixed }),
+    ...(setup.exitsOnTerm === undefined ? {} : { exitsOnTerm: setup.exitsOnTerm }),
+  });
+  const folder = tempFolder('trk-copies-');
+  const server = await startTestServer({ ...setup.options, env, claudeProcesses: processes });
+  const project = await server.api('POST', '/api/projects', { path: folder });
+  const projectId = (project.body as { id: number }).id;
+  const card = await server.api('POST', '/api/cards', { projectId, title: 'Fix login' });
+  const cardId = (card.body as { card: { id: number } }).card.id;
+  return { server, tmux, stub, processes, projectId, cardId, folder };
+}
+
+function recordOutside(board: Board, id: string, claudePid: number | null): void {
+  recordSession(board.server.seed, {
+    id,
+    projectId: board.projectId,
+    tmuxTarget: null,
+    tmuxSocket: null,
+    tmuxServerPid: null,
+    cardIdHint: board.cardId,
+    claudePid,
+  });
+}
+
+function sessionNames(tmux: Tmux): string[] {
+  if (liveTargets(tmux)?.pid === 0) return [];
+  return tmux
+    .run(['list-sessions', '-F', '#{session_name}'])
+    .split('\n')
+    .filter((name) => name !== '');
+}
+
+function paneOf(tmux: Tmux, sessionName: string): { paneId: string; pid: number } {
+  const [paneId, pid] = tmux
+    .run(['display-message', '-p', '-t', `=${sessionName}:`, '#{pane_id}\t#{pane_pid}'])
+    .trim()
+    .split('\t');
+  return { paneId: paneId ?? '', pid: Number(pid) };
+}
+
+async function runningCopy(
+  board: Board,
+  sessionName: string,
+  args: readonly string[],
+  env: readonly string[] = [],
+) {
+  board.tmux.run([
+    'new-session',
+    '-d',
+    '-s',
+    sessionName,
+    ...env.flatMap((entry) => ['-e', entry]),
+    '--',
+    board.stub,
+    ...args,
+  ]);
+  const pane = paneOf(board.tmux, sessionName);
+  await waitFor(() => board.processes.read(pane.pid) !== null);
+  return pane;
+}
+
+const resumePath = (board: Board) => `/api/cards/${String(board.cardId)}/sessions`;
+const movePath = `/api/sessions/${sessionId}/move`;
+const copiesPath = `/api/sessions/${sessionId}/copies`;
+const keepPath = `/api/sessions/${sessionId}/keep`;
+
+describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
+  it('launches once for two resume requests that arrive together', async () => {
+    const board = await boardWithCard();
+    recordOutside(board, sessionId, null);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const responses = await Promise.all([
+      board.server.api('POST', resumePath(board), { resume: sessionId }),
+      board.server.api('POST', resumePath(board), { resume: sessionId }),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+    expect(sessionNames(board.tmux)).toHaveLength(1);
+    expect(responses.map((response) => response.body)).toEqual([
+      { target: expect.any(String) as string, sessionId },
+      { target: expect.any(String) as string, sessionId },
+    ]);
+  });
+
+  it('records the target, socket and process of a resumed session right after the launch', async () => {
+    const board = await boardWithCard();
+    recordOutside(board, sessionId, null);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(getSession(board.server.seed, sessionId)).toMatchObject({
+      state: 'idle',
+      tmuxTarget: target,
+      tmuxSocket: board.tmux.socketPath,
+      claudePid: paneOf(board.tmux, target).pid,
+    });
+  });
+
+  it('attaches to a pane that already resumes the session instead of launching', async () => {
+    const board = await boardWithCard();
+    recordOutside(board, sessionId, null);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const pane = await runningCopy(board, 'work', ['--resume', sessionId]);
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    expect(response).toEqual({ status: 200, body: { target: pane.paneId, sessionId } });
+    expect(sessionNames(board.tmux)).toEqual(['work']);
+    expect(getSession(board.server.seed, sessionId)).toMatchObject({
+      state: 'idle',
+      tmuxTarget: pane.paneId,
+      tmuxSocket: board.tmux.socketPath,
+      claudePid: pane.pid,
+    });
+  });
+
+  it('finds a copy on another tmux socket the tracker has seen sessions on', async () => {
+    const board = await boardWithCard();
+    const other = privateTmux();
+    other.tmux.run(['new-session', '-d', '-s', 'own', '--', board.stub, '--resume', sessionId]);
+    const pane = paneOf(other.tmux, 'own');
+    await waitFor(() => board.processes.read(pane.pid) !== null);
+    recordSession(board.server.seed, {
+      id: laterSessionId,
+      projectId: board.projectId,
+      tmuxTarget: pane.paneId,
+      tmuxSocket: other.tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    recordOutside(board, sessionId, null);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    expect(response).toEqual({ status: 200, body: { target: pane.paneId, sessionId } });
+    expect(getSession(board.server.seed, sessionId).tmuxSocket).toBe(other.tmux.socketPath);
+    expect(sessionNames(board.tmux)).toEqual([]);
+  });
+
+  it('moves once for two move requests that arrive together', async () => {
+    const board = await boardWithCard({ fixed: new Map([[originalPid, claudeEntry()]]) });
+    recordOutside(board, sessionId, originalPid);
+    const responses = await Promise.all([
+      board.server.api('POST', movePath, {}),
+      board.server.api('POST', movePath, {}),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+    expect(board.processes.terminated).toEqual([originalPid]);
+    expect(sessionNames(board.tmux)).toHaveLength(1);
+  });
+
+  it('attaches a move to a pane that already resumes the session, stopping nothing', async () => {
+    const board = await boardWithCard({ fixed: new Map([[originalPid, claudeEntry()]]) });
+    recordOutside(board, sessionId, originalPid);
+    const pane = await runningCopy(board, 'work', ['--resume', sessionId]);
+    const response = await board.server.api('POST', movePath, {});
+    expect(response).toEqual({ status: 200, body: { target: pane.paneId, sessionId } });
+    expect(board.processes.terminated).toEqual([]);
+    expect(sessionNames(board.tmux)).toEqual(['work']);
+  });
+
+  it('refuses to move an ended session and stops nothing', async () => {
+    const board = await boardWithCard({ fixed: new Map([[originalPid, claudeEntry()]]) });
+    recordOutside(board, sessionId, originalPid);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', movePath, {});
+    expect(response.status).toBe(409);
+    expect(board.processes.terminated).toEqual([]);
+    expect(sessionNames(board.tmux)).toEqual([]);
+  });
+
+  it('never stops a process that another session was seen with later', async () => {
+    const board = await boardWithCard({ fixed: new Map([[originalPid, claudeEntry()]]) });
+    recordOutside(board, sessionId, originalPid);
+    recordOutside(board, laterSessionId, originalPid);
+    const response = await board.server.api('POST', movePath, {});
+    expect(response.status).toBe(201);
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('stops every copy outside tmux that resumes the session before moving it', async () => {
+    const strayPid = 4343;
+    const board = await boardWithCard({
+      fixed: new Map([
+        [originalPid, claudeEntry()],
+        [strayPid, claudeEntry('--resume', sessionId)],
+      ]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    expect((await board.server.api('POST', movePath, {})).status).toBe(201);
+    expect([...board.processes.terminated].sort()).toEqual([originalPid, strayPid]);
+  });
+
+  it('names the configured wait when the original does not exit', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, claudeEntry()]]),
+      exitsOnTerm: false,
+      options: { claudeStopTimeoutMs: 100 },
+    });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', movePath, {});
+    expect(response.body).toEqual({
+      error: `Claude Code (process ${String(originalPid)}) did not exit within 0.1 seconds; close it in its terminal`,
+    });
+  });
+
+  it('starts one session for a card when Start arrives twice', async () => {
+    const board = await boardWithCard();
+    const responses = await Promise.all([
+      board.server.api('POST', resumePath(board), {}),
+      board.server.api('POST', resumePath(board), {}),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+    expect(sessionNames(board.tmux)).toHaveLength(1);
+    const [first, second] = responses.map((response) => response.body);
+    expect(first).toEqual(second);
+  });
+
+  it('attaches Start to the board pane already running Claude Code for the card', async () => {
+    const board = await boardWithCard();
+    await runningCopy(board, 'trk-00c0ffee', [], [`TRK_CARD_ID=${String(board.cardId)}`]);
+    const response = await board.server.api('POST', resumePath(board), {});
+    expect(response).toEqual({ status: 200, body: { target: 'trk-00c0ffee', sessionId: null } });
+    expect(sessionNames(board.tmux)).toEqual(['trk-00c0ffee']);
+  });
+
+  it('refuses Start while Claude Code for the card runs in a tmux the board cannot show', async () => {
+    const board = await boardWithCard();
+    const pane = await runningCopy(board, 'work', [], [`TRK_CARD_ID=${String(board.cardId)}`]);
+    const response = await board.server.api('POST', resumePath(board), {});
+    expect(response).toEqual({
+      status: 409,
+      body: {
+        error: `Claude Code for this card already runs (process ${String(pane.pid)}); continue it there`,
+      },
+    });
+    expect(sessionNames(board.tmux)).toEqual(['work']);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('copies of a session', () => {
+  async function twoCopies() {
+    const board = await boardWithCard();
+    recordOutside(board, sessionId, null);
+    const launched = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const boardTarget = (launched.body as { target: string }).target;
+    const boardPane = paneOf(board.tmux, boardTarget);
+    await waitFor(() => board.processes.read(boardPane.pid) !== null);
+    const strayPane = await runningCopy(board, 'work', ['--resume', sessionId]);
+    return { board, boardPane, strayPane };
+  }
+
+  it('lists every live copy and marks the one the board shows', async () => {
+    const { board, boardPane, strayPane } = await twoCopies();
+    const response = await board.server.api('GET', copiesPath);
+    expect(response.status).toBe(200);
+    const { copies } = response.body as {
+      copies: { pid: number; target: string | null; shown: boolean }[];
+    };
+    expect([...copies].sort((left, right) => left.pid - right.pid)).toEqual(
+      [
+        { pid: boardPane.pid, target: boardPane.paneId, shown: true },
+        { pid: strayPane.pid, target: strayPane.paneId, shown: false },
+      ].sort((left, right) => left.pid - right.pid),
+    );
+  });
+
+  it('counts a recorded Claude Code outside tmux that is still alive as a copy', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, claudeEntry('--resume', sessionId)]]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    const { copies } = (await board.server.api('GET', copiesPath)).body as {
+      copies: { pid: number; target: string | null; shown: boolean }[];
+    };
+    expect(copies).toEqual([{ pid: originalPid, target: null, shown: false }]);
+  });
+
+  it('keeps the copy the board shows and stops only the others', async () => {
+    const { board, strayPane } = await twoCopies();
+    const response = await board.server.api('POST', keepPath, {});
+    expect(response).toEqual({ status: 200, body: { stopped: [strayPane.pid], refused: [] } });
+    expect(board.processes.terminated).toEqual([strayPane.pid]);
+  });
+
+  it('reports a copy that does not exit in time and sends it nothing more', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, claudeEntry('--resume', sessionId)]]),
+      exitsOnTerm: false,
+      options: { claudeStopTimeoutMs: 100 },
+    });
+    recordOutside(board, sessionId, null);
+    await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const response = await board.server.api('POST', keepPath, {});
+    expect(response).toEqual({
+      status: 200,
+      body: { stopped: [], refused: [{ pid: originalPid, reason: 'still-running' }] },
+    });
+    expect(board.processes.terminated).toEqual([originalPid]);
+  });
+
+  it('refuses to keep a copy when the board shows none of them', async () => {
+    const board = await boardWithCard();
+    recordOutside(board, sessionId, null);
+    await runningCopy(board, 'work', ['--resume', sessionId]);
+    const response = await board.server.api('POST', keepPath, {});
+    expect(response.status).toBe(409);
+    expect(board.processes.terminated).toEqual([]);
+  });
+});

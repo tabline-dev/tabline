@@ -10,6 +10,7 @@ const client = vi.hoisted(() => ({
   addItem: vi.fn(),
   addNote: vi.fn(),
   startSession: vi.fn(),
+  listSessionCopies: vi.fn(() => Promise.resolve({ copies: [] })),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
@@ -50,7 +51,9 @@ const runningSession = {
 function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) {
   client.getCard.mockResolvedValue({ ...view, ...overrides });
   const onMissing = vi.fn();
-  render(<CardEditor cardId={1} focusOnLoad={focusOnLoad} visible onMissing={onMissing} />);
+  render(
+    <CardEditor cardId={1} focusOnLoad={focusOnLoad} visible openedByUser onMissing={onMissing} />,
+  );
   return onMissing;
 }
 
@@ -183,14 +186,14 @@ describe('CardEditor', () => {
 
   it('announces loading with role status', () => {
     client.getCard.mockReturnValue(new Promise(() => undefined));
-    render(<CardEditor cardId={1} focusOnLoad visible onMissing={vi.fn()} />);
+    render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={vi.fn()} />);
     expect(screen.getByRole('status').textContent).toBe('Loading…');
   });
 
   it('reports a card the server no longer has', async () => {
     client.getCard.mockRejectedValue(Object.assign(new Error('No card 1'), { status: 404 }));
     const onMissing = vi.fn();
-    render(<CardEditor cardId={1} focusOnLoad visible onMissing={onMissing} />);
+    render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={onMissing} />);
     await waitFor(() => {
       expect(onMissing).toHaveBeenCalledTimes(1);
     });
@@ -201,7 +204,7 @@ describe('CardEditor', () => {
       Object.assign(new Error('The server answered 500'), { status: 500 }),
     );
     const onMissing = vi.fn();
-    render(<CardEditor cardId={1} focusOnLoad visible onMissing={onMissing} />);
+    render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={onMissing} />);
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
     expect(onMissing).not.toHaveBeenCalled();
   });
