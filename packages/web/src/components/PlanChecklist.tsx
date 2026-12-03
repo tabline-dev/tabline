@@ -1,5 +1,5 @@
 import type { ItemPlacement, PlanItem } from '@tracker/core/types';
-import { useRef, useState } from 'react';
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
@@ -7,6 +7,68 @@ import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
+
+const primaryButton = 0;
+const dragThresholdPixels = 4;
+
+interface StepPress {
+  readonly itemId: number;
+  readonly fromIndex: number;
+  readonly startX: number;
+  readonly startY: number;
+}
+
+interface StepDrag {
+  readonly itemId: number;
+  readonly fromIndex: number;
+  readonly gap: number;
+}
+
+function gapAt(list: Element | null, y: number): number {
+  if (list === null) return 0;
+  const rows = [...list.querySelectorAll(':scope > .step')];
+  return rows.filter((row) => {
+    const box = row.getBoundingClientRect();
+    return box.top + box.height / 2 < y;
+  }).length;
+}
+
+function movesStep(drag: StepDrag | null): drag is StepDrag {
+  return drag !== null && drag.gap !== drag.fromIndex && drag.gap !== drag.fromIndex + 1;
+}
+
+function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement | null {
+  if (drag.gap < drag.fromIndex) {
+    const target = items[drag.gap];
+    return target === undefined ? null : { before: target.id };
+  }
+  const target = items[drag.gap - 1];
+  return target === undefined ? null : { after: target.id };
+}
+
+function useEscapeCancelsDrag(dragging: boolean, cancel: () => void): void {
+  const cancelDrag = useRef(cancel);
+  useEffect(() => {
+    cancelDrag.current = cancel;
+  });
+  useEffect(() => {
+    if (!dragging) return;
+    const cancelOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelDrag.current();
+    };
+    window.addEventListener('keydown', cancelOnEscape, true);
+    return () => {
+      window.removeEventListener('keydown', cancelOnEscape, true);
+    };
+  }, [dragging]);
+}
+
+function startsOnControl(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('input, textarea, .step-tools') !== null;
+}
 
 export interface PlanChecklistProps {
   readonly items: readonly PlanItem[];
@@ -33,7 +95,32 @@ export function PlanChecklist({
   onMove,
   onDelete,
 }: PlanChecklistProps) {
-  const [dragged, setDragged] = useState<number | null>(null);
+  const press = useRef<StepPress | null>(null);
+  const [drag, setDrag] = useState<StepDrag | null>(null);
+  const endDrag = () => {
+    press.current = null;
+    setDrag(null);
+  };
+  useEscapeCancelsDrag(drag !== null, endDrag);
+  const dragAt = (event: PointerEvent<HTMLElement>): StepDrag | null => {
+    const pressed = press.current;
+    if (pressed === null) return null;
+    const moved = Math.hypot(event.clientX - pressed.startX, event.clientY - pressed.startY);
+    if (drag === null && moved < dragThresholdPixels) return null;
+    const gap = gapAt(event.currentTarget.parentElement, event.clientY);
+    if (drag?.gap === gap) return drag;
+    return { itemId: pressed.itemId, fromIndex: pressed.fromIndex, gap };
+  };
+  const moveByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
+    if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const up = event.key === 'ArrowUp';
+    const neighbour = items[up ? index - 1 : index + 1];
+    if (neighbour === undefined) return;
+    onMove(item.id, up ? { before: neighbour.id } : { after: neighbour.id });
+  };
+  const markedGap = movesStep(drag) ? drag.gap : null;
   const [newStep, setNewStep] = useState('');
   const list = useRef<HTMLOListElement>(null);
   const newStepField = useRef<HTMLTextAreaElement>(null);
@@ -60,38 +147,43 @@ export function PlanChecklist({
     <div className="checklist">
       <ol ref={list}>
         {items.map((item, index) => {
-          const previous = items[index - 1];
           const next = items[index + 1];
           const started = item.startedAt !== null && !item.done;
           return (
             <li
               key={item.id}
               data-step-id={item.id}
-              className={`step${item.done ? ' step-done' : ''}${dragged === item.id ? ' dragging' : ''}`}
+              className={`step${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === items.length - 1 ? ' step-gap-after' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
                   ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
                   : undefined
               }
-              draggable
-              onDragStart={() => {
-                setDragged(item.id);
+              onPointerDown={(event) => {
+                if (event.button !== primaryButton || startsOnControl(event.target)) return;
+                press.current = {
+                  itemId: item.id,
+                  fromIndex: index,
+                  startX: event.clientX,
+                  startY: event.clientY,
+                };
               }}
-              onDragOver={(event) => {
-                event.preventDefault();
+              onPointerMove={(event) => {
+                const next = dragAt(event);
+                if (next === null || next === drag) return;
+                if (drag === null) event.currentTarget.setPointerCapture(event.pointerId);
+                setDrag(next);
               }}
-              onDrop={() => {
-                const draggedItem = items.find((candidate) => candidate.id === dragged);
-                if (draggedItem !== undefined && draggedItem.id !== item.id) {
-                  onMove(
-                    draggedItem.id,
-                    draggedItem.position < item.position ? { after: item.id } : { before: item.id },
-                  );
-                }
-                setDragged(null);
+              onPointerUp={(event) => {
+                const dropped = drag === null ? null : dragAt(event);
+                endDrag();
+                const placement = movesStep(dropped) ? placementOf(dropped, items) : null;
+                if (dropped !== null && placement !== null) onMove(dropped.itemId, placement);
               }}
-              onDragEnd={() => {
-                setDragged(null);
+              onPointerCancel={endDrag}
+              onLostPointerCapture={endDrag}
+              onKeyDown={(event) => {
+                moveByKey(event, item, index);
               }}
             >
               <span className={`step-check${started ? ' step-check-started' : ''}`}>
@@ -125,28 +217,6 @@ export function PlanChecklist({
                 }}
               />
               <span className="step-tools">
-                {previous !== undefined && (
-                  <button
-                    type="button"
-                    aria-label={`Move ${item.text} up`}
-                    onClick={() => {
-                      onMove(item.id, { before: previous.id });
-                    }}
-                  >
-                    ↑
-                  </button>
-                )}
-                {next !== undefined && (
-                  <button
-                    type="button"
-                    aria-label={`Move ${item.text} down`}
-                    onClick={() => {
-                      onMove(item.id, { after: next.id });
-                    }}
-                  >
-                    ↓
-                  </button>
-                )}
                 {!item.done && (
                   <button
                     type="button"

@@ -463,6 +463,14 @@ describe('SessionPicker new session form', () => {
     expect(button.compareDocumentPosition(input())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('puts New session on top of the dialog body as its own tab, not inside it', () => {
+    renderPicker();
+    const button = screen.getByRole('button', { name: 'New session' });
+    const body = input().closest('.picker-body');
+    expect(button.closest('.picker-body')).toBeNull();
+    expect(button.nextElementSibling).toBe(body);
+  });
+
   it('asks for a folder, suggested from the projects, and a name, focusing the name', async () => {
     renderPicker();
     await openForm();

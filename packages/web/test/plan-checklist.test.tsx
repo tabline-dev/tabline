@@ -234,46 +234,134 @@ describe('PlanChecklist', () => {
     expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari');
   });
 
-  it('moves a step with the buttons', async () => {
-    const { onMove } = renderChecklist();
-    await userEvent.click(screen.getByRole('button', { name: 'Move Patch down' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Move Patch up' }));
-    expect(onMove.mock.calls).toEqual([
-      [20, { after: 30 }],
-      [20, { before: 10 }],
-    ]);
-  });
+  describe('reordering', () => {
+    const rowOf = (name: string) => {
+      const row = screen.getByRole('button', { name: `Edit step ${name}` }).closest('li');
+      if (row === null) throw new Error(`no step ${name}`);
+      return row;
+    };
+    const placeRows = () => {
+      screen.getAllByRole('listitem').forEach((row, index) => {
+        row.getBoundingClientRect = () => new DOMRect(0, index * 40, 300, 40);
+      });
+    };
+    const startDrag = (position: string, fromY: number, toY: number) => {
+      placeRows();
+      const row = rowOf(position);
+      fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 20, clientY: fromY });
+      fireEvent.pointerMove(row, { pointerId: 1, clientX: 20, clientY: toY });
+      return row;
+    };
 
-  it('drops a step onto a later one to go after it', () => {
-    const { onMove } = renderChecklist();
-    const [first, , third] = screen.getAllByRole('listitem');
-    if (first === undefined || third === undefined) throw new Error('missing steps');
-    fireEvent.dragStart(first);
-    fireEvent.drop(third);
-    expect(onMove).toHaveBeenCalledWith(10, { after: 30 });
-  });
+    it('renders no move buttons', () => {
+      renderChecklist();
+      expect(screen.queryByRole('button', { name: /^Move / })).toBeNull();
+    });
 
-  it('drops a step onto an earlier one to go before it', () => {
-    const { onMove } = renderChecklist();
-    const [first, , third] = screen.getAllByRole('listitem');
-    if (first === undefined || third === undefined) throw new Error('missing steps');
-    fireEvent.dragStart(third);
-    fireEvent.drop(first);
-    expect(onMove).toHaveBeenCalledWith(30, { before: 10 });
-  });
+    it('moves a step dragged below a later one to go after it', () => {
+      const { onMove } = renderChecklist();
+      const row = startDrag('1', 20, 110);
+      expect(row.classList.contains('dragging')).toBe(true);
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 110 });
+      expect(onMove).toHaveBeenCalledWith(10, { after: 30 });
+    });
 
-  it('ignores a step dropped onto itself', () => {
-    const { onMove } = renderChecklist();
-    const [first] = screen.getAllByRole('listitem');
-    if (first === undefined) throw new Error('missing steps');
-    fireEvent.dragStart(first);
-    fireEvent.drop(first);
-    expect(onMove).not.toHaveBeenCalled();
-  });
+    it('moves a step dragged above an earlier one to go before it', () => {
+      const { onMove } = renderChecklist();
+      const row = startDrag('3', 100, 5);
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 5 });
+      expect(onMove).toHaveBeenCalledWith(30, { before: 10 });
+    });
 
-  it('offers no move past either end', () => {
-    renderChecklist();
-    expect(screen.queryByRole('button', { name: 'Move Reproduce up' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Move Test down' })).toBeNull();
+    it('marks the gap a dragged step would land in', () => {
+      renderChecklist();
+      startDrag('1', 20, 110);
+      expect(rowOf('3').classList.contains('step-gap-after')).toBe(true);
+      expect(rowOf('2').classList.contains('step-gap-after')).toBe(false);
+    });
+
+    it('ignores a step dropped back where it was', () => {
+      const { onMove } = renderChecklist();
+      const row = startDrag('2', 60, 70);
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 70 });
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('starts a drag only once the pointer has moved 4 pixels', () => {
+      const { onMove } = renderChecklist();
+      const row = startDrag('1', 20, 22);
+      expect(row.classList.contains('dragging')).toBe(false);
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 22 });
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('does not start a drag from the checkbox', () => {
+      renderChecklist();
+      placeRows();
+      const row = rowOf('2');
+      fireEvent.pointerDown(screen.getByRole('checkbox', { name: 'Done: Patch' }), {
+        button: 0,
+        pointerId: 1,
+        clientX: 20,
+        clientY: 60,
+      });
+      fireEvent.pointerMove(row, { pointerId: 1, clientX: 20, clientY: 120 });
+      expect(row.classList.contains('dragging')).toBe(false);
+    });
+
+    it('cancels a drag with Escape and keeps that Escape from the page', () => {
+      const { onMove } = renderChecklist();
+      const seen = vi.fn();
+      document.addEventListener('keydown', seen);
+      try {
+        const row = startDrag('1', 20, 110);
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+        expect(seen).not.toHaveBeenCalled();
+        expect(row.classList.contains('dragging')).toBe(false);
+        fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 100 });
+        expect(onMove).not.toHaveBeenCalled();
+      } finally {
+        document.removeEventListener('keydown', seen);
+      }
+    });
+
+    it('ends a drag when the row loses the pointer capture', () => {
+      const { onMove } = renderChecklist();
+      const row = startDrag('1', 20, 110);
+      fireEvent.lostPointerCapture(row, { pointerId: 1 });
+      expect(row.classList.contains('dragging')).toBe(false);
+      fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: 100 });
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('moves the focused step up with Alt+Shift+ArrowUp', async () => {
+      const { onMove } = renderChecklist();
+      screen.getByRole('checkbox', { name: 'Done: Patch' }).focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowUp}{/Shift}{/Alt}');
+      expect(onMove).toHaveBeenCalledWith(20, { before: 10 });
+    });
+
+    it('moves the focused step down with Alt+Shift+ArrowDown', async () => {
+      const { onMove } = renderChecklist();
+      screen.getByRole('checkbox', { name: 'Done: Patch' }).focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowDown}{/Shift}{/Alt}');
+      expect(onMove).toHaveBeenCalledWith(20, { after: 30 });
+    });
+
+    it('does not move the first step up or the last step down', async () => {
+      const { onMove } = renderChecklist();
+      screen.getByRole('checkbox', { name: 'Done: Reproduce' }).focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowUp}{/Shift}{/Alt}');
+      screen.getByRole('checkbox', { name: 'Done: Test' }).focus();
+      await userEvent.keyboard('{Alt>}{Shift>}{ArrowDown}{/Shift}{/Alt}');
+      expect(onMove).not.toHaveBeenCalled();
+    });
+
+    it('leaves a plain arrow key alone', async () => {
+      const { onMove } = renderChecklist();
+      screen.getByRole('checkbox', { name: 'Done: Patch' }).focus();
+      await userEvent.keyboard('{ArrowUp}');
+      expect(onMove).not.toHaveBeenCalled();
+    });
   });
 });

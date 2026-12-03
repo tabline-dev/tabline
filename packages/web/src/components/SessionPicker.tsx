@@ -331,7 +331,7 @@ export function SessionPicker({
           />
         </div>
       ) : (
-        <div className="picker-body">
+        <>
           <button
             type="button"
             className="picker-new-session"
@@ -341,78 +341,80 @@ export function SessionPicker({
           >
             New session
           </button>
-          <input
-            ref={attachField}
-            className="picker-input"
-            role="combobox"
-            aria-label="Find a session"
-            placeholder="Find a session"
-            aria-expanded="true"
-            aria-haspopup="tree"
-            aria-controls={treeId}
-            aria-autocomplete="list"
-            aria-activedescendant={activeIndex === -1 ? undefined : rowId(activeIndex)}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setChosenKey(null);
-              setExpandedByHand(new Map());
-            }}
-            onKeyDown={followFieldKey}
-          />
-          <label className="picker-check">
+          <div className="picker-body">
             <input
-              type="checkbox"
-              checked={allSessions}
+              ref={attachField}
+              className="picker-input"
+              role="combobox"
+              aria-label="Find a session"
+              placeholder="Find a session"
+              aria-expanded="true"
+              aria-haspopup="tree"
+              aria-controls={treeId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeIndex === -1 ? undefined : rowId(activeIndex)}
+              value={query}
               onChange={(event) => {
-                allSessionsSetting.write(event.target.checked);
+                setQuery(event.target.value);
+                setChosenKey(null);
+                setExpandedByHand(new Map());
+              }}
+              onKeyDown={followFieldKey}
+            />
+            <label className="picker-check">
+              <input
+                type="checkbox"
+                checked={allSessions}
+                onChange={(event) => {
+                  allSessionsSetting.write(event.target.checked);
+                }}
+              />
+              All sessions on this machine
+            </label>
+            {error !== null && (
+              <p role="alert" className="picker-error error">
+                {error}
+              </p>
+            )}
+            {failure !== null && (
+              <p role="alert" className="picker-error error">
+                {`Could not load the sessions: ${failure}`}
+              </p>
+            )}
+            {machineFailure !== null && (
+              <p role="alert" className="picker-error error">
+                {`Could not read the sessions on this machine: ${machineFailure}`}
+              </p>
+            )}
+            {sessions === null && failure === null && <p className="picker-note">Loading…</p>}
+            {readingMachine && <p className="picker-note">Reading the sessions on this machine…</p>}
+            {sessions !== null && !allSessions && liveCandidates.length === 0 && (
+              <p className="picker-note">
+                No other live sessions. Start one with <code>trk run</code> in a project, or open a
+                card with <kbd>Ctrl+K</kbd>.
+              </p>
+            )}
+            {sessions !== null && machine.list !== null && allSessions && leaves.length === 0 && (
+              <p className="picker-note">No sessions recorded on this machine.</p>
+            )}
+            {leaves.length > 0 && rows.length === 0 && (
+              <p className="picker-note">No matching sessions</p>
+            )}
+            <SessionTree
+              id={treeId}
+              rows={rows}
+              activeIndex={activeIndex}
+              rowId={rowId}
+              now={openedAt}
+              pending={pending}
+              onActivate={activate}
+              onPick={pick}
+              onKeyDown={(event) => {
+                followKey(event, true);
               }}
             />
-            All sessions on this machine
-          </label>
-          {error !== null && (
-            <p role="alert" className="picker-error error">
-              {error}
-            </p>
-          )}
-          {failure !== null && (
-            <p role="alert" className="picker-error error">
-              {`Could not load the sessions: ${failure}`}
-            </p>
-          )}
-          {machineFailure !== null && (
-            <p role="alert" className="picker-error error">
-              {`Could not read the sessions on this machine: ${machineFailure}`}
-            </p>
-          )}
-          {sessions === null && failure === null && <p className="picker-note">Loading…</p>}
-          {readingMachine && <p className="picker-note">Reading the sessions on this machine…</p>}
-          {sessions !== null && !allSessions && liveCandidates.length === 0 && (
-            <p className="picker-note">
-              No other live sessions. Start one with <code>trk run</code> in a project, or open a
-              card with <kbd>Ctrl+K</kbd>.
-            </p>
-          )}
-          {sessions !== null && machine.list !== null && allSessions && leaves.length === 0 && (
-            <p className="picker-note">No sessions recorded on this machine.</p>
-          )}
-          {leaves.length > 0 && rows.length === 0 && (
-            <p className="picker-note">No matching sessions</p>
-          )}
-          <SessionTree
-            id={treeId}
-            rows={rows}
-            activeIndex={activeIndex}
-            rowId={rowId}
-            now={openedAt}
-            pending={pending}
-            onActivate={activate}
-            onPick={pick}
-            onKeyDown={(event) => {
-              followKey(event, true);
-            }}
-          />
-        </div>
+          </div>
+        </>
       )}
     </dialog>
   );

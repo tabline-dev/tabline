@@ -117,6 +117,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  justify-content: center;
   background: var(--surface-sunk);
   border-right: 1px solid var(--line);
 }
@@ -854,6 +855,7 @@ button.status-item:hover {
 }
 
 .step {
+  position: relative;
   display: grid;
   grid-template-columns: auto 1fr auto;
   gap: 8px;
@@ -864,6 +866,26 @@ button.status-item:hover {
 
 .step.dragging {
   opacity: 0.4;
+}
+
+.step-gap-before::before,
+.step-gap-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.step-gap-before::before {
+  top: -1px;
+}
+
+.step-gap-after::after {
+  bottom: -1px;
 }
 
 .step-done .editable {
@@ -1540,21 +1562,27 @@ button.status-item:hover {
 
 .picker {
   width: min(640px, calc(100vw - 32px));
-  max-height: min(70vh, 640px);
   margin: 12vh auto auto;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: none;
+  background: none;
   color: var(--text);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
-  overflow: hidden;
+  overflow: visible;
 }
 
 .picker-body {
   display: flex;
   flex-direction: column;
-  max-height: inherit;
+  max-height: min(70vh, 640px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
+  overflow: hidden;
+}
+
+.picker-new-session + .picker-body {
+  border-top-left-radius: 0;
 }
 
 .picker::backdrop {
@@ -1576,20 +1604,25 @@ button.status-item:hover {
 }
 
 .picker-new-session {
-  flex: none;
-  margin: 0;
-  padding: 10px 14px;
-  border: none;
-  border-bottom: 1px solid var(--line);
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 -1px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-bottom: none;
   border-radius: var(--radius) var(--radius) 0 0;
-  background: none;
+  background: var(--surface);
   color: var(--accent);
-  text-align: left;
+  white-space: nowrap;
+  box-shadow: 0 -6px 16px rgb(0 0 0 / 0.1);
 }
 
 .picker-new-session:hover,
 .picker-new-session:focus-visible {
-  background: var(--row-hover);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 
 .new-session {
