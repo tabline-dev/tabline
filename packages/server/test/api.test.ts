@@ -1,3 +1,4 @@
+import { schemaVersion } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { startTestServer, type TestServer } from './harness.ts';
 
@@ -46,6 +47,20 @@ describe('projects', () => {
     expect(await server.api('POST', '/api/projects', { path: 'work/app' })).toEqual({
       status: 400,
       body: { error: 'path must be an absolute path' },
+    });
+  });
+});
+
+describe('a database upgraded by a newer trk while the board runs', () => {
+  it('answers every API call with the message to restart or update trk', async () => {
+    const server = await startTestServer();
+    server.seed.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
+    expect(await server.api('GET', '/api/cards')).toEqual({
+      status: 503,
+      body: {
+        error: 'The tracker database is newer than this trk; restart trk board / update trk',
+        reason: 'database-newer',
+      },
     });
   });
 });

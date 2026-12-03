@@ -2,6 +2,7 @@ import type { CardSummary, Project } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useId, useState } from 'react';
 import { addProject, createCard } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { questionOf } from '../workbench/attention.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { type GroupName, groupCards, groupOf, groupTitles } from '../workbench/groups.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
@@ -108,7 +109,10 @@ function RowContent({ row, title, showProjectNames }: RowContentProps) {
   switch (row.kind) {
     case 'card': {
       const { card, projectName, doneCount, itemCount, latestSession } = row.summary;
-      const lastMessage = row.group === 'needs-you' ? (latestSession?.lastMessage ?? '') : '';
+      const lastMessage =
+        row.group === 'needs-you' && latestSession !== null
+          ? (questionOf(latestSession) ?? '')
+          : '';
       return (
         <>
           <SessionIndicator group={row.group} />

@@ -16,6 +16,18 @@
         "hooks": [{ "type": "command", "command": "trk hook post-tool-use", "timeout": 5 }]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "trk hook post-tool-use-failure", "timeout": 5 }]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "trk hook permission-denied", "timeout": 5 }]
+      }
+    ],
     "SubagentStop": [
       { "hooks": [{ "type": "command", "command": "trk hook subagent-stop", "timeout": 5 }] }
     ],

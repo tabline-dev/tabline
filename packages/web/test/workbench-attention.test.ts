@@ -5,6 +5,7 @@ import {
   newlyWaitingSessionsWithoutCard,
   nextWaitingCardId,
   pageTitle,
+  readySessionsWithoutCard,
   waitingCards,
   waitingSessionsWithoutCard,
 } from '../src/workbench/attention.ts';
@@ -51,6 +52,7 @@ function summary(
             contextPercent: null,
             costUsd: null,
             cwd: null,
+            askingMessage: null,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt,
@@ -139,6 +141,19 @@ describe('nextWaitingCardId', () => {
 
   it('returns null when nothing waits', () => {
     expect(nextWaitingCardId([], 1)).toBeNull();
+  });
+});
+
+describe('readySessionsWithoutCard', () => {
+  it('returns the sessions without a card whose turn is done', () => {
+    const sessions = [
+      sessionSummaryOf('loose-done', { state: 'done' }),
+      sessionSummaryOf('bound-done', { state: 'done', cardId: 4 }),
+      sessionSummaryOf('loose-asking', { state: 'asking' }),
+    ];
+    expect(readySessionsWithoutCard(sessions).map((summary) => summary.session.id)).toEqual([
+      'loose-done',
+    ]);
   });
 });
 

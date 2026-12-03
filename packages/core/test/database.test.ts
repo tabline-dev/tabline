@@ -1,6 +1,8 @@
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { createCard, getCard } from '../src/cards.ts';
+import { ensureSchemaNotNewer, openDatabase } from '../src/database.ts';
+import { DatabaseNewerThanThisTrk } from '../src/errors.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
 import { listNotes } from '../src/notes.ts';
@@ -366,7 +368,7 @@ describe('upgrading a database from before sessions recorded their folder', () =
 });
 
 describe('upgrading a database from before sessions told asking from done', () => {
-  it('turns a session waiting for the user into one asking, keeping everything else', () => {
+  function upgradedWithWaitingSession(): { path: string; cardId: number } {
     const path = tempDatabasePath();
     const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
@@ -385,18 +387,76 @@ describe('upgrading a database from before sessions told asking from done', () =
       )
       .run(project.id, card.id);
     before.close();
+    return { path, cardId: card.id };
+  }
+
+  it('turns a session waiting for the user into one whose turn is done, keeping everything else', () => {
+    const { path, cardId } = upgradedWithWaitingSession();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     expect(getSession(after, 'asked')).toMatchObject({
-      state: 'asking',
-      cardId: card.id,
+      state: 'done',
+      cardId,
       lastMessage: 'Which port?',
+      askingMessage: null,
       cwd: '/work/app',
       lastActivityAt: '2026-11-30T10:00:00.000Z',
     });
     expect(getSession(after, 'busy').state).toBe('working');
     expect(getSession(after, 'held').state).toBe('paused');
-    expect(setSessionState(after, 'busy', 'done').state).toBe('done');
+    expect(setSessionState(after, 'busy', 'asking').state).toBe('asking');
+  });
+
+  it('keeps the index of sessions by card and lets a deleted card leave its sessions', () => {
+    const { path, cardId } = upgradedWithWaitingSession();
+    const after = openClosingDatabase(path);
+    expect(
+      after
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'session_by_card'")
+        .get(),
+    ).toBeDefined();
+    after.prepare('DELETE FROM card WHERE id = ?').run(cardId);
+    expect(getSession(after, 'asked').cardId).toBeNull();
+  });
+
+  it('changes nothing when the upgraded database is opened again', () => {
+    const { path } = upgradedWithWaitingSession();
+    const schemaOf = (db: DatabaseSync) =>
+      db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY name').all();
+    const first = openClosingDatabase(path);
+    const schema = schemaOf(first);
+    first.close();
+    const second = openClosingDatabase(path);
+    expect(schemaOf(second)).toEqual(schema);
+    expect(userVersion(second)).toBe(schemaVersion);
+    expect(getSession(second, 'asked').state).toBe('done');
+  });
+});
+
+describe('opening a database a newer trk has upgraded', () => {
+  it('refuses with a message that says to restart or update trk, and leaves the file alone', () => {
+    const path = tempDatabasePath();
+    const newer = openClosingDatabase(path);
+    newer.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
+    newer.close();
+    expect(() => openDatabase(path)).toThrow(DatabaseNewerThanThisTrk);
+    expect(() => openDatabase(path)).toThrow(
+      'The tracker database is newer than this trk; restart trk board / update trk',
+    );
+    const reopened = new DatabaseSync(path);
+    expect(userVersion(reopened)).toBe(schemaVersion + 1);
+    reopened.close();
+  });
+
+  it('notices a newer schema on a database it already has open', () => {
+    const db = tempDatabase();
+    expect(() => {
+      ensureSchemaNotNewer(db);
+    }).not.toThrow();
+    db.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
+    expect(() => {
+      ensureSchemaNotNewer(db);
+    }).toThrow(DatabaseNewerThanThisTrk);
   });
 });
 

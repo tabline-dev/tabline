@@ -5,6 +5,12 @@ export class TrackerError extends Error {
   }
 }
 
+export class DatabaseNewerThanThisTrk extends TrackerError {
+  constructor() {
+    super('The tracker database is newer than this trk; restart trk board / update trk');
+  }
+}
+
 export class CardNotFound extends TrackerError {
   readonly cardId: number;
 

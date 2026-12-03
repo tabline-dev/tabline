@@ -12,6 +12,7 @@ export interface SummaryOptions {
   readonly lastActivityAt?: string;
   readonly sessionId?: string;
   readonly pausedUntil?: string | null;
+  readonly askingMessage?: string | null;
 }
 
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
@@ -56,6 +57,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             startedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
             lastMessage: options.lastMessage ?? null,
+            askingMessage: options.askingMessage ?? null,
           },
   };
 }

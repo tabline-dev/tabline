@@ -21,6 +21,7 @@ import {
   recordCardContext,
   recordHandoff,
   recordIdlePrompt,
+  recordQuestion,
   recordSession,
   recordStop,
   recordToolActivity,
@@ -71,6 +72,8 @@ const askingNotificationTypes: ReadonlySet<string> = new Set([
   'permission_prompt',
   'elicitation_dialog',
   'agent_needs_input',
+  'worker_permission_prompt',
+  'elicitation_url_dialog',
 ]);
 
 const idleNotificationType = 'idle_prompt';
@@ -135,11 +138,17 @@ export function handleHook(
       startSession(input, db, io);
       return;
     case 'pre-tool-use':
-      if (!deniedWhilePaused(input, db, io)) recordToolActivity(db, input.sessionId);
+      if (!deniedWhilePaused(input, db, io)) {
+        recordToolActivity(db, input.sessionId, { endsAsking: false });
+      }
       return;
     case 'post-tool-use':
+    case 'post-tool-use-failure':
+    case 'permission-denied':
+      recordToolActivity(db, input.sessionId, { endsAsking: input.agentId === null });
+      return;
     case 'subagent-stop':
-      recordToolActivity(db, input.sessionId);
+      recordToolActivity(db, input.sessionId, { endsAsking: false });
       return;
     case 'user-prompt-submit':
       submitPrompt(input, db, io);
@@ -168,7 +177,7 @@ function recordNotification(input: HookInput, db: DatabaseSync, io: Io): void {
   const notificationType = input.notificationType;
   if (notificationType === null) return;
   if (askingNotificationTypes.has(notificationType)) {
-    setSessionState(db, sight(input, db, io).id, 'asking');
+    recordQuestion(db, sight(input, db, io).id, input.message);
   } else if (notificationType === idleNotificationType) {
     recordIdlePrompt(db, sight(input, db, io).id);
   }

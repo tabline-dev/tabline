@@ -2,7 +2,11 @@ import type { Session } from '@tracker/core/types';
 
 export type TerminalAction =
   | { readonly kind: 'open'; readonly sessionId: string }
-  | { readonly kind: 'resume-here'; readonly sessionId: string; readonly working: boolean }
+  | {
+      readonly kind: 'resume-here';
+      readonly sessionId: string;
+      readonly busy: 'working' | 'asking' | null;
+    }
   | { readonly kind: 'resume'; readonly sessionId: string }
   | { readonly kind: 'start' };
 
@@ -19,7 +23,8 @@ export function terminalActionOf(sessions: readonly Session[]): TerminalAction {
   if (current !== null) {
     const attachable = current.tmuxTarget !== null && current.tmuxSocket !== null;
     if (attachable) return { kind: 'open', sessionId: current.id };
-    return { kind: 'resume-here', sessionId: current.id, working: current.state === 'working' };
+    const busy = current.state === 'working' || current.state === 'asking' ? current.state : null;
+    return { kind: 'resume-here', sessionId: current.id, busy };
   }
   const latest = latestOf(sessions);
   return latest === null ? { kind: 'start' } : { kind: 'resume', sessionId: latest.id };

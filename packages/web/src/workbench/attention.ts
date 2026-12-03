@@ -1,4 +1,4 @@
-import type { CardSummary, SessionSummary } from '@tracker/core/types';
+import type { CardSummary, Session, SessionSummary } from '@tracker/core/types';
 import { groupCards, groupOf } from './groups.ts';
 
 export function waitingCards(summaries: readonly CardSummary[]): readonly CardSummary[] {
@@ -38,6 +38,18 @@ export function waitingSessionsWithoutCard(
   return sessions.filter(
     (summary) => summary.session.cardId === null && summary.session.state === 'asking',
   );
+}
+
+export function readySessionsWithoutCard(
+  sessions: readonly SessionSummary[],
+): readonly SessionSummary[] {
+  return sessions.filter(
+    (summary) => summary.session.cardId === null && summary.session.state === 'done',
+  );
+}
+
+export function questionOf(session: Session): string | null {
+  return session.askingMessage ?? session.lastMessage;
 }
 
 export function newlyWaitingSessionsWithoutCard(

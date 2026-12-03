@@ -43,6 +43,7 @@ function summary(
             contextPercent: null,
             costUsd: null,
             cwd: null,
+            askingMessage: null,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
@@ -52,11 +53,11 @@ function summary(
 }
 
 describe('groupOf', () => {
-  it('puts a done card in done even when its session is waiting for you', () => {
+  it('puts a done card in done even when its session asks you something', () => {
     expect(groupOf(summary(1, 'done', 'asking'))).toBe('done');
   });
 
-  it('puts a card whose session waits for you in needs-you', () => {
+  it('puts a card whose session asks you something in needs-you', () => {
     expect(groupOf(summary(1, 'in_progress', 'asking'))).toBe('needs-you');
   });
 

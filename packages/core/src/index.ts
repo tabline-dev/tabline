@@ -7,10 +7,11 @@ export {
   setCardStatus,
   updateCard,
 } from './cards.ts';
-export { openDatabase } from './database.ts';
+export { ensureSchemaNotNewer, openDatabase } from './database.ts';
 export {
   CardNotEmpty,
   CardNotFound,
+  DatabaseNewerThanThisTrk,
   NoteNotFound,
   PlanItemAlreadyDone,
   PlanItemNotFound,
@@ -22,6 +23,7 @@ export {
   UsageStillAtLimit,
 } from './errors.ts';
 export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
+export { schemaVersion } from './migrations.ts';
 export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
 export { databasePath, errorLogPath, tokenPath, trackerHome } from './paths.ts';
 export {
@@ -61,6 +63,7 @@ export {
   recordCardContext,
   recordIdlePrompt,
   recordLaunch,
+  recordQuestion,
   recordSession,
   recordSessionReadings,
   recordStop,

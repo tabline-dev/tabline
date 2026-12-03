@@ -19,7 +19,8 @@ const cards = [
   summaryOf(1, {
     title: 'Pick a cache',
     sessionState: 'asking',
-    lastMessage: 'Redis or memcached?',
+    lastMessage: 'Benchmarks are in.',
+    askingMessage: 'Redis or memcached?',
     doneCount: 1,
     itemCount: 4,
   }),
@@ -65,6 +66,7 @@ const sessions = [
     projectId: 3,
     projectName: 'infra',
     lastMessage: 'May I delete the cache?\nIt is 2 GB',
+    askingMessage: 'Claude needs your permission to use Bash',
   }),
   sessionSummaryOf('bound', { state: 'asking', cardId: 1, cardTitle: 'Pick a cache' }),
   sessionSummaryOf('busy', { state: 'working', projectName: 'infra' }),
@@ -166,6 +168,7 @@ describe('DashboardView', () => {
     expect(row.textContent).toContain('Pick a cache');
     expect(row.textContent).toContain('alpha');
     expect(row.textContent).toContain('Redis or memcached?');
+    expect(row.textContent).not.toContain('Benchmarks are in.');
     expect(row.querySelector('.indicator-asking')).not.toBeNull();
   });
 
@@ -185,6 +188,7 @@ describe('DashboardView', () => {
     const row = rows[1];
     expect(row?.textContent).toContain('May I delete the cache?');
     expect(row?.textContent).toContain('infra');
+    expect(row?.textContent).toContain('Claude needs your permission to use Bash');
     expect(row?.querySelector('.indicator-asking')).not.toBeNull();
   });
 
@@ -221,11 +225,11 @@ describe('DashboardView', () => {
     expect(section('Needs you').textContent).not.toContain('Cache cleared.');
   });
 
-  it('opens a ready card by its title', async () => {
+  it('opens a ready card from its Open button', async () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
     await userEvent.click(
-      within(section('Ready')).getByRole('button', { name: 'Fix the flaky test' }),
+      within(section('Ready')).getByRole('button', { name: 'Open Fix the flaky test' }),
     );
     expect(onOpenCard).toHaveBeenCalledWith(12);
   });

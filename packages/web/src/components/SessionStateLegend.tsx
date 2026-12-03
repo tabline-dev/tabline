@@ -25,14 +25,15 @@ const legendEntries: readonly LegendEntry[] = [
     meaning: 'Held at the usage limit or paused from the board until it is resumed.',
   },
   {
-    name: 'Done',
+    name: 'Ready',
     group: 'ready',
-    meaning: 'The turn ended without a question. Listed under Ready, with no notification.',
+    meaning:
+      'The turn is done and Claude asked nothing. Listed under Ready on the Dashboard, with no notification.',
   },
   {
     name: 'Idle',
     group: 'idle',
-    meaning: 'Nothing has happened for a while since the turn ended.',
+    meaning: 'Claude Code reported the session idle after a finished turn.',
   },
   {
     name: 'Ended',

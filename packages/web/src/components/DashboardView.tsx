@@ -8,7 +8,11 @@ import type {
 import type { ReactNode } from 'react';
 import { useAction } from '../api/use-action.ts';
 import { clockTime, dateTime, timeSince } from '../time.ts';
-import { waitingSessionsWithoutCard } from '../workbench/attention.ts';
+import {
+  questionOf,
+  readySessionsWithoutCard,
+  waitingSessionsWithoutCard,
+} from '../workbench/attention.ts';
 import { type GroupName, groupCards, groupOf, groupOrder } from '../workbench/groups.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { usageIsStale, wholePercent } from '../workbench/usage.ts';
@@ -103,7 +107,11 @@ function SessionWithoutCardRows({ group, sessions, pending, onOpen }: SessionWit
             >
               Open
             </button>
-            <LastMessage message={summary.session.lastMessage} />
+            <LastMessage
+              message={
+                group === 'needs-you' ? questionOf(summary.session) : summary.session.lastMessage
+              }
+            />
           </li>
         );
       })}
@@ -236,9 +244,7 @@ export function DashboardView({
   }
   const groups = groupCards(cards);
   const waitingSessions = waitingSessionsWithoutCard(sessions ?? []);
-  const readySessions = (sessions ?? []).filter(
-    (summary) => summary.session.cardId === null && summary.session.state === 'done',
-  );
+  const readySessions = readySessionsWithoutCard(sessions ?? []);
   const openSession = (summary: SessionSummary) => {
     openingSession.perform(async () => {
       onOpenCard(await ensureCardOfSession(summary));
@@ -290,7 +296,9 @@ export function DashboardView({
               >
                 Open
               </button>
-              <LastMessage message={summary.latestSession?.lastMessage ?? null} />
+              <LastMessage
+                message={summary.latestSession === null ? null : questionOf(summary.latestSession)}
+              />
             </>
           )}
         />
@@ -341,11 +349,21 @@ export function DashboardView({
           rowOf={(summary) => (
             <>
               <SessionIndicator group="ready" />
-              {titleButton(summary)}
+              <span className="dashboard-card-title">{summary.card.title}</span>
               <span className="dashboard-aside">{summary.projectName}</span>
               <span className="dashboard-aside dashboard-time">
                 {timeSince(summary.latestSession?.lastActivityAt ?? summary.card.updatedAt, now)}
               </span>
+              <button
+                type="button"
+                className="dashboard-open"
+                aria-label={`Open ${summary.card.title}`}
+                onClick={() => {
+                  onOpenCard(summary.card.id);
+                }}
+              >
+                Open
+              </button>
               <LastMessage message={summary.latestSession?.lastMessage ?? null} />
             </>
           )}

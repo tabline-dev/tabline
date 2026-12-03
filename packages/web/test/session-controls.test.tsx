@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  askingElsewhereMessage,
   type MoveState,
   movingMessage,
   resumeHereWarning,
@@ -54,30 +55,34 @@ describe('SessionControls', () => {
   });
 
   it('offers Move here, not Resume here, after a move that failed for another reason', () => {
-    const { onMove } = setup({ kind: 'resume-here', sessionId: 's3', working: false }, 'failed');
+    const { onMove } = setup({ kind: 'resume-here', sessionId: 's3', busy: null }, 'failed');
     fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
     expect(onMove).toHaveBeenCalledWith('s3');
     expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
   });
 
   it('resumes here with a warning only when the other process could not be identified', () => {
-    const { onStart } = setup(
-      { kind: 'resume-here', sessionId: 's3', working: false },
-      'unidentified',
-    );
+    const { onStart } = setup({ kind: 'resume-here', sessionId: 's3', busy: null }, 'unidentified');
     expect(screen.getByText(resumeHereWarning)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Resume here' }));
     expect(onStart).toHaveBeenCalledWith('s3');
   });
 
   it('says the session is being moved while it is', () => {
-    setup({ kind: 'resume-here', sessionId: 's3', working: false }, 'moving');
+    setup({ kind: 'resume-here', sessionId: 's3', busy: null }, 'moving');
     expect(screen.getByRole('status').textContent).toBe(movingMessage);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('offers Move here while Claude asks you something in another terminal', () => {
+    const { onMove } = setup({ kind: 'resume-here', sessionId: 's3', busy: 'asking' }, 'idle');
+    expect(screen.getByText(askingElsewhereMessage)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
+    expect(onMove).toHaveBeenCalledWith('s3');
+  });
+
   it('offers Move here while Claude works in another terminal', () => {
-    const { onMove } = setup({ kind: 'resume-here', sessionId: 's3', working: true }, 'idle');
+    const { onMove } = setup({ kind: 'resume-here', sessionId: 's3', busy: 'working' }, 'idle');
     expect(screen.getByText(workingElsewhereMessage)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
     expect(onMove).toHaveBeenCalledWith('s3');

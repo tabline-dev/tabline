@@ -169,11 +169,12 @@ const migrations: readonly string[] = [
     context_percent REAL,
     cost_usd REAL,
     usage_override_until TEXT,
-    cwd TEXT
+    cwd TEXT,
+    asking_message TEXT
   );
   INSERT INTO session_asking_or_done (rowid, id, project_id, card_id, tmux_target, state, started_at, last_activity_at, last_message, tmux_socket, tmux_server_pid, title, title_kind, claude_pid, context_card_id, paused_until, pause_reason, context_percent, cost_usd, usage_override_until, cwd)
     SELECT rowid, id, project_id, card_id, tmux_target,
-      CASE WHEN state = 'waiting_for_you' THEN 'asking' ELSE state END,
+      CASE WHEN state = 'waiting_for_you' THEN 'done' ELSE state END,
       started_at, last_activity_at, last_message, tmux_socket, tmux_server_pid, title, title_kind, claude_pid, context_card_id, paused_until, pause_reason, context_percent, cost_usd, usage_override_until, cwd
     FROM session;
   DROP TABLE session;

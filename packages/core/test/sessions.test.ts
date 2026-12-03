@@ -14,6 +14,7 @@ import {
   pidSightedLaterByAnotherSession,
   recordIdlePrompt,
   recordLaunch,
+  recordQuestion,
   recordSession,
   recordStop,
   recordToolActivity,
@@ -174,6 +175,42 @@ describe('session state', () => {
   });
 });
 
+describe('a question to the user', () => {
+  it('marks the session asking with the question', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordStop(db, 's1', 'All tests pass');
+    expect(recordQuestion(db, 's1', 'Claude needs your permission to use Bash')).toMatchObject({
+      state: 'asking',
+      askingMessage: 'Claude needs your permission to use Bash',
+      lastMessage: 'All tests pass',
+    });
+  });
+
+  it('keeps a paused session paused without a question', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    pauseSession(db, 's1', 'manual', null);
+    expect(recordQuestion(db, 's1', 'Claude needs your permission')).toMatchObject({
+      state: 'paused',
+      askingMessage: null,
+    });
+  });
+
+  it.each([
+    ['a stop', (db: DatabaseSync) => recordStop(db, 's1', null)],
+    ['a prompt', (db: DatabaseSync) => setSessionState(db, 's1', 'working')],
+    ['a pause', (db: DatabaseSync) => pauseSession(db, 's1', 'manual', null)],
+    ['the end', (db: DatabaseSync) => setSessionState(db, 's1', 'ended')],
+  ])('forgets the question on %s', (_, leave) => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordQuestion(db, 's1', 'Which port?');
+    leave(db);
+    expect(getSession(db, 's1').askingMessage).toBeNull();
+  });
+});
+
 describe('idle prompt', () => {
   it('turns a session whose turn is done idle', () => {
     const { db, sighting } = setup();
@@ -209,25 +246,52 @@ describe('tool activity', () => {
     ];
   }
 
-  it.each(['done', 'idle', 'asking', 'ended'] as const)(
+  it.each(['done', 'idle'] as const)(
     'marks the session working from %s and refreshes its activity time',
     (state) => {
       const { db, sighting } = setup();
       recordSession(db, sighting());
       setSessionState(db, 's1', state);
       db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
-      recordToolActivity(db, 's1');
+      recordToolActivity(db, 's1', { endsAsking: false });
       expect(getSession(db, 's1').state).toBe('working');
       expect(lastActivityAt(db)).not.toBe(longAgo);
     },
   );
+
+  it('keeps a session asking when the tool activity cannot have answered the question', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordQuestion(db, 's1', 'Claude needs your permission to use Bash');
+    recordToolActivity(db, 's1', { endsAsking: false });
+    expect(getSession(db, 's1')).toMatchObject({
+      state: 'asking',
+      askingMessage: 'Claude needs your permission to use Bash',
+    });
+  });
+
+  it('leaves asking and forgets the question once the tool activity answers it', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordQuestion(db, 's1', 'Claude needs your permission to use Bash');
+    recordToolActivity(db, 's1', { endsAsking: true });
+    expect(getSession(db, 's1')).toMatchObject({ state: 'working', askingMessage: null });
+  });
+
+  it('leaves an ended session ended', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'ended');
+    recordToolActivity(db, 's1', { endsAsking: true });
+    expect(getSession(db, 's1').state).toBe('ended');
+  });
 
   it('refreshes the activity time of a working session from an earlier minute', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     setSessionState(db, 's1', 'working');
     db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
-    recordToolActivity(db, 's1');
+    recordToolActivity(db, 's1', { endsAsking: false });
     expect(lastActivityAt(db)).not.toBe(longAgo);
   });
 
@@ -238,8 +302,10 @@ describe('tool activity', () => {
     const startOfThisMinute = "strftime('%Y-%m-%dT%H:%M:00.000Z', 'now')";
     db.prepare(`UPDATE session SET last_activity_at = ${startOfThisMinute} WHERE id = 's1'`).run();
     const before = lastActivityAt(db);
-    recordToolActivity(db, 's1');
-    expect(db.prepare('SELECT changes() AS n').get()?.['n']).toBe(0);
+    const totalChanges = () => db.prepare('SELECT total_changes() AS n').get()?.['n'];
+    const changesBefore = totalChanges();
+    recordToolActivity(db, 's1', { endsAsking: true });
+    expect(totalChanges()).toBe(changesBefore);
     expect(lastActivityAt(db)).toBe(before);
   });
 
@@ -247,7 +313,7 @@ describe('tool activity', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     pauseSession(db, 's1', 'usage', '2030-01-01T00:00:00.000Z');
-    recordToolActivity(db, 's1');
+    recordToolActivity(db, 's1', { endsAsking: true });
     expect(getSession(db, 's1')).toMatchObject({
       state: 'paused',
       pauseReason: 'usage',
@@ -257,7 +323,7 @@ describe('tool activity', () => {
 
   it('records nothing for a session it has never seen', () => {
     const db = tempDatabase();
-    recordToolActivity(db, 'ghost');
+    recordToolActivity(db, 'ghost', { endsAsking: true });
     expect(db.prepare('SELECT count(*) AS n FROM session').get()?.['n']).toBe(0);
   });
 });

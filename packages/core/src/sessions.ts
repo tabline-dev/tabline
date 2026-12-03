@@ -130,6 +130,10 @@ export function getSession(db: DatabaseSync, sessionId: string): Session {
 const keptWhilePaused = (state: string) =>
   `CASE WHEN state = 'paused' THEN 'paused' ELSE ${state} END`;
 
+function questionKeptWith(newState: string): string {
+  return `asking_message = CASE WHEN ${newState} = 'asking' THEN asking_message END`;
+}
+
 function pauseKeptWith(newState: string): string {
   return `pause_reason = CASE WHEN ${newState} = 'paused' THEN pause_reason END,
     paused_until = CASE WHEN ${newState} = 'paused' THEN paused_until END`;
@@ -140,7 +144,7 @@ export function setSessionState(db: DatabaseSync, sessionId: string, state: Sess
   const row = db
     .prepare(
       `UPDATE session SET state = ${newState}, ${pauseKeptWith(newState)},
-         last_activity_at = ${nowSql}
+         ${questionKeptWith(newState)}, last_activity_at = ${nowSql}
        WHERE id = ?2 RETURNING *`,
     )
     .get(state, sessionId);
@@ -154,9 +158,25 @@ export function recordStop(
 ): Session {
   const row = db
     .prepare(
-      `UPDATE session SET state = ${keptWhilePaused("'done'")}, last_message = coalesce(?, last_message), last_activity_at = ${nowSql} WHERE id = ? RETURNING *`,
+      `UPDATE session SET state = ${keptWhilePaused("'done'")}, asking_message = NULL, last_message = coalesce(?, last_message), last_activity_at = ${nowSql} WHERE id = ? RETURNING *`,
     )
     .get(lastMessage, sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function recordQuestion(
+  db: DatabaseSync,
+  sessionId: string,
+  message: string | null,
+): Session {
+  const row = db
+    .prepare(
+      `UPDATE session SET state = ${keptWhilePaused("'asking'")},
+         asking_message = CASE WHEN state = 'paused' THEN NULL ELSE ? END,
+         last_activity_at = ${nowSql}
+       WHERE id = ? RETURNING *`,
+    )
+    .get(message, sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
@@ -166,12 +186,28 @@ export function recordIdlePrompt(db: DatabaseSync, sessionId: string): void {
 
 const minuteOf = (time: string) => `substr(${time}, 1, 16)`;
 
-export function recordToolActivity(db: DatabaseSync, sessionId: string): void {
+const toolActivityChangesSession = `id = ?1 AND state NOT IN ('paused', 'ended')
+  AND (state != 'asking' OR ?2)
+  AND (state != 'working' OR ${minuteOf('last_activity_at')} != ${minuteOf(nowSql)})`;
+
+export interface ToolActivity {
+  readonly endsAsking: boolean;
+}
+
+export function recordToolActivity(
+  db: DatabaseSync,
+  sessionId: string,
+  activity: ToolActivity,
+): void {
+  const endsAsking = activity.endsAsking ? 1 : 0;
+  const due = db
+    .prepare(`SELECT 1 FROM session WHERE ${toolActivityChangesSession}`)
+    .get(sessionId, endsAsking);
+  if (due === undefined) return;
   db.prepare(
-    `UPDATE session SET state = 'working', last_activity_at = ${nowSql}
-     WHERE id = ? AND state != 'paused'
-       AND (state != 'working' OR ${minuteOf('last_activity_at')} != ${minuteOf(nowSql)})`,
-  ).run(sessionId);
+    `UPDATE session SET state = 'working', asking_message = NULL, last_activity_at = ${nowSql}
+     WHERE ${toolActivityChangesSession}`,
+  ).run(sessionId, endsAsking);
 }
 
 export function pauseSession(
@@ -182,7 +218,7 @@ export function pauseSession(
 ): Session {
   const row = db
     .prepare(
-      `UPDATE session SET state = 'paused', pause_reason = ?, paused_until = ?,
+      `UPDATE session SET state = 'paused', asking_message = NULL, pause_reason = ?, paused_until = ?,
          last_activity_at = ${nowSql}
        WHERE id = ? RETURNING *`,
     )
@@ -461,6 +497,7 @@ export function toSession(row: column.Row): Session {
     contextPercent: column.nullableNumber(row, 'context_percent'),
     costUsd: column.nullableNumber(row, 'cost_usd'),
     cwd: column.nullableText(row, 'cwd'),
+    askingMessage: column.nullableText(row, 'asking_message'),
   };
 }
 
@@ -484,7 +521,7 @@ export function endSessionsMissingFrom(
       return restarted || !liveTargets.has(String(row['tmux_target']));
     });
     const end = db.prepare(
-      `UPDATE session SET state = 'ended', last_activity_at = ${nowSql} WHERE id = ?`,
+      `UPDATE session SET state = 'ended', asking_message = NULL, last_activity_at = ${nowSql} WHERE id = ?`,
     );
     for (const row of vanished) end.run(String(row['id']));
     return vanished.length;

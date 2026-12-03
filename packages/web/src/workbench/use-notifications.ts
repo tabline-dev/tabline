@@ -1,6 +1,6 @@
 import type { CardSummary, SessionSummary } from '@tracker/core/types';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { newlyWaiting, newlyWaitingSessionsWithoutCard } from './attention.ts';
+import { newlyWaiting, newlyWaitingSessionsWithoutCard, questionOf } from './attention.ts';
 import { notifySetting } from './settings.ts';
 import { useStoredSetting } from './stored-setting.ts';
 import type { ViewName } from './view.ts';
@@ -48,7 +48,9 @@ interface WaitingNotice {
 function cardNotice(summary: CardSummary, openCard: (cardId: number) => void): WaitingNotice {
   return {
     title: `${summary.card.title} needs you`,
-    body: summary.latestSession?.lastMessage ?? summary.projectName,
+    body:
+      (summary.latestSession === null ? null : questionOf(summary.latestSession)) ??
+      summary.projectName,
     tag:
       summary.latestSession === null
         ? `card-${String(summary.card.id)}`
@@ -65,7 +67,7 @@ function sessionNotice(
 ): WaitingNotice {
   return {
     title: `${summary.projectName} needs you`,
-    body: summary.session.lastMessage ?? summary.projectName,
+    body: questionOf(summary.session) ?? summary.projectName,
     tag: `session-${summary.session.id}`,
     open: () => {
       openSession(summary.session.id);

@@ -38,7 +38,8 @@ const working = summaryOf(1, { title: 'Build', sessionState: 'working' });
 const waiting = summaryOf(1, {
   title: 'Build',
   sessionState: 'asking',
-  lastMessage: 'May I run the tests?',
+  lastMessage: 'The build is green.',
+  askingMessage: 'May I run the tests?',
 });
 
 interface Props {
@@ -66,7 +67,8 @@ const looseWorking = sessionSummaryOf('loose', { state: 'working', projectName: 
 const looseWaiting = sessionSummaryOf('loose', {
   state: 'asking',
   projectName: 'infra',
-  lastMessage: 'May I delete the cache?',
+  lastMessage: 'Cleared the logs.',
+  askingMessage: 'May I delete the cache?',
 });
 
 async function enable(result: { current: { toggle: () => void } }): Promise<void> {

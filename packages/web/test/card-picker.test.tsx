@@ -16,7 +16,12 @@ const projects: Project[] = [
 ];
 
 const mixedCards: CardSummary[] = [
-  summaryOf(1, { title: 'Waiting card', sessionState: 'asking', lastMessage: 'Shall I?' }),
+  summaryOf(1, {
+    title: 'Waiting card',
+    sessionState: 'asking',
+    lastMessage: 'Earlier reply',
+    askingMessage: 'Shall I?',
+  }),
   summaryOf(2, {
     title: 'Working card',
     sessionState: 'working',
@@ -111,11 +116,11 @@ describe('CardPicker', () => {
     expect(screen.getByRole('option', { name: /^Working card, working/ })).toBeDefined();
   });
 
-  it('shows the last message under a card that needs you', () => {
+  it('shows the question under a card that needs you, not its earlier reply', () => {
     renderPicker();
-    expect(
-      within(screen.getByRole('option', { name: /Waiting card/ })).getByText('Shall I?'),
-    ).toBeDefined();
+    const row = screen.getByRole('option', { name: /Waiting card/ });
+    expect(within(row).getByText('Shall I?')).toBeDefined();
+    expect(row.textContent).not.toContain('Earlier reply');
   });
 
   it('shows progress only for a card with steps', () => {

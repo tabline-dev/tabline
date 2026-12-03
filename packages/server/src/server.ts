@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import {
   CardNotFound,
   claudeProjectsFolder,
+  DatabaseNewerThanThisTrk,
   databasePath,
+  ensureSchemaNotNewer,
   errorLogPath,
   NoteNotFound,
   openDatabase,
@@ -300,6 +302,7 @@ async function dispatch(
     serveStatic(request.method ?? 'GET', response, setup.webRoot, url.pathname);
     return;
   }
+  refuseNewerDatabase(setup.db);
   const match = findRoute(apiRoutes, request.method ?? 'GET', url.pathname);
   if (match === null) throw new HttpError(404, 'No such endpoint');
   const body = request.method === 'GET' ? {} : await readJsonObject(request);
@@ -323,6 +326,17 @@ async function dispatch(
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();
+}
+
+function refuseNewerDatabase(db: DatabaseSync): void {
+  try {
+    ensureSchemaNotNewer(db);
+  } catch (error) {
+    if (error instanceof DatabaseNewerThanThisTrk) {
+      throw new HttpError(503, error.message, 'database-newer');
+    }
+    throw error;
+  }
 }
 
 function statusOf(error: unknown): number {

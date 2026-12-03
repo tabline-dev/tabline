@@ -109,6 +109,7 @@ export interface Session {
   readonly contextPercent: number | null;
   readonly costUsd: number | null;
   readonly cwd: string | null;
+  readonly askingMessage: string | null;
 }
 
 export interface CardView {

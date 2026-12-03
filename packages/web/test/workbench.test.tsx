@@ -58,12 +58,12 @@ const projects = [
 
 const cards = [
   summaryOf(1, {
-    title: 'Alpha waiting',
+    title: 'Alpha asking',
     sessionState: 'asking',
     lastActivityAt: '2026-12-01T11:00:00.000Z',
   }),
   summaryOf(2, {
-    title: 'Beta waiting',
+    title: 'Beta asking',
     sessionState: 'asking',
     projectId: 2,
     projectName: 'beta',
@@ -128,8 +128,8 @@ describe('Workbench', () => {
     render(<Workbench />);
     await waitFor(() => {
       expect(tabNames()).toEqual([
-        'Alpha waiting, needs you',
-        'Beta waiting, needs you',
+        'Alpha asking, needs you',
+        'Beta asking, needs you',
         'Alpha working, working',
       ]);
     });
@@ -149,7 +149,7 @@ describe('Workbench', () => {
     localStorage.setItem('tracker.project', '2');
     render(<Workbench />);
     await waitFor(() => {
-      expect(tabNames()).toEqual(['Beta waiting, needs you']);
+      expect(tabNames()).toEqual(['Beta asking, needs you']);
     });
   });
 
@@ -164,7 +164,7 @@ describe('Workbench', () => {
     ]);
     refreshEverything();
     await waitFor(() => {
-      expect(tabNames()).toEqual(['Alpha waiting, needs you', 'Fresh, working']);
+      expect(tabNames()).toEqual(['Alpha asking, needs you', 'Fresh, working']);
     });
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
@@ -232,8 +232,8 @@ describe('Workbench', () => {
     render(<Workbench />);
     expect(await screen.findByRole('button', { name: 'Project filter: alpha' })).toBeDefined();
     await openCardPicker();
-    expect(within(picker()).getByRole('option', { name: /Alpha waiting/ })).toBeDefined();
-    expect(within(picker()).queryByRole('option', { name: /Beta waiting/ })).toBeNull();
+    expect(within(picker()).getByRole('option', { name: /Alpha asking/ })).toBeDefined();
+    expect(within(picker()).queryByRole('option', { name: /Beta asking/ })).toBeNull();
   });
 
   it('switches the project filter from the card picker', async () => {
@@ -245,7 +245,7 @@ describe('Workbench', () => {
     await userEvent.click(screen.getByRole('option', { name: 'beta' }));
     expect(screen.getByRole('button', { name: 'Project filter: beta' })).toBeDefined();
     expect(localStorage.getItem('tracker.project')).toBe('2');
-    expect(within(picker()).queryByRole('option', { name: /Alpha waiting/ })).toBeNull();
+    expect(within(picker()).queryByRole('option', { name: /Alpha asking/ })).toBeNull();
   });
 
   it('counts sessions that need you across all projects in the page title and status bar', async () => {
@@ -278,7 +278,7 @@ describe('Workbench', () => {
     startWithTabs([1], 1);
     render(<Workbench />);
     await cardsLoaded();
-    const tab = within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' });
+    const tab = within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' });
     tab.focus();
     expect(press({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(false);
     expect(document.activeElement).toBe(pickerField());
@@ -342,7 +342,7 @@ describe('Workbench', () => {
     startWithTabs([1], 1);
     client.listSessions.mockResolvedValue([
       looseWaiting,
-      sessionSummaryOf('in-tab', { cardId: 1, cardTitle: 'Alpha waiting' }),
+      sessionSummaryOf('in-tab', { cardId: 1, cardTitle: 'Alpha asking' }),
       sessionSummaryOf('elsewhere', { cardId: 3, cardTitle: 'Alpha working' }),
     ]);
     render(<Workbench />);
@@ -426,7 +426,7 @@ describe('Workbench', () => {
     startWithTabs([1, 3], 3);
     render(<Workbench />);
     await userEvent.click(
-      await within(editor()).findByRole('tab', { name: 'Alpha waiting, needs you' }),
+      await within(editor()).findByRole('tab', { name: 'Alpha asking, needs you' }),
     );
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
@@ -471,6 +471,13 @@ describe('Workbench', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
   });
 
+  it('says to restart or update trk when the board refuses a newer database', async () => {
+    const newer = 'The tracker database is newer than this trk; restart trk board / update trk';
+    client.listCards.mockRejectedValue(new Error(newer));
+    render(<Workbench />);
+    expect((await screen.findByRole('alert')).textContent).toBe(newer);
+  });
+
   it('keeps the tabs titled when a later refresh fails', async () => {
     startWithTabs([1], 1);
     render(<Workbench />);
@@ -479,7 +486,7 @@ describe('Workbench', () => {
     client.listCards.mockRejectedValue(new Error('The server answered 500'));
     refreshEverything();
     expect((await screen.findAllByText('The server answered 500')).length).toBeGreaterThan(0);
-    expect(within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' })).toBeDefined();
+    expect(within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' })).toBeDefined();
   });
 
   it('says it is loading until the cards arrive', async () => {
@@ -510,7 +517,7 @@ describe('Workbench', () => {
       await within(editor()).findByRole('button', { name: 'Close Alpha working' }),
     );
     expect(document.activeElement).toBe(
-      within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
+      within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' }),
     );
   });
 
@@ -534,7 +541,7 @@ describe('Workbench', () => {
     startWithTabs([1, 3], 3);
     render(<Workbench />);
     await userEvent.click(
-      await within(editor()).findByRole('tab', { name: 'Alpha waiting, needs you' }),
+      await within(editor()).findByRole('tab', { name: 'Alpha asking, needs you' }),
     );
     expect(cardEditor().dataset['focusOnLoad']).toBe('false');
     expect(press({ key: '2', code: 'Digit2', altKey: true })).toBe(false);
@@ -553,7 +560,7 @@ describe('Workbench', () => {
     expect(press({ key: 'w', code: 'KeyW', altKey: true })).toBe(false);
     expect(within(editor()).queryByRole('tab', { name: 'Alpha working, working' })).toBeNull();
     expect(document.activeElement).toBe(
-      within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
+      within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' }),
     );
   });
 
@@ -565,9 +572,9 @@ describe('Workbench', () => {
       false,
     );
     expect(tabNames()).toEqual([
-      'Alpha waiting, needs you',
+      'Alpha asking, needs you',
       'Alpha working, working',
-      'Beta waiting, needs you',
+      'Beta asking, needs you',
     ]);
     expect(press({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true, shiftKey: true })).toBe(
       false,
@@ -745,9 +752,9 @@ describe('Workbench views', () => {
     startWithTabs([], null);
     window.history.replaceState(null, '', '/#dashboard');
     render(<Workbench />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Beta waiting' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Beta asking' }));
     expect(currentView()).toMatch(/^Sessions/);
-    expect(within(editor()).getByRole('tab', { name: 'Beta waiting, needs you' })).toBeDefined();
+    expect(within(editor()).getByRole('tab', { name: 'Beta asking, needs you' })).toBeDefined();
     expect(within(editor()).getByText('editing card 2')).toBeDefined();
     expect(window.location.hash).toBe('#card/2');
   });
@@ -799,10 +806,10 @@ describe('Workbench views', () => {
     startWithTabs([1], 1);
     window.history.replaceState(null, '', '/#dashboard');
     render(<Workbench />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Alpha waiting' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Alpha asking' }));
     expect(currentView()).toMatch(/^Sessions/);
     expect(document.activeElement).toBe(
-      within(editor()).getByRole('tab', { name: 'Alpha waiting, needs you' }),
+      within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' }),
     );
   });
 

@@ -12,6 +12,7 @@ export interface SessionSummaryOptions {
   readonly lastMessage?: string | null;
   readonly lastActivityAt?: string;
   readonly cwd?: string | null;
+  readonly askingMessage?: string | null;
 }
 
 export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}): SessionSummary {
@@ -36,6 +37,7 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       startedAt: '2026-12-01T10:00:00.000Z',
       lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
       lastMessage: options.lastMessage ?? null,
+      askingMessage: options.askingMessage ?? null,
     },
     projectName: options.projectName ?? 'alpha',
     projectPath: options.projectPath ?? `/work/${options.projectName ?? 'alpha'}`,

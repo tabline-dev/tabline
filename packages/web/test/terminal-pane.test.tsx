@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalTheme } from '../src/api/client.ts';
 import {
+  askingElsewhereMessage,
   movingMessage,
   resumeHereWarning,
   runningElsewhereMessage,
@@ -110,6 +111,7 @@ function session(overrides: Partial<Session> = {}): Session {
     contextPercent: null,
     costUsd: null,
     cwd: null,
+    askingMessage: null,
     ...overrides,
   };
 }
@@ -148,7 +150,7 @@ function setPageVisibility(state: 'visible' | 'hidden') {
 }
 
 const outsideTmux = (overrides: Partial<Session> = {}) =>
-  session({ tmuxTarget: null, tmuxSocket: null, state: 'asking', ...overrides });
+  session({ tmuxTarget: null, tmuxSocket: null, state: 'done', ...overrides });
 
 describe('TerminalPane', () => {
   beforeEach(() => {
@@ -257,7 +259,7 @@ describe('TerminalPane', () => {
     expect(screen.queryByTestId('terminal-view')).toBeNull();
   });
 
-  it.each(['asking', 'idle'] as const)(
+  it.each(['done', 'idle'] as const)(
     'moves a %s session from another terminal into the board and attaches it',
     async (state) => {
       let moved: (answer: { target: string; sessionId: string }) => void = () => undefined;
@@ -397,6 +399,13 @@ describe('TerminalPane', () => {
     expect(moveSession).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Move here' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
+  });
+
+  it('leaves a session that asks you something in its terminal and offers Move here', async () => {
+    renderPane([outsideTmux({ state: 'asking' })]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByText(askingElsewhereMessage)).toBeDefined();
+    expect(moveSession).not.toHaveBeenCalled();
   });
 
   it('leaves a working session in its terminal and offers Move here', async () => {

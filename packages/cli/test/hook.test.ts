@@ -40,6 +40,8 @@ describe('the plugin hooks', () => {
   it.each([
     ['PreToolUse', 'trk hook pre-tool-use'],
     ['PostToolUse', 'trk hook post-tool-use'],
+    ['PostToolUseFailure', 'trk hook post-tool-use-failure'],
+    ['PermissionDenied', 'trk hook permission-denied'],
     ['SubagentStop', 'trk hook subagent-stop'],
     ['Notification', 'trk hook notification'],
     ['Stop', 'trk hook stop'],
@@ -435,17 +437,79 @@ describe('session state hooks', () => {
     expect(sessionIn(sandbox, 's1').state).toBe('working');
   });
 
-  it.each(['permission_prompt', 'elicitation_dialog', 'agent_needs_input'])(
-    'marks the session as asking the user on notification %s',
-    (notificationType) => {
-      const sandbox = createSandbox();
-      sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
-      sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1', {
-        overrides: { notification_type: notificationType },
-      });
-      expect(sessionIn(sandbox, 's1').state).toBe('asking');
-    },
-  );
+  it.each([
+    'permission_prompt',
+    'elicitation_dialog',
+    'agent_needs_input',
+    'worker_permission_prompt',
+    'elicitation_url_dialog',
+  ])('marks the session as asking the user on notification %s', (notificationType) => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1', {
+      overrides: { notification_type: notificationType },
+    });
+    expect(sessionIn(sandbox, 's1').state).toBe('asking');
+  });
+
+  it('keeps the question Claude asks apart from its last reply', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: { last_assistant_message: 'All tests pass', stop_hook_active: false },
+    });
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'asking',
+      askingMessage: 'Claude needs your permission',
+      lastMessage: 'All tests pass',
+    });
+  });
+
+  it.each([
+    ['pre-tool-use', 'pre-tool-use'],
+    ['post-tool-use', 'post-tool-use'],
+    ['post-tool-use-failure', 'post-tool-use-failure'],
+    ['permission-denied', 'permission-denied'],
+    ['subagent-stop', 'subagent-stop'],
+  ])("keeps a session asking when a subagent's %s arrives", (event, fixture) => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    sendHook(sandbox, event, fixture, 's1', { overrides: { agent_id: 'a1b2c3d4' } });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'asking',
+      askingMessage: 'Claude needs your permission',
+    });
+  });
+
+  it("keeps a session asking when the main agent's next tool call starts", () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    expect(sessionIn(sandbox, 's1').state).toBe('asking');
+  });
+
+  it('keeps a permission prompt asking while a parallel subagent works, until the permitted tool has run', () => {
+    const sandbox = createSandbox();
+    const subagent = { overrides: { agent_id: 'a1b2c3d4' } };
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', subagent);
+    sendHook(sandbox, 'post-tool-use', 'post-tool-use', 's1', subagent);
+    expect(sessionIn(sandbox, 's1').state).toBe('asking');
+    sendHook(sandbox, 'post-tool-use', 'post-tool-use', 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', askingMessage: null });
+  });
+
+  it.each([
+    ['permission is denied', 'permission-denied'],
+    ['permitted tool fails', 'post-tool-use-failure'],
+  ])('leaves asking when the %s', (_, event) => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    sendHook(sandbox, event, event, 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', askingMessage: null });
+  });
 
   it('turns a session idle when Claude Code reports it idle after a done turn', () => {
     const sandbox = createSandbox();
@@ -481,7 +545,7 @@ describe('session state hooks', () => {
     },
   );
 
-  it('marks the session working again once a permission it asked for is answered', () => {
+  it("leaves asking once the main agent's permitted tool has run", () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
     sendHook(sandbox, 'post-tool-use', 'post-tool-use', 's1');
@@ -499,6 +563,13 @@ describe('session state hooks', () => {
     }
     sendHook(sandbox, event, event, 's1');
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
+  });
+
+  it('leaves an ended session ended on late tool activity', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1');
+    sendHook(sandbox, 'post-tool-use', 'post-tool-use', 's1');
+    expect(sessionIn(sandbox, 's1').state).toBe('ended');
   });
 
   it('records no session from tool activity it has never seen start', () => {

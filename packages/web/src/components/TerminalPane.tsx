@@ -137,7 +137,7 @@ export function TerminalPane({
   const moveOnSight = useEffectEvent(moveHere);
   const movesByItself = openedByUser && pageVisible;
   const sessionToMove =
-    visible && movesByItself && action.kind === 'resume-here' && !action.working
+    visible && movesByItself && action.kind === 'resume-here' && action.busy === null
       ? action.sessionId
       : null;
   useEffect(() => {

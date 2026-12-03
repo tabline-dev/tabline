@@ -56,7 +56,7 @@ describe('SettingsView', () => {
       'Asking',
       'Working',
       'Paused',
-      'Done',
+      'Ready',
       'Idle',
       'Ended',
     ]);
@@ -64,6 +64,8 @@ describe('SettingsView', () => {
     expect(asking?.querySelector('.indicator-asking')).not.toBeNull();
     expect(asking?.nextElementSibling?.textContent).toMatch(/needs your answer/);
     expect(terms[3]?.querySelector('.indicator-ready')).not.toBeNull();
+    expect(terms[3]?.nextElementSibling?.textContent).toMatch(/turn is done/);
+    expect(terms[4]?.nextElementSibling?.textContent).toMatch(/idle after a finished turn/);
   });
 
   it('follows the system theme and medium text size by default', () => {

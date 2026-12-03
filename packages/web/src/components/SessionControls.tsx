@@ -9,6 +9,13 @@ export const movingMessage = 'Moving the session from your terminal…';
 
 export const workingElsewhereMessage = 'Claude is working in another terminal';
 
+export const askingElsewhereMessage = 'Claude is asking you something in another terminal';
+
+const busyElsewhereMessages = {
+  working: workingElsewhereMessage,
+  asking: askingElsewhereMessage,
+} as const;
+
 export const runningElsewhereMessage = 'This session runs in another terminal';
 
 export const startingMessage = 'Starting…';
@@ -70,7 +77,9 @@ export function SessionControls({
       if (move !== 'unidentified') {
         return (
           <div className="session-controls">
-            <p>{action.working ? workingElsewhereMessage : runningElsewhereMessage}</p>
+            <p>
+              {action.busy === null ? runningElsewhereMessage : busyElsewhereMessages[action.busy]}
+            </p>
             <button
               type="button"
               disabled={disabled}

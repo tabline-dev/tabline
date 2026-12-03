@@ -19,6 +19,7 @@ function session(id: string, overrides: Partial<Session> = {}): Session {
     contextPercent: null,
     costUsd: null,
     cwd: null,
+    askingMessage: null,
     state: 'idle',
     startedAt: '2026-11-27T12:00:00.000Z',
     lastActivityAt: '2026-11-27T12:00:00.000Z',
@@ -40,23 +41,26 @@ describe('terminalActionOf', () => {
     expect(terminalActionOf([session('a', { tmuxTarget: null })])).toEqual({
       kind: 'resume-here',
       sessionId: 'a',
-      working: false,
+      busy: null,
     });
   });
 
-  it('says whether the session outside tmux is working', () => {
-    expect(terminalActionOf([session('a', { tmuxTarget: null, state: 'working' })])).toEqual({
-      kind: 'resume-here',
-      sessionId: 'a',
-      working: true,
-    });
-  });
+  it.each(['working', 'asking'] as const)(
+    'says when the session outside tmux is busy %s',
+    (state) => {
+      expect(terminalActionOf([session('a', { tmuxTarget: null, state })])).toEqual({
+        kind: 'resume-here',
+        sessionId: 'a',
+        busy: state,
+      });
+    },
+  );
 
   it('resumes here a live session whose tmux socket is unknown', () => {
     expect(terminalActionOf([session('a', { tmuxSocket: null })])).toEqual({
       kind: 'resume-here',
       sessionId: 'a',
-      working: false,
+      busy: null,
     });
   });
 
@@ -84,7 +88,7 @@ describe('terminalActionOf', () => {
     expect(terminalActionOf(sessions)).toEqual({
       kind: 'resume-here',
       sessionId: 'second',
-      working: false,
+      busy: null,
     });
   });
 });
