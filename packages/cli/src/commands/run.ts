@@ -18,7 +18,7 @@ const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a
 export async function runRunCommand(args: readonly string[], io: Io): Promise<number> {
   const separator = args.indexOf('--');
   const ownArgs = separator === -1 ? args : args.slice(0, separator);
-  const claudeArgs = separator === -1 ? [] : args.slice(separator + 1);
+  const claudeArgs = separator === -1 ? null : args.slice(separator + 1);
   const { values, positionals } = parseOrExplain(
     () =>
       parseArgs({
@@ -115,9 +115,10 @@ function launchOf(
   cwd: string,
   cardOption: string | undefined,
   resume: string | null,
-  claudeArgs: readonly string[],
+  givenArgs: readonly string[] | null,
 ): Launch {
   const session = resume === null ? null : getSession(db, resume);
+  const claudeArgs = givenArgs ?? session?.claudeArgs ?? [];
   if (cardOption !== undefined) {
     const card = getCard(db, parsePositiveInteger(cardOption, 'a card id', runUsage));
     return { cwd: getProject(db, card.projectId).path, cardId: card.id, resume, claudeArgs };

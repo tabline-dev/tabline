@@ -107,6 +107,39 @@ describe('trk hook session-start', () => {
     expect(context.endsWith(cardContextReminder)).toBe(true);
   });
 
+  it('records the Claude arguments the tracker launched the session with', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CLAUDE_ARGS: '["--channels","plugin:telegram@claude-plugins-official"]' },
+    });
+    sendHook(sandbox, 'stop', 'stop', 's1');
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual([
+      '--channels',
+      'plugin:telegram@claude-plugins-official',
+    ]);
+  });
+
+  it('keeps the recorded arguments when Claude is resumed outside the tracker', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CLAUDE_ARGS: '["--channels","x"]' },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1');
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--channels', 'x']);
+  });
+
+  it.each(['', 'not json', '{"a":1}', '["ok",2]', 'null'])(
+    'starts the session and records no arguments from a TRK_CLAUDE_ARGS of %j',
+    (value) => {
+      const sandbox = createSandbox();
+      const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+        env: { TRK_CLAUDE_ARGS: value },
+      });
+      expect(result.status).toBe(0);
+      expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'idle', claudeArgs: null });
+    },
+  );
+
   it('keeps the card of a resumed session', () => {
     const sandbox = createSandbox();
     sandbox.run(['card', 'new', 'Fix login']);
@@ -924,6 +957,14 @@ describe('a hook run under the Claude of another session', () => {
       tmuxSocket: null,
       tmuxServerPid: null,
     });
+  });
+
+  it('does not record the Claude arguments the other session was launched with', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', {
+      env: { ...otherClaude, TRK_CLAUDE_ARGS: '["--channels","x"]' },
+    });
+    expect(sessionIn(sandbox, 'session-b').claudeArgs).toBeNull();
   });
 
   it('does not attach the card the other session was launched for', () => {

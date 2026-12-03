@@ -83,6 +83,7 @@ const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'TMUX',
   'TMUX_PANE',
   'TRK_CARD_ID',
+  'TRK_CLAUDE_ARGS',
   'CLAUDE_ENV_FILE',
 ]);
 
@@ -207,7 +208,22 @@ function sight(
     ),
     claudePid: claudePidOf(io.env),
     cwd: startedIn,
+    claudeArgs: launchArgsOf(io.env),
   });
+}
+
+function launchArgsOf(env: NodeJS.ProcessEnv): string[] | null {
+  const raw = env['TRK_CLAUDE_ARGS'];
+  if (raw === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed)) return null;
+  const args = parsed.filter((entry): entry is string => typeof entry === 'string');
+  return args.length === parsed.length ? args : null;
 }
 
 function staleCopyPid(

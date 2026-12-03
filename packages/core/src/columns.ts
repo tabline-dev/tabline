@@ -17,6 +17,16 @@ export function nullableText(row: Row, column: string): string | null {
   return row[column] === null ? null : text(row, column);
 }
 
+export function nullableTextList(row: Row, column: string): string[] | null {
+  const stored = nullableText(row, column);
+  if (stored === null) return null;
+  const value: unknown = JSON.parse(stored);
+  if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
+    throw new TypeError(`Column ${column} holds ${stored}, expected a JSON list of text`);
+  }
+  return value;
+}
+
 export function integer(row: Row, column: string): number {
   const value = row[column];
   if (typeof value !== 'number' || !Number.isInteger(value)) {

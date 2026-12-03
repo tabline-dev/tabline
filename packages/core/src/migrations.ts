@@ -181,6 +181,9 @@ const migrations: readonly string[] = [
   ALTER TABLE session_asking_or_done RENAME TO session;
   CREATE INDEX session_by_card ON session (card_id);
   `,
+  `
+  ALTER TABLE session ADD COLUMN claude_args TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

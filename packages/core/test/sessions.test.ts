@@ -49,6 +49,22 @@ describe('recordSession', () => {
     expect(recordSession(db, sighting({ cwd: '/work/app/api' })).cwd).toBe('/work/app/api');
   });
 
+  it('keeps the Claude arguments a session was launched with through sightings without them', () => {
+    const { db, sighting } = setup();
+    expect(recordSession(db, sighting()).claudeArgs).toBeNull();
+    const channels = ['--channels', 'plugin:telegram@claude-plugins-official'];
+    expect(recordSession(db, sighting({ claudeArgs: channels })).claudeArgs).toEqual(channels);
+    expect(recordSession(db, sighting()).claudeArgs).toEqual(channels);
+    expect(recordSession(db, sighting({ claudeArgs: [] })).claudeArgs).toEqual([]);
+  });
+
+  it('keeps arguments with spaces, quotes and semicolons exactly', () => {
+    const { db, sighting } = setup();
+    const awkward = ['--append-system-prompt', 'say "hi"; then stop', '', 'a\\;'];
+    recordSession(db, sighting({ claudeArgs: awkward }));
+    expect(getSession(db, 's1').claudeArgs).toEqual(awkward);
+  });
+
   it('stores the Claude Code process id of the latest sighting', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting({ claudePid: 42 }));

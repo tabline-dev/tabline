@@ -38,6 +38,7 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
       lastMessage: options.lastMessage ?? null,
       askingMessage: options.askingMessage ?? null,
+      claudeArgs: null,
     },
     projectName: options.projectName ?? 'alpha',
     projectPath: options.projectPath ?? `/work/${options.projectName ?? 'alpha'}`,

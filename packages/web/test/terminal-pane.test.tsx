@@ -112,6 +112,7 @@ function session(overrides: Partial<Session> = {}): Session {
     costUsd: null,
     cwd: null,
     askingMessage: null,
+    claudeArgs: null,
     ...overrides,
   };
 }

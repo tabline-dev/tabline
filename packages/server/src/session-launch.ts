@@ -20,7 +20,9 @@ import {
   paneShowsTarget,
 } from './session-copies.ts';
 import {
+  closeDeadBoardSession,
   isBoardSessionName,
+  type Launch,
   LaunchFailure,
   launchSessionAsync,
   listPanesAsync,
@@ -112,18 +114,9 @@ function attachExisting(context: RouteContext, found: SessionCopies): RouteResul
   return ok({ target: inPane.pane.paneId, sessionId: session.id });
 }
 
-async function launchInTmux(
-  context: RouteContext,
-  cwd: string,
-  cardId: number | null,
-  resume: string | null,
-): Promise<string> {
+async function launchInTmux(context: RouteContext, launch: Launch): Promise<string> {
   try {
-    return await launchSessionAsync(
-      context.tmux,
-      { cwd, cardId, resume, claudeArgs: [] },
-      context.env,
-    );
+    return await launchSessionAsync(context.tmux, launch, context.env);
   } catch (error) {
     if (error instanceof LaunchFailure) throw new HttpError(409, error.message);
     throw error;
@@ -136,7 +129,13 @@ async function launchResumed(
   cardId: number | null,
 ): Promise<RouteResult> {
   const folder = session.cwd ?? getProject(context.db, session.projectId).path;
-  const name = await launchInTmux(context, folder, cardId, session.id);
+  const name = await launchInTmux(context, {
+    cwd: folder,
+    cardId,
+    resume: session.id,
+    claudeArgs: session.claudeArgs ?? [],
+  });
+  await closeDeadPaneOf(context, session);
   const pane = await paneOfSessionAsync(context.tmux, name);
   recordLaunch(context.db, session.id, {
     tmuxTarget: name,
@@ -145,6 +144,12 @@ async function launchResumed(
     claudePid: pane?.pid ?? session.claudePid,
   });
   return created({ target: name, sessionId: session.id });
+}
+
+async function closeDeadPaneOf(context: RouteContext, session: Session): Promise<void> {
+  const { tmuxTarget, tmuxSocket, tmuxServerPid } = session;
+  if (tmuxTarget === null || tmuxSocket !== context.tmux.socketPath) return;
+  await closeDeadBoardSession(context.tmux, tmuxTarget, tmuxServerPid);
 }
 
 function sessionKey(sessionId: string): string {
@@ -289,7 +294,7 @@ export function startCardSession(
         `Claude Code for this card already runs (process ${String(elsewhere.pid)}); continue it there`,
       );
     }
-    const name = await launchInTmux(context, cwd, cardId, null);
+    const name = await launchInTmux(context, { cwd, cardId, resume: null, claudeArgs: [] });
     context.cardLaunches.set(cardId, name);
     return created({ target: name, sessionId: null });
   });

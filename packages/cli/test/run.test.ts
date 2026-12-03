@@ -107,6 +107,42 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     expect(readFileSync(out, 'utf8').trim()).toBe(`${sandbox.project} --resume ${knownSessionId}`);
   });
 
+  it('resumes a known session with the Claude arguments it was launched with', async () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, {
+      env: { TRK_CLAUDE_ARGS: '["--channels","plugin:telegram@claude-plugins-official"]' },
+    });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(`echo "$* | $TRK_CLAUDE_ARGS" > "${out}"; sleep 30`),
+    });
+    const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe(
+      `--resume ${knownSessionId} --channels plugin:telegram@claude-plugins-official | ["--channels","plugin:telegram@claude-plugins-official"]`,
+    );
+  });
+
+  it('resumes with the arguments after -- in place of the stored ones, even none', async () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, {
+      env: { TRK_CLAUDE_ARGS: '["--channels","x"]' },
+    });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
+    });
+    const result = sandbox.run(['run', '--resume', knownSessionId, '--detached', '--'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe(`--resume ${knownSessionId}`);
+  });
+
   it('refuses a card that does not exist', () => {
     const sandbox = createSandbox();
     const { env } = privateTmux();

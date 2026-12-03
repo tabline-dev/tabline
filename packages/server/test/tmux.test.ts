@@ -12,6 +12,7 @@ import {
   LaunchFailure,
   launchSession,
   launchSessionAsync,
+  listPanesAsync,
   liveTargets,
   liveTargetsAsync,
   ProgramExitedAtOnce,
@@ -38,6 +39,7 @@ describe('withoutOuterSession', () => {
         CLAUDE_CODE_SESSION_ID: 'session-a',
         TRK_CARD_ID: '3',
         TRK_SESSION_ID: 'session-a',
+        TRK_CLAUDE_ARGS: '["--channels","x"]',
         CLAUDE_ENV_FILE: '/tmp/claude-env',
       }),
     ).toEqual({ PATH: '/usr/bin', TRK_HOME: '/home/me/.tracker' });
@@ -194,6 +196,49 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').trim()).toBe(`${cwd} 7 --resume abc --model x`);
     expect(tmux.run(['show-options', '-t', name, '-v', 'window-size']).trim()).toBe('latest');
+  });
+
+  it('hands the program only its own Claude arguments as TRK_CLAUDE_ARGS, never the resume', async () => {
+    const cwd = tempFolder('trk-run-');
+    const out = join(cwd, 'seen');
+    const claude = fakeClaude(`printf '%s' "$TRK_CLAUDE_ARGS" > "${out}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    launchSession(
+      tmux,
+      { cwd, cardId: null, resume: 'abc', claudeArgs: ['--channels', 'a b;', '#{pid}'] },
+      env,
+    );
+    await waitFor(() => existsSync(out) && readFileSync(out, 'utf8') !== '');
+    expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(['--channels', 'a b;', '#{pid}']);
+  });
+
+  it('keeps the pane of a board session whose program exited, so it can be resumed', async () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 0.3') });
+    const name = launchSession(
+      tmux,
+      { cwd: tempFolder('trk-cwd-'), cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    expect(tmux.run(['show-options', '-w', '-t', `=${name}:`, '-v', 'remain-on-exit']).trim()).toBe(
+      'on',
+    );
+    const paneDead = () =>
+      tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_dead}']).trim();
+    await waitFor(() => paneDead() === '1');
+    expect(liveTargets(tmux)?.targets.has(name)).toBe(false);
+    expect(await listPanesAsync(tmux)).toEqual([]);
+  });
+
+  it('leaves remain-on-exit of the tmux server and its other sessions alone', () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    tmux.run(['new-session', '-d', '-s', 'work', 'sleep 30']);
+    launchSession(
+      tmux,
+      { cwd: tempFolder('trk-cwd-'), cardId: null, resume: null, claudeArgs: [] },
+      env,
+    );
+    expect(tmux.run(['show-options', '-gw', '-v', 'remain-on-exit']).trim()).toBe('off');
+    expect(tmux.run(['show-options', '-w', '-t', 'work:', '-v', 'remain-on-exit']).trim()).toBe('');
   });
 
   it('hides the tmux status line of a session it launches', () => {

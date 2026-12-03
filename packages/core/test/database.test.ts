@@ -45,6 +45,7 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
+const withoutClaudeArgs = 'ALTER TABLE session DROP COLUMN claude_args;';
 const withoutSessionFolder = 'ALTER TABLE session DROP COLUMN cwd;';
 const withoutUsageOverride = `${withoutSessionFolder} ALTER TABLE session DROP COLUMN usage_override_until;`;
 const withoutPausing = `
@@ -430,6 +431,31 @@ describe('upgrading a database from before sessions told asking from done', () =
     expect(schemaOf(second)).toEqual(schema);
     expect(userVersion(second)).toBe(schemaVersion);
     expect(getSession(second, 'asked').state).toBe('done');
+  });
+});
+
+describe('upgrading a database from before sessions kept their launch arguments', () => {
+  it('keeps its sessions with no arguments known, and records them from then on', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const sighting = {
+      id: 'older',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    };
+    recordSession(before, { ...sighting, cwd: '/work/app' });
+    before.exec(`${withoutClaudeArgs} PRAGMA user_version = 12;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 'older')).toMatchObject({ cwd: '/work/app', claudeArgs: null });
+    expect(
+      recordSession(after, { ...sighting, claudeArgs: ['--channels', 'x'] }).claudeArgs,
+    ).toEqual(['--channels', 'x']);
   });
 });
 

@@ -110,6 +110,7 @@ export interface Session {
   readonly costUsd: number | null;
   readonly cwd: string | null;
   readonly askingMessage: string | null;
+  readonly claudeArgs: readonly string[] | null;
 }
 
 export interface CardView {

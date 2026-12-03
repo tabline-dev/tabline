@@ -167,6 +167,7 @@ const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
   'CLAUDE_ENV_FILE',
   'TRK_CARD_ID',
   'TRK_SESSION_ID',
+  'TRK_CLAUDE_ARGS',
 ]);
 
 export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -187,6 +188,7 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   const name = `trk-${randomBytes(4).toString('hex')}`;
   const claude = env['TRK_CLAUDE'] ?? 'claude';
   const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
+  const argsEnv = ['-e', `TRK_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
   return {
     name,
@@ -199,6 +201,7 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       '-c',
       launch.cwd.replaceAll('#', '##'),
       ...cardEnv,
+      ...argsEnv,
       '--',
       'env',
       '--',
@@ -209,6 +212,7 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
     configure: [
       ['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest'],
       statusLineOff(name),
+      ['set-option', '-w', '-t', `${exactTarget(name)}:`, 'remain-on-exit', 'on'],
     ],
   };
 }
@@ -232,6 +236,43 @@ export async function hideStatusLine(tmux: Tmux, target: string): Promise<void> 
     '#{session_name}',
   ]);
   if (isBoardSessionName(name.trim())) await tmux.runAsync(statusLineOff(name.trim()));
+}
+
+export async function closeDeadBoardSession(
+  tmux: Tmux,
+  target: string,
+  recordedServerPid: number | null,
+): Promise<void> {
+  if (!isTmuxTarget(target)) return;
+  try {
+    const shown = await tmux.runAsync([
+      'display-message',
+      '-p',
+      '-t',
+      exactPaneTarget(target),
+      '#{pid}\t#{session_name}',
+    ]);
+    const [serverPid, name = ''] = shown.trim().split('\t');
+    if (recordedServerPid !== null && serverPid !== String(recordedServerPid)) return;
+    if (!isBoardSessionName(name)) return;
+    const deadFlags = await tmux.runAsync([
+      'list-panes',
+      '-s',
+      '-t',
+      exactTarget(name),
+      '-F',
+      '#{pane_dead}',
+    ]);
+    const allDead = deadFlags
+      .trim()
+      .split('\n')
+      .every((flag) => flag === '1');
+    if (allDead) {
+      await tmux.runAsync(['kill-session', '-t', exactTarget(name)]);
+    }
+  } catch {
+    return;
+  }
 }
 
 export interface Pane {

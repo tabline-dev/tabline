@@ -30,6 +30,7 @@ export interface SessionSighting {
   readonly title?: SessionTitle | null;
   readonly claudePid?: number | null;
   readonly cwd?: string | null;
+  readonly claudeArgs?: readonly string[] | null;
 }
 
 function outranks(title: SessionTitle, session: Session): boolean {
@@ -49,8 +50,8 @@ function keepTitle(db: DatabaseSync, session: Session, title: SessionTitle | nul
 export function recordSession(db: DatabaseSync, sighting: SessionSighting): Session {
   return inTransaction(db, () => {
     db.prepare(
-      `INSERT INTO session (id, project_id, tmux_target, tmux_socket, tmux_server_pid, claude_pid, cwd)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO session (id, project_id, tmux_target, tmux_socket, tmux_server_pid, claude_pid, cwd, claude_args)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          last_activity_at = ${nowSql},
          tmux_target = excluded.tmux_target,
@@ -58,6 +59,7 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
          tmux_server_pid = excluded.tmux_server_pid,
          claude_pid = excluded.claude_pid,
          cwd = coalesce(excluded.cwd, session.cwd),
+         claude_args = coalesce(excluded.claude_args, session.claude_args),
          state = CASE WHEN session.state = 'ended' THEN 'idle' ELSE session.state END`,
     ).run(
       sighting.id,
@@ -67,6 +69,7 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
       sighting.tmuxServerPid,
       sighting.claudePid ?? null,
       sighting.cwd ?? null,
+      sighting.claudeArgs == null ? null : JSON.stringify(sighting.claudeArgs),
     );
     const session = keepTitle(db, getSession(db, sighting.id), sighting.title ?? null);
     const hint = sighting.cardIdHint;
@@ -498,6 +501,7 @@ export function toSession(row: column.Row): Session {
     costUsd: column.nullableNumber(row, 'cost_usd'),
     cwd: column.nullableText(row, 'cwd'),
     askingMessage: column.nullableText(row, 'asking_message'),
+    claudeArgs: column.nullableTextList(row, 'claude_args'),
   };
 }
 

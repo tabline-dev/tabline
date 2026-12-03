@@ -58,6 +58,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
             lastMessage: options.lastMessage ?? null,
             askingMessage: options.askingMessage ?? null,
+            claudeArgs: null,
           },
   };
 }

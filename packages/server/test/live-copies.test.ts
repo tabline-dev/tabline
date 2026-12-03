@@ -436,3 +436,132 @@ describe.skipIf(!tmuxAvailable())('copies of a session', () => {
     expect(board.processes.terminated).toEqual([]);
   });
 });
+
+function startCommandOf(tmux: Tmux, sessionName: string): string {
+  return tmux
+    .run(['display-message', '-p', '-t', `=${sessionName}:`, '#{pane_start_command}'])
+    .trim();
+}
+
+function recordWithArgs(board: Board, claudeArgs: readonly string[], tmuxTarget: string | null) {
+  recordSession(board.server.seed, {
+    id: sessionId,
+    projectId: board.projectId,
+    tmuxTarget,
+    tmuxSocket: tmuxTarget === null ? null : board.tmux.socketPath,
+    tmuxServerPid: null,
+    cardIdHint: board.cardId,
+    claudeArgs,
+  });
+}
+
+async function deadBoardPane(board: Board, sessionName: string): Promise<void> {
+  board.tmux.run(['new-session', '-d', '-s', sessionName, '--', 'sleep', '0.3']);
+  board.tmux.run(['set-option', '-w', '-t', `=${sessionName}:`, 'remain-on-exit', 'on']);
+  await waitFor(
+    () =>
+      board.tmux.run(['display-message', '-p', '-t', `=${sessionName}:`, '#{pane_dead}']).trim() ===
+      '1',
+  );
+}
+
+describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', () => {
+  it('resumes an ended session with the Claude arguments it was launched with', async () => {
+    const board = await boardWithCard();
+    recordWithArgs(board, ['--channels', 'plugin:telegram@claude-plugins-official'], null);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toContain(
+      `--resume ${sessionId} --channels plugin:telegram@claude-plugins-official`,
+    );
+    expect(board.tmux.run(['show-environment', '-t', `=${target}`, 'TRK_CLAUDE_ARGS']).trim()).toBe(
+      'TRK_CLAUDE_ARGS=["--channels","plugin:telegram@claude-plugins-official"]',
+    );
+  });
+
+  it('moves a session into the board with the Claude arguments it was launched with', async () => {
+    const board = await boardWithCard();
+    recordWithArgs(board, ['--channels', 'x'], null);
+    const response = await board.server.api('POST', movePath, {});
+    expect(response.status).toBe(201);
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toContain(`--resume ${sessionId} --channels x`);
+  });
+
+  it('resumes a session with no known arguments with none', async () => {
+    const board = await boardWithCard();
+    recordOutside(board, sessionId, null);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toMatch(new RegExp(`--resume ${sessionId}$`));
+  });
+
+  it('does not count a dead pane kept by remain-on-exit as a live copy and resumes anew', async () => {
+    const board = await boardWithCard();
+    await deadBoardPane(board, 'trk-0a1b2c3d');
+    recordWithArgs(board, ['--channels', 'x'], 'trk-0a1b2c3d');
+    setSessionState(board.server.seed, sessionId, 'ended');
+    expect((await board.server.api('GET', copiesPath)).body).toEqual({ copies: [] });
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    expect(response.status).toBe(201);
+    const target = (response.body as { target: string }).target;
+    expect(target).not.toBe('trk-0a1b2c3d');
+    expect(startCommandOf(board.tmux, target)).toContain(`--resume ${sessionId} --channels x`);
+  });
+
+  it('closes the dead board pane of the session once Resume has launched a new one', async () => {
+    const board = await boardWithCard();
+    await deadBoardPane(board, 'trk-0a1b2c3d');
+    recordWithArgs(board, [], 'trk-0a1b2c3d');
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(sessionNames(board.tmux)).toEqual([target]);
+  });
+
+  it('closes the dead board pane when the hooks recorded it by its pane id', async () => {
+    const board = await boardWithCard();
+    await deadBoardPane(board, 'trk-0a1b2c3d');
+    const paneId = board.tmux
+      .run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{pane_id}'])
+      .trim();
+    recordWithArgs(board, [], paneId);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(sessionNames(board.tmux)).toEqual([target]);
+  });
+
+  it('leaves a dead pane alone when the tmux server has restarted since it was recorded', async () => {
+    const board = await boardWithCard();
+    await deadBoardPane(board, 'trk-0a1b2c3d');
+    const paneId = board.tmux
+      .run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{pane_id}'])
+      .trim();
+    recordSession(board.server.seed, {
+      id: sessionId,
+      projectId: board.projectId,
+      tmuxTarget: paneId,
+      tmuxSocket: board.tmux.socketPath,
+      tmuxServerPid: 1,
+      cardIdHint: board.cardId,
+    });
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(sessionNames(board.tmux).sort()).toEqual([target, 'trk-0a1b2c3d'].sort());
+  });
+
+  it('leaves a dead pane alone when it is not a session the board named', async () => {
+    const board = await boardWithCard();
+    await deadBoardPane(board, 'work');
+    const paneId = board.tmux.run(['display-message', '-p', '-t', '=work:', '#{pane_id}']).trim();
+    recordWithArgs(board, [], paneId);
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const target = (response.body as { target: string }).target;
+    expect(sessionNames(board.tmux).sort()).toEqual([target, 'work'].sort());
+  });
+});
