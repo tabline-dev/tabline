@@ -137,7 +137,7 @@ function staleCopyPid(
     throw error;
   }
   const hookPid = claudePidOf(env);
-  if (recordedPid === null || recordedPid === hookPid) return undefined;
+  if (recordedPid === null || hookPid === null || recordedPid === hookPid) return undefined;
   if (pidSightedLaterByAnotherSession(db, sessionId, recordedPid)) return undefined;
   return isClaudeOfUser(processes, processes.read(recordedPid)) ? hookPid : undefined;
 }

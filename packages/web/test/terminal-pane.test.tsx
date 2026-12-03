@@ -66,7 +66,9 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 }));
 
 const { TerminalPane } = await import('../src/components/TerminalPane.tsx');
-const { forgetAttemptedMoves } = await import('../src/workbench/move-attempts.ts');
+const { claimMoveAttempt, forgetAttemptedMoves } = await import(
+  '../src/workbench/move-attempts.ts'
+);
 const { rememberCardLaunch, forgetCardLaunch } = await import(
   '../src/workbench/pending-launches.ts'
 );
@@ -337,17 +339,40 @@ describe('TerminalPane', () => {
     expect(screen.queryByText(/runs in \d+ places/)).toBeNull();
   });
 
-  it('falls back to Resume here with its warning and the reason when the move fails', async () => {
+  it('shows why the move failed and offers Move here again, not Resume here', async () => {
     moveSession.mockRejectedValue(
-      new Error('Claude Code (process 7) did not exit within 5 seconds'),
+      Object.assign(new Error('Claude Code (process 7) did not exit within 5 seconds'), {
+        reason: 'still-running',
+      }),
     );
     renderPane([outsideTmux()]);
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Claude Code (process 7) did not exit within 5 seconds',
     );
+    expect(screen.getByRole('button', { name: 'Move here' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
+    expect(moveSession).toHaveBeenCalledOnce();
+  });
+
+  it('offers Resume here with its warning only when the move could not identify the process', async () => {
+    moveSession.mockRejectedValue(
+      Object.assign(new Error('Process 7 is not your Claude Code, so the board left it running'), {
+        reason: 'unidentified-process',
+      }),
+    );
+    renderPane([outsideTmux()]);
+    await screen.findByRole('alert');
     expect(screen.getByRole('button', { name: 'Resume here' })).toBeDefined();
     expect(screen.getByText(resumeHereWarning)).toBeDefined();
-    expect(moveSession).toHaveBeenCalledOnce();
+  });
+
+  it('offers Move here, not Resume here, on a later visit after the automatic move was used', async () => {
+    claimMoveAttempt('s1');
+    renderPane([outsideTmux()]);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(moveSession).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Move here' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
   });
 
   it('leaves a working session in its terminal and offers Move here', async () => {

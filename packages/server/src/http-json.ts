@@ -4,11 +4,13 @@ export type JsonObject = Readonly<Record<string, unknown>>;
 
 export class HttpError extends Error {
   readonly status: number;
+  readonly reason: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, reason: string | null = null) {
     super(message);
     this.name = new.target.name;
     this.status = status;
+    this.reason = reason;
   }
 }
 

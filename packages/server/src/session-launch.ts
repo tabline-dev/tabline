@@ -1,6 +1,7 @@
 import {
   getProject,
   getSession,
+  pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
   recordLaunch,
   type Session,
@@ -68,7 +69,8 @@ async function copiesOf(context: RouteContext, sessionId: string): Promise<Sessi
   return {
     session,
     copies: findSessionCopies(context.processes, panes, session.id, recordedPid).filter(
-      (copy) => !pidSightedLaterByAnotherSession(context.db, session.id, copy.pid),
+      (copy) =>
+        copy.pid === recordedPid || !pidRecordedByAnotherSession(context.db, session.id, copy.pid),
     ),
     shownPane,
     recordedPid,
@@ -86,13 +88,13 @@ function isShown(copy: ClaudeCopy, shownPane: Pane | null): boolean {
 
 function attachExisting(context: RouteContext, found: SessionCopies): RouteResult | null {
   const { session, copies, shownPane } = found;
-  if (shownPane !== null && session.tmuxTarget !== null) {
-    const shownCopy = copies.find((copy) => isShown(copy, shownPane));
+  const shownCopy = copies.find((copy) => isShown(copy, shownPane));
+  if (shownPane !== null && session.tmuxTarget !== null && shownCopy !== undefined) {
     recordLaunch(context.db, session.id, {
       tmuxTarget: session.tmuxTarget,
       tmuxSocket: shownPane.socketPath,
       tmuxServerPid: shownPane.serverPid,
-      claudePid: shownCopy?.pid ?? session.claudePid,
+      claudePid: shownCopy.pid,
     });
     return ok({ target: session.tmuxTarget, sessionId: session.id });
   }
@@ -137,7 +139,7 @@ async function launchResumed(
     tmuxTarget: name,
     tmuxSocket: context.tmux.socketPath,
     tmuxServerPid: pane?.serverPid ?? null,
-    claudePid: pane?.pid ?? null,
+    claudePid: pane?.pid ?? session.claudePid,
   });
   return created({ target: name, sessionId: session.id });
 }
@@ -154,7 +156,17 @@ export function resumeSession(
   requireTmux(context.env);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
-    return attachExisting(context, found) ?? (await launchResumed(context, found.session, cardId));
+    const attached = attachExisting(context, found);
+    if (attached !== null) return attached;
+    const elsewhere = found.copies[0];
+    if (elsewhere !== undefined) {
+      throw new HttpError(
+        409,
+        `Claude Code (process ${String(elsewhere.pid)}) still runs this session; move it here instead`,
+        'running-elsewhere',
+      );
+    }
+    return await launchResumed(context, found.session, cardId);
   });
 }
 
@@ -186,8 +198,15 @@ export function moveSession(context: RouteContext, sessionId: string): Promise<R
     const originals = new Set(found.copies.map((copy) => copy.pid));
     if (found.recordedPid !== null) originals.add(found.recordedPid);
     for (const pid of originals) {
-      const refusal = stopRefusal(await context.stopClaude(pid), pid, context.claudeStopTimeoutMs);
-      if (refusal !== null) throw new HttpError(409, refusal);
+      const outcome = await context.stopClaude(pid);
+      const refusal = stopRefusal(outcome, pid, context.claudeStopTimeoutMs);
+      if (refusal !== null) {
+        throw new HttpError(
+          409,
+          refusal,
+          outcome === 'not-claude' ? 'unidentified-process' : 'still-running',
+        );
+      }
     }
     return await launchResumed(context, session, session.cardId);
   });

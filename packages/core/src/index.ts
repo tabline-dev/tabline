@@ -38,6 +38,7 @@ export {
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
   recordCardContext,
   recordLaunch,

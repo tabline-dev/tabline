@@ -1,4 +1,4 @@
-import { getSession, recordSession, setSessionState } from '@tracker/core';
+import { getSession, recordSession, recordStop, setSessionState } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { liveTargets, type Tmux, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer, type TestServerOptions } from './harness.ts';
@@ -225,6 +225,78 @@ describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
     expect(board.processes.terminated).toEqual([originalPid]);
   });
 
+  it('never counts a process another session recorded, even when this session was active after it', async () => {
+    const switchedPid = 4343;
+    const board = await boardWithCard({
+      fixed: new Map([
+        [originalPid, claudeEntry()],
+        [switchedPid, claudeEntry('--resume', sessionId)],
+      ]),
+    });
+    recordOutside(board, laterSessionId, switchedPid);
+    recordOutside(board, sessionId, originalPid);
+    recordStop(board.server.seed, sessionId, 'still going');
+    const { copies } = (await board.server.api('GET', copiesPath)).body as {
+      copies: { pid: number }[];
+    };
+    expect(copies.map((copy) => copy.pid)).toEqual([originalPid]);
+    expect((await board.server.api('POST', movePath, {})).status).toBe(201);
+    expect(board.processes.terminated).toEqual([originalPid]);
+  });
+
+  it('refuses Resume here while the session runs in a Claude Code it can identify', async () => {
+    const board = await boardWithCard({ fixed: new Map([[originalPid, claudeEntry()]]) });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    expect(response).toEqual({
+      status: 409,
+      body: {
+        error: `Claude Code (process ${String(originalPid)}) still runs this session; move it here instead`,
+        reason: 'running-elsewhere',
+      },
+    });
+    expect(sessionNames(board.tmux)).toEqual([]);
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('allows Resume here when the recorded process cannot be identified as Claude Code', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, { ...claudeEntry(), commandLine: ['vim'] }]]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    expect(response.status).toBe(201);
+  });
+
+  it('tells the board when a move stops at a process it cannot identify', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, { ...claudeEntry(), commandLine: ['vim'] }]]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', movePath, {});
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ reason: 'unidentified-process' });
+  });
+
+  it('launches instead of attaching when the recorded pane no longer runs the session', async () => {
+    const board = await boardWithCard();
+    board.tmux.run(['new-session', '-d', '-s', 'shell', 'sleep 30']);
+    const shell = paneOf(board.tmux, 'shell');
+    recordSession(board.server.seed, {
+      id: sessionId,
+      projectId: board.projectId,
+      tmuxTarget: shell.paneId,
+      tmuxSocket: board.tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: board.cardId,
+    });
+    setSessionState(board.server.seed, sessionId, 'ended');
+    const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
+    expect(response.status).toBe(201);
+    expect((response.body as { target: string }).target).toMatch(/^trk-[0-9a-f]{8}$/);
+    expect(sessionNames(board.tmux)).toHaveLength(2);
+  });
+
   it('stops every copy outside tmux that resumes the session before moving it', async () => {
     const strayPid = 4343;
     const board = await boardWithCard({
@@ -248,6 +320,7 @@ describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
     const response = await board.server.api('POST', movePath, {});
     expect(response.body).toEqual({
       error: `Claude Code (process ${String(originalPid)}) did not exit within 0.1 seconds; close it in its terminal`,
+      reason: 'still-running',
     });
   });
 
@@ -336,8 +409,16 @@ describe.skipIf(!tmuxAvailable())('copies of a session', () => {
       exitsOnTerm: false,
       options: { claudeStopTimeoutMs: 100 },
     });
-    recordOutside(board, sessionId, null);
-    await board.server.api('POST', resumePath(board), { resume: sessionId });
+    const shown = await runningCopy(board, 'trk-0000aaaa', ['--resume', sessionId]);
+    recordSession(board.server.seed, {
+      id: sessionId,
+      projectId: board.projectId,
+      tmuxTarget: shown.paneId,
+      tmuxSocket: board.tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: board.cardId,
+      claudePid: shown.pid,
+    });
     const response = await board.server.api('POST', keepPath, {});
     expect(response).toEqual({
       status: 200,

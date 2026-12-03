@@ -635,6 +635,16 @@ describe('hooks from a stale copy of a session', () => {
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', tmuxTarget: '%3' });
   });
 
+  it('takes a hook that names no Claude Code process as unknown, not stale', () => {
+    const sandbox = createSandbox();
+    const current = String(liveClaude(sandbox));
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      env: { ...pane, CLAUDE_PID: current },
+    });
+    sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
+    expect(sessionIn(sandbox, 's1').state).toBe('waiting_for_you');
+  });
+
   it('ends the session on a session end from its current Claude Code', () => {
     const sandbox = createSandbox();
     const current = String(liveClaude(sandbox));

@@ -51,7 +51,7 @@ export function cardExists(db: DatabaseSync, cardId: number): boolean {
 
 export function deleteEmptyCard(db: DatabaseSync, cardId: number): void {
   inTransaction(db, () => {
-    getCard(db, cardId);
+    if (getCard(db, cardId).description !== '') throw new CardNotEmpty(cardId);
     const inUse = db
       .prepare(
         `SELECT 1 FROM plan_item WHERE card_id = ?1

@@ -40,6 +40,16 @@ export interface TerminalPaneProps {
   readonly openedByUser: boolean;
 }
 
+interface FailedMove {
+  readonly sessionId: string;
+  readonly unidentified: boolean;
+}
+
+function reasonOf(error: unknown): string | null {
+  if (typeof error !== 'object' || error === null || !('reason' in error)) return null;
+  return typeof error.reason === 'string' ? error.reason : null;
+}
+
 function sourceOf(launched: Launched): TerminalSource {
   return typeof launched.sessionId === 'string'
     ? { sessionId: launched.sessionId }
@@ -67,7 +77,7 @@ export function TerminalPane({
   const move = useAction();
   const pageVisible = usePageVisible();
   const [movedSessionId, setMovedSessionId] = useState<string | null>(null);
-  const [failedMoveSessionId, setFailedMoveSessionId] = useState<string | null>(null);
+  const [failedMove, setFailedMove] = useState<FailedMove | null>(null);
   const textSize = useStoredSetting(textSizeSetting);
   const terminalLook = useStoredSetting(terminalLookSetting);
   const systemTerminalTheme = useSystemTerminalTheme();
@@ -114,7 +124,7 @@ export function TerminalPane({
         setFocusOnAttach(true);
         dispatchTerminal({ type: 'attach', source: sourceOf(launched), launched: true });
       } catch (error) {
-        setFailedMoveSessionId(sessionId);
+        setFailedMove({ sessionId, unidentified: reasonOf(error) === 'unidentified-process' });
         throw error;
       }
     });
@@ -130,10 +140,13 @@ export function TerminalPane({
     moveOnSight(sessionToMove);
   }, [sessionToMove]);
   const currentSessionId = action.kind === 'start' ? null : action.sessionId;
+  const moveFailedHere = failedMove !== null && failedMove.sessionId === currentSessionId;
   const moveState: MoveState = move.pending
     ? 'moving'
-    : failedMoveSessionId !== null && failedMoveSessionId === currentSessionId
-      ? 'failed'
+    : moveFailedHere
+      ? failedMove.unidentified
+        ? 'unidentified'
+        : 'failed'
       : 'idle';
   const waitingForMovedSession =
     terminal.launching && movedSessionId !== null && movedSessionId === currentSessionId;
@@ -152,7 +165,6 @@ export function TerminalPane({
         move={moveState}
         disabled={launch.pending || move.pending || terminal.launching}
         starting={action.kind === 'start' && (launch.pending || terminal.launching)}
-        movesByItself={movesByItself}
         onOpen={(sessionId) => {
           setFocusOnAttach(true);
           dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
@@ -184,7 +196,7 @@ export function TerminalPane({
   return (
     <div className="terminal-pane">
       {showControls && <div className="terminal-pane-controls">{controls}</div>}
-      {shownSessionId !== null && <CopiesWarning sessionId={shownSessionId} />}
+      {shownSessionId !== null && <CopiesWarning key={shownSessionId} sessionId={shownSessionId} />}
       <Suspense fallback={loadingTerminal}>
         <TerminalView
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}

@@ -105,6 +105,17 @@ export function pidSightedLaterByAnotherSession(
   return row !== undefined;
 }
 
+export function pidRecordedByAnotherSession(
+  db: DatabaseSync,
+  sessionId: string,
+  claudePid: number,
+): boolean {
+  const row = db
+    .prepare('SELECT 1 FROM session WHERE id != ? AND claude_pid = ? LIMIT 1')
+    .get(sessionId, claudePid);
+  return row !== undefined;
+}
+
 export function getSession(db: DatabaseSync, sessionId: string): Session {
   const row = db.prepare('SELECT * FROM session WHERE id = ?').get(sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));

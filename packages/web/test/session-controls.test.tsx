@@ -53,8 +53,18 @@ describe('SessionControls', () => {
     expect(screen.queryByText(resumeHereWarning)).toBeNull();
   });
 
-  it('resumes here with a warning that the session runs elsewhere once moving failed', () => {
-    const { onStart } = setup({ kind: 'resume-here', sessionId: 's3', working: false });
+  it('offers Move here, not Resume here, after a move that failed for another reason', () => {
+    const { onMove } = setup({ kind: 'resume-here', sessionId: 's3', working: false }, 'failed');
+    fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
+    expect(onMove).toHaveBeenCalledWith('s3');
+    expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
+  });
+
+  it('resumes here with a warning only when the other process could not be identified', () => {
+    const { onStart } = setup(
+      { kind: 'resume-here', sessionId: 's3', working: false },
+      'unidentified',
+    );
     expect(screen.getByText(resumeHereWarning)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Resume here' }));
     expect(onStart).toHaveBeenCalledWith('s3');

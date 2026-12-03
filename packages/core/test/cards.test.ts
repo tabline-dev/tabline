@@ -134,6 +134,21 @@ describe('deleteEmptyCard', () => {
     expect(cardExists(db, card.id)).toBe(true);
   });
 
+  it('keeps a card that has a description', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, {
+      projectId: project.id,
+      title: 'Spec',
+      description: 'Written by hand',
+      createdBy: 'user',
+    });
+    expect(() => {
+      deleteEmptyCard(db, card.id);
+    }).toThrow(CardNotEmpty);
+    expect(cardExists(db, card.id)).toBe(true);
+  });
+
   it('keeps a card that has a note', () => {
     const { db, card } = cardWithPlan([]);
     addNote(db, card.id, 'user', 'Seen on staging');

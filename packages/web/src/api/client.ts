@@ -10,11 +10,13 @@ import { currentToken, rejectToken } from './token.ts';
 
 export class ApiError extends Error {
   readonly status: number;
+  readonly reason: string | null;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, reason: string | null = null) {
     super(message);
     this.name = new.target.name;
     this.status = status;
+    this.reason = reason;
   }
 }
 
@@ -53,7 +55,9 @@ interface Answer {
 
 async function request(method: string, path: string, body?: unknown): Promise<unknown> {
   const { status, payload } = await send(method, path, body);
-  if (status < 200 || status > 299) throw new ApiError(status, errorMessageOf(payload, status));
+  if (status < 200 || status > 299) {
+    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
+  }
   return payload;
 }
 
@@ -70,6 +74,14 @@ async function send(method: string, path: string, body?: unknown): Promise<Answe
   const payload: unknown = await response.json().catch(() => null);
   if (response.status === 401) rejectToken(token);
   return { status: response.status, payload };
+}
+
+function errorReasonOf(payload: unknown): string | null {
+  if (typeof payload === 'object' && payload !== null && 'reason' in payload) {
+    const { reason } = payload;
+    if (typeof reason === 'string') return reason;
+  }
+  return null;
 }
 
 function errorMessageOf(payload: unknown, status: number): string {
@@ -199,7 +211,9 @@ export async function createCardForSession(sessionId: string): Promise<CardView>
   const path = `/api/sessions/${encodeURIComponent(sessionId)}/card`;
   const { status, payload } = await send('POST', path, {});
   if (status === sessionHasCardStatus && isCardView(payload)) return payload;
-  if (status < 200 || status > 299) throw new ApiError(status, errorMessageOf(payload, status));
+  if (status < 200 || status > 299) {
+    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
+  }
   return payload as CardView;
 }
 

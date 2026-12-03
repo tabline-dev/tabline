@@ -218,6 +218,7 @@ async function handleRequest(
     }
     sendJson(response, status, {
       error: status === 500 || !(error instanceof Error) ? 'Internal error' : error.message,
+      ...(error instanceof HttpError && error.reason !== null ? { reason: error.reason } : {}),
     });
   }
 }
