@@ -2,17 +2,18 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createCard, ensureProject, recordSession, recordStop } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
+import type { ProcessEntry, ProcessTable } from '../src/claude-process.ts';
 import { liveTargets, tmuxAvailable } from '../src/tmux.ts';
-import { startTestServer } from './harness.ts';
+import { startTestServer, type TestServerOptions } from './harness.ts';
 import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 const otherSessionId = '1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
-async function withProjectCard(env?: NodeJS.ProcessEnv) {
+async function withProjectCard(env?: NodeJS.ProcessEnv, options: TestServerOptions = {}) {
   const folder = tempFolder('trk-sessions-api-');
-  const server = await startTestServer(env === undefined ? {} : { env });
+  const server = await startTestServer(env === undefined ? options : { ...options, env });
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
   const card = await server.api('POST', '/api/cards', { projectId, title: 'Fix login' });
@@ -98,6 +99,139 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
   });
 });
 
+interface FakeProcesses extends ProcessTable {
+  readonly terminated: number[];
+}
+
+const claudePid = 4242;
+const runningClaude: ProcessEntry = { userId: 1000, commandLine: ['claude', '--resume'] };
+
+function fakeProcesses(entry: ProcessEntry | null, exitsOnTerm = true): FakeProcesses {
+  const terminated: number[] = [];
+  let running = entry;
+  return {
+    userId: 1000,
+    terminated,
+    read: (pid) => (pid === claudePid ? running : null),
+    terminate: (pid) => {
+      terminated.push(pid);
+      if (exitsOnTerm) running = null;
+    },
+  };
+}
+
+function outsideTmux(
+  setup: Awaited<ReturnType<typeof withProjectCard>>,
+  pid: number | null,
+  tmuxTarget: string | null = null,
+) {
+  recordSession(setup.server.seed, {
+    id: sessionId,
+    projectId: setup.projectId,
+    tmuxTarget,
+    tmuxSocket: tmuxTarget === null ? null : '/tmp/sock',
+    tmuxServerPid: null,
+    cardIdHint: setup.cardId,
+    claudePid: pid,
+  });
+}
+
+const movePath = `/api/sessions/${sessionId}/move`;
+
+describe('POST /api/sessions/:id/move without tmux', () => {
+  it('refuses a session id that is not a Claude session id', async () => {
+    const server = await startTestServer();
+    expect((await server.api('POST', '/api/sessions/not-a-uuid/move', {})).status).toBe(400);
+  });
+
+  it('answers 404 for a session the tracker does not know', async () => {
+    const server = await startTestServer();
+    expect((await server.api('POST', movePath, {})).status).toBe(404);
+  });
+
+  it('answers 409 for a session that already runs in tmux, stopping nothing', async () => {
+    const processes = fakeProcesses(runningClaude);
+    const setup = await withProjectCard(undefined, { claudeProcesses: processes });
+    outsideTmux(setup, claudePid, '%3');
+    expect((await setup.server.api('POST', movePath, {})).status).toBe(409);
+    expect(processes.terminated).toEqual([]);
+  });
+
+  it('says the board needs tmux and leaves the original running when tmux is missing', async () => {
+    const processes = fakeProcesses(runningClaude);
+    const setup = await withProjectCard({ PATH: '/nonexistent' }, { claudeProcesses: processes });
+    outsideTmux(setup, claudePid);
+    const response = await setup.server.api('POST', movePath, {});
+    expect(response).toEqual({
+      status: 409,
+      body: { error: 'The board needs tmux to start sessions; install it and restart the board' },
+    });
+    expect(processes.terminated).toEqual([]);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () => {
+  async function movable(processes: FakeProcesses, options: TestServerOptions = {}) {
+    const seen = join(tempFolder('trk-seen-'), 'seen');
+    const claude = fakeClaude(`echo "$TRK_CARD_ID $*" > "${seen}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const setup = await withProjectCard(env, { ...options, claudeProcesses: processes });
+    return { ...setup, tmux, seen };
+  }
+
+  it('stops the original Claude Code and resumes the session in tmux with its card', async () => {
+    const processes = fakeProcesses(runningClaude);
+    const setup = await movable(processes);
+    outsideTmux(setup, claudePid);
+    const response = await setup.server.api('POST', movePath, {});
+    expect(response.status).toBe(201);
+    const target = (response.body as { target: string }).target;
+    expect(liveTargets(setup.tmux)?.targets.has(target)).toBe(true);
+    expect(processes.terminated).toEqual([claudePid]);
+    await waitFor(() => existsSync(setup.seen) && readFileSync(setup.seen, 'utf8').trim() !== '');
+    expect(readFileSync(setup.seen, 'utf8').trim()).toBe(
+      `${String(setup.cardId)} --resume ${sessionId}`,
+    );
+  });
+
+  it('resumes at once when the recorded process is already gone', async () => {
+    const processes = fakeProcesses(null);
+    const setup = await movable(processes);
+    outsideTmux(setup, claudePid);
+    expect((await setup.server.api('POST', movePath, {})).status).toBe(201);
+    expect(processes.terminated).toEqual([]);
+  });
+
+  it('resumes at once a session recorded before process ids were', async () => {
+    const processes = fakeProcesses(runningClaude);
+    const setup = await movable(processes);
+    outsideTmux(setup, null);
+    expect((await setup.server.api('POST', movePath, {})).status).toBe(201);
+    expect(processes.terminated).toEqual([]);
+  });
+
+  it('answers 409 and starts nothing when the recorded process is not Claude Code', async () => {
+    const processes = fakeProcesses({ userId: 1000, commandLine: ['vim'] });
+    const setup = await movable(processes);
+    outsideTmux(setup, claudePid);
+    const response = await setup.server.api('POST', movePath, {});
+    expect(response.status).toBe(409);
+    expect(processes.terminated).toEqual([]);
+    expect(liveTargets(setup.tmux)?.targets.size ?? 0).toBe(0);
+  });
+
+  it('answers 409 and starts nothing when Claude Code does not exit in time', async () => {
+    const processes = fakeProcesses(runningClaude, false);
+    const setup = await movable(processes, { claudeStopTimeoutMs: 100 });
+    outsideTmux(setup, claudePid);
+    const response = await setup.server.api('POST', movePath, {});
+    expect(response.status).toBe(409);
+    expect((response.body as { error: string }).error).toContain('did not exit');
+    expect(processes.terminated).toEqual([claudePid]);
+    expect(liveTargets(setup.tmux)?.targets.size ?? 0).toBe(0);
+  });
+});
+
 describe('GET /api/sessions', () => {
   it('lists live sessions with their project and card', async () => {
     const setup = await withProjectCard();
@@ -129,6 +263,23 @@ describe('GET /api/sessions', () => {
       ]),
     );
     expect(listed).toHaveLength(2);
+  });
+
+  it('gives the full path of the project and the session title', async () => {
+    const setup = await withProjectCard();
+    recordSession(setup.server.seed, {
+      id: sessionId,
+      projectId: setup.projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+      title: { text: 'Трекер для агент-сессий', kind: 'ai-title' },
+    });
+    const response = await setup.server.api('GET', '/api/sessions');
+    expect(response.body).toMatchObject([
+      { session: { title: 'Трекер для агент-сессий' }, projectPath: setup.folder },
+    ]);
   });
 });
 

@@ -196,12 +196,14 @@ export function Workbench() {
         editorTabOf={editorTabOf}
         editorTakesFocus={editorTakesFocus}
         tabFocusRequest={tabFocusRequest}
-        firstWaitingCardId={firstWaitingCardId}
+        someoneWaits={needYouCount > 0}
+        onOpenWaiting={() => {
+          openWaiting(firstWaitingCardId);
+        }}
         onActivate={(cardId) => {
           setEditorTakesFocus(false);
           openCard(cardId);
         }}
-        onOpen={openInEditor}
         onClose={closeFromTab}
         onMissing={closeCard}
         onAddSession={() => {
@@ -256,6 +258,7 @@ export function Workbench() {
           sessions={loadedSessions}
           openCardIds={tabs.open}
           highlightedSessionId={sessionListRequest.highlightedSessionId}
+          failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
           onOpenCard={openInEditor}
           onClose={() => {
             setSessionListRequest(null);

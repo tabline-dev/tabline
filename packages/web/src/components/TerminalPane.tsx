@@ -1,6 +1,15 @@
 import type { Session } from '@tracker/core/types';
-import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { startSession } from '../api/client.ts';
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { moveSession, startSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { terminalAppearanceOf } from '../terminal-appearance.ts';
@@ -8,7 +17,7 @@ import { initialTerminalState, terminalReducer } from '../terminal-state.ts';
 import { terminalLookSetting, textSizeSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
-import { SessionControls } from './SessionControls.tsx';
+import { type MoveState, SessionControls } from './SessionControls.tsx';
 
 const TerminalView = lazy(() =>
   import('./TerminalView.tsx').then((module) => ({ default: module.TerminalView })),
@@ -18,10 +27,15 @@ export interface TerminalPaneProps {
   readonly cardId: number;
   readonly sessions: readonly Session[];
   readonly takeFocus: boolean;
+  readonly visible: boolean;
 }
 
-export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps) {
+export function TerminalPane({ cardId, sessions, takeFocus, visible }: TerminalPaneProps) {
   const launch = useAction();
+  const move = useAction();
+  const [movedSessionId, setMovedSessionId] = useState<string | null>(null);
+  const [failedMoveSessionId, setFailedMoveSessionId] = useState<string | null>(null);
+  const moveAttempted = useRef<string | null>(null);
   const textSize = useStoredSetting(textSizeSetting);
   const terminalLook = useStoredSetting(terminalLookSetting);
   const systemTerminalTheme = useSystemTerminalTheme();
@@ -54,17 +68,50 @@ export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps)
       launched: false,
     });
   }, [action]);
-  const showControls = action.kind !== 'open' || closedAttempt === terminal.attempt;
+  const moveHere = (sessionId: string) => {
+    moveAttempted.current = sessionId;
+    move.perform(async () => {
+      try {
+        const { target } = await moveSession(sessionId);
+        launchedHere.current = true;
+        setMovedSessionId(sessionId);
+        setFocusOnAttach(true);
+        dispatchTerminal({ type: 'attach', source: { target }, launched: true });
+      } catch (error) {
+        setFailedMoveSessionId(sessionId);
+        throw error;
+      }
+    });
+  };
+  const moveOnSight = useEffectEvent(moveHere);
+  const sessionToMove =
+    visible && action.kind === 'resume-here' && !action.working ? action.sessionId : null;
+  useEffect(() => {
+    if (sessionToMove === null || moveAttempted.current === sessionToMove) return;
+    moveOnSight(sessionToMove);
+  }, [sessionToMove]);
+  const currentSessionId = action.kind === 'start' ? null : action.sessionId;
+  const moveState: MoveState = move.pending
+    ? 'moving'
+    : failedMoveSessionId !== null && failedMoveSessionId === currentSessionId
+      ? 'failed'
+      : 'idle';
+  const waitingForMovedSession =
+    terminal.launching && movedSessionId !== null && movedSessionId === currentSessionId;
+  const showControls =
+    !waitingForMovedSession && (action.kind !== 'open' || closedAttempt === terminal.attempt);
+  const error = move.error ?? launch.error;
   const controls = (
     <>
-      {launch.error !== null && (
+      {error !== null && (
         <p role="alert" className="error">
-          {launch.error}
+          {error}
         </p>
       )}
       <SessionControls
         action={action}
-        disabled={launch.pending || terminal.launching}
+        move={moveState}
+        disabled={launch.pending || move.pending || terminal.launching}
         onOpen={(sessionId) => {
           setFocusOnAttach(true);
           dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
@@ -77,6 +124,7 @@ export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps)
             dispatchTerminal({ type: 'attach', source: { target }, launched: true });
           });
         }}
+        onMove={moveHere}
       />
     </>
   );

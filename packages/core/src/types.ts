@@ -4,6 +4,14 @@ export type CardStatus = (typeof cardStatuses)[number];
 export const sessionStates = ['working', 'waiting_for_you', 'idle', 'ended'] as const;
 export type SessionState = (typeof sessionStates)[number];
 
+export const sessionTitleKinds = ['ai-title', 'agent-name', 'custom-title'] as const;
+export type SessionTitleKind = (typeof sessionTitleKinds)[number];
+
+export interface SessionTitle {
+  readonly text: string;
+  readonly kind: SessionTitleKind;
+}
+
 export const cardCreators = ['user', 'agent'] as const;
 export type CardCreator = (typeof cardCreators)[number];
 
@@ -60,6 +68,9 @@ export interface Session {
   readonly startedAt: string;
   readonly lastActivityAt: string;
   readonly lastMessage: string | null;
+  readonly title: string | null;
+  readonly titleKind: SessionTitleKind | null;
+  readonly claudePid: number | null;
 }
 
 export interface CardView {
@@ -81,5 +92,6 @@ export interface CardSummary {
 export interface SessionSummary {
   readonly session: Session;
   readonly projectName: string;
+  readonly projectPath: string;
   readonly cardTitle: string | null;
 }

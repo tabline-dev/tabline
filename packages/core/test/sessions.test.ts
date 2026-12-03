@@ -35,6 +35,45 @@ function setup() {
 }
 
 describe('recordSession', () => {
+  it('stores the Claude Code process id of the latest sighting', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ claudePid: 42 }));
+    expect(recordSession(db, sighting({ claudePid: 43 })).claudePid).toBe(43);
+    expect(recordSession(db, sighting()).claudePid).toBeNull();
+  });
+
+  it('stores the session title with its kind', () => {
+    const { db, sighting } = setup();
+    expect(
+      recordSession(db, sighting({ title: { text: 'Трекер для агент-сессий', kind: 'ai-title' } })),
+    ).toMatchObject({ title: 'Трекер для агент-сессий', titleKind: 'ai-title' });
+  });
+
+  it('replaces the title with a later one of the same or a higher kind', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ title: { text: 'First guess', kind: 'ai-title' } }));
+    expect(
+      recordSession(db, sighting({ title: { text: 'Second guess', kind: 'ai-title' } })).title,
+    ).toBe('Second guess');
+    expect(
+      recordSession(db, sighting({ title: { text: 'Named agent', kind: 'agent-name' } })),
+    ).toMatchObject({ title: 'Named agent', titleKind: 'agent-name' });
+  });
+
+  it('keeps a renamed title when a later sighting only brings a lower kind', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ title: { text: 'My rename', kind: 'custom-title' } }));
+    expect(
+      recordSession(db, sighting({ title: { text: 'Generated', kind: 'ai-title' } })),
+    ).toMatchObject({ title: 'My rename', titleKind: 'custom-title' });
+  });
+
+  it('keeps the title when a sighting brings none', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ title: { text: 'Generated', kind: 'ai-title' } }));
+    expect(recordSession(db, sighting()).title).toBe('Generated');
+  });
+
   it('records a new session as idle and without a card', () => {
     const { db, sighting } = setup();
     expect(recordSession(db, sighting())).toMatchObject({ id: 's1', state: 'idle', cardId: null });
@@ -261,6 +300,29 @@ describe('listLiveSessions', () => {
       { session: { id: 'loose', cardId: null }, projectName: 'app', cardTitle: null },
     ]);
   });
+
+  it('gives the full path of the project of each session', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    expect(listLiveSessions(db)).toMatchObject([{ projectPath: '/work/app' }]);
+  });
+
+  it('lists several live sessions of one card once, by the most recently active', () => {
+    const { db, card, sighting } = setup();
+    recordSession(db, sighting({ id: 'earlier', cardIdHint: card.id }));
+    recordSession(db, sighting({ id: 'later', cardIdHint: card.id }));
+    recordSession(db, sighting({ id: 'loose-a' }));
+    recordSession(db, sighting({ id: 'loose-b' }));
+    setActivity(db, 'earlier', '2026-12-01T10:00:00.000Z');
+    setActivity(db, 'later', '2026-12-01T12:00:00.000Z');
+    setActivity(db, 'loose-a', '2026-12-01T11:00:00.000Z');
+    setActivity(db, 'loose-b', '2026-12-01T09:00:00.000Z');
+    expect(listLiveSessions(db).map((summary) => summary.session.id)).toEqual([
+      'later',
+      'loose-a',
+      'loose-b',
+    ]);
+  });
 });
 
 describe('createCardForSession', () => {
@@ -277,6 +339,13 @@ describe('createCardForSession', () => {
     });
     expect(view.sessions.map((session) => session.id)).toEqual(['s1']);
     expect(getSession(db, 's1').cardId).toBe(view.card.id);
+  });
+
+  it('names the card after the Claude Code session title before the last message', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ title: { text: 'Трекер для агент-сессий', kind: 'ai-title' } }));
+    recordStop(db, 's1', 'Refactor the login form');
+    expect(createCardForSession(db, 's1').card.title).toBe('Трекер для агент-сессий');
   });
 
   it('cuts a long first line of the last message to 60 characters', () => {

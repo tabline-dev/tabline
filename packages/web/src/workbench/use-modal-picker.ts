@@ -21,20 +21,31 @@ export interface ModalPicker {
   readonly dialogProps: ModalPickerDialogProps;
 }
 
+const openerOfDialog = new WeakMap<HTMLDialogElement, HTMLElement | null>();
+
+function openerOfFocus(): HTMLElement | null {
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const enclosingDialog = focused?.closest('dialog');
+  if (enclosingDialog === null || enclosingDialog === undefined) return focused;
+  return openerOfDialog.has(enclosingDialog)
+    ? (openerOfDialog.get(enclosingDialog) ?? null)
+    : focused;
+}
+
 export function useModalPicker(onClose: () => void): ModalPicker {
-  const [opener] = useState(() =>
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
+  const [opener] = useState(openerOfFocus);
   const dialog = useRef<HTMLDialogElement>(null);
   const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const element = dialog.current;
     if (element === null) return;
+    openerOfDialog.set(element, opener);
     if (typeof element.showModal === 'function') element.showModal();
     else element.setAttribute('open', '');
     field.current?.focus();
     return () => {
+      openerOfDialog.delete(element);
       if (element.open && typeof element.close === 'function') element.close();
       opener?.focus();
     };

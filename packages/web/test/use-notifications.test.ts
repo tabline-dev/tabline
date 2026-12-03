@@ -156,7 +156,7 @@ describe('useNotifications', () => {
     rerender({ ...sessionsView, cards: [{ ...waiting }] });
     expect(shown).toHaveLength(1);
     expect(shown[0]?.title).toBe('Build needs you');
-    expect(shown[0]?.options).toEqual({ body: 'May I run the tests?', tag: 'card-1' });
+    expect(shown[0]?.options).toEqual({ body: 'May I run the tests?', tag: 'session-session-1' });
   });
 
   it('falls back to the project name when the session said nothing', async () => {
@@ -265,6 +265,56 @@ describe('useNotifications', () => {
     expect(shown).toHaveLength(1);
     expect(shown[0]?.title).toBe('infra needs you');
     expect(shown[0]?.options).toEqual({ body: 'May I delete the cache?', tag: 'session-loose' });
+  });
+
+  it('does not notify again when a waiting session without a card gets a card', async () => {
+    const carded = summaryOf(7, {
+      title: 'May I delete the cache?',
+      sessionState: 'waiting_for_you',
+      sessionId: 'loose',
+    });
+    const { result, rerender } = renderNotifications({
+      ...sessionsView,
+      cards: [],
+      sessions: [looseWorking],
+    });
+    await enable(result);
+    rerender({ ...sessionsView, cards: [], sessions: [looseWaiting] });
+    rerender({ ...sessionsView, cards: [carded], sessions: [looseWaiting] });
+    rerender({
+      ...sessionsView,
+      cards: [carded],
+      sessions: [{ ...looseWaiting, session: { ...looseWaiting.session, cardId: 7 } }],
+    });
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.options?.tag).toBe('session-loose');
+  });
+
+  it('notifies for a card whose session waits again after working', async () => {
+    const carded = (state: 'working' | 'waiting_for_you') =>
+      summaryOf(7, { title: 'Cache', sessionState: state, sessionId: 'loose' });
+    const { result, rerender } = renderNotifications({
+      ...sessionsView,
+      cards: [],
+      sessions: [looseWaiting],
+    });
+    await enable(result);
+    rerender({ ...sessionsView, cards: [carded('working')], sessions: [looseWaiting] });
+    rerender({
+      ...sessionsView,
+      cards: [carded('working')],
+      sessions: [
+        { ...looseWaiting, session: { ...looseWaiting.session, state: 'working', cardId: 7 } },
+      ],
+    });
+    rerender({
+      ...sessionsView,
+      cards: [carded('waiting_for_you')],
+      sessions: [
+        { ...looseWaiting, session: { ...looseWaiting.session, state: 'working', cardId: 7 } },
+      ],
+    });
+    expect(shown.map((notice) => notice.title)).toEqual(['Cache needs you']);
   });
 
   it('does not notify for the first snapshot of sessions', () => {

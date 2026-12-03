@@ -34,7 +34,7 @@ Sessions shows one tab per card you are following. Tabs open by themselves when 
 
 An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its Move menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
 
-Press Ctrl+K (Cmd+K on macOS) to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. The `+` button after the tabs lists the live sessions not already open, including those started without a card; choosing one without a card makes a card for it and opens it. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
+Press Ctrl+K (Cmd+K on macOS) to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. The `+` button after the tabs lists the live sessions not already open, including those started without a card, by name and the full path of their project. The name is the card's title, else the session's own Claude Code title (the one `/rename` sets, or the one Claude Code generates), else the first line of its last reply. Choosing a session without a card makes a card for it, named the same way, and opens it. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
 
 On Linux with GNOME Terminal, the embedded terminal takes the colours, font and cursor of your default GNOME Terminal profile. Choose Tracker under Settings → Terminal colors for the board's own look.
 
@@ -44,7 +44,7 @@ Desktop notifications are off by default. Turn them on with the bell in the stat
 
 `trk run --card <id>` starts Claude Code for that card in a tmux session named `trk-…` in the card's project folder and attaches it to your terminal; `trk run --resume <session id>` resumes a session the same way, and arguments after `--` go to `claude`. Add `--detached` to leave it running in the background.
 
-In the workbench, the Terminal pane of a live tmux session attaches by itself when the card's tab is active. When there is nothing to attach it shows one button for the card's current session: Resume here when it runs in a terminal outside tmux (close it there first), Resume when it has ended, Start session when there is none, and Open terminal after a dropped connection. Closing the card's tab only detaches; the session keeps running. Sessions whose tmux pane disappears are marked ended within ten seconds. A tmux setting that closes the session by itself at once, such as `destroy-unattached on`, shows up as "exited as soon as it started".
+In the workbench, the Terminal pane of a live tmux session attaches by itself when the card's tab is active. A session that runs in an ordinary terminal outside tmux moves into the board when its Terminal pane shows and the session is waiting for you or idle: the board stops the original Claude Code process (SIGTERM, only if it is your own `claude` process), resumes the session in tmux and attaches it. The original terminal shows Claude Code exiting. While that session is working, nothing is stopped: the pane says so and offers Move here, which stops it mid-task. If the original does not exit within five seconds, the pane falls back to Resume here (close the original first). Otherwise, when there is nothing to attach, the pane shows Resume when the session has ended, Start session when there is none, and Open terminal after a dropped connection. Closing the card's tab only detaches; the session keeps running. Sessions whose tmux pane disappears are marked ended within ten seconds. A tmux setting that closes the session by itself at once, such as `destroy-unattached on`, shows up as "exited as soon as it started".
 
 Inside tmux, `trk run` switches your client to the new session when it runs on the same tmux socket; otherwise it prints the `tmux attach` command instead of nesting.
 
@@ -56,7 +56,7 @@ An unexpected failure prints `trk: <first line>` and exits with 2; run with `TRK
 
 After `/clear` the new session keeps the card only when Claude Code exports `CLAUDE_PID` or the session runs in tmux; otherwise it starts without a card.
 
-A session started outside tmux cannot be opened in the browser, only resumed into a new tmux session.
+A session started outside tmux cannot be shown in the browser and in its own terminal at once: moving it into the board ends it in the original terminal. Start sessions with `trk run` when you want both, since a tmux session can be attached from a normal terminal and from the board together.
 
 Step numbers can change when someone reorders the plan on the board; `trk plan check`, `uncheck` and `edit` echo the step they touched so an agent can notice.
 

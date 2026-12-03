@@ -16,6 +16,13 @@ import {
 } from '@tracker/core';
 import { apiRoutes } from './api.ts';
 import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
+import {
+  claudeStopTimeoutMs,
+  type ProcessTable,
+  procProcessTable,
+  type StopOutcome,
+  stopClaudeProcess,
+} from './claude-process.ts';
 import { createGuard, type Guard, refusalOf } from './guard.ts';
 import { HttpError, readJsonObject, sendJson } from './http-json.ts';
 import { startReconciling } from './reconcile.ts';
@@ -46,6 +53,8 @@ export interface ServerOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly maxTerminals?: number;
   readonly terminalThemeSystem?: TerminalThemeSystem;
+  readonly claudeProcesses?: ProcessTable;
+  readonly claudeStopTimeoutMs?: number;
 }
 
 export interface RunningServer {
@@ -64,6 +73,7 @@ interface Setup {
   readonly tmux: Tmux;
   readonly env: NodeJS.ProcessEnv;
   readonly terminalTheme: (refresh: boolean) => Promise<TerminalTheme>;
+  readonly stopClaude: (pid: number) => Promise<StopOutcome>;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -108,6 +118,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     tmux: createTmux(env),
     env,
     terminalTheme: createTerminalThemeCache(options.terminalThemeSystem ?? createSystemAccess(env)),
+    stopClaude: (pid) =>
+      stopClaudeProcess(
+        options.claudeProcesses ?? procProcessTable(),
+        pid,
+        options.claudeStopTimeoutMs ?? claudeStopTimeoutMs,
+      ),
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -237,6 +253,7 @@ async function dispatch(
     tmux: setup.tmux,
     env: setup.env,
     terminalTheme: setup.terminalTheme,
+    stopClaude: setup.stopClaude,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();

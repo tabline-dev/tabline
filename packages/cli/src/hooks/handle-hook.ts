@@ -1,4 +1,5 @@
 import { appendFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type CardSummary,
@@ -22,6 +23,7 @@ import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
+import { readTranscriptTitle } from './transcript-title.ts';
 
 export const contextLimit = 10_000;
 
@@ -90,14 +92,20 @@ function sight(
     tmuxSocket: tmux?.socketPath ?? null,
     tmuxServerPid: tmux?.serverPid ?? null,
     cardIdHint,
+    title: readTranscriptTitle(input.transcriptPath, io.env['HOME'] ?? homedir()),
+    claudePid: claudePidOf(io.env),
   });
+}
+
+function claudePidOf(env: NodeJS.ProcessEnv): number | null {
+  const claudePid = env['CLAUDE_PID'];
+  return claudePid === undefined ? null : positiveIntegerOf(claudePid);
 }
 
 function handoffKeyOf(env: NodeJS.ProcessEnv): HandoffKey {
   const tmux = parseTmuxEnvironment(env['TMUX']);
-  const claudePid = env['CLAUDE_PID'];
   return {
-    processId: claudePid === undefined ? null : positiveIntegerOf(claudePid),
+    processId: claudePidOf(env),
     tmuxSocket: tmux?.socketPath ?? null,
     tmuxServerPid: tmux?.serverPid ?? null,
     tmuxTarget: tmux === null ? null : (env['TMUX_PANE'] ?? null),

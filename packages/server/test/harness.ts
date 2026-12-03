@@ -2,6 +2,7 @@ import { type IncomingHttpHeaders, request } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
+import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
 import { tempFolder } from './temp-folder.ts';
@@ -29,6 +30,8 @@ export interface TestServerOptions {
   readonly env?: NodeJS.ProcessEnv;
   readonly maxTerminals?: number;
   readonly terminalThemeSystem?: TerminalThemeSystem;
+  readonly claudeProcesses?: ProcessTable;
+  readonly claudeStopTimeoutMs?: number;
 }
 
 export function tempHome(): string {
@@ -49,6 +52,10 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.terminalThemeSystem === undefined
       ? {}
       : { terminalThemeSystem: options.terminalThemeSystem }),
+    ...(options.claudeProcesses === undefined ? {} : { claudeProcesses: options.claudeProcesses }),
+    ...(options.claudeStopTimeoutMs === undefined
+      ? {}
+      : { claudeStopTimeoutMs: options.claudeStopTimeoutMs }),
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

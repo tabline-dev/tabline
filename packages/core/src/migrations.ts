@@ -71,6 +71,11 @@ const migrations: readonly string[] = [
     created_at TEXT NOT NULL DEFAULT (${nowSql})
   );
   `,
+  `
+  ALTER TABLE session ADD COLUMN title TEXT;
+  ALTER TABLE session ADD COLUMN title_kind TEXT;
+  ALTER TABLE session ADD COLUMN claude_pid INTEGER;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

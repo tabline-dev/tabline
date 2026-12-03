@@ -1354,6 +1354,12 @@ button.status-item:hover {
   white-space: nowrap;
 }
 
+.picker-path {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .picker-progress,
 .picker-time {
   grid-column: 4;

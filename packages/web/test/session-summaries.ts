@@ -6,6 +6,9 @@ export interface SessionSummaryOptions {
   readonly cardTitle?: string | null;
   readonly projectId?: number;
   readonly projectName?: string;
+  readonly projectPath?: string;
+  readonly title?: string | null;
+  readonly claudePid?: number | null;
   readonly lastMessage?: string | null;
   readonly lastActivityAt?: string;
 }
@@ -19,12 +22,16 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       tmuxTarget: null,
       tmuxSocket: null,
       tmuxServerPid: null,
+      title: options.title ?? null,
+      titleKind: options.title === undefined || options.title === null ? null : 'ai-title',
+      claudePid: options.claudePid ?? null,
       state: options.state ?? 'idle',
       startedAt: '2026-12-01T10:00:00.000Z',
       lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
       lastMessage: options.lastMessage ?? null,
     },
     projectName: options.projectName ?? 'alpha',
+    projectPath: options.projectPath ?? `/work/${options.projectName ?? 'alpha'}`,
     cardTitle: options.cardTitle ?? null,
   };
 }

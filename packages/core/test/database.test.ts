@@ -15,6 +15,9 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
+const withoutSessionTitles =
+  'ALTER TABLE session DROP COLUMN title; ALTER TABLE session DROP COLUMN title_kind; ALTER TABLE session DROP COLUMN claude_pid;';
+
 function projectCount(db: DatabaseSync): unknown {
   return db.prepare('SELECT count(*) AS n FROM project').get()?.['n'];
 }
@@ -56,7 +59,7 @@ describe('upgrading a database from before tmux sockets were recorded', () => {
     });
     setSessionState(before, 's1', 'working');
     before.exec(
-      'DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;',
+      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;`,
     );
     before.close();
     const after = openClosingDatabase(path);
@@ -84,7 +87,7 @@ describe('upgrading a database from before tmux server pids were recorded', () =
       cardIdHint: null,
     });
     before.exec(
-      'DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;',
+      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;`,
     );
     before.close();
     expect(getSession(openClosingDatabase(path), 's1')).toMatchObject({
@@ -101,12 +104,37 @@ describe('upgrading a database from before session handoffs existed', () => {
     const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
     createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
-    before.exec('DROP TABLE session_handoff; PRAGMA user_version = 3;');
+    before.exec(`${withoutSessionTitles} DROP TABLE session_handoff; PRAGMA user_version = 3;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     recordHandoff(after, { ...noTmux, processId: 7 }, 1);
     expect(takeHandoff(after, { ...noTmux, processId: 7 }, 60)).toBe(1);
+  });
+});
+
+describe('upgrading a database from before session titles and process ids existed', () => {
+  it('adds the title, its kind and the Claude Code process id to its sessions', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.exec(`${withoutSessionTitles} PRAGMA user_version = 4;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 's1')).toMatchObject({
+      title: null,
+      titleKind: null,
+      claudePid: null,
+    });
   });
 });
 

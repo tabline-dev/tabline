@@ -48,6 +48,7 @@ const { DashboardView } = await import('../src/components/DashboardView.tsx');
 const sessions = [
   sessionSummaryOf('loose', {
     state: 'waiting_for_you',
+    projectId: 3,
     projectName: 'infra',
     lastMessage: 'May I delete the cache?\nIt is 2 GB',
   }),
@@ -148,7 +149,7 @@ describe('DashboardView', () => {
     expect(onOpenCard).toHaveBeenCalledWith(2);
   });
 
-  it('shows a tile per project with its counts per group and its plan progress', () => {
+  it('shows a tile per project with its counts per group, waiting sessions without a card and its plan progress', () => {
     renderDashboard();
     const tiles = within(section('Projects')).getAllByRole('button');
     expect(tiles.map((tile) => tile.querySelector('.project-tile-name')?.textContent)).toEqual([
@@ -163,7 +164,21 @@ describe('DashboardView', () => {
     expect(alpha).toContain('6 done');
     expect(alpha).toContain('1/4 steps');
     expect(tiles[1]?.textContent).toContain('1 working');
-    expect(tiles[2]?.textContent).toContain('No cards');
+    expect(tiles[2]?.textContent).toContain('1 need you');
+  });
+
+  it('says a project has no cards when it has none and no session waits in it', () => {
+    render(
+      <DashboardView
+        cards={cards}
+        sessions={[]}
+        projects={projects}
+        onOpenCard={vi.fn()}
+        onShowProject={vi.fn()}
+      />,
+    );
+    const gamma = within(section('Projects')).getAllByRole('button')[2];
+    expect(gamma?.textContent).toContain('No cards');
   });
 
   it('shows the sessions of a project when its tile is clicked', async () => {

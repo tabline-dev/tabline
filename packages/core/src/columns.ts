@@ -35,3 +35,11 @@ export function oneOf<T extends string>(row: Row, column: string, allowed: reado
   if (match === undefined) throw new TypeError(`Column ${column} holds unexpected value ${value}`);
   return match;
 }
+
+export function nullableOneOf<T extends string>(
+  row: Row,
+  column: string,
+  allowed: readonly T[],
+): T | null {
+  return row[column] === null ? null : oneOf(row, column, allowed);
+}

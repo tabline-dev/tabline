@@ -1,6 +1,7 @@
 export interface HookInput {
   readonly sessionId: string;
   readonly cwd: string;
+  readonly transcriptPath: string | null;
   readonly source: string | null;
   readonly reason: string | null;
   readonly notificationType: string | null;
@@ -14,6 +15,7 @@ export function parseHookInput(raw: string): HookInput {
   return {
     sessionId: requiredString(data, 'session_id'),
     cwd: requiredString(data, 'cwd'),
+    transcriptPath: optionalString(data, 'transcript_path'),
     source: optionalString(data, 'source'),
     reason: optionalString(data, 'reason'),
     notificationType: optionalString(data, 'notification_type'),

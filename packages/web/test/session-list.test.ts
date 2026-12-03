@@ -11,6 +11,20 @@ describe('sessionTitleOf', () => {
     ).toBe('Fix login');
   });
 
+  it('names a session without a card by its Claude Code session title before its last message', () => {
+    expect(
+      sessionTitleOf(
+        sessionSummaryOf('a', { title: 'Трекер для агент-сессий', lastMessage: 'Shall I push?' }),
+      ),
+    ).toBe('Трекер для агент-сессий');
+  });
+
+  it('names a session with a card by its card title before its session title', () => {
+    expect(
+      sessionTitleOf(sessionSummaryOf('a', { cardId: 3, cardTitle: 'Fix login', title: 'Other' })),
+    ).toBe('Fix login');
+  });
+
   it('names a session without a card by the first line of its last message', () => {
     expect(
       sessionTitleOf(sessionSummaryOf('a', { lastMessage: '  Shall I push?\nDetails follow' })),

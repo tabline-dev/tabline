@@ -30,14 +30,16 @@ function renderPanes() {
   render(
     <CardPanes
       cardPane={<p>card body</p>}
-      terminalPane={
-        <div data-testid="terminal-body">
+      terminalPane={(shown) => (
+        <div data-testid="terminal-body" data-shown={String(shown)}>
           <input aria-label="terminal input" />
         </div>
-      }
+      )}
     />,
   );
 }
+
+const terminalShown = () => screen.getByTestId('terminal-body').dataset['shown'];
 
 function dragTerminalOverCard(point: { clientX: number; clientY: number }) {
   placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
@@ -150,6 +152,15 @@ describe('CardPanes', () => {
     fireEvent.pointerDown(maximize, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
     fireEvent.pointerMove(titleBarOf(terminalPane()), { pointerId: 1, clientX: 20, clientY: 300 });
     expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+  });
+
+  it('tells the terminal pane whether it is shown', async () => {
+    renderPanes();
+    expect(terminalShown()).toBe('true');
+    await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
+    expect(terminalShown()).toBe('false');
+    await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
+    expect(terminalShown()).toBe('true');
   });
 
   it('maximizes the card and keeps the terminal mounted but hidden', async () => {

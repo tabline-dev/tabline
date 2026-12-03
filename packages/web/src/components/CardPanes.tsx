@@ -38,7 +38,7 @@ function shareOf(layout: PaneLayout, pane: PaneName): number {
 
 export interface CardPanesProps {
   readonly cardPane: ReactNode;
-  readonly terminalPane: ReactNode;
+  readonly terminalPane: (shown: boolean) => ReactNode;
 }
 
 export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
@@ -164,7 +164,7 @@ export function CardPanes({ cardPane, terminalPane }: CardPanesProps) {
           }}
         />
       )}
-      {frameOf('terminal', terminalPane)}
+      {frameOf('terminal', terminalPane(layout.maximized !== 'card'))}
     </div>
   );
 }

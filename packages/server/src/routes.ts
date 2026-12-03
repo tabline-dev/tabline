@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { StopOutcome } from './claude-process.ts';
 import type { JsonObject } from './http-json.ts';
 import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
@@ -11,6 +12,7 @@ export interface RouteContext {
   readonly tmux: Tmux;
   readonly env: NodeJS.ProcessEnv;
   readonly terminalTheme: (refresh: boolean) => Promise<TerminalTheme>;
+  readonly stopClaude: (pid: number) => Promise<StopOutcome>;
 }
 
 export interface RouteResult {

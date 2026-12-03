@@ -12,7 +12,9 @@ import {
   type Session,
   type SessionState,
   type SessionSummary,
+  type SessionTitle,
   sessionStates,
+  sessionTitleKinds,
 } from './types.ts';
 
 export interface SessionSighting {
@@ -22,18 +24,35 @@ export interface SessionSighting {
   readonly tmuxSocket: string | null;
   readonly tmuxServerPid: number | null;
   readonly cardIdHint: number | null;
+  readonly title?: SessionTitle | null;
+  readonly claudePid?: number | null;
+}
+
+function outranks(title: SessionTitle, session: Session): boolean {
+  if (session.titleKind === null) return true;
+  return sessionTitleKinds.indexOf(title.kind) >= sessionTitleKinds.indexOf(session.titleKind);
+}
+
+function keepTitle(db: DatabaseSync, session: Session, title: SessionTitle | null): Session {
+  if (title === null || !outranks(title, session)) return session;
+  if (title.text === session.title && title.kind === session.titleKind) return session;
+  const row = db
+    .prepare('UPDATE session SET title = ?, title_kind = ? WHERE id = ? RETURNING *')
+    .get(title.text, title.kind, session.id);
+  return toSession(column.requireRow(row, () => new SessionNotFound(session.id)));
 }
 
 export function recordSession(db: DatabaseSync, sighting: SessionSighting): Session {
   return inTransaction(db, () => {
     db.prepare(
-      `INSERT INTO session (id, project_id, tmux_target, tmux_socket, tmux_server_pid)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO session (id, project_id, tmux_target, tmux_socket, tmux_server_pid, claude_pid)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          last_activity_at = ${nowSql},
          tmux_target = excluded.tmux_target,
          tmux_socket = excluded.tmux_socket,
          tmux_server_pid = excluded.tmux_server_pid,
+         claude_pid = excluded.claude_pid,
          state = CASE WHEN session.state = 'ended' THEN 'idle' ELSE session.state END`,
     ).run(
       sighting.id,
@@ -41,8 +60,9 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
       sighting.tmuxTarget,
       sighting.tmuxSocket,
       sighting.tmuxServerPid,
+      sighting.claudePid ?? null,
     );
-    const session = getSession(db, sighting.id);
+    const session = keepTitle(db, getSession(db, sighting.id), sighting.title ?? null);
     const hint = sighting.cardIdHint;
     if (session.cardId === null && hint !== null && cardExists(db, hint)) {
       return attachSessionToCard(db, session.id, hint);
@@ -102,17 +122,26 @@ export function cardOfSession(db: DatabaseSync, sessionId: string): Card {
 export function listLiveSessions(db: DatabaseSync): SessionSummary[] {
   return db
     .prepare(
-      `SELECT session.*, project.name AS project_name, card.title AS card_title
-       FROM session
-       JOIN project ON project.id = session.project_id
-       LEFT JOIN card ON card.id = session.card_id
-       WHERE session.state != 'ended'
-       ORDER BY session.last_activity_at DESC, session.rowid DESC`,
+      `SELECT * FROM (
+         SELECT session.*, project.name AS project_name, project.path AS project_path,
+           card.title AS card_title, session.rowid AS session_order,
+           row_number() OVER (
+             PARTITION BY coalesce('card ' || session.card_id, 'session ' || session.id)
+             ORDER BY session.last_activity_at DESC, session.rowid DESC
+           ) AS rank_in_card
+         FROM session
+         JOIN project ON project.id = session.project_id
+         LEFT JOIN card ON card.id = session.card_id
+         WHERE session.state != 'ended'
+       )
+       WHERE rank_in_card = 1
+       ORDER BY last_activity_at DESC, session_order DESC`,
     )
     .all()
     .map((row) => ({
       session: toSession(row),
       projectName: column.text(row, 'project_name'),
+      projectPath: column.text(row, 'project_path'),
       cardTitle: column.nullableText(row, 'card_title'),
     }));
 }
@@ -120,6 +149,8 @@ export function listLiveSessions(db: DatabaseSync): SessionSummary[] {
 const sessionCardTitleLength = 60;
 
 function cardTitleForSession(session: Session, projectName: string): string {
+  const title = session.title?.trim() ?? '';
+  if (title !== '') return title;
   const firstLine = (session.lastMessage ?? '').split('\n', 1)[0]?.trim() ?? '';
   if (firstLine === '') return `Session in ${projectName}`;
   return Array.from(firstLine).slice(0, sessionCardTitleLength).join('').trimEnd();
@@ -152,6 +183,9 @@ function toSession(row: column.Row): Session {
     startedAt: column.text(row, 'started_at'),
     lastActivityAt: column.text(row, 'last_activity_at'),
     lastMessage: column.nullableText(row, 'last_message'),
+    title: column.nullableText(row, 'title'),
+    titleKind: column.nullableOneOf(row, 'title_kind', sessionTitleKinds),
+    claudePid: column.nullableInteger(row, 'claude_pid'),
   };
 }
 

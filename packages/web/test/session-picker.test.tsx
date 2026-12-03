@@ -25,12 +25,20 @@ const sessions: SessionSummary[] = [
     lastActivityAt: '2026-12-02T09:00:00.000Z',
   }),
   sessionSummaryOf('silent', { projectName: 'web', lastActivityAt: '2026-11-30T12:00:00.000Z' }),
+  sessionSummaryOf('named', {
+    projectName: 'tracker',
+    projectPath: '/home/someone/Projects/tracker',
+    title: 'Трекер для агент-сессий',
+    lastMessage: 'Shall I push?',
+    lastActivityAt: '2026-11-29T12:00:00.000Z',
+  }),
 ];
 
 interface PickerOptions {
   readonly sessions?: readonly SessionSummary[] | null;
   readonly openCardIds?: readonly number[];
   readonly highlightedSessionId?: string | null;
+  readonly failure?: string | null;
 }
 
 function renderPicker(options: PickerOptions = {}) {
@@ -41,6 +49,7 @@ function renderPicker(options: PickerOptions = {}) {
       sessions={options.sessions === undefined ? sessions : options.sessions}
       openCardIds={options.openCardIds ?? [1]}
       highlightedSessionId={options.highlightedSessionId ?? null}
+      failure={options.failure ?? null}
       onOpenCard={onOpenCard}
       onClose={onClose}
     />,
@@ -72,13 +81,15 @@ describe('SessionPicker', () => {
     expect(document.activeElement).toBe(input());
   });
 
-  it('lists the live sessions not shown in a tab by title, folder and time since activity, without states', () => {
+  it('lists the live sessions not shown in a tab by title, full path and time since activity, without states', () => {
     renderPicker();
     expect(optionNames()).toEqual([
-      'May I delete the cache?infra5 min ago',
-      'Rate limiterapi3 h ago',
-      'New sessionweb2 d ago',
+      'May I delete the cache?, /work/infra, 5 min ago',
+      'Rate limiter, /work/api, 3 h ago',
+      'New session, /work/web, 2 d ago',
+      'Трекер для агент-сессий, /home/someone/Projects/tracker, 3 d ago',
     ]);
+    expect(screen.getByRole('option', { name: 'Rate limiter, /work/api, 3 h ago' })).toBeDefined();
     expect(document.querySelector('.session-indicator')).toBeNull();
     expect(screen.queryByText(/needs you|working|idle/i)).toBeNull();
   });
@@ -86,7 +97,12 @@ describe('SessionPicker', () => {
   it('filters the sessions by title and folder', async () => {
     renderPicker();
     await userEvent.type(input(), 'api');
-    expect(optionNames()).toEqual(['Rate limiterapi3 h ago']);
+    expect(optionNames()).toEqual(['Rate limiter, /work/api, 3 h ago']);
+    await userEvent.clear(input());
+    await userEvent.type(input(), 'агент');
+    expect(optionNames()).toEqual([
+      'Трекер для агент-сессий, /home/someone/Projects/tracker, 3 d ago',
+    ]);
   });
 
   it('says so when no session matches the search', async () => {
@@ -125,7 +141,7 @@ describe('SessionPicker', () => {
     renderPicker({ highlightedSessionId: 'silent' });
     expect(activeOption()?.textContent).toContain('New session');
     await userEvent.keyboard('{ArrowDown}');
-    expect(activeOption()?.textContent).toContain('May I delete');
+    expect(activeOption()?.textContent).toContain('Трекер для агент-сессий');
   });
 
   it('says how to start a session when no other session is live', () => {
@@ -139,6 +155,14 @@ describe('SessionPicker', () => {
   it('says it is loading until the sessions arrive', () => {
     renderPicker({ sessions: null });
     expect(screen.getByText('Loading…')).toBeDefined();
+  });
+
+  it('says why the sessions could not be loaded instead of loading forever', () => {
+    renderPicker({ sessions: null, failure: 'The server answered 500' });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Could not load the sessions: The server answered 500',
+    );
+    expect(screen.queryByText('Loading…')).toBeNull();
   });
 
   it('closes on Escape', async () => {

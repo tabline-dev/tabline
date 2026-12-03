@@ -7,12 +7,12 @@ import { ShortcutList } from './ShortcutList.tsx';
 const editorPanelId = 'card-editor';
 
 interface EmptyEditorProps {
-  readonly firstWaitingCardId: number | null;
-  readonly onOpen: (cardId: number) => void;
+  readonly someoneWaits: boolean;
+  readonly onOpenWaiting: () => void;
   readonly ref: Ref<HTMLElement>;
 }
 
-function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
+function EmptyEditor({ someoneWaits, onOpenWaiting, ref }: EmptyEditorProps) {
   return (
     <section className="editor-empty" aria-label="No card open" tabIndex={-1} ref={ref}>
       <p className="editor-empty-hint">
@@ -20,13 +20,8 @@ function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
         start or need you open by themselves.
       </p>
       <ShortcutList />
-      {firstWaitingCardId !== null && (
-        <button
-          type="button"
-          onClick={() => {
-            onOpen(firstWaitingCardId);
-          }}
-        >
+      {someoneWaits && (
+        <button type="button" onClick={onOpenWaiting}>
           Open next that needs you
         </button>
       )}
@@ -45,9 +40,9 @@ export interface SessionsViewProps {
   readonly editorTabOf: (cardId: number) => EditorTab;
   readonly editorTakesFocus: boolean;
   readonly tabFocusRequest: number;
-  readonly firstWaitingCardId: number | null;
+  readonly someoneWaits: boolean;
+  readonly onOpenWaiting: () => void;
   readonly onActivate: (cardId: number) => void;
-  readonly onOpen: (cardId: number) => void;
   readonly onClose: (cardId: number) => void;
   readonly onMissing: (cardId: number) => void;
   readonly onAddSession: () => void;
@@ -59,9 +54,9 @@ export function SessionsView({
   editorTabOf,
   editorTakesFocus,
   tabFocusRequest,
-  firstWaitingCardId,
+  someoneWaits,
+  onOpenWaiting,
   onActivate,
-  onOpen,
   onClose,
   onMissing,
   onAddSession,
@@ -86,7 +81,7 @@ export function SessionsView({
         onAddSession={onAddSession}
       />
       {active === null ? (
-        <EmptyEditor ref={emptyEditor} firstWaitingCardId={firstWaitingCardId} onOpen={onOpen} />
+        <EmptyEditor ref={emptyEditor} someoneWaits={someoneWaits} onOpenWaiting={onOpenWaiting} />
       ) : (
         <div
           className="editor-body"
@@ -98,6 +93,7 @@ export function SessionsView({
             key={active}
             cardId={active}
             focusOnLoad={editorTakesFocus}
+            visible={!hidden}
             onMissing={() => {
               onMissing(active);
             }}

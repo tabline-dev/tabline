@@ -285,6 +285,43 @@ describe('Workbench', () => {
     expect(document.activeElement).toBe(tab);
   });
 
+  it('returns focus to + when the card picker replaced the session list and closes', async () => {
+    startWithTabs([], null);
+    render(<Workbench />);
+    await cardsLoaded();
+    const plus = screen.getByRole('button', { name: 'Add a session' });
+    await userEvent.click(plus);
+    expect(press({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(false);
+    expect(document.activeElement).toBe(pickerField());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it('says why the session list could not load instead of loading forever', async () => {
+    startWithTabs([], null);
+    client.listSessions.mockRejectedValue(new Error('No such endpoint'));
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    expect((await within(sessionList()).findByRole('alert')).textContent).toBe(
+      'Could not load the sessions: No such endpoint',
+    );
+  });
+
+  it('opens the session list on a waiting session without a card from the empty editor', async () => {
+    startWithTabs([], null);
+    client.listCards.mockResolvedValue([summaryOf(3, { sessionState: 'working' })]);
+    client.listSessions.mockResolvedValue([looseWaiting]);
+    render(<Workbench />);
+    await userEvent.click(
+      await within(editor()).findByRole('button', { name: 'Open next that needs you' }),
+    );
+    const field = within(sessionList()).getByRole('combobox', { name: 'Find a session' });
+    const activeId = field.getAttribute('aria-activedescendant') ?? '';
+    expect(document.getElementById(activeId)?.textContent).toContain('May I delete the cache?');
+  });
+
   it('opens the session list from the + button and the card picker from the status bar hint', async () => {
     startWithTabs([], null);
     render(<Workbench />);

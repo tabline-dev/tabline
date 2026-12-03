@@ -10,6 +10,9 @@ function session(id: string, overrides: Partial<Session> = {}): Session {
     tmuxTarget: '%3',
     tmuxSocket: '/tmp/tmux-1000/default',
     tmuxServerPid: null,
+    title: null,
+    titleKind: null,
+    claudePid: null,
     state: 'idle',
     startedAt: '2026-11-27T12:00:00.000Z',
     lastActivityAt: '2026-11-27T12:00:00.000Z',
@@ -31,6 +34,15 @@ describe('terminalActionOf', () => {
     expect(terminalActionOf([session('a', { tmuxTarget: null })])).toEqual({
       kind: 'resume-here',
       sessionId: 'a',
+      working: false,
+    });
+  });
+
+  it('says whether the session outside tmux is working', () => {
+    expect(terminalActionOf([session('a', { tmuxTarget: null, state: 'working' })])).toEqual({
+      kind: 'resume-here',
+      sessionId: 'a',
+      working: true,
     });
   });
 
@@ -38,6 +50,7 @@ describe('terminalActionOf', () => {
     expect(terminalActionOf([session('a', { tmuxSocket: null })])).toEqual({
       kind: 'resume-here',
       sessionId: 'a',
+      working: false,
     });
   });
 
@@ -62,6 +75,10 @@ describe('terminalActionOf', () => {
       session('first', { startedAt: '2026-11-26T12:00:00.000Z' }),
       session('second', { startedAt: '2026-11-27T12:00:00.000Z', tmuxTarget: null }),
     ];
-    expect(terminalActionOf(sessions)).toEqual({ kind: 'resume-here', sessionId: 'second' });
+    expect(terminalActionOf(sessions)).toEqual({
+      kind: 'resume-here',
+      sessionId: 'second',
+      working: false,
+    });
   });
 });

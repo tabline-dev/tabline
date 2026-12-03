@@ -10,6 +10,7 @@ import {
   getCard,
   getCardView,
   getProject,
+  getSession,
   type ItemPlacement,
   inTransaction,
   listCardSummaries,
@@ -42,8 +43,14 @@ import {
   sessionIdParam,
 } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
-import { created, ok, type Route, type RouteResult } from './routes.ts';
-import { LaunchFailure, launchSessionAsync, tmuxAvailableCached } from './tmux.ts';
+import { created, ok, type Route, type RouteContext, type RouteResult } from './routes.ts';
+import {
+  type Launch,
+  LaunchFailure,
+  launchSessionAsync,
+  type Tmux,
+  tmuxAvailableCached,
+} from './tmux.ts';
 
 const id = '([1-9][0-9]{0,14})';
 
@@ -162,24 +169,15 @@ export const apiRoutes: readonly Route[] = [
       if (resume !== null && !sessionsOfCard(db, cardId).some((session) => session.id === resume)) {
         throw new SessionNotOnCard(resume, cardId);
       }
-      if (!tmuxAvailableCached(env))
-        throw new HttpError(
-          409,
-          'The board needs tmux to start sessions; install it and restart the board',
-        );
-      try {
-        const target = await launchSessionAsync(
-          tmux,
-          { cwd: project.path, cardId, resume, claudeArgs: [] },
-          env,
-        );
-        return created({ target });
-      } catch (error) {
-        if (error instanceof LaunchFailure) {
-          throw new HttpError(409, error.message);
-        }
-        throw error;
-      }
+      requireTmux(env);
+      return created({
+        target: await launchInTmux(tmux, env, {
+          cwd: project.path,
+          cardId,
+          resume,
+          claudeArgs: [],
+        }),
+      });
     },
   },
   {
@@ -201,7 +199,63 @@ export const apiRoutes: readonly Route[] = [
     changesData: true,
     handle: ({ db, params }) => createSessionCard(db, sessionIdParam(params, 0, 'session')),
   },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/move$/,
+    changesData: true,
+    handle: (context) => moveSession(context, sessionIdParam(context.params, 0, 'session')),
+  },
 ];
+
+function requireTmux(env: NodeJS.ProcessEnv): void {
+  if (!tmuxAvailableCached(env)) {
+    throw new HttpError(
+      409,
+      'The board needs tmux to start sessions; install it and restart the board',
+    );
+  }
+}
+
+async function launchInTmux(tmux: Tmux, env: NodeJS.ProcessEnv, launch: Launch): Promise<string> {
+  try {
+    return await launchSessionAsync(tmux, launch, env);
+  } catch (error) {
+    if (error instanceof LaunchFailure) throw new HttpError(409, error.message);
+    throw error;
+  }
+}
+
+const stopRefusals: Readonly<Record<'not-claude' | 'still-running', (pid: number) => string>> = {
+  'not-claude': (pid) =>
+    `Process ${String(pid)} is not your Claude Code, so the board left it running`,
+  'still-running': (pid) =>
+    `Claude Code (process ${String(pid)}) did not exit within 5 seconds; close it in its terminal`,
+};
+
+async function moveSession(
+  { db, tmux, env, stopClaude }: RouteContext,
+  sessionId: string,
+): Promise<RouteResult> {
+  const session = getSession(db, sessionId);
+  if (session.tmuxTarget !== null) {
+    throw new HttpError(409, 'The session already runs in tmux; open its terminal instead');
+  }
+  requireTmux(env);
+  const project = getProject(db, session.projectId);
+  if (session.claudePid !== null) {
+    const outcome = await stopClaude(session.claudePid);
+    if (outcome === 'not-claude' || outcome === 'still-running') {
+      throw new HttpError(409, stopRefusals[outcome](session.claudePid));
+    }
+  }
+  const target = await launchInTmux(tmux, env, {
+    cwd: project.path,
+    cardId: session.cardId,
+    resume: session.id,
+    claudeArgs: [],
+  });
+  return created({ target });
+}
 
 function createSessionCard(db: DatabaseSync, sessionId: string): RouteResult {
   try {

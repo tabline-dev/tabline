@@ -35,10 +35,11 @@ async function cardOrNull(cardId: number) {
 export interface CardEditorProps {
   readonly cardId: number;
   readonly focusOnLoad: boolean;
+  readonly visible: boolean;
   readonly onMissing: () => void;
 }
 
-export function CardEditor({ cardId, focusOnLoad, onMissing }: CardEditorProps) {
+export function CardEditor({ cardId, focusOnLoad, visible, onMissing }: CardEditorProps) {
   const view = useLive(`card:${String(cardId)}`, () => cardOrNull(cardId));
   const { error, perform, performAndWait } = useAction();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -138,13 +139,14 @@ export function CardEditor({ cardId, focusOnLoad, onMissing }: CardEditorProps) 
             <SessionHistory sessions={sessions} />
           </div>
         }
-        terminalPane={
+        terminalPane={(shown) => (
           <TerminalPane
             cardId={cardId}
             sessions={sessions}
             takeFocus={focusOnLoad && terminalCanTakeFocus}
+            visible={visible && shown}
           />
-        }
+        )}
       />
     </div>
   );

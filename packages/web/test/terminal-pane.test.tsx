@@ -3,13 +3,18 @@ import type { Session } from '@tracker/core/types';
 import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalTheme } from '../src/api/client.ts';
-import { resumeHereWarning } from '../src/components/SessionControls.tsx';
+import {
+  movingMessage,
+  resumeHereWarning,
+  workingElsewhereMessage,
+} from '../src/components/SessionControls.tsx';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
 import type { TerminalSource } from '../src/terminal-state.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { startSession, getTerminalTheme } = vi.hoisted(() => ({
+const { startSession, moveSession, getTerminalTheme } = vi.hoisted(() => ({
   startSession: vi.fn(),
+  moveSession: vi.fn(),
   getTerminalTheme: vi.fn(),
 }));
 const terminalMounts = vi.hoisted(() => ({
@@ -17,7 +22,7 @@ const terminalMounts = vi.hoisted(() => ({
   backgrounds: [] as string[],
 }));
 
-vi.mock('../src/api/client.ts', () => ({ startSession, getTerminalTheme }));
+vi.mock('../src/api/client.ts', () => ({ startSession, moveSession, getTerminalTheme }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
   TerminalView: ({
     source,
@@ -63,6 +68,9 @@ function session(overrides: Partial<Session> = {}): Session {
     tmuxTarget: 'trk-1',
     tmuxSocket: 'sock',
     tmuxServerPid: 1,
+    title: null,
+    titleKind: null,
+    claudePid: null,
     ...overrides,
   };
 }
@@ -72,16 +80,22 @@ async function freshTerminalPane() {
   return (await import('../src/components/TerminalPane.tsx')).TerminalPane;
 }
 
-function renderPane(sessions: readonly Session[]) {
-  const result = render(<TerminalPane cardId={1} sessions={sessions} takeFocus />);
-  return (next: readonly Session[]) => {
-    result.rerender(<TerminalPane cardId={1} sessions={next} takeFocus />);
+function renderPane(sessions: readonly Session[], visible = true) {
+  const result = render(
+    <TerminalPane cardId={1} sessions={sessions} takeFocus visible={visible} />,
+  );
+  return (next: readonly Session[], nextVisible = visible) => {
+    result.rerender(<TerminalPane cardId={1} sessions={next} takeFocus visible={nextVisible} />);
   };
 }
+
+const outsideTmux = (overrides: Partial<Session> = {}) =>
+  session({ tmuxTarget: null, tmuxSocket: null, state: 'waiting_for_you', ...overrides });
 
 describe('TerminalPane', () => {
   beforeEach(() => {
     startSession.mockReset();
+    moveSession.mockReset();
     getTerminalTheme.mockResolvedValue(recordedSystemTheme);
     terminalMounts.sources = [];
     terminalMounts.backgrounds = [];
@@ -114,7 +128,7 @@ describe('TerminalPane', () => {
       }),
     );
     const FreshPane = await freshTerminalPane();
-    render(<FreshPane cardId={1} sessions={[session()]} takeFocus />);
+    render(<FreshPane cardId={1} sessions={[session()]} takeFocus visible />);
     await import('../src/components/TerminalView.tsx');
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.getByText('Loading terminal…')).toBeDefined();
@@ -127,7 +141,7 @@ describe('TerminalPane', () => {
   it('shows the terminal in the Tracker look when the system terminal cannot be read', async () => {
     getTerminalTheme.mockRejectedValue(new Error('offline'));
     const FreshPane = await freshTerminalPane();
-    render(<FreshPane cardId={1} sessions={[session()]} takeFocus />);
+    render(<FreshPane cardId={1} sessions={[session()]} takeFocus visible />);
     await screen.findByTestId('terminal-view');
     expect(terminalMounts.backgrounds).toEqual(['tracker']);
   });
@@ -176,11 +190,63 @@ describe('TerminalPane', () => {
     expect(screen.queryByTestId('terminal-view')).toBeNull();
   });
 
-  it('offers Resume here with its warning for a session outside tmux', () => {
-    renderPane([session({ tmuxTarget: null, tmuxSocket: null })]);
+  it.each(['waiting_for_you', 'idle'] as const)(
+    'moves a %s session from another terminal into the board and attaches it',
+    async (state) => {
+      let moved: (answer: { target: string }) => void = () => undefined;
+      moveSession.mockReturnValue(
+        new Promise<{ target: string }>((resolve) => {
+          moved = resolve;
+        }),
+      );
+      renderPane([outsideTmux({ state })]);
+      expect((await screen.findByRole('status')).textContent).toBe(movingMessage);
+      expect(moveSession).toHaveBeenCalledWith('s1');
+      moved({ target: 'trk-9' });
+      await waitFor(() => {
+        expect(terminalMounts.sources).toEqual([{ target: 'trk-9' }]);
+      });
+      expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
+    },
+  );
+
+  it('waits until its pane is visible before moving the session', async () => {
+    moveSession.mockResolvedValue({ target: 'trk-9' });
+    const update = renderPane([outsideTmux()], false);
+    expect(moveSession).not.toHaveBeenCalled();
+    update([outsideTmux()], true);
+    await waitFor(() => {
+      expect(moveSession).toHaveBeenCalledOnce();
+    });
+    update([outsideTmux({ lastMessage: 'refreshed' })], true);
+    update([outsideTmux({ lastMessage: 'refreshed' })], false);
+    update([outsideTmux({ lastMessage: 'refreshed' })], true);
+    expect(moveSession).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to Resume here with its warning and the reason when the move fails', async () => {
+    moveSession.mockRejectedValue(
+      new Error('Claude Code (process 7) did not exit within 5 seconds'),
+    );
+    renderPane([outsideTmux()]);
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Claude Code (process 7) did not exit within 5 seconds',
+    );
     expect(screen.getByRole('button', { name: 'Resume here' })).toBeDefined();
     expect(screen.getByText(resumeHereWarning)).toBeDefined();
-    expect(screen.queryByTestId('terminal-view')).toBeNull();
+    expect(moveSession).toHaveBeenCalledOnce();
+  });
+
+  it('leaves a working session in its terminal and offers Move here', async () => {
+    moveSession.mockResolvedValue({ target: 'trk-9' });
+    renderPane([outsideTmux({ state: 'working' })]);
+    expect(screen.getByText(workingElsewhereMessage)).toBeDefined();
+    expect(moveSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
+    await waitFor(() => {
+      expect(terminalMounts.sources).toEqual([{ target: 'trk-9' }]);
+    });
+    expect(moveSession).toHaveBeenCalledWith('s1');
   });
 
   it('offers Resume for an ended session', () => {

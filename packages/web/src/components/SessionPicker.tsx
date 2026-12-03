@@ -3,13 +3,14 @@ import { type KeyboardEvent, useEffect, useId, useState } from 'react';
 import { useAction } from '../api/use-action.ts';
 import { timeSince } from '../time.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
-import { cardIdOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
+import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 
 export interface SessionPickerProps {
   readonly sessions: readonly SessionSummary[] | null;
   readonly openCardIds: readonly number[];
   readonly highlightedSessionId: string | null;
+  readonly failure: string | null;
   readonly onOpenCard: (cardId: number) => void;
   readonly onClose: () => void;
 }
@@ -23,6 +24,7 @@ export function SessionPicker({
   sessions,
   openCardIds,
   highlightedSessionId,
+  failure,
   onOpenCard,
   onClose,
 }: SessionPickerProps) {
@@ -36,7 +38,7 @@ export function SessionPicker({
     (summary) => ({ summary, title: sessionTitleOf(summary) }),
   );
   const search = query.trim();
-  const rows = fuzzyRank(search, candidates, (row) => `${row.title} ${row.summary.projectName}`);
+  const rows = fuzzyRank(search, candidates, (row) => `${row.title} ${row.summary.projectPath}`);
   const highlightedIndex = rows.findIndex((row) => row.summary.session.id === highlightedSessionId);
   const activeIndex =
     rows.length === 0
@@ -58,7 +60,7 @@ export function SessionPicker({
     }
     if (pending) return;
     perform(async () => {
-      onOpenCard(await cardIdOfSession(row.summary));
+      onOpenCard(await ensureCardOfSession(row.summary));
     });
   };
 
@@ -102,7 +104,12 @@ export function SessionPicker({
             {error}
           </p>
         )}
-        {sessions === null && <p className="picker-note">Loading…</p>}
+        {failure !== null && (
+          <p role="alert" className="picker-error error">
+            {`Could not load the sessions: ${failure}`}
+          </p>
+        )}
+        {sessions === null && failure === null && <p className="picker-note">Loading…</p>}
         {sessions !== null && candidates.length === 0 && (
           <p className="picker-note">
             No other live sessions. Start one with <code>trk run</code> in a project, or open a card
@@ -138,7 +145,11 @@ export function SessionPicker({
                 }}
               >
                 <span className="picker-title">{row.title}</span>
-                <span className="picker-aside">{row.summary.projectName}</span>
+                <span className="visually-hidden">,</span>{' '}
+                <span className="picker-aside picker-path" title={row.summary.projectPath}>
+                  {row.summary.projectPath}
+                </span>
+                <span className="visually-hidden">,</span>{' '}
                 <span className="picker-aside picker-time">
                   {timeSince(row.summary.session.lastActivityAt, openedAt)}
                 </span>

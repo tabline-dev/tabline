@@ -149,6 +149,12 @@ export function startSession(cardId: number, resume: string | null): Promise<{ t
   }) as Promise<{ target: string }>;
 }
 
+export function moveSession(sessionId: string): Promise<{ target: string }> {
+  return request('POST', `/api/sessions/${encodeURIComponent(sessionId)}/move`, {}) as Promise<{
+    target: string;
+  }>;
+}
+
 export function listSessions(): Promise<readonly SessionSummary[]> {
   return request('GET', '/api/sessions') as Promise<readonly SessionSummary[]>;
 }

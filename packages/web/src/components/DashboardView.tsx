@@ -4,7 +4,7 @@ import { useAction } from '../api/use-action.ts';
 import { timeSince } from '../time.ts';
 import { waitingSessionsWithoutCard } from '../workbench/attention.ts';
 import { type GroupName, groupCards, groupOf, groupOrder } from '../workbench/groups.ts';
-import { cardIdOfSession, sessionTitleOf } from '../workbench/session-list.ts';
+import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { SessionIndicator } from './SessionIndicator.tsx';
 
 const recentlyDoneLimit = 5;
@@ -117,21 +117,26 @@ function WaitingSessionRows({ sessions, pending, onOpen }: WaitingSessionRowsPro
 interface ProjectTileProps {
   readonly project: Project;
   readonly cards: readonly CardSummary[];
+  readonly waitingSessionCount: number;
   readonly onShow: () => void;
 }
 
-function groupCountsOf(cards: readonly CardSummary[]): readonly string[] {
+function groupCountsOf(
+  cards: readonly CardSummary[],
+  waitingSessionCount: number,
+): readonly string[] {
   return groupOrder
     .map((name): readonly [GroupName, number] => [
       name,
-      cards.filter((summary) => groupOf(summary) === name).length,
+      cards.filter((summary) => groupOf(summary) === name).length +
+        (name === 'needs-you' ? waitingSessionCount : 0),
     ])
     .filter(([, count]) => count > 0)
     .map(([name, count]) => `${String(count)} ${groupCountLabels[name]}`);
 }
 
-function ProjectTile({ project, cards, onShow }: ProjectTileProps) {
-  const counts = groupCountsOf(cards);
+function ProjectTile({ project, cards, waitingSessionCount, onShow }: ProjectTileProps) {
+  const counts = groupCountsOf(cards, waitingSessionCount);
   const doneSteps = cards.reduce((total, summary) => total + summary.doneCount, 0);
   const allSteps = cards.reduce((total, summary) => total + summary.itemCount, 0);
   return (
@@ -204,7 +209,7 @@ export function DashboardView({
                     pending={openingSession.pending}
                     onOpen={(summary) => {
                       openingSession.perform(async () => {
-                        onOpenCard(await cardIdOfSession(summary));
+                        onOpenCard(await ensureCardOfSession(summary));
                       });
                     }}
                   />
@@ -267,6 +272,10 @@ export function DashboardView({
                 key={project.id}
                 project={project}
                 cards={cards.filter((summary) => summary.card.projectId === project.id)}
+                waitingSessionCount={
+                  waitingSessions.filter((summary) => summary.session.projectId === project.id)
+                    .length
+                }
                 onShow={() => {
                   onShowProject(project.id);
                 }}

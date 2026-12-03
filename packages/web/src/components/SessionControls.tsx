@@ -5,17 +5,27 @@ export const resumeHereWarning =
 
 export const resumeHereWarningId = 'resume-here-warning';
 
+export const movingMessage = 'Moving the session from your terminal…';
+
+export const workingElsewhereMessage = 'Claude is working in another terminal';
+
+export type MoveState = 'idle' | 'moving' | 'failed';
+
 export interface SessionControlsProps {
   readonly action: TerminalAction;
+  readonly move: MoveState;
   readonly onOpen: (sessionId: string) => void;
   readonly onStart: (resume: string | null) => void;
+  readonly onMove: (sessionId: string) => void;
   readonly disabled?: boolean;
 }
 
 export function SessionControls({
   action,
+  move,
   onOpen,
   onStart,
+  onMove,
   disabled = false,
 }: SessionControlsProps) {
   switch (action.kind) {
@@ -44,6 +54,29 @@ export function SessionControls({
         </button>
       );
     case 'resume-here':
+      if (move === 'moving') {
+        return (
+          <p role="status" className="muted">
+            {movingMessage}
+          </p>
+        );
+      }
+      if (action.working && move === 'idle') {
+        return (
+          <div className="session-controls">
+            <p>{workingElsewhereMessage}</p>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => {
+                onMove(action.sessionId);
+              }}
+            >
+              Move here
+            </button>
+          </div>
+        );
+      }
       return (
         <div className="session-controls">
           <button

@@ -49,7 +49,10 @@ function cardNotice(summary: CardSummary, openCard: (cardId: number) => void): W
   return {
     title: `${summary.card.title} needs you`,
     body: summary.latestSession?.lastMessage ?? summary.projectName,
-    tag: `card-${String(summary.card.id)}`,
+    tag:
+      summary.latestSession === null
+        ? `card-${String(summary.card.id)}`
+        : `session-${summary.latestSession.id}`,
     open: () => {
       openCard(summary.card.id);
     },
@@ -82,6 +85,21 @@ function showWaitingNotification(notice: WaitingNotice): void {
   }
 }
 
+function waitingSinceWithoutCard(
+  previous: ReadonlySet<string>,
+  sessions: readonly SessionSummary[],
+): ReadonlySet<string> {
+  return new Set(
+    sessions
+      .filter(
+        (summary) =>
+          summary.session.state === 'waiting_for_you' &&
+          (summary.session.cardId === null || previous.has(summary.session.id)),
+      )
+      .map((summary) => summary.session.id),
+  );
+}
+
 export function useNotifications(
   cards: readonly CardSummary[] | null,
   sessions: readonly SessionSummary[] | null,
@@ -95,10 +113,15 @@ export function useNotifications(
   useLayoutEffect(() => {
     latest.current = { context, enabled };
   });
+  const announcedWithoutCard = useRef<ReadonlySet<string>>(new Set());
   const previousCards = useRef<readonly CardSummary[] | null>(null);
   useEffect(() => {
     if (cards === null || cards === previousCards.current) return;
-    const arrived = newlyWaiting(previousCards.current, cards);
+    const arrived = newlyWaiting(previousCards.current, cards).filter(
+      (summary) =>
+        summary.latestSession === null ||
+        !announcedWithoutCard.current.has(summary.latestSession.id),
+    );
     previousCards.current = cards;
     const { context: current, enabled: isEnabled } = latest.current;
     if (!isEnabled) return;
@@ -117,6 +140,7 @@ export function useNotifications(
     if (sessions === null || sessions === previousSessions.current) return;
     const arrived = newlyWaitingSessionsWithoutCard(previousSessions.current, sessions);
     previousSessions.current = sessions;
+    announcedWithoutCard.current = waitingSinceWithoutCard(announcedWithoutCard.current, sessions);
     if (!latest.current.enabled) return;
     for (const summary of arrived) {
       showWaitingNotification(
