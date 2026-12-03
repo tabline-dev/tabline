@@ -46,6 +46,7 @@ export interface SessionsViewProps {
   readonly onClose: (cardId: number) => void;
   readonly onMissing: (cardId: number) => void;
   readonly onAddSession: () => void;
+  readonly onMove: (cardId: number, toIndex: number) => void;
 }
 
 export function SessionsView({
@@ -60,6 +61,7 @@ export function SessionsView({
   onClose,
   onMissing,
   onAddSession,
+  onMove,
 }: SessionsViewProps) {
   const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
@@ -79,6 +81,7 @@ export function SessionsView({
         onActivate={onActivate}
         onClose={onClose}
         onAddSession={onAddSession}
+        onMove={onMove}
       />
       {active === null ? (
         <EmptyEditor ref={emptyEditor} someoneWaits={someoneWaits} onOpenWaiting={onOpenWaiting} />

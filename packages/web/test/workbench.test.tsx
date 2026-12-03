@@ -554,6 +554,37 @@ describe('Workbench', () => {
     );
   });
 
+  it('moves the active tab with Alt+Shift and an arrow and remembers the order', async () => {
+    startWithTabs([1, 2, 3], 2);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(press({ key: 'ArrowRight', code: 'ArrowRight', altKey: true, shiftKey: true })).toBe(
+      false,
+    );
+    expect(tabNames()).toEqual([
+      'Alpha waiting, needs you',
+      'Alpha working, working',
+      'Beta waiting, needs you',
+    ]);
+    expect(press({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true, shiftKey: true })).toBe(
+      false,
+    );
+    press({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true, shiftKey: true });
+    expect(JSON.parse(localStorage.getItem('tracker.tabs') ?? 'null')).toEqual({
+      open: [2, 1, 3],
+      active: 2,
+    });
+  });
+
+  it('leaves Alt+Shift and an arrow to the page when the active tab is already at that end', async () => {
+    startWithTabs([1, 3], 3);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(press({ key: 'ArrowRight', code: 'ArrowRight', altKey: true, shiftKey: true })).toBe(
+      true,
+    );
+  });
+
   it('leaves Alt+W to the page when no tab is open', () => {
     startWithTabs([], null);
     render(<Workbench />);

@@ -30,7 +30,7 @@ Open the board with `trk board`. It prints a link whose `#token=` part signs thi
 
 The web page is laid out like an editor. An activity bar on the left switches between three views: Dashboard (every project at a glance, with the sessions that need you first), Sessions and Settings (theme, text size, terminal colors, notifications, projects, pane layout and the shortcut list).
 
-Sessions shows one tab per card you are following. Tabs open by themselves when a session starts or begins waiting for you, and each tab carries an indicator for its state: working, needs you, idle or ended. The status bar counts the sessions that need you and filters by project.
+Sessions shows one tab per card you are following. Tabs open by themselves when a session starts or begins waiting for you, and each tab carries an indicator for its state: working, needs you, idle or ended. Drag a tab along the strip to reorder the tabs, or move the active one with Alt+Shift+Left and Alt+Shift+Right; the order is remembered. The status bar counts the sessions that need you and filters by project.
 
 An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its Move menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
 

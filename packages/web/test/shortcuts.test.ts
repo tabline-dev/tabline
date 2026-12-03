@@ -98,6 +98,26 @@ describe('shortcutOf', () => {
   });
 });
 
+describe('shortcutOf for moving tabs', () => {
+  const arrow = (code: string) => ({ ...plain, key: code, code, altKey: true, shiftKey: true });
+
+  it('moves the active tab left and right with Alt+Shift and an arrow', () => {
+    expect(shortcutOf(arrow('ArrowLeft'))).toEqual({ kind: 'move-tab', offset: -1 });
+    expect(shortcutOf(arrow('ArrowRight'))).toEqual({ kind: 'move-tab', offset: 1 });
+  });
+
+  it('takes Alt+Shift and an arrow from the terminal but not from a text field', () => {
+    expect(shortcutOf(arrow('ArrowLeft'), 'terminal')).toEqual({ kind: 'move-tab', offset: -1 });
+    expect(shortcutOf(arrow('ArrowRight'), 'text-field')).toBeNull();
+  });
+
+  it('leaves the arrows without exactly Alt and Shift to the page', () => {
+    expect(shortcutOf({ ...arrow('ArrowLeft'), shiftKey: false })).toBeNull();
+    expect(shortcutOf({ ...arrow('ArrowLeft'), ctrlKey: true })).toBeNull();
+    expect(shortcutOf(arrow('ArrowUp'))).toBeNull();
+  });
+});
+
 describe('shortcutOf with dead keys', () => {
   it('leaves a dead key to the terminal so a macOS accent is not left half typed', () => {
     expect(

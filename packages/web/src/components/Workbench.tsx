@@ -81,7 +81,7 @@ export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
   const [projectId, setProjectId] = useState(storedProjectId);
   const [view, setView] = useView();
-  const { tabs, hadStoredTabs, openCard, addCard, closeCard } = useTabs(view);
+  const { tabs, hadStoredTabs, openCard, addCard, closeCard, moveCard } = useTabs(view);
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
@@ -185,6 +185,13 @@ export function Workbench() {
       }
       case 'next-waiting':
         return openWaiting(nextWaitingCardId(waiting, active));
+      case 'move-tab': {
+        if (active === null || view !== 'sessions') return false;
+        const toIndex = tabs.open.indexOf(active) + shortcut.offset;
+        if (toIndex < 0 || toIndex >= tabs.open.length) return false;
+        moveCard(active, toIndex);
+        return true;
+      }
     }
   });
   return (
@@ -209,6 +216,7 @@ export function Workbench() {
         onAddSession={() => {
           openSessionList(null);
         }}
+        onMove={moveCard}
       />
       {view === 'dashboard' && (
         <main className="view view-scroll">

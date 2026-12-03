@@ -13,6 +13,7 @@ function renderTabs(activeCardId: number | null = 2) {
   const onActivate = vi.fn();
   const onClose = vi.fn();
   const onAddSession = vi.fn();
+  const onMove = vi.fn();
   render(
     <EditorTabs
       tabs={tabs}
@@ -21,9 +22,10 @@ function renderTabs(activeCardId: number | null = 2) {
       onActivate={onActivate}
       onClose={onClose}
       onAddSession={onAddSession}
+      onMove={onMove}
     />,
   );
-  return { onActivate, onClose, onAddSession };
+  return { onActivate, onClose, onAddSession, onMove };
 }
 
 describe('EditorTabs', () => {
@@ -127,6 +129,7 @@ describe('EditorTabs', () => {
         onActivate={vi.fn()}
         onClose={vi.fn()}
         onAddSession={vi.fn()}
+        onMove={vi.fn()}
       />,
     );
     const tab = screen.getByRole('tab', { name: '#4' });
@@ -155,9 +158,141 @@ describe('EditorTabs', () => {
         onActivate={vi.fn()}
         onClose={vi.fn()}
         onAddSession={vi.fn()}
+        onMove={vi.fn()}
       />,
     );
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.getByRole('button', { name: 'Add a session' })).toBeDefined();
+  });
+});
+
+describe('EditorTabs dragging', () => {
+  const tabNamed = (name: string) => screen.getByRole('tab', { name });
+  const handleOf = (name: string) => {
+    const handle = tabNamed(name).parentElement;
+    if (handle === null) throw new Error(`no tab ${name}`);
+    return handle;
+  };
+  const placeTabs = () => {
+    const names = ['Rate limiter, needs you', 'Dark theme, working', '#3'];
+    names.forEach((name, index) => {
+      handleOf(name).getBoundingClientRect = () => new DOMRect(index * 100, 0, 100, 30);
+    });
+  };
+  const marker = () => document.querySelector('.tab-insertion-marker');
+  const startDrag = (name: string, fromX: number, toX: number) => {
+    placeTabs();
+    const handle = handleOf(name);
+    fireEvent.pointerDown(tabNamed(name), { button: 0, pointerId: 1, clientX: fromX, clientY: 10 });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: toX, clientY: 12 });
+    return handle;
+  };
+
+  it('moves a dragged tab to the gap where it is dropped, showing the gap meanwhile', () => {
+    const { onMove } = renderTabs();
+    const handle = startDrag('Rate limiter, needs you', 50, 260);
+    expect(marker()).not.toBeNull();
+    expect(marker()?.previousElementSibling).toBe(handleOf('#3'));
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 260, clientY: 12 });
+    expect(onMove).toHaveBeenCalledWith(1, 2);
+    expect(marker()).toBeNull();
+  });
+
+  it('moves a tab to the front when dropped before the first tab', () => {
+    const { onMove } = renderTabs();
+    const handle = startDrag('#3', 250, 20);
+    expect(marker()?.nextElementSibling).toBe(handleOf('Rate limiter, needs you'));
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 20, clientY: 12 });
+    expect(onMove).toHaveBeenCalledWith(3, 0);
+  });
+
+  it('shows no gap and moves nothing when dropped where the tab already is', () => {
+    const { onMove } = renderTabs();
+    const handle = startDrag('Dark theme, working', 150, 170);
+    expect(marker()).toBeNull();
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 170, clientY: 12 });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('starts a drag only once the pointer has moved 4 pixels', () => {
+    const { onMove } = renderTabs();
+    const handle = startDrag('Rate limiter, needs you', 50, 53);
+    expect(handle.classList.contains('editor-tab-dragged')).toBe(false);
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 260, clientY: 10 });
+    expect(handle.classList.contains('editor-tab-dragged')).toBe(true);
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 260, clientY: 10 });
+    expect(onMove).toHaveBeenCalledWith(1, 2);
+  });
+
+  it('treats a movement under 4 pixels as a click', () => {
+    const { onMove, onActivate } = renderTabs();
+    const handle = startDrag('Rate limiter, needs you', 50, 53);
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 53, clientY: 10 });
+    fireEvent.click(tabNamed('Rate limiter, needs you'));
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onActivate).toHaveBeenCalledWith(1);
+  });
+
+  it('cancels a drag with Escape and keeps that Escape from the page', () => {
+    const { onMove } = renderTabs();
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen);
+    try {
+      const handle = startDrag('Rate limiter, needs you', 50, 260);
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(seen).not.toHaveBeenCalled();
+      expect(marker()).toBeNull();
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: 260, clientY: 12 });
+      expect(onMove).not.toHaveBeenCalled();
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(seen).toHaveBeenCalledOnce();
+    } finally {
+      document.removeEventListener('keydown', seen);
+    }
+  });
+
+  it('ends a drag when the tab loses the pointer capture', () => {
+    const { onMove } = renderTabs();
+    const handle = startDrag('Rate limiter, needs you', 50, 260);
+    fireEvent.lostPointerCapture(handle, { pointerId: 1 });
+    expect(marker()).toBeNull();
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 260, clientY: 12 });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('drags with the primary button only, so a middle click still closes the tab', () => {
+    const { onMove, onClose } = renderTabs();
+    placeTabs();
+    const handle = handleOf('Dark theme, working');
+    fireEvent.pointerDown(tabNamed('Dark theme, working'), {
+      button: 1,
+      pointerId: 1,
+      clientX: 150,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 20, clientY: 10 });
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 20, clientY: 10 });
+    fireEvent(
+      tabNamed('Dark theme, working'),
+      new MouseEvent('auxclick', { bubbles: true, button: 1 }),
+    );
+    expect(onMove).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledWith(2);
+  });
+
+  it('starts no drag from the close button', () => {
+    const { onMove } = renderTabs();
+    placeTabs();
+    const handle = handleOf('Rate limiter, needs you');
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Close Rate limiter' }), {
+      button: 0,
+      pointerId: 1,
+      clientX: 90,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 260, clientY: 10 });
+    expect(marker()).toBeNull();
+    fireEvent.pointerUp(handle, { pointerId: 1, clientX: 260, clientY: 10 });
+    expect(onMove).not.toHaveBeenCalled();
   });
 });

@@ -550,6 +550,20 @@ button.dashboard-card-title:hover {
   color: var(--text);
 }
 
+.editor-tab-dragged {
+  opacity: 0.55;
+}
+
+.tab-insertion-marker {
+  flex: none;
+  width: 2px;
+  margin: 3px -1px;
+  border-radius: 1px;
+  background: var(--accent);
+  position: relative;
+  z-index: 1;
+}
+
 .editor-body {
   flex: 1;
   min-height: 0;

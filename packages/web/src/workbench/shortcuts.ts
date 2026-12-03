@@ -2,7 +2,8 @@ export type Shortcut =
   | { readonly kind: 'card-picker' }
   | { readonly kind: 'close-tab' }
   | { readonly kind: 'tab'; readonly index: number }
-  | { readonly kind: 'next-waiting' };
+  | { readonly kind: 'next-waiting' }
+  | { readonly kind: 'move-tab'; readonly offset: -1 | 1 };
 
 export type ShortcutKeys = Pick<
   KeyboardEvent,
@@ -39,11 +40,22 @@ function tabIndexOf(code: string): number | null {
   return digit === undefined ? null : Number(digit) - 1;
 }
 
+const tabMoves: Readonly<Record<string, Shortcut>> = {
+  ArrowLeft: { kind: 'move-tab', offset: -1 },
+  ArrowRight: { kind: 'move-tab', offset: 1 },
+};
+
+function tabMoveOf(event: ShortcutKeys, focusContext: FocusContext): Shortcut | null {
+  if (!event.altKey || event.ctrlKey || event.metaKey) return null;
+  if (focusContext === 'text-field') return null;
+  return tabMoves[event.code] ?? null;
+}
+
 export function shortcutOf(
   event: ShortcutKeys,
   focusContext: FocusContext = 'other',
 ): Shortcut | null {
-  if (event.shiftKey) return null;
+  if (event.shiftKey) return tabMoveOf(event, focusContext);
   const command = event.ctrlKey || event.metaKey;
   if (command && !event.altKey) {
     if (focusContext === 'terminal') return null;
@@ -65,4 +77,5 @@ export const shortcutReference: readonly { readonly keys: string; readonly actio
   { keys: 'Alt+W', action: 'Close tab' },
   { keys: 'Alt+1…9', action: 'Go to tab' },
   { keys: 'Alt+N', action: 'Next card that needs you' },
+  { keys: 'Alt+Shift+←/→', action: 'Move tab' },
 ];

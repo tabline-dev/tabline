@@ -61,6 +61,30 @@ describe('tabsReducer', () => {
     const state = { open: [1], active: 1 };
     expect(tabsReducer(state, { type: 'close', cardId: 9 })).toBe(state);
   });
+
+  it('moves a tab to another place in the order, keeping the active tab', () => {
+    const state = { open: [1, 2, 3, 4], active: 2 };
+    expect(tabsReducer(state, { type: 'move', cardId: 1, toIndex: 2 })).toEqual({
+      open: [2, 3, 1, 4],
+      active: 2,
+    });
+    expect(tabsReducer(state, { type: 'move', cardId: 4, toIndex: 0 })).toEqual({
+      open: [4, 1, 2, 3],
+      active: 2,
+    });
+  });
+
+  it('keeps a tab moved past either end at that end', () => {
+    const state = { open: [1, 2, 3], active: 1 };
+    expect(tabsReducer(state, { type: 'move', cardId: 1, toIndex: 9 }).open).toEqual([2, 3, 1]);
+    expect(tabsReducer(state, { type: 'move', cardId: 3, toIndex: -2 }).open).toEqual([3, 1, 2]);
+  });
+
+  it('returns the same state when a move changes nothing', () => {
+    const state = { open: [1, 2, 3], active: 1 };
+    expect(tabsReducer(state, { type: 'move', cardId: 2, toIndex: 1 })).toBe(state);
+    expect(tabsReducer(state, { type: 'move', cardId: 9, toIndex: 0 })).toBe(state);
+  });
 });
 
 describe('parseStoredTabs', () => {

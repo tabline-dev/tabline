@@ -1,4 +1,12 @@
-import { type KeyboardEvent, type Ref, useEffect } from 'react';
+import {
+  Fragment,
+  type KeyboardEvent,
+  type PointerEvent,
+  type Ref,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { GroupName } from '../workbench/groups.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
@@ -16,10 +24,63 @@ export interface EditorTabsProps {
   readonly onActivate: (cardId: number) => void;
   readonly onClose: (cardId: number) => void;
   readonly onAddSession: () => void;
+  readonly onMove: (cardId: number, toIndex: number) => void;
   readonly ref?: Ref<HTMLDivElement>;
 }
 
+const primaryButton = 0;
 const middleButton = 1;
+const dragThresholdPixels = 4;
+
+interface TabPress {
+  readonly cardId: number;
+  readonly fromIndex: number;
+  readonly startX: number;
+  readonly startY: number;
+}
+
+interface TabDrag {
+  readonly cardId: number;
+  readonly fromIndex: number;
+  readonly gap: number;
+}
+
+function gapAt(strip: Element | null, x: number): number {
+  if (strip === null) return 0;
+  const tabs = [...strip.querySelectorAll(':scope > .editor-tab')];
+  return tabs.filter((tab) => {
+    const box = tab.getBoundingClientRect();
+    return box.left + box.width / 2 < x;
+  }).length;
+}
+
+function indexAfterDrop(drag: TabDrag): number {
+  return drag.gap > drag.fromIndex ? drag.gap - 1 : drag.gap;
+}
+
+function movesTab(drag: TabDrag | null): drag is TabDrag {
+  return drag !== null && indexAfterDrop(drag) !== drag.fromIndex;
+}
+
+function useEscapeCancelsDrag(dragging: boolean, cancel: () => void): void {
+  const cancelDrag = useRef(cancel);
+  useEffect(() => {
+    cancelDrag.current = cancel;
+  });
+  useEffect(() => {
+    if (!dragging) return;
+    const cancelOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      cancelDrag.current();
+    };
+    window.addEventListener('keydown', cancelOnEscape, true);
+    return () => {
+      window.removeEventListener('keydown', cancelOnEscape, true);
+    };
+  }, [dragging]);
+}
 
 export function editorTabId(cardId: number): string {
   return `editor-tab-${String(cardId)}`;
@@ -47,8 +108,29 @@ export function EditorTabs({
   onActivate,
   onClose,
   onAddSession,
+  onMove,
   ref,
 }: EditorTabsProps) {
+  const press = useRef<TabPress | null>(null);
+  const [drag, setDrag] = useState<TabDrag | null>(null);
+  const endDrag = () => {
+    press.current = null;
+    setDrag(null);
+  };
+  useEscapeCancelsDrag(drag !== null, endDrag);
+  const dragAt = (event: PointerEvent<HTMLElement>): TabDrag | null => {
+    const pressed = press.current;
+    if (pressed === null) return null;
+    const moved = Math.hypot(event.clientX - pressed.startX, event.clientY - pressed.startY);
+    if (drag === null && moved < dragThresholdPixels) return null;
+    return {
+      cardId: pressed.cardId,
+      fromIndex: pressed.fromIndex,
+      gap: gapAt(event.currentTarget.parentElement, event.clientX),
+    };
+  };
+  const markedGap = movesTab(drag) ? drag.gap : null;
+  const insertionMarker = <span className="tab-insertion-marker" aria-hidden="true" />;
   useEffect(() => {
     if (activeCardId === null) return;
     const tab = document.getElementById(editorTabId(activeCardId));
@@ -73,54 +155,84 @@ export function EditorTabs({
             const active = tab.cardId === activeCardId;
             const name = tab.title ?? `#${String(tab.cardId)}`;
             return (
-              <span
-                key={tab.cardId}
-                role="presentation"
-                className={active ? 'editor-tab editor-tab-active' : 'editor-tab'}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  id={editorTabId(tab.cardId)}
-                  className="editor-tab-title"
-                  aria-selected={active}
-                  aria-controls={active ? panelId : undefined}
-                  aria-label={tab.title === null ? name : undefined}
-                  tabIndex={active ? 0 : -1}
-                  title={tab.projectName ?? undefined}
-                  onClick={() => {
-                    onActivate(tab.cardId);
+              <Fragment key={tab.cardId}>
+                {markedGap === index && insertionMarker}
+                <span
+                  role="presentation"
+                  className={`editor-tab${active ? ' editor-tab-active' : ''}${drag?.cardId === tab.cardId ? ' editor-tab-dragged' : ''}`}
+                  onPointerDown={(event) => {
+                    if (event.button !== primaryButton) return;
+                    if (
+                      event.target instanceof Element &&
+                      event.target.closest('.editor-tab-close')
+                    ) {
+                      return;
+                    }
+                    press.current = {
+                      cardId: tab.cardId,
+                      fromIndex: index,
+                      startX: event.clientX,
+                      startY: event.clientY,
+                    };
+                    event.currentTarget.setPointerCapture(event.pointerId);
                   }}
-                  onKeyDown={(event) => {
-                    moveFocus(event, index);
+                  onPointerMove={(event) => {
+                    const next = dragAt(event);
+                    if (next !== null) setDrag(next);
                   }}
-                  onAuxClick={(event) => {
-                    if (event.button === middleButton) onClose(tab.cardId);
+                  onPointerUp={(event) => {
+                    const dropped = drag === null ? null : dragAt(event);
+                    endDrag();
+                    if (movesTab(dropped)) onMove(dropped.cardId, indexAfterDrop(dropped));
                   }}
-                  onMouseDown={(event) => {
-                    if (event.button === middleButton) event.preventDefault();
-                  }}
+                  onPointerCancel={endDrag}
+                  onLostPointerCapture={endDrag}
                 >
-                  {tab.group !== null && <SessionIndicator group={tab.group} />}
-                  <span className="editor-tab-label">{tab.title ?? '…'}</span>
-                  {tab.group !== null && tab.title !== null && (
-                    <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="editor-tab-close"
-                  aria-label={`Close ${name}`}
-                  tabIndex={-1}
-                  onClick={() => {
-                    onClose(tab.cardId);
-                  }}
-                >
-                  ×
-                </button>
-              </span>
+                  <button
+                    type="button"
+                    role="tab"
+                    id={editorTabId(tab.cardId)}
+                    className="editor-tab-title"
+                    aria-selected={active}
+                    aria-controls={active ? panelId : undefined}
+                    aria-label={tab.title === null ? name : undefined}
+                    tabIndex={active ? 0 : -1}
+                    title={tab.projectName ?? undefined}
+                    onClick={() => {
+                      onActivate(tab.cardId);
+                    }}
+                    onKeyDown={(event) => {
+                      moveFocus(event, index);
+                    }}
+                    onAuxClick={(event) => {
+                      if (event.button === middleButton) onClose(tab.cardId);
+                    }}
+                    onMouseDown={(event) => {
+                      if (event.button === middleButton) event.preventDefault();
+                    }}
+                  >
+                    {tab.group !== null && <SessionIndicator group={tab.group} />}
+                    <span className="editor-tab-label">{tab.title ?? '…'}</span>
+                    {tab.group !== null && tab.title !== null && (
+                      <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="editor-tab-close"
+                    aria-label={`Close ${name}`}
+                    tabIndex={-1}
+                    onClick={() => {
+                      onClose(tab.cardId);
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              </Fragment>
             );
           })}
+          {markedGap === tabs.length && insertionMarker}
         </div>
       )}
       <button

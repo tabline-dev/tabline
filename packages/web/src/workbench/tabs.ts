@@ -6,7 +6,8 @@ export interface TabsState {
 export type TabsEvent =
   | { readonly type: 'open'; readonly cardId: number }
   | { readonly type: 'add'; readonly cardId: number }
-  | { readonly type: 'close'; readonly cardId: number };
+  | { readonly type: 'close'; readonly cardId: number }
+  | { readonly type: 'move'; readonly cardId: number; readonly toIndex: number };
 
 export const emptyTabs: TabsState = { open: [], active: null };
 
@@ -27,6 +28,15 @@ export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
       const open = state.open.filter((cardId) => cardId !== event.cardId);
       if (state.active !== event.cardId) return { open, active: state.active };
       return { open, active: open[index] ?? open[index - 1] ?? null };
+    }
+    case 'move': {
+      const fromIndex = state.open.indexOf(event.cardId);
+      if (fromIndex === -1) return state;
+      const toIndex = Math.min(Math.max(event.toIndex, 0), state.open.length - 1);
+      if (toIndex === fromIndex) return state;
+      const open = state.open.filter((cardId) => cardId !== event.cardId);
+      open.splice(toIndex, 0, event.cardId);
+      return { open, active: state.active };
     }
   }
 }
