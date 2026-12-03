@@ -37,8 +37,17 @@ describe('procProcessTable', () => {
       userId: 1000,
       parentId: 4100,
       commandLine: ['claude', '--resume'],
+      stopped: false,
     });
   });
+
+  it.each([['T (stopped)'], ['t (tracing stop)']])(
+    'reads a process in state %s as stopped',
+    (state) => {
+      const root = fakeProc({ '4242': { status: statusOf(state, 1000), cmdline: 'claude\0' } });
+      expect(procProcessTable(root).read(4242)?.stopped).toBe(true);
+    },
+  );
 
   it('lists the process ids in /proc', () => {
     const root = fakeProc({
@@ -130,6 +139,9 @@ function fakeTable(entry: ProcessEntry | null, exitsOnTerm: boolean, userId = 10
       terminated.push(pid);
       if (exitsOnTerm) running = null;
     },
+    continueProcess: () => {
+      throw new Error('A stop test tried to continue a process');
+    },
   };
 }
 
@@ -137,6 +149,7 @@ const claudeEntry: ProcessEntry = {
   userId: 1000,
   parentId: 1,
   commandLine: ['claude', '--resume'],
+  stopped: false,
 };
 
 describe('stopClaudeProcess', () => {
@@ -153,13 +166,19 @@ describe('stopClaudeProcess', () => {
   });
 
   it('leaves alone a process that is not Claude Code', async () => {
-    const table = fakeTable({ userId: 1000, parentId: 1, commandLine: ['vim', 'notes'] }, true);
+    const table = fakeTable(
+      { userId: 1000, parentId: 1, commandLine: ['vim', 'notes'], stopped: false },
+      true,
+    );
     expect(await stopClaudeProcess(table, 4242, 200)).toBe('not-claude');
     expect(table.terminated).toEqual([]);
   });
 
   it('leaves alone a Claude Code process of another user', async () => {
-    const table = fakeTable({ userId: 0, parentId: 1, commandLine: ['claude'] }, true);
+    const table = fakeTable(
+      { userId: 0, parentId: 1, commandLine: ['claude'], stopped: false },
+      true,
+    );
     expect(await stopClaudeProcess(table, 4242, 200)).toBe('not-claude');
     expect(table.terminated).toEqual([]);
   });

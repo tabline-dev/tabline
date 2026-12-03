@@ -205,7 +205,12 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () =>
   });
 
   it('answers 409 and starts nothing when the recorded process is not Claude Code', async () => {
-    const processes = fakeProcesses({ userId: testUserId, parentId: 1, commandLine: ['vim'] });
+    const processes = fakeProcesses({
+      userId: testUserId,
+      parentId: 1,
+      commandLine: ['vim'],
+      stopped: false,
+    });
     const setup = await movable(processes);
     outsideTmux(setup, claudePid);
     const response = await setup.server.api('POST', movePath, {});

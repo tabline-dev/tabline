@@ -6,6 +6,7 @@ export interface ProcessEntry {
   readonly userId: number;
   readonly parentId: number;
   readonly commandLine: readonly string[];
+  readonly stopped: boolean;
 }
 
 export interface ProcessTable {
@@ -14,6 +15,7 @@ export interface ProcessTable {
   readonly read: (pid: number) => ProcessEntry | null;
   readonly environmentOf: (pid: number) => readonly string[];
   readonly terminate: (pid: number) => void;
+  readonly continueProcess: (pid: number) => void;
 }
 
 export type StopOutcome = 'not-running' | 'stopped' | 'not-claude' | 'still-running';
@@ -29,6 +31,9 @@ export function procProcessTable(root = '/proc'): ProcessTable {
     environmentOf: (pid) => readNullSeparated(join(root, String(pid), 'environ')),
     terminate: (pid) => {
       process.kill(pid, 'SIGTERM');
+    },
+    continueProcess: (pid) => {
+      process.kill(pid, 'SIGCONT');
     },
   };
 }
@@ -72,6 +77,7 @@ function readProcEntry(folder: string): ProcessEntry | null {
     userId: Number(userId),
     parentId: Number(parentId),
     commandLine: splitNullSeparated(commandLine),
+    stopped: /^State:\s*[Tt]/m.test(status),
   };
 }
 

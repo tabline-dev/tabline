@@ -2,6 +2,7 @@ import { type ProcessEntry, type ProcessTable, procProcessTable } from '../src/c
 
 export interface TestProcesses extends ProcessTable {
   readonly terminated: number[];
+  readonly continued: number[];
 }
 
 export interface TestProcessOptions {
@@ -13,7 +14,7 @@ export interface TestProcessOptions {
 export const testUserId = process.getuid?.() ?? 1000;
 
 export function claudeEntry(...args: string[]): ProcessEntry {
-  return { userId: testUserId, parentId: 1, commandLine: ['claude', ...args] };
+  return { userId: testUserId, parentId: 1, commandLine: ['claude', ...args], stopped: false };
 }
 
 export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
@@ -21,6 +22,7 @@ export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
   const fixed = options.fixed ?? new Map<number, ProcessEntry>();
   const real = procProcessTable();
   const terminated: number[] = [];
+  const continued: number[] = [];
   const gone = new Set<number>();
   const stubEntry = (pid: number): ProcessEntry | null => {
     if (stubs.size === 0) return null;
@@ -32,12 +34,17 @@ export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
   return {
     userId: testUserId,
     terminated,
+    continued,
     list: () => [...(stubs.size === 0 ? [] : real.list()), ...fixed.keys()],
     read: (pid) => (gone.has(pid) ? null : (fixed.get(pid) ?? stubEntry(pid))),
     environmentOf: (pid) => (stubEntry(pid) === null ? [] : real.environmentOf(pid)),
     terminate: (pid) => {
       terminated.push(pid);
       if (options.exitsOnTerm ?? true) gone.add(pid);
+    },
+    continueProcess: (pid) => {
+      continued.push(pid);
+      if (stubEntry(pid) !== null) process.kill(pid, 'SIGCONT');
     },
   };
 }
@@ -49,6 +56,9 @@ export function noProcesses(): ProcessTable {
     read: () => null,
     environmentOf: () => [],
     terminate: (pid) => {
+      throw new Error(`A test tried to signal process ${String(pid)}`);
+    },
+    continueProcess: (pid) => {
       throw new Error(`A test tried to signal process ${String(pid)}`);
     },
   };

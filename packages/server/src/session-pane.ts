@@ -1,5 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { pidSightedLaterByAnotherSession, type Session } from '@tracker/core';
+import {
+  pidRecordedByAnotherSession,
+  pidSightedLaterByAnotherSession,
+  type Session,
+} from '@tracker/core';
 import { isClaudeOfUser, type ProcessTable } from './claude-process.ts';
 import { findSessionCopies, paneHolding } from './session-copies.ts';
 import {
@@ -57,15 +61,25 @@ function recordedClaudeOf(
   return isClaudeOfUser(processes, processes.read(pid)) ? pid : null;
 }
 
-function paneRunsSession(
+function claudeHeldByPane(
   db: DatabaseSync,
   processes: ProcessTable,
   pane: Pane,
   session: Session,
-): boolean {
+): number | null {
   const claudePid = recordedClaudeOf(db, processes, session);
-  if (claudePid !== null && paneHolding(processes, claudePid, [pane]) !== null) return true;
-  return findSessionCopies(processes, [pane], session.id, null).some((copy) => copy.pane !== null);
+  if (claudePid !== null && paneHolding(processes, claudePid, [pane]) !== null) return claudePid;
+  const copy = findSessionCopies(processes, [pane], session.id, null).find(
+    (candidate) =>
+      candidate.pane !== null && !pidRecordedByAnotherSession(db, session.id, candidate.pid),
+  );
+  return copy?.pid ?? null;
+}
+
+async function paneOfLiveSession(env: NodeJS.ProcessEnv, session: Session) {
+  const live = await livePaneOfSession(env, session);
+  const pane = live === null ? null : await paneAtAsync(live.tmux, live.target);
+  return live === null || pane === null ? null : { tmux: live.tmux, pane };
 }
 
 export async function paneRunningSession(
@@ -74,9 +88,36 @@ export async function paneRunningSession(
   processes: ProcessTable,
   session: Session,
 ): Promise<PaneOfSession> {
-  const live = await livePaneOfSession(env, session);
-  const pane = live === null ? null : await paneAtAsync(live.tmux, live.target);
-  if (live === null || pane === null) return { kind: 'no-pane' };
-  if (!paneRunsSession(db, processes, pane, session)) return { kind: 'other-program' };
-  return { kind: 'session-pane', tmux: live.tmux, paneId: pane.paneId };
+  const found = await paneOfLiveSession(env, session);
+  if (found === null) return { kind: 'no-pane' };
+  if (claudeHeldByPane(db, processes, found.pane, session) === null) {
+    return { kind: 'other-program' };
+  }
+  return { kind: 'session-pane', tmux: found.tmux, paneId: found.pane.paneId };
+}
+
+export type SessionProcessState = 'running' | 'paused' | 'ended' | 'unknown';
+
+export interface SessionProcess {
+  readonly state: SessionProcessState;
+  readonly claudePid: number | null;
+}
+
+function runsOutsideTmux(session: Session): boolean {
+  return session.state !== 'ended' && (session.tmuxTarget === null || session.tmuxSocket === null);
+}
+
+export async function sessionProcessOf(
+  db: DatabaseSync,
+  env: NodeJS.ProcessEnv,
+  processes: ProcessTable,
+  session: Session,
+): Promise<SessionProcess> {
+  if (runsOutsideTmux(session)) return { state: 'unknown', claudePid: null };
+  const found = await paneOfLiveSession(env, session);
+  if (found === null) return { state: 'ended', claudePid: null };
+  const claudePid = claudeHeldByPane(db, processes, found.pane, session);
+  if (claudePid === null) return { state: 'unknown', claudePid: null };
+  const stopped = processes.read(claudePid)?.stopped === true;
+  return { state: stopped ? 'paused' : 'running', claudePid };
 }

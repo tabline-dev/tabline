@@ -57,6 +57,7 @@ import {
   resumeSession,
   startCardSession,
 } from './session-launch.ts';
+import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
 
 const id = '([1-9][0-9]{0,14})';
 
@@ -280,6 +281,20 @@ export const apiRoutes: readonly Route[] = [
     pattern: /^\/api\/sessions\/([^/]+)\/keep$/,
     changesData: true,
     handle: (context) => keepShownCopy(context, sessionIdParam(context.params, 0, 'session')),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/sessions\/([^/]+)\/process$/,
+    changesData: false,
+    handle: (context) =>
+      reportSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/continue$/,
+    changesData: true,
+    handle: (context) =>
+      continueSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
   },
 ];
 
