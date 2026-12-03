@@ -11,11 +11,12 @@ import {
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
-import { type PaneName, withPhonePane } from '../workbench/pane-layout.ts';
+import { type PaneName, withEntryPane } from '../workbench/pane-layout.ts';
 import { phonePanesSetting } from '../workbench/settings.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
@@ -85,6 +86,7 @@ export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
   const [projectId, setProjectId] = useState(storedProjectId);
   const [view, setView] = useView();
+  const phone = usePhoneScreen();
   const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } =
     useTabs(view);
   const cardsLive = useLive('cards:all', () => listCards(null));
@@ -145,8 +147,8 @@ export function Workbench() {
     setEditorTakesFocus(true);
     setPickerOpen(false);
     setSessionListRequest(null);
-    if (firstPaneOnPhone !== null) {
-      phonePanesSetting.write(withPhonePane(phonePanesSetting.read(), cardId, firstPaneOnPhone));
+    if (phone && firstPaneOnPhone !== null) {
+      phonePanesSetting.write(withEntryPane(phonePanesSetting.read(), cardId, firstPaneOnPhone));
     }
     openCard(cardId);
   };

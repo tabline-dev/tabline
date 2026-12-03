@@ -4,6 +4,7 @@ import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
+import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
@@ -118,18 +119,7 @@ export function PlanChecklist({
   };
   const markedGap = movesStep(drag) ? drag.gap : null;
   const touch = useCoarsePointer();
-  const [revealedStepId, setRevealedStepId] = useState<number | null>(null);
-  useEffect(() => {
-    if (revealedStepId === null) return;
-    const hideOnTapElsewhere = (event: globalThis.PointerEvent) => {
-      const row = event.target instanceof Element ? event.target.closest('[data-step-id]') : null;
-      if (row?.getAttribute('data-step-id') !== String(revealedStepId)) setRevealedStepId(null);
-    };
-    document.addEventListener('pointerdown', hideOnTapElsewhere, true);
-    return () => {
-      document.removeEventListener('pointerdown', hideOnTapElsewhere, true);
-    };
-  }, [revealedStepId]);
+  const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [newStep, setNewStep] = useState('');
   const list = useRef<HTMLOListElement>(null);
   const newStepField = useRef<HTMLTextAreaElement>(null);
@@ -226,7 +216,7 @@ export function PlanChecklist({
               onLostPointerCapture={endDrag}
               onClickCapture={(event) => {
                 if (!touch || revealedStepId === item.id) return;
-                setRevealedStepId(item.id);
+                revealStep(item.id);
                 if (event.target instanceof Element && event.target.closest('.editable') !== null) {
                   event.stopPropagation();
                 }
@@ -237,7 +227,7 @@ export function PlanChecklist({
               }}
             >
               {!touch && grip}
-              <span className={`step-check${started ? ' step-check-started' : ''}`}>
+              <label className={`step-check${started ? ' step-check-started' : ''}`}>
                 <input
                   type="checkbox"
                   aria-label={`Done: ${item.text}`}
@@ -258,7 +248,7 @@ export function PlanChecklist({
                     <span className="visually-hidden">Working on this step</span>
                   </>
                 )}
-              </span>
+              </label>
               <EditableText
                 wraps
                 value={item.text}

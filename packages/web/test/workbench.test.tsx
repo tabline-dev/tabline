@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { phonePaneOf, withPhonePane } from '../src/workbench/pane-layout.ts';
+import { phonePaneOf, withEntryPane, withPhonePane } from '../src/workbench/pane-layout.ts';
 import { phonePanesSetting } from '../src/workbench/settings.ts';
 import { summaryOf } from './card-summaries.ts';
 import { emulateScreenWidth } from './screen-width.ts';
@@ -914,6 +914,7 @@ describe('Workbench on a phone', () => {
     localStorage.clear();
     window.history.replaceState(null, '', '/');
     startWithTabs([], null);
+    emulateScreenWidth(390);
   });
 
   afterEach(() => {
@@ -921,7 +922,6 @@ describe('Workbench on a phone', () => {
   });
 
   it('opens the card picker from the search button of the bottom tab bar', async () => {
-    emulateScreenWidth(390);
     render(<Workbench />);
     await cardsLoaded();
     await userEvent.click(
@@ -933,11 +933,11 @@ describe('Workbench on a phone', () => {
   });
 
   it('shows the card first for a card opened from the picker', async () => {
-    phonePanesSetting.write(withPhonePane([], 3, 'terminal'));
+    phonePanesSetting.write(withEntryPane([], 3, 'terminal'));
     startWithTabs([], null);
     render(<Workbench />);
     await cardsLoaded();
-    await openCardPicker();
+    await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
     await userEvent.click(within(picker()).getByRole('option', { name: /Alpha working/ }));
     expect(rememberedPane(3)).toBe('card');
   });
@@ -965,5 +965,19 @@ describe('Workbench on a phone', () => {
     await userEvent.click(within(sessionList()).getByRole('treeitem', { name: /May I delete/ }));
     await within(editor()).findByText('editing card 8');
     expect(rememberedPane(8)).toBe('terminal');
+  });
+
+  it('keeps the pane the user chose for a card when it is opened again because it needs you', async () => {
+    phonePanesSetting.write(withPhonePane([], 1, 'card'));
+    render(<Workbench />);
+    await userEvent.click(await cardsLoaded());
+    expect(rememberedPane(1)).toBe('card');
+  });
+
+  it('remembers no pane while the screen is wider than a phone', async () => {
+    emulateScreenWidth(1200);
+    render(<Workbench />);
+    await userEvent.click(await cardsLoaded());
+    expect(phonePanesSetting.read()).toEqual([]);
   });
 });

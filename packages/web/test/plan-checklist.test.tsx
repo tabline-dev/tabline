@@ -512,6 +512,31 @@ describe('PlanChecklist on a touch screen', () => {
     expect(screen.getByRole('textbox', { name: 'step 2' })).toBeDefined();
   });
 
+  it('puts the actions in a row of their own after the step text, not over other steps', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(stepRow('Patch'));
+    expect(stepRow('Patch').lastElementChild?.classList.contains('step-overlay')).toBe(true);
+  });
+
+  it('reveals the actions when Enter opens a step from a keyboard', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    screen.getByRole('button', { name: 'Edit step 2' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+  });
+
+  it('hides the actions only when a tap elsewhere completes, so nothing moves under the finger', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(stepRow('Patch'));
+    fireEvent.pointerDown(document.body);
+    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    fireEvent.click(document.body);
+    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+  });
+
   it('hides the actions again on a tap elsewhere', async () => {
     emulateTouchScreen(true);
     renderChecklist();

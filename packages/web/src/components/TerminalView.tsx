@@ -6,13 +6,19 @@ import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
-import { controlledInput, type KeyRowKey, keyRowInput } from '../terminal-key-row.ts';
+import {
+  controlledInput,
+  isControllable,
+  type KeyRowKey,
+  keyRowInput,
+} from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { initialWheelState, pointerCellOf, wheelReports } from '../terminal-wheel.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
 import { scrollSpeedSetting } from '../workbench/settings.ts';
+import { useArmedControl } from '../workbench/use-armed-control.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
 import { TerminalKeyRow } from './TerminalKeyRow.tsx';
 
@@ -113,8 +119,8 @@ export function TerminalView({
   const focusRequest = useRef({ focusOnMount, onFocused });
   const [note, setNote] = useState<TerminalNote | null>(null);
   const touch = useCoarsePointer();
-  const controlOn = useRef(false);
-  const [controlShown, setControlShown] = useState(false);
+  const control = useArmedControl();
+  const { isArmed: controlArmed, release: releaseControl } = control;
   const pressKeyRowKey = useRef<((key: KeyRowKey) => void) | null>(null);
   useEffect(() => {
     closedHandler.current = onClosed;
@@ -152,12 +158,8 @@ export function TerminalView({
       if (exitGuard.forwards(data)) pacer.push(data);
       else showNote(exitHeldBackNote);
     };
-    const releaseControl = () => {
-      controlOn.current = false;
-      setControlShown(false);
-    };
     const typing = terminal.onData((data) => {
-      if (!controlOn.current) {
+      if (!controlArmed() || !isControllable(data)) {
         typeIn(data);
         return;
       }
@@ -169,7 +171,7 @@ export function TerminalView({
     pressKeyRowKey.current = (key) => {
       typeIn(
         keyRowInput(key, {
-          control: controlOn.current,
+          control: controlArmed(),
           applicationCursor: terminal.modes.applicationCursorKeysMode,
         }),
       );
@@ -241,7 +243,7 @@ export function TerminalView({
       socket?.close();
       terminal.dispose();
     };
-  }, [parameter, value]);
+  }, [parameter, value, controlArmed, releaseControl]);
   useEffect(() => {
     if (note === null) return;
     const timer = setTimeout(() => {
@@ -266,14 +268,11 @@ export function TerminalView({
       />
       {touch && (
         <TerminalKeyRow
-          control={controlShown}
+          control={control.armed}
           onKey={(key) => {
             pressKeyRowKey.current?.(key);
           }}
-          onControlToggle={() => {
-            controlOn.current = !controlOn.current;
-            setControlShown(controlOn.current);
-          }}
+          onControlToggle={control.toggle}
         />
       )}
       <p role="status" className="terminal-note">

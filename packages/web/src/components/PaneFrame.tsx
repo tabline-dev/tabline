@@ -118,6 +118,7 @@ export interface PaneFrameProps {
   readonly dropSide: DropSide | null;
   readonly movable: boolean;
   readonly maximizable?: boolean;
+  readonly titled?: boolean;
   readonly titleControls?: ReactNode;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
@@ -144,6 +145,7 @@ export function PaneFrame({
   dropSide,
   movable,
   maximizable = true,
+  titled = true,
   titleControls = null,
   onMove,
   onToggleMaximize,
@@ -162,66 +164,68 @@ export function PaneFrame({
       hidden={hidden}
       style={{ order, flexGrow: grow }}
     >
-      <div
-        className="pane-title-bar"
-        onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
-          if (!movable || event.button !== 0) return;
-          if (
-            event.target instanceof Element &&
-            event.target.closest('button, .pane-title-controls') !== null
-          ) {
-            return;
-          }
-          event.preventDefault();
-          event.currentTarget.setPointerCapture(event.pointerId);
-          onDragStart();
-        }}
-        onPointerMove={(event) => {
-          if (dragging) onDragMove(pointOf(event));
-        }}
-        onPointerUp={(event) => {
-          if (dragging) onDrop(pointOf(event));
-        }}
-        onPointerCancel={onDragCancel}
-        onLostPointerCapture={() => {
-          if (dragging) onDragCancel();
-        }}
-      >
-        <span className="pane-name">{title}</span>
-        {titleControls !== null && <div className="pane-title-controls">{titleControls}</div>}
-        {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
-        {maximizable && (
-          <button
-            type="button"
-            className="pane-button"
-            aria-label={`Maximize ${title} pane`}
-            title={maximized ? 'Restore' : 'Maximize'}
-            aria-pressed={maximized}
-            onClick={onToggleMaximize}
-          >
-            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-              {maximized ? (
-                <path
-                  d="M5.5 2.5h8v8M2.5 5.5h8v8h-8z"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                />
-              ) : (
-                <rect
-                  x="2.5"
-                  y="2.5"
-                  width="11"
-                  height="11"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.3"
-                />
-              )}
-            </svg>
-          </button>
-        )}
-      </div>
+      {titled && (
+        <div
+          className="pane-title-bar"
+          onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
+            if (!movable || event.button !== 0) return;
+            if (
+              event.target instanceof Element &&
+              event.target.closest('button, .pane-title-controls') !== null
+            ) {
+              return;
+            }
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            onDragStart();
+          }}
+          onPointerMove={(event) => {
+            if (dragging) onDragMove(pointOf(event));
+          }}
+          onPointerUp={(event) => {
+            if (dragging) onDrop(pointOf(event));
+          }}
+          onPointerCancel={onDragCancel}
+          onLostPointerCapture={() => {
+            if (dragging) onDragCancel();
+          }}
+        >
+          <span className="pane-name">{title}</span>
+          {titleControls !== null && <div className="pane-title-controls">{titleControls}</div>}
+          {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
+          {maximizable && (
+            <button
+              type="button"
+              className="pane-button"
+              aria-label={`Maximize ${title} pane`}
+              title={maximized ? 'Restore' : 'Maximize'}
+              aria-pressed={maximized}
+              onClick={onToggleMaximize}
+            >
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+                {maximized ? (
+                  <path
+                    d="M5.5 2.5h8v8M2.5 5.5h8v8h-8z"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                  />
+                ) : (
+                  <rect
+                    x="2.5"
+                    y="2.5"
+                    width="11"
+                    height="11"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                  />
+                )}
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
       <div className="pane-body">{children}</div>
       {dropSide !== null && (
         <div className="drop-zone" data-drop-side={dropSide} aria-hidden="true" />

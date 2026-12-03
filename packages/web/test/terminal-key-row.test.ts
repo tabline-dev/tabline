@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlledInput, keyRowInput } from '../src/terminal-key-row.ts';
+import { controlledInput, isControllable, keyRowInput } from '../src/terminal-key-row.ts';
 
 const plainCursor = { control: false, applicationCursor: false };
 
@@ -63,5 +63,24 @@ describe('controlledInput', () => {
 
   it('keeps a suspending first character away and still sends the rest', () => {
     expect(controlledInput('zap')).toEqual({ data: 'ap', keptAway: 'Ctrl+Z' });
+  });
+});
+
+describe('isControllable', () => {
+  it('takes what a person types, one character or several', () => {
+    expect(isControllable('c')).toBe(true);
+    expect(isControllable('cd')).toBe(true);
+    expect(isControllable('é')).toBe(true);
+  });
+
+  it('leaves alone what the terminal sends by itself, which starts with Escape', () => {
+    expect(isControllable('\u001b[I')).toBe(false);
+    expect(isControllable('\u001b[O')).toBe(false);
+    expect(isControllable('\u001b[12;5R')).toBe(false);
+    expect(isControllable('\u001b]11;rgb:0000/0000/0000\u001b\\')).toBe(false);
+  });
+
+  it('takes nothing from empty input', () => {
+    expect(isControllable('')).toBe(false);
   });
 });

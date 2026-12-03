@@ -10,6 +10,7 @@ import {
   phonePaneLayout,
   phonePaneOf,
   resizedLayout,
+  withEntryPane,
   withPhonePane,
 } from '../src/workbench/pane-layout.ts';
 
@@ -173,9 +174,11 @@ describe('phone panes per card', () => {
   });
 
   it('reads back what it stored and drops anything that is not a card and a pane', () => {
-    expect(parsePhonePanes('[[4,"terminal"],[5,"sideways"],["x","card"],7]')).toEqual([
-      [4, 'terminal'],
-    ]);
+    expect(
+      parsePhonePanes(
+        '[[4,"terminal","user"],[5,"sideways","user"],["x","card","entry"],[6,"card","x"],7]',
+      ),
+    ).toEqual([[4, 'terminal', 'user']]);
     expect(parsePhonePanes('not json')).toEqual([]);
     expect(parsePhonePanes('{"4":"card"}')).toEqual([]);
   });
@@ -187,5 +190,21 @@ describe('phone panes per card', () => {
     expect(panes).toHaveLength(100);
     expect(phonePaneOf(panes, 105)).toBe('terminal');
     expect(phonePaneOf(panes, 1)).toBe('card');
+  });
+});
+
+describe('withEntryPane', () => {
+  it('sets the pane a way of opening a card asks for when the user never chose one', () => {
+    expect(phonePaneOf(withEntryPane([], 4, 'terminal'), 4)).toBe('terminal');
+    expect(phonePaneOf(withEntryPane(withEntryPane([], 4, 'terminal'), 4, 'card'), 4)).toBe('card');
+  });
+
+  it('never overwrites a pane the user chose for that card', () => {
+    const chosen = withPhonePane([], 4, 'card');
+    expect(phonePaneOf(withEntryPane(chosen, 4, 'terminal'), 4)).toBe('card');
+  });
+
+  it('lets the user overwrite a pane a way of opening set', () => {
+    expect(phonePaneOf(withPhonePane(withEntryPane([], 4, 'terminal'), 4, 'card'), 4)).toBe('card');
   });
 });

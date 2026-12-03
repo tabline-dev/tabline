@@ -456,11 +456,16 @@ describe('CardPanes', () => {
       expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
     });
 
-    it('keeps the terminal controls in the terminal title bar', async () => {
+    it('moves the terminal controls into the switch row while the terminal shows, dropping its title bar', async () => {
       emulateScreenWidth(390);
       renderPanesWithControls();
+      expect(screen.queryByRole('button', { name: 'Session settings' })).toBeNull();
       await userEvent.click(paneSwitch('Terminal'));
-      expect(screen.getByRole('button', { name: 'Session settings' })).toBeDefined();
+      const row = screen.getByRole('group', { name: 'Shown pane' }).parentElement;
+      if (row === null) throw new Error('no switch row');
+      expect(within(row).getByRole('button', { name: 'Session settings' })).toBeDefined();
+      expect(screen.getAllByRole('button', { name: 'Session settings' })).toHaveLength(1);
+      expect(terminalPane().querySelector('.pane-title-bar')).toBeNull();
     });
 
     it('shows the pane last chosen for this card first', () => {

@@ -153,6 +153,7 @@ export function CardPanes({
       dropSide={drag !== null && drag.dragged !== pane ? drag.side : null}
       movable={!narrow}
       maximizable={!phone}
+      titled={!phone}
       titleControls={pane === 'terminal' ? terminalControls : null}
       onMove={(side) => {
         changeLayout((current) => layoutAfterDrop(current, pane, side));
@@ -183,7 +184,12 @@ export function CardPanes({
   );
   return (
     <>
-      {phone && <PaneSwitch shown={phonePane} onShow={showOnPhone} />}
+      {phone && (
+        <div className="pane-chooser-row">
+          <PaneSwitch shown={phonePane} onShow={showOnPhone} />
+          {phonePane === 'terminal' && terminalControls}
+        </div>
+      )}
       <div
         ref={container}
         className={`card-panes card-panes-${direction}${drag === null ? '' : ' card-panes-dragging'}`}

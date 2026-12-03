@@ -108,7 +108,7 @@ export function ActivityBar({ view, waitingCount, onSelect, onOpenPicker }: Acti
             <path d="M15 15l5.5 5.5" />
           </ViewIcon>
           <span className="activity-label" aria-hidden="true">
-            Open card
+            Open a card
           </span>
         </button>
       )}

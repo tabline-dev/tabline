@@ -66,7 +66,7 @@ describe('ActivityBar', () => {
         within(views())
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Open card']);
+      ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Open a card']);
     });
 
     it('opens the card picker from a search button, since the status bar has no Ctrl+K hint', async () => {
@@ -80,7 +80,10 @@ describe('ActivityBar', () => {
           onOpenPicker={onOpenPicker}
         />,
       );
-      await userEvent.click(within(views()).getByRole('button', { name: 'Open a card' }));
+      const search = within(views()).getByRole('button', { name: 'Open a card' });
+      expect(search.textContent).toBe('Open a card');
+      expect(search.hasAttribute('aria-current')).toBe(false);
+      await userEvent.click(search);
       expect(onOpenPicker).toHaveBeenCalledOnce();
     });
 

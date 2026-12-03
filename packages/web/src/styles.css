@@ -110,6 +110,8 @@ body {
   grid-template-columns: 48px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   height: 100vh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
 }
 
 .activity-bar {
@@ -984,6 +986,10 @@ button.status-item:hover {
   align-items: center;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.step-overlay .step-tools {
+  opacity: 1;
 }
 
 .step-tools button {
@@ -2008,20 +2014,28 @@ button.status-item:hover {
   gap: 10px;
 }
 
-.pane-chooser {
+.pane-chooser-row {
   flex: none;
   display: flex;
-  min-width: 0;
-  margin: 0;
-  padding: 6px 12px;
-  border: none;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px 6px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-sunk);
 }
 
+.pane-chooser {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
 .pane-chooser-option {
   flex: 1;
-  min-height: 36px;
+  min-height: 44px;
   border-radius: 0;
   background: var(--surface);
   color: var(--muted);
@@ -2048,13 +2062,18 @@ button.status-item:hover {
   outline-offset: 2px;
 }
 
+.terminal-pane {
+  --terminal-key-size: 44px;
+  --terminal-key-row-padding: 4px;
+}
+
 .terminal-key-row {
   flex: none;
   display: flex;
   gap: 4px;
   min-width: 0;
   margin: 0;
-  padding: 4px 6px;
+  padding: var(--terminal-key-row-padding) 6px;
   border: none;
   border-top: 1px solid var(--line);
   background: var(--surface-sunk);
@@ -2063,8 +2082,8 @@ button.status-item:hover {
 
 .terminal-key {
   flex: 1 0 auto;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: var(--terminal-key-size);
+  min-height: var(--terminal-key-size);
   padding: 0 8px;
   font-family: var(--mono);
   font-size: 0.9375rem;
@@ -2073,7 +2092,7 @@ button.status-item:hover {
 }
 
 .terminal-key-row ~ .terminal-note {
-  bottom: 64px;
+  bottom: calc(var(--terminal-key-size) + 2 * var(--terminal-key-row-padding) + 12px);
 }
 
 .terminal-key[aria-pressed="true"] {
@@ -2082,19 +2101,13 @@ button.status-item:hover {
   color: var(--on-accent);
 }
 
-.note:focus {
-  outline: none;
-}
-
 .step-touch {
   grid-template-columns: auto 1fr;
 }
 
 .step-overlay {
-  position: absolute;
-  top: calc(100% - 4px);
-  right: 0;
-  z-index: 4;
+  grid-column: 1 / -1;
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2102,7 +2115,6 @@ button.status-item:hover {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 .step-overlay .step-grip {
@@ -2111,10 +2123,6 @@ button.status-item:hover {
   min-width: 44px;
   min-height: 44px;
   font-size: 1.125rem;
-}
-
-.step-overlay .step-tools {
-  opacity: 1;
 }
 
 .sheet-bar {
@@ -2181,6 +2189,21 @@ button.status-item:hover {
     min-height: 44px;
   }
 
+  .step-check {
+    min-width: 44px;
+    min-height: 44px;
+    cursor: pointer;
+  }
+
+  .step-check input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .step-touch {
+    align-items: center;
+  }
+
   .picker-row,
   .tree-row {
     min-height: 44px;
@@ -2201,7 +2224,14 @@ button.status-item:hover {
   .workbench {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) auto auto;
-    height: 100dvh;
+    height: 100vh;
+    padding-bottom: 0;
+  }
+
+  @supports (height: 100dvh) {
+    .workbench {
+      height: 100dvh;
+    }
   }
 
   .view {
@@ -2274,10 +2304,6 @@ button.status-item:hover {
 
   .card-panes-column .pane-terminal {
     min-height: 0;
-  }
-
-  .pane-card .pane-title-bar {
-    display: none;
   }
 
   .view-page {
@@ -2363,7 +2389,7 @@ button.status-item:hover {
     border-bottom: 1px solid var(--line);
   }
 
-  .picker-new-session + .picker-body {
+  .picker > .picker-new-session + .picker-body {
     border-top-right-radius: 0;
   }
 }

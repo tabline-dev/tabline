@@ -650,6 +650,38 @@ describe('TerminalView key row', () => {
     expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('leaves Ctrl armed when the terminal reports focus or the cursor position', () => {
+    const { type, sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    type('\u001b[I');
+    type('\u001b[12;5R');
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('true');
+    type('c');
+    expect(sentInput()).toBe('\u001b[I\u001b[12;5R\u0003');
+  });
+
+  it('turns Ctrl off by itself after ten seconds unused', () => {
+    const { type, sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    act(() => {
+      vi.advanceTimersByTime(9_999);
+    });
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('true');
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
+    type('c');
+    expect(sentInput()).toBe('c');
+  });
+
+  it('turns Ctrl off when it is pressed a second time', () => {
+    const { key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    fireEvent.click(key('Ctrl'));
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('adds Ctrl to an on-screen arrow', () => {
     const { sentInput, key } = touchTerminal();
     fireEvent.click(key('Ctrl'));

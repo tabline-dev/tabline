@@ -51,3 +51,7 @@ export function controlledInput(data: string): ControlledInput {
   if (keptAway !== null) return { data: remainder, keptAway };
   return { data: controlCharacterOf(first) + remainder, keptAway: null };
 }
+
+export function isControllable(data: string): boolean {
+  return data !== '' && !data.startsWith(escapeCharacter);
+}

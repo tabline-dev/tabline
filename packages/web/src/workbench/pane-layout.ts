@@ -118,13 +118,23 @@ export function phonePaneLayout(layout: PaneLayout, shown: PaneName): PaneLayout
   return { ...layout, direction: 'column', maximized: shown };
 }
 
-export type PhonePanes = readonly (readonly [number, PaneName])[];
+export type PaneChooser = 'user' | 'entry';
+
+export type PhonePanes = readonly (readonly [number, PaneName, PaneChooser])[];
 
 const rememberedPhonePanes = 100;
 
-function isPhonePaneEntry(entry: unknown): entry is readonly [number, PaneName] {
+function isPaneChooser(value: unknown): value is PaneChooser {
+  return value === 'user' || value === 'entry';
+}
+
+function isPhonePaneEntry(entry: unknown): entry is readonly [number, PaneName, PaneChooser] {
   return (
-    Array.isArray(entry) && entry.length === 2 && Number.isInteger(entry[0]) && isPaneName(entry[1])
+    Array.isArray(entry) &&
+    entry.length === 3 &&
+    Number.isInteger(entry[0]) &&
+    isPaneName(entry[1]) &&
+    isPaneChooser(entry[2])
   );
 }
 
@@ -137,7 +147,23 @@ export function phonePaneOf(panes: PhonePanes, cardId: number): PaneName {
   return panes.find(([remembered]) => remembered === cardId)?.[1] ?? 'card';
 }
 
-export function withPhonePane(panes: PhonePanes, cardId: number, pane: PaneName): PhonePanes {
+function withRemembered(
+  panes: PhonePanes,
+  cardId: number,
+  pane: PaneName,
+  chooser: PaneChooser,
+): PhonePanes {
   const others = panes.filter(([remembered]) => remembered !== cardId);
-  return [...others, [cardId, pane] as const].slice(-rememberedPhonePanes);
+  return [...others, [cardId, pane, chooser] as const].slice(-rememberedPhonePanes);
+}
+
+export function withPhonePane(panes: PhonePanes, cardId: number, pane: PaneName): PhonePanes {
+  return withRemembered(panes, cardId, pane, 'user');
+}
+
+export function withEntryPane(panes: PhonePanes, cardId: number, pane: PaneName): PhonePanes {
+  const chosenByUser = panes.some(
+    ([remembered, , chooser]) => remembered === cardId && chooser === 'user',
+  );
+  return chosenByUser ? panes : withRemembered(panes, cardId, pane, 'entry');
 }

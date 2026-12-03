@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { dateTime } from '../src/time.ts';
+import { emulateTouchScreen } from './screen-width.ts';
 
 function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
   const returnFocus: unknown = onDelete.mock.calls[call]?.[1];
@@ -125,24 +126,51 @@ describe('NotesFeed', () => {
 });
 
 describe('NotesFeed on a touch screen', () => {
-  it('takes focus on a tapped note so its delete button shows without hover', async () => {
-    render(
-      <NotesFeed
-        notes={[
-          {
-            id: 1,
-            cardId: 1,
-            author: 'user',
-            body: 'Seen on iOS',
-            createdAt: '2026-11-27T10:00:00.000Z',
-          },
-        ]}
-        onAdd={vi.fn()}
-        onDelete={vi.fn()}
-      />,
-    );
-    const note = screen.getByText('Seen on iOS');
-    await userEvent.click(note);
-    expect(document.activeElement).toBe(note.closest('li'));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const twoNotes = [
+    {
+      id: 1,
+      cardId: 1,
+      author: 'user',
+      body: 'Seen on iOS',
+      createdAt: '2026-11-27T10:00:00.000Z',
+    },
+    { id: 2, cardId: 1, author: 'user', body: 'Fixed it', createdAt: '2026-11-27T11:00:00.000Z' },
+  ];
+  const noteRow = (text: string): HTMLElement => {
+    const row = screen.getByText(text).closest('li');
+    if (row === null) throw new Error(`no note ${text}`);
+    return row;
+  };
+
+  it('has no delete button to hit blindly until the note is tapped', async () => {
+    emulateTouchScreen(true);
+    const onDelete = vi.fn();
+    render(<NotesFeed notes={twoNotes} onAdd={vi.fn()} onDelete={onDelete} />);
+    expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
+    await userEvent.click(noteRow('Seen on iOS'));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(
+      within(noteRow('Seen on iOS')).getByRole('button', { name: 'Delete note' }),
+    ).toBeDefined();
+    expect(within(noteRow('Fixed it')).queryByRole('button', { name: 'Delete note' })).toBeNull();
+  });
+
+  it('hides the delete button again on a tap elsewhere', async () => {
+    emulateTouchScreen(true);
+    render(<NotesFeed notes={twoNotes} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(noteRow('Seen on iOS'));
+    await userEvent.click(document.body);
+    expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
+  });
+
+  it('keeps every delete button in place for a mouse, and notes out of focus', () => {
+    emulateTouchScreen(false);
+    render(<NotesFeed notes={twoNotes} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.getAllByRole('button', { name: 'Delete note' })).toHaveLength(2);
+    expect(noteRow('Seen on iOS').hasAttribute('tabindex')).toBe(false);
   });
 });
