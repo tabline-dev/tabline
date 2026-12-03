@@ -145,6 +145,9 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN usage_override_until TEXT;
   `,
+  `
+  ALTER TABLE session ADD COLUMN cwd TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

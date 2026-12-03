@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -11,7 +12,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer, type TestServer } from './harness.ts';
-import { testProcesses } from './process-harness.ts';
+import { claudeEntry, testProcesses } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
 
@@ -124,11 +125,35 @@ describe('GET /api/sessions?scope=machine', () => {
     );
   });
 
+  it('cuts long titles and first prompts to 200 characters', async () => {
+    const projects = tempFolder('trk-projects-');
+    const server = await startTestServer({ claudeProjectsFolder: projects });
+    writeTranscripts(projects, [
+      {
+        id: historicId,
+        cwd: '/work/app',
+        records: [{ type: 'custom-title', customTitle: `  ${'Я'.repeat(500)}  ` }],
+      },
+    ]);
+    const response = await server.api('GET', '/api/sessions?scope=machine');
+    const [session] = (response.body as { machine: { title: string }[] }).machine;
+    expect(session?.title).toBe('Я'.repeat(200));
+  });
+
   it('keeps answering the live list alone without the scope', async () => {
     const projects = tempFolder('trk-projects-');
     const server = await startTestServer({ claudeProjectsFolder: projects });
     writeTranscripts(projects, [{ id: historicId, cwd: '/work/app' }]);
     expect((await server.api('GET', '/api/sessions')).body).toEqual([]);
+  });
+});
+
+describe('GET /api/machine', () => {
+  it('names the home folder of the user the board runs as', async () => {
+    const server = await startTestServer({
+      env: { ...process.env, TMUX: undefined, HOME: '/home/someone' },
+    });
+    expect((await server.api('GET', '/api/machine')).body).toEqual({ userHome: '/home/someone' });
   });
 });
 
@@ -153,18 +178,90 @@ describe('POST /api/sessions/:id/resume without tmux', () => {
 });
 
 describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/resume', () => {
-  async function boardWithStub() {
+  async function boardWithStub(
+    script = 'sleep 30',
+    fixed: ReadonlyMap<number, ReturnType<typeof claudeEntry>> = new Map(),
+  ) {
     const seen = join(tempFolder('trk-seen-'), 'seen');
-    const stub = fakeClaude(`echo "$PWD $*" > "${seen}"; sleep 30`);
-    const { env } = privateTmux({ TRK_CLAUDE: stub });
+    const stub = fakeClaude(`echo "$PWD $*" >> "${seen}"; ${script}`);
+    const { env, tmux } = privateTmux({ TRK_CLAUDE: stub });
     const projects = tempFolder('trk-projects-');
     const server = await startTestServer({
       env,
       claudeProjectsFolder: projects,
-      claudeProcesses: testProcesses({ stubs: [stub] }),
+      claudeProcesses: testProcesses({ stubs: [stub], fixed }),
     });
-    return { server, projects, seen };
+    const starts = () => (existsSync(seen) ? readFileSync(seen, 'utf8').trim().split('\n') : []);
+    return { server, projects, seen, tmux, starts };
   }
+
+  function leavesNothing(server: TestServer) {
+    expect(listProjects(server.seed)).toEqual([]);
+    expect(server.seed.prepare('SELECT count(*) AS count FROM card').get()).toEqual({ count: 0 });
+    expect(server.seed.prepare('SELECT count(*) AS count FROM session').get()).toEqual({
+      count: 0,
+    });
+  }
+
+  it('makes no card while the session runs in a Claude Code outside tmux', async () => {
+    const { server, projects, starts } = await boardWithStub(
+      'sleep 30',
+      new Map([[4242, claudeEntry('--resume', historicId)]]),
+    );
+    writeTranscripts(projects, [{ id: historicId, cwd: tempFolder('trk-cwd-') }]);
+    const response = await server.api('POST', `/api/sessions/${historicId}/resume`, {});
+    expect(response).toMatchObject({ status: 409, body: { reason: 'running-elsewhere' } });
+    leavesNothing(server);
+    expect(starts()).toEqual([]);
+  });
+
+  it('takes back the card it made when Claude Code fails to start', async () => {
+    const { server, projects } = await boardWithStub('exit 1');
+    writeTranscripts(projects, [{ id: historicId, cwd: tempFolder('trk-cwd-') }]);
+    const response = await server.api('POST', `/api/sessions/${historicId}/resume`, {});
+    expect(response.status).toBe(409);
+    leavesNothing(server);
+  });
+
+  it('starts one copy and makes one card for two picks that arrive together', async () => {
+    const { server, projects, starts } = await boardWithStub();
+    writeTranscripts(projects, [{ id: historicId, cwd: tempFolder('trk-cwd-') }]);
+    const responses = await Promise.all([
+      server.api('POST', `/api/sessions/${historicId}/resume`, {}),
+      server.api('POST', `/api/sessions/${historicId}/resume`, {}),
+    ]);
+    expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
+    expect(responses[0].body).toEqual(responses[1].body);
+    expect(server.seed.prepare('SELECT count(*) AS count FROM card').get()).toEqual({ count: 1 });
+    await waitFor(() => starts().length > 0);
+    expect(starts()).toHaveLength(1);
+  });
+
+  it('files a session from a repository subfolder under the repository and resumes it in the subfolder every time', async () => {
+    const { server, projects, tmux, starts } = await boardWithStub();
+    const repository = tempFolder('trk-repo-');
+    execFileSync('git', ['init', '-q', repository]);
+    const subfolder = join(repository, 'packages', 'web');
+    mkdirSync(subfolder, { recursive: true });
+    writeTranscripts(projects, [{ id: historicId, cwd: subfolder }]);
+    const first = await server.api('POST', `/api/sessions/${historicId}/resume`, {});
+    const { cardId, target } = first.body as { cardId: number; target: string };
+    expect((await server.api('GET', `/api/cards/${String(cardId)}`)).body).toMatchObject({
+      project: { path: repository },
+    });
+    await waitFor(() => starts().length === 1);
+    tmux.run(['kill-session', '-t', `=${target}`]);
+    setSessionState(server.seed, historicId, 'ended');
+    const again = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {
+      resume: historicId,
+    });
+    expect(again.status).toBe(201);
+    await waitFor(() => starts().length === 2);
+    expect(starts()).toEqual([
+      `${subfolder} --resume ${historicId}`,
+      `${subfolder} --resume ${historicId}`,
+    ]);
+  });
 
   it('makes a card in the project of the session folder and resumes the session there', async () => {
     const { server, projects, seen } = await boardWithStub();
@@ -178,6 +275,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/resume', () => {
     expect(body).toMatchObject({ sessionId: historicId, target: expect.any(String) as string });
     await waitFor(() => existsSync(seen) && readFileSync(seen, 'utf8').trim() !== '');
     expect(readFileSync(seen, 'utf8').trim()).toBe(`${cwd} --resume ${historicId}`);
+    expect(getSession(server.seed, historicId).cwd).toBe(cwd);
     const card = await server.api('GET', `/api/cards/${String(body.cardId)}`);
     expect(card.body).toMatchObject({
       card: { title: 'Old work', status: 'in_progress' },

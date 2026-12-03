@@ -17,7 +17,8 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
-const withoutUsageOverride = 'ALTER TABLE session DROP COLUMN usage_override_until;';
+const withoutSessionFolder = 'ALTER TABLE session DROP COLUMN cwd;';
+const withoutUsageOverride = `${withoutSessionFolder} ALTER TABLE session DROP COLUMN usage_override_until;`;
 const withoutPausing = `
   ${withoutUsageOverride}
   DROP TABLE usage_snapshot;
@@ -314,6 +315,27 @@ describe('upgrading a database from before a usage pause could be overridden', (
     expect(
       after.prepare('SELECT usage_override_until FROM session').get()?.['usage_override_until'],
     ).toBeNull();
+  });
+});
+
+describe('upgrading a database from before sessions recorded their folder', () => {
+  it('keeps its sessions, with no folder until they start again', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 'older',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.exec(`${withoutSessionFolder} PRAGMA user_version = 10;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 'older')).toMatchObject({ id: 'older', cwd: null });
   });
 });
 

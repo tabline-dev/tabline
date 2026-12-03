@@ -36,6 +36,17 @@ describe('trk hook session-start', () => {
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'idle', cardId: null });
   });
 
+  it('records the folder the session started in, which later hooks do not change', () => {
+    const sandbox = createSandbox();
+    const subfolder = join(sandbox.project, 'packages', 'web');
+    mkdirSync(subfolder, { recursive: true });
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      overrides: { cwd: subfolder },
+    });
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(sessionIn(sandbox, 's1').cwd).toBe(subfolder);
+  });
+
   it('exports the session id to the agent shell through CLAUDE_ENV_FILE', () => {
     const sandbox = createSandbox();
     const envFile = join(sandbox.root, 'claude-env');

@@ -39,7 +39,7 @@ export {
   startPlanItem,
   stepsAwaitingSend,
 } from './plan.ts';
-export { projectRootOf } from './project-root.ts';
+export { findProjectRoot, projectRootOf } from './project-root.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
 export {
   adoptMachineSession,
@@ -49,9 +49,12 @@ export {
   createCardForSession,
   endSessionsMissingFrom,
   getSession,
+  isTracked,
   listLiveSessions,
   listTrackedSessions,
+  type MachineAdoptionResult,
   type MachineSessionAdoption,
+  type MadeByAdoption,
   pauseSession,
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
@@ -65,6 +68,7 @@ export {
   sessionsOfCard,
   setSessionState,
   tmuxSocketsInUse,
+  undoMachineAdoption,
   usagePausesDue,
 } from './sessions.ts';
 export { inTransaction } from './transaction.ts';
@@ -73,6 +77,7 @@ export {
   readTranscriptTitle,
   summarizeTranscript,
   type TranscriptSummary,
+  transcriptFolderSearchBytes,
   transcriptHeadBytes,
   transcriptTailBytes,
   transcriptTailStart,

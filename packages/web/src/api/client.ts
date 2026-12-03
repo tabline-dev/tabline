@@ -266,6 +266,14 @@ export function listSessions(): Promise<readonly SessionSummary[]> {
   return request('GET', '/api/sessions') as Promise<readonly SessionSummary[]>;
 }
 
+export interface MachineFacts {
+  readonly userHome: string;
+}
+
+export function getMachine(): Promise<MachineFacts> {
+  return request('GET', '/api/machine') as Promise<MachineFacts>;
+}
+
 export function listMachineSessions(): Promise<MachineSessionList> {
   return request('GET', '/api/sessions?scope=machine') as Promise<MachineSessionList>;
 }

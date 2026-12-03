@@ -1,19 +1,32 @@
 import { existsSync } from 'node:fs';
 import {
   adoptMachineSession,
+  findProjectRoot,
   listLiveSessions,
   listTrackedSessions,
   type MachineSession,
   type MachineSessionList,
-  projectRootOf,
 } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import type { MachineTranscript } from './machine-sessions.ts';
 import { ok, type RouteContext, type RouteResult } from './routes.ts';
-import { requireTmux, resumeSession } from './session-launch.ts';
+import { requireTmux, resumeAdoptedSession } from './session-launch.ts';
+
+const shownTitleLength = 200;
+
+function cutTitle(text: string): string {
+  return Array.from(text.trim()).slice(0, shownTitleLength).join('').trimEnd();
+}
 
 function fallbackTitleOf(transcript: MachineTranscript): string {
   return transcript.firstPrompt ?? `Session ${transcript.id.slice(0, 8)}`;
+}
+
+function newestFirst(left: MachineSession, right: MachineSession): number {
+  if (left.lastActivityAt !== right.lastActivityAt) {
+    return left.lastActivityAt > right.lastActivityAt ? -1 : 1;
+  }
+  return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
 }
 
 export async function listMachineSessions(context: RouteContext): Promise<RouteResult> {
@@ -27,7 +40,9 @@ export async function listMachineSessions(context: RouteContext): Promise<RouteR
       return [
         {
           id: transcript.id,
-          title: known?.cardTitle ?? transcript.title?.text ?? fallbackTitleOf(transcript),
+          title: cutTitle(
+            known?.cardTitle ?? transcript.title?.text ?? fallbackTitleOf(transcript),
+          ),
           cwd: transcript.cwd,
           lastActivityAt: transcript.modifiedAt,
           live: false as const,
@@ -35,15 +50,12 @@ export async function listMachineSessions(context: RouteContext): Promise<RouteR
         },
       ];
     })
-    .sort(
-      (left, right) =>
-        right.lastActivityAt.localeCompare(left.lastActivityAt) || left.id.localeCompare(right.id),
-    );
+    .sort((left, right) => newestFirst(left, right));
   const list: MachineSessionList = {
     sessions,
     machine,
     complete: scan.complete,
-    home: context.home,
+    home: context.userHome,
   };
   return ok(list);
 }
@@ -60,15 +72,15 @@ export async function resumeMachineSession(
   if (!existsSync(transcript.cwd)) {
     throw new HttpError(409, `Folder ${transcript.cwd} does not exist`);
   }
-  const view = adoptMachineSession(context.db, {
-    sessionId,
-    projectPath: projectRootOf(transcript.cwd),
-    title: transcript.title,
-    fallbackTitle: fallbackTitleOf(transcript),
-  });
-  const launched = await resumeSession(context, sessionId, view.card.id, transcript.cwd);
-  return {
-    status: launched.status,
-    body: { ...(launched.body as object), cardId: view.card.id },
-  };
+  const projectPath = await findProjectRoot(transcript.cwd);
+  const { launch, cardId } = await resumeAdoptedSession(context, sessionId, () =>
+    adoptMachineSession(context.db, {
+      sessionId,
+      projectPath,
+      cwd: transcript.cwd,
+      title: transcript.title,
+      fallbackTitle: fallbackTitleOf(transcript),
+    }),
+  );
+  return { status: launch.status, body: { ...(launch.body as object), cardId } };
 }

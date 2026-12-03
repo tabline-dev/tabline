@@ -109,6 +109,7 @@ function session(overrides: Partial<Session> = {}): Session {
     pauseReason: null,
     contextPercent: null,
     costUsd: null,
+    cwd: null,
     ...overrides,
   };
 }

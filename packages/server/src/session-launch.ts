@@ -1,11 +1,14 @@
 import {
   getProject,
   getSession,
+  isTracked,
+  type MachineAdoptionResult,
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
   recordLaunch,
   type Session,
   tmuxSocketsInUse,
+  undoMachineAdoption,
 } from '@tracker/core';
 import type { StopOutcome } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
@@ -131,9 +134,8 @@ async function launchResumed(
   context: RouteContext,
   session: Session,
   cardId: number | null,
-  cwd: string | null = null,
 ): Promise<RouteResult> {
-  const folder = cwd ?? getProject(context.db, session.projectId).path;
+  const folder = session.cwd ?? getProject(context.db, session.projectId).path;
   const name = await launchInTmux(context, folder, cardId, session.id);
   const pane = await paneOfSessionAsync(context.tmux, name);
   recordLaunch(context.db, session.id, {
@@ -153,7 +155,6 @@ export function resumeSession(
   context: RouteContext,
   sessionId: string,
   cardId: number,
-  cwd: string | null = null,
 ): Promise<RouteResult> {
   requireTmux(context.env);
   return context.launches.hold(sessionKey(sessionId), async () => {
@@ -161,14 +162,59 @@ export function resumeSession(
     const attached = attachExisting(context, found);
     if (attached !== null) return attached;
     const elsewhere = found.copies[0];
-    if (elsewhere !== undefined) {
-      throw new HttpError(
-        409,
-        `Claude Code (process ${String(elsewhere.pid)}) still runs this session; move it here instead`,
-        'running-elsewhere',
-      );
+    if (elsewhere !== undefined) throw runningElsewhere(elsewhere.pid);
+    return await launchResumed(context, found.session, cardId);
+  });
+}
+
+function runningElsewhere(pid: number): HttpError {
+  return new HttpError(
+    409,
+    `Claude Code (process ${String(pid)}) still runs this session; move it here instead`,
+    'running-elsewhere',
+  );
+}
+
+async function copiesBeforeAdoption(
+  context: RouteContext,
+  sessionId: string,
+): Promise<readonly ClaudeCopy[]> {
+  if (isTracked(context.db, sessionId)) return (await copiesOf(context, sessionId)).copies;
+  return findSessionCopies(context.processes, await panesInView(context), sessionId, null).filter(
+    (copy) => !pidRecordedByAnotherSession(context.db, sessionId, copy.pid),
+  );
+}
+
+export interface AdoptedResume {
+  readonly launch: RouteResult;
+  readonly cardId: number;
+}
+
+export function resumeAdoptedSession(
+  context: RouteContext,
+  sessionId: string,
+  adopt: () => MachineAdoptionResult,
+): Promise<AdoptedResume> {
+  requireTmux(context.env);
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const before = await copiesBeforeAdoption(context, sessionId);
+    const outside = before.find((copy) => copy.pane === null);
+    if (outside !== undefined && before.every((copy) => copy.pane === null)) {
+      throw runningElsewhere(outside.pid);
     }
-    return await launchResumed(context, found.session, cardId, cwd);
+    const adoption = adopt();
+    const cardId = adoption.view.card.id;
+    try {
+      const found = await copiesOf(context, sessionId);
+      const attached = attachExisting(context, found);
+      if (attached !== null) return { launch: attached, cardId };
+      const elsewhere = found.copies[0];
+      if (elsewhere !== undefined) throw runningElsewhere(elsewhere.pid);
+      return { launch: await launchResumed(context, found.session, cardId), cardId };
+    } catch (error) {
+      undoMachineAdoption(context.db, adoption.made);
+      throw error;
+    }
   });
 }
 

@@ -1,9 +1,11 @@
 import type { Dirent } from 'node:fs';
-import { type FileHandle, open, readdir, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, lstat, open, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   type SessionTitle,
   summarizeTranscript,
+  transcriptFolderSearchBytes,
   transcriptHeadBytes,
   transcriptTailStart,
   wholeHeadText,
@@ -45,7 +47,8 @@ export function createMachineSessionScanner(
   let running: Promise<void> | null = null;
 
   const readCached = async (path: string, id: string): Promise<MachineTranscript | null> => {
-    const facts = await stat(path);
+    const facts = await lstat(path);
+    if (!facts.isFile()) return null;
     const cached = cache.get(path);
     if (cached?.modifiedMs === facts.mtimeMs && cached.size === facts.size) {
       return cached.transcript;
@@ -158,14 +161,20 @@ async function readTranscript(
   id: string,
   modified: Date,
 ): Promise<MachineTranscript | null> {
-  const handle = await open(path, 'r');
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const { size } = await handle.stat();
-    const headLength = Math.min(size, transcriptHeadBytes);
-    const head = wholeHeadText(await readPart(handle, 0, headLength), size > headLength);
+    const readHead = async (limit: number) => {
+      const length = Math.min(size, limit);
+      return wholeHeadText(await readPart(handle, 0, length), size > length);
+    };
     const tailStart = transcriptTailStart(size);
     const tail = wholeTailText(await readPart(handle, tailStart, size - tailStart), tailStart);
-    const { cwd, title, firstPrompt } = summarizeTranscript(head, tail);
+    let summary = summarizeTranscript(await readHead(transcriptHeadBytes), tail);
+    if (summary.cwd === null && size > transcriptHeadBytes) {
+      summary = summarizeTranscript(await readHead(transcriptFolderSearchBytes), tail);
+    }
+    const { cwd, title, firstPrompt } = summary;
     if (cwd === null) return null;
     return { id, cwd, title, firstPrompt, modifiedAt: modified.toISOString() };
   } finally {

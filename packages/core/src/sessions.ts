@@ -3,7 +3,7 @@ import { getCardView } from './card-view.ts';
 import { cardExists, createCard, getCard, setCardStatus } from './cards.ts';
 import * as column from './columns.ts';
 import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from './errors.ts';
-import { ensureProject, getProject } from './projects.ts';
+import { ensureProject, findProjectByPath, getProject } from './projects.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import {
@@ -29,6 +29,7 @@ export interface SessionSighting {
   readonly cardIdHint: number | null;
   readonly title?: SessionTitle | null;
   readonly claudePid?: number | null;
+  readonly cwd?: string | null;
 }
 
 function outranks(title: SessionTitle, session: Session): boolean {
@@ -48,14 +49,15 @@ function keepTitle(db: DatabaseSync, session: Session, title: SessionTitle | nul
 export function recordSession(db: DatabaseSync, sighting: SessionSighting): Session {
   return inTransaction(db, () => {
     db.prepare(
-      `INSERT INTO session (id, project_id, tmux_target, tmux_socket, tmux_server_pid, claude_pid)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO session (id, project_id, tmux_target, tmux_socket, tmux_server_pid, claude_pid, cwd)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          last_activity_at = ${nowSql},
          tmux_target = excluded.tmux_target,
          tmux_socket = excluded.tmux_socket,
          tmux_server_pid = excluded.tmux_server_pid,
          claude_pid = excluded.claude_pid,
+         cwd = coalesce(excluded.cwd, session.cwd),
          state = CASE WHEN session.state = 'ended' THEN 'idle' ELSE session.state END`,
     ).run(
       sighting.id,
@@ -64,6 +66,7 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
       sighting.tmuxSocket,
       sighting.tmuxServerPid,
       sighting.claudePid ?? null,
+      sighting.cwd ?? null,
     );
     const session = keepTitle(db, getSession(db, sighting.id), sighting.title ?? null);
     const hint = sighting.cardIdHint;
@@ -307,8 +310,24 @@ export function createCardForSession(db: DatabaseSync, sessionId: string): CardV
 export interface MachineSessionAdoption {
   readonly sessionId: string;
   readonly projectPath: string;
+  readonly cwd: string;
   readonly title: SessionTitle | null;
   readonly fallbackTitle: string;
+}
+
+export interface MadeByAdoption {
+  readonly projectId: number | null;
+  readonly sessionId: string | null;
+  readonly cardId: number | null;
+}
+
+export interface MachineAdoptionResult {
+  readonly view: CardView;
+  readonly made: MadeByAdoption;
+}
+
+export function isTracked(db: DatabaseSync, sessionId: string): boolean {
+  return db.prepare('SELECT 1 FROM session WHERE id = ?').get(sessionId) !== undefined;
 }
 
 function findSession(db: DatabaseSync, sessionId: string): Session | null {
@@ -322,31 +341,72 @@ function bindNewCard(db: DatabaseSync, session: Session, title: string): CardVie
   return getCardView(db, card.id);
 }
 
-export function adoptMachineSession(db: DatabaseSync, adoption: MachineSessionAdoption): CardView {
+const nothingMade: MadeByAdoption = { projectId: null, sessionId: null, cardId: null };
+
+export function adoptMachineSession(
+  db: DatabaseSync,
+  adoption: MachineSessionAdoption,
+): MachineAdoptionResult {
   return inTransaction(db, () => {
     const title = cutCardTitle(adoption.title?.text ?? adoption.fallbackTitle);
     const tracked = findSession(db, adoption.sessionId);
-    if (tracked?.cardId != null) return getCardView(db, tracked.cardId);
     if (tracked !== null) {
-      return bindNewCard(db, keepTitle(db, tracked, adoption.title), title);
+      db.prepare('UPDATE session SET cwd = coalesce(cwd, ?) WHERE id = ?').run(
+        adoption.cwd,
+        tracked.id,
+      );
     }
-    const project = ensureProject(db, adoption.projectPath);
+    if (tracked?.cardId != null) {
+      return { view: getCardView(db, tracked.cardId), made: nothingMade };
+    }
+    if (tracked !== null) {
+      const view = bindNewCard(db, keepTitle(db, tracked, adoption.title), title);
+      return { view, made: { ...nothingMade, cardId: view.card.id } };
+    }
+    const knownProject = findProjectByPath(db, adoption.projectPath);
+    const project = knownProject ?? ensureProject(db, adoption.projectPath);
     const row = db
       .prepare(
-        `INSERT INTO session (id, project_id, state, title, title_kind)
-         VALUES (?, ?, 'ended', ?, ?) RETURNING *`,
+        `INSERT INTO session (id, project_id, state, title, title_kind, cwd)
+         VALUES (?, ?, 'ended', ?, ?, ?) RETURNING *`,
       )
       .get(
         adoption.sessionId,
         project.id,
         adoption.title?.text ?? null,
         adoption.title?.kind ?? null,
+        adoption.cwd,
       );
-    return bindNewCard(
+    const view = bindNewCard(
       db,
       toSession(column.requireRow(row, () => new SessionNotFound(adoption.sessionId))),
       title,
     );
+    return {
+      view,
+      made: {
+        projectId: knownProject === undefined ? project.id : null,
+        sessionId: adoption.sessionId,
+        cardId: view.card.id,
+      },
+    };
+  });
+}
+
+export function undoMachineAdoption(db: DatabaseSync, made: MadeByAdoption): void {
+  inTransaction(db, () => {
+    if (made.sessionId !== null) db.prepare('DELETE FROM session WHERE id = ?').run(made.sessionId);
+    if (made.cardId !== null) {
+      db.prepare('UPDATE session SET card_id = NULL WHERE card_id = ?').run(made.cardId);
+      db.prepare('DELETE FROM card WHERE id = ?').run(made.cardId);
+    }
+    if (made.projectId !== null) {
+      db.prepare(
+        `DELETE FROM project WHERE id = ?1
+           AND NOT EXISTS (SELECT 1 FROM card WHERE project_id = ?1)
+           AND NOT EXISTS (SELECT 1 FROM session WHERE project_id = ?1)`,
+      ).run(made.projectId);
+    }
   });
 }
 
@@ -386,6 +446,7 @@ export function toSession(row: column.Row): Session {
     pauseReason: column.nullableOneOf(row, 'pause_reason', pauseReasons),
     contextPercent: column.nullableNumber(row, 'context_percent'),
     costUsd: column.nullableNumber(row, 'cost_usd'),
+    cwd: column.nullableText(row, 'cwd'),
   };
 }
 

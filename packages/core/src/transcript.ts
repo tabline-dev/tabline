@@ -4,6 +4,7 @@ import { type SessionTitle, type SessionTitleKind, sessionTitleKinds } from './t
 
 export const transcriptTailBytes = 256 * 1024;
 export const transcriptHeadBytes = 64 * 1024;
+export const transcriptFolderSearchBytes = 1024 * 1024;
 
 const titleFieldOfKind: Readonly<Record<SessionTitleKind, string>> = {
   'ai-title': 'aiTitle',

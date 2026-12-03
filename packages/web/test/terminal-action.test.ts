@@ -18,6 +18,7 @@ function session(id: string, overrides: Partial<Session> = {}): Session {
     pauseReason: null,
     contextPercent: null,
     costUsd: null,
+    cwd: null,
     state: 'idle',
     startedAt: '2026-11-27T12:00:00.000Z',
     lastActivityAt: '2026-11-27T12:00:00.000Z',

@@ -164,6 +164,7 @@ function sight(
   db: DatabaseSync,
   io: Io,
   cardIdHint: number | null = cardIdHintOf(io.env),
+  startedIn: string | null = null,
 ): Session {
   const tmux = parseTmuxEnvironment(io.env['TMUX']);
   return recordSession(db, {
@@ -178,6 +179,7 @@ function sight(
       claudeProjectsFolder(io.env, io.env['HOME'] ?? homedir()),
     ),
     claudePid: claudePidOf(io.env),
+    cwd: startedIn,
   });
 }
 
@@ -242,16 +244,16 @@ function isDone(db: DatabaseSync, cardId: number): boolean {
 }
 
 function sightAtStart(input: HookInput, db: DatabaseSync, io: Io): Session {
-  if (input.source !== 'clear') return sight(input, db, io);
+  if (input.source !== 'clear') return sight(input, db, io, cardIdHintOf(io.env), input.cwd);
   return inTransaction(db, () => {
-    const session = sight(input, db, io, null);
+    const session = sight(input, db, io, null, input.cwd);
     if (session.cardId !== null) return session;
     const handedOver = takeHandoff(db, handoffKeyOf(io.env), handoffMaxAgeSeconds);
     const carried = handedOver !== null && !isDone(db, handedOver) ? handedOver : null;
     const launchHint = cardIdHintOf(io.env);
     const fallback = launchHint !== null && !isDone(db, launchHint) ? launchHint : null;
     const hint = carried ?? fallback;
-    return hint === null ? session : sight(input, db, io, hint);
+    return hint === null ? session : sight(input, db, io, hint, input.cwd);
   });
 }
 

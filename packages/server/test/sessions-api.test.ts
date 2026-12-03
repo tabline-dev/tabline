@@ -188,6 +188,28 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () =>
     );
   });
 
+  it('moves a session into tmux in the folder it started in', async () => {
+    const seen = join(tempFolder('trk-seen-'), 'seen');
+    const claude = fakeClaude(`echo "$PWD $*" > "${seen}"; sleep 30`);
+    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const setup = await withProjectCard(env, { claudeProcesses: fakeProcesses(null) });
+    const subfolder = join(setup.folder, 'packages', 'web');
+    mkdirSync(subfolder, { recursive: true });
+    recordSession(setup.server.seed, {
+      id: sessionId,
+      projectId: setup.projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: setup.cardId,
+      claudePid: claudePid,
+      cwd: subfolder,
+    });
+    expect((await setup.server.api('POST', movePath, {})).status).toBe(201);
+    await waitFor(() => existsSync(seen) && readFileSync(seen, 'utf8').trim() !== '');
+    expect(readFileSync(seen, 'utf8').trim()).toBe(`${subfolder} --resume ${sessionId}`);
+  });
+
   it('resumes at once when the recorded process is already gone', async () => {
     const processes = fakeProcesses(null);
     const setup = await movable(processes);

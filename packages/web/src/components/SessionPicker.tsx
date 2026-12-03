@@ -1,8 +1,15 @@
 import type { MachineSession, Project, SessionSummary } from '@tracker/core/types';
-import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { resumeMachineSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
-import { timeSince } from '../time.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
@@ -28,6 +35,7 @@ export interface SessionPickerProps {
   readonly failure: string | null;
   readonly projects: readonly Project[] | null;
   readonly defaultFolder: string;
+  readonly userHome: string | null;
   readonly onOpenCard: (cardId: number) => void;
   readonly onClose: () => void;
 }
@@ -135,22 +143,22 @@ interface PickerLeaf extends SessionTreeEntry {
   readonly session: PickerSession;
 }
 
-function liveLeaf(summary: SessionSummary, pending: boolean): TreeLeafInput<PickerLeaf> {
+function liveLeaf(summary: SessionSummary): TreeLeafInput<PickerLeaf> {
   return {
     key: summary.session.id,
-    folder: summary.projectPath,
+    folder: summary.session.cwd ?? summary.projectPath,
     item: {
       session: { kind: 'live', summary },
       title: sessionTitleOf(summary),
       lastActivityAt: summary.session.lastActivityAt,
       paused: summary.session.state === 'paused',
       running: true,
-      busy: summary.session.cardId === null && pending,
+      makesCard: summary.session.cardId === null,
     },
   };
 }
 
-function historyLeaf(machine: MachineSession, pending: boolean): TreeLeafInput<PickerLeaf> {
+function historyLeaf(machine: MachineSession): TreeLeafInput<PickerLeaf> {
   return {
     key: machine.id,
     folder: machine.cwd,
@@ -160,14 +168,18 @@ function historyLeaf(machine: MachineSession, pending: boolean): TreeLeafInput<P
       lastActivityAt: machine.lastActivityAt,
       paused: false,
       running: false,
-      busy: pending,
+      makesCard: true,
     },
   };
 }
 
 function newestFirst(left: TreeLeafInput<PickerLeaf>, right: TreeLeafInput<PickerLeaf>): number {
-  return right.item.lastActivityAt.localeCompare(left.item.lastActivityAt);
+  const leftAt = left.item.lastActivityAt;
+  const rightAt = right.item.lastActivityAt;
+  return leftAt === rightAt ? 0 : leftAt > rightAt ? -1 : 1;
 }
+
+const noHistory: readonly MachineSession[] = [];
 
 export function SessionPicker({
   sessions,
@@ -176,6 +188,7 @@ export function SessionPicker({
   failure,
   projects,
   defaultFolder,
+  userHome,
   onOpenCard,
   onClose,
 }: SessionPickerProps) {
@@ -191,29 +204,40 @@ export function SessionPicker({
   const { error, pending, perform } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
   const treeId = useId();
-  const liveCandidates = sessionsToAdd(sessions ?? [], openCardIds);
-  const liveIds = new Set(liveCandidates.map((summary) => summary.session.id));
-  const leaves = [
-    ...liveCandidates.map((summary) => liveLeaf(summary, pending)),
-    ...(allSessions ? (machine.list?.machine ?? []) : [])
-      .filter((entry) => !liveIds.has(entry.id))
-      .map((entry) => historyLeaf(entry, pending)),
-  ].sort(newestFirst);
+  const liveCandidates = useMemo(
+    () => sessionsToAdd(sessions ?? [], openCardIds),
+    [sessions, openCardIds],
+  );
+  const history = allSessions ? (machine.list?.machine ?? noHistory) : noHistory;
+  const leaves = useMemo(() => {
+    const liveIds = new Set(liveCandidates.map((summary) => summary.session.id));
+    return [
+      ...liveCandidates.map(liveLeaf),
+      ...history.filter((entry) => !liveIds.has(entry.id)).map(historyLeaf),
+    ].sort(newestFirst);
+  }, [liveCandidates, history]);
   const search = query.trim();
-  const home = allSessions ? (machine.list?.home ?? null) : null;
-  const matching = new Set(
-    fuzzyRank(search, leaves, (leaf) => `${leaf.item.title} ${shownPathOf(leaf.folder, home)}`),
-  );
-  const shown = search === '' ? leaves : leaves.filter((leaf) => matching.has(leaf));
-  const tree = buildSessionTree(shown, home);
-  const highlightPath = new Set(
-    highlightedSessionId === null ? [] : ancestorKeysOf(tree, highlightedSessionId),
-  );
-  const startsCollapsed = search === '' && collapsedByDefault(leaves.length);
-  const rows = visibleTreeRows(
-    tree,
-    (key) => expandedByHand.get(key) ?? (highlightPath.has(key) || !startsCollapsed),
-  );
+  const home = userHome ?? (allSessions ? (machine.list?.home ?? null) : null);
+  const tree = useMemo(() => {
+    if (search === '') return buildSessionTree(leaves, home);
+    const matching = new Set(
+      fuzzyRank(search, leaves, (leaf) => `${leaf.item.title} ${shownPathOf(leaf.folder, home)}`),
+    );
+    return buildSessionTree(
+      leaves.filter((leaf) => matching.has(leaf)),
+      home,
+    );
+  }, [leaves, search, home]);
+  const rows = useMemo(() => {
+    const highlightPath = new Set(
+      highlightedSessionId === null ? [] : ancestorKeysOf(tree, highlightedSessionId),
+    );
+    const startsCollapsed = search === '' && collapsedByDefault(leaves.length);
+    return visibleTreeRows(
+      tree,
+      (key) => expandedByHand.get(key) ?? (highlightPath.has(key) || !startsCollapsed),
+    );
+  }, [tree, highlightedSessionId, search, leaves.length, expandedByHand]);
   const indexOfKey = (key: string | null) =>
     key === null ? -1 : rows.findIndex((row) => row.node.key === key);
   const firstSessionIndex = rows.findIndex((row) => row.node.kind === 'session');
@@ -223,7 +247,7 @@ export function SessionPicker({
   const chosenIndex = indexOfKey(chosenKey);
   const activeIndex =
     rows.length === 0 ? -1 : chosenIndex === -1 ? (fallbackIndex ?? 0) : chosenIndex;
-  const rowId = (index: number) => `${treeId}-row-${String(index)}`;
+  const rowId = useCallback((index: number) => `${treeId}-row-${String(index)}`, [treeId]);
 
   useEffect(() => {
     if (activeIndex === -1) return;
@@ -231,35 +255,48 @@ export function SessionPicker({
     row?.scrollIntoView({ block: 'nearest' });
   }, [activeIndex, treeId]);
 
-  const setExpanded = (key: string, expanded: boolean) => {
+  const setExpanded = useCallback((key: string, expanded: boolean) => {
     setExpandedByHand((previous) => new Map(previous).set(key, expanded));
-  };
+  }, []);
 
-  const choose = (session: PickerSession) => {
-    if (session.kind === 'live') {
-      const { cardId } = session.summary.session;
-      if (cardId !== null) {
-        onOpenCard(cardId);
+  const choose = useCallback(
+    (session: PickerSession) => {
+      if (session.kind === 'live') {
+        const { cardId } = session.summary.session;
+        if (cardId !== null) {
+          onOpenCard(cardId);
+          return;
+        }
+        if (pending) return;
+        perform(async () => {
+          onOpenCard(await ensureCardOfSession(session.summary));
+        });
         return;
       }
       if (pending) return;
       perform(async () => {
-        onOpenCard(await ensureCardOfSession(session.summary));
+        onOpenCard((await resumeMachineSession(session.machine.id)).cardId);
       });
-      return;
-    }
-    if (pending) return;
-    perform(async () => {
-      onOpenCard((await resumeMachineSession(session.machine.id)).cardId);
-    });
-  };
+    },
+    [onOpenCard, pending, perform],
+  );
 
-  const pick = (index: number) => {
-    const row = rows[index];
-    if (row === undefined) return;
-    if (row.node.kind === 'session') choose(row.node.item.session);
-    else setExpanded(row.node.key, row.expanded !== true);
-  };
+  const pick = useCallback(
+    (index: number) => {
+      const row = rows[index];
+      if (row === undefined) return;
+      if (row.node.kind === 'session') choose(row.node.item.session);
+      else setExpanded(row.node.key, row.expanded !== true);
+    },
+    [rows, choose, setExpanded],
+  );
+
+  const activate = useCallback(
+    (index: number) => {
+      setChosenKey(rows[index]?.node.key ?? null);
+    },
+    [rows],
+  );
 
   const followKey = (event: KeyboardEvent<HTMLElement>, arrowsAcross: boolean) => {
     if (!arrowsAcross && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
@@ -367,10 +404,9 @@ export function SessionPicker({
             rows={rows}
             activeIndex={activeIndex}
             rowId={rowId}
-            timeOf={(iso) => timeSince(iso, openedAt)}
-            onActivate={(index) => {
-              setChosenKey(rows[index]?.node.key ?? null);
-            }}
+            now={openedAt}
+            pending={pending}
+            onActivate={activate}
             onPick={pick}
             onKeyDown={(event) => {
               followKey(event, true);

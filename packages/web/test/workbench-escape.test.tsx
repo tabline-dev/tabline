@@ -7,6 +7,7 @@ const client = vi.hoisted(() => ({
   listCards: vi.fn(),
   listProjects: vi.fn(),
   listSessions: vi.fn(),
+  getMachine: vi.fn(() => Promise.resolve({ userHome: '/home/someone' })),
   getUsage: vi.fn(() => Promise.resolve(null)),
   getCard: vi.fn(),
 }));

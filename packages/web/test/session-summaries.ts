@@ -11,6 +11,7 @@ export interface SessionSummaryOptions {
   readonly claudePid?: number | null;
   readonly lastMessage?: string | null;
   readonly lastActivityAt?: string;
+  readonly cwd?: string | null;
 }
 
 export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}): SessionSummary {
@@ -30,6 +31,7 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       pauseReason: null,
       contextPercent: null,
       costUsd: null,
+      cwd: options.cwd ?? null,
       state: options.state ?? 'idle',
       startedAt: '2026-12-01T10:00:00.000Z',
       lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',

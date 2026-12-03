@@ -108,6 +108,7 @@ export interface Session {
   readonly pauseReason: PauseReason | null;
   readonly contextPercent: number | null;
   readonly costUsd: number | null;
+  readonly cwd: string | null;
 }
 
 export interface CardView {

@@ -55,6 +55,7 @@ interface PickerOptions {
   readonly failure?: string | null;
   readonly projects?: readonly Project[] | null;
   readonly defaultFolder?: string;
+  readonly userHome?: string | null;
 }
 
 const knownProjects: readonly Project[] = [
@@ -73,6 +74,7 @@ function renderPicker(options: PickerOptions = {}) {
       failure={options.failure ?? null}
       projects={options.projects === undefined ? knownProjects : options.projects}
       defaultFolder={options.defaultFolder ?? '/work/beta'}
+      userHome={options.userHome ?? null}
       onOpenCard={onOpenCard}
       onClose={onClose}
     />,
@@ -145,6 +147,30 @@ describe('SessionPicker', () => {
     ]);
     expect(document.querySelector('.session-indicator')).toBeNull();
     expect(screen.queryByText(/needs you|working|idle/i)).toBeNull();
+  });
+
+  it('shows the home folder as ~ without all sessions on this machine', () => {
+    renderPicker({ userHome: '/home/someone' });
+    expect(rowNames()[0]).toBe('v ~/Projects/tracker, 1 session');
+  });
+
+  it('places a live session under the folder it started in', () => {
+    renderPicker({
+      sessions: [
+        sessionSummaryOf('sub', {
+          title: 'In web',
+          projectPath: '/work/app',
+          cwd: '/work/app/web',
+        }),
+        sessionSummaryOf('root', { title: 'At root', projectPath: '/work/app' }),
+      ],
+    });
+    expect(rowNames()).toEqual([
+      'v /work/app, 2 sessions',
+      '  At root, 1 d ago',
+      '  v web, 1 session',
+      '    In web, 1 d ago',
+    ]);
   });
 
   it('marks a paused session with the pause icon', () => {

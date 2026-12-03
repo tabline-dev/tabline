@@ -22,7 +22,7 @@ export interface RouteContext {
   readonly cardLaunches: Map<number, string>;
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
-  readonly home: string;
+  readonly userHome: string;
 }
 
 export interface RouteResult {

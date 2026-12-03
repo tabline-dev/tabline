@@ -37,6 +37,13 @@ function setup() {
 }
 
 describe('recordSession', () => {
+  it('records the folder a session started in and keeps it through sightings without one', () => {
+    const { db, sighting } = setup();
+    expect(recordSession(db, sighting({ cwd: '/work/app/web' })).cwd).toBe('/work/app/web');
+    expect(recordSession(db, sighting()).cwd).toBe('/work/app/web');
+    expect(recordSession(db, sighting({ cwd: '/work/app/api' })).cwd).toBe('/work/app/api');
+  });
+
   it('stores the Claude Code process id of the latest sighting', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting({ claudePid: 42 }));

@@ -319,7 +319,7 @@ async function dispatch(
     cardLaunches: setup.cardLaunches,
     machineSessions: setup.machineSessions,
     machineScanWaitMs: setup.machineScanWaitMs,
-    home: setup.userHome,
+    userHome: setup.userHome,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();

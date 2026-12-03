@@ -261,6 +261,12 @@ export const apiRoutes: readonly Route[] = [
   },
   {
     method: 'GET',
+    pattern: /^\/api\/machine$/,
+    changesData: false,
+    handle: ({ userHome }) => ok({ userHome }),
+  },
+  {
+    method: 'GET',
     pattern: /^\/api\/usage$/,
     changesData: false,
     handle: ({ db }) => ok(latestUsage(db)),

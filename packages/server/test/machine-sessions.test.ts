@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createMachineSessionScanner } from '../src/machine-sessions.ts';
@@ -122,6 +122,37 @@ describe('machine session scanner', () => {
       complete: true,
       transcripts: [],
     });
+  });
+
+  it('finds the folder of a session whose first record is longer than 64 KB', async () => {
+    const root = tempFolder('trk-machine-');
+    writeTranscript(root, '-work-app', `${firstId}.jsonl`, [
+      JSON.stringify({ type: 'user', cwd: '/work/app', message: { content: 'x'.repeat(100_000) } }),
+      aiTitle('Long start'),
+    ]);
+    const [transcript] = (await createMachineSessionScanner(root).scan(10_000)).transcripts;
+    expect(transcript).toMatchObject({ id: firstId, cwd: '/work/app' });
+  });
+
+  it('gives up on a folder that is not named in the first megabyte', async () => {
+    const root = tempFolder('trk-machine-');
+    writeTranscript(root, '-work-app', `${firstId}.jsonl`, [
+      reply('y'.repeat(1_100_000)),
+      prompt('/work/app', 'Too late'),
+    ]);
+    expect((await createMachineSessionScanner(root).scan(10_000)).transcripts).toEqual([]);
+  });
+
+  it('neither lists nor finds a transcript that is a symbolic link', async () => {
+    const root = tempFolder('trk-machine-');
+    const outside = writeTranscript(tempFolder('trk-outside-'), 'any', 'secret.jsonl', [
+      prompt('/work/secret', 'Private'),
+    ]);
+    mkdirSync(join(root, '-work-app'));
+    symlinkSync(outside, join(root, '-work-app', `${firstId}.jsonl`));
+    const scanner = createMachineSessionScanner(root);
+    expect((await scanner.scan(10_000)).transcripts).toEqual([]);
+    expect(await scanner.find(firstId)).toBeNull();
   });
 
   it('finds the transcript of one session by its id', async () => {

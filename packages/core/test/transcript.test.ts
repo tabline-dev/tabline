@@ -9,6 +9,7 @@ import {
   transcriptHeadBytes,
   transcriptTailBytes,
   wholeHeadText,
+  wholeTailText,
 } from '../src/transcript.ts';
 
 function tempHome(): string {
@@ -218,6 +219,36 @@ describe('summarizeTranscript', () => {
   it('takes the title from the tail the way hooks do', () => {
     const tail = lines([aiTitle('Generated'), customTitle('Renamed')]);
     expect(summarizeTranscript('', tail).title).toEqual({ text: 'Renamed', kind: 'custom-title' });
+  });
+
+  it('reads records around bytes that are not UTF-8', () => {
+    const broken = Buffer.concat([
+      Buffer.from('\xff\xfe garbage\n', 'latin1'),
+      Buffer.from(`${userPrompt('Survives')}\n`),
+    ]);
+    const head = wholeHeadText(broken, false);
+    expect(summarizeTranscript(head, head)).toMatchObject({
+      cwd: '/work/app',
+      firstPrompt: 'Survives',
+    });
+  });
+
+  it('drops a character cut in half where the tail starts and keeps the next record', () => {
+    const record = `${aiTitle('Kept')}\n`;
+    const cut = Buffer.concat([
+      Buffer.from('я').subarray(1),
+      Buffer.from(`tail of a line\n${record}`),
+    ]);
+    expect(wholeTailText(cut, 10)).toBe(record);
+  });
+
+  it('reads the last record of a transcript without a final newline', () => {
+    const head = wholeHeadText(Buffer.from(userPrompt('No newline')), false);
+    expect(summarizeTranscript(head, aiTitle('Last')).title).toEqual({
+      text: 'Last',
+      kind: 'ai-title',
+    });
+    expect(summarizeTranscript(head, '').firstPrompt).toBe('No newline');
   });
 
   it('drops the line a cut head ends inside of', () => {

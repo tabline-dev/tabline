@@ -16,6 +16,7 @@ import { readStored, writeStored } from '../workbench/stored.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
+import { useUserHome } from '../workbench/use-user-home.ts';
 import { useView } from '../workbench/use-view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
@@ -87,6 +88,7 @@ export function Workbench() {
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
+  const userHome = useUserHome();
   const usage = useLastReady(useLive('usage', getUsage));
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
   const allCards = loadedCards ?? [];
@@ -280,6 +282,7 @@ export function Workbench() {
           failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
           projects={projects}
           defaultFolder={defaultFolderOf(projects ?? [], filterProjectId, allCards)}
+          userHome={userHome}
           onOpenCard={openInEditor}
           onClose={() => {
             setSessionListRequest(null);
