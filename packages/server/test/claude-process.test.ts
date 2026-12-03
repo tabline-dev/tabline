@@ -5,7 +5,9 @@ import {
   isClaudeCommandLine,
   type ProcessEntry,
   type ProcessTable,
+  processTableOfThisSystem,
   procProcessTable,
+  psProcessTable,
   resumedSessionOf,
   stopClaudeProcess,
 } from '../src/claude-process.ts';
@@ -189,5 +191,88 @@ describe('stopClaudeProcess', () => {
     expect(await stopClaudeProcess(table, 4242, 200)).toBe('still-running');
     expect(Date.now() - started).toBeGreaterThanOrEqual(190);
     expect(table.terminated).toEqual([4242]);
+  });
+});
+
+const recordedMacPs = [
+  '    1     0     0 Ss   /sbin/launchd',
+  '  612     1   501 S    /Applications/Ghostty.app/Contents/MacOS/ghostty',
+  ' 4242  4100   501 S+   node /Users/ana/.nvm/versions/node/v24.18.0/bin/claude --resume 0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d',
+  ' 4243  4100   501 T+   claude',
+  ' 4300     1   501 Z    (claude)',
+  '',
+].join('\n');
+
+describe('psProcessTable', () => {
+  function psTable(output: () => string) {
+    let runs = 0;
+    const table = psProcessTable(() => {
+      runs += 1;
+      return output();
+    });
+    return { table, runs: () => runs };
+  }
+
+  it('reads the owner, parent, state and command line of a process from ps', () => {
+    const { table } = psTable(() => recordedMacPs);
+    expect(table.read(4242)).toEqual({
+      userId: 501,
+      parentId: 4100,
+      commandLine: [
+        'node',
+        '/Users/ana/.nvm/versions/node/v24.18.0/bin/claude',
+        '--resume',
+        '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d',
+      ],
+      stopped: false,
+    });
+    expect(table.read(4243)).toMatchObject({ commandLine: ['claude'], stopped: true });
+  });
+
+  it('lists the running processes and finds no zombie or missing one', () => {
+    const { table } = psTable(() => recordedMacPs);
+    expect(table.list()).toEqual([1, 612, 4242, 4243]);
+    expect(table.read(4300)).toBeNull();
+    expect(table.read(9999)).toBeNull();
+  });
+
+  it('runs ps once for a burst of reads', () => {
+    const { table, runs } = psTable(() => recordedMacPs);
+    table.list();
+    table.read(4242);
+    table.read(4243);
+    expect(runs()).toBe(1);
+  });
+
+  it('knows no environment, so it finds no card launch by its variables', () => {
+    const { table } = psTable(() => recordedMacPs);
+    expect(table.environmentOf(4242)).toEqual([]);
+    expect(table.checksUnavailable()).toBeNull();
+  });
+
+  it('says the process checks are unavailable when ps cannot run', () => {
+    const { table } = psTable(() => {
+      throw new Error('spawn ps ENOENT');
+    });
+    expect(table.read(4242)).toBeNull();
+    expect(table.checksUnavailable()).toMatch(/ps/);
+  });
+});
+
+describe('processTableOfThisSystem', () => {
+  it('reads /proc where it exists', () => {
+    const root = fakeProc({
+      '4242': { status: statusOf('S (sleeping)', 1000), cmdline: 'claude\0' },
+    });
+    const table = processTableOfThisSystem({ procRoot: root, runPs: () => '' });
+    expect(table.read(4242)?.commandLine).toEqual(['claude']);
+  });
+
+  it('falls back to ps where there is no /proc, as on macOS', () => {
+    const table = processTableOfThisSystem({
+      procRoot: join(tempFolder('trk-noproc-'), 'proc'),
+      runPs: () => recordedMacPs,
+    });
+    expect(table.read(4243)?.stopped).toBe(true);
   });
 });

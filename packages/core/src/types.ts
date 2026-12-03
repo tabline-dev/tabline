@@ -29,6 +29,7 @@ export interface UsageLimit {
   readonly usedPercent: number;
   readonly resetsAt: string;
   readonly pauseAtPercent: number;
+  readonly pausedUntil: string;
 }
 
 export const sessionTitleKinds = ['ai-title', 'agent-name', 'custom-title'] as const;

@@ -10,7 +10,7 @@ import {
 } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import { ok, type RouteContext, type RouteResult } from './routes.ts';
-import type { StepSender } from './send-steps.ts';
+import { refuseUnverifiable, type StepSender } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
 import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
 
@@ -19,14 +19,23 @@ export const defaultResumeCheckMs = 30_000;
 const resetMessage = 'The usage limit has reset. Continue where you left off.';
 const continueMessage = 'Continue where you left off.';
 
-type Resumption = 'resumed' | 'no-pane' | 'other-program';
+type Unreachable = 'no-pane' | 'other-program' | { readonly unverifiable: string };
+type Resumption = 'resumed' | Unreachable;
 
-async function pasteAndClearPause(sender: StepSender, session: Session): Promise<Resumption> {
+async function clearPauseAndPaste(sender: StepSender, session: Session): Promise<Resumption> {
   const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
+  if (pane.kind === 'unverifiable') return { unverifiable: pane.reason };
   if (pane.kind !== 'session-pane') return pane.kind;
   const message = session.pauseReason === 'usage' ? resetMessage : continueMessage;
-  await pasteIntoPane(pane.tmux, pane.paneId, message);
   clearPause(sender.db, session.id);
+  try {
+    await pasteIntoPane(pane.tmux, pane.paneId, message);
+  } catch (error) {
+    if (session.pauseReason !== null) {
+      pauseSession(sender.db, session.id, session.pauseReason, session.pausedUntil);
+    }
+    throw error;
+  }
   return 'resumed';
 }
 
@@ -35,17 +44,26 @@ function stillPaused(db: DatabaseSync, sessionId: string): Session | null {
   return session.state === 'paused' ? session : null;
 }
 
+function dueForUsageResume(db: DatabaseSync, sessionId: string, now: Date): Session | null {
+  const session = stillPaused(db, sessionId);
+  if (session === null || session.pauseReason !== 'usage' || session.pausedUntil === null) {
+    return null;
+  }
+  return session.pausedUntil <= now.toISOString() ? session : null;
+}
+
+function describeUnreachable(outcome: Unreachable): string {
+  if (outcome === 'no-pane') return 'the session has no live tmux pane';
+  if (outcome === 'other-program') return 'the session pane runs another program';
+  return `the board cannot check processes (${outcome.unverifiable})`;
+}
+
 export interface UsageResumeOptions {
   readonly intervalMs: number;
   readonly onChange: () => void;
   readonly logRefusal: (line: string) => void;
   readonly logFailure: (error: unknown) => void;
 }
-
-const refusalReasons = {
-  'no-pane': 'the session has no live tmux pane',
-  'other-program': 'the session pane runs another program',
-} as const;
 
 export function startResumingAfterUsageReset(
   sender: StepSender,
@@ -56,22 +74,22 @@ export function startResumingAfterUsageReset(
   let stopped = false;
   const resumeOne = async (sessionId: string) => {
     const outcome = await sender.sends.hold(sessionId, async () => {
-      const session = stillPaused(sender.db, sessionId);
+      const session = dueForUsageResume(sender.db, sessionId, new Date());
       if (session === null || stopped) return null;
-      return await pasteAndClearPause(sender, session);
+      return await clearPauseAndPaste(sender, session);
     });
+    if (outcome === null) return;
     if (outcome === 'resumed') {
       loggedRefusals.delete(sessionId);
       options.onChange();
+      return;
     }
-    if (outcome === 'no-pane' || outcome === 'other-program') {
-      if (!loggedRefusals.has(sessionId)) {
-        options.logRefusal(
-          `could not resume session ${sessionId} after the usage reset: ${refusalReasons[outcome]}`,
-        );
-      }
-      loggedRefusals.add(sessionId);
+    if (!loggedRefusals.has(sessionId)) {
+      options.logRefusal(
+        `could not resume session ${sessionId} after the usage reset: ${describeUnreachable(outcome)}`,
+      );
     }
+    loggedRefusals.add(sessionId);
   };
   const check = async () => {
     if (running) return;
@@ -105,7 +123,8 @@ function senderOf(context: RouteContext): StepSender {
   return { db, env, processes, sends };
 }
 
-function refuseUnreachable(kind: 'no-pane' | 'other-program'): never {
+function refuseUnreachable(kind: Unreachable): never {
+  if (typeof kind === 'object') refuseUnverifiable(kind.unverifiable);
   if (kind === 'other-program') {
     throw new HttpError(
       409,
@@ -125,6 +144,7 @@ export async function pauseSessionByHand(
     const session = getSession(sender.db, sessionId);
     if (session.state === 'paused') return ok(session);
     const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
+    if (pane.kind === 'unverifiable') refuseUnverifiable(pane.reason);
     if (pane.kind !== 'session-pane') refuseUnreachable(pane.kind);
     await sendKeyToPane(pane.tmux, pane.paneId, 'Escape');
     return ok(pauseSession(sender.db, sessionId, 'manual', null));
@@ -152,7 +172,7 @@ export async function resumePausedSession(
     const session = stillPaused(sender.db, sessionId);
     if (session === null) return ok(getSession(sender.db, sessionId));
     refuseWhileUsageStillHigh(sender.db, sessionId);
-    const outcome = await pasteAndClearPause(sender, session);
+    const outcome = await clearPauseAndPaste(sender, session);
     if (outcome !== 'resumed') refuseUnreachable(outcome);
     return ok(getSession(sender.db, sessionId));
   });

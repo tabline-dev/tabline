@@ -1,9 +1,12 @@
+import { randomBytes } from 'node:crypto';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,6 +21,7 @@ import { shellQuote } from '../shell-quote.ts';
 export const statusLineUsage = 'trk statusline [--install [--replace]]';
 
 const bareCommand = 'trk statusline';
+const earlierTrackerCommand = /main\.ts'? statusline$/;
 
 type Settings = Record<string, unknown>;
 
@@ -84,7 +88,10 @@ export function installStatusLine(args: readonly string[], io: Io): number {
     io.out(`The tracker status line is already set in ${path}`);
     return 0;
   }
-  if (current !== undefined && currentCommand !== bareCommand && values.replace !== true) {
+  const earlierOfOurs =
+    currentCommand !== null &&
+    (currentCommand === bareCommand || earlierTrackerCommand.test(currentCommand));
+  if (current !== undefined && !earlierOfOurs && values.replace !== true) {
     throw new UsageError(
       `${path} already sets a status line (${currentCommand ?? JSON.stringify(current)}); pass --replace to replace it`,
     );
@@ -95,9 +102,16 @@ export function installStatusLine(args: readonly string[], io: Io): number {
       'The command names node and trk by absolute paths, so it works where trk is not on PATH. ' +
       'Run trk statusline --install again after moving or upgrading Node.',
   );
-  mkdirSync(dirname(path), { recursive: true });
-  const temporary = `${path}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify({ ...settings, statusLine: wanted }, null, 2)}\n`);
-  renameSync(temporary, path);
+  writeSettings(path, { ...settings, statusLine: wanted });
   return 0;
+}
+
+function writeSettings(path: string, settings: Settings): void {
+  const target = existsSync(path) ? realpathSync(path) : path;
+  const mode = existsSync(target) ? statSync(target).mode & 0o777 : 0o644;
+  mkdirSync(dirname(target), { recursive: true });
+  const temporary = `${target}.${randomBytes(6).toString('hex')}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(settings, null, 2)}\n`, { mode });
+  chmodSync(temporary, mode);
+  renameSync(temporary, target);
 }

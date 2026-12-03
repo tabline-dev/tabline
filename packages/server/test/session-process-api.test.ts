@@ -9,7 +9,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { procProcessTable } from '../src/claude-process.ts';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer } from './harness.ts';
-import { testProcesses } from './process-harness.ts';
+import { noProcesses, testProcesses } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
 import { privateTmux, recordingProgram, waitFor } from './tmux-harness.ts';
 
@@ -201,6 +201,42 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/continue', () => {
     await pause();
     expect((await server.api('POST', continuePath, {})).status).toBe(409);
     expect(processes.continued).toEqual([]);
+  });
+
+  it('refuses a session that runs outside tmux with a reason of its own', async () => {
+    const server = await startTestServer();
+    recordSession(server.seed, {
+      id: sessionId,
+      projectId: ensureProject(server.seed, tempFolder('trk-process-')).id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    expect(await server.api('POST', continuePath, {})).toMatchObject({
+      status: 409,
+      body: { reason: 'outside-tmux' },
+    });
+  });
+
+  it('refuses with a reason of its own when it cannot check processes on this system', async () => {
+    const server = await startTestServer({
+      claudeProcesses: { ...noProcesses(), checksUnavailable: () => 'there is no /proc' },
+    });
+    const { tmux } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', sessionName, '--', 'sleep', '30']);
+    recordSession(server.seed, {
+      id: sessionId,
+      projectId: ensureProject(server.seed, tempFolder('trk-process-')).id,
+      tmuxTarget: sessionName,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    expect(await server.api('POST', continuePath, {})).toMatchObject({
+      status: 409,
+      body: { reason: 'process-checks-unavailable' },
+    });
   });
 
   it('refuses a session that has ended and offers to resume it', async () => {

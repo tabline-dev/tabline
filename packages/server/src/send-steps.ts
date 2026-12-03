@@ -22,13 +22,26 @@ export function currentSessionOfCard(db: DatabaseSync, cardId: number): Session 
   return sessionsOfCard(db, cardId).find((session) => session.state !== 'ended');
 }
 
-export type Delivery = 'sent' | 'pasted-without-enter' | 'no-pane' | 'other-program';
+export type Delivery =
+  | 'sent'
+  | 'pasted-without-enter'
+  | 'no-pane'
+  | 'other-program'
+  | { readonly unverifiable: string };
 
 export interface StepSender {
   readonly db: DatabaseSync;
   readonly env: NodeJS.ProcessEnv;
   readonly processes: ProcessTable;
   readonly sends: KeyedLock;
+}
+
+export function refuseUnverifiable(reason: string): never {
+  throw new HttpError(
+    409,
+    `The board cannot check which program runs in the session pane (${reason}), so it left it alone`,
+    'process-checks-unavailable',
+  );
 }
 
 export async function deliverSteps(
@@ -39,6 +52,7 @@ export async function deliverSteps(
   choice: StepsChoice,
 ): Promise<Delivery> {
   const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
+  if (pane.kind === 'unverifiable') return { unverifiable: pane.reason };
   if (pane.kind !== 'session-pane') return pane.kind;
   const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepsMessage(cardId, steps, choice));
   return pasted === 'submitted' ? 'sent' : 'pasted-without-enter';
@@ -66,6 +80,7 @@ async function sendChosenSteps(
   const choice: StepsChoice = itemIds.length === 0 ? 'open-steps' : 'chosen-steps';
   const delivery =
     session === undefined ? 'no-pane' : await deliverSteps(sender, session, cardId, steps, choice);
+  if (typeof delivery === 'object') refuseUnverifiable(delivery.unverifiable);
   if (delivery === 'other-program') {
     throw new HttpError(
       409,

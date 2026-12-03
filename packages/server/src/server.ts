@@ -21,7 +21,7 @@ import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.
 import {
   claudeStopTimeoutMs,
   type ProcessTable,
-  procProcessTable,
+  processTableOfThisSystem,
   type StopOutcome,
   stopClaudeProcess,
 } from './claude-process.ts';
@@ -103,7 +103,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const changes = createChangeFeed(db, options.changePollMs ?? 500, (error) => {
     logFailure(options.home, error);
   });
-  const processes = options.claudeProcesses ?? procProcessTable();
+  const processes = options.claudeProcesses ?? processTableOfThisSystem();
   const sends = createKeyedLock();
   const stepSender = { db, env, processes, sends };
   const autoSender = createAutoSender(db, {

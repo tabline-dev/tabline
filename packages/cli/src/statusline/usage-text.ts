@@ -18,15 +18,28 @@ export function statusLineOf(usage: UsageWindows | null, paused: boolean): strin
   return parts.join(' · ');
 }
 
-function localClock(iso: string): string {
-  const time = new Date(iso);
-  return `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0');
 }
 
-export function usagePauseReason(limit: UsageLimit): string {
+function localDate(time: Date): string {
+  return `${String(time.getFullYear())}-${twoDigits(time.getMonth() + 1)}-${twoDigits(time.getDate())}`;
+}
+
+function localClock(iso: string, now: Date): string {
+  const time = new Date(iso);
+  const clock = `${twoDigits(time.getHours())}:${twoDigits(time.getMinutes())}`;
+  return localDate(time) === localDate(now) ? clock : `${clock} on ${localDate(time)}`;
+}
+
+export const manualPauseReason =
+  'This session is paused from the tracker board. Stop working now and wait; ' +
+  'the user resumes you with Resume now on the board.';
+
+export function usagePauseReason(limit: UsageLimit, now = new Date()): string {
   return (
     `Usage is at ${wholePercent(limit.usedPercent)} of the ${windowLengths[limit.window]} limit ` +
     `(pause at ${String(limit.pauseAtPercent)}%). Stop working now and wait; ` +
-    `the board resumes you after the reset at ${localClock(limit.resetsAt)}.`
+    `the board resumes you after the reset at ${localClock(limit.pausedUntil, now)}.`
   );
 }

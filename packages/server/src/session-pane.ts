@@ -23,7 +23,8 @@ export interface LivePane {
 export type PaneOfSession =
   | { readonly kind: 'session-pane'; readonly tmux: Tmux; readonly paneId: string }
   | { readonly kind: 'no-pane' }
-  | { readonly kind: 'other-program' };
+  | { readonly kind: 'other-program' }
+  | { readonly kind: 'unverifiable'; readonly reason: string };
 
 export async function liveTarget(
   tmux: Tmux,
@@ -91,7 +92,10 @@ export async function paneRunningSession(
   const found = await paneOfLiveSession(env, session);
   if (found === null) return { kind: 'no-pane' };
   if (claudeHeldByPane(db, processes, found.pane, session) === null) {
-    return { kind: 'other-program' };
+    const unavailable = processes.checksUnavailable?.() ?? null;
+    return unavailable === null
+      ? { kind: 'other-program' }
+      : { kind: 'unverifiable', reason: unavailable };
   }
   return { kind: 'session-pane', tmux: found.tmux, paneId: found.pane.paneId };
 }

@@ -1,6 +1,7 @@
 import { getSession } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import { ok, type RouteContext, type RouteResult } from './routes.ts';
+import { refuseUnverifiable } from './send-steps.ts';
 import { sessionProcessOf } from './session-pane.ts';
 
 export async function reportSessionProcess(
@@ -17,10 +18,20 @@ export async function continueSessionProcess(
   sessionId: string,
 ): Promise<RouteResult> {
   const { db, env, processes } = context;
-  const found = await sessionProcessOf(db, env, processes, getSession(db, sessionId));
+  const session = getSession(db, sessionId);
+  if (session.state !== 'ended' && (session.tmuxTarget === null || session.tmuxSocket === null)) {
+    throw new HttpError(
+      409,
+      'The session runs outside tmux, so the board cannot continue it',
+      'outside-tmux',
+    );
+  }
+  const found = await sessionProcessOf(db, env, processes, session);
   if (found.state === 'ended') {
     throw new HttpError(409, 'The session has ended; resume it instead', 'session-ended');
   }
+  const unavailable = found.claudePid === null ? (processes.checksUnavailable?.() ?? null) : null;
+  if (unavailable !== null) refuseUnverifiable(unavailable);
   if (found.claudePid === null) {
     throw new HttpError(
       409,

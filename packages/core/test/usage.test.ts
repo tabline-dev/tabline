@@ -48,9 +48,32 @@ describe('the usage snapshot', () => {
     recordUsage(db, { fiveHour: { usedPercent: 30, resetsAt: fiveHourReset }, sevenDay: null });
     expect(latestUsage(db)).toMatchObject({
       fiveHour: { usedPercent: 30, resetsAt: fiveHourReset },
-      sevenDay: null,
+      sevenDay: { usedPercent: 41, resetsAt: sevenDayReset },
     });
     expect(latestUsage(db)?.observedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('keeps the newer numbers when an idle session reports stale, lower ones', () => {
+    const { db } = setup();
+    const current = {
+      fiveHour: { usedPercent: 82, resetsAt: fiveHourReset },
+      sevenDay: { usedPercent: 41, resetsAt: sevenDayReset },
+    };
+    recordUsage(db, current, new Date('2026-12-03T12:00:00.000Z'));
+    const stale = {
+      fiveHour: { usedPercent: 30, resetsAt: fiveHourReset },
+      sevenDay: { usedPercent: 20, resetsAt: '2026-12-01T09:00:00.000Z' },
+    };
+    expect(recordUsage(db, stale, new Date('2026-12-03T12:05:00.000Z'))).toBe(false);
+    expect(latestUsage(db)).toEqual({ ...current, observedAt: '2026-12-03T12:00:00.000Z' });
+  });
+
+  it('takes a window that resets later as the current one, even at a lower percent', () => {
+    const { db } = setup();
+    recordUsage(db, { fiveHour: { usedPercent: 95, resetsAt: fiveHourReset }, sevenDay: null });
+    const nextWindow = { usedPercent: 3, resetsAt: '2026-12-03T20:00:00.000Z' };
+    recordUsage(db, { fiveHour: nextWindow, sevenDay: null });
+    expect(latestUsage(db)?.fiveHour).toEqual(nextWindow);
   });
 
   it('writes nothing when the same values arrive again within a minute', () => {
@@ -76,7 +99,18 @@ describe('the usage limit of a card', () => {
       usedPercent: 90,
       resetsAt: sevenDayReset,
       pauseAtPercent: 80,
+      pausedUntil: sevenDayReset,
     });
+  });
+
+  it('pauses until the latest reset among the windows that reached the threshold', () => {
+    const fiveHourHigher = { ...usage, fiveHour: { usedPercent: 95, resetsAt: fiveHourReset } };
+    expect(usageLimitReached(fiveHourHigher, 80, beforeResets)).toMatchObject({
+      window: 'five-hour',
+      usedPercent: 95,
+      pausedUntil: sevenDayReset,
+    });
+    expect(usageLimitReached(fiveHourHigher, 91, beforeResets)?.pausedUntil).toBe(fiveHourReset);
   });
 
   it('is not reached below the threshold or without one', () => {

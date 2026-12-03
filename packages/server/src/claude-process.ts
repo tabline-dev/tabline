@@ -1,4 +1,5 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -16,6 +17,7 @@ export interface ProcessTable {
   readonly environmentOf: (pid: number) => readonly string[];
   readonly terminate: (pid: number) => void;
   readonly continueProcess: (pid: number) => void;
+  readonly checksUnavailable?: () => string | null;
 }
 
 export type StopOutcome = 'not-running' | 'stopped' | 'not-claude' | 'still-running';
@@ -23,19 +25,100 @@ export type StopOutcome = 'not-running' | 'stopped' | 'not-claude' | 'still-runn
 export const claudeStopTimeoutMs = 5000;
 const exitPollMs = 50;
 
+const signals = {
+  terminate: (pid: number) => {
+    process.kill(pid, 'SIGTERM');
+  },
+  continueProcess: (pid: number) => {
+    process.kill(pid, 'SIGCONT');
+  },
+};
+
 export function procProcessTable(root = '/proc'): ProcessTable {
   return {
     userId: process.getuid?.() ?? -1,
+    checksUnavailable: () =>
+      existsSync(join(root, 'self')) ? null : `there is no ${root} to check processes in`,
     list: () => listProcIds(root),
     read: (pid) => readProcEntry(join(root, String(pid))),
     environmentOf: (pid) => readNullSeparated(join(root, String(pid), 'environ')),
-    terminate: (pid) => {
-      process.kill(pid, 'SIGTERM');
-    },
-    continueProcess: (pid) => {
-      process.kill(pid, 'SIGCONT');
-    },
+    ...signals,
   };
+}
+
+const psSnapshotMs = 250;
+const psListing = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/;
+
+export function parsePsListing(output: string): Map<number, ProcessEntry> {
+  const entries = new Map<number, ProcessEntry>();
+  for (const line of output.split('\n')) {
+    const match = psListing.exec(line);
+    if (match === null) continue;
+    const [, pid, parentId, userId, state = '', args = ''] = match;
+    if (state.startsWith('Z')) continue;
+    entries.set(Number(pid), {
+      userId: Number(userId),
+      parentId: Number(parentId),
+      commandLine: args
+        .trim()
+        .split(/\s+/)
+        .filter((part) => part !== ''),
+      stopped: state.startsWith('T'),
+    });
+  }
+  return entries;
+}
+
+export function runPs(): string {
+  return execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,uid=,state=,args='], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 5000,
+    maxBuffer: 16 * 1024 * 1024,
+  });
+}
+
+export function psProcessTable(run: () => string = runPs): ProcessTable & {
+  readonly checksUnavailable: () => string | null;
+} {
+  let snapshot: { readonly at: number; readonly entries: Map<number, ProcessEntry> } | null = null;
+  let failure: string | null = null;
+  const current = () => {
+    if (snapshot !== null && Date.now() - snapshot.at < psSnapshotMs) return snapshot.entries;
+    try {
+      snapshot = { at: Date.now(), entries: parsePsListing(run()) };
+      failure = null;
+    } catch (error) {
+      snapshot = null;
+      failure = `ps could not list processes: ${error instanceof Error ? error.message : String(error)}`;
+      return new Map<number, ProcessEntry>();
+    }
+    return snapshot.entries;
+  };
+  return {
+    userId: process.getuid?.() ?? -1,
+    checksUnavailable: () => {
+      current();
+      return failure;
+    },
+    list: () => [...current().keys()],
+    read: (pid) => current().get(pid) ?? null,
+    environmentOf: () => [],
+    ...signals,
+  };
+}
+
+export interface ProcessSources {
+  readonly procRoot: string;
+  readonly runPs: () => string;
+}
+
+export function processTableOfThisSystem(
+  sources: ProcessSources = { procRoot: '/proc', runPs },
+): ProcessTable {
+  return existsSync(join(sources.procRoot, 'self'))
+    ? procProcessTable(sources.procRoot)
+    : psProcessTable(sources.runPs);
 }
 
 function listProcIds(root: string): number[] {

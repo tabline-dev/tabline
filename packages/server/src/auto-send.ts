@@ -79,6 +79,12 @@ export function createAutoSender(db: DatabaseSync, options: AutoSendOptions): Au
     if (steps.length === 0) return 'delivered';
     const delivery = await deliver(session, cardId, steps);
     const card = `card #${String(cardId)}`;
+    if (typeof delivery === 'object') {
+      const refusal = `could not send new steps of ${card}: the board cannot check processes (${delivery.unverifiable})`;
+      if (loggedRefusals.get(cardId) !== refusal) logRefusal(refusal);
+      loggedRefusals.set(cardId, refusal);
+      return 'refused';
+    }
     if (delivery === 'no-pane' || delivery === 'other-program') {
       const refusedSteps = `${delivery} ${steps.map((step) => String(step.id)).join(',')}`;
       if (delivery === 'other-program' || loggedRefusals.get(cardId) !== refusedSteps) {

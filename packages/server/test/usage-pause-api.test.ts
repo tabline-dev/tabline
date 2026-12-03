@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer } from './harness.ts';
+import { noProcesses } from './process-harness.ts';
 import { boardWithSessionInTmux, sessionId } from './session-in-tmux.ts';
 import { waitFor } from './tmux-harness.ts';
 
@@ -92,6 +93,58 @@ describe.skipIf(!tmuxAvailable())('resuming a session paused at the usage limit'
       .split('\n')
       .filter((line) => line.includes('could not resume'));
     expect(refusals).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('resuming only what the watcher is meant to resume', () => {
+  it('leaves a session paused by hand to the user', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
+    pauseSession(server.seed, sessionId, 'manual', null);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(recorder.received()).toBe('');
+    expect(getSession(server.seed, sessionId).state).toBe('paused');
+  });
+
+  it('pastes the reset message only once', async () => {
+    const { server, recorder, pasted } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
+    pauseSession(server.seed, sessionId, 'usage', longAgo);
+    await waitFor(() => recorder.received() === pasted(resetMessage), 5000);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(recorder.received()).toBe(pasted(resetMessage));
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('a system where the board cannot check processes', () => {
+  const unavailable = {
+    ...noProcesses(),
+    checksUnavailable: () => 'there is no /proc to check processes in',
+  };
+
+  it('refuses to resume with a reason of its own', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({ claudeProcesses: unavailable });
+    pauseSession(server.seed, sessionId, 'manual', null);
+    const response = await server.api('POST', `${sessionPath}/unpause`, {});
+    expect(response).toMatchObject({
+      status: 409,
+      body: { reason: 'process-checks-unavailable' },
+    });
+    expect((response.body as { error: string }).error).toContain('there is no /proc');
+    expect(recorder.received()).toBe('');
+  });
+
+  it('logs why the watcher could not resume', async () => {
+    const { server } = await boardWithSessionInTmux({
+      resumeCheckMs: 50,
+      claudeProcesses: unavailable,
+    });
+    pauseSession(server.seed, sessionId, 'usage', longAgo);
+    await waitFor(() => {
+      try {
+        return readFileSync(errorLogPath(server.home), 'utf8').includes('there is no /proc');
+      } catch {
+        return false;
+      }
+    });
   });
 });
 

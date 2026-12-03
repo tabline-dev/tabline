@@ -38,18 +38,31 @@ function sameWindow(left: UsageWindow | null, right: UsageWindow | null): boolea
   return left?.usedPercent === right?.usedPercent && left?.resetsAt === right?.resetsAt;
 }
 
-function sameWindows(left: UsageWindows, right: UsageWindows): boolean {
-  return sameWindow(left.fiveHour, right.fiveHour) && sameWindow(left.sevenDay, right.sevenDay);
+function newerWindow(stored: UsageWindow | null, reported: UsageWindow | null): UsageWindow | null {
+  if (reported === null) return stored;
+  if (stored === null || reported.resetsAt > stored.resetsAt) return reported;
+  if (reported.resetsAt < stored.resetsAt) return stored;
+  return reported.usedPercent >= stored.usedPercent ? reported : stored;
+}
+
+function confirms(reported: UsageWindow | null, merged: UsageWindow | null): boolean {
+  return reported === null || sameWindow(reported, merged);
 }
 
 export function recordUsage(db: DatabaseSync, usage: UsageWindows, now = new Date()): boolean {
   const previous = latestUsage(db);
-  if (
-    previous !== null &&
-    sameWindows(previous, usage) &&
-    now.getTime() - Date.parse(previous.observedAt) < unchangedRefreshMs
-  ) {
-    return false;
+  const merged: UsageWindows = {
+    fiveHour: newerWindow(previous?.fiveHour ?? null, usage.fiveHour),
+    sevenDay: newerWindow(previous?.sevenDay ?? null, usage.sevenDay),
+  };
+  const current =
+    confirms(usage.fiveHour, merged.fiveHour) && confirms(usage.sevenDay, merged.sevenDay);
+  if (previous !== null) {
+    const changed =
+      !sameWindow(previous.fiveHour, merged.fiveHour) ||
+      !sameWindow(previous.sevenDay, merged.sevenDay);
+    const due = now.getTime() - Date.parse(previous.observedAt) >= unchangedRefreshMs;
+    if (!changed && !(current && due)) return false;
   }
   db.prepare(
     `INSERT INTO usage_snapshot
@@ -62,11 +75,11 @@ export function recordUsage(db: DatabaseSync, usage: UsageWindows, now = new Dat
        seven_day_resets_at = excluded.seven_day_resets_at,
        observed_at = excluded.observed_at`,
   ).run(
-    usage.fiveHour?.usedPercent ?? null,
-    usage.fiveHour?.resetsAt ?? null,
-    usage.sevenDay?.usedPercent ?? null,
-    usage.sevenDay?.resetsAt ?? null,
-    now.toISOString(),
+    merged.fiveHour?.usedPercent ?? null,
+    merged.fiveHour?.resetsAt ?? null,
+    merged.sevenDay?.usedPercent ?? null,
+    merged.sevenDay?.resetsAt ?? null,
+    current || previous === null ? now.toISOString() : previous.observedAt,
   );
   return true;
 }
@@ -87,10 +100,15 @@ export function usageLimitReached(
       measured.usedPercent < pauseAtPercent ||
       Date.parse(measured.resetsAt) <= now.getTime()
         ? []
-        : [{ window, ...measured, pauseAtPercent }],
+        : [{ window, ...measured }],
     )
     .sort((left, right) => right.usedPercent - left.usedPercent);
-  return reached[0] ?? null;
+  const [highest] = reached;
+  if (highest === undefined) return null;
+  const pausedUntil = reached
+    .map((measured) => measured.resetsAt)
+    .reduce((latest, resetsAt) => (resetsAt > latest ? resetsAt : latest));
+  return { ...highest, pauseAtPercent, pausedUntil };
 }
 
 export interface PauseCheck {

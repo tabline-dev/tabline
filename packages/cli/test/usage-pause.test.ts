@@ -1,10 +1,22 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { databasePath, openDatabase, pauseSession, updateCard } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { shellQuote } from '../src/shell-quote.ts';
+import { manualPauseReason } from '../src/statusline/usage-text.ts';
 import { sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
@@ -201,6 +213,28 @@ describe('trk statusline --install', () => {
     expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
   });
 
+  it('writes through a symlinked settings file and keeps its mode', () => {
+    const sandbox = createSandbox();
+    const dotfile = join(sandbox.root, 'dotfiles', 'claude-settings.json');
+    writeSettings(sandbox, { model: 'opus' }, dotfile);
+    chmodSync(dotfile, 0o600);
+    mkdirSync(dirname(settingsPath(sandbox)), { recursive: true });
+    symlinkSync(dotfile, settingsPath(sandbox));
+    expect(install(sandbox).status).toBe(0);
+    expect(lstatSync(settingsPath(sandbox)).isSymbolicLink()).toBe(true);
+    expect(settingsOf(dotfile)).toEqual({ model: 'opus', statusLine: ours });
+    expect(statSync(dotfile).mode & 0o777).toBe(0o600);
+    expect(readdirSync(dirname(dotfile))).toEqual(['claude-settings.json']);
+  });
+
+  it('takes its own earlier command from another Node as installed and updates it', () => {
+    const sandbox = createSandbox();
+    const earlier = `/old/node/bin/node ${shellQuote(mainPath)} statusline`;
+    writeSettings(sandbox, { statusLine: { type: 'command', command: earlier } });
+    expect(install(sandbox).status).toBe(0);
+    expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
+  });
+
   it('leaves settings it cannot read alone', () => {
     const sandbox = createSandbox();
     mkdirSync(dirname(settingsPath(sandbox)), { recursive: true });
@@ -293,6 +327,42 @@ describe('pausing a session at the usage limit of its card', () => {
       pauseReason: null,
       pausedUntil: null,
     });
+  });
+
+  it('pauses until the latest reset among the windows that reached the threshold', () => {
+    const sandbox = sessionOnCardWithThreshold(80);
+    const sevenDayReset = inOneHour + 86_400;
+    sandbox.run(['statusline'], {
+      stdin: statusInput({
+        rate_limits: {
+          five_hour: { used_percentage: 95, resets_at: inOneHour },
+          seven_day: { used_percentage: 81, resets_at: sevenDayReset },
+        },
+      }),
+    });
+    const result = sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', { env: utc });
+    const until = new Date(sevenDayReset * 1000);
+    expect(result.stdout).toContain('Usage is at 95% of the 5-hour limit');
+    expect(result.stdout).toContain(
+      `after the reset at ${until.toISOString().slice(11, 16)} on ${until.toISOString().slice(0, 10)}`,
+    );
+    expect(sessionIn(sandbox, 's1').pausedUntil).toBe(until.toISOString());
+  });
+
+  it('denies tool calls and blocks prompts while the session is paused from the board', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    const tool = sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    expect(outputOf(tool.stdout)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: manualPauseReason,
+      },
+    });
+    const prompt = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(outputOf(prompt.stdout)).toEqual({ decision: 'block', reason: manualPauseReason });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
   });
 
   it('ignores a tool call of a session it has never seen', () => {
