@@ -64,6 +64,17 @@ export {
   usagePausesDue,
 } from './sessions.ts';
 export { inTransaction } from './transaction.ts';
+export {
+  claudeProjectsFolder,
+  readTranscriptTitle,
+  summarizeTranscript,
+  type TranscriptSummary,
+  transcriptHeadBytes,
+  transcriptTailBytes,
+  transcriptTailStart,
+  wholeHeadText,
+  wholeTailText,
+} from './transcript.ts';
 export * from './types.ts';
 export {
   latestUsage,

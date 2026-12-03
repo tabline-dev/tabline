@@ -550,6 +550,20 @@ describe('session titles and process ids', () => {
     expect(sessionIn(sandbox, 's1')).toMatchObject({ title: 'Renamed', titleKind: 'custom-title' });
   });
 
+  it('reads the title from the projects folder of CLAUDE_CONFIG_DIR', () => {
+    const sandbox = createSandbox();
+    const configFolder = join(sandbox.root, 'claude-config');
+    const folder = join(configFolder, 'projects', '-work-app');
+    mkdirSync(folder, { recursive: true });
+    const path = join(folder, 's1.jsonl');
+    writeFileSync(path, `${JSON.stringify({ type: 'ai-title', aiTitle: 'Configured' })}\n`);
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      overrides: { transcript_path: path },
+      env: { HOME: join(sandbox.root, 'user'), CLAUDE_CONFIG_DIR: configFolder },
+    });
+    expect(sessionIn(sandbox, 's1').title).toBe('Configured');
+  });
+
   it('ignores a transcript outside ~/.claude/projects', () => {
     const sandbox = createSandbox();
     const { path } = transcriptIn(sandbox, [{ type: 'ai-title', aiTitle: 'Elsewhere' }]);

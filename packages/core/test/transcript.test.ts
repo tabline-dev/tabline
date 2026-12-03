@@ -2,7 +2,14 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { readTranscriptTitle, transcriptTailBytes } from '../src/hooks/transcript-title.ts';
+import {
+  claudeProjectsFolder,
+  readTranscriptTitle,
+  summarizeTranscript,
+  transcriptHeadBytes,
+  transcriptTailBytes,
+  wholeHeadText,
+} from '../src/transcript.ts';
 
 function tempHome(): string {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'trk-transcript-')));
@@ -18,6 +25,8 @@ function writeTranscript(home: string, lines: readonly string[], name = 's1.json
   writeFileSync(path, lines.map((line) => `${line}\n`).join(''));
   return path;
 }
+
+const projectsOf = (home: string) => join(home, '.claude', 'projects');
 
 const customTitle = (text: string) =>
   JSON.stringify({ type: 'custom-title', customTitle: text, sessionId: 's1' });
@@ -45,7 +54,7 @@ describe('readTranscriptTitle', () => {
       agentName('Agent'),
       aiTitle('Generated'),
     ]);
-    expect(readTranscriptTitle(path, home)).toEqual({
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({
       text: 'Second rename',
       kind: 'custom-title',
     });
@@ -54,7 +63,10 @@ describe('readTranscriptTitle', () => {
   it('takes the latest agent name when the session was never renamed', () => {
     const home = tempHome();
     const path = writeTranscript(home, [aiTitle('Generated'), agentName('Old'), agentName('New')]);
-    expect(readTranscriptTitle(path, home)).toEqual({ text: 'New', kind: 'agent-name' });
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({
+      text: 'New',
+      kind: 'agent-name',
+    });
   });
 
   it('takes the latest AI title when nothing else names the session', () => {
@@ -64,7 +76,7 @@ describe('readTranscriptTitle', () => {
       message('hello'),
       aiTitle('Трекер для агент-сессий'),
     ]);
-    expect(readTranscriptTitle(path, home)).toEqual({
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({
       text: 'Трекер для агент-сессий',
       kind: 'ai-title',
     });
@@ -73,7 +85,7 @@ describe('readTranscriptTitle', () => {
   it('finds no title in a transcript without title records', () => {
     const home = tempHome();
     const path = writeTranscript(home, [message('hello'), customTitle('   ')]);
-    expect(readTranscriptTitle(path, home)).toBeNull();
+    expect(readTranscriptTitle(path, projectsOf(home))).toBeNull();
   });
 
   it('skips lines that do not parse and records whose title is not text', () => {
@@ -84,7 +96,7 @@ describe('readTranscriptTitle', () => {
       JSON.stringify({ type: 'custom-title', customTitle: 7 }),
       'not json at all',
     ]);
-    expect(readTranscriptTitle(path, home)).toEqual({ text: 'Kept', kind: 'ai-title' });
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({ text: 'Kept', kind: 'ai-title' });
   });
 
   it('reads only the last 256 KB of a long transcript', () => {
@@ -95,7 +107,10 @@ describe('readTranscriptTitle', () => {
       ...Array.from({ length: 300 }, () => filler),
       aiTitle('Recent'),
     ]);
-    expect(readTranscriptTitle(path, home)).toEqual({ text: 'Recent', kind: 'ai-title' });
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({
+      text: 'Recent',
+      kind: 'ai-title',
+    });
   });
 
   it('ignores the line the 256 KB tail starts inside of', () => {
@@ -103,7 +118,10 @@ describe('readTranscriptTitle', () => {
     const tail = exactTail([customTitle('Hidden'), aiTitle('Recent')]);
     const path = join(home, '.claude', 'projects', '-work-app', 'cut.jsonl');
     writeFileSync(path, `${message('before')}\ngarbage${tail}`);
-    expect(readTranscriptTitle(path, home)).toEqual({ text: 'Recent', kind: 'ai-title' });
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({
+      text: 'Recent',
+      kind: 'ai-title',
+    });
   });
 
   it('keeps a record that starts exactly where the 256 KB tail starts', () => {
@@ -111,27 +129,102 @@ describe('readTranscriptTitle', () => {
     const tail = exactTail([customTitle('Kept')]);
     const path = join(home, '.claude', 'projects', '-work-app', 'edge.jsonl');
     writeFileSync(path, `${message('before')}\n${tail}`);
-    expect(readTranscriptTitle(path, home)).toEqual({ text: 'Kept', kind: 'custom-title' });
+    expect(readTranscriptTitle(path, projectsOf(home))).toEqual({
+      text: 'Kept',
+      kind: 'custom-title',
+    });
   });
 
   it('reads nothing outside ~/.claude/projects', () => {
     const home = tempHome();
     const outside = join(home, 'elsewhere.jsonl');
     writeFileSync(outside, `${customTitle('Outside')}\n`);
-    expect(readTranscriptTitle(outside, home)).toBeNull();
+    expect(readTranscriptTitle(outside, projectsOf(home))).toBeNull();
     const escaping = join(home, '.claude', 'projects', '..', '..', 'elsewhere.jsonl');
-    expect(readTranscriptTitle(escaping, home)).toBeNull();
+    expect(readTranscriptTitle(escaping, projectsOf(home))).toBeNull();
     const link = join(home, '.claude', 'projects', '-work-app', 'link.jsonl');
     symlinkSync(outside, link);
-    expect(readTranscriptTitle(link, home)).toBeNull();
+    expect(readTranscriptTitle(link, projectsOf(home))).toBeNull();
   });
 
   it('reads nothing when there is no transcript', () => {
     const home = tempHome();
-    expect(readTranscriptTitle(null, home)).toBeNull();
+    expect(readTranscriptTitle(null, projectsOf(home))).toBeNull();
     expect(
-      readTranscriptTitle(join(home, '.claude', 'projects', '-work-app', 'missing.jsonl'), home),
+      readTranscriptTitle(
+        join(home, '.claude', 'projects', '-work-app', 'missing.jsonl'),
+        projectsOf(home),
+      ),
     ).toBeNull();
-    expect(readTranscriptTitle(join(home, '.claude', 'projects', '-work-app'), home)).toBeNull();
+    expect(
+      readTranscriptTitle(join(home, '.claude', 'projects', '-work-app'), projectsOf(home)),
+    ).toBeNull();
+  });
+});
+
+describe('claudeProjectsFolder', () => {
+  it('finds the transcripts under .claude/projects in the home folder', () => {
+    expect(claudeProjectsFolder({}, '/home/someone')).toBe('/home/someone/.claude/projects');
+  });
+
+  it('follows CLAUDE_CONFIG_DIR when it is set', () => {
+    expect(claudeProjectsFolder({ CLAUDE_CONFIG_DIR: '/etc/claude-work' }, '/home/someone')).toBe(
+      '/etc/claude-work/projects',
+    );
+  });
+
+  it('treats an empty CLAUDE_CONFIG_DIR as unset', () => {
+    expect(claudeProjectsFolder({ CLAUDE_CONFIG_DIR: '' }, '/home/someone')).toBe(
+      '/home/someone/.claude/projects',
+    );
+  });
+});
+
+const userPrompt = (content: unknown, extra: Record<string, unknown> = {}) =>
+  JSON.stringify({ type: 'user', cwd: '/work/app', message: { role: 'user', content }, ...extra });
+const lines = (records: readonly string[]) => records.map((record) => `${record}\n`).join('');
+
+describe('summarizeTranscript', () => {
+  it('takes the folder from the first record that names one', () => {
+    const head = lines([
+      JSON.stringify({ type: 'summary', summary: 'Old' }),
+      JSON.stringify({ type: 'user', cwd: '/work/app', message: { content: 'Hi' } }),
+      JSON.stringify({ type: 'user', cwd: '/work/app/sub', message: { content: 'Again' } }),
+    ]);
+    expect(summarizeTranscript(head, '').cwd).toBe('/work/app');
+  });
+
+  it('knows no folder when no record names one', () => {
+    expect(summarizeTranscript(lines([message('hello')]), '').cwd).toBeNull();
+  });
+
+  it('takes the first line of the first prompt the user typed', () => {
+    const head = lines([
+      userPrompt('<command-name>/clear</command-name>'),
+      userPrompt('Ignored meta', { isMeta: true }),
+      userPrompt([{ type: 'tool_result', content: 'output' }]),
+      userPrompt([{ type: 'text', text: '  Fix the login form\nIt breaks on Safari' }]),
+      userPrompt('Later prompt'),
+    ]);
+    expect(summarizeTranscript(head, '').firstPrompt).toBe('Fix the login form');
+  });
+
+  it('takes a prompt written as plain text', () => {
+    expect(summarizeTranscript(lines([userPrompt('Plain prompt')]), '').firstPrompt).toBe(
+      'Plain prompt',
+    );
+  });
+
+  it('takes the title from the tail the way hooks do', () => {
+    const tail = lines([aiTitle('Generated'), customTitle('Renamed')]);
+    expect(summarizeTranscript('', tail).title).toEqual({ text: 'Renamed', kind: 'custom-title' });
+  });
+
+  it('drops the line a cut head ends inside of', () => {
+    const whole = `${userPrompt('First')}\n`;
+    const cut = `${whole}${userPrompt('Second').slice(0, 20)}`;
+    expect(wholeHeadText(Buffer.from(cut), true)).toBe(whole);
+    expect(wholeHeadText(Buffer.from(whole), false)).toBe(whole);
+    expect(transcriptHeadBytes).toBe(64 * 1024);
   });
 });

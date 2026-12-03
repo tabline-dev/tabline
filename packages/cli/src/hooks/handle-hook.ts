@@ -4,6 +4,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   type CardSummary,
   cardExists,
+  claudeProjectsFolder,
   ensureProject,
   errorLogPath,
   getCard,
@@ -15,6 +16,7 @@ import {
   pauseCheckOf,
   pauseSession,
   pidSightedLaterByAnotherSession,
+  readTranscriptTitle,
   recordCardContext,
   recordHandoff,
   recordSession,
@@ -42,7 +44,6 @@ import {
 } from '../statusline/usage-text.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
-import { readTranscriptTitle } from './transcript-title.ts';
 
 export const contextLimit = 10_000;
 
@@ -172,7 +173,10 @@ function sight(
     tmuxSocket: tmux?.socketPath ?? null,
     tmuxServerPid: tmux?.serverPid ?? null,
     cardIdHint,
-    title: readTranscriptTitle(input.transcriptPath, io.env['HOME'] ?? homedir()),
+    title: readTranscriptTitle(
+      input.transcriptPath,
+      claudeProjectsFolder(io.env, io.env['HOME'] ?? homedir()),
+    ),
     claudePid: claudePidOf(io.env),
   });
 }
