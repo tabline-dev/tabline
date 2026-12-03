@@ -54,8 +54,8 @@ export function deleteEmptyCard(db: DatabaseSync, cardId: number): void {
     if (getCard(db, cardId).description !== '') throw new CardNotEmpty(cardId);
     const inUse = db
       .prepare(
-        `SELECT 1 FROM plan_item WHERE card_id = ?1
-         UNION ALL SELECT 1 FROM note WHERE card_id = ?1
+        `SELECT 1 FROM plan_item WHERE card_id = ?1 AND deleted_at IS NULL
+         UNION ALL SELECT 1 FROM note WHERE card_id = ?1 AND deleted_at IS NULL
          UNION ALL SELECT 1 FROM session WHERE card_id = ?1
          LIMIT 1`,
       )

@@ -79,6 +79,25 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN context_card_id INTEGER;
   `,
+  `
+  CREATE TABLE plan_item_with_deletion (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_at TEXT,
+    done_by TEXT,
+    deleted_at TEXT
+  );
+  INSERT INTO plan_item_with_deletion (id, card_id, position, text, done, done_at, done_by)
+    SELECT id, card_id, position, text, done, done_at, done_by FROM plan_item;
+  DROP TABLE plan_item;
+  ALTER TABLE plan_item_with_deletion RENAME TO plan_item;
+  CREATE UNIQUE INDEX shown_plan_item_position ON plan_item (card_id, position) WHERE deleted_at IS NULL;
+
+  ALTER TABLE note ADD COLUMN deleted_at TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

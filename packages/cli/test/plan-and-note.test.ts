@@ -43,6 +43,24 @@ describe('trk plan', () => {
     ).toBe('[ ] 2. Patch the cookie\n');
   });
 
+  it('removes an item and numbers the rest without a gap', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'add', 'Ship', '--card', '1']);
+    expect(sandbox.run(['plan', 'remove', '2', '--card', '1']).stdout).toBe(
+      'Removed [ ] 2. Patch\n',
+    );
+    const shown = sandbox.run(['card', 'show', '1']).stdout;
+    expect(shown).toContain('Plan (0/2 done):\n  [ ] 1. Reproduce\n  [ ] 2. Ship');
+    expect(shown).not.toContain('Patch');
+  });
+
+  it('refuses to remove an item the card does not have', () => {
+    expect(sandboxWithCard().run(['plan', 'remove', '3', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'trk: Card #1 has no plan item 3\n',
+    });
+  });
+
   it('fails for an item the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'check', '9', '--card', '1'])).toMatchObject({
       status: 1,

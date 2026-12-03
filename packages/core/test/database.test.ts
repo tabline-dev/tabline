@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createCard } from '../src/cards.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
+import { listNotes } from '../src/notes.ts';
+import { addPlanItem, deletePlanItem, listPlanItems } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
 import { inTransaction } from '../src/transaction.ts';
@@ -15,7 +17,21 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
-const withoutCardContext = 'ALTER TABLE session DROP COLUMN context_card_id;';
+const withoutDeletion = `
+  DROP TABLE plan_item;
+  CREATE TABLE plan_item (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    done INTEGER NOT NULL DEFAULT 0,
+    done_at TEXT,
+    done_by TEXT,
+    UNIQUE (card_id, position)
+  );
+  ALTER TABLE note DROP COLUMN deleted_at;
+`;
+const withoutCardContext = `${withoutDeletion} ALTER TABLE session DROP COLUMN context_card_id;`;
 const withoutSessionTitles = `${withoutCardContext} ALTER TABLE session DROP COLUMN title; ALTER TABLE session DROP COLUMN title_kind; ALTER TABLE session DROP COLUMN claude_pid;`;
 
 function projectCount(db: DatabaseSync): unknown {
@@ -156,6 +172,36 @@ describe('upgrading a database from before the card context was tracked', () => 
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     expect(getSession(after, 's1').contextCardId).toBeNull();
+  });
+});
+
+describe('upgrading a database from before steps and notes could be deleted', () => {
+  it('keeps every step and note shown and lets a step be deleted and replaced', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const card = createCard(before, {
+      projectId: ensureProject(before, '/work/app').id,
+      title: 'Old',
+      createdBy: 'user',
+    });
+    before.exec(`
+      ${withoutDeletion}
+      INSERT INTO plan_item (card_id, position, text, done) VALUES (${String(card.id)}, 1, 'Reproduce', 1), (${String(card.id)}, 2, 'Patch', 0);
+      INSERT INTO note (card_id, author, body) VALUES (${String(card.id)}, 'user', 'kept');
+      PRAGMA user_version = 6;
+    `);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(
+      listPlanItems(after, card.id).map((item) => [item.position, item.text, item.done]),
+    ).toEqual([
+      [1, 'Reproduce', true],
+      [2, 'Patch', false],
+    ]);
+    expect(listNotes(after, card.id).map((note) => note.body)).toEqual(['kept']);
+    deletePlanItem(after, card.id, listPlanItems(after, card.id)[1]?.id ?? 0);
+    expect(addPlanItem(after, card.id, 'Patch again').position).toBe(2);
   });
 });
 

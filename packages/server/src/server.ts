@@ -8,6 +8,7 @@ import {
   CardNotFound,
   databasePath,
   errorLogPath,
+  NoteNotFound,
   openDatabase,
   PlanItemNotFound,
   ProjectNotFound,
@@ -275,6 +276,7 @@ function statusOf(error: unknown): number {
   if (
     error instanceof CardNotFound ||
     error instanceof PlanItemNotFound ||
+    error instanceof NoteNotFound ||
     error instanceof ProjectNotFound ||
     error instanceof SessionNotFound
   ) {

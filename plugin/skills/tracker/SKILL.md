@@ -22,7 +22,7 @@ All commands act on this session's card unless you pass `--card <id>`.
 
 - Finished a step: `trk plan check <n>` right away, not at the end.
 - The command echoes the step it changed. If that is not the step you meant, the user reordered the plan on the board: run `trk card show` and use the new number. If you checked the wrong step, `trk plan uncheck <n>` it, then check the right one.
-- The plan changed: `trk plan add "<text>"` or `trk plan edit <n> "<text>"`. Keep the card's plan equal to the plan you actually follow.
+- The plan changed: `trk plan add "<text>"`, `trk plan edit <n> "<text>"` or `trk plan remove <n>`. Keep the card's plan equal to the plan you actually follow.
 - Learned something the user should know (a blocker, a decision, a surprise): `trk note "<text>"`. One or two sentences.
 - `trk card show` prints the card if you lost track of it.
 

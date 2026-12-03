@@ -6,6 +6,8 @@ import {
   createCard,
   createCardForSession,
   deleteEmptyCard,
+  deleteNote,
+  deletePlanItem,
   editPlanItem,
   ensureProject,
   getCard,
@@ -19,6 +21,8 @@ import {
   movePlanItem,
   positionBeside,
   positionOfItem,
+  restoreNote,
+  restorePlanItem,
   SessionAlreadyHasCard,
   SessionNotOnCard,
   sessionsOfCard,
@@ -159,6 +163,26 @@ export const apiRoutes: readonly Route[] = [
     },
   },
   {
+    method: 'DELETE',
+    pattern: cardRoute(`/items/${id}`),
+    changesData: true,
+    handle: ({ db, params }) => {
+      const cardId = numberParam(params, 0);
+      deletePlanItem(db, cardId, numberParam(params, 1));
+      return ok(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute(`/items/${id}/restore`),
+    changesData: true,
+    handle: ({ db, params }) => {
+      const cardId = numberParam(params, 0);
+      restorePlanItem(db, cardId, numberParam(params, 1));
+      return ok(getCardView(db, cardId));
+    },
+  },
+  {
     method: 'POST',
     pattern: cardRoute('/notes'),
     changesData: true,
@@ -166,6 +190,26 @@ export const apiRoutes: readonly Route[] = [
       const cardId = numberParam(params, 0);
       addNote(db, cardId, userAuthor, requiredText(body, 'body'));
       return created(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: cardRoute(`/notes/${id}`),
+    changesData: true,
+    handle: ({ db, params }) => {
+      const cardId = numberParam(params, 0);
+      deleteNote(db, cardId, numberParam(params, 1));
+      return ok(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute(`/notes/${id}/restore`),
+    changesData: true,
+    handle: ({ db, params }) => {
+      const cardId = numberParam(params, 0);
+      restoreNote(db, cardId, numberParam(params, 1));
+      return ok(getCardView(db, cardId));
     },
   },
   {

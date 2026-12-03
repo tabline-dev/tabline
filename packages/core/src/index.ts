@@ -11,6 +11,7 @@ export { openDatabase } from './database.ts';
 export {
   CardNotEmpty,
   CardNotFound,
+  NoteNotFound,
   PlanItemNotFound,
   ProjectNotFound,
   SessionAlreadyHasCard,
@@ -19,15 +20,17 @@ export {
   TrackerError,
 } from './errors.ts';
 export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
-export { addNote, listNotes } from './notes.ts';
+export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
 export { databasePath, errorLogPath, tokenPath, trackerHome } from './paths.ts';
 export {
   addPlanItem,
+  deletePlanItem,
   editPlanItem,
   listPlanItems,
   movePlanItem,
   positionBeside,
   positionOfItem,
+  restorePlanItem,
   setPlanItemDone,
 } from './plan.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';

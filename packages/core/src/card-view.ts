@@ -10,8 +10,8 @@ import type { CardSummary, CardView } from './types.ts';
 const summarySql = `
   SELECT card.*,
          project.name AS project_name,
-         (SELECT count(*) FROM plan_item WHERE plan_item.card_id = card.id) AS item_count,
-         (SELECT count(*) FROM plan_item WHERE plan_item.card_id = card.id AND plan_item.done = 1) AS done_count,
+         (SELECT count(*) FROM plan_item WHERE plan_item.card_id = card.id AND plan_item.deleted_at IS NULL) AS item_count,
+         (SELECT count(*) FROM plan_item WHERE plan_item.card_id = card.id AND plan_item.done = 1 AND plan_item.deleted_at IS NULL) AS done_count,
          (SELECT session.id FROM session WHERE session.card_id = card.id
             ORDER BY session.started_at DESC, session.rowid DESC LIMIT 1) AS latest_session_id
   FROM card JOIN project ON project.id = card.project_id`;

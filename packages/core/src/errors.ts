@@ -36,6 +36,17 @@ export class PlanItemNotFound extends TrackerError {
   }
 }
 
+export class NoteNotFound extends TrackerError {
+  readonly cardId: number;
+  readonly noteId: number;
+
+  constructor(cardId: number, noteId: number) {
+    super(`Card #${String(cardId)} has no note with id ${String(noteId)}`);
+    this.cardId = cardId;
+    this.noteId = noteId;
+  }
+}
+
 export class ProjectNotFound extends TrackerError {
   readonly projectId: number;
 

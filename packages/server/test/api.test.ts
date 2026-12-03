@@ -9,7 +9,11 @@ interface CardViewBody {
     readonly done: boolean;
     readonly doneBy: string | null;
   }[];
-  readonly notes: readonly { readonly author: string; readonly body: string }[];
+  readonly notes: readonly {
+    readonly id: number;
+    readonly author: string;
+    readonly body: string;
+  }[];
 }
 
 async function withCard(items: readonly string[] = ['Reproduce', 'Patch', 'Test']) {
@@ -304,6 +308,35 @@ describe('plan', () => {
   });
 });
 
+describe('deleting a step', () => {
+  it('drops the step from the card and puts it back in place on restore', async () => {
+    const { server, cardId } = await withCard();
+    const [, patch] = await itemIds(server, cardId);
+    const path = `/api/cards/${String(cardId)}/items/${String(patch)}`;
+    const deleted = await server.api('DELETE', path);
+    expect(deleted.status).toBe(200);
+    expect(viewOf(deleted).items.map((item) => item.text)).toEqual(['Reproduce', 'Test']);
+    const restored = await server.api('POST', `${path}/restore`);
+    expect(restored.status).toBe(200);
+    expect(viewOf(restored).items.map((item) => item.text)).toEqual(['Reproduce', 'Patch', 'Test']);
+  });
+
+  it('answers 404 for a step that is already deleted', async () => {
+    const { server, cardId } = await withCard();
+    const [first] = await itemIds(server, cardId);
+    const path = `/api/cards/${String(cardId)}/items/${String(first)}`;
+    await server.api('DELETE', path);
+    expect((await server.api('DELETE', path)).status).toBe(404);
+  });
+
+  it('answers 404 when restoring a step the card never had', async () => {
+    const { server, cardId } = await withCard();
+    expect(
+      (await server.api('POST', `/api/cards/${String(cardId)}/items/999/restore`)).status,
+    ).toBe(404);
+  });
+});
+
 describe('notes', () => {
   it('adds a note signed by the user', async () => {
     const { server, cardId } = await withCard();
@@ -311,6 +344,24 @@ describe('notes', () => {
       await server.api('POST', `/api/cards/${String(cardId)}/notes`, { body: 'Seen on iOS too' }),
     );
     expect(view.notes).toMatchObject([{ author: 'user', body: 'Seen on iOS too' }]);
+  });
+
+  it('deletes a note and restores it', async () => {
+    const { server, cardId } = await withCard();
+    const added = viewOf(
+      await server.api('POST', `/api/cards/${String(cardId)}/notes`, { body: 'Seen on iOS too' }),
+    );
+    const noteId = added.notes[0]?.id ?? 0;
+    const path = `/api/cards/${String(cardId)}/notes/${String(noteId)}`;
+    expect(viewOf(await server.api('DELETE', path)).notes).toEqual([]);
+    expect(viewOf(await server.api('POST', `${path}/restore`)).notes).toMatchObject([
+      { body: 'Seen on iOS too' },
+    ]);
+  });
+
+  it('answers 404 for a note the card does not have', async () => {
+    const { server, cardId } = await withCard();
+    expect((await server.api('DELETE', `/api/cards/${String(cardId)}/notes/7`)).status).toBe(404);
   });
 });
 
