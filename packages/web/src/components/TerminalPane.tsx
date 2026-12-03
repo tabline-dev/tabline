@@ -214,7 +214,7 @@ export function TerminalPane({
   );
   const currentSession = sessions.find((session) => session.state !== 'ended');
   const pausedNotice =
-    currentSession?.state === 'paused' ? (
+    currentSession?.state === 'paused' && sessionProcess.state !== 'stopped' ? (
       <PausedSessionNotice key={`paused:${currentSession.id}`} session={currentSession} />
     ) : null;
   if (terminal.source === null) {

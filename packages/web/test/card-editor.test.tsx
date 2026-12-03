@@ -188,6 +188,21 @@ describe('CardEditor', () => {
     expect(await screen.findByText('Queued for the session')).toBeDefined();
   });
 
+  it('keeps steps from being sent while the session is paused and says why', async () => {
+    renderEditor({
+      sessions: [{ ...runningSession, state: 'paused', pauseReason: 'manual' }],
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    const send = screen.getByRole('button', { name: 'Send open steps' });
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.title).toBe('The session is paused; resume it first');
+    await userEvent.click(send);
+    expect(client.sendSteps).not.toHaveBeenCalled();
+  });
+
   it('sends one step from its row', async () => {
     client.sendSteps.mockResolvedValue({ queued: false });
     renderEditor({

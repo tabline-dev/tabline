@@ -29,6 +29,7 @@ import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
 const sendStatusMs = 5000;
+const pausedSessionReason = 'The session is paused; resume it first';
 
 const statusLabels: Readonly<Record<CardStatus, string>> = {
   backlog: 'Backlog',
@@ -133,9 +134,11 @@ export function CardEditor({
     );
   }
   const { card, project, items, notes, sessions } = view.value;
-  const sendable = terminalActionOf(sessions).kind === 'open';
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionPaused = currentSession?.state === 'paused';
+  const sessionLive = terminalActionOf(sessions).kind === 'open';
+  const sendable = sessionLive && !sessionPaused;
+  const unsendableReason = sessionPaused ? pausedSessionReason : noLiveSessionReason;
   const send = (itemIds: readonly number[]) => {
     if (!sendable) return;
     perform(async () => {
@@ -203,7 +206,7 @@ export function CardEditor({
                   type="button"
                   className="send-all-button"
                   aria-disabled={!sendable}
-                  title={sendable ? 'Send every open step to the session' : noLiveSessionReason}
+                  title={sendable ? 'Send every open step to the session' : unsendableReason}
                   onClick={() => {
                     send([]);
                   }}
@@ -218,6 +221,7 @@ export function CardEditor({
             <PlanChecklist
               items={items}
               sendable={sendable}
+              unsendableReason={unsendableReason}
               sessionPaused={sessionPaused}
               onSend={send}
               onToggle={(itemId, done) => {
@@ -270,7 +274,7 @@ export function CardEditor({
           <SessionSettings
             autoSend={card.autoSend}
             pauseAtPercent={card.pauseAtPercent}
-            pausable={sendable && currentSession !== null && !sessionPaused}
+            pausable={sendable && currentSession !== null}
             onAutoSendChange={(autoSend) => {
               perform(() => updateCard(cardId, { autoSend }));
             }}

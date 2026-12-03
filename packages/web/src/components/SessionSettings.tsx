@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { Switch } from './Switch.tsx';
 
 export const defaultPauseAtPercent = 80;
@@ -52,6 +52,9 @@ export function SessionSettings({
   const [draft, setDraft] = useState(String(pauseAtPercent ?? defaultPauseAtPercent));
   const [shownThreshold, setShownThreshold] = useState(pauseAtPercent);
   const [problem, setProblem] = useState<string | null>(null);
+  const hintId = useId();
+  const problemId = useId();
+  const pauseReasonId = useId();
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -81,7 +84,7 @@ export function SessionSettings({
         type="button"
         className="pane-button"
         aria-label="Session settings"
-        title="Session settings"
+        title={autoSend ? 'Session settings (Auto-send is on)' : 'Session settings'}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -89,6 +92,7 @@ export function SessionSettings({
         }}
       >
         <GearIcon />
+        {autoSend && <span className="pane-button-mark" aria-hidden="true" />}
       </button>
       {open && (
         <div
@@ -136,6 +140,8 @@ export function SessionSettings({
               step={1}
               value={draft}
               disabled={!pauseOn}
+              aria-invalid={problem !== null}
+              aria-describedby={problem === null ? hintId : `${problemId} ${hintId}`}
               onChange={(event) => {
                 setDraft(event.target.value);
               }}
@@ -149,18 +155,19 @@ export function SessionSettings({
             %
           </div>
           {problem !== null && (
-            <p role="alert" className="error">
+            <p id={problemId} role="alert" className="error">
               {problem}
             </p>
           )}
-          <p className="session-settings-hint">
+          <p id={hintId} className="session-settings-hint">
             The session stops working when the 5-hour or 7-day usage reaches this share, and the
             board resumes it after the reset.
           </p>
           <button
             type="button"
             disabled={!pausable}
-            title={pausable ? 'Interrupt the session and pause it' : 'The session is not running'}
+            title="Interrupt the session and pause it"
+            {...(pausable ? {} : { 'aria-describedby': pauseReasonId })}
             onClick={() => {
               closeAndRefocus();
               onPauseNow();
@@ -168,6 +175,11 @@ export function SessionSettings({
           >
             Pause now
           </button>
+          {!pausable && (
+            <p id={pauseReasonId} className="session-settings-hint">
+              Pause now needs a running session.
+            </p>
+          )}
         </div>
       )}
     </div>

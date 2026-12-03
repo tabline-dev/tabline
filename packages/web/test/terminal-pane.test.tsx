@@ -81,6 +81,7 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 
 const { TerminalPane } = await import('../src/components/TerminalPane.tsx');
 const { clockTime } = await import('../src/time.ts');
+const longReset = '2026-12-03T15:00:00.000Z';
 const { claimMoveAttempt, forgetAttemptedMoves } = await import(
   '../src/workbench/move-attempts.ts'
 );
@@ -491,10 +492,10 @@ describe('TerminalPane', () => {
       return Promise.resolve({ state: 'running' });
     });
     renderPane([session()]);
-    expect(await screen.findByText('The session is paused')).toBeDefined();
+    expect(await screen.findByText('Claude Code is stopped')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => {
-      expect(screen.queryByText('The session is paused')).toBeNull();
+      expect(screen.queryByText('Claude Code is stopped')).toBeNull();
     });
     expect(continueSession).toHaveBeenCalledWith('s1');
     expect(screen.getByTestId('terminal-view')).toBeDefined();
@@ -511,6 +512,14 @@ describe('TerminalPane', () => {
     await waitFor(() => {
       expect(unpauseSession).toHaveBeenCalledWith('s1');
     });
+  });
+
+  it('shows only that Claude Code is stopped while a usage-paused session is also stopped', async () => {
+    getSessionProcess.mockResolvedValue({ state: 'stopped' });
+    renderPane([session({ state: 'paused', pauseReason: 'usage', pausedUntil: longReset })]);
+    expect(await screen.findByText('Claude Code is stopped')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Paused session' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume now' })).toBeNull();
   });
 
   it('says a session was paused by hand', async () => {
@@ -542,7 +551,7 @@ describe('TerminalPane', () => {
     await waitFor(() => {
       expect(getSessionProcess).toHaveBeenCalledWith('s1');
     });
-    expect(screen.queryByText('The session is paused')).toBeNull();
+    expect(screen.queryByText('Claude Code is stopped')).toBeNull();
     expect(screen.queryByText('The session ended')).toBeNull();
   });
 

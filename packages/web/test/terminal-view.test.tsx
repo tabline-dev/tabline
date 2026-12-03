@@ -257,6 +257,20 @@ describe('TerminalView keys', () => {
     expect(terminalTakes({ key: '\\', code: 'Backslash', metaKey: true })).toBe(false);
   });
 
+  it('keeps Ctrl+4 away too, since the terminal sends it as Ctrl+Backslash', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(terminalTakes({ key: '4', code: 'Digit4', ctrlKey: true })).toBe(false);
+    expect(terminalTakes({ key: '4', code: 'Digit4' })).toBe(true);
+  });
+
+  it('passes a backslash typed with AltGr, which browsers report as Ctrl+Alt', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(terminalTakes({ key: '\\', code: 'Minus', ctrlKey: true, altKey: true })).toBe(true);
+    expect(terminalTakes({ key: '\\', code: 'IntlBackslash', ctrlKey: true, altKey: true })).toBe(
+      true,
+    );
+  });
+
   it('keeps a suspending key away on every keyboard layout by its physical key', () => {
     render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'я', code: 'KeyZ', ctrlKey: true })).toBe(false);

@@ -36,6 +36,7 @@ function renderStatusBar(
     notifications: NotificationsControl;
     pausedCount: number;
     usage: UsageSnapshot | null;
+    onShowUsage: () => void;
   }> = {},
 ) {
   return render(
@@ -44,6 +45,7 @@ function renderStatusBar(
       workingCount={overrides.workingCount ?? 0}
       pausedCount={overrides.pausedCount ?? 0}
       usage={overrides.usage ?? null}
+      onShowUsage={overrides.onShowUsage ?? vi.fn()}
       onOpenWaiting={overrides.onOpenWaiting ?? vi.fn()}
       onOpenPicker={overrides.onOpenPicker ?? vi.fn()}
       connection={overrides.connection ?? connected}
@@ -64,13 +66,17 @@ function usageSeen(minutesAgo: number): UsageSnapshot {
 }
 
 describe('StatusBar usage and pauses', () => {
-  it('shows both usage windows with their reset times in the tooltip', () => {
-    renderStatusBar({ usage: usageSeen(1) });
+  it('shows both usage windows and opens the Dashboard for their reset times', async () => {
+    const onShowUsage = vi.fn();
+    renderStatusBar({ usage: usageSeen(1), onShowUsage });
     const usage = screen.getByText('5h 23% · 7d 41%');
-    expect(usage.closest('[title]')?.getAttribute('title')).toContain(
+    const button = screen.getByRole('button', { name: /^Claude usage:\s*5h 23% · 7d 41%/ });
+    expect(button.textContent).toContain(
       `5-hour window resets at ${clockTime('2026-12-03T15:00:00.000Z')}`,
     );
     expect(usage.closest('.usage-stale')).toBeNull();
+    await userEvent.click(button);
+    expect(onShowUsage).toHaveBeenCalledOnce();
   });
 
   it('shows usage older than ten minutes muted with when it was seen', () => {
@@ -94,6 +100,7 @@ describe('StatusBar usage and pauses', () => {
         workingCount={0}
         pausedCount={2}
         usage={null}
+        onShowUsage={vi.fn()}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
@@ -156,6 +163,7 @@ describe('StatusBar', () => {
         workingCount={0}
         pausedCount={0}
         usage={null}
+        onShowUsage={vi.fn()}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
@@ -197,6 +205,7 @@ describe('StatusBar', () => {
         workingCount={0}
         pausedCount={0}
         usage={null}
+        onShowUsage={vi.fn()}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={{ status: 'failed', message: 'The server answered 500' }}

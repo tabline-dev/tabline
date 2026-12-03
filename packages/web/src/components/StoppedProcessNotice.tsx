@@ -1,7 +1,7 @@
 import { continueSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 
-export const stoppedProcessMessage = 'The session is paused';
+export const stoppedProcessMessage = 'Claude Code is stopped';
 
 export interface StoppedProcessNoticeProps {
   readonly sessionId: string;

@@ -74,6 +74,33 @@ describe('SessionSettings', () => {
     expect(screen.getByText('Choose a whole number from 50 to 100.')).toBeDefined();
   });
 
+  it('ties the threshold problem and the hint to the threshold field', async () => {
+    renderSettings({ pauseAtPercent: 80 });
+    await userEvent.click(gear());
+    const describedBy = () => threshold().getAttribute('aria-describedby') ?? '';
+    const hint = screen.getByText(/the board resumes it after the reset/);
+    expect(describedBy().split(' ')).toContain(hint.id);
+    await userEvent.clear(threshold());
+    await userEvent.type(threshold(), '30{Enter}');
+    expect(threshold().getAttribute('aria-invalid')).toBe('true');
+    const problem = screen.getByText('Choose a whole number from 50 to 100.');
+    expect(describedBy().split(' ')).toContain(problem.id);
+  });
+
+  it('says in words why it cannot pause now', async () => {
+    renderSettings({ pausable: false });
+    await userEvent.click(gear());
+    const pauseNow = screen.getByRole('button', { name: 'Pause now' });
+    const reason = screen.getByText('Pause now needs a running session.');
+    expect(pauseNow.getAttribute('aria-describedby')).toBe(reason.id);
+  });
+
+  it('marks the gear while Auto-send is on', () => {
+    renderSettings({ autoSend: true });
+    expect(gear().title).toBe('Session settings (Auto-send is on)');
+    expect(gear().querySelector('.pane-button-mark')).not.toBeNull();
+  });
+
   it('pauses the session now on request', async () => {
     const props = renderSettings();
     await userEvent.click(gear());

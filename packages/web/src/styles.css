@@ -438,16 +438,23 @@ button.dashboard-card-title:hover {
 }
 
 .indicator-paused {
+  box-sizing: border-box;
   width: 0.75em;
   height: 0.75em;
   margin: 0;
-  border-radius: 1px;
-  background: linear-gradient(
-    to right,
-    var(--paused) 0 35%,
-    transparent 35% 65%,
-    var(--paused) 65% 100%
-  );
+  border-radius: 0;
+  border-left: 0.26em solid var(--paused);
+  border-right: 0.26em solid var(--paused);
+}
+
+.pane-button-mark {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 @keyframes indicator-spin {
@@ -1049,6 +1056,7 @@ button.status-item:hover {
 }
 
 .pane-button {
+  position: relative;
   display: inline-flex;
   padding: 5px;
   border: none;
@@ -1109,7 +1117,7 @@ button.status-item:hover {
   width: 24px;
   height: 14px;
   border-radius: 7px;
-  background: var(--line);
+  background: var(--muted);
   transition: background-color 120ms;
 }
 

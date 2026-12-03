@@ -11,6 +11,7 @@ export const noLiveSessionReason = 'Start or open the session first';
 export interface PlanChecklistProps {
   readonly items: readonly PlanItem[];
   readonly sendable: boolean;
+  readonly unsendableReason?: string;
   readonly sessionPaused?: boolean;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onToggle: (itemId: number, done: boolean) => void;
@@ -23,6 +24,7 @@ export interface PlanChecklistProps {
 export function PlanChecklist({
   items,
   sendable,
+  unsendableReason = noLiveSessionReason,
   sessionPaused = false,
   onSend,
   onToggle,
@@ -151,7 +153,7 @@ export function PlanChecklist({
                     className="send-button"
                     aria-label={`Send step ${item.text} to the session`}
                     aria-disabled={!sendable}
-                    title={sendable ? 'Send to the session' : noLiveSessionReason}
+                    title={sendable ? 'Send to the session' : unsendableReason}
                     onClick={() => {
                       if (sendable) onSend([item.id]);
                     }}

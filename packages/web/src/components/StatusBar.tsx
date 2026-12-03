@@ -32,18 +32,28 @@ function BellIcon() {
   );
 }
 
-function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
+interface StatusUsageProps {
+  readonly usage: UsageSnapshot;
+  readonly onShow: () => void;
+}
+
+function StatusUsage({ usage, onShow }: StatusUsageProps) {
   const now = useMinuteClock();
   const text = usageText(usage);
   if (text === '') return null;
   const stale = usageIsStale(usage, now);
+  const resets = usageResetsText(usage);
   return (
-    <span
+    <button
+      type="button"
       className={`status-item status-usage${stale ? ' usage-stale' : ''}`}
-      title={`Claude usage\n${usageResetsText(usage)}`}
+      title={`Claude usage\n${resets}`}
+      onClick={onShow}
     >
-      {stale ? `${text} · as of ${clockTime(usage.observedAt)}` : text}
-    </span>
+      <span className="visually-hidden">Claude usage: </span>
+      <span>{stale ? `${text} · as of ${clockTime(usage.observedAt)}` : text}</span>
+      <span className="visually-hidden">{`. ${resets.replaceAll('\n', '. ')}`}</span>
+    </button>
   );
 }
 
@@ -52,6 +62,7 @@ export interface StatusBarProps {
   readonly workingCount: number;
   readonly pausedCount: number;
   readonly usage: UsageSnapshot | null;
+  readonly onShowUsage: () => void;
   readonly onOpenWaiting: () => void;
   readonly connection: Live<unknown>;
   readonly projects: readonly Project[];
@@ -66,6 +77,7 @@ export function StatusBar({
   workingCount,
   pausedCount,
   usage,
+  onShowUsage,
   onOpenWaiting,
   connection,
   projects,
@@ -92,7 +104,7 @@ export function StatusBar({
           {`${String(pausedCount)} paused`}
         </span>
       )}
-      {usage !== null && <StatusUsage usage={usage} />}
+      {usage !== null && <StatusUsage usage={usage} onShow={onShowUsage} />}
       <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
       <div className="status-connection">
         <LiveStatus live={connection} />
