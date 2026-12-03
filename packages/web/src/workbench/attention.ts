@@ -36,7 +36,7 @@ export function waitingSessionsWithoutCard(
   sessions: readonly SessionSummary[],
 ): readonly SessionSummary[] {
   return sessions.filter(
-    (summary) => summary.session.cardId === null && summary.session.state === 'waiting_for_you',
+    (summary) => summary.session.cardId === null && summary.session.state === 'asking',
   );
 }
 
@@ -47,7 +47,7 @@ export function newlyWaitingSessionsWithoutCard(
   if (previous === null) return [];
   const previouslyWaiting = new Set(
     previous
-      .filter((summary) => summary.session.state === 'waiting_for_you')
+      .filter((summary) => summary.session.state === 'asking')
       .map((summary) => summary.session.id),
   );
   return waitingSessionsWithoutCard(next).filter(

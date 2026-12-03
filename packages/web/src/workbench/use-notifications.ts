@@ -93,7 +93,7 @@ function waitingSinceWithoutCard(
     sessions
       .filter(
         (summary) =>
-          summary.session.state === 'waiting_for_you' &&
+          summary.session.state === 'asking' &&
           (summary.session.cardId === null || previous.has(summary.session.id)),
       )
       .map((summary) => summary.session.id),

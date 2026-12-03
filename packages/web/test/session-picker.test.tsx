@@ -26,7 +26,7 @@ const { SessionPicker } = await import('../src/components/SessionPicker.tsx');
 
 const sessions: SessionSummary[] = [
   sessionSummaryOf('loose', {
-    state: 'waiting_for_you',
+    state: 'asking',
     lastMessage: 'May I delete the cache?\nIt is 2 GB',
     projectName: 'infra',
     lastActivityAt: '2026-12-02T11:55:00.000Z',

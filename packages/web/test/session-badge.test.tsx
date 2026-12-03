@@ -31,10 +31,11 @@ function session(overrides: Partial<Session> = {}): Session {
 describe('badgeOf', () => {
   it.each([
     ['working', 'Working', 'working'],
-    ['waiting_for_you', 'Waiting for you', 'waiting'],
+    ['asking', 'Asking you', 'asking'],
+    ['done', 'Ready', 'ready'],
     ['idle', 'Idle', 'idle'],
     ['ended', 'Ended', 'none'],
-  ] as const)('labels a %s session as %s', (state, label, tone) => {
+  ] as const)('labels the %s state as %s', (state, label, tone) => {
     expect(badgeOf(session({ state }))).toEqual({ label, tone });
   });
 

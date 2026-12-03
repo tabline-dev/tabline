@@ -39,7 +39,7 @@ interface Retry {
   readonly at: number;
 }
 
-const readyStates: ReadonlySet<SessionState> = new Set(['waiting_for_you', 'idle']);
+const readyStates: ReadonlySet<SessionState> = new Set(['done', 'idle']);
 
 const refusalReasons = {
   'no-pane': 'the session has no live tmux pane',

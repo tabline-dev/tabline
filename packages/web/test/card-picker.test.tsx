@@ -16,7 +16,7 @@ const projects: Project[] = [
 ];
 
 const mixedCards: CardSummary[] = [
-  summaryOf(1, { title: 'Waiting card', sessionState: 'waiting_for_you', lastMessage: 'Shall I?' }),
+  summaryOf(1, { title: 'Waiting card', sessionState: 'asking', lastMessage: 'Shall I?' }),
   summaryOf(2, {
     title: 'Working card',
     sessionState: 'working',
@@ -107,7 +107,7 @@ describe('CardPicker', () => {
   it('shows the indicator and state of each card', () => {
     renderPicker();
     const waiting = screen.getByRole('option', { name: /^Waiting card, needs you/ });
-    expect(waiting.querySelector('.indicator-breathing')).not.toBeNull();
+    expect(waiting.querySelector('.indicator-asking')).not.toBeNull();
     expect(screen.getByRole('option', { name: /^Working card, working/ })).toBeDefined();
   });
 

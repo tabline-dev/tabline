@@ -61,7 +61,7 @@ describe.skipIf(!tmuxAvailable())('a hook run by hand from inside another Claude
     expect(hook.status).toBe(0);
     expect(readFileSync(envFile, 'utf8')).toBe('');
     attachSessionToCard(server.seed, sessionB, card.id);
-    setSessionState(server.seed, sessionB, 'waiting_for_you');
+    setSessionState(server.seed, sessionB, 'asking');
     expect(getSession(server.seed, sessionB)).toMatchObject({
       claudePid: null,
       tmuxTarget: null,

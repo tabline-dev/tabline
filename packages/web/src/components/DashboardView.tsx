@@ -22,6 +22,7 @@ const groupCountLabels: Readonly<Record<GroupName, string>> = {
   'needs-you': 'need you',
   working: 'working',
   paused: 'paused',
+  ready: 'ready',
   idle: 'idle',
   backlog: 'backlog',
   done: 'done',
@@ -74,20 +75,21 @@ function LastMessage({ message }: { readonly message: string | null }) {
   return message === null ? null : <p className="dashboard-message">{message}</p>;
 }
 
-interface WaitingSessionRowsProps {
+interface SessionWithoutCardRowsProps {
+  readonly group: GroupName;
   readonly sessions: readonly SessionSummary[];
   readonly pending: boolean;
   readonly onOpen: (summary: SessionSummary) => void;
 }
 
-function WaitingSessionRows({ sessions, pending, onOpen }: WaitingSessionRowsProps) {
+function SessionWithoutCardRows({ group, sessions, pending, onOpen }: SessionWithoutCardRowsProps) {
   return (
     <>
       {sessions.map((summary) => {
         const title = sessionTitleOf(summary);
         return (
           <li key={summary.session.id} className="dashboard-row">
-            <SessionIndicator group="needs-you" />
+            <SessionIndicator group={group} />
             <span className="dashboard-card-title">{title}</span>
             <span className="dashboard-aside">{summary.projectName}</span>
             <button
@@ -234,6 +236,14 @@ export function DashboardView({
   }
   const groups = groupCards(cards);
   const waitingSessions = waitingSessionsWithoutCard(sessions ?? []);
+  const readySessions = (sessions ?? []).filter(
+    (summary) => summary.session.cardId === null && summary.session.state === 'done',
+  );
+  const openSession = (summary: SessionSummary) => {
+    openingSession.perform(async () => {
+      onOpenCard(await ensureCardOfSession(summary));
+    });
+  };
   const cardsIn = (name: GroupName) => groups.find((group) => group.name === name)?.cards ?? [];
   const titleButton = (summary: CardSummary) => (
     <button
@@ -257,14 +267,11 @@ export function DashboardView({
             ? {}
             : {
                 extraRows: (
-                  <WaitingSessionRows
+                  <SessionWithoutCardRows
+                    group="needs-you"
                     sessions={waitingSessions}
                     pending={openingSession.pending}
-                    onOpen={(summary) => {
-                      openingSession.perform(async () => {
-                        onOpenCard(await ensureCardOfSession(summary));
-                      });
-                    }}
+                    onOpen={openSession}
                   />
                 ),
               })}
@@ -313,6 +320,35 @@ export function DashboardView({
               </>
             );
           }}
+        />
+      </DashboardSection>
+      <DashboardSection id="ready" title="Ready">
+        <CardsOrNothing
+          cards={cardsIn('ready')}
+          nothing="No session has finished a turn."
+          {...(readySessions.length === 0
+            ? {}
+            : {
+                extraRows: (
+                  <SessionWithoutCardRows
+                    group="ready"
+                    sessions={readySessions}
+                    pending={openingSession.pending}
+                    onOpen={openSession}
+                  />
+                ),
+              })}
+          rowOf={(summary) => (
+            <>
+              <SessionIndicator group="ready" />
+              {titleButton(summary)}
+              <span className="dashboard-aside">{summary.projectName}</span>
+              <span className="dashboard-aside dashboard-time">
+                {timeSince(summary.latestSession?.lastActivityAt ?? summary.card.updatedAt, now)}
+              </span>
+              <LastMessage message={summary.latestSession?.lastMessage ?? null} />
+            </>
+          )}
         />
       </DashboardSection>
       <DashboardSection id="usage" title="Usage">

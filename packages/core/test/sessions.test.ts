@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { createCard, getCard } from '../src/cards.ts';
 import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from '../src/errors.ts';
@@ -9,10 +10,13 @@ import {
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  pauseSession,
   pidSightedLaterByAnotherSession,
+  recordIdlePrompt,
   recordLaunch,
   recordSession,
   recordStop,
+  recordToolActivity,
   type SessionSighting,
   sessionsOfCard,
   setSessionState,
@@ -148,12 +152,12 @@ describe('recordSession', () => {
 });
 
 describe('session state', () => {
-  it('stores the last message and waits for the user on stop', () => {
+  it('stores the last message and marks the turn done on stop', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     setSessionState(db, 's1', 'working');
     expect(recordStop(db, 's1', 'All tests pass')).toMatchObject({
-      state: 'waiting_for_you',
+      state: 'done',
       lastMessage: 'All tests pass',
     });
   });
@@ -167,6 +171,94 @@ describe('session state', () => {
 
   it('throws SessionNotFound for an unknown session', () => {
     expect(() => setSessionState(tempDatabase(), 'ghost', 'working')).toThrow(SessionNotFound);
+  });
+});
+
+describe('idle prompt', () => {
+  it('turns a session whose turn is done idle', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordStop(db, 's1', 'All tests pass');
+    recordIdlePrompt(db, 's1');
+    expect(getSession(db, 's1')).toMatchObject({ state: 'idle', lastMessage: 'All tests pass' });
+  });
+
+  it('keeps a session that asks the user asking', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'asking');
+    recordIdlePrompt(db, 's1');
+    expect(getSession(db, 's1').state).toBe('asking');
+  });
+
+  it('keeps a working session working', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'working');
+    recordIdlePrompt(db, 's1');
+    expect(getSession(db, 's1').state).toBe('working');
+  });
+});
+
+describe('tool activity', () => {
+  const longAgo = '2026-01-01T00:00:00.000Z';
+
+  function lastActivityAt(db: DatabaseSync): unknown {
+    return db.prepare("SELECT last_activity_at FROM session WHERE id = 's1'").get()?.[
+      'last_activity_at'
+    ];
+  }
+
+  it.each(['done', 'idle', 'asking', 'ended'] as const)(
+    'marks the session working from %s and refreshes its activity time',
+    (state) => {
+      const { db, sighting } = setup();
+      recordSession(db, sighting());
+      setSessionState(db, 's1', state);
+      db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
+      recordToolActivity(db, 's1');
+      expect(getSession(db, 's1').state).toBe('working');
+      expect(lastActivityAt(db)).not.toBe(longAgo);
+    },
+  );
+
+  it('refreshes the activity time of a working session from an earlier minute', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'working');
+    db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
+    recordToolActivity(db, 's1');
+    expect(lastActivityAt(db)).not.toBe(longAgo);
+  });
+
+  it('writes nothing while the session already works and was active this minute', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'working');
+    const startOfThisMinute = "strftime('%Y-%m-%dT%H:%M:00.000Z', 'now')";
+    db.prepare(`UPDATE session SET last_activity_at = ${startOfThisMinute} WHERE id = 's1'`).run();
+    const before = lastActivityAt(db);
+    recordToolActivity(db, 's1');
+    expect(db.prepare('SELECT changes() AS n').get()?.['n']).toBe(0);
+    expect(lastActivityAt(db)).toBe(before);
+  });
+
+  it('keeps a paused session paused with its pause', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    pauseSession(db, 's1', 'usage', '2030-01-01T00:00:00.000Z');
+    recordToolActivity(db, 's1');
+    expect(getSession(db, 's1')).toMatchObject({
+      state: 'paused',
+      pauseReason: 'usage',
+      pausedUntil: '2030-01-01T00:00:00.000Z',
+    });
+  });
+
+  it('records nothing for a session it has never seen', () => {
+    const db = tempDatabase();
+    recordToolActivity(db, 'ghost');
+    expect(db.prepare('SELECT count(*) AS n FROM session').get()?.['n']).toBe(0);
   });
 });
 
@@ -417,7 +509,7 @@ describe('recordLaunch', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     recordStop(db, 's1', null);
-    expect(recordLaunch(db, 's1', launch).state).toBe('waiting_for_you');
+    expect(recordLaunch(db, 's1', launch).state).toBe('done');
   });
 
   it('throws SessionNotFound for an unknown session', () => {

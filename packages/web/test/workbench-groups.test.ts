@@ -53,11 +53,17 @@ function summary(
 
 describe('groupOf', () => {
   it('puts a done card in done even when its session is waiting for you', () => {
-    expect(groupOf(summary(1, 'done', 'waiting_for_you'))).toBe('done');
+    expect(groupOf(summary(1, 'done', 'asking'))).toBe('done');
   });
 
   it('puts a card whose session waits for you in needs-you', () => {
-    expect(groupOf(summary(1, 'in_progress', 'waiting_for_you'))).toBe('needs-you');
+    expect(groupOf(summary(1, 'in_progress', 'asking'))).toBe('needs-you');
+  });
+
+  it('puts a card whose session finished its turn in ready', () => {
+    expect(groupOf(summary(1, 'in_progress', 'done'))).toBe('ready');
+    expect(groupOf(summary(2, 'backlog', 'done'))).toBe('ready');
+    expect(groupOf(summary(3, 'done', 'done'))).toBe('done');
   });
 
   it('puts a card with a working session in working', () => {
@@ -87,11 +93,20 @@ describe('groupOf', () => {
 
 describe('groupOrder and groupTitles', () => {
   it('lists the groups from most to least urgent with a title each', () => {
-    expect(groupOrder).toEqual(['needs-you', 'working', 'paused', 'idle', 'backlog', 'done']);
+    expect(groupOrder).toEqual([
+      'needs-you',
+      'working',
+      'paused',
+      'ready',
+      'idle',
+      'backlog',
+      'done',
+    ]);
     expect(groupOrder.map((name) => groupTitles[name])).toEqual([
       'Needs you',
       'Working',
       'Paused',
+      'Ready',
       'Idle',
       'Backlog',
       'Done',

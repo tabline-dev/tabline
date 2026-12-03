@@ -21,6 +21,7 @@ import {
 import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { AddProjectForm } from './ProjectMenu.tsx';
+import { SessionStateLegend } from './SessionStateLegend.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 
 const themeLabels: Readonly<Record<Theme, string>> = {
@@ -280,6 +281,9 @@ export function SettingsView({ projects, notifications }: SettingsViewProps) {
       </SettingsGroup>
       <SettingsGroup id="projects" title="Projects">
         <ProjectsSetting projects={projects} />
+      </SettingsGroup>
+      <SettingsGroup id="states" title="Session states">
+        <SessionStateLegend />
       </SettingsGroup>
       <SettingsGroup id="layout" title="Layout">
         <LayoutSetting />

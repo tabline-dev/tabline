@@ -1,7 +1,7 @@
 export const cardStatuses = ['backlog', 'in_progress', 'done'] as const;
 export type CardStatus = (typeof cardStatuses)[number];
 
-export const sessionStates = ['working', 'waiting_for_you', 'idle', 'paused', 'ended'] as const;
+export const sessionStates = ['working', 'asking', 'done', 'idle', 'paused', 'ended'] as const;
 export type SessionState = (typeof sessionStates)[number];
 
 export const pauseReasons = ['usage', 'manual'] as const;

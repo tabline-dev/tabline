@@ -148,6 +148,38 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN cwd TEXT;
   `,
+  `
+  CREATE TABLE session_asking_or_done (
+    id TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project (id),
+    card_id INTEGER REFERENCES card (id) ON DELETE SET NULL,
+    tmux_target TEXT,
+    state TEXT NOT NULL DEFAULT 'idle' CHECK (state IN ('working', 'asking', 'done', 'idle', 'paused', 'ended')),
+    started_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_activity_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_message TEXT,
+    tmux_socket TEXT,
+    tmux_server_pid INTEGER,
+    title TEXT,
+    title_kind TEXT,
+    claude_pid INTEGER,
+    context_card_id INTEGER,
+    paused_until TEXT,
+    pause_reason TEXT CHECK (pause_reason IN ('usage', 'manual')),
+    context_percent REAL,
+    cost_usd REAL,
+    usage_override_until TEXT,
+    cwd TEXT
+  );
+  INSERT INTO session_asking_or_done (rowid, id, project_id, card_id, tmux_target, state, started_at, last_activity_at, last_message, tmux_socket, tmux_server_pid, title, title_kind, claude_pid, context_card_id, paused_until, pause_reason, context_percent, cost_usd, usage_override_until, cwd)
+    SELECT rowid, id, project_id, card_id, tmux_target,
+      CASE WHEN state = 'waiting_for_you' THEN 'asking' ELSE state END,
+      started_at, last_activity_at, last_message, tmux_socket, tmux_server_pid, title, title_kind, claude_pid, context_card_id, paused_until, pause_reason, context_percent, cost_usd, usage_override_until, cwd
+    FROM session;
+  DROP TABLE session;
+  ALTER TABLE session_asking_or_done RENAME TO session;
+  CREATE INDEX session_by_card ON session (card_id);
+  `,
 ];
 
 export const schemaVersion = migrations.length;

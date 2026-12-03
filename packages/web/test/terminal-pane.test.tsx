@@ -148,7 +148,7 @@ function setPageVisibility(state: 'visible' | 'hidden') {
 }
 
 const outsideTmux = (overrides: Partial<Session> = {}) =>
-  session({ tmuxTarget: null, tmuxSocket: null, state: 'waiting_for_you', ...overrides });
+  session({ tmuxTarget: null, tmuxSocket: null, state: 'asking', ...overrides });
 
 describe('TerminalPane', () => {
   beforeEach(() => {
@@ -257,7 +257,7 @@ describe('TerminalPane', () => {
     expect(screen.queryByTestId('terminal-view')).toBeNull();
   });
 
-  it.each(['waiting_for_you', 'idle'] as const)(
+  it.each(['asking', 'idle'] as const)(
     'moves a %s session from another terminal into the board and attaches it',
     async (state) => {
       let moved: (answer: { target: string; sessionId: string }) => void = () => undefined;

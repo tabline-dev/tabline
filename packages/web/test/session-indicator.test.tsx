@@ -15,8 +15,24 @@ describe('SessionIndicator', () => {
     expect(indicatorOf('working').classList.contains('indicator-spinner')).toBe(true);
   });
 
-  it('draws a breathing dot for a session that needs you', () => {
-    expect(indicatorOf('needs-you').classList.contains('indicator-breathing')).toBe(true);
+  it('draws an orange question mark for a session that asks you', () => {
+    const indicator = indicatorOf('needs-you');
+    expect(indicator.classList.contains('indicator-asking')).toBe(true);
+    expect(indicator.querySelector('svg circle')).not.toBeNull();
+    expect(indicator.textContent).toBe('');
+  });
+
+  it('draws a check for a session whose turn is done', () => {
+    const indicator = indicatorOf('ready');
+    expect(indicator.classList.contains('indicator-ready')).toBe(true);
+    expect(indicator.querySelector('svg')).not.toBeNull();
+  });
+
+  it('draws a different mark for each group except idle and backlog', () => {
+    const marks = groupOrder
+      .filter((group) => group !== 'backlog')
+      .map((group) => indicatorOf(group).className);
+    expect(new Set(marks).size).toBe(marks.length);
   });
 
   it('draws the same still dot for idle and backlog cards', () => {

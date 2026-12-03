@@ -39,7 +39,31 @@ describe('SettingsView', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Appearance', 'Notifications', 'Projects', 'Layout', 'Keyboard shortcuts']);
+    ).toEqual([
+      'Appearance',
+      'Notifications',
+      'Projects',
+      'Session states',
+      'Layout',
+      'Keyboard shortcuts',
+    ]);
+  });
+
+  it('explains each session state next to its indicator', () => {
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    const terms = within(group('Session states')).getAllByRole('term');
+    expect(terms.map((term) => term.textContent)).toEqual([
+      'Asking',
+      'Working',
+      'Paused',
+      'Done',
+      'Idle',
+      'Ended',
+    ]);
+    const asking = terms[0];
+    expect(asking?.querySelector('.indicator-asking')).not.toBeNull();
+    expect(asking?.nextElementSibling?.textContent).toMatch(/needs your answer/);
+    expect(terms[3]?.querySelector('.indicator-ready')).not.toBeNull();
   });
 
   it('follows the system theme and medium text size by default', () => {

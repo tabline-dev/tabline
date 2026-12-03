@@ -18,7 +18,7 @@ const projects = [
 const cards = [
   summaryOf(1, {
     title: 'Pick a cache',
-    sessionState: 'waiting_for_you',
+    sessionState: 'asking',
     lastMessage: 'Redis or memcached?',
     doneCount: 1,
     itemCount: 4,
@@ -33,6 +33,12 @@ const cards = [
     itemCount: 3,
   }),
   summaryOf(3, { title: 'Idle one', status: 'in_progress' }),
+  summaryOf(12, {
+    title: 'Fix the flaky test',
+    sessionState: 'done',
+    lastMessage: 'The test passes 50 runs in a row.',
+    lastActivityAt: '2026-12-02T11:50:00.000Z',
+  }),
   summaryOf(11, {
     title: 'Held at the limit',
     sessionState: 'paused',
@@ -55,13 +61,19 @@ const { DashboardView } = await import('../src/components/DashboardView.tsx');
 
 const sessions = [
   sessionSummaryOf('loose', {
-    state: 'waiting_for_you',
+    state: 'asking',
     projectId: 3,
     projectName: 'infra',
     lastMessage: 'May I delete the cache?\nIt is 2 GB',
   }),
-  sessionSummaryOf('bound', { state: 'waiting_for_you', cardId: 1, cardTitle: 'Pick a cache' }),
+  sessionSummaryOf('bound', { state: 'asking', cardId: 1, cardTitle: 'Pick a cache' }),
   sessionSummaryOf('busy', { state: 'working', projectName: 'infra' }),
+  sessionSummaryOf('finished', {
+    state: 'done',
+    projectId: 3,
+    projectName: 'infra',
+    lastMessage: 'Cache cleared.',
+  }),
 ];
 
 const section = (name: string) => screen.getByRole('region', { name });
@@ -107,7 +119,7 @@ describe('DashboardView', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Needs you', 'Working now', 'Usage', 'Projects', 'Recently done']);
+    ).toEqual(['Needs you', 'Working now', 'Ready', 'Usage', 'Projects', 'Recently done']);
   });
 
   it('shows both usage windows as bars with their reset times', () => {
@@ -154,7 +166,7 @@ describe('DashboardView', () => {
     expect(row.textContent).toContain('Pick a cache');
     expect(row.textContent).toContain('alpha');
     expect(row.textContent).toContain('Redis or memcached?');
-    expect(row.querySelector('.indicator-breathing')).not.toBeNull();
+    expect(row.querySelector('.indicator-asking')).not.toBeNull();
   });
 
   it('opens a card that needs you from its Open button', async () => {
@@ -173,7 +185,7 @@ describe('DashboardView', () => {
     const row = rows[1];
     expect(row?.textContent).toContain('May I delete the cache?');
     expect(row?.textContent).toContain('infra');
-    expect(row?.querySelector('.indicator-breathing')).not.toBeNull();
+    expect(row?.querySelector('.indicator-asking')).not.toBeNull();
   });
 
   it('makes a card for a waiting session without one and opens it from its Open button', async () => {
@@ -187,6 +199,35 @@ describe('DashboardView', () => {
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
     });
+  });
+
+  it('lists the cards whose session finished its turn under Ready with a check and the last message', () => {
+    renderDashboard();
+    const [row] = within(section('Ready')).getAllByRole('listitem');
+    if (row === undefined) throw new Error('No row in Ready');
+    expect(row.textContent).toContain('Fix the flaky test');
+    expect(row.textContent).toContain('alpha');
+    expect(row.textContent).toContain('10 min ago');
+    expect(row.textContent).toContain('The test passes 50 runs in a row.');
+    expect(row.querySelector('.indicator-ready')).not.toBeNull();
+  });
+
+  it('lists a finished session without a card under Ready, not under Needs you', () => {
+    renderDashboard();
+    const rows = within(section('Ready')).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]?.textContent).toContain('Cache cleared.');
+    expect(rows[1]?.querySelector('.indicator-ready')).not.toBeNull();
+    expect(section('Needs you').textContent).not.toContain('Cache cleared.');
+  });
+
+  it('opens a ready card by its title', async () => {
+    const onOpenCard = vi.fn();
+    renderDashboard({ onOpenCard });
+    await userEvent.click(
+      within(section('Ready')).getByRole('button', { name: 'Fix the flaky test' }),
+    );
+    expect(onOpenCard).toHaveBeenCalledWith(12);
   });
 
   it('lists each working card with its project and the time since its last activity', () => {
@@ -218,6 +259,7 @@ describe('DashboardView', () => {
     ]);
     const alpha = tiles[0]?.textContent ?? '';
     expect(alpha).toContain('1 need you');
+    expect(alpha).toContain('1 ready');
     expect(alpha).toContain('1 idle');
     expect(alpha).toContain('1 backlog');
     expect(alpha).toContain('6 done');
@@ -271,6 +313,7 @@ describe('DashboardView', () => {
     );
     expect(within(section('Needs you')).getByText('Nothing needs you.')).toBeDefined();
     expect(within(section('Working now')).getByText('No session is working.')).toBeDefined();
+    expect(within(section('Ready')).getByText('No session has finished a turn.')).toBeDefined();
     expect(within(section('Projects')).getByText(/No projects yet/)).toBeDefined();
     expect(within(section('Recently done')).getByText('Nothing done yet.')).toBeDefined();
   });

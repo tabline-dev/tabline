@@ -5,7 +5,7 @@ import { summaryOf } from './card-summaries.ts';
 const working = (id: number, sessionId = `session-${String(id)}`) =>
   summaryOf(id, { sessionState: 'working', sessionId });
 const waiting = (id: number, lastActivityAt = '2026-12-01T10:00:00.000Z') =>
-  summaryOf(id, { sessionState: 'waiting_for_you', lastActivityAt });
+  summaryOf(id, { sessionState: 'asking', lastActivityAt });
 
 describe('cardsToAutoOpen on the first load', () => {
   it('opens every card that needs you or works, in group order, when no tabs were stored', () => {
@@ -45,6 +45,16 @@ describe('cardsToAutoOpen on a later snapshot', () => {
     expect(cardsToAutoOpen([working(1), waiting(2)], [working(1), waiting(2)], null, true)).toEqual(
       [],
     );
+  });
+
+  it('leaves a card alone when its session finishes its turn', () => {
+    const next = [summaryOf(1, { sessionState: 'done' })];
+    expect(cardsToAutoOpen([working(1)], next, null, true)).toEqual([]);
+  });
+
+  it('opens a card whose new session is live with its turn done', () => {
+    const next = [summaryOf(1, { sessionState: 'done', sessionId: 'fresh' })];
+    expect(cardsToAutoOpen([summaryOf(1)], next, null, true)).toEqual([1]);
   });
 
   it('leaves a card alone when its session goes idle or ends', () => {

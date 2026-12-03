@@ -61,7 +61,7 @@ export async function boardWithSessionInTmux(setup: SessionInTmux = {}) {
     cardIdHint: card.id,
     claudePid: (setup.claudePidOf ?? ((programPid) => programPid))(recorder.pid()),
   });
-  setSessionState(server.seed, sessionId, setup.state ?? 'waiting_for_you');
+  setSessionState(server.seed, sessionId, setup.state ?? 'done');
   const stepId = (text: string) =>
     listPlanItems(server.seed, card.id).find((item) => item.text === text)?.id ?? 0;
   const sendPath = `/api/cards/${String(card.id)}/send`;

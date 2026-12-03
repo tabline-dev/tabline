@@ -1,7 +1,14 @@
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attachSessionToCard, databasePath, openDatabase } from '@tracker/core';
+import { fileURLToPath } from 'node:url';
+import {
+  attachSessionToCard,
+  databasePath,
+  openDatabase,
+  pauseSession,
+  SessionNotFound,
+} from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   cardAttachedNotice,
@@ -24,6 +31,23 @@ import { createSandbox, type Sandbox } from './sandbox.ts';
 describe('recorded hook payloads', () => {
   it.each(fixtureNames())('%s parses', (file) => {
     expect(parseHookInput(readFileSync(join(fixtureDir, file), 'utf8')).sessionId).not.toBe('');
+  });
+});
+
+describe('the plugin hooks', () => {
+  const pluginHooks = fileURLToPath(new URL('../../../plugin/hooks/hooks.json', import.meta.url));
+
+  it.each([
+    ['PreToolUse', 'trk hook pre-tool-use'],
+    ['PostToolUse', 'trk hook post-tool-use'],
+    ['SubagentStop', 'trk hook subagent-stop'],
+    ['Notification', 'trk hook notification'],
+    ['Stop', 'trk hook stop'],
+  ])('runs trk on every %s', (hookEventName, command) => {
+    const config: unknown = JSON.parse(readFileSync(pluginHooks, 'utf8'));
+    expect(config).toMatchObject({
+      hooks: { [hookEventName]: [{ hooks: [{ type: 'command', command }] }] },
+    });
   });
 });
 
@@ -381,13 +405,13 @@ describe('session state hooks', () => {
     expect(sessionIn(sandbox, 's1').state).toBe('working');
   });
 
-  it('waits for the user after a stop and keeps the last assistant message', () => {
+  it('marks the turn done after a stop and keeps the last assistant message', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'stop', 'stop', 's1', {
       overrides: { last_assistant_message: 'All tests pass', stop_hook_active: false },
     });
     expect(sessionIn(sandbox, 's1')).toMatchObject({
-      state: 'waiting_for_you',
+      state: 'done',
       lastMessage: 'All tests pass',
     });
   });
@@ -411,10 +435,76 @@ describe('session state hooks', () => {
     expect(sessionIn(sandbox, 's1').state).toBe('working');
   });
 
-  it('marks the session as waiting on a permission prompt', () => {
+  it.each(['permission_prompt', 'elicitation_dialog', 'agent_needs_input'])(
+    'marks the session as asking the user on notification %s',
+    (notificationType) => {
+      const sandbox = createSandbox();
+      sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+      sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1', {
+        overrides: { notification_type: notificationType },
+      });
+      expect(sessionIn(sandbox, 's1').state).toBe('asking');
+    },
+  );
+
+  it('turns a session idle when Claude Code reports it idle after a done turn', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: { last_assistant_message: 'All tests pass', stop_hook_active: false },
+    });
+    sendHook(sandbox, 'notification', 'notification-idle-prompt', 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'idle',
+      lastMessage: 'All tests pass',
+    });
+  });
+
+  it('keeps a session asking when Claude Code reports it idle with the question open', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
-    expect(sessionIn(sandbox, 's1').state).toBe('waiting_for_you');
+    sendHook(sandbox, 'notification', 'notification-idle-prompt', 's1');
+    expect(sessionIn(sandbox, 's1').state).toBe('asking');
+  });
+
+  it.each([
+    ['pre-tool-use', 'pre-tool-use'],
+    ['post-tool-use', 'post-tool-use'],
+    ['subagent-stop', 'subagent-stop'],
+  ])(
+    'marks a done session working again on %s while the main agent is silent',
+    (event, fixture) => {
+      const sandbox = createSandbox();
+      sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
+      const result = sendHook(sandbox, event, fixture, 's1');
+      expect(result).toMatchObject({ status: 0, stdout: '' });
+      expect(sessionIn(sandbox, 's1').state).toBe('working');
+    },
+  );
+
+  it('marks the session working again once a permission it asked for is answered', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'notification', 'notification-permission-prompt', 's1');
+    sendHook(sandbox, 'post-tool-use', 'post-tool-use', 's1');
+    expect(sessionIn(sandbox, 's1').state).toBe('working');
+  });
+
+  it.each(['post-tool-use', 'subagent-stop'])('keeps a paused session paused on %s', (event) => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      pauseSession(db, 's1', 'manual', null);
+    } finally {
+      db.close();
+    }
+    sendHook(sandbox, event, event, 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
+  });
+
+  it('records no session from tool activity it has never seen start', () => {
+    const sandbox = createSandbox();
+    expect(sendHook(sandbox, 'post-tool-use', 'post-tool-use', 'unknown').status).toBe(0);
+    expect(() => sessionIn(sandbox, 'unknown')).toThrow(SessionNotFound);
   });
 
   it('keeps the state on a notification that does not wait for the user', () => {
@@ -667,7 +757,7 @@ describe('hooks from a stale copy of a session', () => {
       env: { ...pane, CLAUDE_PID: current },
     });
     sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
-    expect(sessionIn(sandbox, 's1').state).toBe('waiting_for_you');
+    expect(sessionIn(sandbox, 's1').state).toBe('done');
   });
 
   it('ends the session on a session end from its current Claude Code', () => {

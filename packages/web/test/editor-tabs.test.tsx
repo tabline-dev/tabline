@@ -68,7 +68,7 @@ describe('EditorTabs', () => {
   it('marks each tab with the session indicator of its group and names the state', () => {
     renderTabs();
     const tab = screen.getByRole('tab', { name: 'Rate limiter, needs you' });
-    expect(tab.querySelector('.indicator-breathing')).not.toBeNull();
+    expect(tab.querySelector('.indicator-asking')).not.toBeNull();
     expect(screen.getByRole('tab', { name: 'Dark theme, working' })).toBeDefined();
     expect(screen.getByRole('tab', { name: '#3' })).toBeDefined();
   });

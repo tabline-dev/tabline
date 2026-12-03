@@ -425,7 +425,7 @@ describe('trk session resume', () => {
     expect(sandbox.run(['session', 'resume', '--card', '1', '--force']).status).toBe(0);
     expect(sessionIn(sandbox, 's1').state).toBe('idle');
     expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1').stdout).toBe('');
-    expect(sessionIn(sandbox, 's1').state).toBe('idle');
+    expect(sessionIn(sandbox, 's1').state).toBe('working');
   });
 
   it('pauses again at a later window after a forced resume', () => {

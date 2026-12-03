@@ -59,12 +59,12 @@ const projects = [
 const cards = [
   summaryOf(1, {
     title: 'Alpha waiting',
-    sessionState: 'waiting_for_you',
+    sessionState: 'asking',
     lastActivityAt: '2026-12-01T11:00:00.000Z',
   }),
   summaryOf(2, {
     title: 'Beta waiting',
-    sessionState: 'waiting_for_you',
+    sessionState: 'asking',
     projectId: 2,
     projectName: 'beta',
   }),
@@ -92,7 +92,7 @@ const sessionList = () => screen.getByRole('dialog', { name: 'Add a session' });
 const openCardPicker = () =>
   userEvent.click(screen.getByRole('button', { name: 'Open a card (Ctrl+K)' }));
 const looseWaiting = sessionSummaryOf('0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', {
-  state: 'waiting_for_you',
+  state: 'asking',
   projectName: 'infra',
   lastMessage: 'May I delete the cache?',
   lastActivityAt: '2026-12-01T12:00:00.000Z',
@@ -199,7 +199,7 @@ describe('Workbench', () => {
     client.listCards.mockResolvedValue([
       cards[0],
       cards[1],
-      summaryOf(3, { title: 'Alpha working', sessionState: 'waiting_for_you' }),
+      summaryOf(3, { title: 'Alpha working', sessionState: 'asking' }),
     ]);
     refreshEverything();
     await waitFor(() => {
@@ -834,7 +834,7 @@ describe('Workbench views', () => {
     });
     client.listCards.mockResolvedValue([
       ...cards,
-      summaryOf(4, { title: 'Fresh', sessionState: 'waiting_for_you' }),
+      summaryOf(4, { title: 'Fresh', sessionState: 'asking' }),
     ]);
     refreshEverything();
     await waitFor(() => {

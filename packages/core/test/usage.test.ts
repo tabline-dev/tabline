@@ -173,7 +173,7 @@ describe('a paused session', () => {
       state: 'paused',
       lastMessage: 'Waiting for the reset',
     });
-    expect(setSessionState(db, 's1', 'waiting_for_you').state).toBe('paused');
+    expect(setSessionState(db, 's1', 'asking').state).toBe('paused');
   });
 
   it('ends like any other session', () => {

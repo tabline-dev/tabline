@@ -17,6 +17,32 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
+const withWaitingForYouState = `
+  DROP TABLE session;
+  CREATE TABLE session (
+    id TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project (id),
+    card_id INTEGER REFERENCES card (id) ON DELETE SET NULL,
+    tmux_target TEXT,
+    state TEXT NOT NULL DEFAULT 'idle' CHECK (state IN ('working', 'waiting_for_you', 'idle', 'paused', 'ended')),
+    started_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    last_activity_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    last_message TEXT,
+    tmux_socket TEXT,
+    tmux_server_pid INTEGER,
+    title TEXT,
+    title_kind TEXT,
+    claude_pid INTEGER,
+    context_card_id INTEGER,
+    paused_until TEXT,
+    pause_reason TEXT CHECK (pause_reason IN ('usage', 'manual')),
+    context_percent REAL,
+    cost_usd REAL,
+    usage_override_until TEXT,
+    cwd TEXT
+  );
+  CREATE INDEX session_by_card ON session (card_id);
+`;
 const withoutSessionFolder = 'ALTER TABLE session DROP COLUMN cwd;';
 const withoutUsageOverride = `${withoutSessionFolder} ALTER TABLE session DROP COLUMN usage_override_until;`;
 const withoutPausing = `
@@ -336,6 +362,41 @@ describe('upgrading a database from before sessions recorded their folder', () =
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     expect(getSession(after, 'older')).toMatchObject({ id: 'older', cwd: null });
+  });
+});
+
+describe('upgrading a database from before sessions told asking from done', () => {
+  it('turns a session waiting for the user into one asking, keeping everything else', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const card = createCard(before, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+    });
+    before.exec(`${withWaitingForYouState} PRAGMA user_version = 11;`);
+    before
+      .prepare(
+        `INSERT INTO session (id, project_id, card_id, state, last_message, cwd, last_activity_at)
+         VALUES ('asked', ?1, ?2, 'waiting_for_you', 'Which port?', '/work/app', '2026-11-30T10:00:00.000Z'),
+                ('busy', ?1, NULL, 'working', NULL, NULL, '2026-11-30T11:00:00.000Z'),
+                ('held', ?1, NULL, 'paused', NULL, NULL, '2026-11-30T12:00:00.000Z')`,
+      )
+      .run(project.id, card.id);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 'asked')).toMatchObject({
+      state: 'asking',
+      cardId: card.id,
+      lastMessage: 'Which port?',
+      cwd: '/work/app',
+      lastActivityAt: '2026-11-30T10:00:00.000Z',
+    });
+    expect(getSession(after, 'busy').state).toBe('working');
+    expect(getSession(after, 'held').state).toBe('paused');
+    expect(setSessionState(after, 'busy', 'done').state).toBe('done');
   });
 });
 

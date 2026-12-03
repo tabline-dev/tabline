@@ -66,16 +66,20 @@ function ids(summaries: readonly CardSummary[]): number[] {
 describe('waitingCards', () => {
   it('returns only cards in needs-you, in group order', () => {
     const cards = [
-      summary(1, 'waiting_for_you', 'in_progress', '2026-12-01T10:00:00.000Z'),
+      summary(1, 'asking', 'in_progress', '2026-12-01T10:00:00.000Z'),
       summary(2, 'working'),
-      summary(3, 'waiting_for_you', 'in_progress', '2026-12-01T12:00:00.000Z'),
-      summary(4, 'waiting_for_you', 'done'),
+      summary(3, 'asking', 'in_progress', '2026-12-01T12:00:00.000Z'),
+      summary(4, 'asking', 'done'),
     ];
     expect(ids(waitingCards(cards))).toEqual([3, 1]);
   });
 
   it('returns nothing when no card waits', () => {
     expect(waitingCards([summary(1, 'idle')])).toEqual([]);
+  });
+
+  it('leaves out a card whose session only finished its turn', () => {
+    expect(waitingCards([summary(1, 'done')])).toEqual([]);
   });
 });
 
@@ -91,38 +95,34 @@ describe('pageTitle', () => {
 
 describe('newlyWaiting', () => {
   it('reports nothing without a previous snapshot', () => {
-    expect(newlyWaiting(null, [summary(1, 'waiting_for_you')])).toEqual([]);
+    expect(newlyWaiting(null, [summary(1, 'asking')])).toEqual([]);
   });
 
   it('reports a card that changed from working to waiting', () => {
-    expect(ids(newlyWaiting([summary(1, 'working')], [summary(1, 'waiting_for_you')]))).toEqual([
-      1,
-    ]);
+    expect(ids(newlyWaiting([summary(1, 'working')], [summary(1, 'asking')]))).toEqual([1]);
   });
 
   it('does not report a card that stays waiting', () => {
-    expect(newlyWaiting([summary(1, 'waiting_for_you')], [summary(1, 'waiting_for_you')])).toEqual(
-      [],
-    );
+    expect(newlyWaiting([summary(1, 'asking')], [summary(1, 'asking')])).toEqual([]);
   });
 
   it('reports a card created already waiting', () => {
     expect(
-      ids(newlyWaiting([summary(1, 'idle')], [summary(1, 'idle'), summary(2, 'waiting_for_you')])),
+      ids(newlyWaiting([summary(1, 'idle')], [summary(1, 'idle'), summary(2, 'asking')])),
     ).toEqual([2]);
   });
 
+  it('does not report a card whose session finished its turn without asking', () => {
+    expect(newlyWaiting([summary(1, 'working')], [summary(1, 'done')])).toEqual([]);
+  });
+
   it('does not report a card that stopped waiting', () => {
-    expect(newlyWaiting([summary(1, 'waiting_for_you')], [summary(1, 'working')])).toEqual([]);
+    expect(newlyWaiting([summary(1, 'asking')], [summary(1, 'working')])).toEqual([]);
   });
 });
 
 describe('nextWaitingCardId', () => {
-  const waiting = [
-    summary(5, 'waiting_for_you'),
-    summary(7, 'waiting_for_you'),
-    summary(9, 'waiting_for_you'),
-  ];
+  const waiting = [summary(5, 'asking'), summary(7, 'asking'), summary(9, 'asking')];
 
   it('returns the waiting card after the active one', () => {
     expect(nextWaitingCardId(waiting, 5)).toBe(7);
@@ -145,9 +145,10 @@ describe('nextWaitingCardId', () => {
 describe('waitingSessionsWithoutCard', () => {
   it('returns the waiting sessions that have no card', () => {
     const sessions = [
-      sessionSummaryOf('loose-waiting', { state: 'waiting_for_you' }),
-      sessionSummaryOf('bound-waiting', { state: 'waiting_for_you', cardId: 4 }),
+      sessionSummaryOf('loose-waiting', { state: 'asking' }),
+      sessionSummaryOf('bound-waiting', { state: 'asking', cardId: 4 }),
       sessionSummaryOf('loose-working', { state: 'working' }),
+      sessionSummaryOf('loose-done', { state: 'done' }),
     ];
     expect(waitingSessionsWithoutCard(sessions).map((entry) => entry.session.id)).toEqual([
       'loose-waiting',
@@ -161,7 +162,7 @@ describe('newlyWaitingSessionsWithoutCard', () => {
 
   it('reports nothing without a previous snapshot', () => {
     expect(
-      newlyWaitingSessionsWithoutCard(null, [sessionSummaryOf('a', { state: 'waiting_for_you' })]),
+      newlyWaitingSessionsWithoutCard(null, [sessionSummaryOf('a', { state: 'asking' })]),
     ).toEqual([]);
   });
 
@@ -170,7 +171,7 @@ describe('newlyWaitingSessionsWithoutCard', () => {
       sessionIds(
         newlyWaitingSessionsWithoutCard(
           [sessionSummaryOf('a', { state: 'working' })],
-          [sessionSummaryOf('a', { state: 'waiting_for_you' })],
+          [sessionSummaryOf('a', { state: 'asking' })],
         ),
       ),
     ).toEqual(['a']);
@@ -178,14 +179,12 @@ describe('newlyWaitingSessionsWithoutCard', () => {
 
   it('reports a new session without a card that is already waiting', () => {
     expect(
-      sessionIds(
-        newlyWaitingSessionsWithoutCard([], [sessionSummaryOf('a', { state: 'waiting_for_you' })]),
-      ),
+      sessionIds(newlyWaitingSessionsWithoutCard([], [sessionSummaryOf('a', { state: 'asking' })])),
     ).toEqual(['a']);
   });
 
   it('does not report a session that keeps waiting', () => {
-    const waitingSession = sessionSummaryOf('a', { state: 'waiting_for_you' });
+    const waitingSession = sessionSummaryOf('a', { state: 'asking' });
     expect(newlyWaitingSessionsWithoutCard([waitingSession], [{ ...waitingSession }])).toEqual([]);
   });
 
@@ -193,7 +192,7 @@ describe('newlyWaitingSessionsWithoutCard', () => {
     expect(
       newlyWaitingSessionsWithoutCard(
         [sessionSummaryOf('a', { state: 'working', cardId: 4 })],
-        [sessionSummaryOf('a', { state: 'waiting_for_you', cardId: 4 })],
+        [sessionSummaryOf('a', { state: 'asking', cardId: 4 })],
       ),
     ).toEqual([]);
   });

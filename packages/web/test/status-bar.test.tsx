@@ -130,7 +130,7 @@ describe('StatusBar', () => {
   it('shows the session indicators beside the counts', () => {
     renderStatusBar({ waitingCount: 2, workingCount: 3 });
     const waiting = screen.getByRole('button', { name: '2 need you' });
-    expect(waiting.querySelector('.indicator-breathing')).not.toBeNull();
+    expect(waiting.querySelector('.indicator-asking')).not.toBeNull();
     expect(screen.getByText('3 working').querySelector('.indicator-spinner')).not.toBeNull();
   });
 

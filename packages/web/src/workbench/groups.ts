@@ -1,11 +1,12 @@
 import type { CardSummary } from '@tracker/core/types';
 
-export type GroupName = 'needs-you' | 'working' | 'paused' | 'idle' | 'backlog' | 'done';
+export type GroupName = 'needs-you' | 'working' | 'paused' | 'ready' | 'idle' | 'backlog' | 'done';
 
 export const groupOrder: readonly GroupName[] = [
   'needs-you',
   'working',
   'paused',
+  'ready',
   'idle',
   'backlog',
   'done',
@@ -15,6 +16,7 @@ export const groupTitles: Readonly<Record<GroupName, string>> = {
   'needs-you': 'Needs you',
   working: 'Working',
   paused: 'Paused',
+  ready: 'Ready',
   idle: 'Idle',
   backlog: 'Backlog',
   done: 'Done',
@@ -28,9 +30,10 @@ export interface CardGroup {
 export function groupOf(summary: CardSummary): GroupName {
   if (summary.card.status === 'done') return 'done';
   const sessionState = summary.latestSession?.state;
-  if (sessionState === 'waiting_for_you') return 'needs-you';
+  if (sessionState === 'asking') return 'needs-you';
   if (sessionState === 'working') return 'working';
   if (sessionState === 'paused') return 'paused';
+  if (sessionState === 'done') return 'ready';
   if (summary.card.status === 'in_progress') return 'idle';
   return 'backlog';
 }

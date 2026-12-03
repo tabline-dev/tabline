@@ -16,7 +16,7 @@ function startedNewSession(before: CardSummary | undefined, after: CardSummary):
   const sessionId = after.latestSession?.id;
   if (sessionId === undefined || sessionId === before?.latestSession?.id) return false;
   const group = groupOf(after);
-  return isFollowed(group) || (group === 'idle' && hasLiveSession(after));
+  return isFollowed(group) || ((group === 'idle' || group === 'ready') && hasLiveSession(after));
 }
 
 function enteredFollowedGroup(before: CardSummary | undefined, after: CardSummary): boolean {

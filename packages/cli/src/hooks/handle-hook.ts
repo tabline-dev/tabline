@@ -20,8 +20,10 @@ import {
   readTranscriptTitle,
   recordCardContext,
   recordHandoff,
+  recordIdlePrompt,
   recordSession,
   recordStop,
+  recordToolActivity,
   type Session,
   SessionNotFound,
   setSessionState,
@@ -65,12 +67,13 @@ export const continueInProgressInstruction =
 const lastMessageLimit = 500;
 const handoffMaxAgeSeconds = 60;
 
-const waitingNotificationTypes = new Set([
+const askingNotificationTypes: ReadonlySet<string> = new Set([
   'permission_prompt',
-  'idle_prompt',
   'elicitation_dialog',
   'agent_needs_input',
 ]);
+
+const idleNotificationType = 'idle_prompt';
 
 const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'CLAUDE_PID',
@@ -132,15 +135,17 @@ export function handleHook(
       startSession(input, db, io);
       return;
     case 'pre-tool-use':
-      denyToolWhilePaused(input, db, io);
+      if (!deniedWhilePaused(input, db, io)) recordToolActivity(db, input.sessionId);
+      return;
+    case 'post-tool-use':
+    case 'subagent-stop':
+      recordToolActivity(db, input.sessionId);
       return;
     case 'user-prompt-submit':
       submitPrompt(input, db, io);
       return;
     case 'notification':
-      if (input.notificationType !== null && waitingNotificationTypes.has(input.notificationType)) {
-        setSessionState(db, sight(input, db, io).id, 'waiting_for_you');
-      }
+      recordNotification(input, db, io);
       return;
     case 'stop':
       if (!input.stopHookActive) {
@@ -156,6 +161,16 @@ export function handleHook(
       return;
     default:
       throw new Error(`Unknown hook event: ${event}`);
+  }
+}
+
+function recordNotification(input: HookInput, db: DatabaseSync, io: Io): void {
+  const notificationType = input.notificationType;
+  if (notificationType === null) return;
+  if (askingNotificationTypes.has(notificationType)) {
+    setSessionState(db, sight(input, db, io).id, 'asking');
+  } else if (notificationType === idleNotificationType) {
+    recordIdlePrompt(db, sight(input, db, io).id);
   }
 }
 
@@ -298,9 +313,9 @@ function recordUsagePause(db: DatabaseSync, sessionId: string): void {
   if (!alreadyPaused) pauseSession(db, sessionId, 'usage', limit.pausedUntil);
 }
 
-function denyToolWhilePaused(input: HookInput, db: DatabaseSync, io: Io): void {
+function deniedWhilePaused(input: HookInput, db: DatabaseSync, io: Io): boolean {
   const reason = toolDenialOf(db, input.sessionId);
-  if (reason === null) return;
+  if (reason === null) return false;
   io.out(
     JSON.stringify({
       hookSpecificOutput: {
@@ -311,6 +326,7 @@ function denyToolWhilePaused(input: HookInput, db: DatabaseSync, io: Io): void {
     }),
   );
   recordUsagePause(db, input.sessionId);
+  return true;
 }
 
 function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {

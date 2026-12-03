@@ -37,7 +37,7 @@ function stubNotification(): void {
 const working = summaryOf(1, { title: 'Build', sessionState: 'working' });
 const waiting = summaryOf(1, {
   title: 'Build',
-  sessionState: 'waiting_for_you',
+  sessionState: 'asking',
   lastMessage: 'May I run the tests?',
 });
 
@@ -64,7 +64,7 @@ function renderNotifications(initial: Props, onOpenCard = vi.fn(), onOpenSession
 const sessionsView: Props = { cards: [working], view: 'sessions', activeCardId: null };
 const looseWorking = sessionSummaryOf('loose', { state: 'working', projectName: 'infra' });
 const looseWaiting = sessionSummaryOf('loose', {
-  state: 'waiting_for_you',
+  state: 'asking',
   projectName: 'infra',
   lastMessage: 'May I delete the cache?',
 });
@@ -159,11 +159,22 @@ describe('useNotifications', () => {
     expect(shown[0]?.options).toEqual({ body: 'May I run the tests?', tag: 'session-session-1' });
   });
 
+  it('stays quiet when a session finishes its turn without asking anything', async () => {
+    const { result, rerender } = renderNotifications({ ...sessionsView, sessions: [looseWorking] });
+    await enable(result);
+    rerender({
+      ...sessionsView,
+      cards: [summaryOf(1, { title: 'Build', sessionState: 'done', lastMessage: 'All green' })],
+      sessions: [{ ...looseWorking, session: { ...looseWorking.session, state: 'done' } }],
+    });
+    expect(shown).toEqual([]);
+  });
+
   it('falls back to the project name when the session said nothing', async () => {
     const silent = summaryOf(1, {
       title: 'Build',
       projectName: 'alpha',
-      sessionState: 'waiting_for_you',
+      sessionState: 'asking',
     });
     const { result, rerender } = renderNotifications(sessionsView);
     await enable(result);
@@ -270,7 +281,7 @@ describe('useNotifications', () => {
   it('does not notify again when a waiting session without a card gets a card', async () => {
     const carded = summaryOf(7, {
       title: 'May I delete the cache?',
-      sessionState: 'waiting_for_you',
+      sessionState: 'asking',
       sessionId: 'loose',
     });
     const { result, rerender } = renderNotifications({
@@ -291,7 +302,7 @@ describe('useNotifications', () => {
   });
 
   it('notifies for a card whose session waits again after working', async () => {
-    const carded = (state: 'working' | 'waiting_for_you') =>
+    const carded = (state: 'working' | 'asking') =>
       summaryOf(7, { title: 'Cache', sessionState: state, sessionId: 'loose' });
     const { result, rerender } = renderNotifications({
       ...sessionsView,
@@ -309,7 +320,7 @@ describe('useNotifications', () => {
     });
     rerender({
       ...sessionsView,
-      cards: [carded('waiting_for_you')],
+      cards: [carded('asking')],
       sessions: [
         { ...looseWaiting, session: { ...looseWaiting.session, state: 'working', cardId: 7 } },
       ],
@@ -379,7 +390,7 @@ describe('useNotifications', () => {
   });
 
   it('notifies for each of two cards that start waiting together', async () => {
-    const other = summaryOf(2, { title: 'Test', sessionState: 'waiting_for_you' });
+    const other = summaryOf(2, { title: 'Test', sessionState: 'asking' });
     const { result, rerender } = renderNotifications({
       ...sessionsView,
       cards: [working, summaryOf(2, { title: 'Test', sessionState: 'working' })],
@@ -390,7 +401,7 @@ describe('useNotifications', () => {
   });
 
   it('keeps notifying the other cards when one notification cannot be shown', async () => {
-    const other = summaryOf(2, { title: 'Test', sessionState: 'waiting_for_you' });
+    const other = summaryOf(2, { title: 'Test', sessionState: 'asking' });
     const { result, rerender } = renderNotifications({
       ...sessionsView,
       cards: [working, summaryOf(2, { title: 'Test', sessionState: 'working' })],

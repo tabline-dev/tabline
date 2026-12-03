@@ -136,7 +136,7 @@ function pauseKeptWith(newState: string): string {
 }
 
 export function setSessionState(db: DatabaseSync, sessionId: string, state: SessionState): Session {
-  const newState = state === 'waiting_for_you' ? keptWhilePaused('?1') : '?1';
+  const newState = state === 'asking' || state === 'done' ? keptWhilePaused('?1') : '?1';
   const row = db
     .prepare(
       `UPDATE session SET state = ${newState}, ${pauseKeptWith(newState)},
@@ -154,10 +154,24 @@ export function recordStop(
 ): Session {
   const row = db
     .prepare(
-      `UPDATE session SET state = ${keptWhilePaused("'waiting_for_you'")}, last_message = coalesce(?, last_message), last_activity_at = ${nowSql} WHERE id = ? RETURNING *`,
+      `UPDATE session SET state = ${keptWhilePaused("'done'")}, last_message = coalesce(?, last_message), last_activity_at = ${nowSql} WHERE id = ? RETURNING *`,
     )
     .get(lastMessage, sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function recordIdlePrompt(db: DatabaseSync, sessionId: string): void {
+  db.prepare("UPDATE session SET state = 'idle' WHERE id = ? AND state = 'done'").run(sessionId);
+}
+
+const minuteOf = (time: string) => `substr(${time}, 1, 16)`;
+
+export function recordToolActivity(db: DatabaseSync, sessionId: string): void {
+  db.prepare(
+    `UPDATE session SET state = 'working', last_activity_at = ${nowSql}
+     WHERE id = ? AND state != 'paused'
+       AND (state != 'working' OR ${minuteOf('last_activity_at')} != ${minuteOf(nowSql)})`,
+  ).run(sessionId);
 }
 
 export function pauseSession(

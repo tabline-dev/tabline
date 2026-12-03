@@ -45,7 +45,7 @@ function setup(options: { readonly state?: SessionState; readonly autoSend?: boo
     tmuxServerPid: null,
     cardIdHint: card.id,
   });
-  setSessionState(db, sessionId, options.state ?? 'waiting_for_you');
+  setSessionState(db, sessionId, options.state ?? 'done');
   updateCard(db, card.id, { autoSend: options.autoSend ?? true });
   const delivered: Delivered[] = [];
   let outcome: Delivery = 'sent';
@@ -123,12 +123,26 @@ describe('sending new steps automatically', () => {
     await waitFor(() => delivered.length === 1);
   });
 
-  it('holds the steps while the session works and sends them once it waits', async () => {
+  it.each(['working', 'asking'] as const)(
+    'holds the steps while the session is %s and sends them once its turn is done',
+    async (state) => {
+      const { add, delivered, db, sender } = setup({ state });
+      add('Patch');
+      await pause(batchMs * 3);
+      expect(delivered).toEqual([]);
+      setSessionState(db, sessionId, 'done');
+      sender.notice();
+      await waitFor(() => delivered.length === 1);
+      expect(delivered[0]?.steps).toEqual(['Patch']);
+    },
+  );
+
+  it('holds the steps while the session works and sends them once it is idle', async () => {
     const { add, delivered, db, sender } = setup({ state: 'working' });
     add('Patch');
     await pause(batchMs * 3);
     expect(delivered).toEqual([]);
-    setSessionState(db, sessionId, 'waiting_for_you');
+    setSessionState(db, sessionId, 'idle');
     sender.notice();
     await waitFor(() => delivered.length === 1);
     expect(delivered[0]?.steps).toEqual(['Patch']);

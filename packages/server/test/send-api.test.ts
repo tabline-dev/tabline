@@ -113,13 +113,13 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     await waitFor(() => recorder.received() === expected, 5000);
   });
 
-  it('sends a step added from another connection once the working session waits', async () => {
+  it('sends a step added from another connection once the working session is done', async () => {
     const { server, cardId, recorder, pasted } = await boardWithSessionInTmux({ state: 'working' });
     await server.api('PATCH', `/api/cards/${String(cardId)}`, { autoSend: true });
     addPlanItem(server.seed, cardId, 'Deploy');
     await new Promise((resolve) => setTimeout(resolve, 400));
     expect(recorder.received()).toBe('');
-    setSessionState(server.seed, sessionId, 'waiting_for_you');
+    setSessionState(server.seed, sessionId, 'done');
     const expected = pasted(
       `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
@@ -228,7 +228,7 @@ describe.skipIf(!tmuxAvailable())('sending only into the pane of the session its
       cardIdHint: card.id,
       claudePid: recorder.pid(),
     });
-    setSessionState(server.seed, sessionId, 'waiting_for_you');
+    setSessionState(server.seed, sessionId, 'done');
     const response = await server.api('POST', `/api/cards/${String(card.id)}/send`, {});
     expect(response.status).toBe(200);
     await waitFor(() => recorder.received().endsWith('\r'));

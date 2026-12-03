@@ -11,6 +11,7 @@
   --working: #1f9d55;
   --waiting: #d97706;
   --idle: #8a8a84;
+  --ready: light-dark(#2f7d55, #6cc495);
   --paused: light-dark(#a16207, #e3b341);
   --danger: light-dark(#c53030, #ff7b72);
   --radius: 8px;
@@ -423,9 +424,44 @@ button.dashboard-card-title:hover {
   box-shadow: inset 0 0 0 1.5px var(--idle);
 }
 
-.indicator-breathing {
+.indicator-asking {
+  width: 0.875em;
+  height: 0.875em;
+  margin: 0;
   background: var(--waiting);
+  color: #fff;
   animation: indicator-breathe 2s ease-in-out infinite;
+}
+
+.indicator-asking svg,
+.indicator-ready svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.indicator-asking svg {
+  stroke-width: 2;
+}
+
+.indicator-asking circle {
+  fill: currentColor;
+}
+
+.indicator-ready {
+  width: 0.875em;
+  height: 0.875em;
+  margin: 0;
+  border-radius: 0;
+  color: var(--ready);
+}
+
+.indicator-ready svg {
+  stroke-width: 2.4;
 }
 
 .indicator-spinner {
@@ -479,7 +515,7 @@ button.dashboard-card-title:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .indicator-spinner,
-  .indicator-breathing {
+  .indicator-asking {
     animation: none;
   }
 
@@ -610,6 +646,35 @@ button.dashboard-card-title:hover {
 
 .editor-empty:focus {
   outline: none;
+}
+
+.state-legend {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 40rem);
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.state-legend-entry {
+  display: contents;
+}
+
+.state-legend dt {
+  display: grid;
+  grid-template-columns: 1.25em auto;
+  align-items: center;
+  gap: 8px;
+  padding-left: 4px;
+  font-weight: 600;
+}
+
+.state-legend dt .indicator {
+  justify-self: center;
+}
+
+.state-legend dd {
+  margin: 0;
+  color: var(--muted);
 }
 
 .shortcut-list {
@@ -809,8 +874,12 @@ button.status-item:hover {
   background: var(--working);
 }
 
-.badge-waiting::before {
+.badge-asking::before {
   background: var(--waiting);
+}
+
+.badge-ready::before {
+  background: var(--ready);
 }
 
 .badge-paused::before {

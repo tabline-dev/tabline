@@ -10,6 +10,15 @@
         "hooks": [{ "type": "command", "command": "trk hook pre-tool-use", "timeout": 5 }]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "trk hook post-tool-use", "timeout": 5 }]
+      }
+    ],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "trk hook subagent-stop", "timeout": 5 }] }
+    ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "trk hook user-prompt-submit", "timeout": 10 }] }
     ],
