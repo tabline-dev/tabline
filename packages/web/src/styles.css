@@ -1426,6 +1426,7 @@ button.status-item:hover {
 }
 
 .terminal-pane {
+  position: relative;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -1467,6 +1468,25 @@ button.status-item:hover {
   min-height: 0;
   background: var(--terminal-background, var(--surface-sunk));
   padding: 6px;
+}
+
+.terminal-note {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2;
+  margin: 0;
+  pointer-events: none;
+}
+
+.terminal-note:not(:empty) {
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
+  color: var(--text);
+  font-size: 0.875rem;
 }
 
 .terminal .xterm .xterm-viewport {

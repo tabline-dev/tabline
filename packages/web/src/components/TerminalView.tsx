@@ -1,10 +1,11 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { type CSSProperties, useEffect, useRef } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
+import { suspendingKeyOf } from '../terminal-keys.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { initialWheelState, pointerCellOf, wheelReports } from '../terminal-wheel.ts';
@@ -14,6 +15,12 @@ import { scrollSpeedSetting } from '../workbench/settings.ts';
 export type { TerminalSource } from '../terminal-state.ts';
 
 const sessionEnded = 1000;
+const keptAwayNoteMs = 4000;
+
+interface KeptAwayPress {
+  readonly key: string;
+  readonly count: number;
+}
 
 interface Attachment {
   readonly parameter: 'session' | 'target';
@@ -96,6 +103,7 @@ export function TerminalView({
   const changeAppearance = useRef<((next: TerminalAppearance) => void) | null>(null);
   const closedHandler = useRef(onClosed);
   const focusRequest = useRef({ focusOnMount, onFocused });
+  const [keptAway, setKeptAway] = useState<KeptAwayPress | null>(null);
   useEffect(() => {
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
@@ -108,7 +116,15 @@ export function TerminalView({
     const terminal = new Terminal(terminalOptionsOf(initialAppearance.current));
     const fit = new FitAddon();
     terminal.loadAddon(fit);
-    terminal.attachCustomKeyEventHandler((event) => !event.defaultPrevented);
+    terminal.attachCustomKeyEventHandler((event) => {
+      if (event.defaultPrevented) return false;
+      const suspendingKey = suspendingKeyOf(event);
+      if (suspendingKey === null) return true;
+      if (event.type === 'keydown') {
+        setKeptAway((last) => ({ key: suspendingKey, count: (last?.count ?? 0) + 1 }));
+      }
+      return false;
+    });
     terminal.open(host);
     let socket: WebSocket | null = null;
     let sentSize: TerminalSize | null = null;
@@ -188,16 +204,30 @@ export function TerminalView({
     };
   }, [parameter, value]);
   useEffect(() => {
+    if (keptAway === null) return;
+    const timer = setTimeout(() => {
+      setKeptAway(null);
+    }, keptAwayNoteMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [keptAway]);
+  useEffect(() => {
     if (initialAppearance.current === appearance) return;
     initialAppearance.current = appearance;
     changeAppearance.current?.(appearance);
   }, [appearance]);
   return (
-    <section
-      className="terminal"
-      ref={container}
-      aria-label="Terminal"
-      style={backgroundStyleOf(appearance)}
-    />
+    <>
+      <section
+        className="terminal"
+        ref={container}
+        aria-label="Terminal"
+        style={backgroundStyleOf(appearance)}
+      />
+      <p role="status" className="terminal-note">
+        {keptAway === null ? '' : `${keptAway.key} is disabled in the board terminal`}
+      </p>
+    </>
   );
 }

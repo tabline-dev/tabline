@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
 
@@ -246,6 +246,60 @@ describe('TerminalView keys', () => {
     expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: '5', code: 'Digit5', altKey: true })).toBe(true);
     expect(terminalTakes({ key: 'Dead', code: 'KeyN', altKey: true })).toBe(true);
+  });
+
+  it('keeps Ctrl+Z and Ctrl+Backslash from the session so its process is never suspended or killed', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(terminalTakes({ key: 'z', code: 'KeyZ', ctrlKey: true })).toBe(false);
+    expect(terminalTakes({ key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(terminalTakes({ key: '\\', code: 'Backslash', ctrlKey: true })).toBe(false);
+    expect(terminalTakes({ key: 'z', code: 'KeyZ', metaKey: true })).toBe(false);
+    expect(terminalTakes({ key: '\\', code: 'Backslash', metaKey: true })).toBe(false);
+  });
+
+  it('keeps a suspending key away on every keyboard layout by its physical key', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(terminalTakes({ key: 'я', code: 'KeyZ', ctrlKey: true })).toBe(false);
+  });
+
+  it('still passes Ctrl+C, Ctrl+D and a plain z to the session', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'd', code: 'KeyD', ctrlKey: true })).toBe(true);
+    expect(terminalTakes({ key: 'z', code: 'KeyZ' })).toBe(true);
+    expect(terminalTakes({ key: '\\', code: 'Backslash' })).toBe(true);
+  });
+
+  it('says the key is disabled in the board terminal when it keeps one away', () => {
+    vi.useFakeTimers();
+    try {
+      render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+      const note = screen.getByRole('status');
+      expect(note.textContent).toBe('');
+      act(() => {
+        terminalTakes({ key: 'z', code: 'KeyZ', ctrlKey: true });
+      });
+      expect(note.textContent).toBe('Ctrl+Z is disabled in the board terminal');
+      act(() => {
+        terminalTakes({ key: '\\', code: 'Backslash', ctrlKey: true });
+      });
+      expect(note.textContent).toBe('Ctrl+\\ is disabled in the board terminal');
+      act(() => {
+        vi.advanceTimersByTime(4000);
+      });
+      expect(note.textContent).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says nothing when the key that comes back up is a kept-away one', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    const event = new KeyboardEvent('keyup', { key: 'z', code: 'KeyZ', ctrlKey: true });
+    act(() => {
+      expect(keyHandler.current?.(event)).toBe(false);
+    });
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 });
 
