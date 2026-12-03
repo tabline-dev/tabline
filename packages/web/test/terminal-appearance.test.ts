@@ -54,6 +54,13 @@ describe('terminalAppearanceOf', () => {
     expect(terminalAppearanceOf('system', theme, 'medium').cursorStyle).toBe(style);
   });
 
+  it('keeps quotes and backslashes of the font family out of the CSS font string', () => {
+    const theme = { ...recordedSystemTheme, font: { family: 'Odd "Mono\\', points: 12 } };
+    expect(terminalAppearanceOf('system', theme, 'medium').fontFamily).toBe(
+      '"Odd Mono", monospace',
+    );
+  });
+
   it('follows the text size when the system terminal font is unknown', () => {
     const theme = { ...recordedSystemTheme, font: null };
     expect(terminalAppearanceOf('system', theme, 'large')).toMatchObject({

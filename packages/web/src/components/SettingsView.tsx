@@ -64,6 +64,7 @@ interface SegmentedChoiceProps<T extends string> {
   readonly labels: Readonly<Record<T, string>>;
   readonly setting: StoredSetting<T>;
   readonly unavailable?: UnavailableOption<T> | null;
+  readonly note?: string | null;
 }
 
 interface UnavailableOption<T extends string> {
@@ -79,6 +80,7 @@ function SegmentedChoice<T extends string>({
   labels,
   setting,
   unavailable = null,
+  note = null,
 }: SegmentedChoiceProps<T>) {
   const stored = useStoredSetting(setting);
   const chosen = stored === unavailable?.option ? unavailable.instead : stored;
@@ -106,6 +108,7 @@ function SegmentedChoice<T extends string>({
         ))}
       </div>
       {unavailable !== null && <span className="muted">{unavailable.reason}</span>}
+      {unavailable === null && note !== null && <span className="muted">{note}</span>}
     </div>
   );
 }
@@ -116,6 +119,8 @@ const noSystemTerminal: UnavailableOption<TerminalLook> = {
   reason: 'No GNOME Terminal profile found',
 };
 
+const systemTerminalUnreadable = 'Could not read the system terminal profile. Trying again…';
+
 function TerminalColorsSetting() {
   const systemTerminalTheme = useSystemTerminalTheme();
   return (
@@ -125,7 +130,12 @@ function TerminalColorsSetting() {
       options={terminalLooks}
       labels={terminalLookLabels}
       setting={terminalLookSetting}
-      unavailable={systemTerminalTheme?.source === 'none' ? noSystemTerminal : null}
+      unavailable={
+        systemTerminalTheme.status === 'ready' && systemTerminalTheme.theme.source === 'none'
+          ? noSystemTerminal
+          : null
+      }
+      note={systemTerminalTheme.status === 'failed' ? systemTerminalUnreadable : null}
     />
   );
 }

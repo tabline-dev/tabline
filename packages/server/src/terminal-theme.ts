@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const commandTimeoutMs = 2000;
+const commandOutputLimit = 16 * 1024 * 1024;
 const profileListSchema = 'org.gnome.Terminal.ProfilesList';
 const desktopInterfaceSchema = 'org.gnome.desktop.interface';
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,6 +55,7 @@ export function createSystemAccess(env: NodeJS.ProcessEnv): TerminalThemeSystem 
         encoding: 'utf8',
         env,
         timeout: commandTimeoutMs,
+        maxBuffer: commandOutputLimit,
         killSignal: 'SIGKILL',
       });
       running.child.stdin?.end();
@@ -235,11 +237,13 @@ async function readBundledCss(
 }
 
 export function terminalScreenColorsOf(css: string): TerminalColors | null {
-  const rule = /terminal-window\s+\.terminal-screen\s*(?:,[^{]*)?\{([^}]*)\}/.exec(css);
-  const declarations = rule?.[1];
-  if (declarations === undefined) return null;
-  const background = /(?:^|[;\s])background-color\s*:\s*([^;]+)/.exec(declarations)?.[1];
-  const foreground = /(?:^|[;\s])color\s*:\s*([^;]+)/.exec(declarations)?.[1];
+  const rules = css.matchAll(/terminal-window\s+\.terminal-screen\s*(?:,[^{]*)?\{([^}]*)\}/g);
+  let background: string | undefined;
+  let foreground: string | undefined;
+  for (const [, declarations = ''] of rules) {
+    background = /(?:^|[;\s])background-color\s*:\s*([^;]+)/.exec(declarations)?.[1] ?? background;
+    foreground = /(?:^|[;\s])color\s*:\s*([^;]+)/.exec(declarations)?.[1] ?? foreground;
+  }
   const parsedBackground = background === undefined ? null : parseColor(background);
   const parsedForeground = foreground === undefined ? null : parseColor(foreground);
   if (parsedBackground === null || parsedForeground === null) return null;

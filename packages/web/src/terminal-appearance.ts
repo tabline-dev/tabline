@@ -77,7 +77,7 @@ function systemAppearance(system: GnomeTerminalTheme, textSize: TextSize): Termi
     fontFamily:
       system.font === null
         ? trackerFontFamily
-        : `"${system.font.family.replaceAll('"', '')}", monospace`,
+        : `"${system.font.family.replaceAll(/["\\]/g, '')}", monospace`,
     fontSize:
       system.font === null
         ? terminalFontSizeOf(textSize)

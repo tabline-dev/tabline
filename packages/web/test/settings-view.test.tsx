@@ -1,17 +1,17 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SystemTerminalTheme } from '../src/api/client.ts';
+import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
 const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
-const systemTerminal: { theme: SystemTerminalTheme | null } = vi.hoisted(() => ({
-  theme: null,
+const systemTerminal: { state: SystemTerminalThemeState } = vi.hoisted(() => ({
+  state: { status: 'loading' },
 }));
 
 vi.mock('../src/api/client.ts', () => ({ addProject }));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
-  useSystemTerminalTheme: () => systemTerminal.theme,
+  useSystemTerminalTheme: () => systemTerminal.state,
 }));
 
 const { SettingsView } = await import('../src/components/SettingsView.tsx');
@@ -31,7 +31,7 @@ describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
     addProject.mockReset();
-    systemTerminal.theme = recordedSystemTheme;
+    systemTerminal.state = { status: 'ready', theme: recordedSystemTheme };
   });
 
   it('shows its groups in order under one heading', () => {
@@ -91,13 +91,26 @@ describe('SettingsView', () => {
   });
 
   it('disables the system terminal colours and says why when no profile is found', () => {
-    systemTerminal.theme = { source: 'none' };
+    systemTerminal.state = { status: 'ready', theme: { source: 'none' } };
     render(<SettingsView projects={projects} notifications={idleNotifications} />);
     const system = screen.getByRole<HTMLInputElement>('radio', { name: 'System terminal' });
     expect(system.disabled).toBe(true);
     expect(system.checked).toBe(false);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tracker' }).checked).toBe(true);
     expect(within(group('Appearance')).getByText('No GNOME Terminal profile found')).toBeDefined();
+  });
+
+  it('says the system terminal could not be read, without claiming there is no profile', () => {
+    systemTerminal.state = { status: 'failed' };
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    const appearance = within(group('Appearance'));
+    expect(
+      appearance.getByText('Could not read the system terminal profile. Trying again…'),
+    ).toBeDefined();
+    expect(appearance.queryByText('No GNOME Terminal profile found')).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'System terminal' }).disabled).toBe(
+      false,
+    );
   });
 
   it('disables the notifications toggle and says why when they are unavailable', () => {

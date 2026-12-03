@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Session } from '@tracker/core/types';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SystemTerminalTheme } from '../src/api/client.ts';
 import { resumeHereWarning } from '../src/components/SessionControls.tsx';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
 import type { TerminalSource } from '../src/terminal-state.ts';
@@ -11,7 +12,10 @@ const { startSession, getTerminalTheme } = vi.hoisted(() => ({
   startSession: vi.fn(),
   getTerminalTheme: vi.fn(),
 }));
-const terminalMounts = vi.hoisted(() => ({ sources: [] as unknown[] }));
+const terminalMounts = vi.hoisted(() => ({
+  sources: [] as unknown[],
+  backgrounds: [] as string[],
+}));
 
 vi.mock('../src/api/client.ts', () => ({ startSession, getTerminalTheme }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
@@ -24,9 +28,13 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
     onClosed: () => void;
     appearance: TerminalAppearance;
   }) => {
+    const [backgroundAtMount] = useState(appearance.theme.background ?? 'tracker');
     useEffect(() => {
       terminalMounts.sources.push(source);
     }, [source]);
+    useEffect(() => {
+      terminalMounts.backgrounds.push(backgroundAtMount);
+    }, [backgroundAtMount]);
     return (
       <div
         data-testid="terminal-view"
@@ -59,6 +67,11 @@ function session(overrides: Partial<Session> = {}): Session {
   };
 }
 
+async function freshTerminalPane() {
+  vi.resetModules();
+  return (await import('../src/components/TerminalPane.tsx')).TerminalPane;
+}
+
 function renderPane(sessions: readonly Session[]) {
   const result = render(<TerminalPane cardId={1} sessions={sessions} takeFocus />);
   return (next: readonly Session[]) => {
@@ -71,6 +84,7 @@ describe('TerminalPane', () => {
     startSession.mockReset();
     getTerminalTheme.mockResolvedValue(recordedSystemTheme);
     terminalMounts.sources = [];
+    terminalMounts.backgrounds = [];
     localStorage.clear();
   });
 
@@ -90,6 +104,32 @@ describe('TerminalPane', () => {
       expect(screen.getByTestId('terminal-view').dataset['background']).toBe('#300a24');
     });
     expect(screen.getByTestId('terminal-view').dataset['fontSize']).toBe('17');
+  });
+
+  it('mounts the terminal once, in the system look, when the theme arrives after the card', async () => {
+    let answer: (theme: SystemTerminalTheme) => void = () => undefined;
+    getTerminalTheme.mockReturnValue(
+      new Promise<SystemTerminalTheme>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const FreshPane = await freshTerminalPane();
+    render(<FreshPane cardId={1} sessions={[session()]} takeFocus />);
+    await import('../src/components/TerminalView.tsx');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.getByText('Loading terminal…')).toBeDefined();
+    expect(screen.queryByTestId('terminal-view')).toBeNull();
+    answer(recordedSystemTheme);
+    await screen.findByTestId('terminal-view');
+    expect(terminalMounts.backgrounds).toEqual(['#300a24']);
+  });
+
+  it('shows the terminal in the Tracker look when the system terminal cannot be read', async () => {
+    getTerminalTheme.mockRejectedValue(new Error('offline'));
+    const FreshPane = await freshTerminalPane();
+    render(<FreshPane cardId={1} sessions={[session()]} takeFocus />);
+    await screen.findByTestId('terminal-view');
+    expect(terminalMounts.backgrounds).toEqual(['tracker']);
   });
 
   it('attaches the terminal of a live tmux session by itself', async () => {

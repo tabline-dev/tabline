@@ -13,6 +13,7 @@ import { groupOf } from '../workbench/groups.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
+import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { useTabs } from '../workbench/use-tabs.ts';
 import { useView } from '../workbench/use-view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
@@ -77,6 +78,7 @@ function useTabsFollowingSessions(
 }
 
 export function Workbench() {
+  useEffect(startLoadingSystemTerminalTheme, []);
   const [projectId, setProjectId] = useState(storedProjectId);
   const [view, setView] = useView();
   const { tabs, hadStoredTabs, openCard, addCard, closeCard } = useTabs(view);

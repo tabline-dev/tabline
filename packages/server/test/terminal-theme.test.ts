@@ -321,6 +321,15 @@ describe('terminalScreenColorsOf', () => {
       ),
     ).toBeNull();
   });
+
+  it('takes each colour from the last terminal screen rule that sets it, as CSS does', () => {
+    const css = [
+      'terminal-window .terminal-screen { padding: 2px; }',
+      'terminal-window .terminal-screen { background-color: #111111; color: #eeeeee; }',
+      'terminal-window .terminal-screen { color: #abcdef; }',
+    ].join('\n');
+    expect(terminalScreenColorsOf(css)).toEqual({ foreground: '#abcdef', background: '#111111' });
+  });
 });
 
 describe('createTerminalThemeCache', () => {
@@ -349,6 +358,15 @@ describe('createSystemAccess', () => {
     expect(elapsed).toBeGreaterThanOrEqual(1900);
     expect(elapsed).toBeLessThan(5000);
   }, 10_000);
+
+  it('reads a command output larger than a mebibyte', async () => {
+    const bin = tempFolder('trk-theme-bin-');
+    const large = join(bin, 'gresource');
+    writeFileSync(large, `#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' a\n`);
+    chmodSync(large, 0o755);
+    const system = createSystemAccess({ PATH: `${bin}:/usr/bin:/bin`, HOME: home });
+    expect(await system.run('gresource', ['extract', 'x', 'y'])).toHaveLength(3_000_000);
+  });
 
   it('reads no file that is missing', async () => {
     const system = createSystemAccess({ PATH: '', HOME: home });

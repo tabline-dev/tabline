@@ -25,10 +25,13 @@ export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps)
   const textSize = useStoredSetting(textSizeSetting);
   const terminalLook = useStoredSetting(terminalLookSetting);
   const systemTerminalTheme = useSystemTerminalTheme();
+  const knownSystemTheme =
+    systemTerminalTheme.status === 'ready' ? systemTerminalTheme.theme : null;
   const appearance = useMemo(
-    () => terminalAppearanceOf(terminalLook, systemTerminalTheme, textSize),
-    [terminalLook, systemTerminalTheme, textSize],
+    () => terminalAppearanceOf(terminalLook, knownSystemTheme, textSize),
+    [terminalLook, knownSystemTheme, textSize],
   );
+  const appearanceKnown = terminalLook !== 'system' || systemTerminalTheme.status !== 'loading';
   const [terminal, dispatchTerminal] = useReducer(terminalReducer, initialTerminalState);
   const [closedAttempt, setClosedAttempt] = useState<number | null>(null);
   const [focusOnAttach, setFocusOnAttach] = useState(takeFocus);
@@ -80,16 +83,18 @@ export function TerminalPane({ cardId, sessions, takeFocus }: TerminalPaneProps)
   if (terminal.source === null) {
     return <div className="terminal-pane terminal-pane-centered">{controls}</div>;
   }
+  const loadingTerminal = (
+    <p role="status" className="muted">
+      Loading terminal…
+    </p>
+  );
+  if (!appearanceKnown) {
+    return <div className="terminal-pane">{loadingTerminal}</div>;
+  }
   return (
     <div className="terminal-pane">
       {showControls && <div className="terminal-pane-controls">{controls}</div>}
-      <Suspense
-        fallback={
-          <p role="status" className="muted">
-            Loading terminal…
-          </p>
-        }
-      >
+      <Suspense fallback={loadingTerminal}>
         <TerminalView
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
           source={terminal.source}

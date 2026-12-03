@@ -12,6 +12,10 @@ const client = vi.hoisted(() => ({
   listSessions: vi.fn(),
   createCardForSession: vi.fn(),
 }));
+const systemTheme = vi.hoisted(() => ({
+  startLoadingSystemTerminalTheme: vi.fn(),
+  useSystemTerminalTheme: () => ({ status: 'loading' }),
+}));
 const { changeListeners } = vi.hoisted(() => ({ changeListeners: new Set<() => void>() }));
 
 vi.mock('../src/api/events.ts', () => ({
@@ -23,6 +27,7 @@ vi.mock('../src/api/events.ts', () => ({
   },
 }));
 vi.mock('../src/api/client.ts', () => client);
+vi.mock('../src/workbench/use-system-terminal-theme.ts', () => systemTheme);
 vi.mock('../src/components/CardEditor.tsx', () => ({
   CardEditor: ({
     cardId,
@@ -102,6 +107,12 @@ describe('Workbench', () => {
     localStorage.clear();
     window.history.replaceState(null, '', '/');
     document.title = 'tracker';
+  });
+
+  it('asks for the system terminal look as soon as the board opens, before any terminal', () => {
+    systemTheme.startLoadingSystemTerminalTheme.mockReset();
+    render(<Workbench />);
+    expect(systemTheme.startLoadingSystemTerminalTheme).toHaveBeenCalledOnce();
   });
 
   it('has no sidebar', async () => {
