@@ -34,7 +34,7 @@ Sessions shows one tab per card you are following. Tabs open by themselves when 
 
 An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its Move menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
 
-Press Ctrl+K (Cmd+K on macOS) or the `+` button to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
+Press Ctrl+K (Cmd+K on macOS) to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. The `+` button after the tabs lists the live sessions not already open, including those started without a card; choosing one without a card makes a card for it and opens it. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
 
 Desktop notifications are off by default. Turn them on with the bell in the status bar or in Settings, and the browser tells you when a session starts waiting for you while you are in another window.
 

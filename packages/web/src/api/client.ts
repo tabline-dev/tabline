@@ -4,6 +4,7 @@ import type {
   CardView,
   ItemPlacement,
   Project,
+  SessionSummary,
 } from '@tracker/core/types';
 import { currentToken, rejectToken } from './token.ts';
 
@@ -28,7 +29,18 @@ export interface ItemChanges {
   readonly done?: boolean;
 }
 
+interface Answer {
+  readonly status: number;
+  readonly payload: unknown;
+}
+
 async function request(method: string, path: string, body?: unknown): Promise<unknown> {
+  const { status, payload } = await send(method, path, body);
+  if (status < 200 || status > 299) throw new ApiError(status, errorMessageOf(payload, status));
+  return payload;
+}
+
+async function send(method: string, path: string, body?: unknown): Promise<Answer> {
   const token = currentToken();
   const response = await fetch(path, {
     method,
@@ -40,8 +52,7 @@ async function request(method: string, path: string, body?: unknown): Promise<un
   });
   const payload: unknown = await response.json().catch(() => null);
   if (response.status === 401) rejectToken(token);
-  if (!response.ok) throw new ApiError(response.status, errorMessageOf(payload, response.status));
-  return payload;
+  return { status: response.status, payload };
 }
 
 function errorMessageOf(payload: unknown, status: number): string {
@@ -115,4 +126,22 @@ export function startSession(cardId: number, resume: string | null): Promise<{ t
   return request('POST', `${cardPath(cardId)}/sessions`, {
     ...(resume === null ? {} : { resume }),
   }) as Promise<{ target: string }>;
+}
+
+export function listSessions(): Promise<readonly SessionSummary[]> {
+  return request('GET', '/api/sessions') as Promise<readonly SessionSummary[]>;
+}
+
+const sessionHasCardStatus = 409;
+
+export async function createCardForSession(sessionId: string): Promise<CardView> {
+  const path = `/api/sessions/${encodeURIComponent(sessionId)}/card`;
+  const { status, payload } = await send('POST', path, {});
+  if (status === sessionHasCardStatus && isCardView(payload)) return payload;
+  if (status < 200 || status > 299) throw new ApiError(status, errorMessageOf(payload, status));
+  return payload as CardView;
+}
+
+function isCardView(payload: unknown): payload is CardView {
+  return typeof payload === 'object' && payload !== null && 'card' in payload;
 }

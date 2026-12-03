@@ -1,17 +1,10 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import {
-  type KeyboardEvent,
-  type SyntheticEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { type KeyboardEvent, useEffect, useId, useState } from 'react';
 import { addProject, createCard } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { type GroupName, groupCards, groupOf, groupTitles } from '../workbench/groups.ts';
+import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
 const cardRowLimit = 50;
@@ -177,11 +170,7 @@ export function CardPicker({
   const [chosenIndex, setChosenIndex] = useState<number | null>(null);
   const [inputMissing, setInputMissing] = useState(false);
   const { error, pending, perform, clearError } = useAction();
-  const [opener] = useState(() =>
-    document.activeElement instanceof HTMLElement ? document.activeElement : null,
-  );
-  const dialog = useRef<HTMLDialogElement>(null);
-  const field = useRef<HTMLInputElement>(null);
+  const { attachField, dialogProps } = useModalPicker(onClose);
   const listId = useId();
   const knownProjects = projects ?? [];
   const showProjectNames = projectId === null;
@@ -190,23 +179,6 @@ export function CardPicker({
       ? cards
       : cards.filter((summary) => summary.card.projectId === projectId);
   const search = query.trim();
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (element === null) return;
-    if (typeof element.showModal === 'function') element.showModal();
-    else element.setAttribute('open', '');
-    field.current?.focus();
-    return () => {
-      if (element.open && typeof element.close === 'function') element.close();
-      opener?.focus();
-    };
-  }, [opener]);
-
-  const attachField = useCallback((element: HTMLInputElement | null) => {
-    field.current = element;
-    element?.focus();
-  }, []);
 
   const goTo = (next: PickerStep) => {
     setStep(next);
@@ -337,17 +309,6 @@ export function CardPicker({
     if (row !== undefined) run(row);
   };
 
-  const closeOnEscape = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    onClose();
-  };
-
-  const closeOnCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
-    event.preventDefault();
-    onClose();
-  };
-
   const addTypedProject = () => {
     if (pending) return;
     if (search === '') {
@@ -368,16 +329,7 @@ export function CardPicker({
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="picker"
-      aria-label={dialogNames[step]}
-      onKeyDown={closeOnEscape}
-      onCancel={closeOnCancel}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
+    <dialog {...dialogProps} className="picker" aria-label={dialogNames[step]}>
       <div className="picker-body">
         {step === 'add-project' ? (
           <form

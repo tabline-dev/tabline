@@ -80,6 +80,13 @@ export function optionalSessionId(body: JsonObject, field: string): string | und
   return value;
 }
 
+export function sessionIdParam(params: readonly string[], index: number, name: string): string {
+  const raw = params[index];
+  if (raw === undefined) throw new TypeError(`Route has no parameter ${String(index)}`);
+  if (!sessionIdPattern.test(raw)) throw new HttpError(400, `${name} must be a Claude session id`);
+  return raw;
+}
+
 export function absolutePath(body: JsonObject, field: string): string {
   const value = requiredText(body, field);
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point

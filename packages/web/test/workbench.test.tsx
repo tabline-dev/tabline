@@ -2,12 +2,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
+import { sessionSummaryOf } from './session-summaries.ts';
 
 const client = vi.hoisted(() => ({
   listCards: vi.fn(),
   listProjects: vi.fn(),
   addProject: vi.fn(),
   createCard: vi.fn(),
+  listSessions: vi.fn(),
+  createCardForSession: vi.fn(),
 }));
 const { changeListeners } = vi.hoisted(() => ({ changeListeners: new Set<() => void>() }));
 
@@ -78,6 +81,15 @@ const tabNames = () =>
     .map((tab) => tab.textContent);
 const cardEditor = () => within(editor()).getByRole('region', { name: 'Card editor' });
 const picker = () => screen.getByRole('dialog', { name: 'Open a card' });
+const sessionList = () => screen.getByRole('dialog', { name: 'Add a session' });
+const openCardPicker = () =>
+  userEvent.click(screen.getByRole('button', { name: 'Open a card (Ctrl+K)' }));
+const looseWaiting = sessionSummaryOf('0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', {
+  state: 'waiting_for_you',
+  projectName: 'infra',
+  lastMessage: 'May I delete the cache?',
+  lastActivityAt: '2026-12-01T12:00:00.000Z',
+});
 const pickerField = () => within(picker()).getByRole('combobox', { name: 'Find a card' });
 const cardsLoaded = () => screen.findByRole('button', { name: '2 need you' });
 
@@ -86,6 +98,7 @@ describe('Workbench', () => {
     for (const mock of Object.values(client)) mock.mockReset();
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
+    client.listSessions.mockResolvedValue([]);
     localStorage.clear();
     window.history.replaceState(null, '', '/');
     document.title = 'tracker';
@@ -205,7 +218,7 @@ describe('Workbench', () => {
     unmount();
     render(<Workbench />);
     expect(await screen.findByRole('button', { name: 'Project filter: alpha' })).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
+    await openCardPicker();
     expect(within(picker()).getByRole('option', { name: /Alpha waiting/ })).toBeDefined();
     expect(within(picker()).queryByRole('option', { name: /Beta waiting/ })).toBeNull();
   });
@@ -214,7 +227,7 @@ describe('Workbench', () => {
     startWithTabs([], null);
     render(<Workbench />);
     await cardsLoaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
+    await openCardPicker();
     await userEvent.click(within(picker()).getByRole('option', { name: 'Switch project…' }));
     await userEvent.click(screen.getByRole('option', { name: 'beta' }));
     expect(screen.getByRole('button', { name: 'Project filter: beta' })).toBeDefined();
@@ -236,7 +249,7 @@ describe('Workbench', () => {
     startWithTabs([], null);
     render(<Workbench />);
     await cardsLoaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
+    await openCardPicker();
     await userEvent.click(within(picker()).getByRole('option', { name: /Alpha working/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(editor()).getByText('editing card 3')).toBeDefined();
@@ -261,17 +274,72 @@ describe('Workbench', () => {
     expect(document.activeElement).toBe(tab);
   });
 
-  it('opens the picker from the + button and the status bar hint', async () => {
+  it('opens the session list from the + button and the card picker from the status bar hint', async () => {
     startWithTabs([], null);
     render(<Workbench />);
     await cardsLoaded();
-    const plus = screen.getByRole('button', { name: 'Open a card' });
+    const plus = screen.getByRole('button', { name: 'Add a session' });
     await userEvent.click(plus);
-    expect(picker()).toBeDefined();
+    expect(sessionList()).toBeDefined();
     await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(plus);
-    await userEvent.click(screen.getByRole('button', { name: 'Open a card (Ctrl+K)' }));
+    await openCardPicker();
     expect(picker()).toBeDefined();
+  });
+
+  it('lists on + only the live sessions not shown in a tab', async () => {
+    startWithTabs([1], 1);
+    client.listSessions.mockResolvedValue([
+      looseWaiting,
+      sessionSummaryOf('in-tab', { cardId: 1, cardTitle: 'Alpha waiting' }),
+      sessionSummaryOf('elsewhere', { cardId: 3, cardTitle: 'Alpha working' }),
+    ]);
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '3 need you' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    expect(
+      within(sessionList())
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([expect.stringContaining('May I delete'), expect.stringContaining('Alpha working')]);
+  });
+
+  it('makes a card for a session without one chosen on +, and opens it in a tab', async () => {
+    startWithTabs([], null);
+    client.listSessions.mockResolvedValue([looseWaiting]);
+    client.createCardForSession.mockResolvedValue({ card: { id: 8 } });
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '3 need you' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    await userEvent.click(within(sessionList()).getByRole('option', { name: /May I delete/ }));
+    expect(await within(editor()).findByText('editing card 8')).toBeDefined();
+    expect(client.createCardForSession).toHaveBeenCalledWith(looseWaiting.session.id);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('counts waiting sessions without a card in the page title, status bar and Sessions badge', async () => {
+    client.listSessions.mockResolvedValue([looseWaiting]);
+    render(<Workbench />);
+    await waitFor(() => {
+      expect(document.title).toBe('(3) tracker');
+    });
+    expect(screen.getByRole('button', { name: '3 need you' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Sessions, 3 need you/ })).toBeDefined();
+  });
+
+  it('opens the session list on the waiting session when only a session without a card needs you', async () => {
+    startWithTabs([], null);
+    client.listCards.mockResolvedValue([summaryOf(3, { sessionState: 'working' })]);
+    client.listSessions.mockResolvedValue([
+      sessionSummaryOf('quiet', { lastActivityAt: '2026-12-01T13:00:00.000Z' }),
+      looseWaiting,
+    ]);
+    render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: '1 need you' }));
+    const field = within(sessionList()).getByRole('combobox', { name: 'Find a session' });
+    const activeId = field.getAttribute('aria-activedescendant') ?? '';
+    expect(document.getElementById(activeId)?.textContent).toContain('May I delete');
   });
 
   it('closes the tab of a card the server no longer has', async () => {
@@ -316,7 +384,7 @@ describe('Workbench', () => {
     startWithTabs([], null);
     render(<Workbench />);
     const empty = screen.getByRole('region', { name: 'No card open' });
-    expect(empty.textContent).toContain('Open a card with + or Ctrl+K');
+    expect(empty.textContent).toContain('Add a session with + or open a card with Ctrl+K');
     expect(within(empty).getByText('Open a card')).toBeDefined();
     expect(within(empty).queryByText('Ctrl+B')).toBeNull();
     await userEvent.click(
@@ -339,7 +407,7 @@ describe('Workbench', () => {
     client.createCard.mockResolvedValue({ card: { id: 7 } });
     render(<Workbench />);
     await cardsLoaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
+    await openCardPicker();
     await userEvent.type(pickerField(), 'Fresh{Enter}');
     expect(await within(editor()).findByText('editing card 7')).toBeDefined();
     expect(client.createCard).toHaveBeenCalledWith({ projectId: 2, title: 'Fresh' });
@@ -523,6 +591,7 @@ describe('Workbench views', () => {
     for (const mock of Object.values(client)) mock.mockReset();
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
+    client.listSessions.mockResolvedValue([]);
     localStorage.clear();
     window.history.replaceState(null, '', '/');
   });
@@ -697,6 +766,47 @@ describe('Workbench views', () => {
         within(editor()).getByRole('tab', { name: 'Fresh, needs you', selected: true }),
       ).toBeDefined();
     });
+    vi.unstubAllGlobals();
+  });
+
+  it('notifies when a session without a card starts waiting and opens the session list on it', async () => {
+    const shown: { title: string; onclick: (() => void) | null }[] = [];
+    class StubNotification {
+      static permission: NotificationPermission = 'granted';
+      static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
+      title: string;
+      onclick: (() => void) | null = null;
+      constructor(title: string) {
+        this.title = title;
+        shown.push(this);
+      }
+    }
+    vi.stubGlobal('Notification', StubNotification);
+    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+    localStorage.setItem('tracker.notify', 'on');
+    startWithTabs([], null);
+    client.listSessions.mockResolvedValue([
+      sessionSummaryOf('quiet', { lastActivityAt: '2026-12-01T13:00:00.000Z' }),
+    ]);
+    render(<Workbench />);
+    await cardsLoaded();
+    client.listSessions.mockResolvedValue([
+      sessionSummaryOf('quiet', { lastActivityAt: '2026-12-01T13:00:00.000Z' }),
+      looseWaiting,
+    ]);
+    refreshEverything();
+    await waitFor(() => {
+      expect(shown.map((entry) => entry.title)).toEqual(['infra needs you']);
+    });
+    act(() => {
+      shown[0]?.onclick?.();
+    });
+    const field = within(screen.getByRole('dialog', { name: 'Add a session' })).getByRole(
+      'combobox',
+      { name: 'Find a session' },
+    );
+    const activeId = field.getAttribute('aria-activedescendant') ?? '';
+    expect(document.getElementById(activeId)?.textContent).toContain('May I delete');
     vi.unstubAllGlobals();
   });
 });

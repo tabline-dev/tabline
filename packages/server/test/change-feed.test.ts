@@ -1,6 +1,12 @@
 import net from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
-import { createCard, databasePath, ensureProject, openDatabase } from '@tracker/core';
+import {
+  createCard,
+  databasePath,
+  ensureProject,
+  openDatabase,
+  recordSession,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createChangeFeed } from '../src/change-feed.ts';
@@ -137,6 +143,27 @@ describe('the change feed', () => {
     const socket = await connect(eventsUrl(url, token));
     const message = nextMessage(socket);
     await api('POST', '/api/projects', { path: '/work/app' });
+    expect(await message).toBe('changed');
+    socket.close();
+  });
+
+  it('tells the board when a card is made for a session', async () => {
+    const { url, token, api, seed } = await startTestServer();
+    const socket = await connect(eventsUrl(url, token));
+    const seeded = nextMessage(socket);
+    const project = ensureProject(seed, '/work/app');
+    const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+    recordSession(seed, {
+      id: sessionId,
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    expect(await seeded).toBe('changed');
+    const message = nextMessage(socket);
+    await api('POST', `/api/sessions/${sessionId}/card`, {});
     expect(await message).toBe('changed');
     socket.close();
   });

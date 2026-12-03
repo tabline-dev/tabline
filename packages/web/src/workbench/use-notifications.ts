@@ -1,6 +1,6 @@
-import type { CardSummary } from '@tracker/core/types';
+import type { CardSummary, SessionSummary } from '@tracker/core/types';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { newlyWaiting } from './attention.ts';
+import { newlyWaiting, newlyWaitingSessionsWithoutCard } from './attention.ts';
 import { notifySetting } from './settings.ts';
 import { useStoredSetting } from './stored-setting.ts';
 import type { ViewName } from './view.ts';
@@ -9,6 +9,7 @@ export interface NotificationContext {
   readonly view: ViewName;
   readonly activeCardId: number | null;
   readonly onOpenCard: (cardId: number) => void;
+  readonly onOpenSession: (sessionId: string) => void;
 }
 
 export interface Notifications {
@@ -37,27 +38,53 @@ function isWatchingCard(context: NotificationContext, cardId: number): boolean {
   );
 }
 
-function showWaitingNotification(summary: CardSummary, openCard: (cardId: number) => void): void {
+interface WaitingNotice {
+  readonly title: string;
+  readonly body: string;
+  readonly tag: string;
+  readonly open: () => void;
+}
+
+function cardNotice(summary: CardSummary, openCard: (cardId: number) => void): WaitingNotice {
+  return {
+    title: `${summary.card.title} needs you`,
+    body: summary.latestSession?.lastMessage ?? summary.projectName,
+    tag: `card-${String(summary.card.id)}`,
+    open: () => {
+      openCard(summary.card.id);
+    },
+  };
+}
+
+function sessionNotice(
+  summary: SessionSummary,
+  openSession: (sessionId: string) => void,
+): WaitingNotice {
+  return {
+    title: `${summary.projectName} needs you`,
+    body: summary.session.lastMessage ?? summary.projectName,
+    tag: `session-${summary.session.id}`,
+    open: () => {
+      openSession(summary.session.id);
+    },
+  };
+}
+
+function showWaitingNotification(notice: WaitingNotice): void {
   try {
-    announceWaiting(summary, openCard);
+    const notification = new Notification(notice.title, { body: notice.body, tag: notice.tag });
+    notification.onclick = () => {
+      window.focus();
+      notice.open();
+    };
   } catch {
     return;
   }
 }
 
-function announceWaiting(summary: CardSummary, openCard: (cardId: number) => void): void {
-  const notification = new Notification(`${summary.card.title} needs you`, {
-    body: summary.latestSession?.lastMessage ?? summary.projectName,
-    tag: `card-${String(summary.card.id)}`,
-  });
-  notification.onclick = () => {
-    window.focus();
-    openCard(summary.card.id);
-  };
-}
-
 export function useNotifications(
   cards: readonly CardSummary[] | null,
+  sessions: readonly SessionSummary[] | null,
   context: NotificationContext,
 ): Notifications {
   const stored = useStoredSetting(notifySetting);
@@ -77,12 +104,28 @@ export function useNotifications(
     if (!isEnabled) return;
     for (const summary of arrived) {
       if (!isWatchingCard(current, summary.card.id)) {
-        showWaitingNotification(summary, (cardId) => {
-          latest.current.context.onOpenCard(cardId);
-        });
+        showWaitingNotification(
+          cardNotice(summary, (cardId) => {
+            latest.current.context.onOpenCard(cardId);
+          }),
+        );
       }
     }
   }, [cards]);
+  const previousSessions = useRef<readonly SessionSummary[] | null>(null);
+  useEffect(() => {
+    if (sessions === null || sessions === previousSessions.current) return;
+    const arrived = newlyWaitingSessionsWithoutCard(previousSessions.current, sessions);
+    previousSessions.current = sessions;
+    if (!latest.current.enabled) return;
+    for (const summary of arrived) {
+      showWaitingNotification(
+        sessionNotice(summary, (sessionId) => {
+          latest.current.context.onOpenSession(sessionId);
+        }),
+      );
+    }
+  }, [sessions]);
   useEffect(() => {
     const refreshPermission = () => {
       setPermission(currentPermission());

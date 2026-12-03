@@ -6,6 +6,7 @@ import { summaryOf } from './card-summaries.ts';
 const client = vi.hoisted(() => ({
   listCards: vi.fn(),
   listProjects: vi.fn(),
+  listSessions: vi.fn(),
   getCard: vi.fn(),
 }));
 
@@ -21,6 +22,7 @@ describe('Workbench with the card editor', () => {
   beforeEach(() => {
     client.listCards.mockResolvedValue([summaryOf(1, { title: 'Open card' })]);
     client.listProjects.mockResolvedValue([{ id: 1, name: 'alpha', path: '/a' }]);
+    client.listSessions.mockResolvedValue([]);
     client.getCard.mockResolvedValue({
       card: { id: 1, title: 'Open card', description: '', status: 'in_progress' },
       project: { id: 1, name: 'alpha', path: '/a' },

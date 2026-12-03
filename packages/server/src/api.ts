@@ -4,6 +4,7 @@ import {
   addPlanItem,
   type CardView,
   createCard,
+  createCardForSession,
   editPlanItem,
   ensureProject,
   getCard,
@@ -12,10 +13,12 @@ import {
   type ItemPlacement,
   inTransaction,
   listCardSummaries,
+  listLiveSessions,
   listProjects,
   movePlanItem,
   positionBeside,
   positionOfItem,
+  SessionAlreadyHasCard,
   SessionNotOnCard,
   sessionsOfCard,
   setPlanItemDone,
@@ -36,9 +39,10 @@ import {
   requiredPositiveInteger,
   requiredText,
   requireSomeChange,
+  sessionIdParam,
 } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
-import { created, ok, type Route } from './routes.ts';
+import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { LaunchFailure, launchSessionAsync, tmuxAvailableCached } from './tmux.ts';
 
 const id = '([1-9][0-9]{0,14})';
@@ -178,7 +182,30 @@ export const apiRoutes: readonly Route[] = [
       }
     },
   },
+  {
+    method: 'GET',
+    pattern: /^\/api\/sessions$/,
+    changesData: false,
+    handle: ({ db }) => ok(listLiveSessions(db)),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/card$/,
+    changesData: true,
+    handle: ({ db, params }) => createSessionCard(db, sessionIdParam(params, 0, 'session')),
+  },
 ];
+
+function createSessionCard(db: DatabaseSync, sessionId: string): RouteResult {
+  try {
+    return created(createCardForSession(db, sessionId));
+  } catch (error) {
+    if (error instanceof SessionAlreadyHasCard) {
+      return { status: 409, body: getCardView(db, error.cardId) };
+    }
+    throw error;
+  }
+}
 
 function createUserCard(db: DatabaseSync, body: JsonObject): CardView {
   const projectId = requiredPositiveInteger(body, 'projectId');

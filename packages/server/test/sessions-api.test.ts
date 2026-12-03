@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { createCard, ensureProject, recordSession } from '@tracker/core';
+import { basename, join } from 'node:path';
+import { createCard, ensureProject, recordSession, recordStop } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { liveTargets, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer } from './harness.ts';
@@ -18,6 +18,10 @@ async function withProjectCard(env?: NodeJS.ProcessEnv) {
   const card = await server.api('POST', '/api/cards', { projectId, title: 'Fix login' });
   const cardId = (card.body as { card: { id: number } }).card.id;
   return { server, folder, projectId, cardId };
+}
+
+function projectNameOf(setup: Awaited<ReturnType<typeof withProjectCard>>): string {
+  return basename(setup.folder);
 }
 
 function sessionOf(
@@ -90,6 +94,83 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
     expect(response.status).toBe(409);
     expect(response.body).toEqual({
       error: 'The board needs tmux to start sessions; install it and restart the board',
+    });
+  });
+});
+
+describe('GET /api/sessions', () => {
+  it('lists live sessions with their project and card', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    sessionOf(setup, otherSessionId, null);
+    const response = await setup.server.api('GET', '/api/sessions');
+    expect(response.status).toBe(200);
+    const listed = response.body as {
+      session: { id: string; cardId: number | null };
+      projectName: string;
+      cardTitle: string | null;
+    }[];
+    expect(
+      listed.map((entry) => ({
+        id: entry.session.id,
+        cardId: entry.session.cardId,
+        projectName: entry.projectName,
+        cardTitle: entry.cardTitle,
+      })),
+    ).toEqual(
+      expect.arrayContaining([
+        {
+          id: sessionId,
+          cardId: setup.cardId,
+          projectName: projectNameOf(setup),
+          cardTitle: 'Fix login',
+        },
+        { id: otherSessionId, cardId: null, projectName: projectNameOf(setup), cardTitle: null },
+      ]),
+    );
+    expect(listed).toHaveLength(2);
+  });
+});
+
+describe('POST /api/sessions/:id/card', () => {
+  it('creates a card for a session without one and binds the session', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, null);
+    recordStop(setup.server.seed, sessionId, 'Port the parser');
+    const response = await setup.server.api('POST', `/api/sessions/${sessionId}/card`, {});
+    expect(response.status).toBe(201);
+    const view = response.body as {
+      card: { id: number; title: string; status: string; projectId: number };
+      sessions: { id: string }[];
+    };
+    expect(view.card).toMatchObject({
+      title: 'Port the parser',
+      status: 'in_progress',
+      projectId: setup.projectId,
+    });
+    expect(view.sessions.map((session) => session.id)).toEqual([sessionId]);
+  });
+
+  it('answers 409 with the existing card when the session already has one', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    const response = await setup.server.api('POST', `/api/sessions/${sessionId}/card`, {});
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({ card: { id: setup.cardId, title: 'Fix login' } });
+  });
+
+  it('answers 404 for a session the tracker does not know', async () => {
+    const server = await startTestServer();
+    const response = await server.api('POST', `/api/sessions/${sessionId}/card`, {});
+    expect(response.status).toBe(404);
+  });
+
+  it('refuses a session id that is not a Claude session id', async () => {
+    const server = await startTestServer();
+    const response = await server.api('POST', '/api/sessions/not-a-session/card', {});
+    expect(response).toEqual({
+      status: 400,
+      body: { error: 'session must be a Claude session id' },
     });
   });
 });

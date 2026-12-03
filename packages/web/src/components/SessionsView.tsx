@@ -16,8 +16,8 @@ function EmptyEditor({ firstWaitingCardId, onOpen, ref }: EmptyEditorProps) {
   return (
     <section className="editor-empty" aria-label="No card open" tabIndex={-1} ref={ref}>
       <p className="editor-empty-hint">
-        Open a card with <kbd>+</kbd> or <kbd>Ctrl+K</kbd>. Cards whose sessions start or need you
-        open by themselves.
+        Add a session with <kbd>+</kbd> or open a card with <kbd>Ctrl+K</kbd>. Cards whose sessions
+        start or need you open by themselves.
       </p>
       <ShortcutList />
       {firstWaitingCardId !== null && (
@@ -50,7 +50,7 @@ export interface SessionsViewProps {
   readonly onOpen: (cardId: number) => void;
   readonly onClose: (cardId: number) => void;
   readonly onMissing: (cardId: number) => void;
-  readonly onOpenPicker: () => void;
+  readonly onAddSession: () => void;
 }
 
 export function SessionsView({
@@ -64,7 +64,7 @@ export function SessionsView({
   onOpen,
   onClose,
   onMissing,
-  onOpenPicker,
+  onAddSession,
 }: SessionsViewProps) {
   const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
@@ -83,7 +83,7 @@ export function SessionsView({
         panelId={editorPanelId}
         onActivate={onActivate}
         onClose={onClose}
-        onOpenPicker={onOpenPicker}
+        onAddSession={onAddSession}
       />
       {active === null ? (
         <EmptyEditor ref={emptyEditor} firstWaitingCardId={firstWaitingCardId} onOpen={onOpen} />

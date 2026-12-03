@@ -2,10 +2,13 @@ import type { CardStatus, CardSummary, SessionState } from '@tracker/core/types'
 import { describe, expect, it } from 'vitest';
 import {
   newlyWaiting,
+  newlyWaitingSessionsWithoutCard,
   nextWaitingCardId,
   pageTitle,
   waitingCards,
+  waitingSessionsWithoutCard,
 } from '../src/workbench/attention.ts';
+import { sessionSummaryOf } from './session-summaries.ts';
 
 function summary(
   id: number,
@@ -125,5 +128,62 @@ describe('nextWaitingCardId', () => {
 
   it('returns null when nothing waits', () => {
     expect(nextWaitingCardId([], 1)).toBeNull();
+  });
+});
+
+describe('waitingSessionsWithoutCard', () => {
+  it('returns the waiting sessions that have no card', () => {
+    const sessions = [
+      sessionSummaryOf('loose-waiting', { state: 'waiting_for_you' }),
+      sessionSummaryOf('bound-waiting', { state: 'waiting_for_you', cardId: 4 }),
+      sessionSummaryOf('loose-working', { state: 'working' }),
+    ];
+    expect(waitingSessionsWithoutCard(sessions).map((entry) => entry.session.id)).toEqual([
+      'loose-waiting',
+    ]);
+  });
+});
+
+describe('newlyWaitingSessionsWithoutCard', () => {
+  const sessionIds = (sessions: readonly { session: { id: string } }[]) =>
+    sessions.map((entry) => entry.session.id);
+
+  it('reports nothing without a previous snapshot', () => {
+    expect(
+      newlyWaitingSessionsWithoutCard(null, [sessionSummaryOf('a', { state: 'waiting_for_you' })]),
+    ).toEqual([]);
+  });
+
+  it('reports a session without a card that started waiting', () => {
+    expect(
+      sessionIds(
+        newlyWaitingSessionsWithoutCard(
+          [sessionSummaryOf('a', { state: 'working' })],
+          [sessionSummaryOf('a', { state: 'waiting_for_you' })],
+        ),
+      ),
+    ).toEqual(['a']);
+  });
+
+  it('reports a new session without a card that is already waiting', () => {
+    expect(
+      sessionIds(
+        newlyWaitingSessionsWithoutCard([], [sessionSummaryOf('a', { state: 'waiting_for_you' })]),
+      ),
+    ).toEqual(['a']);
+  });
+
+  it('does not report a session that keeps waiting', () => {
+    const waitingSession = sessionSummaryOf('a', { state: 'waiting_for_you' });
+    expect(newlyWaitingSessionsWithoutCard([waitingSession], [{ ...waitingSession }])).toEqual([]);
+  });
+
+  it('leaves sessions with a card to the card notifications', () => {
+    expect(
+      newlyWaitingSessionsWithoutCard(
+        [sessionSummaryOf('a', { state: 'working', cardId: 4 })],
+        [sessionSummaryOf('a', { state: 'waiting_for_you', cardId: 4 })],
+      ),
+    ).toEqual([]);
   });
 });

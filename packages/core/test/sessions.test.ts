@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createCard, getCard } from '../src/cards.ts';
-import { SessionHasNoCard, SessionNotFound } from '../src/errors.ts';
+import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from '../src/errors.ts';
 import { ensureProject } from '../src/projects.ts';
 import {
   attachSessionToCard,
   cardOfSession,
+  createCardForSession,
   endSessionsMissingFrom,
   getSession,
+  listLiveSessions,
   recordSession,
   recordStop,
   type SessionSighting,
@@ -229,5 +231,85 @@ describe('tmuxSocketsInUse', () => {
     recordSession(db, sighting({ id: 'no-target', tmuxSocket: socketB }));
     recordSession(db, sighting({ id: 'no-socket', tmuxTarget: '%3' }));
     expect(tmuxSocketsInUse(db)).toEqual([]);
+  });
+});
+
+describe('listLiveSessions', () => {
+  function setActivity(db: ReturnType<typeof setup>['db'], sessionId: string, at: string) {
+    db.prepare('UPDATE session SET last_activity_at = ? WHERE id = ?').run(at, sessionId);
+  }
+
+  it('lists sessions that have not ended, newest activity first', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ id: 'older' }));
+    recordSession(db, sighting({ id: 'newer' }));
+    recordSession(db, sighting({ id: 'gone' }));
+    setActivity(db, 'older', '2026-12-01T10:00:00.000Z');
+    setActivity(db, 'newer', '2026-12-01T11:00:00.000Z');
+    setSessionState(db, 'gone', 'ended');
+    expect(listLiveSessions(db).map((summary) => summary.session.id)).toEqual(['newer', 'older']);
+  });
+
+  it('names the project and the card of each session, if it has one', () => {
+    const { db, card, sighting } = setup();
+    recordSession(db, sighting({ id: 'bound', cardIdHint: card.id }));
+    recordSession(db, sighting({ id: 'loose' }));
+    setActivity(db, 'bound', '2026-12-01T11:00:00.000Z');
+    setActivity(db, 'loose', '2026-12-01T10:00:00.000Z');
+    expect(listLiveSessions(db)).toMatchObject([
+      { session: { id: 'bound', cardId: card.id }, projectName: 'app', cardTitle: 'Fix login' },
+      { session: { id: 'loose', cardId: null }, projectName: 'app', cardTitle: null },
+    ]);
+  });
+});
+
+describe('createCardForSession', () => {
+  it('creates a card in progress in the session project and binds the session to it', () => {
+    const { db, card, sighting } = setup();
+    recordSession(db, sighting());
+    recordStop(db, 's1', 'Refactor the login form\nThen run the tests');
+    const view = createCardForSession(db, 's1');
+    expect(view.card).toMatchObject({
+      projectId: card.projectId,
+      title: 'Refactor the login form',
+      status: 'in_progress',
+      createdBy: 'user',
+    });
+    expect(view.sessions.map((session) => session.id)).toEqual(['s1']);
+    expect(getSession(db, 's1').cardId).toBe(view.card.id);
+  });
+
+  it('cuts a long first line of the last message to 60 characters', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordStop(db, 's1', `  ${'a'.repeat(59)}bcdef  `);
+    expect(createCardForSession(db, 's1').card.title).toBe(`${'a'.repeat(59)}b`);
+  });
+
+  it('names the card after the project folder when the session has no last message', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    expect(createCardForSession(db, 's1').card.title).toBe('Session in app');
+  });
+
+  it('names the card after the project folder when the last message starts blank', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    recordStop(db, 's1', '   \nsecond line');
+    expect(createCardForSession(db, 's1').card.title).toBe('Session in app');
+  });
+
+  it('refuses a session that already has a card and names that card', () => {
+    const { db, card, sighting } = setup();
+    recordSession(db, sighting({ cardIdHint: card.id }));
+    expect(() => createCardForSession(db, 's1')).toThrow(
+      expect.objectContaining({ name: SessionAlreadyHasCard.name, cardId: card.id }),
+    );
+  });
+
+  it('refuses an unknown session and creates no card', () => {
+    const { db } = setup();
+    expect(() => createCardForSession(db, 'missing')).toThrow(SessionNotFound);
+    expect(db.prepare('SELECT count(*) AS count FROM card').get()).toEqual({ count: 1 });
   });
 });

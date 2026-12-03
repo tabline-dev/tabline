@@ -66,3 +66,14 @@ export class SessionHasNoCard extends TrackerError {
     this.sessionId = sessionId;
   }
 }
+
+export class SessionAlreadyHasCard extends TrackerError {
+  readonly sessionId: string;
+  readonly cardId: number;
+
+  constructor(sessionId: string, cardId: number) {
+    super(`Session ${sessionId} already belongs to card #${String(cardId)}`);
+    this.sessionId = sessionId;
+    this.cardId = cardId;
+  }
+}

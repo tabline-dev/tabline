@@ -11,6 +11,7 @@ export {
   CardNotFound,
   PlanItemNotFound,
   ProjectNotFound,
+  SessionAlreadyHasCard,
   SessionNotFound,
   SessionNotOnCard,
   TrackerError,
@@ -31,8 +32,10 @@ export { ensureProject, findProjectByPath, getProject, listProjects } from './pr
 export {
   attachSessionToCard,
   cardOfSession,
+  createCardForSession,
   endSessionsMissingFrom,
   getSession,
+  listLiveSessions,
   recordSession,
   recordStop,
   sessionsOfCard,

@@ -12,7 +12,7 @@ const tabs: readonly EditorTab[] = [
 function renderTabs(activeCardId: number | null = 2) {
   const onActivate = vi.fn();
   const onClose = vi.fn();
-  const onOpenPicker = vi.fn();
+  const onAddSession = vi.fn();
   render(
     <EditorTabs
       tabs={tabs}
@@ -20,10 +20,10 @@ function renderTabs(activeCardId: number | null = 2) {
       panelId="card-editor"
       onActivate={onActivate}
       onClose={onClose}
-      onOpenPicker={onOpenPicker}
+      onAddSession={onAddSession}
     />,
   );
-  return { onActivate, onClose, onOpenPicker };
+  return { onActivate, onClose, onAddSession };
 }
 
 describe('EditorTabs', () => {
@@ -126,7 +126,7 @@ describe('EditorTabs', () => {
         panelId="card-editor"
         onActivate={vi.fn()}
         onClose={vi.fn()}
-        onOpenPicker={vi.fn()}
+        onAddSession={vi.fn()}
       />,
     );
     const tab = screen.getByRole('tab', { name: '#4' });
@@ -134,16 +134,16 @@ describe('EditorTabs', () => {
     expect(screen.getByRole('button', { name: 'Close #4' })).toBeDefined();
   });
 
-  it('opens the card picker from the + button after the last tab', async () => {
-    const { onOpenPicker } = renderTabs();
-    const plus = screen.getByRole('button', { name: 'Open a card' });
-    expect(plus.getAttribute('aria-keyshortcuts')).toBe('Control+K');
+  it('opens the session list from the + button after the last tab', async () => {
+    const { onAddSession } = renderTabs();
+    const plus = screen.getByRole('button', { name: 'Add a session' });
+    expect(plus.getAttribute('aria-keyshortcuts')).toBeNull();
     expect(plus.compareDocumentPosition(screen.getByRole('tab', { name: '#3' }))).toBe(
       Node.DOCUMENT_POSITION_PRECEDING,
     );
     expect(screen.getByRole('tablist').contains(plus)).toBe(false);
     await userEvent.click(plus);
-    expect(onOpenPicker).toHaveBeenCalledOnce();
+    expect(onAddSession).toHaveBeenCalledOnce();
   });
 
   it('offers the + button without a tab list when no card is open', () => {
@@ -154,10 +154,10 @@ describe('EditorTabs', () => {
         panelId="card-editor"
         onActivate={vi.fn()}
         onClose={vi.fn()}
-        onOpenPicker={vi.fn()}
+        onAddSession={vi.fn()}
       />,
     );
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Open a card' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Add a session' })).toBeDefined();
   });
 });

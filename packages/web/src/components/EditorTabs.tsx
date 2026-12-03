@@ -15,7 +15,7 @@ export interface EditorTabsProps {
   readonly panelId: string;
   readonly onActivate: (cardId: number) => void;
   readonly onClose: (cardId: number) => void;
-  readonly onOpenPicker: () => void;
+  readonly onAddSession: () => void;
   readonly ref?: Ref<HTMLDivElement>;
 }
 
@@ -46,7 +46,7 @@ export function EditorTabs({
   panelId,
   onActivate,
   onClose,
-  onOpenPicker,
+  onAddSession,
   ref,
 }: EditorTabsProps) {
   useEffect(() => {
@@ -126,10 +126,9 @@ export function EditorTabs({
       <button
         type="button"
         className="tab-bar-open"
-        aria-label="Open a card"
-        aria-keyshortcuts="Control+K"
-        title="Open a card (Ctrl+K)"
-        onClick={onOpenPicker}
+        aria-label="Add a session"
+        title="Add a session"
+        onClick={onAddSession}
       >
         +
       </button>

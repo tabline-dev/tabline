@@ -1,0 +1,30 @@
+import type { SessionState, SessionSummary } from '@tracker/core/types';
+
+export interface SessionSummaryOptions {
+  readonly state?: SessionState;
+  readonly cardId?: number | null;
+  readonly cardTitle?: string | null;
+  readonly projectId?: number;
+  readonly projectName?: string;
+  readonly lastMessage?: string | null;
+  readonly lastActivityAt?: string;
+}
+
+export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}): SessionSummary {
+  return {
+    session: {
+      id,
+      projectId: options.projectId ?? 1,
+      cardId: options.cardId ?? null,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      state: options.state ?? 'idle',
+      startedAt: '2026-12-01T10:00:00.000Z',
+      lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
+      lastMessage: options.lastMessage ?? null,
+    },
+    projectName: options.projectName ?? 'alpha',
+    cardTitle: options.cardTitle ?? null,
+  };
+}

@@ -7,7 +7,8 @@ const { rejectToken, currentToken } = vi.hoisted(() => ({
 
 vi.mock('../src/api/token.ts', () => ({ currentToken, rejectToken }));
 
-const { ApiError, addNote, createCard, listCards } = await import('../src/api/client.ts');
+const { ApiError, addNote, createCard, createCardForSession, listCards, listSessions } =
+  await import('../src/api/client.ts');
 
 const fetchMock = vi.fn();
 
@@ -97,5 +98,37 @@ describe('client requests', () => {
     answer(403, { error: 'Forbidden' });
     await expect(listCards(null)).rejects.toThrow('Forbidden');
     expect(rejectToken).not.toHaveBeenCalled();
+  });
+
+  it('lists the live sessions', async () => {
+    answer(200, [{ session: { id: 's' } }]);
+    expect(await listSessions()).toEqual([{ session: { id: 's' } }]);
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions', {
+      method: 'GET',
+      headers: { authorization: 'Bearer secret' },
+      body: null,
+    });
+  });
+
+  it('makes a card for a session and returns its view', async () => {
+    answer(201, { card: { id: 8 } });
+    expect(await createCardForSession('0a1b')).toEqual({ card: { id: 8 } });
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/0a1b/card', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: '{}',
+    });
+  });
+
+  it('returns the card a session already has when the server refuses to make another', async () => {
+    answer(409, { card: { id: 3 } });
+    expect(await createCardForSession('0a1b')).toEqual({ card: { id: 3 } });
+  });
+
+  it('fails with the server message when no card can be made for a session', async () => {
+    answer(404, { error: 'Session 0a1b is not known to the tracker' });
+    await expect(createCardForSession('0a1b')).rejects.toThrow(
+      'Session 0a1b is not known to the tracker',
+    );
   });
 });

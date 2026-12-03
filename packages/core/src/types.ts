@@ -77,3 +77,9 @@ export interface CardSummary {
   readonly itemCount: number;
   readonly latestSession: Session | null;
 }
+
+export interface SessionSummary {
+  readonly session: Session;
+  readonly projectName: string;
+  readonly cardTitle: string | null;
+}

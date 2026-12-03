@@ -1,4 +1,4 @@
-import type { CardSummary } from '@tracker/core/types';
+import type { CardSummary, SessionSummary } from '@tracker/core/types';
 import { groupCards, groupOf } from './groups.ts';
 
 export function waitingCards(summaries: readonly CardSummary[]): readonly CardSummary[] {
@@ -30,4 +30,27 @@ export function nextWaitingCardId(
 ): number | null {
   const activeIndex = waiting.findIndex((summary) => summary.card.id === activeCardId);
   return waiting[(activeIndex + 1) % Math.max(waiting.length, 1)]?.card.id ?? null;
+}
+
+export function waitingSessionsWithoutCard(
+  sessions: readonly SessionSummary[],
+): readonly SessionSummary[] {
+  return sessions.filter(
+    (summary) => summary.session.cardId === null && summary.session.state === 'waiting_for_you',
+  );
+}
+
+export function newlyWaitingSessionsWithoutCard(
+  previous: readonly SessionSummary[] | null,
+  next: readonly SessionSummary[],
+): readonly SessionSummary[] {
+  if (previous === null) return [];
+  const previouslyWaiting = new Set(
+    previous
+      .filter((summary) => summary.session.state === 'waiting_for_you')
+      .map((summary) => summary.session.id),
+  );
+  return waitingSessionsWithoutCard(next).filter(
+    (summary) => !previouslyWaiting.has(summary.session.id),
+  );
 }

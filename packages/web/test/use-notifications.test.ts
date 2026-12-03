@@ -1,9 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
-import type { CardSummary } from '@tracker/core/types';
+import type { CardSummary, SessionSummary } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useNotifications } from '../src/workbench/use-notifications.ts';
 import type { ViewName } from '../src/workbench/view.ts';
 import { summaryOf } from './card-summaries.ts';
+import { sessionSummaryOf } from './session-summaries.ts';
 
 interface Shown {
   readonly title: string;
@@ -42,23 +43,31 @@ const waiting = summaryOf(1, {
 
 interface Props {
   cards: readonly CardSummary[] | null;
+  sessions?: readonly SessionSummary[] | null;
   view: ViewName;
   activeCardId: number | null;
 }
 
-function renderNotifications(initial: Props, onOpenCard = vi.fn()) {
+function renderNotifications(initial: Props, onOpenCard = vi.fn(), onOpenSession = vi.fn()) {
   return renderHook(
     (props: Props) =>
-      useNotifications(props.cards, {
+      useNotifications(props.cards, props.sessions ?? null, {
         view: props.view,
         activeCardId: props.activeCardId,
         onOpenCard,
+        onOpenSession,
       }),
     { initialProps: initial },
   );
 }
 
 const sessionsView: Props = { cards: [working], view: 'sessions', activeCardId: null };
+const looseWorking = sessionSummaryOf('loose', { state: 'working', projectName: 'infra' });
+const looseWaiting = sessionSummaryOf('loose', {
+  state: 'waiting_for_you',
+  projectName: 'infra',
+  lastMessage: 'May I delete the cache?',
+});
 
 async function enable(result: { current: { toggle: () => void } }): Promise<void> {
   await act(() => {
@@ -232,10 +241,11 @@ describe('useNotifications', () => {
     const second = vi.fn();
     const { result, rerender } = renderHook(
       (props: Props & { onOpenCard: (cardId: number) => void }) =>
-        useNotifications(props.cards, {
+        useNotifications(props.cards, null, {
           view: props.view,
           activeCardId: props.activeCardId,
           onOpenCard: props.onOpenCard,
+          onOpenSession: vi.fn(),
         }),
       { initialProps: { ...sessionsView, onOpenCard: first } },
     );
@@ -245,6 +255,38 @@ describe('useNotifications', () => {
     shown[0]?.onclick?.();
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith(1);
+  });
+
+  it('notifies once when a session without a card starts waiting, named by its folder', async () => {
+    const { result, rerender } = renderNotifications({ ...sessionsView, sessions: [looseWorking] });
+    await enable(result);
+    rerender({ ...sessionsView, sessions: [looseWaiting] });
+    rerender({ ...sessionsView, sessions: [{ ...looseWaiting }] });
+    expect(shown).toHaveLength(1);
+    expect(shown[0]?.title).toBe('infra needs you');
+    expect(shown[0]?.options).toEqual({ body: 'May I delete the cache?', tag: 'session-loose' });
+  });
+
+  it('does not notify for the first snapshot of sessions', () => {
+    localStorage.setItem('tracker.notify', 'on');
+    permission = 'granted';
+    renderNotifications({ ...sessionsView, sessions: [looseWaiting] });
+    expect(shown).toHaveLength(0);
+  });
+
+  it('focuses the window and opens the session list when a session notification is clicked', async () => {
+    const focus = vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+    const onOpenSession = vi.fn();
+    const { result, rerender } = renderNotifications(
+      { ...sessionsView, sessions: [looseWorking] },
+      vi.fn(),
+      onOpenSession,
+    );
+    await enable(result);
+    rerender({ ...sessionsView, sessions: [looseWaiting] });
+    shown[0]?.onclick?.();
+    expect(focus).toHaveBeenCalledOnce();
+    expect(onOpenSession).toHaveBeenCalledWith('loose');
   });
 
   it('stays off and unblocked when the permission prompt is dismissed', async () => {

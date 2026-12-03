@@ -1,10 +1,19 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { cardExists, getCard, setCardStatus } from './cards.ts';
+import { getCardView } from './card-view.ts';
+import { cardExists, createCard, getCard, setCardStatus } from './cards.ts';
 import * as column from './columns.ts';
-import { SessionHasNoCard, SessionNotFound } from './errors.ts';
+import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from './errors.ts';
+import { getProject } from './projects.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
-import { type Card, type Session, type SessionState, sessionStates } from './types.ts';
+import {
+  type Card,
+  type CardView,
+  type Session,
+  type SessionState,
+  type SessionSummary,
+  sessionStates,
+} from './types.ts';
 
 export interface SessionSighting {
   readonly id: string;
@@ -88,6 +97,47 @@ export function cardOfSession(db: DatabaseSync, sessionId: string): Card {
   const session = getSession(db, sessionId);
   if (session.cardId === null) throw new SessionHasNoCard(sessionId);
   return getCard(db, session.cardId);
+}
+
+export function listLiveSessions(db: DatabaseSync): SessionSummary[] {
+  return db
+    .prepare(
+      `SELECT session.*, project.name AS project_name, card.title AS card_title
+       FROM session
+       JOIN project ON project.id = session.project_id
+       LEFT JOIN card ON card.id = session.card_id
+       WHERE session.state != 'ended'
+       ORDER BY session.last_activity_at DESC, session.rowid DESC`,
+    )
+    .all()
+    .map((row) => ({
+      session: toSession(row),
+      projectName: column.text(row, 'project_name'),
+      cardTitle: column.nullableText(row, 'card_title'),
+    }));
+}
+
+const sessionCardTitleLength = 60;
+
+function cardTitleForSession(session: Session, projectName: string): string {
+  const firstLine = (session.lastMessage ?? '').split('\n', 1)[0]?.trim() ?? '';
+  if (firstLine === '') return `Session in ${projectName}`;
+  return Array.from(firstLine).slice(0, sessionCardTitleLength).join('').trimEnd();
+}
+
+export function createCardForSession(db: DatabaseSync, sessionId: string): CardView {
+  return inTransaction(db, () => {
+    const session = getSession(db, sessionId);
+    if (session.cardId !== null) throw new SessionAlreadyHasCard(sessionId, session.cardId);
+    const project = getProject(db, session.projectId);
+    const card = createCard(db, {
+      projectId: project.id,
+      title: cardTitleForSession(session, project.name),
+      createdBy: 'user',
+    });
+    attachSessionToCard(db, sessionId, card.id);
+    return getCardView(db, card.id);
+  });
 }
 
 function toSession(row: column.Row): Session {

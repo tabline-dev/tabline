@@ -1,8 +1,13 @@
-import type { CardSummary, Project } from '@tracker/core/types';
+import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { listCards, listProjects } from '../api/client.ts';
+import { listCards, listProjects, listSessions } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
-import { nextWaitingCardId, pageTitle, waitingCards } from '../workbench/attention.ts';
+import {
+  nextWaitingCardId,
+  pageTitle,
+  waitingCards,
+  waitingSessionsWithoutCard,
+} from '../workbench/attention.ts';
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
@@ -14,11 +19,16 @@ import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
 import { DashboardView } from './DashboardView.tsx';
 import type { EditorTab } from './EditorTabs.tsx';
+import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const projectKey = 'tracker.project';
+
+interface SessionListRequest {
+  readonly highlightedSessionId: string | null;
+}
 
 function storedProjectId(): number | null {
   const stored = Number(readStored(projectKey) ?? '');
@@ -72,15 +82,20 @@ export function Workbench() {
   const { tabs, hadStoredTabs, openCard, addCard, closeCard } = useTabs(view);
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
+  const sessionsLive = useLive('sessions', listSessions);
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
   const allCards = loadedCards ?? [];
   const projects: readonly Project[] | null = useLastReady(projectsLive);
+  const loadedSessions: readonly SessionSummary[] | null = useLastReady(sessionsLive);
   const waiting = waitingCards(allCards);
+  const waitingWithoutCard = waitingSessionsWithoutCard(loadedSessions ?? []);
+  const needYouCount = waiting.length + waitingWithoutCard.length;
   const workingCount = allCards.filter((summary) => groupOf(summary) === 'working').length;
   const filterProjectId =
     projects === null || projects.some((project) => project.id === projectId) ? projectId : null;
   const [editorTakesFocus, setEditorTakesFocus] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [sessionListRequest, setSessionListRequest] = useState<SessionListRequest | null>(null);
   const [tabFocusRequest, setTabFocusRequest] = useState(0);
   const { active } = tabs;
   useTabsFollowingSessions(loadedCards, filterProjectId, hadStoredTabs, (cardIds) => {
@@ -105,8 +120,8 @@ export function Workbench() {
     };
   };
   useEffect(() => {
-    document.title = pageTitle(waiting.length);
-  }, [waiting.length]);
+    document.title = pageTitle(needYouCount);
+  }, [needYouCount]);
   const chooseProject = (next: number | null) => {
     setProjectId(next);
     writeStored(projectKey, next === null ? '' : String(next));
@@ -119,12 +134,28 @@ export function Workbench() {
     setView('sessions');
     setEditorTakesFocus(true);
     setPickerOpen(false);
+    setSessionListRequest(null);
     openCard(cardId);
   };
-  const notifications = useNotifications(loadedCards, {
+  const openSessionList = (highlightedSessionId: string | null) => {
+    setPickerOpen(false);
+    setSessionListRequest({ highlightedSessionId });
+  };
+  const firstWaitingSessionId = waitingWithoutCard[0]?.session.id ?? null;
+  const openWaiting = (cardId: number | null): boolean => {
+    if (cardId !== null) {
+      openInEditor(cardId);
+      return true;
+    }
+    if (firstWaitingSessionId === null) return false;
+    openSessionList(firstWaitingSessionId);
+    return true;
+  };
+  const notifications = useNotifications(loadedCards, loadedSessions, {
     view,
     activeCardId: active,
     onOpenCard: openInEditor,
+    onOpenSession: openSessionList,
   });
   const closeFromTab = (cardId: number) => {
     setTabFocusRequest((request) => request + 1);
@@ -132,6 +163,7 @@ export function Workbench() {
     closeCard(cardId);
   };
   const openPicker = () => {
+    setSessionListRequest(null);
     setPickerOpen(true);
   };
   useShortcuts((shortcut) => {
@@ -149,17 +181,13 @@ export function Workbench() {
         openInEditor(cardId);
         return true;
       }
-      case 'next-waiting': {
-        const cardId = nextWaitingCardId(waiting, active);
-        if (cardId === null) return false;
-        openInEditor(cardId);
-        return true;
-      }
+      case 'next-waiting':
+        return openWaiting(nextWaitingCardId(waiting, active));
     }
   });
   return (
     <div className="workbench">
-      <ActivityBar view={view} waitingCount={waiting.length} onSelect={setView} />
+      <ActivityBar view={view} waitingCount={needYouCount} onSelect={setView} />
       <SessionsView
         hidden={view !== 'sessions'}
         tabs={tabs}
@@ -174,12 +202,15 @@ export function Workbench() {
         onOpen={openInEditor}
         onClose={closeFromTab}
         onMissing={closeCard}
-        onOpenPicker={openPicker}
+        onAddSession={() => {
+          openSessionList(null);
+        }}
       />
       {view === 'dashboard' && (
         <main className="view view-scroll">
           <DashboardView
             cards={loadedCards}
+            sessions={loadedSessions}
             projects={projects}
             onOpenCard={openInEditor}
             onShowProject={(shownProjectId) => {
@@ -202,10 +233,10 @@ export function Workbench() {
         </main>
       )}
       <StatusBar
-        waitingCount={waiting.length}
+        waitingCount={needYouCount}
         workingCount={workingCount}
         onOpenWaiting={() => {
-          if (firstWaitingCardId !== null) openInEditor(firstWaitingCardId);
+          openWaiting(firstWaitingCardId);
         }}
         connection={cardsLive.status === 'ready' ? projectsLive : cardsLive}
         projects={projects ?? []}
@@ -218,6 +249,17 @@ export function Workbench() {
           onToggle: notifications.toggle,
         }}
       />
+      {sessionListRequest !== null && (
+        <SessionPicker
+          sessions={loadedSessions}
+          openCardIds={tabs.open}
+          highlightedSessionId={sessionListRequest.highlightedSessionId}
+          onOpenCard={openInEditor}
+          onClose={() => {
+            setSessionListRequest(null);
+          }}
+        />
+      )}
       {pickerOpen && (
         <CardPicker
           cards={loadedCards}

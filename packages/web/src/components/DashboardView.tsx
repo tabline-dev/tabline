@@ -1,7 +1,10 @@
-import type { CardSummary, Project } from '@tracker/core/types';
+import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
 import { type ReactNode, useEffect, useState } from 'react';
+import { useAction } from '../api/use-action.ts';
 import { timeSince } from '../time.ts';
+import { waitingSessionsWithoutCard } from '../workbench/attention.ts';
 import { type GroupName, groupCards, groupOf, groupOrder } from '../workbench/groups.ts';
+import { cardIdOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { SessionIndicator } from './SessionIndicator.tsx';
 
 const recentlyDoneLimit = 5;
@@ -50,12 +53,16 @@ function CardsOrNothing({
   cards,
   nothing,
   rowOf,
+  extraRows,
 }: {
   readonly cards: readonly CardSummary[];
   readonly nothing: string;
   readonly rowOf: (summary: CardSummary) => ReactNode;
+  readonly extraRows?: ReactNode;
 }) {
-  if (cards.length === 0) return <p className="muted dashboard-nothing">{nothing}</p>;
+  if (cards.length === 0 && extraRows === undefined) {
+    return <p className="muted dashboard-nothing">{nothing}</p>;
+  }
   return (
     <ul className="dashboard-list">
       {cards.map((summary) => (
@@ -63,13 +70,48 @@ function CardsOrNothing({
           {rowOf(summary)}
         </li>
       ))}
+      {extraRows}
     </ul>
   );
 }
 
-function LastMessage({ summary }: { readonly summary: CardSummary }) {
-  const message = summary.latestSession?.lastMessage ?? null;
+function LastMessage({ message }: { readonly message: string | null }) {
   return message === null ? null : <p className="dashboard-message">{message}</p>;
+}
+
+interface WaitingSessionRowsProps {
+  readonly sessions: readonly SessionSummary[];
+  readonly pending: boolean;
+  readonly onOpen: (summary: SessionSummary) => void;
+}
+
+function WaitingSessionRows({ sessions, pending, onOpen }: WaitingSessionRowsProps) {
+  return (
+    <>
+      {sessions.map((summary) => {
+        const title = sessionTitleOf(summary);
+        return (
+          <li key={summary.session.id} className="dashboard-row">
+            <SessionIndicator group="needs-you" />
+            <span className="dashboard-card-title">{title}</span>
+            <span className="dashboard-aside">{summary.projectName}</span>
+            <button
+              type="button"
+              className="dashboard-open"
+              aria-label={`Open ${title}`}
+              disabled={pending}
+              onClick={() => {
+                onOpen(summary);
+              }}
+            >
+              Open
+            </button>
+            <LastMessage message={summary.session.lastMessage} />
+          </li>
+        );
+      })}
+    </>
+  );
 }
 
 interface ProjectTileProps {
@@ -107,13 +149,21 @@ function ProjectTile({ project, cards, onShow }: ProjectTileProps) {
 
 export interface DashboardViewProps {
   readonly cards: readonly CardSummary[] | null;
+  readonly sessions: readonly SessionSummary[] | null;
   readonly projects: readonly Project[] | null;
   readonly onOpenCard: (cardId: number) => void;
   readonly onShowProject: (projectId: number) => void;
 }
 
-export function DashboardView({ cards, projects, onOpenCard, onShowProject }: DashboardViewProps) {
+export function DashboardView({
+  cards,
+  sessions,
+  projects,
+  onOpenCard,
+  onShowProject,
+}: DashboardViewProps) {
   const now = useMinuteClock();
+  const openingSession = useAction();
   if (cards === null) {
     return (
       <div className="view-page">
@@ -125,6 +175,7 @@ export function DashboardView({ cards, projects, onOpenCard, onShowProject }: Da
     );
   }
   const groups = groupCards(cards);
+  const waitingSessions = waitingSessionsWithoutCard(sessions ?? []);
   const cardsIn = (name: GroupName) => groups.find((group) => group.name === name)?.cards ?? [];
   const titleButton = (summary: CardSummary) => (
     <button
@@ -144,6 +195,21 @@ export function DashboardView({ cards, projects, onOpenCard, onShowProject }: Da
         <CardsOrNothing
           cards={cardsIn('needs-you')}
           nothing="Nothing needs you."
+          {...(waitingSessions.length === 0
+            ? {}
+            : {
+                extraRows: (
+                  <WaitingSessionRows
+                    sessions={waitingSessions}
+                    pending={openingSession.pending}
+                    onOpen={(summary) => {
+                      openingSession.perform(async () => {
+                        onOpenCard(await cardIdOfSession(summary));
+                      });
+                    }}
+                  />
+                ),
+              })}
           rowOf={(summary) => (
             <>
               <SessionIndicator group="needs-you" />
@@ -159,10 +225,15 @@ export function DashboardView({ cards, projects, onOpenCard, onShowProject }: Da
               >
                 Open
               </button>
-              <LastMessage summary={summary} />
+              <LastMessage message={summary.latestSession?.lastMessage ?? null} />
             </>
           )}
         />
+        {openingSession.error !== null && (
+          <p role="alert" className="error">
+            {openingSession.error}
+          </p>
+        )}
       </DashboardSection>
       <DashboardSection id="working" title="Working now">
         <CardsOrNothing

@@ -1,8 +1,12 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DashboardView } from '../src/components/DashboardView.tsx';
 import { summaryOf } from './card-summaries.ts';
+import { sessionSummaryOf } from './session-summaries.ts';
+
+const client = vi.hoisted(() => ({ createCardForSession: vi.fn() }));
+
+vi.mock('../src/api/client.ts', () => client);
 
 const projects = [
   { id: 1, name: 'alpha', path: '/a' },
@@ -39,12 +43,25 @@ const cards = [
   ),
 ];
 
+const { DashboardView } = await import('../src/components/DashboardView.tsx');
+
+const sessions = [
+  sessionSummaryOf('loose', {
+    state: 'waiting_for_you',
+    projectName: 'infra',
+    lastMessage: 'May I delete the cache?\nIt is 2 GB',
+  }),
+  sessionSummaryOf('bound', { state: 'waiting_for_you', cardId: 1, cardTitle: 'Pick a cache' }),
+  sessionSummaryOf('busy', { state: 'working', projectName: 'infra' }),
+];
+
 const section = (name: string) => screen.getByRole('region', { name });
 
 function renderDashboard(overrides: { onOpenCard?: () => void; onShowProject?: () => void } = {}) {
   render(
     <DashboardView
       cards={cards}
+      sessions={sessions}
       projects={projects}
       onOpenCard={overrides.onOpenCard ?? vi.fn()}
       onShowProject={overrides.onShowProject ?? vi.fn()}
@@ -54,6 +71,7 @@ function renderDashboard(overrides: { onOpenCard?: () => void; onShowProject?: (
 
 describe('DashboardView', () => {
   beforeEach(() => {
+    client.createCardForSession.mockReset();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'));
   });
@@ -72,7 +90,8 @@ describe('DashboardView', () => {
 
   it('lists each card that needs you with its project and last message', () => {
     renderDashboard();
-    const row = within(section('Needs you')).getByRole('listitem');
+    const [row] = within(section('Needs you')).getAllByRole('listitem');
+    if (row === undefined) throw new Error('No row in Needs you');
     expect(row.textContent).toContain('Pick a cache');
     expect(row.textContent).toContain('alpha');
     expect(row.textContent).toContain('Redis or memcached?');
@@ -86,6 +105,29 @@ describe('DashboardView', () => {
       within(section('Needs you')).getByRole('button', { name: 'Open Pick a cache' }),
     );
     expect(onOpenCard).toHaveBeenCalledWith(1);
+  });
+
+  it('lists the waiting sessions without a card after the cards that need you', () => {
+    renderDashboard();
+    const rows = within(section('Needs you')).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    const row = rows[1];
+    expect(row?.textContent).toContain('May I delete the cache?');
+    expect(row?.textContent).toContain('infra');
+    expect(row?.querySelector('.indicator-breathing')).not.toBeNull();
+  });
+
+  it('makes a card for a waiting session without one and opens it from its Open button', async () => {
+    client.createCardForSession.mockResolvedValue({ card: { id: 12 } });
+    const onOpenCard = vi.fn();
+    renderDashboard({ onOpenCard });
+    await userEvent.click(
+      within(section('Needs you')).getByRole('button', { name: 'Open May I delete the cache?' }),
+    );
+    expect(client.createCardForSession).toHaveBeenCalledWith('loose');
+    await waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(12);
+    });
   });
 
   it('lists each working card with its project and the time since its last activity', () => {
@@ -141,7 +183,15 @@ describe('DashboardView', () => {
   });
 
   it('says so calmly when nothing needs you, works or is done', () => {
-    render(<DashboardView cards={[]} projects={[]} onOpenCard={vi.fn()} onShowProject={vi.fn()} />);
+    render(
+      <DashboardView
+        cards={[]}
+        sessions={[]}
+        projects={[]}
+        onOpenCard={vi.fn()}
+        onShowProject={vi.fn()}
+      />,
+    );
     expect(within(section('Needs you')).getByText('Nothing needs you.')).toBeDefined();
     expect(within(section('Working now')).getByText('No session is working.')).toBeDefined();
     expect(within(section('Projects')).getByText(/No projects yet/)).toBeDefined();
@@ -150,14 +200,26 @@ describe('DashboardView', () => {
 
   it('says it is loading until the cards arrive', () => {
     render(
-      <DashboardView cards={null} projects={null} onOpenCard={vi.fn()} onShowProject={vi.fn()} />,
+      <DashboardView
+        cards={null}
+        sessions={null}
+        projects={null}
+        onOpenCard={vi.fn()}
+        onShowProject={vi.fn()}
+      />,
     );
     expect(screen.getByRole('status').textContent).toBe('Loading…');
   });
 
   it('says the projects are loading until they arrive', () => {
     render(
-      <DashboardView cards={cards} projects={null} onOpenCard={vi.fn()} onShowProject={vi.fn()} />,
+      <DashboardView
+        cards={cards}
+        sessions={[]}
+        projects={null}
+        onOpenCard={vi.fn()}
+        onShowProject={vi.fn()}
+      />,
     );
     expect(within(section('Projects')).getByRole('status').textContent).toBe('Loading…');
     expect(within(section('Projects')).queryByText(/No projects yet/)).toBeNull();

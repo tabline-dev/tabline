@@ -1350,7 +1350,8 @@ button.status-item:hover {
   white-space: nowrap;
 }
 
-.picker-progress {
+.picker-progress,
+.picker-time {
   grid-column: 4;
 }
 
