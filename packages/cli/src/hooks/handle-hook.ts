@@ -12,6 +12,8 @@ import {
   type HandoffKey,
   inTransaction,
   listCardSummaries,
+  pauseCheckOf,
+  pauseSession,
   pidSightedLaterByAnotherSession,
   recordCardContext,
   recordHandoff,
@@ -22,6 +24,8 @@ import {
   setSessionState,
   takeHandoff,
   trackerHome,
+  type UsageLimit,
+  usageLimitReached,
 } from '@tracker/core';
 import {
   isClaudeOfUser,
@@ -32,6 +36,7 @@ import { positiveIntegerOf } from '../args.ts';
 import { projectRootOf } from '../git-root.ts';
 import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
+import { usagePauseReason } from '../statusline/usage-text.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
 import { readTranscriptTitle } from './transcript-title.ts';
@@ -121,6 +126,9 @@ export function handleHook(
   switch (event) {
     case 'session-start':
       startSession(input, db, io);
+      return;
+    case 'pre-tool-use':
+      denyToolAtUsageLimit(input, db, io);
       return;
     case 'user-prompt-submit':
       submitPrompt(input, db, io);
@@ -256,8 +264,41 @@ function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   writeContext(io, 'SessionStart', additionalContext);
 }
 
+function usageLimitOf(db: DatabaseSync, sessionId: string): UsageLimit | null {
+  const check = pauseCheckOf(db, sessionId);
+  if (check === null) return null;
+  const limit = usageLimitReached(check.usage, check.pauseAtPercent, new Date());
+  if (limit === null) return null;
+  const alreadyPaused =
+    check.state === 'paused' &&
+    check.pauseReason === 'usage' &&
+    check.pausedUntil === limit.resetsAt;
+  if (!alreadyPaused) pauseSession(db, sessionId, 'usage', limit.resetsAt);
+  return limit;
+}
+
+function denyToolAtUsageLimit(input: HookInput, db: DatabaseSync, io: Io): void {
+  const limit = usageLimitOf(db, input.sessionId);
+  if (limit === null) return;
+  io.out(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: usagePauseReason(limit),
+      },
+    }),
+  );
+}
+
 function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
-  const session = setSessionState(db, sight(input, db, io).id, 'working');
+  const sighted = sight(input, db, io);
+  const limit = usageLimitOf(db, sighted.id);
+  if (limit !== null) {
+    io.out(JSON.stringify({ decision: 'block', reason: usagePauseReason(limit) }));
+    return;
+  }
+  const session = setSessionState(db, sighted.id, 'working');
   if (session.cardId === null || session.cardId === session.contextCardId) return;
   const notice = cardAttachedNotice(session.cardId);
   const additionalContext = notice + cardContext(db, session.cardId, contextLimit - notice.length);

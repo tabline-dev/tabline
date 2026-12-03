@@ -1,0 +1,263 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { databasePath, openDatabase, pauseSession, updateCard } from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { sendHook, sessionIn } from './hook-fixtures.ts';
+import { createSandbox, type Sandbox } from './sandbox.ts';
+
+const utc = { TZ: 'UTC' };
+const inOneHour = Math.floor(Date.now() / 1000 / 60) * 60 + 3600;
+const resetClock = new Date(inOneHour * 1000).toISOString().slice(11, 16);
+
+function statusInput(overrides: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    hook_event_name: 'Status',
+    session_id: 's1',
+    cwd: '/work/app',
+    model: { id: 'claude-opus-5-5', display_name: 'Opus' },
+    cost: { total_cost_usd: 1.25 },
+    context_window: { used_percentage: 37 },
+    rate_limits: {
+      five_hour: { used_percentage: 82.4, resets_at: inOneHour },
+      seven_day: { used_percentage: 41, resets_at: inOneHour + 86_400 },
+    },
+    ...overrides,
+  });
+}
+
+function withDatabase<T>(sandbox: Sandbox, work: (db: ReturnType<typeof openDatabase>) => T): T {
+  const db = openDatabase(databasePath(sandbox.home));
+  try {
+    return work(db);
+  } finally {
+    db.close();
+  }
+}
+
+function sessionOnCardWithThreshold(pauseAtPercent: number | null): Sandbox {
+  const sandbox = createSandbox();
+  sandbox.run(['card', 'new', 'Fix login']);
+  sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+    env: { TRK_CARD_ID: '1' },
+  });
+  withDatabase(sandbox, (db) => updateCard(db, 1, { pauseAtPercent }));
+  return sandbox;
+}
+
+function outputOf(stdout: string): unknown {
+  return stdout.trim() === '' ? null : JSON.parse(stdout);
+}
+
+describe('trk statusline', () => {
+  it('prints both usage windows', () => {
+    const sandbox = createSandbox();
+    const result = sandbox.run(['statusline'], { stdin: statusInput() });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('5h 82% · 7d 41%\n');
+  });
+
+  it('leaves out a window the status line does not report', () => {
+    const sandbox = createSandbox();
+    const result = sandbox.run(['statusline'], {
+      stdin: statusInput({
+        rate_limits: { seven_day: { used_percentage: 41, resets_at: inOneHour } },
+      }),
+    });
+    expect(result.stdout).toBe('7d 41%\n');
+  });
+
+  it('records the usage snapshot for the board', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    const usage = withDatabase(sandbox, (db) =>
+      db.prepare('SELECT five_hour_percent, five_hour_resets_at FROM usage_snapshot').get(),
+    );
+    expect(usage).toEqual({
+      five_hour_percent: 82.4,
+      five_hour_resets_at: new Date(inOneHour * 1000).toISOString(),
+    });
+  });
+
+  it('records the context use and cost of a session the hooks know', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ contextPercent: 37, costUsd: 1.25 });
+  });
+
+  it('says when the session is paused', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    expect(sandbox.run(['statusline'], { stdin: statusInput() }).stdout).toBe(
+      '5h 82% · 7d 41% · paused\n',
+    );
+  });
+
+  it.each([
+    ['text that is not JSON', 'not json'],
+    ['a JSON array', '[]'],
+    ['empty input', ''],
+  ])('prints nothing and succeeds on %s', (_, stdin) => {
+    const sandbox = createSandbox();
+    expect(sandbox.run(['statusline'], { stdin })).toEqual({ status: 0, stdout: '', stderr: '' });
+  });
+});
+
+describe('trk statusline --install', () => {
+  function settingsPath(sandbox: Sandbox): string {
+    return join(sandbox.root, 'user', '.claude', 'settings.json');
+  }
+
+  function install(sandbox: Sandbox, ...flags: string[]) {
+    return sandbox.run(['statusline', '--install', ...flags], {
+      env: { HOME: join(sandbox.root, 'user') },
+    });
+  }
+
+  function writeSettings(sandbox: Sandbox, settings: unknown): void {
+    mkdirSync(join(sandbox.root, 'user', '.claude'), { recursive: true });
+    writeFileSync(settingsPath(sandbox), JSON.stringify(settings));
+  }
+
+  function settingsOf(sandbox: Sandbox): unknown {
+    return JSON.parse(readFileSync(settingsPath(sandbox), 'utf8'));
+  }
+
+  const ours = { type: 'command', command: 'trk statusline' };
+
+  it('adds the status line to the Claude Code settings and says what it wrote', () => {
+    const sandbox = createSandbox();
+    writeSettings(sandbox, { model: 'opus', hooks: {} });
+    const result = install(sandbox);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(settingsPath(sandbox));
+    expect(result.stdout).toContain('"command": "trk statusline"');
+    expect(settingsOf(sandbox)).toEqual({ model: 'opus', hooks: {}, statusLine: ours });
+  });
+
+  it('creates the settings file when there is none', () => {
+    const sandbox = createSandbox();
+    expect(install(sandbox).status).toBe(0);
+    expect(settingsOf(sandbox)).toEqual({ statusLine: ours });
+  });
+
+  it('refuses to replace another status line', () => {
+    const sandbox = createSandbox();
+    const theirs = { type: 'command', command: '~/bin/my-line' };
+    writeSettings(sandbox, { statusLine: theirs });
+    const result = install(sandbox);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^trk: .*~\/bin\/my-line.*--replace/);
+    expect(settingsOf(sandbox)).toEqual({ statusLine: theirs });
+  });
+
+  it('replaces another status line when told to', () => {
+    const sandbox = createSandbox();
+    writeSettings(sandbox, { statusLine: { type: 'command', command: '~/bin/my-line' } });
+    expect(install(sandbox, '--replace').status).toBe(0);
+    expect(settingsOf(sandbox)).toEqual({ statusLine: ours });
+  });
+
+  it('leaves settings it cannot read alone', () => {
+    const sandbox = createSandbox();
+    mkdirSync(join(sandbox.root, 'user', '.claude'), { recursive: true });
+    writeFileSync(settingsPath(sandbox), '{ broken');
+    const result = install(sandbox);
+    expect(result.status).toBe(1);
+    expect(readFileSync(settingsPath(sandbox), 'utf8')).toBe('{ broken');
+  });
+
+  it('writes nothing when the status line is already installed', () => {
+    const sandbox = createSandbox();
+    writeSettings(sandbox, { statusLine: ours });
+    const result = install(sandbox);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('already');
+    expect(existsSync(`${settingsPath(sandbox)}.tmp`)).toBe(false);
+  });
+});
+
+describe('pausing a session at the usage limit of its card', () => {
+  const reason = `Usage is at 82% of the 5-hour limit (pause at 80%). Stop working now and wait; the board resumes you after the reset at ${resetClock}.`;
+
+  it('lets tool calls through while usage is below the threshold', () => {
+    const sandbox = sessionOnCardWithThreshold(90);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    const result = sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', { env: utc });
+    expect(result).toMatchObject({ status: 0, stdout: '' });
+    expect(sessionIn(sandbox, 's1').state).not.toBe('paused');
+  });
+
+  it('lets tool calls through when the card has no threshold', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', { env: utc }).stdout).toBe('');
+  });
+
+  it('denies a tool call and pauses the session until the reset once the threshold is reached', () => {
+    const sandbox = sessionOnCardWithThreshold(80);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    const result = sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', { env: utc });
+    expect(result.status).toBe(0);
+    expect(outputOf(result.stdout)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: reason,
+      },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'paused',
+      pauseReason: 'usage',
+      pausedUntil: new Date(inOneHour * 1000).toISOString(),
+    });
+  });
+
+  it('blocks a prompt once the threshold is reached', () => {
+    const sandbox = sessionOnCardWithThreshold(80);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    const result = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      env: utc,
+    });
+    expect(outputOf(result.stdout)).toEqual({ decision: 'block', reason });
+    expect(sessionIn(sandbox, 's1').state).toBe('paused');
+  });
+
+  it('keeps the session paused when the agent stops after the denial', () => {
+    const sandbox = sessionOnCardWithThreshold(80);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', { env: utc });
+    sendHook(sandbox, 'stop', 'stop', 's1');
+    expect(sessionIn(sandbox, 's1').state).toBe('paused');
+  });
+
+  it('lets work go on once the window has reset', () => {
+    const sandbox = sessionOnCardWithThreshold(80);
+    const pastReset = Math.floor(Date.now() / 1000) - 60;
+    sandbox.run(['statusline'], {
+      stdin: statusInput({
+        rate_limits: { five_hour: { used_percentage: 95, resets_at: pastReset } },
+      }),
+    });
+    expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', { env: utc }).stdout).toBe('');
+  });
+
+  it('works again on a prompt once the threshold is no longer reached', () => {
+    const sandbox = sessionOnCardWithThreshold(80);
+    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'usage', '2026-01-01T00:00:00.000Z'));
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'working',
+      pauseReason: null,
+      pausedUntil: null,
+    });
+  });
+
+  it('ignores a tool call of a session it has never seen', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 'unknown')).toMatchObject({
+      status: 0,
+      stdout: '',
+    });
+  });
+});

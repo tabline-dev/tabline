@@ -8,6 +8,8 @@ import { openContext } from './context.ts';
 import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
 import type { Io } from './io.ts';
+import { installStatusLine, statusLineUsage } from './statusline/install-statusline.ts';
+import { runStatusLine } from './statusline/run-statusline.ts';
 
 const usage = [
   'Usage:',
@@ -16,6 +18,7 @@ const usage = [
   noteUsage,
   boardUsage,
   runUsage,
+  statusLineUsage,
   'trk hook <event>',
 ].join('\n');
 
@@ -28,6 +31,7 @@ const commands = {
 export async function run(io: Io): Promise<number> {
   const [group, ...rest] = io.argv;
   if (group === 'hook') return runHook(rest, io);
+  if (group === 'statusline' && rest.length === 0) return runStatusLine(io);
   if (group === undefined || group === 'help' || group === '--help') {
     io.out(usage);
     return 0;
@@ -35,6 +39,7 @@ export async function run(io: Io): Promise<number> {
   try {
     if (group === 'run') return await runRunCommand(rest, io);
     if (group === 'board') return await runBoardCommand(rest, io);
+    if (group === 'statusline') return installStatusLine(rest, io);
     return runCommand(group, rest, io);
   } catch (error) {
     if (
