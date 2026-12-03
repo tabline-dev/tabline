@@ -265,9 +265,16 @@ describe('TerminalView keys', () => {
 
   it('passes a backslash typed with AltGr, which browsers report as Ctrl+Alt', () => {
     render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
-    expect(terminalTakes({ key: '\\', code: 'Minus', ctrlKey: true, altKey: true })).toBe(true);
-    expect(terminalTakes({ key: '\\', code: 'IntlBackslash', ctrlKey: true, altKey: true })).toBe(
-      true,
+    const altGraph = { ctrlKey: true, altKey: true, modifierAltGraph: true };
+    expect(terminalTakes({ key: '\\', code: 'Minus', ...altGraph })).toBe(true);
+    expect(terminalTakes({ key: '\\', code: 'IntlBackslash', ...altGraph })).toBe(true);
+  });
+
+  it('keeps Ctrl+Alt+Z and Ctrl+Alt+Backslash away when they are not AltGr', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(terminalTakes({ key: 'z', code: 'KeyZ', ctrlKey: true, altKey: true })).toBe(false);
+    expect(terminalTakes({ key: '\\', code: 'Backslash', ctrlKey: true, altKey: true })).toBe(
+      false,
     );
   });
 

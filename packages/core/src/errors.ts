@@ -108,3 +108,16 @@ export class SessionAlreadyHasCard extends TrackerError {
     this.cardId = cardId;
   }
 }
+
+export class UsageStillAtLimit extends TrackerError {
+  readonly usedPercent: number;
+  readonly pauseAtPercent: number;
+
+  constructor(usedPercent: number, pauseAtPercent: number) {
+    super(
+      `Usage is still at ${String(Math.floor(usedPercent))}%, at or over the pause threshold of ${String(pauseAtPercent)}%`,
+    );
+    this.usedPercent = usedPercent;
+    this.pauseAtPercent = pauseAtPercent;
+  }
+}

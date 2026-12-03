@@ -104,7 +104,14 @@ export function psProcessTable(run: () => string = runPs): ProcessTable & {
     list: () => [...current().keys()],
     read: (pid) => current().get(pid) ?? null,
     environmentOf: () => [],
-    ...signals,
+    terminate: (pid) => {
+      snapshot = null;
+      signals.terminate(pid);
+    },
+    continueProcess: (pid) => {
+      snapshot = null;
+      signals.continueProcess(pid);
+    },
   };
 }
 

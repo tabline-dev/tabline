@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createCard, getCard, updateCard } from '../src/cards.ts';
+import { UsageStillAtLimit } from '../src/errors.ts';
 import { ensureProject } from '../src/projects.ts';
 import {
   clearPause,
@@ -11,7 +12,14 @@ import {
   setSessionState,
   usagePausesDue,
 } from '../src/sessions.ts';
-import { latestUsage, pauseCheckOf, recordUsage, usageLimitReached } from '../src/usage.ts';
+import {
+  latestUsage,
+  liftPause,
+  pauseCheckOf,
+  recordUsage,
+  usageLimitOf,
+  usageLimitReached,
+} from '../src/usage.ts';
 import { tempDatabase } from './temp-database.ts';
 
 const fiveHourReset = '2026-12-03T15:00:00.000Z';
@@ -213,5 +221,37 @@ describe('the readings a status line reports', () => {
   it('creates no session it has not seen through the hooks', () => {
     const { db } = setup();
     expect(recordSessionReadings(db, 'unknown', { contextPercent: 1, costUsd: 0 })).toBe(false);
+  });
+});
+
+describe('lifting a pause by hand', () => {
+  function pausedAtUsage() {
+    const { db, card } = setup();
+    updateCard(db, card.id, { pauseAtPercent: 80 });
+    const resetsAt = new Date(Date.now() + 3_600_000).toISOString();
+    recordUsage(db, { fiveHour: { usedPercent: 85, resetsAt }, sevenDay: null });
+    pauseSession(db, 's1', 'usage', resetsAt);
+    return { db, resetsAt };
+  }
+
+  it('refuses a usage pause while usage is still at the threshold', () => {
+    const { db } = pausedAtUsage();
+    expect(() => liftPause(db, 's1', { force: false })).toThrow(UsageStillAtLimit);
+    expect(getSession(db, 's1').state).toBe('paused');
+  });
+
+  it('lifts a usage pause when forced and ignores that window until it resets', () => {
+    const { db } = pausedAtUsage();
+    expect(liftPause(db, 's1', { force: true }).state).toBe('idle');
+    expect(usageLimitOf(pauseCheckOf(db, 's1'), new Date())).toBeNull();
+  });
+
+  it('lifts a manual pause without force', () => {
+    const { db } = setup();
+    pauseSession(db, 's1', 'manual', null);
+    expect(liftPause(db, 's1', { force: false })).toMatchObject({
+      state: 'idle',
+      pauseReason: null,
+    });
   });
 });

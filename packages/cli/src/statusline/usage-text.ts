@@ -34,12 +34,22 @@ function localClock(iso: string, now: Date): string {
 
 export const manualPauseReason =
   'This session is paused from the tracker board. Stop working now and wait; ' +
-  'the user resumes you with Resume now on the board.';
+  'the user resumes you from the board or with their next prompt.';
 
-export function usagePauseReason(limit: UsageLimit, now = new Date()): string {
+function usageAt(limit: UsageLimit): string {
   return (
     `Usage is at ${wholePercent(limit.usedPercent)} of the ${windowLengths[limit.window]} limit ` +
-    `(pause at ${String(limit.pauseAtPercent)}%). Stop working now and wait; ` +
-    `the board resumes you after the reset at ${localClock(limit.pausedUntil, now)}.`
+    `(pause at ${String(limit.pauseAtPercent)}%).`
+  );
+}
+
+export function usagePauseReason(limit: UsageLimit, now = new Date()): string {
+  return `${usageAt(limit)} Stop working now and wait; the board resumes you after the reset at ${localClock(limit.pausedUntil, now)}.`;
+}
+
+export function usagePromptBlockReason(limit: UsageLimit, now = new Date()): string {
+  return (
+    `${usageAt(limit)} The board resumes the session after ${localClock(limit.pausedUntil, now)}. ` +
+    'To go on now, raise the pause threshold on the board or run: trk session resume --force'
   );
 }

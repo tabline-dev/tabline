@@ -24,7 +24,7 @@ import {
   setSessionState,
   takeHandoff,
   trackerHome,
-  usageLimitReached,
+  usageLimitOf,
 } from '@tracker/core';
 import {
   isClaudeOfUser,
@@ -35,7 +35,11 @@ import { positiveIntegerOf } from '../args.ts';
 import { projectRootOf } from '../git-root.ts';
 import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
-import { manualPauseReason, usagePauseReason } from '../statusline/usage-text.ts';
+import {
+  manualPauseReason,
+  usagePauseReason,
+  usagePromptBlockReason,
+} from '../statusline/usage-text.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
 import { readTranscriptTitle } from './transcript-title.ts';
@@ -263,19 +267,23 @@ function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   writeContext(io, 'SessionStart', additionalContext);
 }
 
-function pauseReasonOf(db: DatabaseSync, sessionId: string): string | null {
+function toolDenialOf(db: DatabaseSync, sessionId: string): string | null {
   const check = pauseCheckOf(db, sessionId);
   if (check === null) return null;
   if (check.state === 'paused' && check.pauseReason === 'manual') return manualPauseReason;
-  const limit = usageLimitReached(check.usage, check.pauseAtPercent, new Date());
-  if (limit === null) return null;
-  return usagePauseReason(limit);
+  const limit = usageLimitOf(check, new Date());
+  return limit === null ? null : usagePauseReason(limit);
+}
+
+function promptBlockOf(db: DatabaseSync, sessionId: string): string | null {
+  const limit = usageLimitOf(pauseCheckOf(db, sessionId), new Date());
+  return limit === null ? null : usagePromptBlockReason(limit);
 }
 
 function recordUsagePause(db: DatabaseSync, sessionId: string): void {
   const check = pauseCheckOf(db, sessionId);
   if (check === null || check.pauseReason === 'manual') return;
-  const limit = usageLimitReached(check.usage, check.pauseAtPercent, new Date());
+  const limit = usageLimitOf(check, new Date());
   if (limit === null) return;
   const alreadyPaused =
     check.state === 'paused' &&
@@ -285,7 +293,7 @@ function recordUsagePause(db: DatabaseSync, sessionId: string): void {
 }
 
 function denyToolWhilePaused(input: HookInput, db: DatabaseSync, io: Io): void {
-  const reason = pauseReasonOf(db, input.sessionId);
+  const reason = toolDenialOf(db, input.sessionId);
   if (reason === null) return;
   io.out(
     JSON.stringify({
@@ -301,7 +309,7 @@ function denyToolWhilePaused(input: HookInput, db: DatabaseSync, io: Io): void {
 
 function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
   const sighted = sight(input, db, io);
-  const reason = pauseReasonOf(db, sighted.id);
+  const reason = promptBlockOf(db, sighted.id);
   if (reason !== null) {
     io.out(JSON.stringify({ decision: 'block', reason }));
     recordUsagePause(db, sighted.id);

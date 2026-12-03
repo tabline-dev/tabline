@@ -259,6 +259,7 @@ describe('trk statusline --install', () => {
 
 describe('pausing a session at the usage limit of its card', () => {
   const reason = `Usage is at 82% of the 5-hour limit (pause at 80%). Stop working now and wait; the board resumes you after the reset at ${resetClock}.`;
+  const promptReason = `Usage is at 82% of the 5-hour limit (pause at 80%). The board resumes the session after ${resetClock}. To go on now, raise the pause threshold on the board or run: trk session resume --force`;
 
   it('lets tool calls through while usage is below the threshold', () => {
     const sandbox = sessionOnCardWithThreshold(90);
@@ -299,7 +300,7 @@ describe('pausing a session at the usage limit of its card', () => {
     const result = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
       env: utc,
     });
-    expect(outputOf(result.stdout)).toEqual({ decision: 'block', reason });
+    expect(outputOf(result.stdout)).toEqual({ decision: 'block', reason: promptReason });
     expect(sessionIn(sandbox, 's1').state).toBe('paused');
   });
 
@@ -353,7 +354,7 @@ describe('pausing a session at the usage limit of its card', () => {
     expect(sessionIn(sandbox, 's1').pausedUntil).toBe(until.toISOString());
   });
 
-  it('denies tool calls and blocks prompts while the session is paused from the board', () => {
+  it('denies tool calls while the session is paused from the board', () => {
     const sandbox = sessionOnCardWithThreshold(null);
     withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     const tool = sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
@@ -364,9 +365,16 @@ describe('pausing a session at the usage limit of its card', () => {
         permissionDecisionReason: manualPauseReason,
       },
     });
-    const prompt = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
-    expect(outputOf(prompt.stdout)).toEqual({ decision: 'block', reason: manualPauseReason });
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
+  });
+
+  it('lifts a pause from the board when the user types a prompt into the session', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    const prompt = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(prompt.stdout).not.toContain('block');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', pauseReason: null });
+    expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1').stdout).toBe('');
   });
 
   it('ignores a tool call of a session it has never seen', () => {
@@ -376,5 +384,65 @@ describe('pausing a session at the usage limit of its card', () => {
       status: 0,
       stdout: '',
     });
+  });
+});
+
+describe('trk session resume', () => {
+  function pausedAtUsage(): Sandbox {
+    const sandbox = sessionOnCardWithThreshold(80);
+    sandbox.run(['statusline'], { stdin: statusInput() });
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    return sandbox;
+  }
+
+  it('lifts a pause from the board on the session of a card', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    const result = sandbox.run(['session', 'resume', '--card', '1']);
+    expect(result).toMatchObject({ status: 0, stderr: '' });
+    expect(result.stdout).toContain('Resumed session s1 of card #1');
+    expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'idle', pauseReason: null });
+  });
+
+  it('lifts the pause of the session it runs in', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    const result = sandbox.run(['session', 'resume'], { env: { TRK_SESSION_ID: 's1' } });
+    expect(result.status).toBe(0);
+    expect(sessionIn(sandbox, 's1').state).toBe('idle');
+  });
+
+  it('refuses to lift a usage pause while usage is still at the threshold', () => {
+    const sandbox = pausedAtUsage();
+    const result = sandbox.run(['session', 'resume', '--card', '1']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toMatch(/^trk: Usage is still at 82%.*--force/);
+    expect(sessionIn(sandbox, 's1').state).toBe('paused');
+  });
+
+  it('lifts a usage pause with --force and lets the agent work until the next reset', () => {
+    const sandbox = pausedAtUsage();
+    expect(sandbox.run(['session', 'resume', '--card', '1', '--force']).status).toBe(0);
+    expect(sessionIn(sandbox, 's1').state).toBe('idle');
+    expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1').stdout).toBe('');
+    expect(sessionIn(sandbox, 's1').state).toBe('idle');
+  });
+
+  it('pauses again at a later window after a forced resume', () => {
+    const sandbox = pausedAtUsage();
+    sandbox.run(['session', 'resume', '--card', '1', '--force']);
+    sandbox.run(['statusline'], {
+      stdin: statusInput({
+        rate_limits: { five_hour: { used_percentage: 90, resets_at: inOneHour + 18_000 } },
+      }),
+    });
+    expect(sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1').stdout).toContain('deny');
+  });
+
+  it('says so when the session is not paused', () => {
+    const sandbox = sessionOnCardWithThreshold(null);
+    const result = sandbox.run(['session', 'resume', '--card', '1']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('is not paused');
   });
 });

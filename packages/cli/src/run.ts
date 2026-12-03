@@ -4,6 +4,7 @@ import { cardUsage, runCardCommand } from './commands/card.ts';
 import { noteUsage, runNoteCommand } from './commands/note.ts';
 import { planUsage, runPlanCommand } from './commands/plan.ts';
 import { runRunCommand, runUsage } from './commands/run.ts';
+import { runSessionCommand, sessionUsage } from './commands/session.ts';
 import { openContext } from './context.ts';
 import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
@@ -16,6 +17,7 @@ const usage = [
   cardUsage,
   planUsage,
   noteUsage,
+  sessionUsage,
   boardUsage,
   runUsage,
   statusLineUsage,
@@ -26,6 +28,7 @@ const commands = {
   card: runCardCommand,
   plan: runPlanCommand,
   note: runNoteCommand,
+  session: runSessionCommand,
 } as const;
 
 export async function run(io: Io): Promise<number> {

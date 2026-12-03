@@ -17,7 +17,9 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
+const withoutUsageOverride = 'ALTER TABLE session DROP COLUMN usage_override_until;';
 const withoutPausing = `
+  ${withoutUsageOverride}
   DROP TABLE usage_snapshot;
   ALTER TABLE card DROP COLUMN pause_at_percent;
   ALTER TABLE session DROP COLUMN paused_until;
@@ -287,6 +289,31 @@ describe('upgrading a database from before sessions could pause at a usage limit
         .all()
         .map((row) => row['id']),
     ).toEqual(['first', 'second']);
+  });
+});
+
+describe('upgrading a database from before a usage pause could be overridden', () => {
+  it('keeps its paused sessions with no override', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 'held',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.prepare("UPDATE session SET state = 'paused', pause_reason = 'manual'").run();
+    before.exec(`${withoutUsageOverride} PRAGMA user_version = 9;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 'held')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
+    expect(
+      after.prepare('SELECT usage_override_until FROM session').get()?.['usage_override_until'],
+    ).toBeNull();
   });
 });
 

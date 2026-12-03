@@ -5,7 +5,7 @@ import {
   pauseCheckOf,
   pauseSession,
   type Session,
-  usageLimitReached,
+  usageLimitOf,
   usagePausesDue,
 } from '@tracker/core';
 import { HttpError } from './http-json.ts';
@@ -154,11 +154,11 @@ export async function pauseSessionByHand(
 function refuseWhileUsageStillHigh(db: DatabaseSync, sessionId: string): void {
   const check = pauseCheckOf(db, sessionId);
   if (check === null || check.pauseReason !== 'usage') return;
-  const limit = usageLimitReached(check.usage, check.pauseAtPercent, new Date());
+  const limit = usageLimitOf(check, new Date());
   if (limit === null) return;
   throw new HttpError(
     409,
-    `Usage is still at ${String(Math.floor(limit.usedPercent))}%, at or above the pause threshold of ${String(limit.pauseAtPercent)}%; raise or turn off the threshold first`,
+    `Usage is still at ${String(Math.floor(limit.usedPercent))}%, at or above the pause threshold of ${String(limit.pauseAtPercent)}%; raise or turn off the threshold first, or run trk session resume --force`,
     'usage-still-high',
   );
 }

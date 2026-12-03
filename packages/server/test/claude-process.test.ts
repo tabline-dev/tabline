@@ -244,6 +244,14 @@ describe('psProcessTable', () => {
     expect(runs()).toBe(1);
   });
 
+  it('reads ps again after it signals a process, so a continued process shows as running', () => {
+    const { table, runs } = psTable(() => recordedMacPs);
+    table.read(4243);
+    table.continueProcess(process.pid);
+    table.read(4243);
+    expect(runs()).toBe(2);
+  });
+
   it('knows no environment, so it finds no card launch by its variables', () => {
     const { table } = psTable(() => recordedMacPs);
     expect(table.environmentOf(4242)).toEqual([]);

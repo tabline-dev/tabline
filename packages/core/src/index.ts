@@ -19,6 +19,7 @@ export {
   SessionNotFound,
   SessionNotOnCard,
   TrackerError,
+  UsageStillAtLimit,
 } from './errors.ts';
 export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
 export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
@@ -66,8 +67,10 @@ export { inTransaction } from './transaction.ts';
 export * from './types.ts';
 export {
   latestUsage,
+  liftPause,
   type PauseCheck,
   pauseCheckOf,
   recordUsage,
+  usageLimitOf,
   usageLimitReached,
 } from './usage.ts';

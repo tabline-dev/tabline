@@ -1,7 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
+import { UsageStillAtLimit } from './errors.ts';
+import { clearPause, getSession } from './sessions.ts';
+import { inTransaction } from './transaction.ts';
 import type {
   PauseReason,
+  Session,
   SessionState,
   UsageLimit,
   UsageSnapshot,
@@ -117,6 +121,7 @@ export interface PauseCheck {
   readonly state: SessionState;
   readonly pausedUntil: string | null;
   readonly pauseReason: PauseReason | null;
+  readonly usageOverrideUntil: string | null;
   readonly usage: UsageSnapshot | null;
 }
 
@@ -124,7 +129,7 @@ export function pauseCheckOf(db: DatabaseSync, sessionId: string): PauseCheck | 
   const row = db
     .prepare(
       `SELECT session.card_id, session.state, session.paused_until, session.pause_reason,
-         card.pause_at_percent, usage_snapshot.*
+         session.usage_override_until, card.pause_at_percent, usage_snapshot.*
        FROM session
        LEFT JOIN card ON card.id = session.card_id
        LEFT JOIN usage_snapshot ON usage_snapshot.id = 1
@@ -138,6 +143,40 @@ export function pauseCheckOf(db: DatabaseSync, sessionId: string): PauseCheck | 
     state: column.oneOf(row, 'state', sessionStates),
     pausedUntil: column.nullableText(row, 'paused_until'),
     pauseReason: column.nullableOneOf(row, 'pause_reason', pauseReasons),
+    usageOverrideUntil: column.nullableText(row, 'usage_override_until'),
     usage: snapshotOf(row),
   };
+}
+
+export function usageLimitOf(check: PauseCheck | null, now: Date): UsageLimit | null {
+  if (check === null) return null;
+  const limit = usageLimitReached(check.usage, check.pauseAtPercent, now);
+  if (limit === null) return null;
+  const overridden =
+    check.usageOverrideUntil !== null && limit.pausedUntil <= check.usageOverrideUntil;
+  return overridden ? null : limit;
+}
+
+export interface LiftOptions {
+  readonly force: boolean;
+  readonly now?: Date;
+}
+
+export function liftPause(db: DatabaseSync, sessionId: string, options: LiftOptions): Session {
+  return inTransaction(db, () => {
+    const session = getSession(db, sessionId);
+    if (session.state !== 'paused') return session;
+    const limit =
+      session.pauseReason === 'usage'
+        ? usageLimitOf(pauseCheckOf(db, sessionId), options.now ?? new Date())
+        : null;
+    if (limit !== null) {
+      if (!options.force) throw new UsageStillAtLimit(limit.usedPercent, limit.pauseAtPercent);
+      db.prepare('UPDATE session SET usage_override_until = ? WHERE id = ?').run(
+        limit.pausedUntil,
+        sessionId,
+      );
+    }
+    return clearPause(db, sessionId);
+  });
 }

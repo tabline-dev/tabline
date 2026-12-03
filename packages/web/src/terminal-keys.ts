@@ -1,4 +1,4 @@
-export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey'> &
+export type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'metaKey'> &
   Partial<Pick<KeyboardEvent, 'getModifierState'>>;
 
 const keysByCode: Readonly<Record<string, string>> = { KeyZ: 'Z', Backslash: '\\' };
@@ -10,7 +10,7 @@ function typedKeyOf(press: KeyPress): string | undefined {
 }
 
 function typesWithAltGraph(press: KeyPress): boolean {
-  return press.altKey || press.getModifierState?.('AltGraph') === true;
+  return press.getModifierState?.('AltGraph') === true;
 }
 
 export function suspendingKeyOf(press: KeyPress): string | null {
