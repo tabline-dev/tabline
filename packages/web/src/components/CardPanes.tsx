@@ -7,11 +7,12 @@ import {
   layoutAfterDrop,
   type PaneLayout,
   type PaneName,
+  phonePaneLayout,
   resizedLayout,
 } from '../workbench/pane-layout.ts';
 import { paneLayoutSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
-import { useNarrowScreen } from '../workbench/use-narrow-screen.ts';
+import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
 import { Splitter } from './Splitter.tsx';
 
@@ -42,8 +43,35 @@ export interface CardPanesProps {
   readonly terminalControls?: ReactNode;
 }
 
+interface PaneSwitchProps {
+  readonly shown: PaneName;
+  readonly onShow: (pane: PaneName) => void;
+}
+
+function PaneSwitch({ shown, onShow }: PaneSwitchProps) {
+  return (
+    <fieldset className="pane-chooser" aria-label="Shown pane">
+      {(['card', 'terminal'] as const).map((pane) => (
+        <button
+          key={pane}
+          type="button"
+          className="pane-chooser-option"
+          aria-pressed={shown === pane}
+          onClick={() => {
+            onShow(pane);
+          }}
+        >
+          {paneTitles[pane]}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
 export function CardPanes({ cardPane, terminalPane, terminalControls = null }: CardPanesProps) {
   const narrow = useNarrowScreen();
+  const phone = usePhoneScreen();
+  const [phonePane, setPhonePane] = useState<PaneName>('card');
   const persistedLayout = useStoredSetting(paneLayoutSetting);
   const [draftLayout, setDraftLayout] = useState<PaneLayout | null>(null);
   const storedLayout = draftLayout ?? persistedLayout;
@@ -54,9 +82,10 @@ export function CardPanes({ cardPane, terminalPane, terminalControls = null }: C
     setStackedLayout(null);
     setDraftLayout(null);
   }
-  const layout: PaneLayout = narrow
+  const stackedOrStored: PaneLayout = narrow
     ? (stackedLayout ?? { ...storedLayout, direction: 'column' })
     : storedLayout;
+  const layout = phone ? phonePaneLayout(storedLayout, phonePane) : stackedOrStored;
   const changeLayout = (change: (current: PaneLayout) => PaneLayout, persist = true) => {
     const next = change(layout);
     if (narrow) {
@@ -112,6 +141,7 @@ export function CardPanes({ cardPane, terminalPane, terminalControls = null }: C
       dragging={dragged === pane}
       dropSide={drag !== null && drag.dragged !== pane ? drag.side : null}
       movable={!narrow}
+      maximizable={!phone}
       titleControls={pane === 'terminal' ? terminalControls : null}
       onMove={(side) => {
         changeLayout((current) => layoutAfterDrop(current, pane, side));
@@ -141,32 +171,35 @@ export function CardPanes({ cardPane, terminalPane, terminalControls = null }: C
     </PaneFrame>
   );
   return (
-    <div
-      ref={container}
-      className={`card-panes card-panes-${direction}${drag === null ? '' : ' card-panes-dragging'}`}
-    >
-      {layout.maximized !== 'terminal' && frameOf('card', cardPane)}
-      {layout.maximized === null && (
-        <Splitter
-          orientation={direction === 'row' ? 'vertical' : 'horizontal'}
-          label="Resize panes"
-          value={layout.firstPercent}
-          min={20}
-          max={80}
-          step={5}
-          toValue={percentAt}
-          onChange={(percent) => {
-            changeLayout((current) => resizedLayout(current, percent), false);
-          }}
-          onCommit={(percent) => {
-            changeLayout((current) => resizedLayout(current, percent));
-          }}
-          onReset={() => {
-            changeLayout(cardPercentReset);
-          }}
-        />
-      )}
-      {frameOf('terminal', terminalPane(layout.maximized !== 'card'))}
-    </div>
+    <>
+      {phone && <PaneSwitch shown={phonePane} onShow={setPhonePane} />}
+      <div
+        ref={container}
+        className={`card-panes card-panes-${direction}${drag === null ? '' : ' card-panes-dragging'}`}
+      >
+        {layout.maximized !== 'terminal' && frameOf('card', cardPane)}
+        {layout.maximized === null && (
+          <Splitter
+            orientation={direction === 'row' ? 'vertical' : 'horizontal'}
+            label="Resize panes"
+            value={layout.firstPercent}
+            min={20}
+            max={80}
+            step={5}
+            toValue={percentAt}
+            onChange={(percent) => {
+              changeLayout((current) => resizedLayout(current, percent), false);
+            }}
+            onCommit={(percent) => {
+              changeLayout((current) => resizedLayout(current, percent));
+            }}
+            onReset={() => {
+              changeLayout(cardPercentReset);
+            }}
+          />
+        )}
+        {frameOf('terminal', terminalPane(layout.maximized !== 'card'))}
+      </div>
+    </>
   );
 }

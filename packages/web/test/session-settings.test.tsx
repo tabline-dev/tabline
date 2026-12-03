@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionSettings, type SessionSettingsProps } from '../src/components/SessionSettings.tsx';
+import { emulateScreenWidth } from './screen-width.ts';
 
 function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
   const props: SessionSettingsProps = {
@@ -157,5 +158,32 @@ describe('SessionSettings', () => {
     expect(end).toHaveProperty('disabled', true);
     const reason = screen.getByText('End session needs a running session.');
     expect(end.getAttribute('aria-describedby')).toBe(reason.id);
+  });
+});
+
+describe('SessionSettings on a phone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('opens as a full-screen sheet that closes from its Close button, returning focus', async () => {
+    emulateScreenWidth(390);
+    renderSettings();
+    await userEvent.click(gear());
+    const sheet = screen.getByRole('dialog', { name: 'Session settings' });
+    expect(sheet.classList.contains('sheet')).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(gear());
+  });
+
+  it('stays a small popup under the gear on a wider screen', async () => {
+    emulateScreenWidth(1200);
+    renderSettings();
+    await userEvent.click(gear());
+    expect(
+      screen.getByRole('dialog', { name: 'Session settings' }).classList.contains('sheet'),
+    ).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
 });

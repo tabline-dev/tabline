@@ -40,7 +40,7 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
       ) : (
         <ul ref={list} className="notes">
           {notes.map((note, index) => (
-            <li key={note.id} data-note-id={note.id} className="note">
+            <li key={note.id} data-note-id={note.id} className="note" tabIndex={-1}>
               <div className="note-header">
                 <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
                 <button

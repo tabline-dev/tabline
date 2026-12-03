@@ -1,7 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActivityBar } from '../src/components/ActivityBar.tsx';
+import { emulateScreenWidth } from './screen-width.ts';
 
 const views = () => screen.getByRole('navigation', { name: 'Views' });
 
@@ -48,5 +49,29 @@ describe('ActivityBar', () => {
     expect(screen.getByRole('button', { name: 'Sessions' }).querySelector('.activity-badge')).toBe(
       null,
     );
+  });
+
+  describe('on a phone', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('becomes a bottom tab bar that names each view under its icon', () => {
+      emulateScreenWidth(390);
+      render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
+      expect(views().classList.contains('activity-bar-bottom')).toBe(true);
+      expect(
+        within(views())
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Dashboard', 'Sessions', 'Settings']);
+    });
+
+    it('keeps each view a plain icon rail on a wider screen', () => {
+      emulateScreenWidth(1200);
+      render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
+      expect(views().classList.contains('activity-bar-bottom')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Dashboard' }).textContent).toBe('');
+    });
   });
 });

@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
+import { emulateTouchScreen } from './screen-width.ts';
 
 interface TerminalOptions {
   fontSize?: number;
@@ -37,8 +38,10 @@ const {
   createdOptions,
   wheelHandler,
   mouseTracking,
+  cursorKeys,
 } = vi.hoisted(() => ({
   mouseTracking: { mode: 'none' },
+  cursorKeys: { application: false },
   createdOptions: [] as TerminalOptions[],
   keyHandler: { current: null as ((event: KeyboardEvent) => boolean) | null },
   dataHandler: { current: null as ((data: string) => void) | null },
@@ -80,7 +83,10 @@ vi.mock('@xterm/xterm', () => ({
       wheelHandler.current = handler;
     }
     get modes() {
-      return { mouseTrackingMode: mouseTracking.mode };
+      return {
+        mouseTrackingMode: mouseTracking.mode,
+        applicationCursorKeysMode: cursorKeys.application,
+      };
     }
   },
 }));
@@ -555,5 +561,117 @@ describe('TerminalView wheel', () => {
     connectedTerminal();
     expect(scrollDown(40)).toBe(true);
     expect(sentInput()).toEqual([]);
+  });
+});
+
+describe('TerminalView key row', () => {
+  beforeEach(() => {
+    dataHandler.current = null;
+    cursorKeys.application = false;
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function touchTerminal() {
+    emulateTouchScreen(true);
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
+    const host = container.querySelector('section');
+    if (host === null) throw new Error('no terminal host');
+    setHostSize(host, 390, 600);
+    act(() => {
+      resizeCallback();
+    });
+    const type = (...keys: readonly string[]) => {
+      act(() => {
+        for (const key of keys) dataHandler.current?.(key);
+      });
+    };
+    const sentInput = () => {
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      return (FakeSocket.instances[0]?.sent ?? [])
+        .map((frame) => JSON.parse(frame) as { type: string; data?: string })
+        .filter((frame) => frame.type === 'input')
+        .map((frame) => frame.data)
+        .join('');
+    };
+    const key = (name: string) =>
+      within(screen.getByRole('group', { name: 'Terminal keys' })).getByRole('button', { name });
+    return { type, sentInput, key };
+  }
+
+  it('shows no key row without a touch screen', () => {
+    emulateTouchScreen(false);
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(screen.queryByRole('group', { name: 'Terminal keys' })).toBeNull();
+  });
+
+  it('sends Escape, Tab and the arrows from the on-screen keys', () => {
+    const { sentInput, key } = touchTerminal();
+    for (const name of ['Escape', 'Tab', 'Up', 'Down', 'Left', 'Right']) {
+      fireEvent.click(key(name));
+    }
+    expect(sentInput()).toBe('\u001b\t\u001b[A\u001b[B\u001b[D\u001b[C');
+  });
+
+  it('sends the arrows in application mode when the app asked for it', () => {
+    const { sentInput, key } = touchTerminal();
+    cursorKeys.application = true;
+    fireEvent.click(key('Up'));
+    expect(sentInput()).toBe('\u001bOA');
+  });
+
+  it('turns the next typed letter into a control key once, then turns Ctrl off', () => {
+    const { type, sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('true');
+    type('c');
+    type('c');
+    expect(sentInput()).toBe('\u0003c');
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('adds Ctrl to an on-screen arrow', () => {
+    const { sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    fireEvent.click(key('Left'));
+    expect(sentInput()).toBe('\u001b[1;5D');
+    expect(key('Ctrl').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('keeps Ctrl+Z away from the session and says so, like the keyboard', () => {
+    const { type, sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    type('z');
+    expect(sentInput()).toBe('');
+    expect(screen.getByRole('status').textContent).toBe('Ctrl+Z is disabled in the board terminal');
+  });
+
+  it('holds back an Enter made with Ctrl+M after /exit, like a typed one', () => {
+    const { type, sentInput, key } = touchTerminal();
+    type('/', 'e', 'x', 'i', 't');
+    fireEvent.click(key('Ctrl'));
+    type('m');
+    expect(sentInput()).toBe('/exit');
+    expect(screen.getByRole('status').textContent).toBe(
+      'Closing the session from the board is off; use End session in the session settings',
+    );
+  });
+
+  it('keeps the focus where it was when a key is pressed, so the phone keyboard stays open', () => {
+    const { key } = touchTerminal();
+    const press = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+    key('Escape').dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
   });
 });

@@ -148,6 +148,7 @@ export function PlanChecklist({
             <li
               key={item.id}
               data-step-id={item.id}
+              tabIndex={-1}
               className={`step${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === items.length - 1 ? ' step-gap-after' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null

@@ -113,3 +113,7 @@ export function isInside(
     point.y <= rect.top + rect.height
   );
 }
+
+export function phonePaneLayout(layout: PaneLayout, shown: PaneName): PaneLayout {
+  return { ...layout, direction: 'column', maximized: shown };
+}

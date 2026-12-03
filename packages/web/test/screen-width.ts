@@ -1,25 +1,42 @@
 import { vi } from 'vitest';
 
-const narrowWidthLimit = 900;
-const widthListeners = new Set<() => void>();
-const screen = { width: 1200 };
+const screen = { width: 1200, touch: false };
+const changeListeners = new Set<() => void>();
 
-const mediaList = {
-  get matches() {
-    return screen.width < narrowWidthLimit;
-  },
-  addEventListener: (_type: string, listener: () => void) => {
-    widthListeners.add(listener);
-  },
-  removeEventListener: (_type: string, listener: () => void) => {
-    widthListeners.delete(listener);
-  },
-};
+function matchesQuery(query: string): boolean {
+  const widthLimit = /max-width:\s*(\d+)px/.exec(query);
+  if (widthLimit !== null) return screen.width <= Number(widthLimit[1]);
+  if (query.includes('pointer: coarse')) return screen.touch;
+  if (query.includes('hover: none')) return screen.touch;
+  return false;
+}
 
-const matchMedia = () => mediaList;
+function matchMedia(query: string) {
+  return {
+    media: query,
+    get matches() {
+      return matchesQuery(query);
+    },
+    addEventListener: (_type: string, listener: () => void) => {
+      changeListeners.add(listener);
+    },
+    removeEventListener: (_type: string, listener: () => void) => {
+      changeListeners.delete(listener);
+    },
+  };
+}
+
+function announceChange(): void {
+  vi.stubGlobal('matchMedia', matchMedia);
+  for (const listener of changeListeners) listener();
+}
 
 export function emulateScreenWidth(width: number): void {
   screen.width = width;
-  vi.stubGlobal('matchMedia', matchMedia);
-  for (const listener of widthListeners) listener();
+  announceChange();
+}
+
+export function emulateTouchScreen(touch: boolean): void {
+  screen.touch = touch;
+  announceChange();
 }

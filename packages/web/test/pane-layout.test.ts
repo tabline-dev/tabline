@@ -6,6 +6,7 @@ import {
   layoutAfterDrop,
   type PaneLayout,
   parseStoredPaneLayout,
+  phonePaneLayout,
   resizedLayout,
 } from '../src/workbench/pane-layout.ts';
 
@@ -141,5 +142,18 @@ describe('cardPercentReset', () => {
 
   it('gives the card pane 40 percent when it comes second', () => {
     expect(cardPercentReset(terminalFirst).firstPercent).toBe(60);
+  });
+});
+
+describe('phonePaneLayout', () => {
+  it('shows only the chosen pane, stacked, whatever the stored layout', () => {
+    expect(phonePaneLayout(defaultPaneLayout, 'terminal')).toEqual({
+      ...defaultPaneLayout,
+      direction: 'column',
+      maximized: 'terminal',
+    });
+    expect(phonePaneLayout({ ...terminalFirst, maximized: 'terminal' }, 'card').maximized).toBe(
+      'card',
+    );
   });
 });

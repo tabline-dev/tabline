@@ -6,16 +6,27 @@ import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
+import { controlledInput, type KeyRowKey, keyRowInput } from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { initialWheelState, pointerCellOf, wheelReports } from '../terminal-wheel.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
 import { scrollSpeedSetting } from '../workbench/settings.ts';
+import { useCoarsePointer } from '../workbench/use-screen.ts';
+import { TerminalKeyRow } from './TerminalKeyRow.tsx';
 
 export type { TerminalSource } from '../terminal-state.ts';
 
 const sessionEnded = 1000;
+
+function isSingleCharacter(data: string): boolean {
+  return Array.from(data).length === 1;
+}
+
+function keptAwayNote(key: string): string {
+  return `${key} is disabled in the board terminal`;
+}
 const noteShownMs = 4000;
 
 interface TerminalNote {
@@ -105,6 +116,10 @@ export function TerminalView({
   const closedHandler = useRef(onClosed);
   const focusRequest = useRef({ focusOnMount, onFocused });
   const [note, setNote] = useState<TerminalNote | null>(null);
+  const touch = useCoarsePointer();
+  const controlOn = useRef(false);
+  const [controlShown, setControlShown] = useState(false);
+  const pressKeyRowKey = useRef<((key: KeyRowKey) => void) | null>(null);
   useEffect(() => {
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
@@ -124,7 +139,7 @@ export function TerminalView({
       if (event.defaultPrevented) return false;
       const suspendingKey = suspendingKeyOf(event);
       if (suspendingKey === null) return true;
-      if (event.type === 'keydown') showNote(`${suspendingKey} is disabled in the board terminal`);
+      if (event.type === 'keydown') showNote(keptAwayNote(suspendingKey));
       return false;
     });
     terminal.open(host);
@@ -137,10 +152,33 @@ export function TerminalView({
       sendFrame({ type: 'input', data: chunk });
     });
     const exitGuard = createExitGuard();
-    const typing = terminal.onData((data) => {
+    const typeIn = (data: string) => {
       if (exitGuard.forwards(data)) pacer.push(data);
       else showNote(exitHeldBackNote);
+    };
+    const releaseControl = () => {
+      controlOn.current = false;
+      setControlShown(false);
+    };
+    const typing = terminal.onData((data) => {
+      if (!controlOn.current || !isSingleCharacter(data)) {
+        typeIn(data);
+        return;
+      }
+      releaseControl();
+      const controlled = controlledInput(data);
+      if (controlled.kind === 'kept-away') showNote(keptAwayNote(controlled.key));
+      else typeIn(controlled.data);
     });
+    pressKeyRowKey.current = (key) => {
+      typeIn(
+        keyRowInput(key, {
+          control: controlOn.current,
+          applicationCursor: terminal.modes.applicationCursorKeysMode,
+        }),
+      );
+      releaseControl();
+    };
     const binaryTyping = terminal.onBinary((data) => {
       if (isAscii(data)) pacer.push(data);
     });
@@ -199,6 +237,7 @@ export function TerminalView({
     return () => {
       disposed = true;
       changeAppearance.current = null;
+      pressKeyRowKey.current = null;
       observer.disconnect();
       pacer.stop();
       typing.dispose();
@@ -229,6 +268,18 @@ export function TerminalView({
         aria-label="Terminal"
         style={backgroundStyleOf(appearance)}
       />
+      {touch && (
+        <TerminalKeyRow
+          control={controlShown}
+          onKey={(key) => {
+            pressKeyRowKey.current?.(key);
+          }}
+          onControlToggle={() => {
+            controlOn.current = !controlOn.current;
+            setControlShown(controlOn.current);
+          }}
+        />
+      )}
       <p role="status" className="terminal-note">
         {note?.text ?? ''}
       </p>

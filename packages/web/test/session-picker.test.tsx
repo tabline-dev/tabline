@@ -7,6 +7,7 @@ import type {
   SessionSummary,
 } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emulateScreenWidth } from './screen-width.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 
 const client = vi.hoisted(() => ({
@@ -610,6 +611,19 @@ describe('SessionPicker new session form', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(input()).toBeDefined();
     await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SessionPicker on a phone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('closes from the Close button of its full-screen sheet', async () => {
+    emulateScreenWidth(390);
+    const { onClose } = renderPicker();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledOnce();
   });
 });

@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CardSummary, Project } from '@tracker/core/types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
+import { emulateScreenWidth } from './screen-width.ts';
 
 const client = vi.hoisted(() => ({ createCard: vi.fn(), addProject: vi.fn() }));
 
@@ -433,5 +434,24 @@ describe('CardPicker', () => {
     } finally {
       opener.remove();
     }
+  });
+});
+
+describe('CardPicker on a phone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('closes from the Close button of its full-screen sheet', async () => {
+    emulateScreenWidth(390);
+    const { onClose } = renderPicker();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('has no Close button on a wider screen, where Escape and the backdrop close it', () => {
+    emulateScreenWidth(1200);
+    renderPicker();
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
   });
 });

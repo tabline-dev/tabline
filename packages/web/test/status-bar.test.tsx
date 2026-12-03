@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Project, UsageSnapshot } from '@tracker/core/types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live } from '../src/api/use-live.ts';
 import type { NotificationsControl } from '../src/components/StatusBar.tsx';
+import { emulateScreenWidth } from './screen-width.ts';
 
 const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
 
@@ -227,6 +228,30 @@ async function openAddProject() {
   await userEvent.click(menuButton('All projects'));
   await userEvent.click(screen.getByRole('menuitem', { name: 'Add project…' }));
 }
+
+describe('StatusBar on a phone', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps only the attention counts', () => {
+    emulateScreenWidth(390);
+    renderStatusBar({ waitingCount: 2, workingCount: 1, pausedCount: 1, usage: usageSeen(1) });
+    expect(screen.getByRole('button', { name: '2 need you' })).toBeDefined();
+    expect(screen.getByText('1 working')).toBeDefined();
+    expect(screen.getByText('1 paused')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Claude usage/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /All projects/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Desktop notifications' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open a card (Ctrl+K)' })).toBeNull();
+  });
+
+  it('still says when the board lost its connection', () => {
+    emulateScreenWidth(390);
+    renderStatusBar({ connection: { status: 'failed', message: 'offline' } });
+    expect(screen.getByText(/offline/)).toBeDefined();
+  });
+});
 
 describe('ProjectMenu', () => {
   beforeEach(() => {

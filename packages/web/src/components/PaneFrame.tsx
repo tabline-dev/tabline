@@ -117,6 +117,7 @@ export interface PaneFrameProps {
   readonly dragging: boolean;
   readonly dropSide: DropSide | null;
   readonly movable: boolean;
+  readonly maximizable?: boolean;
   readonly titleControls?: ReactNode;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
@@ -142,6 +143,7 @@ export function PaneFrame({
   dragging,
   dropSide,
   movable,
+  maximizable = true,
   titleControls = null,
   onMove,
   onToggleMaximize,
@@ -188,35 +190,37 @@ export function PaneFrame({
         <span className="pane-name">{title}</span>
         {titleControls !== null && <div className="pane-title-controls">{titleControls}</div>}
         {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
-        <button
-          type="button"
-          className="pane-button"
-          aria-label={`Maximize ${title} pane`}
-          title={maximized ? 'Restore' : 'Maximize'}
-          aria-pressed={maximized}
-          onClick={onToggleMaximize}
-        >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-            {maximized ? (
-              <path
-                d="M5.5 2.5h8v8M2.5 5.5h8v8h-8z"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-              />
-            ) : (
-              <rect
-                x="2.5"
-                y="2.5"
-                width="11"
-                height="11"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.3"
-              />
-            )}
-          </svg>
-        </button>
+        {maximizable && (
+          <button
+            type="button"
+            className="pane-button"
+            aria-label={`Maximize ${title} pane`}
+            title={maximized ? 'Restore' : 'Maximize'}
+            aria-pressed={maximized}
+            onClick={onToggleMaximize}
+          >
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              {maximized ? (
+                <path
+                  d="M5.5 2.5h8v8M2.5 5.5h8v8h-8z"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                />
+              ) : (
+                <rect
+                  x="2.5"
+                  y="2.5"
+                  width="11"
+                  height="11"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.3"
+                />
+              )}
+            </svg>
+          </button>
+        )}
       </div>
       <div className="pane-body">{children}</div>
       {dropSide !== null && (

@@ -468,3 +468,15 @@ describe('PlanChecklist', () => {
     });
   });
 });
+
+describe('PlanChecklist on a touch screen', () => {
+  it('takes focus on a tapped step so its send and delete buttons show without hover', async () => {
+    renderChecklist();
+    const step = screen.getByRole('button', { name: 'Delete step Patch' }).closest('li');
+    if (step === null) throw new Error('no step row');
+    const grip = step.querySelector('.step-grip');
+    if (grip === null) throw new Error('no grip');
+    await userEvent.click(grip);
+    expect(document.activeElement).toBe(step);
+  });
+});

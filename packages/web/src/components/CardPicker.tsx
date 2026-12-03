@@ -6,7 +6,9 @@ import { questionOf } from '../workbench/attention.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { type GroupName, groupCards, groupOf, groupTitles } from '../workbench/groups.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
+import { SheetBar } from './SheetBar.tsx';
 
 const cardRowLimit = 50;
 const doneRowLimit = 20;
@@ -175,6 +177,7 @@ export function CardPicker({
   const [inputMissing, setInputMissing] = useState(false);
   const { error, pending, perform, clearError } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
+  const phone = usePhoneScreen();
   const listId = useId();
   const knownProjects = projects ?? [];
   const showProjectNames = projectId === null;
@@ -334,6 +337,7 @@ export function CardPicker({
 
   return (
     <dialog {...dialogProps} className="picker" aria-label={dialogNames[step]}>
+      {phone && <SheetBar title={dialogNames[step]} onClose={onClose} />}
       <div className="picker-body">
         {step === 'add-project' ? (
           <form

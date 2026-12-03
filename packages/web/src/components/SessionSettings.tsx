@@ -1,4 +1,6 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { SheetBar } from './SheetBar.tsx';
 import { Switch } from './Switch.tsx';
 
 export const defaultPauseAtPercent = 80;
@@ -52,6 +54,7 @@ export function SessionSettings({
   endable,
   onEndSession,
 }: SessionSettingsProps) {
+  const phone = usePhoneScreen();
   const [open, setOpen] = useState(false);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const endReasonId = useId();
@@ -111,7 +114,7 @@ export function SessionSettings({
           ref={popup}
           role="dialog"
           aria-label="Session settings"
-          className="session-settings-popup"
+          className={phone ? 'session-settings-popup sheet' : 'session-settings-popup'}
           onBlur={(event) => {
             const next = event.relatedTarget;
             if (!(next instanceof Node && root.current?.contains(next) === true)) setOpen(false);
@@ -123,7 +126,11 @@ export function SessionSettings({
             closeAndRefocus();
           }}
         >
-          <p className="session-settings-heading">Session settings</p>
+          {phone ? (
+            <SheetBar title="Session settings" onClose={closeAndRefocus} />
+          ) : (
+            <p className="session-settings-heading">Session settings</p>
+          )}
           <Switch
             label="Auto-send"
             description="Send new steps automatically"

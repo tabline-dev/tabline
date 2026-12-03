@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import type { ViewName } from '../workbench/view.ts';
 
 function ViewIcon({ children }: { readonly children: ReactNode }) {
@@ -61,8 +62,9 @@ export interface ActivityBarProps {
 }
 
 export function ActivityBar({ view, waitingCount, onSelect }: ActivityBarProps) {
+  const phone = usePhoneScreen();
   return (
-    <nav className="activity-bar" aria-label="Views">
+    <nav className={phone ? 'activity-bar activity-bar-bottom' : 'activity-bar'} aria-label="Views">
       {viewOrder.map((name) => {
         const badged = name === 'sessions' && waitingCount > 0;
         const title = viewTitles[name];
@@ -79,6 +81,11 @@ export function ActivityBar({ view, waitingCount, onSelect }: ActivityBarProps) 
             }}
           >
             {viewIcons[name]}
+            {phone && (
+              <span className="activity-label" aria-hidden="true">
+                {title}
+              </span>
+            )}
             {badged && (
               <span className="activity-badge" aria-hidden="true">
                 {waitingCount}

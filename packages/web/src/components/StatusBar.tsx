@@ -3,6 +3,7 @@ import type { Live } from '../api/use-live.ts';
 import { clockTime } from '../time.ts';
 import { usageIsStale, usageResetsText, usageText } from '../workbench/usage.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { LiveStatus } from './LiveStatus.tsx';
 import { ProjectMenu } from './ProjectMenu.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
@@ -86,6 +87,7 @@ export function StatusBar({
   onOpenPicker,
   notifications,
 }: StatusBarProps) {
+  const phone = usePhoneScreen();
   return (
     <footer className="status-bar">
       {waitingCount > 0 && (
@@ -104,30 +106,36 @@ export function StatusBar({
           {`${String(pausedCount)} paused`}
         </span>
       )}
-      {usage !== null && <StatusUsage usage={usage} onShow={onShowUsage} />}
-      <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
+      {!phone && usage !== null && <StatusUsage usage={usage} onShow={onShowUsage} />}
+      {!phone && (
+        <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
+      )}
       <div className="status-connection">
         <LiveStatus live={connection} />
       </div>
-      <button
-        type="button"
-        className="status-item status-bell"
-        aria-label="Desktop notifications"
-        aria-pressed={notifications.enabled}
-        disabled={notifications.unavailableReason !== null}
-        title={notifications.unavailableReason ?? 'Desktop notifications'}
-        onClick={notifications.onToggle}
-      >
-        <BellIcon />
-      </button>
-      <button
-        type="button"
-        className="status-item status-shortcut"
-        aria-label="Open a card (Ctrl+K)"
-        onClick={onOpenPicker}
-      >
-        Ctrl+K
-      </button>
+      {!phone && (
+        <>
+          <button
+            type="button"
+            className="status-item status-bell"
+            aria-label="Desktop notifications"
+            aria-pressed={notifications.enabled}
+            disabled={notifications.unavailableReason !== null}
+            title={notifications.unavailableReason ?? 'Desktop notifications'}
+            onClick={notifications.onToggle}
+          >
+            <BellIcon />
+          </button>
+          <button
+            type="button"
+            className="status-item status-shortcut"
+            aria-label="Open a card (Ctrl+K)"
+            onClick={onOpenPicker}
+          >
+            Ctrl+K
+          </button>
+        </>
+      )}
     </footer>
   );
 }

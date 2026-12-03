@@ -408,6 +408,69 @@ describe('CardPanes', () => {
     });
   });
 
+  describe('on a phone', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    const paneSwitch = (name: string) =>
+      within(screen.getByRole('group', { name: 'Shown pane' })).getByRole('button', { name });
+
+    it('shows the card pane alone at first, with a Card and Terminal switch', () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      expect(paneSwitch('Card').getAttribute('aria-pressed')).toBe('true');
+      expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('false');
+      expect(cardPane().hidden).toBe(false);
+      expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
+      expect(terminalShown()).toBe('false');
+      expect(screen.queryByRole('separator')).toBeNull();
+    });
+
+    it('switches to the terminal alone and back without writing the stored layout', async () => {
+      const stored = JSON.stringify({
+        direction: 'row',
+        first: 'card',
+        firstPercent: 40,
+        maximized: null,
+      });
+      localStorage.setItem('tracker.paneLayout', stored);
+      emulateScreenWidth(390);
+      renderPanes();
+      await userEvent.click(paneSwitch('Terminal'));
+      expect(terminalShown()).toBe('true');
+      expect(screen.queryByRole('region', { name: 'Card pane' })).toBeNull();
+      expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('true');
+      await userEvent.click(paneSwitch('Card'));
+      expect(terminalShown()).toBe('false');
+      expect(localStorage.getItem('tracker.paneLayout')).toBe(stored);
+    });
+
+    it('offers no maximize and no pane menu, since one pane always fills the screen', () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      expect(within(cardPane()).queryByRole('button', { name: 'Maximize Card pane' })).toBeNull();
+      expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
+    });
+
+    it('keeps the terminal controls in the terminal title bar', async () => {
+      emulateScreenWidth(390);
+      renderPanesWithControls();
+      await userEvent.click(paneSwitch('Terminal'));
+      expect(screen.getByRole('button', { name: 'Session settings' })).toBeDefined();
+    });
+
+    it('brings the split back when the screen widens', () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      act(() => {
+        emulateScreenWidth(1200);
+      });
+      expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
+      expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+    });
+  });
+
   it('takes up a layout reset written elsewhere without a reload', async () => {
     renderPanes();
     await userEvent.click(

@@ -123,3 +123,26 @@ describe('NotesFeed', () => {
     expect((field as HTMLTextAreaElement).value).toBe('Seen on iOS');
   });
 });
+
+describe('NotesFeed on a touch screen', () => {
+  it('takes focus on a tapped note so its delete button shows without hover', async () => {
+    render(
+      <NotesFeed
+        notes={[
+          {
+            id: 1,
+            cardId: 1,
+            author: 'user',
+            body: 'Seen on iOS',
+            createdAt: '2026-11-27T10:00:00.000Z',
+          },
+        ]}
+        onAdd={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const note = screen.getByText('Seen on iOS');
+    await userEvent.click(note);
+    expect(document.activeElement).toBe(note.closest('li'));
+  });
+});
