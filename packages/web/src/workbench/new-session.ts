@@ -1,5 +1,11 @@
 import type { CardSummary, Project } from '@tracker/core/types';
-import { addProject, createCard, startSession, updateCard } from '../api/client.ts';
+import {
+  addProject,
+  createCard,
+  deleteEmptyCard,
+  startSession,
+  updateCard,
+} from '../api/client.ts';
 import { rememberCardLaunch } from './pending-launches.ts';
 
 function comparableFolder(path: string): string {
@@ -34,11 +40,10 @@ export function defaultFolderOf(
 
 export interface NewSessionProgress {
   project: Project | null;
-  cardId: number | null;
 }
 
 export function freshProgress(): NewSessionProgress {
-  return { project: null, cardId: null };
+  return { project: null };
 }
 
 export async function startNamedSession(
@@ -50,11 +55,14 @@ export async function startNamedSession(
   const project =
     progress.project ?? projectAtFolder(projects, folder) ?? (await addProject(folder.trim()));
   progress.project = project;
-  const cardId =
-    progress.cardId ?? (await createCard({ projectId: project.id, title: name })).card.id;
-  progress.cardId = cardId;
-  await updateCard(cardId, { status: 'in_progress' });
-  const { target } = await startSession(cardId, null);
-  rememberCardLaunch(cardId, target);
+  const cardId = (await createCard({ projectId: project.id, title: name })).card.id;
+  try {
+    await updateCard(cardId, { status: 'in_progress' });
+    const { target } = await startSession(cardId, null);
+    rememberCardLaunch(cardId, target);
+  } catch (error) {
+    await deleteEmptyCard(cardId).catch(() => undefined);
+    throw error;
+  }
   return cardId;
 }

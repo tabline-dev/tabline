@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createCard, getCard, setCardStatus } from '../src/cards.ts';
-import { CardNotFound, PlanItemNotFound } from '../src/errors.ts';
+import { cardExists, createCard, deleteEmptyCard, getCard, setCardStatus } from '../src/cards.ts';
+import { CardNotEmpty, CardNotFound, PlanItemNotFound } from '../src/errors.ts';
+import { addNote } from '../src/notes.ts';
 import { addPlanItem, editPlanItem, listPlanItems, setPlanItemDone } from '../src/plan.ts';
 import { ensureProject, findProjectByPath } from '../src/projects.ts';
+import { recordSession } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
 
 function cardWithPlan(items: readonly string[] = ['Reproduce', 'Patch']) {
@@ -114,5 +116,50 @@ describe('plan items', () => {
     db.prepare("UPDATE card SET updated_at = '2000-01-01T00:00:00.000Z'").run();
     addPlanItem(db, card.id, 'Later');
     expect(getCard(db, card.id).updatedAt > '2000-01-01T00:00:00.000Z').toBe(true);
+  });
+});
+
+describe('deleteEmptyCard', () => {
+  it('deletes a card without steps, notes or sessions', () => {
+    const { db, card } = cardWithPlan([]);
+    deleteEmptyCard(db, card.id);
+    expect(cardExists(db, card.id)).toBe(false);
+  });
+
+  it('keeps a card that has a step', () => {
+    const { db, card } = cardWithPlan(['Reproduce']);
+    expect(() => {
+      deleteEmptyCard(db, card.id);
+    }).toThrow(CardNotEmpty);
+    expect(cardExists(db, card.id)).toBe(true);
+  });
+
+  it('keeps a card that has a note', () => {
+    const { db, card } = cardWithPlan([]);
+    addNote(db, card.id, 'user', 'Seen on staging');
+    expect(() => {
+      deleteEmptyCard(db, card.id);
+    }).toThrow(CardNotEmpty);
+  });
+
+  it('keeps a card that a session works on', () => {
+    const { db, card } = cardWithPlan([]);
+    recordSession(db, {
+      id: 's1',
+      projectId: card.projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: card.id,
+    });
+    expect(() => {
+      deleteEmptyCard(db, card.id);
+    }).toThrow(CardNotEmpty);
+  });
+
+  it('throws CardNotFound for a card that does not exist', () => {
+    expect(() => {
+      deleteEmptyCard(tempDatabase(), 99);
+    }).toThrow(CardNotFound);
   });
 });

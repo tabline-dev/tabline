@@ -14,6 +14,15 @@ export class CardNotFound extends TrackerError {
   }
 }
 
+export class CardNotEmpty extends TrackerError {
+  readonly cardId: number;
+
+  constructor(cardId: number) {
+    super(`Card #${String(cardId)} is not empty, so it was kept`);
+    this.cardId = cardId;
+  }
+}
+
 export class PlanItemNotFound extends TrackerError {
   readonly cardId: number;
   readonly reference: number;

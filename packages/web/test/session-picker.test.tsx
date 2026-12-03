@@ -10,6 +10,7 @@ const client = vi.hoisted(() => ({
   createCard: vi.fn(),
   updateCard: vi.fn(),
   startSession: vi.fn(),
+  deleteEmptyCard: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -283,19 +284,44 @@ describe('SessionPicker new session form', () => {
     expect(client.createCard).toHaveBeenCalledOnce();
   });
 
-  it('shows why the start failed and keeps the card it made for the next try', async () => {
+  it('shows why the start failed and removes the card it made', async () => {
     client.startSession.mockRejectedValueOnce(new Error('tmux is not installed'));
+    client.deleteEmptyCard.mockResolvedValue(undefined);
     const { onOpenCard } = renderPicker();
     await openForm();
     await userEvent.type(name(), 'Retry');
     await userEvent.click(start());
     expect((await screen.findByRole('alert')).textContent).toBe('tmux is not installed');
+    expect(client.deleteEmptyCard).toHaveBeenCalledWith(12);
     expect(onOpenCard).not.toHaveBeenCalled();
     await userEvent.click(start());
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
     });
+    expect(client.createCard).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves no card behind when the user goes back after a failed start', async () => {
+    client.startSession.mockRejectedValueOnce(new Error('tmux is not installed'));
+    client.deleteEmptyCard.mockResolvedValue(undefined);
+    renderPicker();
+    await openForm();
+    await userEvent.type(name(), 'Abandon');
+    await userEvent.click(start());
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(client.createCard).toHaveBeenCalledOnce();
+    expect(client.deleteEmptyCard).toHaveBeenCalledWith(12);
+  });
+
+  it('shows the start failure even when the card it made cannot be removed', async () => {
+    client.startSession.mockRejectedValueOnce(new Error('tmux is not installed'));
+    client.deleteEmptyCard.mockRejectedValue(new Error('Card #12 is not empty'));
+    renderPicker();
+    await openForm();
+    await userEvent.type(name(), 'Kept');
+    await userEvent.click(start());
+    expect((await screen.findByRole('alert')).textContent).toBe('tmux is not installed');
   });
 
   it('shows why a folder could not be added', async () => {

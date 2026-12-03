@@ -103,6 +103,10 @@ export function createCard(input: { projectId: number; title: string }): Promise
   return request('POST', '/api/cards', input) as Promise<CardView>;
 }
 
+export async function deleteEmptyCard(cardId: number): Promise<void> {
+  await request('DELETE', cardPath(cardId));
+}
+
 export function getCard(cardId: number): Promise<CardView> {
   return request('GET', cardPath(cardId)) as Promise<CardView>;
 }

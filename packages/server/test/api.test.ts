@@ -69,6 +69,23 @@ describe('project paths with control characters', () => {
 });
 
 describe('cards', () => {
+  it('deletes a card that has nothing on it', async () => {
+    const { server, cardId } = await withCard([]);
+    expect(await server.api('DELETE', `/api/cards/${String(cardId)}`)).toEqual({
+      status: 200,
+      body: { deleted: cardId },
+    });
+    expect((await server.api('GET', `/api/cards/${String(cardId)}`)).status).toBe(404);
+  });
+
+  it('refuses to delete a card that has steps', async () => {
+    const { server, cardId } = await withCard(['Reproduce']);
+    expect(await server.api('DELETE', `/api/cards/${String(cardId)}`)).toEqual({
+      status: 409,
+      body: { error: `Card #${String(cardId)} is not empty, so it was kept` },
+    });
+  });
+
   it('creates a card made by the user with its plan', async () => {
     const { server, cardId } = await withCard();
     const view = viewOf(await server.api('GET', `/api/cards/${String(cardId)}`));

@@ -5,6 +5,7 @@ import {
   type CardView,
   createCard,
   createCardForSession,
+  deleteEmptyCard,
   editPlanItem,
   ensureProject,
   getCard,
@@ -102,6 +103,16 @@ export const apiRoutes: readonly Route[] = [
       requireSomeChange(changes);
       updateCard(db, cardId, withoutUndefined(changes));
       return ok(getCardView(db, cardId));
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: cardRoute(''),
+    changesData: true,
+    handle: ({ db, params }) => {
+      const cardId = numberParam(params, 0);
+      deleteEmptyCard(db, cardId);
+      return ok({ deleted: cardId });
     },
   },
   {

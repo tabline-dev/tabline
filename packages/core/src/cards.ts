@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
-import { CardNotFound } from './errors.ts';
+import { CardNotEmpty, CardNotFound } from './errors.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import {
@@ -47,6 +47,22 @@ export function getCard(db: DatabaseSync, cardId: number): Card {
 
 export function cardExists(db: DatabaseSync, cardId: number): boolean {
   return db.prepare('SELECT 1 FROM card WHERE id = ?').get(cardId) !== undefined;
+}
+
+export function deleteEmptyCard(db: DatabaseSync, cardId: number): void {
+  inTransaction(db, () => {
+    getCard(db, cardId);
+    const inUse = db
+      .prepare(
+        `SELECT 1 FROM plan_item WHERE card_id = ?1
+         UNION ALL SELECT 1 FROM note WHERE card_id = ?1
+         UNION ALL SELECT 1 FROM session WHERE card_id = ?1
+         LIMIT 1`,
+      )
+      .get(cardId);
+    if (inUse !== undefined) throw new CardNotEmpty(cardId);
+    db.prepare('DELETE FROM card WHERE id = ?').run(cardId);
+  });
 }
 
 export function setCardStatus(db: DatabaseSync, cardId: number, status: CardStatus): Card {

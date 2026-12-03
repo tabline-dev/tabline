@@ -123,11 +123,9 @@ export function EditorTabs({
     if (pressed === null) return null;
     const moved = Math.hypot(event.clientX - pressed.startX, event.clientY - pressed.startY);
     if (drag === null && moved < dragThresholdPixels) return null;
-    return {
-      cardId: pressed.cardId,
-      fromIndex: pressed.fromIndex,
-      gap: gapAt(event.currentTarget.parentElement, event.clientX),
-    };
+    const gap = gapAt(event.currentTarget.parentElement, event.clientX);
+    if (drag?.gap === gap) return drag;
+    return { cardId: pressed.cardId, fromIndex: pressed.fromIndex, gap };
   };
   const markedGap = movesTab(drag) ? drag.gap : null;
   const insertionMarker = <span className="tab-insertion-marker" aria-hidden="true" />;
@@ -139,6 +137,15 @@ export function EditorTabs({
     }
   }, [activeCardId]);
   const moveFocus = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.shiftKey ||
+      event.ctrlKey ||
+      event.metaKey
+    ) {
+      return;
+    }
     const next = indexAfterKey(index, tabs.length, event.key);
     const target = next === null ? undefined : tabs[next];
     if (target === undefined) return;
@@ -174,11 +181,12 @@ export function EditorTabs({
                       startX: event.clientX,
                       startY: event.clientY,
                     };
-                    event.currentTarget.setPointerCapture(event.pointerId);
                   }}
                   onPointerMove={(event) => {
                     const next = dragAt(event);
-                    if (next !== null) setDrag(next);
+                    if (next === null || next === drag) return;
+                    if (drag === null) event.currentTarget.setPointerCapture(event.pointerId);
+                    setDrag(next);
                   }}
                   onPointerUp={(event) => {
                     const dropped = drag === null ? null : dragAt(event);

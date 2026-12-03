@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Profiler } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { type EditorTab, EditorTabs } from '../src/components/EditorTabs.tsx';
 
@@ -112,6 +113,30 @@ describe('EditorTabs', () => {
     fireEvent.keyDown(active, { key: 'End' });
     expect(onActivate.mock.calls).toEqual([[3], [1], [1], [3]]);
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: '#3' }));
+  });
+
+  it('leaves the arrow keys with Alt and Shift to the tab move shortcut', () => {
+    const { onActivate } = renderTabs();
+    const tab = screen.getByRole('tab', { name: 'Dark theme, working' });
+    fireEvent.keyDown(tab, { key: 'ArrowRight', altKey: true, shiftKey: true });
+    fireEvent.keyDown(tab, { key: 'ArrowLeft', ctrlKey: true });
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it('ignores an arrow key the page already handled', () => {
+    const { onActivate } = renderTabs();
+    const handled = (event: KeyboardEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('keydown', handled, true);
+    try {
+      fireEvent.keyDown(screen.getByRole('tab', { name: 'Dark theme, working' }), {
+        key: 'ArrowRight',
+      });
+    } finally {
+      window.removeEventListener('keydown', handled, true);
+    }
+    expect(onActivate).not.toHaveBeenCalled();
   });
 
   it('wraps around at either end', () => {
@@ -231,6 +256,57 @@ describe('EditorTabs dragging', () => {
     fireEvent.click(tabNamed('Rate limiter, needs you'));
     expect(onMove).not.toHaveBeenCalled();
     expect(onActivate).toHaveBeenCalledWith(1);
+  });
+
+  it('captures the pointer only once a press moves 4 pixels, so a plain click reaches the tab', () => {
+    const captured = vi.spyOn(Element.prototype, 'setPointerCapture');
+    try {
+      renderTabs();
+      placeTabs();
+      const handle = handleOf('Rate limiter, needs you');
+      fireEvent.pointerDown(tabNamed('Rate limiter, needs you'), {
+        button: 0,
+        pointerId: 1,
+        clientX: 50,
+        clientY: 10,
+      });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 52, clientY: 10 });
+      expect(captured).not.toHaveBeenCalled();
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: 70, clientY: 10 });
+      expect(captured).toHaveBeenCalledWith(1);
+    } finally {
+      captured.mockRestore();
+    }
+  });
+
+  it('draws the strip again only when the gap under the pointer changes', () => {
+    let commits = 0;
+    render(
+      <Profiler
+        id="tabs"
+        onRender={() => {
+          commits += 1;
+        }}
+      >
+        <EditorTabs
+          tabs={tabs}
+          activeCardId={2}
+          panelId="card-editor"
+          onActivate={vi.fn()}
+          onClose={vi.fn()}
+          onAddSession={vi.fn()}
+          onMove={vi.fn()}
+        />
+      </Profiler>,
+    );
+    const handle = startDrag('Rate limiter, needs you', 50, 260);
+    const afterDragStarted = commits;
+    for (const x of [262, 265, 270, 280]) {
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: x, clientY: 12 });
+    }
+    expect(commits).toBe(afterDragStarted);
+    fireEvent.pointerMove(handle, { pointerId: 1, clientX: 120, clientY: 12 });
+    expect(commits).toBe(afterDragStarted + 1);
   });
 
   it('cancels a drag with Escape and keeps that Escape from the page', () => {

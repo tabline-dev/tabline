@@ -2,12 +2,14 @@ export { getCardView, listCardSummaries } from './card-view.ts';
 export {
   cardExists,
   createCard,
+  deleteEmptyCard,
   getCard,
   setCardStatus,
   updateCard,
 } from './cards.ts';
 export { openDatabase } from './database.ts';
 export {
+  CardNotEmpty,
   CardNotFound,
   PlanItemNotFound,
   ProjectNotFound,

@@ -5,6 +5,7 @@ const client = vi.hoisted(() => ({
   createCard: vi.fn(),
   startSession: vi.fn(),
   updateCard: vi.fn(),
+  deleteEmptyCard: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
