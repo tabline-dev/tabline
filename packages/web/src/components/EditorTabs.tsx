@@ -1,3 +1,4 @@
+import type { CardSummary } from '@tracker/core/types';
 import {
   Fragment,
   type KeyboardEvent,
@@ -10,12 +11,14 @@ import {
 import type { GroupName } from '../workbench/groups.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
+import { TabSessionSettings } from './TabSessionSettings.tsx';
 
 export interface EditorTab {
   readonly cardId: number;
   readonly title: string | null;
   readonly projectName: string | null;
   readonly group: GroupName | null;
+  readonly summary: CardSummary | null;
 }
 
 export interface EditorTabsProps {
@@ -152,7 +155,7 @@ export function EditorTabs({
                     if (event.button !== primaryButton) return;
                     if (
                       event.target instanceof Element &&
-                      event.target.closest('.editor-tab-close')
+                      event.target.closest('.editor-tab-close, .session-settings')
                     ) {
                       return;
                     }
@@ -206,6 +209,7 @@ export function EditorTabs({
                       <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
                     )}
                   </button>
+                  {tab.summary !== null && <TabSessionSettings summary={tab.summary} />}
                   <button
                     type="button"
                     className="editor-tab-close"

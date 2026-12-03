@@ -2,15 +2,30 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CardPanes } from '../src/components/CardPanes.tsx';
-import { defaultPaneLayout, phonePaneOf, withPhonePane } from '../src/workbench/pane-layout.ts';
+import {
+  defaultPaneLayout,
+  type PaneLayout,
+  phonePaneOf,
+  resizedLayout,
+  withPhonePane,
+} from '../src/workbench/pane-layout.ts';
 import { paneLayoutSetting, phonePanesSetting } from '../src/workbench/settings.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const cardPane = () => screen.getByRole('region', { name: 'Card pane' });
+const cardPane = () => screen.getByRole('region', { name: 'Card pane', hidden: true });
+const notesPane = () => screen.getByRole('region', { name: 'Notes pane', hidden: true });
 const terminalPane = () => screen.getByRole('region', { name: 'Terminal pane', hidden: true });
-const separator = () => screen.getByRole('separator', { name: 'Resize panes' });
+const mainSplitter = () =>
+  screen.getByRole('separator', { name: 'Resize Card and Notes against Terminal' });
+const cardNotesSplitter = () =>
+  screen.getByRole('separator', { name: 'Resize Card against Notes' });
 const storedLayout = (): unknown =>
   JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
+
+function regionOf(pane: HTMLElement) {
+  const { left, top, width, height } = pane.style;
+  return { left, top, width, height };
+}
 
 function titleBarOf(pane: HTMLElement): HTMLElement {
   const bar = pane.querySelector<HTMLElement>('.pane-title-bar');
@@ -26,11 +41,18 @@ function placePane(
   pane.getBoundingClientRect = () => placed;
 }
 
+function placeDefaultPanes() {
+  placePane(cardPane(), { left: 0, top: 0, width: 400, height: 420 });
+  placePane(notesPane(), { left: 0, top: 420, width: 400, height: 180 });
+  placePane(terminalPane(), { left: 400, top: 0, width: 600, height: 600 });
+}
+
 function renderPanes() {
   render(
     <CardPanes
       cardId={7}
       cardPane={<p>card body</p>}
+      notesPane={<p>notes body</p>}
       terminalPane={(shown) => (
         <div data-testid="terminal-body" data-shown={String(shown)}>
           <input aria-label="terminal input" />
@@ -40,29 +62,22 @@ function renderPanes() {
   );
 }
 
-function renderPanesWithControls(onClick: () => void = vi.fn()) {
-  render(
-    <CardPanes
-      cardId={7}
-      cardPane={<p>card body</p>}
-      terminalPane={() => <div data-testid="terminal-body" />}
-      terminalControls={
-        <button type="button" onClick={onClick}>
-          Session settings
-        </button>
-      }
-    />,
-  );
-}
-
 const terminalShown = () => screen.getByTestId('terminal-body').dataset['shown'];
 
-function dragTerminalOverCard(point: { clientX: number; clientY: number }) {
-  placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
-  const bar = titleBarOf(terminalPane());
-  fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
+function startDrag(pane: HTMLElement, point: { clientX: number; clientY: number }) {
+  placeDefaultPanes();
+  const bar = titleBarOf(pane);
+  fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
   fireEvent.pointerMove(bar, { pointerId: 1, ...point });
   return bar;
+}
+
+function dropAt(bar: HTMLElement, point: { clientX: number; clientY: number }) {
+  fireEvent.pointerUp(bar, { pointerId: 1, ...point });
+}
+
+function storeLayout(layout: PaneLayout) {
+  localStorage.setItem('tracker.paneLayout', JSON.stringify(layout));
 }
 
 describe('CardPanes', () => {
@@ -78,62 +93,35 @@ describe('CardPanes', () => {
     });
   });
 
-  it('shows the card on the left of the terminal by default', () => {
+  it('shows the card above the notes on the left and the terminal on the right by default', () => {
     renderPanes();
     expect(within(cardPane()).getByText('card body')).toBeDefined();
-    expect(within(terminalPane()).getByTestId('terminal-body')).toBeDefined();
-    expect(separator().getAttribute('aria-orientation')).toBe('vertical');
-    expect(separator().getAttribute('aria-valuenow')).toBe('40');
-    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+    expect(within(notesPane()).getByText('notes body')).toBeDefined();
+    expect(regionOf(cardPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '70%' });
+    expect(regionOf(notesPane())).toEqual({ left: '0%', top: '70%', width: '40%', height: '30%' });
+    expect(regionOf(terminalPane())).toEqual({
+      left: '40%',
+      top: '0%',
+      width: '60%',
+      height: '100%',
+    });
+    expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
+    expect(mainSplitter().getAttribute('aria-valuenow')).toBe('40');
+    expect(cardNotesSplitter().getAttribute('aria-orientation')).toBe('horizontal');
+    expect(cardNotesSplitter().getAttribute('aria-valuenow')).toBe('70');
   });
 
-  it('moves the terminal below the card from its pane menu and remembers it', async () => {
+  it('docks a pane along the chosen side of the board from its pane menu and remembers it', async () => {
     renderPanes();
     await userEvent.click(
       within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Bottom' }));
-    expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
-    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
-    expect(storedLayout()).toMatchObject({ direction: 'column', first: 'card' });
-    expect(screen.queryByRole('menu')).toBeNull();
-  });
-
-  it('shows the terminal controls in the Terminal pane title bar, outside its menu', async () => {
-    const onClick = vi.fn();
-    renderPanesWithControls(onClick);
-    await userEvent.click(
-      within(titleBarOf(terminalPane())).getByRole('button', { name: 'Session settings' }),
-    );
-    expect(onClick).toHaveBeenCalledOnce();
-    await userEvent.click(
-      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
-    );
-    expect(within(screen.getByRole('menu')).queryByText('Session settings')).toBeNull();
-  });
-
-  it('does not start dragging the pane when a field inside a title bar control is pressed', () => {
-    render(
-      <CardPanes
-        cardId={7}
-        cardPane={<p>card body</p>}
-        terminalPane={() => <div />}
-        terminalControls={<input type="checkbox" aria-label="Pause when usage reaches" />}
-      />,
-    );
-    const field = screen.getByRole('checkbox', { name: 'Pause when usage reaches' });
-    const allowed = fireEvent.pointerDown(field, { button: 0, pointerId: 1 });
-    expect(allowed).toBe(true);
-    expect(terminalPane().className).not.toContain('pane-dragged');
-  });
-
-  it('does not start dragging the pane when a title bar control is pressed', () => {
-    renderPanesWithControls();
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Session settings' }), {
-      button: 0,
-      pointerId: 1,
+    expect(regionOf(terminalPane())).toMatchObject({ top: '50%', width: '100%', height: '50%' });
+    expect(storedLayout()).toMatchObject({
+      tree: { direction: 'column', second: 'terminal' },
     });
-    expect(terminalPane().className).not.toContain('pane-dragged');
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('closes the pane menu with Escape and returns focus to its button', async () => {
@@ -148,59 +136,56 @@ describe('CardPanes', () => {
     expect(document.activeElement).toBe(move);
   });
 
-  it('docks the dragged pane on the side of the other pane it is dropped on', () => {
+  it('splits the pane the dragged pane is dropped on, on the side it is dropped', () => {
     renderPanes();
-    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
-    const bar = titleBarOf(terminalPane());
-    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
-    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 200, clientY: 560 });
-    expect(cardPane().querySelector('[data-drop-side="bottom"]')).not.toBeNull();
-    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 200, clientY: 560 });
+    const bar = startDrag(notesPane(), { clientX: 980, clientY: 300 });
+    expect(terminalPane().querySelector('[data-drop-side="right"]')).not.toBeNull();
     expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
-    expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
-    expect(Number(terminalPane().style.order)).toBeGreaterThan(Number(cardPane().style.order));
-    expect(storedLayout()).toMatchObject({ direction: 'column', first: 'card', firstPercent: 40 });
+    dropAt(bar, { clientX: 980, clientY: 300 });
+    expect(terminalPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(storedLayout()).toEqual({
+      tree: {
+        direction: 'row',
+        firstPercent: 40,
+        first: 'card',
+        second: { direction: 'row', firstPercent: 50, first: 'terminal', second: 'notes' },
+      },
+      maximized: null,
+    });
+    expect(regionOf(cardPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '100%' });
+    expect(regionOf(notesPane())).toMatchObject({ left: '70%', width: '30%' });
   });
 
-  it('puts the dragged pane first when dropped on the left half', () => {
+  it('puts the dragged pane above the pane it is dropped on near its top edge', () => {
     renderPanes();
-    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
-    const bar = titleBarOf(terminalPane());
-    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
-    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
-    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 20, clientY: 300 });
-    expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));
-    expect(storedLayout()).toMatchObject({ direction: 'row', first: 'terminal', firstPercent: 60 });
+    const bar = startDrag(terminalPane(), { clientX: 200, clientY: 10 });
+    dropAt(bar, { clientX: 200, clientY: 10 });
+    expect(storedLayout()).toMatchObject({
+      tree: { direction: 'column', first: { first: 'terminal', second: 'card' }, second: 'notes' },
+    });
   });
 
-  it('cancels a drag dropped outside the other pane', () => {
+  it('cancels a drag dropped outside the other panes', () => {
     renderPanes();
-    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
-    const bar = titleBarOf(terminalPane());
-    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
-    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
-    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 700, clientY: 300 });
+    const bar = startDrag(terminalPane(), { clientX: 20, clientY: 300 });
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 1500, clientY: 300 });
     expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
-    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 700, clientY: 300 });
-    expect(separator().getAttribute('aria-orientation')).toBe('vertical');
-    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+    dropAt(bar, { clientX: 1500, clientY: 300 });
+    expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
   });
 
   it('cancels a drag on Escape', () => {
     renderPanes();
-    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
-    const bar = titleBarOf(terminalPane());
-    fireEvent.pointerDown(bar, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
-    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    const bar = startDrag(terminalPane(), { clientX: 20, clientY: 300 });
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
-    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 20, clientY: 300 });
-    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+    dropAt(bar, { clientX: 20, clientY: 300 });
+    expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
   });
 
   it('does not start a drag from the title bar buttons', () => {
     renderPanes();
-    placePane(cardPane(), { left: 0, top: 0, width: 400, height: 600 });
+    placeDefaultPanes();
     const maximize = within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' });
     fireEvent.pointerDown(maximize, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
     fireEvent.pointerMove(titleBarOf(terminalPane()), { pointerId: 1, clientX: 20, clientY: 300 });
@@ -210,69 +195,30 @@ describe('CardPanes', () => {
   it('tells the terminal pane whether it is shown', async () => {
     renderPanes();
     expect(terminalShown()).toBe('true');
-    await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
+    const maximizeNotes = within(notesPane()).getByRole('button', { name: 'Maximize Notes pane' });
+    await userEvent.click(maximizeNotes);
     expect(terminalShown()).toBe('false');
-    await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
+    await userEvent.click(maximizeNotes);
     expect(terminalShown()).toBe('true');
   });
 
-  it('maximizes the card and keeps the terminal mounted but hidden', async () => {
+  it('maximizes the card to the whole area and keeps the terminal and notes mounted but hidden', async () => {
     renderPanes();
     const mounted = screen.getByTestId('terminal-body');
     const maximize = within(cardPane()).getByRole('button', { name: 'Maximize Card pane' });
     await userEvent.click(maximize);
     expect(maximize.getAttribute('aria-pressed')).toBe('true');
+    expect(regionOf(cardPane())).toEqual({ left: '0%', top: '0%', width: '100%', height: '100%' });
     expect(screen.queryByRole('separator')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Notes pane' })).toBeNull();
+    expect(screen.getByText('notes body', { selector: 'p' })).toBeDefined();
     expect(mounted.isConnected).toBe(true);
     expect(storedLayout()).toMatchObject({ maximized: 'card' });
     await userEvent.click(maximize);
     expect(maximize.getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByRole('region', { name: 'Terminal pane' })).toBeDefined();
     expect(screen.getByTestId('terminal-body')).toBe(mounted);
-  });
-
-  it('keeps the Escape that cancels a drag away from the focused terminal', () => {
-    renderPanes();
-    const input = screen.getByRole('textbox', { name: 'terminal input' });
-    const seen = vi.fn();
-    input.addEventListener('keydown', seen);
-    input.focus();
-    dragTerminalOverCard({ clientX: 20, clientY: 300 });
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(seen).not.toHaveBeenCalled();
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
-    fireEvent.keyDown(input, { key: 'Escape' });
-    expect(seen).toHaveBeenCalledTimes(1);
-  });
-
-  it('ends a drag when the title bar loses the pointer capture', () => {
-    renderPanes();
-    const bar = dragTerminalOverCard({ clientX: 20, clientY: 300 });
-    fireEvent.lostPointerCapture(bar, { pointerId: 1 });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
-    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
-  });
-
-  it('keeps the same terminal node through moves, drops, maximize and restore', async () => {
-    renderPanes();
-    const mounted = screen.getByTestId('terminal-body');
-    await userEvent.click(
-      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
-    );
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Left' }));
-    expect(screen.getByTestId('terminal-body')).toBe(mounted);
-    const bar = dragTerminalOverCard({ clientX: 200, clientY: 580 });
-    fireEvent.pointerUp(bar, { pointerId: 1, clientX: 200, clientY: 580 });
-    expect(storedLayout()).toMatchObject({ direction: 'column', first: 'card' });
-    expect(screen.getByTestId('terminal-body')).toBe(mounted);
-    const maximize = within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' });
-    await userEvent.click(maximize);
-    expect(screen.getByTestId('terminal-body')).toBe(mounted);
-    await userEvent.click(maximize);
-    expect(screen.getByTestId('terminal-body')).toBe(mounted);
-    expect(mounted.isConnected).toBe(true);
   });
 
   it('maximizes the terminal and unmounts the card', async () => {
@@ -284,55 +230,129 @@ describe('CardPanes', () => {
     expect(screen.queryByRole('separator')).toBeNull();
   });
 
+  it('keeps the Escape that cancels a drag away from the focused terminal', () => {
+    renderPanes();
+    const input = screen.getByRole('textbox', { name: 'terminal input' });
+    const seen = vi.fn();
+    input.addEventListener('keydown', seen);
+    input.focus();
+    startDrag(terminalPane(), { clientX: 20, clientY: 300 });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(seen).not.toHaveBeenCalled();
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a drag when the title bar loses the pointer capture', () => {
+    renderPanes();
+    const bar = startDrag(terminalPane(), { clientX: 20, clientY: 300 });
+    fireEvent.lostPointerCapture(bar, { pointerId: 1 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
+    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+  });
+
+  it('keeps the same terminal and notes nodes through moves, drops, maximize and restore', async () => {
+    renderPanes();
+    const terminal = screen.getByTestId('terminal-body');
+    const notes = screen.getByText('notes body');
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
+    );
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Left' }));
+    const bar = startDrag(notesPane(), { clientX: 980, clientY: 300 });
+    dropAt(bar, { clientX: 980, clientY: 300 });
+    const maximize = within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' });
+    await userEvent.click(maximize);
+    await userEvent.click(maximize);
+    expect(screen.getByTestId('terminal-body')).toBe(terminal);
+    expect(screen.getByText('notes body')).toBe(notes);
+    expect(terminal.isConnected).toBe(true);
+  });
+
   it('restores a stored layout', () => {
+    storeLayout({
+      tree: {
+        direction: 'column',
+        firstPercent: 70,
+        first: 'terminal',
+        second: { direction: 'row', firstPercent: 50, first: 'card', second: 'notes' },
+      },
+      maximized: null,
+    });
+    renderPanes();
+    const outer = screen.getByRole('separator', {
+      name: 'Resize Terminal against Card and Notes',
+    });
+    expect(outer.getAttribute('aria-orientation')).toBe('horizontal');
+    expect(outer.getAttribute('aria-valuenow')).toBe('70');
+    expect(regionOf(terminalPane())).toEqual({
+      left: '0%',
+      top: '0%',
+      width: '100%',
+      height: '70%',
+    });
+  });
+
+  it('shows the default layout for a layout stored by the two-pane board', () => {
     localStorage.setItem(
       'tracker.paneLayout',
       JSON.stringify({ direction: 'column', first: 'terminal', firstPercent: 70, maximized: null }),
     );
     renderPanes();
-    expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
-    expect(separator().getAttribute('aria-valuenow')).toBe('70');
-    expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));
+    expect(mainSplitter().getAttribute('aria-valuenow')).toBe('40');
+    expect(regionOf(notesPane())).toMatchObject({ top: '70%' });
   });
 
-  it('resizes with the separator and resets the card to 40 percent on double click', () => {
-    localStorage.setItem(
-      'tracker.paneLayout',
-      JSON.stringify({ direction: 'row', first: 'terminal', firstPercent: 50, maximized: null }),
-    );
+  it('resizes with a separator and resets its default share on double click', () => {
     renderPanes();
-    fireEvent.keyDown(separator(), { key: 'ArrowRight' });
-    expect(storedLayout()).toMatchObject({ firstPercent: 55 });
-    fireEvent.doubleClick(separator());
-    expect(storedLayout()).toMatchObject({ firstPercent: 60 });
-    expect(separator().getAttribute('aria-valuenow')).toBe('60');
+    fireEvent.keyDown(cardNotesSplitter(), { key: 'ArrowUp' });
+    expect(storedLayout()).toMatchObject({ tree: { first: { firstPercent: 65 } } });
+    expect(regionOf(notesPane())).toMatchObject({ top: '65%', height: '35%' });
+    fireEvent.keyDown(mainSplitter(), { key: 'End' });
+    expect(storedLayout()).toMatchObject({ tree: { firstPercent: 80 } });
+    fireEvent.doubleClick(mainSplitter());
+    fireEvent.doubleClick(cardNotesSplitter());
+    expect(storedLayout()).toEqual(defaultPaneLayout);
   });
 
   it('writes the pane split once a drag ends, not while it moves', () => {
     renderPanes();
-    const container = separator().parentElement;
+    const container = mainSplitter().parentElement;
     if (container === null) throw new Error('no pane container');
     container.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
-    fireEvent.pointerDown(separator(), { button: 0, pointerId: 1, clientX: 400, clientY: 10 });
-    fireEvent.pointerMove(separator(), { pointerId: 1, clientX: 500, clientY: 10 });
-    expect(separator().getAttribute('aria-valuenow')).toBe('50');
+    fireEvent.pointerDown(mainSplitter(), { button: 0, pointerId: 1, clientX: 400, clientY: 10 });
+    fireEvent.pointerMove(mainSplitter(), { pointerId: 1, clientX: 500, clientY: 10 });
+    expect(mainSplitter().getAttribute('aria-valuenow')).toBe('50');
     expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
-    fireEvent.pointerUp(separator(), { pointerId: 1, clientX: 600, clientY: 10 });
-    expect(storedLayout()).toMatchObject({ firstPercent: 60 });
+    fireEvent.pointerUp(mainSplitter(), { pointerId: 1, clientX: 600, clientY: 10 });
+    expect(storedLayout()).toMatchObject({ tree: { firstPercent: 60 } });
+  });
+
+  it('measures a nested separator against the region it divides', () => {
+    renderPanes();
+    const container = mainSplitter().parentElement;
+    if (container === null) throw new Error('no pane container');
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
+    const splitter = cardNotesSplitter();
+    fireEvent.pointerDown(splitter, { button: 0, pointerId: 1, clientX: 100, clientY: 420 });
+    fireEvent.pointerUp(splitter, { pointerId: 1, clientX: 100, clientY: 300 });
+    expect(storedLayout()).toMatchObject({ tree: { first: { firstPercent: 50 } } });
   });
 
   it('takes up a stored layout after a splitter drag was cancelled', () => {
     renderPanes();
-    const container = separator().parentElement;
+    const container = mainSplitter().parentElement;
     if (container === null) throw new Error('no pane container');
     container.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
-    fireEvent.pointerDown(separator(), { button: 0, pointerId: 1, clientX: 400, clientY: 10 });
-    fireEvent.pointerMove(separator(), { pointerId: 1, clientX: 500, clientY: 10 });
-    fireEvent.pointerCancel(separator(), { pointerId: 1 });
+    fireEvent.pointerDown(mainSplitter(), { button: 0, pointerId: 1, clientX: 400, clientY: 10 });
+    fireEvent.pointerMove(mainSplitter(), { pointerId: 1, clientX: 500, clientY: 10 });
+    fireEvent.pointerCancel(mainSplitter(), { pointerId: 1 });
     act(() => {
-      paneLayoutSetting.write({ ...defaultPaneLayout, firstPercent: 30 });
+      paneLayoutSetting.write(resizedLayout(defaultPaneLayout, [], 30));
     });
-    expect(separator().getAttribute('aria-valuenow')).toBe('30');
+    expect(mainSplitter().getAttribute('aria-valuenow')).toBe('30');
   });
 
   describe('on a narrow screen', () => {
@@ -341,73 +361,40 @@ describe('CardPanes', () => {
     });
 
     it('stacks the panes in a column without changing the stored layout', () => {
-      localStorage.setItem(
-        'tracker.paneLayout',
-        JSON.stringify({ direction: 'row', first: 'terminal', firstPercent: 55, maximized: null }),
-      );
       emulateScreenWidth(800);
       renderPanes();
-      expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
-      expect(storedLayout()).toEqual({
-        direction: 'row',
-        first: 'terminal',
-        firstPercent: 55,
-        maximized: null,
-      });
-    });
-
-    it('still shows the terminal controls in the title bar, without a pane menu', () => {
-      emulateScreenWidth(800);
-      renderPanesWithControls();
-      expect(screen.getByRole('button', { name: 'Session settings' })).toBeDefined();
-      expect(
-        within(terminalPane()).queryByRole('button', { name: 'Terminal pane menu' }),
-      ).toBeNull();
+      expect(mainSplitter().getAttribute('aria-orientation')).toBe('horizontal');
+      expect(regionOf(terminalPane())).toMatchObject({ top: '40%', width: '100%' });
+      expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
     });
 
     it('offers no pane menu and no dragging by the title bar', () => {
       emulateScreenWidth(800);
       renderPanes();
       expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
-      expect(
-        within(terminalPane()).queryByRole('button', { name: 'Terminal pane menu' }),
-      ).toBeNull();
-      dragTerminalOverCard({ clientX: 200, clientY: 20 });
+      startDrag(terminalPane(), { clientX: 200, clientY: 20 });
       expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
     });
 
     it('resizes and maximizes the stacked panes without writing the stored layout', async () => {
-      const stored = JSON.stringify({
-        direction: 'row',
-        first: 'card',
-        firstPercent: 40,
-        maximized: null,
-      });
-      localStorage.setItem('tracker.paneLayout', stored);
       emulateScreenWidth(800);
       renderPanes();
-      fireEvent.keyDown(separator(), { key: 'ArrowDown' });
-      expect(separator().getAttribute('aria-valuenow')).toBe('45');
+      fireEvent.keyDown(mainSplitter(), { key: 'ArrowDown' });
+      expect(mainSplitter().getAttribute('aria-valuenow')).toBe('45');
       await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
       expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
-      expect(localStorage.getItem('tracker.paneLayout')).toBe(stored);
+      expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
     });
 
     it('returns to the stored layout when the window widens', () => {
       emulateScreenWidth(800);
       renderPanes();
-      fireEvent.keyDown(separator(), { key: 'ArrowDown' });
+      fireEvent.keyDown(mainSplitter(), { key: 'ArrowDown' });
       act(() => {
         emulateScreenWidth(1200);
       });
-      expect(separator().getAttribute('aria-orientation')).toBe('vertical');
-      expect(separator().getAttribute('aria-valuenow')).toBe('40');
-    });
-
-    it('keeps the stored row layout on a wide screen', () => {
-      emulateScreenWidth(1200);
-      renderPanes();
-      expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+      expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
+      expect(mainSplitter().getAttribute('aria-valuenow')).toBe('40');
     });
   });
 
@@ -419,34 +406,30 @@ describe('CardPanes', () => {
     const paneSwitch = (name: string) =>
       within(screen.getByRole('group', { name: 'Shown pane' })).getByRole('button', { name });
 
-    it('shows the card pane alone at first, with a Card and Terminal switch', () => {
+    it('shows the card pane alone at first, with a Card, Notes and Terminal switch', () => {
       emulateScreenWidth(390);
       renderPanes();
       expect(paneSwitch('Card').getAttribute('aria-pressed')).toBe('true');
+      expect(paneSwitch('Notes').getAttribute('aria-pressed')).toBe('false');
       expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('false');
       expect(cardPane().hidden).toBe(false);
       expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Notes pane' })).toBeNull();
       expect(terminalShown()).toBe('false');
       expect(screen.queryByRole('separator')).toBeNull();
     });
 
-    it('switches to the terminal alone and back without writing the stored layout', async () => {
-      const stored = JSON.stringify({
-        direction: 'row',
-        first: 'card',
-        firstPercent: 40,
-        maximized: null,
-      });
-      localStorage.setItem('tracker.paneLayout', stored);
+    it('switches to the notes alone and to the terminal without writing the stored layout', async () => {
       emulateScreenWidth(390);
       renderPanes();
+      await userEvent.click(paneSwitch('Notes'));
+      expect(screen.getByRole('region', { name: 'Notes pane' })).toBeDefined();
+      expect(screen.queryByRole('region', { name: 'Card pane' })).toBeNull();
+      expect(terminalShown()).toBe('false');
       await userEvent.click(paneSwitch('Terminal'));
       expect(terminalShown()).toBe('true');
-      expect(screen.queryByRole('region', { name: 'Card pane' })).toBeNull();
-      expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('true');
-      await userEvent.click(paneSwitch('Card'));
-      expect(terminalShown()).toBe('false');
-      expect(localStorage.getItem('tracker.paneLayout')).toBe(stored);
+      expect(screen.queryByRole('region', { name: 'Notes pane' })).toBeNull();
+      expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
     });
 
     it('offers no maximize and no pane menu, since one pane always fills the screen', () => {
@@ -456,24 +439,11 @@ describe('CardPanes', () => {
       expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
     });
 
-    it('moves the terminal controls into the switch row while the terminal shows, dropping its title bar', async () => {
-      emulateScreenWidth(390);
-      renderPanesWithControls();
-      expect(screen.queryByRole('button', { name: 'Session settings' })).toBeNull();
-      await userEvent.click(paneSwitch('Terminal'));
-      const row = screen.getByRole('group', { name: 'Shown pane' }).parentElement;
-      if (row === null) throw new Error('no switch row');
-      expect(within(row).getByRole('button', { name: 'Session settings' })).toBeDefined();
-      expect(screen.getAllByRole('button', { name: 'Session settings' })).toHaveLength(1);
-      expect(terminalPane().querySelector('.pane-title-bar')).toBeNull();
-    });
-
     it('shows the pane last chosen for this card first', () => {
-      phonePanesSetting.write(withPhonePane(withPhonePane([], 7, 'terminal'), 8, 'card'));
+      phonePanesSetting.write(withPhonePane(withPhonePane([], 7, 'notes'), 8, 'card'));
       emulateScreenWidth(390);
       renderPanes();
-      expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('true');
-      expect(terminalShown()).toBe('true');
+      expect(paneSwitch('Notes').getAttribute('aria-pressed')).toBe('true');
     });
 
     it('remembers the chosen pane for this card only', async () => {
@@ -492,7 +462,7 @@ describe('CardPanes', () => {
         emulateScreenWidth(1200);
       });
       expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
-      expect(separator().getAttribute('aria-orientation')).toBe('vertical');
+      expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
     });
   });
 
@@ -502,11 +472,11 @@ describe('CardPanes', () => {
       within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Top' }));
-    expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));
+    expect(regionOf(terminalPane())).toMatchObject({ top: '0%', height: '50%' });
     act(() => {
       paneLayoutSetting.write(defaultPaneLayout);
     });
-    expect(separator().getAttribute('aria-orientation')).toBe('vertical');
-    expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
+    expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
+    expect(regionOf(terminalPane())).toMatchObject({ left: '40%', height: '100%' });
   });
 });

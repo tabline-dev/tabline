@@ -576,7 +576,7 @@ button.dashboard-card-title:hover {
     inset 0 2px 0 var(--accent);
 }
 
-.editor-tab button {
+.editor-tab > button {
   border: none;
   border-radius: 0;
   background: none;
@@ -608,6 +608,10 @@ button.dashboard-card-title:hover {
 
 .editor-tab-close:hover {
   color: var(--text);
+}
+
+.editor-tab:not(.editor-tab-active):not(:hover):not(:focus-within) .session-settings-toggle {
+  visibility: hidden;
 }
 
 .editor-tab-dragged {
@@ -1100,17 +1104,10 @@ button.status-item:hover {
 }
 
 .card-panes {
+  position: relative;
   flex: 1;
   min-height: 0;
-  display: flex;
-}
-
-.card-panes-row {
-  flex-direction: row;
-}
-
-.card-panes-column {
-  flex-direction: column;
+  overflow: hidden;
 }
 
 .card-panes-dragging {
@@ -1119,11 +1116,9 @@ button.status-item:hover {
 }
 
 .pane {
-  position: relative;
+  position: absolute;
   display: flex;
   flex-direction: column;
-  flex-basis: 0;
-  flex-shrink: 1;
   min-width: 0;
   min-height: 0;
 }
@@ -1349,10 +1344,8 @@ button.status-item:hover {
 }
 
 .splitter {
-  order: 2;
-  position: relative;
-  z-index: 1;
-  flex: none;
+  position: absolute;
+  z-index: 3;
   background: var(--line);
   touch-action: none;
 }
@@ -1364,6 +1357,7 @@ button.status-item:hover {
 
 .splitter-vertical {
   width: 1px;
+  transform: translateX(-50%);
   cursor: col-resize;
 }
 
@@ -1373,6 +1367,7 @@ button.status-item:hover {
 
 .splitter-horizontal {
   height: 1px;
+  transform: translateY(-50%);
   cursor: row-resize;
 }
 
@@ -1454,6 +1449,46 @@ button.status-item:hover {
 
 .card-pane .plan-heading h3 {
   margin: 0;
+}
+
+.step-order {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: none;
+  align-self: center;
+}
+
+.step-order-option {
+  padding: 2px 8px;
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.step-order-option:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.step-order-option:last-child {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+
+.step-order-option[aria-pressed="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.step-order-option:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.notes-pane {
+  padding: 12px 20px 32px;
 }
 
 .send-status {
@@ -1639,16 +1674,6 @@ button.status-item:hover {
   color: var(--on-accent);
   padding: 8px 18px;
   font-weight: 600;
-}
-
-@media (max-width: 899px) {
-  .card-panes {
-    overflow-y: auto;
-  }
-
-  .card-panes-column .pane-terminal {
-    min-height: 50vh;
-  }
 }
 
 .picker {
@@ -1939,18 +1964,14 @@ button.status-item:hover {
 }
 
 .session-settings {
-  position: relative;
-}
-
-.pane-title-controls {
-  display: contents;
+  display: flex;
 }
 
 .session-settings-popup {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
+  position: fixed;
   z-index: 20;
+  white-space: normal;
+  text-align: left;
   display: grid;
   gap: 12px;
   width: 18rem;
@@ -2045,8 +2066,11 @@ button.status-item:hover {
   border-radius: 6px 0 0 6px;
 }
 
-.pane-chooser-option:last-child {
+.pane-chooser-option:not(:first-child) {
   border-left: none;
+}
+
+.pane-chooser-option:last-child {
   border-radius: 0 6px 6px 0;
 }
 
@@ -2296,14 +2320,6 @@ button.status-item:hover {
   .card-editor-heading {
     flex-basis: 100%;
     order: 1;
-  }
-
-  .card-panes {
-    overflow: hidden;
-  }
-
-  .card-panes-column .pane-terminal {
-    min-height: 0;
   }
 
   .view-page {

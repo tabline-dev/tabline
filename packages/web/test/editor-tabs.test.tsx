@@ -5,9 +5,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { type EditorTab, EditorTabs } from '../src/components/EditorTabs.tsx';
 
 const tabs: readonly EditorTab[] = [
-  { cardId: 1, title: 'Rate limiter', projectName: 'api', group: 'needs-you' },
-  { cardId: 2, title: 'Dark theme', projectName: 'web', group: 'working' },
-  { cardId: 3, title: '#3', projectName: null, group: null },
+  { cardId: 1, title: 'Rate limiter', projectName: 'api', group: 'needs-you', summary: null },
+  { cardId: 2, title: 'Dark theme', projectName: 'web', group: 'working', summary: null },
+  { cardId: 3, title: '#3', projectName: null, group: null, summary: null },
 ];
 
 function renderTabs(activeCardId: number | null = 2) {
@@ -148,7 +148,7 @@ describe('EditorTabs', () => {
   it('shows a placeholder until the title of a tab is known', () => {
     render(
       <EditorTabs
-        tabs={[{ cardId: 4, title: null, projectName: null, group: null }]}
+        tabs={[{ cardId: 4, title: null, projectName: null, group: null, summary: null }]}
         activeCardId={4}
         panelId="card-editor"
         onActivate={vi.fn()}

@@ -1,8 +1,9 @@
-import { type KeyboardEvent, type PointerEvent, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useState } from 'react';
 
 export interface SplitterProps {
   readonly orientation: 'vertical' | 'horizontal';
   readonly label: string;
+  readonly style?: CSSProperties;
   readonly value: number;
   readonly min: number;
   readonly max: number;
@@ -26,6 +27,7 @@ const increasingKeys: Readonly<Record<SplitterProps['orientation'], string>> = {
 export function Splitter({
   orientation,
   label,
+  style,
   value,
   min,
   max,
@@ -50,6 +52,7 @@ export function Splitter({
       tabIndex={0}
       aria-orientation={orientation}
       aria-label={label}
+      style={style}
       aria-valuenow={Math.round(value)}
       aria-valuemin={min}
       aria-valuemax={max}

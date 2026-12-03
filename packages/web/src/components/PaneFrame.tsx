@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
@@ -110,8 +111,7 @@ export interface PanePoint {
 export interface PaneFrameProps {
   readonly name: PaneName;
   readonly title: string;
-  readonly order: number;
-  readonly grow: number;
+  readonly style: CSSProperties;
   readonly hidden: boolean;
   readonly maximized: boolean;
   readonly dragging: boolean;
@@ -119,7 +119,6 @@ export interface PaneFrameProps {
   readonly movable: boolean;
   readonly maximizable?: boolean;
   readonly titled?: boolean;
-  readonly titleControls?: ReactNode;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
   readonly onDragStart: () => void;
@@ -137,8 +136,7 @@ function pointOf(event: PointerEvent): PanePoint {
 export function PaneFrame({
   name,
   title,
-  order,
-  grow,
+  style,
   hidden,
   maximized,
   dragging,
@@ -146,7 +144,6 @@ export function PaneFrame({
   movable,
   maximizable = true,
   titled = true,
-  titleControls = null,
   onMove,
   onToggleMaximize,
   onDragStart,
@@ -162,17 +159,14 @@ export function PaneFrame({
       className={`pane pane-${name}${dragging ? ' pane-dragged' : ''}${movable ? '' : ' pane-fixed'}`}
       aria-label={`${title} pane`}
       hidden={hidden}
-      style={{ order, flexGrow: grow }}
+      style={style}
     >
       {titled && (
         <div
           className="pane-title-bar"
           onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
             if (!movable || event.button !== 0) return;
-            if (
-              event.target instanceof Element &&
-              event.target.closest('button, .pane-title-controls') !== null
-            ) {
+            if (event.target instanceof Element && event.target.closest('button') !== null) {
               return;
             }
             event.preventDefault();
@@ -191,7 +185,6 @@ export function PaneFrame({
           }}
         >
           <span className="pane-name">{title}</span>
-          {titleControls !== null && <div className="pane-title-controls">{titleControls}</div>}
           {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
           {maximizable && (
             <button

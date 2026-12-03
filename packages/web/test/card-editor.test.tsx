@@ -32,6 +32,7 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 }));
 
 const { CardEditor } = await import('../src/components/CardEditor.tsx');
+const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
 
 const view = {
   card: { id: 1, title: 'Card one', description: '', status: 'backlog', pauseAtPercent: null },
@@ -160,6 +161,68 @@ describe('CardEditor', () => {
     expect(screen.getByRole('region', { name: 'Card pane' }).contains(undo)).toBe(true);
   });
 
+  it('says the session was not told when a step in progress is deleted and the pane check failed', async () => {
+    client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'not-told' });
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          startedAt: '2026-11-27T10:01:00.000Z',
+        },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await screen.findByRole('button', { name: 'Undo delete' });
+    expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+      'Step deleted; the session was not told',
+    );
+  });
+
+  it('offers the undo of a deleted note inside the Notes pane', async () => {
+    client.deleteNote.mockResolvedValue(view);
+    renderEditor({
+      notes: [
+        { id: 9, cardId: 1, author: 'user', body: 'Old', createdAt: '2026-11-27T10:00:00.000Z' },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete note' }));
+    const undo = await screen.findByRole('button', { name: 'Undo delete' });
+    expect(screen.getByRole('region', { name: 'Notes pane' }).contains(undo)).toBe(true);
+  });
+
+  it('orders the steps by state from the switch beside the plan heading and remembers it', async () => {
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: true, doneAt: null, doneBy: null },
+        { id: 8, cardId: 1, position: 2, text: 'Ship', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    const order = screen.getByRole('group', { name: 'Step order' });
+    const stepTexts = () =>
+      screen
+        .getAllByRole('listitem')
+        .map((row) => row.querySelector('.editable')?.textContent)
+        .filter((text) => text === 'Patch' || text === 'Ship');
+    expect(
+      within(order).getByRole('button', { name: 'As added' }).getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(stepTexts()).toEqual(['Patch', 'Ship']);
+    await userEvent.click(within(order).getByRole('button', { name: 'By state' }));
+    expect(stepTexts()).toEqual(['Ship', 'Patch']);
+    expect(localStorage.getItem('tracker.stepOrder')).toBe('state');
+  });
+
   it('deletes a note and brings it back from the Undo toast', async () => {
     client.deleteNote.mockResolvedValue(view);
     client.restoreNote.mockResolvedValue(view);
@@ -232,40 +295,6 @@ describe('CardEditor', () => {
     expect(client.sendSteps).not.toHaveBeenCalled();
   });
 
-  it('turns on sending new steps automatically from the session settings', async () => {
-    renderEditor();
-    await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
-    await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
-    expect(client.updateCard).toHaveBeenCalledWith(1, { autoSend: true });
-  });
-
-  it('ends the running session from the session settings once confirmed', async () => {
-    client.endSession.mockResolvedValue(runningSession);
-    renderEditor({ sessions: [runningSession] });
-    await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
-    await userEvent.click(screen.getByRole('button', { name: 'End session' }));
-    expect(client.endSession).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Yes, end session' }));
-    expect(client.endSession).toHaveBeenCalledWith(runningSession.id);
-  });
-
-  it('offers no End session without a live session', async () => {
-    renderEditor();
-    await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
-    expect(screen.getByRole('button', { name: 'End session' })).toHaveProperty('disabled', true);
-  });
-
-  it('sets the pause threshold of the card from the session settings', async () => {
-    renderEditor();
-    await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Pause when usage reaches' }));
-    expect(client.updateCard).toHaveBeenCalledWith(1, { pauseAtPercent: 80 });
-  });
-
   it('shows the alert when saving the status fails', async () => {
     client.updateCard.mockRejectedValue(new Error('The server answered 500'));
     renderEditor();
@@ -283,18 +312,27 @@ describe('CardEditor', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('offline');
   });
 
-  it('shows the card and the terminal side by side in their own panes', async () => {
+  it('shows the card, the notes and the terminal in panes of their own', async () => {
     renderEditor();
     await heading();
     const cardPane = screen.getByRole('region', { name: 'Card pane' });
+    const notesPane = screen.getByRole('region', { name: 'Notes pane' });
     const terminalPane = screen.getByRole('region', { name: 'Terminal pane' });
     expect(
       within(cardPane)
         .getAllByRole('heading', { level: 3 })
         .map((h) => h.textContent),
-    ).toEqual(['Plan', 'Notes']);
+    ).toEqual(['Plan']);
+    expect(within(notesPane).getByRole('textbox', { name: 'New note' })).toBeDefined();
+    expect(within(cardPane).queryByRole('textbox', { name: 'New note' })).toBeNull();
     expect(within(cardPane).getByText('Sessions (0)')).toBeDefined();
     expect(within(terminalPane).getByRole('button', { name: 'Start session' })).toBeDefined();
+  });
+
+  it('leaves the session settings to the editor tab, out of the Terminal pane', async () => {
+    renderEditor({ sessions: [runningSession] });
+    await heading();
+    expect(screen.queryByRole('button', { name: /^Session settings/ })).toBeNull();
   });
 
   it('focuses the card heading once loaded', async () => {
@@ -325,7 +363,10 @@ describe('CardEditor', () => {
   });
 
   it('focuses the heading when the card pane is maximized over a terminal that attaches', async () => {
-    localStorage.setItem('tracker.paneLayout', JSON.stringify({ maximized: 'card' }));
+    localStorage.setItem(
+      'tracker.paneLayout',
+      JSON.stringify({ ...defaultPaneLayout, maximized: 'card' }),
+    );
     renderEditor({ sessions: [runningSession] });
     const loaded = await heading();
     await waitFor(() => {

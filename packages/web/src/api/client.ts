@@ -168,8 +168,14 @@ export function sendSteps(cardId: number, itemIds: readonly number[]): Promise<S
   return request('POST', `${cardPath(cardId)}/send`, { itemIds }) as Promise<SentSteps>;
 }
 
-export function deleteItem(cardId: number, itemId: number): Promise<CardView> {
-  return request('DELETE', `${cardPath(cardId)}/items/${String(itemId)}`) as Promise<CardView>;
+export type SessionNotice = 'told' | 'not-told' | 'none';
+
+export interface DeletedStep extends CardView {
+  readonly sessionNotice: SessionNotice;
+}
+
+export function deleteItem(cardId: number, itemId: number): Promise<DeletedStep> {
+  return request('DELETE', `${cardPath(cardId)}/items/${String(itemId)}`) as Promise<DeletedStep>;
 }
 
 export function restoreItem(cardId: number, itemId: number): Promise<CardView> {

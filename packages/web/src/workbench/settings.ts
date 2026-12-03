@@ -1,5 +1,6 @@
 import { parseScrollSpeed, parseTerminalLook, parseTextSize, parseTheme } from './appearance.ts';
 import { parsePhonePanes, parseStoredPaneLayout } from './pane-layout.ts';
+import { parseStepOrder } from './step-order.ts';
 import { createStoredSetting } from './stored-setting.ts';
 
 export const themeSetting = createStoredSetting('tracker.theme', parseTheme, (theme) => theme);
@@ -44,4 +45,10 @@ export const phonePanesSetting = createStoredSetting(
   'tracker.phonePanes',
   parsePhonePanes,
   (panes) => JSON.stringify(panes),
+);
+
+export const stepOrderSetting = createStoredSetting(
+  'tracker.stepOrder',
+  parseStepOrder,
+  (order) => order,
 );

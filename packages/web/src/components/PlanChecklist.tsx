@@ -3,6 +3,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
+import { type StepOrder, stepsInOrder } from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
@@ -58,6 +59,7 @@ export interface PlanChecklistProps {
   readonly sendable: boolean;
   readonly unsendableReason?: string;
   readonly sessionPaused?: boolean;
+  readonly order?: StepOrder;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onToggle: (itemId: number, done: boolean) => void;
   readonly onAdd: (text: string) => Promise<void>;
@@ -71,6 +73,7 @@ export function PlanChecklist({
   sendable,
   unsendableReason = noLiveSessionReason,
   sessionPaused = false,
+  order = 'added',
   onSend,
   onToggle,
   onAdd,
@@ -78,6 +81,8 @@ export function PlanChecklist({
   onMove,
   onDelete,
 }: PlanChecklistProps) {
+  const reorderable = order === 'added';
+  const shown = stepsInOrder(items, order, sessionPaused);
   const press = useRef<StepPress | null>(null);
   const [drag, setDrag] = useState<StepDrag | null>(null);
   const endDrag = () => {
@@ -107,7 +112,7 @@ export function PlanChecklist({
     return { itemId: pressed.itemId, fromIndex: pressed.fromIndex, gap };
   };
   const moveByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
-    if (event.target instanceof HTMLTextAreaElement) return;
+    if (!reorderable || event.target instanceof HTMLTextAreaElement) return;
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
@@ -145,8 +150,8 @@ export function PlanChecklist({
   return (
     <div className="checklist">
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>
-        {items.map((item, index) => {
-          const next = items[index + 1];
+        {shown.map((item, index) => {
+          const next = shown[index + 1];
           const started = item.startedAt !== null && !item.done;
           const grip = (
             <span className="step-grip" aria-hidden="true">
@@ -192,7 +197,8 @@ export function PlanChecklist({
                   : undefined
               }
               onPointerDown={(event) => {
-                if (event.button !== primaryButton || startsOnControl(event.target)) return;
+                if (!reorderable || event.button !== primaryButton) return;
+                if (startsOnControl(event.target)) return;
                 press.current = {
                   itemId: item.id,
                   fromIndex: index,
@@ -221,12 +227,12 @@ export function PlanChecklist({
                   event.stopPropagation();
                 }
               }}
-              aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
+              aria-keyshortcuts={reorderable ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined}
               onKeyDown={(event) => {
                 moveByKey(event, item, index);
               }}
             >
-              {!touch && grip}
+              {!touch && reorderable && grip}
               <label className={`step-check${started ? ' step-check-started' : ''}`}>
                 <input
                   type="checkbox"
@@ -260,7 +266,7 @@ export function PlanChecklist({
               {!touch && tools}
               {touch && revealedStepId === item.id && (
                 <span className="step-overlay">
-                  {grip}
+                  {reorderable && grip}
                   {tools}
                 </span>
               )}

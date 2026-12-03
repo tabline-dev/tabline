@@ -15,6 +15,7 @@ vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
 }));
 
 const { SettingsView } = await import('../src/components/SettingsView.tsx');
+const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
 
 const projects = [
   { id: 1, name: 'alpha', path: '/work/alpha' },
@@ -207,20 +208,18 @@ describe('SettingsView', () => {
     localStorage.setItem(
       'tracker.paneLayout',
       JSON.stringify({
-        direction: 'column',
-        first: 'terminal',
-        firstPercent: 70,
+        tree: {
+          direction: 'column',
+          firstPercent: 70,
+          first: 'terminal',
+          second: { direction: 'row', firstPercent: 50, first: 'card', second: 'notes' },
+        },
         maximized: 'card',
       }),
     );
     render(<SettingsView projects={projects} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
-    expect(storedLayout()).toEqual({
-      direction: 'row',
-      first: 'card',
-      firstPercent: 40,
-      maximized: null,
-    });
+    expect(storedLayout()).toEqual(defaultPaneLayout);
     expect(within(group('Layout')).getByRole('status').textContent).toBe('Pane layout reset.');
   });
 

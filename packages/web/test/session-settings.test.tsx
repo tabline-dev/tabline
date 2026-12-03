@@ -6,7 +6,9 @@ import { emulateScreenWidth } from './screen-width.ts';
 
 function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
   const props: SessionSettingsProps = {
+    cardTitle: 'Fix login',
     autoSend: false,
+    error: null,
     pauseAtPercent: null,
     pausable: true,
     onAutoSendChange: vi.fn(),
@@ -20,7 +22,7 @@ function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
   return props;
 }
 
-const gear = () => screen.getByRole('button', { name: 'Session settings' });
+const gear = () => screen.getByRole('button', { name: 'Session settings of Fix login' });
 const threshold = () => screen.getByRole('spinbutton', { name: 'Pause threshold' });
 const pauseCheckbox = () => screen.getByRole('checkbox', { name: 'Pause when usage reaches' });
 
@@ -32,6 +34,44 @@ describe('SessionSettings', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(gear());
+  });
+
+  it('marks the gear while Auto-send is on', () => {
+    renderSettings({ autoSend: true });
+    expect(gear().querySelector('.pane-button-mark')).not.toBeNull();
+    expect(gear().title).toBe('Session settings (Auto-send is on)');
+  });
+
+  it('opens the dialog under the tab that holds the gear', async () => {
+    render(
+      <div className="editor-tab">
+        <SessionSettings
+          cardTitle="Fix login"
+          autoSend={false}
+          error={null}
+          pauseAtPercent={null}
+          pausable
+          onAutoSendChange={vi.fn()}
+          onPauseAtPercentChange={vi.fn()}
+          onPauseNow={vi.fn()}
+          endable
+          onEndSession={vi.fn()}
+        />
+      </div>,
+    );
+    const tab = gear().closest<HTMLElement>('.editor-tab');
+    if (tab === null) throw new Error('no tab');
+    tab.getBoundingClientRect = () => new DOMRect(120, 0, 200, 36);
+    await userEvent.click(gear());
+    const dialog = screen.getByRole('dialog', { name: 'Session settings' });
+    expect(dialog.style.top).toBe('40px');
+    expect(dialog.style.left).toBe('120px');
+  });
+
+  it('shows a failed action inside the dialog', async () => {
+    renderSettings({ error: 'The server answered 500' });
+    await userEvent.click(gear());
+    expect(screen.getByRole('alert').textContent).toBe('The server answered 500');
   });
 
   it('turns Auto-send on from its switch', async () => {

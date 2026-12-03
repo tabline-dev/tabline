@@ -5,10 +5,8 @@ import {
   addNote,
   deleteItem,
   deleteNote,
-  endSession,
   getCard,
   moveItem,
-  pauseSession,
   restoreItem,
   restoreNote,
   sendSteps,
@@ -18,14 +16,15 @@ import {
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
-import { paneLayoutSetting } from '../workbench/settings.ts';
+import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
+import type { StepOrder } from '../workbench/step-order.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { CardPanes } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
-import { SessionSettings } from './SessionSettings.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
@@ -42,8 +41,37 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
 }
 
+const stepOrderLabels: readonly (readonly [StepOrder, string])[] = [
+  ['added', 'As added'],
+  ['state', 'By state'],
+];
+
+function StepOrderSwitch() {
+  const order = useStoredSetting(stepOrderSetting);
+  return (
+    <fieldset className="step-order" aria-label="Step order">
+      {stepOrderLabels.map(([choice, label]) => (
+        <button
+          key={choice}
+          type="button"
+          className="step-order-option"
+          aria-pressed={order === choice}
+          onClick={() => {
+            stepOrderSetting.write(choice);
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </fieldset>
+  );
+}
+
+type DeletionPane = 'card' | 'notes';
+
 interface Deletion {
   readonly key: number;
+  readonly pane: DeletionPane;
   readonly message: string;
   readonly restore: () => Promise<unknown>;
   readonly returnFocus: () => void;
@@ -77,7 +105,11 @@ export function CardEditor({
   const { error, perform, performAndWait } = useAction();
   const heading = useRef<HTMLHeadingElement>(null);
   const settled = useRef(false);
-  const [terminalCanTakeFocus] = useState(() => paneLayoutSetting.read().maximized !== 'card');
+  const [terminalCanTakeFocus] = useState(() => {
+    const { maximized } = paneLayoutSetting.read();
+    return maximized === null || maximized === 'terminal';
+  });
+  const stepOrder = useStoredSetting(stepOrderSetting);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
     readonly key: number;
@@ -97,20 +129,37 @@ export function CardEditor({
   const dismissDeletion = useCallback(() => {
     setDeletion(null);
   }, []);
-  const deleteThenOfferUndo = (
-    message: string,
-    remove: () => Promise<unknown>,
+  const deleteThenOfferUndo = <Removed,>(
+    pane: DeletionPane,
+    messageOf: (removed: Removed) => string,
+    remove: () => Promise<Removed>,
     restore: () => Promise<unknown>,
     returnFocus: () => void,
   ) => {
-    performAndWait(remove).then(
-      () => {
-        deletionCount.current += 1;
-        setDeletion({ key: deletionCount.current, message, restore, returnFocus });
-      },
-      () => undefined,
-    );
+    performAndWait(async () => {
+      const removed = await remove();
+      deletionCount.current += 1;
+      setDeletion({
+        key: deletionCount.current,
+        pane,
+        message: messageOf(removed),
+        restore,
+        returnFocus,
+      });
+    }).catch(() => undefined);
   };
+  const undoToastIn = (pane: DeletionPane) =>
+    deletion?.pane === pane ? (
+      <UndoToast
+        key={deletion.key}
+        message={deletion.message}
+        onUndo={() => {
+          perform(deletion.restore);
+        }}
+        onDismiss={dismissDeletion}
+        onReturnFocus={deletion.returnFocus}
+      />
+    ) : null;
   const loaded = view.status === 'ready' ? view.value : undefined;
   const missing = loaded === null;
   const attachesByItself =
@@ -203,6 +252,7 @@ export function CardEditor({
             )}
             <div className="plan-heading">
               <h3>Plan</h3>
+              <StepOrderSwitch />
               {hasOpenSteps && (
                 <button
                   type="button"
@@ -225,6 +275,7 @@ export function CardEditor({
               sendable={sendable}
               unsendableReason={unsendableReason}
               sessionPaused={sessionPaused}
+              order={stepOrder}
               onSend={send}
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
@@ -238,59 +289,38 @@ export function CardEditor({
               }}
               onDelete={(itemId, returnFocus) => {
                 deleteThenOfferUndo(
-                  'Step deleted',
+                  'card',
+                  ({ sessionNotice }) =>
+                    sessionNotice === 'not-told'
+                      ? 'Step deleted; the session was not told'
+                      : 'Step deleted',
                   () => deleteItem(cardId, itemId),
                   () => restoreItem(cardId, itemId),
                   returnFocus,
                 );
               }}
             />
-            <h3>Notes</h3>
+            <SessionHistory sessions={sessions} />
+            {undoToastIn('card')}
+          </div>
+        }
+        notesPane={
+          <div className="notes-pane">
             <NotesFeed
               notes={notes}
               onAdd={(body) => performAndWait(() => addNote(cardId, body))}
               onDelete={(noteId, returnFocus) => {
                 deleteThenOfferUndo(
-                  'Note deleted',
+                  'notes',
+                  () => 'Note deleted',
                   () => deleteNote(cardId, noteId),
                   () => restoreNote(cardId, noteId),
                   returnFocus,
                 );
               }}
             />
-            <SessionHistory sessions={sessions} />
-            {deletion !== null && (
-              <UndoToast
-                key={deletion.key}
-                message={deletion.message}
-                onUndo={() => {
-                  perform(deletion.restore);
-                }}
-                onDismiss={dismissDeletion}
-                onReturnFocus={deletion.returnFocus}
-              />
-            )}
+            {undoToastIn('notes')}
           </div>
-        }
-        terminalControls={
-          <SessionSettings
-            autoSend={card.autoSend}
-            pauseAtPercent={card.pauseAtPercent}
-            pausable={sendable && currentSession !== null}
-            onAutoSendChange={(autoSend) => {
-              perform(() => updateCard(cardId, { autoSend }));
-            }}
-            onPauseAtPercentChange={(pauseAtPercent) => {
-              perform(() => updateCard(cardId, { pauseAtPercent }));
-            }}
-            onPauseNow={() => {
-              if (currentSession !== null) perform(() => pauseSession(currentSession.id));
-            }}
-            endable={sessionLive && currentSession !== null}
-            onEndSession={() => {
-              if (currentSession !== null) perform(() => endSession(currentSession.id));
-            }}
-          />
         }
         terminalPane={(shown) => (
           <TerminalPane

@@ -219,6 +219,55 @@ describe('PlanChecklist', () => {
     expect(document.querySelector('.indicator-spinner')).toBeNull();
   });
 
+  it('keeps the Send button of the step in progress enabled', async () => {
+    const onSend = vi.fn();
+    const started = [item(1, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z' })];
+    render(<PlanChecklist items={started} {...noHandlers} sendable onSend={onSend} />);
+    const send = screen.getByRole('button', { name: 'Send step Patch to the session' });
+    expect(send.getAttribute('aria-disabled')).toBe('false');
+    await userEvent.click(send);
+    expect(onSend).toHaveBeenCalledWith([10]);
+  });
+
+  describe('ordered by state', () => {
+    const mixed = [
+      item(1, 'Reproduce', { done: true }),
+      item(2, 'Patch'),
+      item(3, 'Test', { startedAt: '2026-12-03T10:00:00.000Z' }),
+    ];
+    const shownTexts = () =>
+      screen.getAllByRole('listitem').map((row) => row.querySelector('.editable')?.textContent);
+
+    it('shows the step in progress first and done steps last', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} order="state" />);
+      expect(shownTexts()).toEqual(['Test', 'Patch', 'Reproduce']);
+    });
+
+    it('keeps the stored order as added', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} order="added" />);
+      expect(shownTexts()).toEqual(['Reproduce', 'Patch', 'Test']);
+    });
+
+    it('hides the grip and moves nothing by dragging or by keys', () => {
+      const onMove = vi.fn();
+      render(<PlanChecklist items={mixed} {...noHandlers} order="state" onMove={onMove} />);
+      expect(document.querySelector('.step-grip')).toBeNull();
+      const rows = screen.getAllByRole('listitem');
+      rows.forEach((row, index) => {
+        row.getBoundingClientRect = () => new DOMRect(0, index * 40, 300, 40);
+      });
+      const [first] = rows;
+      if (first === undefined) throw new Error('no rows');
+      fireEvent.pointerDown(first, { button: 0, pointerId: 1, clientX: 20, clientY: 20 });
+      fireEvent.pointerMove(first, { pointerId: 1, clientX: 20, clientY: 110 });
+      fireEvent.pointerUp(first, { pointerId: 1, clientX: 20, clientY: 110 });
+      fireEvent.keyDown(first, { key: 'ArrowDown', altKey: true, shiftKey: true });
+      expect(first.classList.contains('dragging')).toBe(false);
+      expect(onMove).not.toHaveBeenCalled();
+      expect(first.getAttribute('aria-keyshortcuts')).toBeNull();
+    });
+  });
+
   it('renames a step', async () => {
     const { onRename } = renderChecklist();
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 3' }));

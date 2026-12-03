@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { SheetBar } from './SheetBar.tsx';
 import { Switch } from './Switch.tsx';
@@ -8,8 +8,13 @@ const lowestPauseAtPercent = 50;
 const highestPauseAtPercent = 100;
 const thresholdProblem = 'Choose a whole number from 50 to 100.';
 
+const viewportMargin = 8;
+const popupGap = 4;
+
 export interface SessionSettingsProps {
+  readonly cardTitle: string;
   readonly autoSend: boolean;
+  readonly error: string | null;
   readonly pauseAtPercent: number | null;
   readonly pausable: boolean;
   readonly onAutoSendChange: (autoSend: boolean) => void;
@@ -44,8 +49,19 @@ function GearIcon() {
   );
 }
 
+function placeUnderAnchor(popup: HTMLElement, toggle: HTMLElement): void {
+  const anchor = toggle.closest('.editor-tab') ?? toggle;
+  const anchorBox = anchor.getBoundingClientRect();
+  const toggleBox = toggle.getBoundingClientRect();
+  const widest = window.innerWidth - popup.offsetWidth - viewportMargin;
+  popup.style.top = `${String(Math.max(anchorBox.bottom, toggleBox.bottom) + popupGap)}px`;
+  popup.style.left = `${String(Math.max(viewportMargin, Math.min(anchorBox.left, widest)))}px`;
+}
+
 export function SessionSettings({
+  cardTitle,
   autoSend,
+  error,
   pauseAtPercent,
   pausable,
   onAutoSendChange,
@@ -76,6 +92,10 @@ export function SessionSettings({
     if (pauseAtPercent !== null) setDraft(String(pauseAtPercent));
     setProblem(null);
   }
+  useLayoutEffect(() => {
+    if (!open || phone || popup.current === null || toggle.current === null) return;
+    placeUnderAnchor(popup.current, toggle.current);
+  }, [open, phone]);
   useEffect(() => {
     if (open) popup.current?.querySelector<HTMLElement>('button, input')?.focus();
   }, [open]);
@@ -98,8 +118,8 @@ export function SessionSettings({
       <button
         ref={toggle}
         type="button"
-        className="pane-button"
-        aria-label="Session settings"
+        className="pane-button session-settings-toggle"
+        aria-label={`Session settings of ${cardTitle}`}
         title={autoSend ? 'Session settings (Auto-send is on)' : 'Session settings'}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -131,6 +151,11 @@ export function SessionSettings({
             <SheetBar title="Session settings" onClose={closeAndRefocus} />
           ) : (
             <p className="session-settings-heading">Session settings</p>
+          )}
+          {error !== null && (
+            <p role="alert" className="error">
+              {error}
+            </p>
           )}
           <Switch
             label="Auto-send"

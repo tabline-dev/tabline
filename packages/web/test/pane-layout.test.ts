@@ -1,32 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cardPercentReset,
   defaultPaneLayout,
   dropSideOf,
+  layoutAfterDock,
   layoutAfterDrop,
   type PaneLayout,
+  type PaneSplit,
+  paneRegionsOf,
   parsePhonePanes,
   parseStoredPaneLayout,
   phonePaneLayout,
   phonePaneOf,
   resizedLayout,
+  splitAt,
+  splitRegionsOf,
+  splitReset,
+  stackedTree,
   withEntryPane,
   withPhonePane,
 } from '../src/workbench/pane-layout.ts';
 
-const terminalFirst: PaneLayout = {
+const terminalOnTopTree: PaneSplit = {
   direction: 'column',
-  first: 'terminal',
   firstPercent: 70,
-  maximized: null,
+  first: 'terminal',
+  second: { direction: 'row', firstPercent: 50, first: 'card', second: 'notes' },
+};
+
+const terminalOnTop: PaneLayout = { tree: terminalOnTopTree, maximized: null };
+
+const defaultSplit: PaneSplit = {
+  direction: 'row',
+  firstPercent: 40,
+  first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+  second: 'terminal',
 };
 
 describe('defaultPaneLayout', () => {
-  it('puts the card on the left at 40 percent with nothing maximized', () => {
+  it('puts the card above the notes on the left at 40 percent and the terminal on the right', () => {
     expect(defaultPaneLayout).toEqual({
-      direction: 'row',
-      first: 'card',
-      firstPercent: 40,
+      tree: {
+        direction: 'row',
+        firstPercent: 40,
+        first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+        second: 'terminal',
+      },
       maximized: null,
     });
   });
@@ -40,75 +58,117 @@ describe('parseStoredPaneLayout', () => {
   });
 
   it('reads a stored layout back', () => {
-    expect(parseStoredPaneLayout(JSON.stringify(terminalFirst))).toEqual(terminalFirst);
+    expect(parseStoredPaneLayout(JSON.stringify(terminalOnTop))).toEqual(terminalOnTop);
   });
 
-  it('replaces each unknown field with its default', () => {
+  it('reads a layout stored by the two-pane board as the default', () => {
+    const twoPane = { direction: 'column', first: 'terminal', firstPercent: 70, maximized: null };
+    expect(parseStoredPaneLayout(JSON.stringify(twoPane))).toEqual(defaultPaneLayout);
+  });
+
+  it('falls back to the default when a pane is missing, repeated or unknown', () => {
+    const tree = (first: unknown, second: unknown) =>
+      JSON.stringify({
+        tree: {
+          direction: 'row',
+          firstPercent: 50,
+          first,
+          second: { direction: 'column', firstPercent: 50, first: 'notes', second },
+        },
+      });
+    expect(parseStoredPaneLayout(tree('card', 'notes'))).toEqual(defaultPaneLayout);
+    expect(parseStoredPaneLayout(tree('card', 'sidebar'))).toEqual(defaultPaneLayout);
     expect(
       parseStoredPaneLayout(
-        JSON.stringify({
-          direction: 'diagonal',
-          first: 'terminal',
-          firstPercent: 'x',
-          maximized: 7,
-        }),
+        JSON.stringify({ tree: { direction: 'row', firstPercent: 50, first: 'card' } }),
       ),
-    ).toEqual({ direction: 'row', first: 'terminal', firstPercent: 40, maximized: null });
+    ).toEqual(defaultPaneLayout);
   });
 
-  it('clamps the stored share between 20 and 80 percent', () => {
-    expect(parseStoredPaneLayout(JSON.stringify({ firstPercent: 5 })).firstPercent).toBe(20);
-    expect(parseStoredPaneLayout(JSON.stringify({ firstPercent: 95 })).firstPercent).toBe(80);
+  it('falls back to the default for a split with an unknown direction or share', () => {
+    const broken = (direction: unknown, firstPercent: unknown) =>
+      JSON.stringify({
+        tree: { ...terminalOnTopTree, direction, firstPercent },
+      });
+    expect(parseStoredPaneLayout(broken('diagonal', 50))).toEqual(defaultPaneLayout);
+    expect(parseStoredPaneLayout(broken('row', 'x'))).toEqual(defaultPaneLayout);
   });
 
-  it('keeps a maximized pane', () => {
-    expect(parseStoredPaneLayout(JSON.stringify({ maximized: 'terminal' })).maximized).toBe(
-      'terminal',
+  it('clamps each stored share between 20 and 80 percent', () => {
+    const stored = parseStoredPaneLayout(
+      JSON.stringify({ tree: { ...defaultSplit, firstPercent: 5 } }),
     );
+    expect(splitAt(stored.tree, [])?.firstPercent).toBe(20);
+    const wide = parseStoredPaneLayout(
+      JSON.stringify({ tree: { ...defaultSplit, firstPercent: 95 } }),
+    );
+    expect(splitAt(wide.tree, [])?.firstPercent).toBe(80);
+  });
+
+  it('keeps a maximized pane and drops an unknown one', () => {
+    const stored = (maximized: unknown) =>
+      parseStoredPaneLayout(JSON.stringify({ ...defaultPaneLayout, maximized }));
+    expect(stored('notes').maximized).toBe('notes');
+    expect(stored(7).maximized).toBeNull();
   });
 });
 
 describe('layoutAfterDrop', () => {
-  it('places the dragged pane first in a row when dropped on the left', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'terminal', 'left')).toMatchObject({
+  it('splits the target pane in a row with the dragged pane on its right', () => {
+    expect(layoutAfterDrop(defaultPaneLayout, 'notes', 'terminal', 'right').tree).toEqual({
       direction: 'row',
-      first: 'terminal',
-    });
-  });
-
-  it('places the dragged pane second in a row when dropped on the right', () => {
-    expect(layoutAfterDrop(terminalFirst, 'terminal', 'right')).toMatchObject({
-      direction: 'row',
+      firstPercent: 40,
       first: 'card',
+      second: { direction: 'row', firstPercent: 50, first: 'terminal', second: 'notes' },
     });
   });
 
-  it('places the dragged pane first in a column when dropped on the top', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'terminal', 'top')).toMatchObject({
-      direction: 'column',
-      first: 'terminal',
+  it('splits the target pane in a row with the dragged pane on its left', () => {
+    expect(layoutAfterDrop(defaultPaneLayout, 'notes', 'terminal', 'left').tree).toMatchObject({
+      second: { direction: 'row', first: 'notes', second: 'terminal' },
     });
   });
 
-  it('places the dragged pane second in a column when dropped on the bottom', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'terminal', 'bottom')).toMatchObject({
+  it('splits the target pane in a column with the dragged pane on top', () => {
+    expect(layoutAfterDrop(defaultPaneLayout, 'card', 'terminal', 'top').tree).toMatchObject({
+      first: 'notes',
+      second: { direction: 'column', first: 'card', second: 'terminal' },
+    });
+  });
+
+  it('splits the target pane in a column with the dragged pane below', () => {
+    expect(layoutAfterDrop(defaultPaneLayout, 'terminal', 'notes', 'bottom').tree).toEqual({
       direction: 'column',
+      firstPercent: 70,
       first: 'card',
+      second: { direction: 'column', firstPercent: 50, first: 'notes', second: 'terminal' },
     });
   });
 
-  it('keeps the card pane share when the card moves from first to second', () => {
-    const moved = layoutAfterDrop(defaultPaneLayout, 'card', 'bottom');
-    expect(moved).toMatchObject({ first: 'terminal', firstPercent: 60 });
+  it('leaves the layout alone when a pane is dropped on itself', () => {
+    expect(layoutAfterDrop(defaultPaneLayout, 'card', 'card', 'left')).toBe(defaultPaneLayout);
   });
 
-  it('keeps the card pane share when it stays first', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'terminal', 'bottom').firstPercent).toBe(40);
-  });
-
-  it('shows both panes after a drop', () => {
+  it('shows every pane after a drop', () => {
     const maximized: PaneLayout = { ...defaultPaneLayout, maximized: 'card' };
-    expect(layoutAfterDrop(maximized, 'terminal', 'top').maximized).toBeNull();
+    expect(layoutAfterDrop(maximized, 'terminal', 'card', 'top').maximized).toBeNull();
+  });
+});
+
+describe('layoutAfterDock', () => {
+  it('puts the pane along the chosen side of the whole board', () => {
+    expect(layoutAfterDock(defaultPaneLayout, 'terminal', 'bottom').tree).toEqual({
+      direction: 'column',
+      firstPercent: 50,
+      first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+      second: 'terminal',
+    });
+    expect(layoutAfterDock(defaultPaneLayout, 'notes', 'left').tree).toEqual({
+      direction: 'row',
+      firstPercent: 50,
+      first: 'notes',
+      second: { direction: 'row', firstPercent: 40, first: 'card', second: 'terminal' },
+    });
   });
 });
 
@@ -129,34 +189,67 @@ describe('dropSideOf', () => {
 });
 
 describe('resizedLayout', () => {
-  it('sets the share of the first pane', () => {
-    expect(resizedLayout(defaultPaneLayout, 55).firstPercent).toBe(55);
+  it('sets the share of the first side of the split at the path', () => {
+    const resized = resizedLayout(defaultPaneLayout, ['first'], 55);
+    expect(splitAt(resized.tree, ['first'])?.firstPercent).toBe(55);
+    expect(splitAt(resized.tree, [])?.firstPercent).toBe(40);
   });
 
   it('clamps the share between 20 and 80 percent', () => {
-    expect(resizedLayout(defaultPaneLayout, 3).firstPercent).toBe(20);
-    expect(resizedLayout(defaultPaneLayout, 99).firstPercent).toBe(80);
+    expect(splitAt(resizedLayout(defaultPaneLayout, [], 3).tree, [])?.firstPercent).toBe(20);
+    expect(splitAt(resizedLayout(defaultPaneLayout, [], 99).tree, [])?.firstPercent).toBe(80);
   });
 });
 
-describe('cardPercentReset', () => {
-  it('gives the card pane 40 percent when it comes first', () => {
-    expect(cardPercentReset({ ...defaultPaneLayout, firstPercent: 70 }).firstPercent).toBe(40);
+describe('splitReset', () => {
+  it('gives a split of the default layout its default share back', () => {
+    const resized = resizedLayout(resizedLayout(defaultPaneLayout, [], 65), ['first'], 30);
+    const reset = splitReset(splitReset(resized, []), ['first']);
+    expect(reset).toEqual(defaultPaneLayout);
   });
 
-  it('gives the card pane 40 percent when it comes second', () => {
-    expect(cardPercentReset(terminalFirst).firstPercent).toBe(60);
+  it('halves a split the default layout does not have', () => {
+    const resized = resizedLayout(terminalOnTop, ['second'], 70);
+    expect(splitAt(splitReset(resized, ['second']).tree, ['second'])?.firstPercent).toBe(50);
+  });
+});
+
+describe('regions', () => {
+  it('places each pane by the shares of the splits above it', () => {
+    const regions = paneRegionsOf(defaultPaneLayout.tree);
+    expect(regions.get('card')).toEqual({ left: 0, top: 0, width: 40, height: 70 });
+    expect(regions.get('notes')).toEqual({ left: 0, top: 70, width: 40, height: 30 });
+    expect(regions.get('terminal')).toEqual({ left: 40, top: 0, width: 60, height: 100 });
+  });
+
+  it('lists each split with its path and the region it divides', () => {
+    expect(
+      splitRegionsOf(defaultPaneLayout.tree).map(({ path, region }) => ({ path, region })),
+    ).toEqual([
+      { path: [], region: { left: 0, top: 0, width: 100, height: 100 } },
+      { path: ['first'], region: { left: 0, top: 0, width: 40, height: 100 } },
+    ]);
+  });
+});
+
+describe('stackedTree', () => {
+  it('turns every split into a column and keeps the order and shares', () => {
+    expect(stackedTree(defaultPaneLayout.tree)).toEqual({
+      direction: 'column',
+      firstPercent: 40,
+      first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+      second: 'terminal',
+    });
   });
 });
 
 describe('phonePaneLayout', () => {
-  it('shows only the chosen pane, stacked, whatever the stored layout', () => {
-    expect(phonePaneLayout(defaultPaneLayout, 'terminal')).toEqual({
+  it('shows only the chosen pane, whatever the stored layout', () => {
+    expect(phonePaneLayout(defaultPaneLayout, 'notes')).toEqual({
       ...defaultPaneLayout,
-      direction: 'column',
-      maximized: 'terminal',
+      maximized: 'notes',
     });
-    expect(phonePaneLayout({ ...terminalFirst, maximized: 'terminal' }, 'card').maximized).toBe(
+    expect(phonePaneLayout({ ...terminalOnTop, maximized: 'terminal' }, 'card').maximized).toBe(
       'card',
     );
   });
@@ -165,6 +258,10 @@ describe('phonePaneLayout', () => {
 describe('phone panes per card', () => {
   it('shows the card first for a card with no remembered choice', () => {
     expect(phonePaneOf(parsePhonePanes(null), 4)).toBe('card');
+  });
+
+  it('remembers the notes pane of a card', () => {
+    expect(phonePaneOf(withPhonePane([], 4, 'notes'), 4)).toBe('notes');
   });
 
   it('remembers the pane of each card on its own', () => {

@@ -122,6 +122,7 @@ export function Workbench() {
         title: loadedCards === null ? null : `#${String(cardId)}`,
         projectName: null,
         group: null,
+        summary: null,
       };
     }
     return {
@@ -129,6 +130,7 @@ export function Workbench() {
       title: summary.card.title,
       projectName: summary.projectName,
       group: groupOf(summary),
+      summary,
     };
   };
   useEffect(() => {
