@@ -56,9 +56,13 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
     );
   }
   const context = openContext(io);
+  const detached = values.detached || !process.stdin.isTTY;
   let launch: Launch;
   try {
-    launch = launchOf(context.db, io.cwd, values.card, resume, claudeArgs);
+    launch = {
+      ...launchOf(context.db, io.cwd, values.card, resume, claudeArgs),
+      keepExitedPane: detached,
+    };
   } finally {
     context.db.close();
   }
@@ -70,7 +74,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
     if (!(error instanceof LaunchFailure)) throw error;
     throw new LaunchFailed(firstLineOf(error), { cause: error });
   }
-  if (values.detached || !process.stdin.isTTY) {
+  if (detached) {
     io.out(`Started ${name}`);
     return 0;
   }
@@ -116,18 +120,23 @@ function launchOf(
   cardOption: string | undefined,
   resume: string | null,
   givenArgs: readonly string[] | null,
-): Launch {
+): Omit<Launch, 'keepExitedPane'> {
   const session = resume === null ? null : getSession(db, resume);
   const claudeArgs = givenArgs ?? session?.claudeArgs ?? [];
-  if (cardOption !== undefined) {
-    const card = getCard(db, parsePositiveInteger(cardOption, 'a card id', runUsage));
+  const card =
+    cardOption === undefined
+      ? null
+      : getCard(db, parsePositiveInteger(cardOption, 'a card id', runUsage));
+  if (session !== null) {
+    return {
+      cwd: session.cwd ?? getProject(db, session.projectId).path,
+      cardId: card?.id ?? session.cardId,
+      resume,
+      claudeArgs,
+    };
+  }
+  if (card !== null) {
     return { cwd: getProject(db, card.projectId).path, cardId: card.id, resume, claudeArgs };
   }
-  if (session === null) return { cwd, cardId: null, resume, claudeArgs };
-  return {
-    cwd: getProject(db, session.projectId).path,
-    cardId: session.cardId,
-    resume,
-    claudeArgs,
-  };
+  return { cwd, cardId: null, resume, claudeArgs };
 }

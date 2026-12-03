@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { liveTargets, tmuxAvailable } from '@tracker/server';
 import { describe, expect, it } from 'vitest';
@@ -141,6 +141,56 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').trim()).toBe(`--resume ${knownSessionId}`);
+  });
+
+  it('keeps the pane of a detached session once Claude exits, so the board can offer Resume', () => {
+    const sandbox = createSandbox();
+    const { env, tmux } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const result = sandbox.run(['run', '--detached'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    const name = startedName(result.stdout);
+    expect(tmux.run(['show-options', '-w', '-t', `=${name}:`, '-v', 'remain-on-exit']).trim()).toBe(
+      'on',
+    );
+  });
+
+  it('starts a resumed session in the folder it last ran in, not the project root', async () => {
+    const sandbox = createSandbox();
+    const subfolder = join(sandbox.project, 'packages', 'web');
+    mkdirSync(subfolder, { recursive: true });
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, {
+      overrides: { cwd: subfolder },
+    });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude(`echo "$PWD" > "${out}"; sleep 30`) });
+    const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
+      cwd: sandbox.root,
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe(subfolder);
+  });
+
+  it('starts a resumed session in its own folder even when a card is named too', async () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    const subfolder = join(sandbox.project, 'api');
+    mkdirSync(subfolder, { recursive: true });
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, {
+      overrides: { cwd: subfolder },
+    });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(`echo "$PWD $TRK_CARD_ID" > "${out}"; sleep 30`),
+    });
+    const result = sandbox.run(['run', '--card', '1', '--resume', knownSessionId, '--detached'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe(`${subfolder} 1`);
   });
 
   it('refuses a card that does not exist', () => {

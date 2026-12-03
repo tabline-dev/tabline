@@ -18,10 +18,12 @@ import {
   recordSession,
   recordStop,
   recordToolActivity,
+  rememberClaudeArgs,
   type SessionSighting,
   sessionsOfCard,
   setSessionState,
   tmuxSocketsInUse,
+  tmuxSocketsRecorded,
 } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
 
@@ -63,6 +65,16 @@ describe('recordSession', () => {
     const awkward = ['--append-system-prompt', 'say "hi"; then stop', '', 'a\\;'];
     recordSession(db, sighting({ claudeArgs: awkward }));
     expect(getSession(db, 's1').claudeArgs).toEqual(awkward);
+  });
+
+  it('remembers arguments read elsewhere only for a session that has none yet', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    expect(rememberClaudeArgs(db, 's1', ['--channels', 'x']).claudeArgs).toEqual([
+      '--channels',
+      'x',
+    ]);
+    expect(rememberClaudeArgs(db, 's1', ['--model', 'y']).claudeArgs).toEqual(['--channels', 'x']);
   });
 
   it('stores the Claude Code process id of the latest sighting', () => {
@@ -453,6 +465,18 @@ describe('tmuxSocketsInUse', () => {
     recordSession(db, sighting({ id: 'no-target', tmuxSocket: socketB }));
     recordSession(db, sighting({ id: 'no-socket', tmuxTarget: '%3' }));
     expect(tmuxSocketsInUse(db)).toEqual([]);
+  });
+});
+
+describe('tmuxSocketsRecorded', () => {
+  it('lists every socket any session was seen on once, ended sessions included', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ id: 'ended', tmuxTarget: '%1', tmuxSocket: socketB }));
+    setSessionState(db, 'ended', 'ended');
+    recordSession(db, sighting({ id: 'a1', tmuxTarget: '%1', tmuxSocket: socketA }));
+    recordSession(db, sighting({ id: 'a2', tmuxTarget: '%2', tmuxSocket: socketA }));
+    recordSession(db, sighting({ id: 'no-socket', tmuxTarget: '%3' }));
+    expect(tmuxSocketsRecorded(db)).toEqual([socketA, socketB]);
   });
 });
 

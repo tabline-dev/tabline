@@ -9,6 +9,7 @@ export interface TestProcessOptions {
   readonly stubs?: readonly string[];
   readonly fixed?: ReadonlyMap<number, ProcessEntry>;
   readonly exitsOnTerm?: boolean;
+  readonly splitsArguments?: boolean;
 }
 
 export const testUserId = process.getuid?.() ?? 1000;
@@ -33,6 +34,7 @@ export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
   };
   return {
     userId: testUserId,
+    ...(options.splitsArguments === undefined ? {} : { splitsArguments: options.splitsArguments }),
     terminated,
     continued,
     list: () => [...(stubs.size === 0 ? [] : real.list()), ...fixed.keys()],

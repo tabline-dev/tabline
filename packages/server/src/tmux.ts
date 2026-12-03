@@ -32,6 +32,7 @@ export interface Launch {
   readonly cardId: number | null;
   readonly resume: string | null;
   readonly claudeArgs: readonly string[];
+  readonly keepExitedPane: boolean;
 }
 
 const targetPattern = /^(%[0-9]+|trk-[0-9a-f]{8})$/;
@@ -214,7 +215,9 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
     configure: [
       ['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest'],
       statusLineOff(name),
-      ['set-option', '-w', '-t', `${exactTarget(name)}:`, 'remain-on-exit', 'on'],
+      ...(launch.keepExitedPane
+        ? [['set-option', '-w', '-t', `${exactTarget(name)}:`, 'remain-on-exit', 'on']]
+        : []),
     ],
   };
 }
@@ -275,6 +278,64 @@ export async function closeDeadBoardSession(
   } catch {
     return;
   }
+}
+
+interface BoardPaneState {
+  readonly sessionName: string;
+  readonly dead: boolean;
+  readonly attached: boolean;
+  readonly deadSinceMs: number | null;
+}
+
+const boardPaneStateFormat =
+  '#{pane_dead}\t#{session_attached}\t#{pane_dead_time}\t#{session_name}';
+
+function parseBoardPaneStates(listing: string): BoardPaneState[] {
+  return listing.split('\n').flatMap((line) => {
+    const [dead, attached, deadTime, ...nameParts] = line.split('\t');
+    if (dead === undefined || attached === undefined || deadTime === undefined) return [];
+    return [
+      {
+        sessionName: nameParts.join('\t'),
+        dead: dead === '1',
+        attached: attached !== '0',
+        deadSinceMs: /^[0-9]+$/.test(deadTime) ? Number(deadTime) * 1000 : null,
+      },
+    ];
+  });
+}
+
+function longDead(panes: readonly BoardPaneState[], graceMs: number, now: number): boolean {
+  return panes.every(
+    (pane) =>
+      pane.dead && !pane.attached && pane.deadSinceMs !== null && now - pane.deadSinceMs >= graceMs,
+  );
+}
+
+export async function closeLongDeadBoardSessions(
+  tmux: Tmux,
+  graceMs: number,
+  now: number,
+): Promise<number> {
+  let listing: string;
+  try {
+    listing = await tmux.runAsync(['list-panes', '-a', '-F', boardPaneStateFormat]);
+  } catch {
+    return 0;
+  }
+  const panesBySession = Map.groupBy(
+    parseBoardPaneStates(listing).filter((pane) => isBoardSessionName(pane.sessionName)),
+    (pane) => pane.sessionName,
+  );
+  let closed = 0;
+  for (const [name, panes] of panesBySession) {
+    if (!longDead(panes, graceMs, now)) continue;
+    try {
+      await tmux.runAsync(['kill-session', '-t', exactTarget(name)]);
+      closed += 1;
+    } catch {}
+  }
+  return closed;
 }
 
 export interface Pane {

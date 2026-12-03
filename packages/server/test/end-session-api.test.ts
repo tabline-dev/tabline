@@ -1,7 +1,7 @@
 import { getSession, setSessionState } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
-import { boardWithSessionInTmux, sessionId } from './session-in-tmux.ts';
+import { boardWithSessionInTmux, sessionId, sessionName } from './session-in-tmux.ts';
 import { waitFor } from './tmux-harness.ts';
 
 const endPath = `/api/sessions/${sessionId}/end`;
@@ -29,6 +29,23 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     expect(response).toMatchObject({ status: 409, body: { reason: 'no-live-session' } });
     expect(recorder.received()).toBe('');
     expect(getSession(server.seed, sessionId).state).toBe('ended');
+  });
+
+  it('refuses a session whose Claude crashed before the tracker noticed, and sends nothing', async () => {
+    const { server, tmux, recorder, sendPath, stepId } = await boardWithSessionInTmux();
+    tmux.run(['set-option', '-w', '-t', `=${sessionName}:`, 'remain-on-exit', 'on']);
+    process.kill(recorder.pid(), 'SIGKILL');
+    await waitFor(
+      () =>
+        tmux.run(['display-message', '-p', '-t', `=${sessionName}:`, '#{pane_dead}']).trim() ===
+        '1',
+    );
+    expect(getSession(server.seed, sessionId).state).toBe('done');
+    const ended = await server.api('POST', endPath, {});
+    expect(ended).toMatchObject({ status: 409, body: { reason: 'no-live-session' } });
+    const sent = await server.api('POST', sendPath, { itemIds: [stepId('Patch')] });
+    expect(sent.status).toBe(409);
+    expect(recorder.received()).toBe('');
   });
 
   it('answers 404 for a session the tracker does not know', async () => {

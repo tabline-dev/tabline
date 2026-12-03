@@ -214,7 +214,8 @@ export function SessionSettings({
             <fieldset className="session-settings-confirm">
               <legend className="session-settings-heading">End the session?</legend>
               <p className="session-settings-hint">
-                Claude Code exits. Resume brings the session back with the same arguments.
+                Claude Code exits, stopping a turn in progress. Resume brings the session back with
+                the same arguments.
               </p>
               <button
                 type="button"

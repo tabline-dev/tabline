@@ -170,6 +170,69 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
   });
 });
 
+describe.skipIf(!tmuxAvailable())('startReconciling and dead board panes', () => {
+  async function deadBoardSession(tmux: Tmux, name: string): Promise<string> {
+    tmux.run(['new-session', '-d', '-s', name, '--', 'sleep', '0.2']);
+    tmux.run(['set-option', '-w', '-t', `=${name}:`, 'remain-on-exit', 'on']);
+    await waitFor(
+      () => tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_dead}']).trim() === '1',
+    );
+    return paneOf(tmux, name);
+  }
+
+  function hasSession(tmux: Tmux, name: string): boolean {
+    return tmux.run(['list-sessions', '-F', '#{session_name}']).split('\n').includes(name);
+  }
+
+  it('closes a long-dead board session on a socket the tracker has recorded', async () => {
+    const { tmux, env } = privateTmux();
+    startSleeper(tmux, 'keepalive');
+    const pane = await deadBoardSession(tmux, 'trk-0a1b2c3d');
+    const db = openTemporaryDatabase();
+    recordSession(db, {
+      id: 's1',
+      projectId: ensureProject(db, '/work/app').id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const stop = startReconciling(db, env, 20, vi.fn(), () => undefined, 0);
+    onTestFinished(stop);
+    await waitFor(() => !hasSession(tmux, 'trk-0a1b2c3d'));
+    expect(getSession(db, 's1').state).toBe('ended');
+  });
+
+  it('keeps a dead board session within the grace period', async () => {
+    const { tmux, env } = privateTmux();
+    const pane = await deadBoardSession(tmux, 'trk-0a1b2c3d');
+    const db = openTemporaryDatabase();
+    recordSession(db, {
+      id: 's1',
+      projectId: ensureProject(db, '/work/app').id,
+      tmuxTarget: pane,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const stop = startReconciling(db, env, 20, vi.fn(), () => undefined);
+    onTestFinished(stop);
+    await waitFor(() => getSession(db, 's1').state === 'ended');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hasSession(tmux, 'trk-0a1b2c3d')).toBe(true);
+  });
+
+  it('leaves dead board sessions alone on a socket the tracker has never recorded', async () => {
+    const { tmux, env } = privateTmux();
+    await deadBoardSession(tmux, 'trk-0a1b2c3d');
+    const db = openTemporaryDatabase();
+    const stop = startReconciling(db, env, 20, vi.fn(), () => undefined, 0);
+    onTestFinished(stop);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(hasSession(tmux, 'trk-0a1b2c3d')).toBe(true);
+  });
+});
+
 describe('startReconciling without a working tmux', () => {
   it('ends nothing when tmux cannot be run', async () => {
     const db = openTemporaryDatabase();

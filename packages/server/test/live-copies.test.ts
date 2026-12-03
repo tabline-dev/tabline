@@ -24,6 +24,7 @@ async function boardWithCard(
   setup: {
     readonly fixed?: ReadonlyMap<number, ReturnType<typeof claudeEntry>>;
     readonly exitsOnTerm?: boolean;
+    readonly splitsArguments?: boolean;
     readonly options?: TestServerOptions;
   } = {},
 ): Promise<Board> {
@@ -33,6 +34,7 @@ async function boardWithCard(
     stubs: [stub],
     ...(setup.fixed === undefined ? {} : { fixed: setup.fixed }),
     ...(setup.exitsOnTerm === undefined ? {} : { exitsOnTerm: setup.exitsOnTerm }),
+    ...(setup.splitsArguments === undefined ? {} : { splitsArguments: setup.splitsArguments }),
   });
   const folder = tempFolder('trk-copies-');
   const server = await startTestServer({ ...setup.options, env, claudeProcesses: processes });
@@ -563,5 +565,68 @@ describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', (
     const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
     const target = (response.body as { target: string }).target;
     expect(sessionNames(board.tmux).sort()).toEqual([target, 'work'].sort());
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('moving a session started outside the tracker', () => {
+  it('relaunches it with the known flags its original Claude ran with and remembers them', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([
+        [originalPid, claudeEntry('--channels', 'plugin:telegram@x', '--resume', sessionId)],
+      ]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', movePath, {});
+    expect(response.status).toBe(201);
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toContain(
+      `--resume ${sessionId} --channels plugin:telegram@x`,
+    );
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toEqual([
+      '--channels',
+      'plugin:telegram@x',
+    ]);
+  });
+
+  it('relaunches with no flags and remembers none when the original had an argument it does not know', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, claudeEntry('--channels', 'x', 'fix the bug')]]),
+    });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', movePath, {});
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toMatch(new RegExp(`--resume ${sessionId}$`));
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toBeNull();
+  });
+
+  it('keeps the remembered arguments over those of the original process', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, claudeEntry('--model', 'b')]]),
+    });
+    recordSession(board.server.seed, {
+      id: sessionId,
+      projectId: board.projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: board.cardId,
+      claudePid: originalPid,
+      claudeArgs: ['--model', 'a'],
+    });
+    const response = await board.server.api('POST', movePath, {});
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toContain(`--resume ${sessionId} --model a`);
+  });
+
+  it('reads no flags where the process listing splits arguments at spaces', async () => {
+    const board = await boardWithCard({
+      fixed: new Map([[originalPid, claudeEntry('--channels', 'x')]]),
+      splitsArguments: true,
+    });
+    recordOutside(board, sessionId, originalPid);
+    const response = await board.server.api('POST', movePath, {});
+    const target = (response.body as { target: string }).target;
+    expect(startCommandOf(board.tmux, target)).toMatch(new RegExp(`--resume ${sessionId}$`));
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toBeNull();
   });
 });

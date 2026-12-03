@@ -6,11 +6,13 @@ import {
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
   recordLaunch,
+  rememberClaudeArgs,
   type Session,
   tmuxSocketsInUse,
   undoMachineAdoption,
 } from '@tracker/core';
-import type { StopOutcome } from './claude-process.ts';
+import { launchArgsFromCommandLine } from './claude-launch-args.ts';
+import { isClaudeOfUser, type StopOutcome } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
 import { created, ok, type RouteContext, type RouteResult } from './routes.ts';
 import {
@@ -114,9 +116,12 @@ function attachExisting(context: RouteContext, found: SessionCopies): RouteResul
   return ok({ target: inPane.pane.paneId, sessionId: session.id });
 }
 
-async function launchInTmux(context: RouteContext, launch: Launch): Promise<string> {
+async function launchInTmux(
+  context: RouteContext,
+  launch: Omit<Launch, 'keepExitedPane'>,
+): Promise<string> {
   try {
-    return await launchSessionAsync(context.tmux, launch, context.env);
+    return await launchSessionAsync(context.tmux, { ...launch, keepExitedPane: true }, context.env);
   } catch (error) {
     if (error instanceof LaunchFailure) throw new HttpError(409, error.message);
     throw error;
@@ -250,6 +255,10 @@ export function moveSession(context: RouteContext, sessionId: string): Promise<R
     requireTmux(context.env);
     const originals = new Set(found.copies.map((copy) => copy.pid));
     if (found.recordedPid !== null) originals.add(found.recordedPid);
+    const launched =
+      session.claudeArgs === null
+        ? rememberArgsOfOriginal(context, session, [...originals])
+        : session;
     for (const pid of originals) {
       const outcome = await context.stopClaude(pid);
       const refusal = stopRefusal(outcome, pid, context.claudeStopTimeoutMs);
@@ -261,8 +270,23 @@ export function moveSession(context: RouteContext, sessionId: string): Promise<R
         );
       }
     }
-    return await launchResumed(context, session, session.cardId);
+    return await launchResumed(context, launched, session.cardId);
   });
+}
+
+function rememberArgsOfOriginal(
+  context: RouteContext,
+  session: Session,
+  pids: readonly number[],
+): Session {
+  if (context.processes.splitsArguments === true) return session;
+  for (const pid of pids) {
+    const entry = context.processes.read(pid);
+    if (entry === null || !isClaudeOfUser(context.processes, entry)) continue;
+    const claudeArgs = launchArgsFromCommandLine(entry.commandLine);
+    if (claudeArgs !== null) return rememberClaudeArgs(context.db, session.id, claudeArgs);
+  }
+  return session;
 }
 
 export function startCardSession(

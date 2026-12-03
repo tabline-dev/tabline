@@ -122,7 +122,7 @@ describe('SessionSettings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'End session' }));
     expect(props.onEndSession).not.toHaveBeenCalled();
     const confirm = screen.getByRole('group', { name: 'End the session?' });
-    expect(confirm.textContent).toContain('Claude Code exits');
+    expect(confirm.textContent).toContain('Claude Code exits, stopping a turn in progress.');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(screen.getByRole('button', { name: 'Yes, end session' }));
     expect(props.onEndSession).toHaveBeenCalledOnce();

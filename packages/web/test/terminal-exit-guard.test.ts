@@ -10,19 +10,37 @@ function forwardedAfter(typed: readonly string[], last = '\r'): boolean {
 const typing = (text: string) => Array.from(text);
 
 describe('the exit guard of the board terminal', () => {
-  it.each(['/exit', '/quit', '  /exit', '/quit  ', ' /exit '])(
-    'holds back the Enter that would submit %j',
-    (line) => {
-      expect(forwardedAfter(typing(line))).toBe(false);
-    },
-  );
+  it.each([
+    '/exit',
+    '/quit',
+    '  /exit',
+    '/quit  ',
+    ' /exit ',
+    '/ex',
+    '/exi',
+    '/qu',
+    '/qui',
+    ' /exi ',
+  ])('holds back the Enter that would submit %j', (line) => {
+    expect(forwardedAfter(typing(line))).toBe(false);
+  });
 
-  it.each(['/exi', '/exits', 'exit', '/exit now', 'say /exit', '/Exit', '/help', ''])(
-    'forwards the Enter that submits %j',
-    (line) => {
-      expect(forwardedAfter(typing(line))).toBe(true);
-    },
-  );
+  it.each([
+    '/e',
+    '/q',
+    '/exp',
+    '/export',
+    '/exits',
+    '/quiet',
+    'exit',
+    '/exit now',
+    'say /exit',
+    '/Exit',
+    '/help',
+    '',
+  ])('forwards the Enter that submits %j', (line) => {
+    expect(forwardedAfter(typing(line))).toBe(true);
+  });
 
   it('forwards every key of the line itself', () => {
     const guard = createExitGuard();
@@ -37,7 +55,7 @@ describe('the exit guard of the board terminal', () => {
 
   it('follows Backspace while the line is typed', () => {
     expect(forwardedAfter([...typing('/exitx'), '\u007f'])).toBe(false);
-    expect(forwardedAfter([...typing('/exit'), '\u007f'])).toBe(true);
+    expect(forwardedAfter([...typing('/ex'), '\u007f'])).toBe(true);
     expect(forwardedAfter(['\u007f', ...typing('/quit')])).toBe(false);
   });
 
@@ -56,12 +74,25 @@ describe('the exit guard of the board terminal', () => {
     expect(forwardedAfter([...typing('hello\\'), '\r', ...typing('/exit')])).toBe(true);
   });
 
+  it('keeps the line across Escape, so Escape and then Enter on /exit is still held back', () => {
+    expect(forwardedAfter([...typing('/exit'), '\u001b'])).toBe(false);
+    expect(forwardedAfter(['\u001b', ...typing('/quit')])).toBe(false);
+    expect(forwardedAfter([...typing('hello'), '\u001b', ...typing('/exit')])).toBe(true);
+  });
+
+  it('takes the prompt to be empty when it attaches, so text already on it is not seen', () => {
+    expect(forwardedAfter(typing('/exit'))).toBe(false);
+  });
+
+  it('keeps tracking through Shift+F3, which looks like a cursor position reply and changes no text', () => {
+    expect(forwardedAfter([...typing('/ex'), '\u001b[1;2R', ...typing('it')])).toBe(false);
+  });
+
   it('starts a new line after Ctrl+C, which clears the prompt', () => {
     expect(forwardedAfter([...typing('hello'), '\u0003', ...typing('/exit')])).toBe(false);
   });
 
   it.each([
-    ['Escape', '\u001b'],
     ['Left', '\u001b[D'],
     ['Up', '\u001b[A'],
     ['Home', '\u001b[H'],

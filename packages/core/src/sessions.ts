@@ -98,6 +98,18 @@ export function recordLaunch(db: DatabaseSync, sessionId: string, launch: Sessio
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
+export function rememberClaudeArgs(
+  db: DatabaseSync,
+  sessionId: string,
+  claudeArgs: readonly string[],
+): Session {
+  db.prepare('UPDATE session SET claude_args = ? WHERE id = ? AND claude_args IS NULL').run(
+    JSON.stringify(claudeArgs),
+    sessionId,
+  );
+  return getSession(db, sessionId);
+}
+
 export function pidSightedLaterByAnotherSession(
   db: DatabaseSync,
   sessionId: string,
@@ -538,6 +550,15 @@ export function tmuxSocketsInUse(db: DatabaseSync): string[] {
       `SELECT DISTINCT tmux_socket FROM session
        WHERE state != 'ended' AND tmux_target IS NOT NULL AND tmux_socket IS NOT NULL
        ORDER BY tmux_socket`,
+    )
+    .all()
+    .map((row) => String(row['tmux_socket']));
+}
+
+export function tmuxSocketsRecorded(db: DatabaseSync): string[] {
+  return db
+    .prepare(
+      'SELECT DISTINCT tmux_socket FROM session WHERE tmux_socket IS NOT NULL ORDER BY tmux_socket',
     )
     .all()
     .map((row) => String(row['tmux_socket']));

@@ -1,6 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { endSessionsMissingFrom, schemaIsNewer, tmuxSocketsInUse } from '@tracker/core';
-import { liveTargetsAsync, tmuxAt } from './tmux.ts';
+import {
+  endSessionsMissingFrom,
+  schemaIsNewer,
+  tmuxSocketsInUse,
+  tmuxSocketsRecorded,
+} from '@tracker/core';
+import { closeLongDeadBoardSessions, liveTargetsAsync, tmuxAt } from './tmux.ts';
+
+export const defaultDeadPaneGraceMs = 10 * 60_000;
 
 export function startReconciling(
   db: DatabaseSync,
@@ -8,6 +15,7 @@ export function startReconciling(
   intervalMs: number,
   onChange: () => void,
   onFailure: (error: unknown) => void,
+  deadPaneGraceMs: number = defaultDeadPaneGraceMs,
 ): () => void {
   let running = false;
   let stopped = false;
@@ -24,6 +32,10 @@ export function startReconciling(
         if (endSessionsMissingFrom(db, socketPath, live.pid, live.targets) > 0) changed = true;
       }
       if (changed) onChange();
+      for (const socketPath of tmuxSocketsRecorded(db)) {
+        if (stopped) return;
+        await closeLongDeadBoardSessions(tmuxAt(env, socketPath), deadPaneGraceMs, Date.now());
+      }
     } catch (error) {
       if (!stopped) onFailure(error);
     } finally {

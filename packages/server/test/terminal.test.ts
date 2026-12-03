@@ -20,7 +20,7 @@ async function startWithProgram(script: string, maxTerminals?: number) {
   const folder = tempFolder('trk-terminal-');
   const target = launchSession(
     tmux,
-    { cwd: folder, cardId: null, resume: null, claudeArgs: [] },
+    { cwd: folder, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
     env,
   );
   return { server, tmux, env, folder, target, socket };

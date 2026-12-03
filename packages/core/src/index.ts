@@ -68,11 +68,13 @@ export {
   recordSessionReadings,
   recordStop,
   recordToolActivity,
+  rememberClaudeArgs,
   type SessionLaunch,
   type SessionReadings,
   sessionsOfCard,
   setSessionState,
   tmuxSocketsInUse,
+  tmuxSocketsRecorded,
   undoMachineAdoption,
   usagePausesDue,
 } from './sessions.ts';

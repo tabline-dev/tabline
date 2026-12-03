@@ -18,6 +18,7 @@ export interface ProcessTable {
   readonly terminate: (pid: number) => void;
   readonly continueProcess: (pid: number) => void;
   readonly checksUnavailable?: () => string | null;
+  readonly splitsArguments?: boolean;
 }
 
 export type StopOutcome = 'not-running' | 'stopped' | 'not-claude' | 'still-running';
@@ -97,6 +98,7 @@ export function psProcessTable(run: () => string = runPs): ProcessTable & {
   };
   return {
     userId: process.getuid?.() ?? -1,
+    splitsArguments: true,
     checksUnavailable: () => {
       current();
       return failure;
@@ -171,7 +173,7 @@ function readProcEntry(folder: string): ProcessEntry | null {
   };
 }
 
-function claudeArgumentsOf(commandLine: readonly string[]): readonly string[] | null {
+export function claudeArgumentsOf(commandLine: readonly string[]): readonly string[] | null {
   const [program, script] = commandLine;
   if (program === undefined) return null;
   if (basename(program) === 'claude') return commandLine.slice(1);

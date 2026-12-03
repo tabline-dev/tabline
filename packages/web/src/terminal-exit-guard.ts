@@ -7,7 +7,7 @@ const stringTerminator = `${escapeCharacter}\\`;
 const replyParameterCharacters = '0123456789;?>=$';
 const replyFinalCharacters = 'cnRyt';
 const focusFinalCharacters = 'IO';
-const exitLine = /^\s*\/(exit|quit)\s*$/;
+const exitLine = /^\s*\/(ex|exi|exit|qu|qui|quit)\s*$/;
 
 export const exitHeldBackNote =
   'Closing the session from the board is off; use End session in the session settings';
@@ -60,7 +60,7 @@ function isTerminalReply(data: string): boolean {
 
 function lineAfter(line: string | null, data: string): string | null {
   if (data === enter) return line?.endsWith('\\') === true ? null : '';
-  if (isTerminalReply(data)) return line;
+  if (data === escapeCharacter || isTerminalReply(data)) return line;
   if (data === interrupt) return '';
   if (line === null) return null;
   if (erasers.has(data)) return Array.from(line).slice(0, -1).join('');

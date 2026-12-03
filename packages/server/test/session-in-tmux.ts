@@ -66,5 +66,5 @@ export async function boardWithSessionInTmux(setup: SessionInTmux = {}) {
     listPlanItems(server.seed, card.id).find((item) => item.text === text)?.id ?? 0;
   const sendPath = `/api/cards/${String(card.id)}/send`;
   const pasted = (text: string) => `${pasteStart}${text.replaceAll('\n', '\r')}${pasteEnd}\r`;
-  return { server, cardId: card.id, recorder, stepId, sendPath, pasted };
+  return { server, tmux, cardId: card.id, recorder, stepId, sendPath, pasted };
 }
