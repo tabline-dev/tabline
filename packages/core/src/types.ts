@@ -1,8 +1,35 @@
 export const cardStatuses = ['backlog', 'in_progress', 'done'] as const;
 export type CardStatus = (typeof cardStatuses)[number];
 
-export const sessionStates = ['working', 'waiting_for_you', 'idle', 'ended'] as const;
+export const sessionStates = ['working', 'waiting_for_you', 'idle', 'paused', 'ended'] as const;
 export type SessionState = (typeof sessionStates)[number];
+
+export const pauseReasons = ['usage', 'manual'] as const;
+export type PauseReason = (typeof pauseReasons)[number];
+
+export const usageWindowNames = ['five-hour', 'seven-day'] as const;
+export type UsageWindowName = (typeof usageWindowNames)[number];
+
+export interface UsageWindow {
+  readonly usedPercent: number;
+  readonly resetsAt: string;
+}
+
+export interface UsageWindows {
+  readonly fiveHour: UsageWindow | null;
+  readonly sevenDay: UsageWindow | null;
+}
+
+export interface UsageSnapshot extends UsageWindows {
+  readonly observedAt: string;
+}
+
+export interface UsageLimit {
+  readonly window: UsageWindowName;
+  readonly usedPercent: number;
+  readonly resetsAt: string;
+  readonly pauseAtPercent: number;
+}
 
 export const sessionTitleKinds = ['ai-title', 'agent-name', 'custom-title'] as const;
 export type SessionTitleKind = (typeof sessionTitleKinds)[number];
@@ -38,6 +65,7 @@ export interface Card {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly autoSend: boolean;
+  readonly pauseAtPercent: number | null;
 }
 
 export interface PlanItem {
@@ -75,6 +103,10 @@ export interface Session {
   readonly titleKind: SessionTitleKind | null;
   readonly claudePid: number | null;
   readonly contextCardId: number | null;
+  readonly pausedUntil: string | null;
+  readonly pauseReason: PauseReason | null;
+  readonly contextPercent: number | null;
+  readonly costUsd: number | null;
 }
 
 export interface CardView {

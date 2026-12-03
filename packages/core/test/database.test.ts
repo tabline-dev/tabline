@@ -17,7 +17,16 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
+const withoutPausing = `
+  DROP TABLE usage_snapshot;
+  ALTER TABLE card DROP COLUMN pause_at_percent;
+  ALTER TABLE session DROP COLUMN paused_until;
+  ALTER TABLE session DROP COLUMN pause_reason;
+  ALTER TABLE session DROP COLUMN context_percent;
+  ALTER TABLE session DROP COLUMN cost_usd;
+`;
 const withoutSending = `
+  ${withoutPausing}
   ALTER TABLE plan_item DROP COLUMN started_at;
   ALTER TABLE plan_item DROP COLUMN added_by;
   ALTER TABLE plan_item DROP COLUMN awaiting_send;
@@ -52,7 +61,15 @@ describe('openDatabase', () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
       .all()
       .map((row) => row['name']);
-    expect(tables).toEqual(['card', 'note', 'plan_item', 'project', 'session', 'session_handoff']);
+    expect(tables).toEqual([
+      'card',
+      'note',
+      'plan_item',
+      'project',
+      'session',
+      'session_handoff',
+      'usage_snapshot',
+    ]);
     expect(userVersion(db)).toBe(schemaVersion);
   });
 
@@ -230,6 +247,46 @@ describe('upgrading a database from before steps could be sent to the session', 
     expect(listPlanItems(after, card.id)).toMatchObject([
       { text: 'Reproduce', startedAt: null, addedBy: 'user' },
     ]);
+  });
+});
+
+describe('upgrading a database from before sessions could pause at a usage limit', () => {
+  it('keeps its sessions in their order and state, with no pause and no threshold on its cards', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const card = createCard(before, { projectId: project.id, title: 'Old', createdBy: 'user' });
+    for (const id of ['first', 'second']) {
+      recordSession(before, {
+        id,
+        projectId: project.id,
+        tmuxTarget: '%1',
+        tmuxSocket: '/tmp/tmux-1/default',
+        tmuxServerPid: 7,
+        cardIdHint: card.id,
+        claudePid: 42,
+      });
+    }
+    setSessionState(before, 'second', 'working');
+    before.exec(`${withoutPausing} PRAGMA user_version = 8;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getCard(after, card.id).pauseAtPercent).toBeNull();
+    expect(getSession(after, 'second')).toMatchObject({
+      state: 'working',
+      cardId: card.id,
+      tmuxTarget: '%1',
+      claudePid: 42,
+      pausedUntil: null,
+      pauseReason: null,
+    });
+    expect(
+      after
+        .prepare('SELECT id FROM session ORDER BY rowid')
+        .all()
+        .map((row) => row['id']),
+    ).toEqual(['first', 'second']);
   });
 });
 

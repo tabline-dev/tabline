@@ -77,15 +77,18 @@ export interface CardChanges {
   readonly description?: string;
   readonly status?: CardStatus;
   readonly autoSend?: boolean;
+  readonly pauseAtPercent?: number | null;
 }
 
 export function updateCard(db: DatabaseSync, cardId: number, changes: CardChanges): Card {
   return inTransaction(db, () => {
     const autoSend = changes.autoSend === undefined ? null : Number(changes.autoSend);
+    const pauseAtPercentGiven = Number(changes.pauseAtPercent !== undefined);
     const row = db
       .prepare(
         `UPDATE card SET title = coalesce(?, title), description = coalesce(?, description),
-         status = coalesce(?, status), auto_send = coalesce(?, auto_send), updated_at = ${nowSql}
+         status = coalesce(?, status), auto_send = coalesce(?, auto_send),
+         pause_at_percent = CASE WHEN ? THEN ? ELSE pause_at_percent END, updated_at = ${nowSql}
          WHERE id = ? RETURNING *`,
       )
       .get(
@@ -93,6 +96,8 @@ export function updateCard(db: DatabaseSync, cardId: number, changes: CardChange
         changes.description ?? null,
         changes.status ?? null,
         autoSend,
+        pauseAtPercentGiven,
+        changes.pauseAtPercent ?? null,
         cardId,
       );
     const card = toCard(column.requireRow(row, () => new CardNotFound(cardId)));
@@ -119,5 +124,6 @@ export function toCard(row: column.Row): Card {
     createdAt: column.text(row, 'created_at'),
     updatedAt: column.text(row, 'updated_at'),
     autoSend: column.integer(row, 'auto_send') === 1,
+    pauseAtPercent: column.nullableInteger(row, 'pause_at_percent'),
   };
 }

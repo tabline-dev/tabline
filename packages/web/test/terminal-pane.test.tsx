@@ -100,6 +100,10 @@ function session(overrides: Partial<Session> = {}): Session {
     titleKind: null,
     claudePid: null,
     contextCardId: null,
+    pausedUntil: null,
+    pauseReason: null,
+    contextPercent: null,
+    costUsd: null,
     ...overrides,
   };
 }

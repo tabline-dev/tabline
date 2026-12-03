@@ -11,6 +11,7 @@
   --working: #1f9d55;
   --waiting: #d97706;
   --idle: #8a8a84;
+  --paused: light-dark(#a16207, #e3b341);
   --danger: light-dark(#c53030, #ff7b72);
   --radius: 8px;
   --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -789,6 +790,10 @@ button.status-item:hover {
 
 .badge-waiting::before {
   background: var(--waiting);
+}
+
+.badge-paused::before {
+  background: var(--paused);
 }
 
 .badge-none::before {

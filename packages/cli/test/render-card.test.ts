@@ -35,6 +35,7 @@ const view = (overrides: Partial<CardView> = {}): CardView => ({
     createdAt: at,
     updatedAt: at,
     autoSend: false,
+    pauseAtPercent: null,
   },
   project: { id: 1, path: '/work/app', name: 'app' },
   items: [item(1, 'Reproduce', true), item(2, 'Patch', false)],

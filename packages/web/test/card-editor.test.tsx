@@ -53,6 +53,10 @@ const runningSession = {
   titleKind: null,
   claudePid: null,
   contextCardId: null,
+  pausedUntil: null,
+  pauseReason: null,
+  contextPercent: null,
+  costUsd: null,
 };
 
 function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) {

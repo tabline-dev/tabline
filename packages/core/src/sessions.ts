@@ -9,6 +9,8 @@ import { inTransaction } from './transaction.ts';
 import {
   type Card,
   type CardView,
+  type PauseReason,
+  pauseReasons,
   type Session,
   type SessionState,
   type SessionSummary,
@@ -121,9 +123,22 @@ export function getSession(db: DatabaseSync, sessionId: string): Session {
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
+const keptWhilePaused = (state: string) =>
+  `CASE WHEN state = 'paused' THEN 'paused' ELSE ${state} END`;
+
+function pauseKeptWith(newState: string): string {
+  return `pause_reason = CASE WHEN ${newState} = 'paused' THEN pause_reason END,
+    paused_until = CASE WHEN ${newState} = 'paused' THEN paused_until END`;
+}
+
 export function setSessionState(db: DatabaseSync, sessionId: string, state: SessionState): Session {
+  const newState = state === 'waiting_for_you' ? keptWhilePaused('?1') : '?1';
   const row = db
-    .prepare(`UPDATE session SET state = ?, last_activity_at = ${nowSql} WHERE id = ? RETURNING *`)
+    .prepare(
+      `UPDATE session SET state = ${newState}, ${pauseKeptWith(newState)},
+         last_activity_at = ${nowSql}
+       WHERE id = ?2 RETURNING *`,
+    )
     .get(state, sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
@@ -135,10 +150,67 @@ export function recordStop(
 ): Session {
   const row = db
     .prepare(
-      `UPDATE session SET state = 'waiting_for_you', last_message = coalesce(?, last_message), last_activity_at = ${nowSql} WHERE id = ? RETURNING *`,
+      `UPDATE session SET state = ${keptWhilePaused("'waiting_for_you'")}, last_message = coalesce(?, last_message), last_activity_at = ${nowSql} WHERE id = ? RETURNING *`,
     )
     .get(lastMessage, sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function pauseSession(
+  db: DatabaseSync,
+  sessionId: string,
+  reason: PauseReason,
+  until: string | null,
+): Session {
+  const row = db
+    .prepare(
+      `UPDATE session SET state = 'paused', pause_reason = ?, paused_until = ?,
+         last_activity_at = ${nowSql}
+       WHERE id = ? RETURNING *`,
+    )
+    .get(reason, until, sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function clearPause(db: DatabaseSync, sessionId: string): Session {
+  const row = db
+    .prepare(
+      `UPDATE session SET state = CASE WHEN state = 'paused' THEN 'idle' ELSE state END,
+         pause_reason = NULL, paused_until = NULL
+       WHERE id = ? RETURNING *`,
+    )
+    .get(sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function usagePausesDue(db: DatabaseSync, now: Date): Session[] {
+  return db
+    .prepare(
+      `SELECT * FROM session
+       WHERE state = 'paused' AND pause_reason = 'usage' AND paused_until <= ?
+       ORDER BY paused_until, rowid`,
+    )
+    .all(now.toISOString())
+    .map(toSession);
+}
+
+export interface SessionReadings {
+  readonly contextPercent: number | null;
+  readonly costUsd: number | null;
+}
+
+export function recordSessionReadings(
+  db: DatabaseSync,
+  sessionId: string,
+  readings: SessionReadings,
+): boolean {
+  const result = db
+    .prepare(
+      `UPDATE session SET context_percent = ?1, cost_usd = ?2
+       WHERE id = ?3 AND (context_percent IS NOT ?1 OR cost_usd IS NOT ?2)`,
+    )
+    .run(readings.contextPercent, readings.costUsd, sessionId);
+  return Number(result.changes) > 0;
 }
 
 export function attachSessionToCard(db: DatabaseSync, sessionId: string, cardId: number): Session {
@@ -227,7 +299,7 @@ export function createCardForSession(db: DatabaseSync, sessionId: string): CardV
   });
 }
 
-function toSession(row: column.Row): Session {
+export function toSession(row: column.Row): Session {
   return {
     id: column.text(row, 'id'),
     projectId: column.integer(row, 'project_id'),
@@ -243,6 +315,10 @@ function toSession(row: column.Row): Session {
     titleKind: column.nullableOneOf(row, 'title_kind', sessionTitleKinds),
     claudePid: column.nullableInteger(row, 'claude_pid'),
     contextCardId: column.nullableInteger(row, 'context_card_id'),
+    pausedUntil: column.nullableText(row, 'paused_until'),
+    pauseReason: column.nullableOneOf(row, 'pause_reason', pauseReasons),
+    contextPercent: column.nullableNumber(row, 'context_percent'),
+    costUsd: column.nullableNumber(row, 'cost_usd'),
   };
 }
 

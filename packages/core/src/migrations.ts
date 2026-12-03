@@ -104,6 +104,44 @@ const migrations: readonly string[] = [
   ALTER TABLE plan_item ADD COLUMN awaiting_send INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE card ADD COLUMN auto_send INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  CREATE TABLE session_with_pause (
+    id TEXT PRIMARY KEY,
+    project_id INTEGER NOT NULL REFERENCES project (id),
+    card_id INTEGER REFERENCES card (id) ON DELETE SET NULL,
+    tmux_target TEXT,
+    state TEXT NOT NULL DEFAULT 'idle' CHECK (state IN ('working', 'waiting_for_you', 'idle', 'paused', 'ended')),
+    started_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_activity_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_message TEXT,
+    tmux_socket TEXT,
+    tmux_server_pid INTEGER,
+    title TEXT,
+    title_kind TEXT,
+    claude_pid INTEGER,
+    context_card_id INTEGER,
+    paused_until TEXT,
+    pause_reason TEXT CHECK (pause_reason IN ('usage', 'manual')),
+    context_percent REAL,
+    cost_usd REAL
+  );
+  INSERT INTO session_with_pause (rowid, id, project_id, card_id, tmux_target, state, started_at, last_activity_at, last_message, tmux_socket, tmux_server_pid, title, title_kind, claude_pid, context_card_id)
+    SELECT rowid, id, project_id, card_id, tmux_target, state, started_at, last_activity_at, last_message, tmux_socket, tmux_server_pid, title, title_kind, claude_pid, context_card_id FROM session;
+  DROP TABLE session;
+  ALTER TABLE session_with_pause RENAME TO session;
+  CREATE INDEX session_by_card ON session (card_id);
+
+  ALTER TABLE card ADD COLUMN pause_at_percent INTEGER CHECK (pause_at_percent BETWEEN 50 AND 100);
+
+  CREATE TABLE usage_snapshot (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    five_hour_percent REAL,
+    five_hour_resets_at TEXT,
+    seven_day_percent REAL,
+    seven_day_resets_at TEXT,
+    observed_at TEXT NOT NULL
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

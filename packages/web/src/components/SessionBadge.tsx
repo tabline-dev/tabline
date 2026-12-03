@@ -3,7 +3,7 @@ import { clockTime } from '../time.ts';
 
 export interface Badge {
   readonly label: string;
-  readonly tone: 'working' | 'waiting' | 'idle' | 'none';
+  readonly tone: 'working' | 'waiting' | 'idle' | 'paused' | 'none';
 }
 
 export function badgeOf(session: Session | null): Badge {
@@ -14,6 +14,8 @@ export function badgeOf(session: Session | null): Badge {
       return { label: 'Waiting for you', tone: 'waiting' };
     case 'idle':
       return { label: 'Idle', tone: 'idle' };
+    case 'paused':
+      return { label: 'Paused', tone: 'paused' };
     case 'ended':
       return { label: 'Ended', tone: 'none' };
     case undefined:

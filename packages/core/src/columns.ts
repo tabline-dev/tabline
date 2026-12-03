@@ -29,6 +29,15 @@ export function nullableInteger(row: Row, column: string): number | null {
   return row[column] === null ? null : integer(row, column);
 }
 
+export function nullableNumber(row: Row, column: string): number | null {
+  const value = row[column];
+  if (value === null) return null;
+  if (typeof value !== 'number') {
+    throw new TypeError(`Column ${column} holds ${typeof value}, expected a number`);
+  }
+  return value;
+}
+
 export function oneOf<T extends string>(row: Row, column: string, allowed: readonly T[]): T {
   const value = text(row, column);
   const match = allowed.find((candidate) => candidate === value);

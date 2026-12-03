@@ -42,20 +42,32 @@ export { ensureProject, findProjectByPath, getProject, listProjects } from './pr
 export {
   attachSessionToCard,
   cardOfSession,
+  clearPause,
   createCardForSession,
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  pauseSession,
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
   recordCardContext,
   recordLaunch,
   recordSession,
+  recordSessionReadings,
   recordStop,
   type SessionLaunch,
+  type SessionReadings,
   sessionsOfCard,
   setSessionState,
   tmuxSocketsInUse,
+  usagePausesDue,
 } from './sessions.ts';
 export { inTransaction } from './transaction.ts';
 export * from './types.ts';
+export {
+  latestUsage,
+  type PauseCheck,
+  pauseCheckOf,
+  recordUsage,
+  usageLimitReached,
+} from './usage.ts';
