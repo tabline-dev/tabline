@@ -71,6 +71,7 @@ export interface Session {
   readonly title: string | null;
   readonly titleKind: SessionTitleKind | null;
   readonly claudePid: number | null;
+  readonly contextCardId: number | null;
 }
 
 export interface CardView {

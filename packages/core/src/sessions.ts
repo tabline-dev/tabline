@@ -106,6 +106,17 @@ export function attachSessionToCard(db: DatabaseSync, sessionId: string, cardId:
   });
 }
 
+export function recordCardContext(
+  db: DatabaseSync,
+  sessionId: string,
+  cardId: number | null,
+): Session {
+  const row = db
+    .prepare('UPDATE session SET context_card_id = ? WHERE id = ? RETURNING *')
+    .get(cardId, sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
 export function sessionsOfCard(db: DatabaseSync, cardId: number): Session[] {
   return db
     .prepare('SELECT * FROM session WHERE card_id = ? ORDER BY started_at DESC, rowid DESC')
@@ -186,6 +197,7 @@ function toSession(row: column.Row): Session {
     title: column.nullableText(row, 'title'),
     titleKind: column.nullableOneOf(row, 'title_kind', sessionTitleKinds),
     claudePid: column.nullableInteger(row, 'claude_pid'),
+    contextCardId: column.nullableInteger(row, 'context_card_id'),
   };
 }
 

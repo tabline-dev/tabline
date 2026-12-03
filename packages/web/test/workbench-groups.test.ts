@@ -35,6 +35,7 @@ function summary(
             title: null,
             titleKind: null,
             claudePid: null,
+            contextCardId: null,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',

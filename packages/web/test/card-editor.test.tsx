@@ -44,6 +44,7 @@ const runningSession = {
   title: null,
   titleKind: null,
   claudePid: null,
+  contextCardId: null,
 };
 
 function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) {

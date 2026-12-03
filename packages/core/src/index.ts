@@ -36,6 +36,7 @@ export {
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  recordCardContext,
   recordSession,
   recordStop,
   sessionsOfCard,

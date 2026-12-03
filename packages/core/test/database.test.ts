@@ -15,8 +15,8 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
-const withoutSessionTitles =
-  'ALTER TABLE session DROP COLUMN title; ALTER TABLE session DROP COLUMN title_kind; ALTER TABLE session DROP COLUMN claude_pid;';
+const withoutCardContext = 'ALTER TABLE session DROP COLUMN context_card_id;';
+const withoutSessionTitles = `${withoutCardContext} ALTER TABLE session DROP COLUMN title; ALTER TABLE session DROP COLUMN title_kind; ALTER TABLE session DROP COLUMN claude_pid;`;
 
 function projectCount(db: DatabaseSync): unknown {
   return db.prepare('SELECT count(*) AS n FROM project').get()?.['n'];
@@ -135,6 +135,27 @@ describe('upgrading a database from before session titles and process ids existe
       titleKind: null,
       claudePid: null,
     });
+  });
+});
+
+describe('upgrading a database from before the card context was tracked', () => {
+  it('adds the card a session last had in its context, unknown for existing sessions', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.exec(`${withoutCardContext} PRAGMA user_version = 5;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getSession(after, 's1').contextCardId).toBeNull();
   });
 });
 

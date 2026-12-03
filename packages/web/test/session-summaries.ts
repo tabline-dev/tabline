@@ -25,6 +25,7 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       title: options.title ?? null,
       titleKind: options.title === undefined || options.title === null ? null : 'ai-title',
       claudePid: options.claudePid ?? null,
+      contextCardId: null,
       state: options.state ?? 'idle',
       startedAt: '2026-12-01T10:00:00.000Z',
       lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',

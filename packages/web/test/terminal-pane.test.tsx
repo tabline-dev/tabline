@@ -71,6 +71,7 @@ function session(overrides: Partial<Session> = {}): Session {
     title: null,
     titleKind: null,
     claudePid: null,
+    contextCardId: null,
     ...overrides,
   };
 }

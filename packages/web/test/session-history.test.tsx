@@ -15,6 +15,7 @@ function session(overrides: Partial<Session>): Session {
     title: null,
     titleKind: null,
     claudePid: null,
+    contextCardId: null,
     state: 'ended',
     startedAt: '2026-11-27T10:00:00.000Z',
     lastActivityAt: '2026-11-27T10:30:00.000Z',

@@ -76,6 +76,9 @@ const migrations: readonly string[] = [
   ALTER TABLE session ADD COLUMN title_kind TEXT;
   ALTER TABLE session ADD COLUMN claude_pid INTEGER;
   `,
+  `
+  ALTER TABLE session ADD COLUMN context_card_id INTEGER;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

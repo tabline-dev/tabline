@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { databasePath, openDatabase } from '@tracker/core';
+import { attachSessionToCard, databasePath, openDatabase } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import {
+  cardAttachedNotice,
   cardContextReminder,
   contextLimit,
   continueInProgressInstruction,
@@ -428,6 +429,65 @@ describe('session state hooks', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1');
     expect(sessionIn(sandbox, 's1').state).toBe('ended');
+  });
+});
+
+describe('card context after the session started', () => {
+  function bindInDatabase(sandbox: Sandbox, sessionId: string, cardId: number) {
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      attachSessionToCard(db, sessionId, cardId);
+    } finally {
+      db.close();
+    }
+  }
+
+  it('gives a session bound to a card after it started the card on its next prompt, once', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    sandbox.run(['card', 'new', 'TG Bot', '--item', 'Write the plan']);
+    bindInDatabase(sandbox, 's1', 1);
+    const first = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(first.status).toBe(0);
+    const output: unknown = JSON.parse(first.stdout);
+    expect(output).toMatchObject({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit' } });
+    const context = contextOf(first.stdout);
+    expect(context.startsWith(cardAttachedNotice(1))).toBe(true);
+    expect(context).toContain('Tracker card #1: TG Bot [in_progress]');
+    expect(context).toContain('[ ] 1. Write the plan');
+    expect(context.endsWith(cardContextReminder)).toBe(true);
+    expect(sessionIn(sandbox, 's1').state).toBe('working');
+    const second = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(second.stdout).toBe('');
+  });
+
+  it('gives nothing more on a prompt to a session that started with its card', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CARD_ID: '1' },
+    });
+    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+  });
+
+  it('gives nothing on a prompt to a session without a card', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+  });
+
+  it('gives the new card when the session moves to another card', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'First']);
+    sandbox.run(['card', 'new', 'Second']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CARD_ID: '1' },
+    });
+    bindInDatabase(sandbox, 's1', 2);
+    const context = contextOf(
+      sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout,
+    );
+    expect(context).toContain('Tracker card #2: Second');
   });
 });
 

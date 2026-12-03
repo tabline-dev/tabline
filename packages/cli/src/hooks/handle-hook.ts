@@ -10,6 +10,7 @@ import {
   type HandoffKey,
   inTransaction,
   listCardSummaries,
+  recordCardContext,
   recordHandoff,
   recordSession,
   recordStop,
@@ -35,6 +36,10 @@ export const unattachedContext =
 export const cardContextReminder =
   '\n\nThis session works on the card above. Keep it current as you go: see the tracker skill.';
 
+export function cardAttachedNotice(cardId: number): string {
+  return `This session was attached to tracker card #${String(cardId)} on the board after it started. The card follows.\n\n`;
+}
+
 export const continueInProgressInstruction =
   '\n\nCards already in progress in this project. If you are continuing one of them, run `trk card take <id>` instead of creating a new card:';
 
@@ -54,7 +59,7 @@ export function handleHook(event: string, input: HookInput, db: DatabaseSync, io
       startSession(input, db, io);
       return;
     case 'user-prompt-submit':
-      setSessionState(db, sight(input, db, io).id, 'working');
+      submitPrompt(input, db, io);
       return;
     case 'notification':
       if (input.notificationType !== null && waitingNotificationTypes.has(input.notificationType)) {
@@ -149,13 +154,31 @@ function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const additionalContext =
     session.cardId === null
       ? unattachedContextWith(inProgressCardsOf(db, session.projectId))
-      : renderCard(getCardView(db, session.cardId), {
-          recentNotes: 3,
-          maxLength: contextLimit - cardContextReminder.length,
-        }) + cardContextReminder;
-  io.out(
-    JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }),
+      : cardContext(db, session.cardId, contextLimit);
+  recordCardContext(db, session.id, session.cardId);
+  writeContext(io, 'SessionStart', additionalContext);
+}
+
+function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
+  const session = setSessionState(db, sight(input, db, io).id, 'working');
+  if (session.cardId === null || session.cardId === session.contextCardId) return;
+  const notice = cardAttachedNotice(session.cardId);
+  const additionalContext = notice + cardContext(db, session.cardId, contextLimit - notice.length);
+  recordCardContext(db, session.id, session.cardId);
+  writeContext(io, 'UserPromptSubmit', additionalContext);
+}
+
+function cardContext(db: DatabaseSync, cardId: number, limit: number): string {
+  return (
+    renderCard(getCardView(db, cardId), {
+      recentNotes: 3,
+      maxLength: limit - cardContextReminder.length,
+    }) + cardContextReminder
   );
+}
+
+function writeContext(io: Io, hookEventName: string, additionalContext: string): void {
+  io.out(JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext } }));
 }
 
 function inProgressCardsOf(db: DatabaseSync, projectId: number): CardSummary[] {
