@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  parseTerminalLook,
   parseTextSize,
   parseTheme,
   terminalFontSizeOf,
@@ -13,6 +14,16 @@ describe('parseTheme', () => {
 
   it.each([null, '', 'blue', 'Dark'])('follows the system for %j', (raw) => {
     expect(parseTheme(raw)).toBe('system');
+  });
+});
+
+describe('parseTerminalLook', () => {
+  it.each(['system', 'tracker'] as const)('reads the stored %s terminal look', (look) => {
+    expect(parseTerminalLook(look)).toBe(look);
+  });
+
+  it.each([null, '', 'gnome'])('follows the system terminal for %j', (raw) => {
+    expect(parseTerminalLook(raw)).toBe('system');
   });
 });
 

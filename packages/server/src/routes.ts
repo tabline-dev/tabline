@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { JsonObject } from './http-json.ts';
+import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
 
 export interface RouteContext {
@@ -9,6 +10,7 @@ export interface RouteContext {
   readonly query: URLSearchParams;
   readonly tmux: Tmux;
   readonly env: NodeJS.ProcessEnv;
+  readonly terminalTheme: (refresh: boolean) => Promise<TerminalTheme>;
 }
 
 export interface RouteResult {

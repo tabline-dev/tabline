@@ -189,6 +189,13 @@ export const apiRoutes: readonly Route[] = [
     handle: ({ db }) => ok(listLiveSessions(db)),
   },
   {
+    method: 'GET',
+    pattern: /^\/api\/terminal-theme$/,
+    changesData: false,
+    handle: async ({ query, terminalTheme }) =>
+      ok(await terminalTheme(query.get('refresh') === '1')),
+  },
+  {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/card$/,
     changesData: true,

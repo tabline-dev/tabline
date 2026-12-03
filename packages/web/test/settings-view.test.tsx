@@ -1,10 +1,18 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SystemTerminalTheme } from '../src/api/client.ts';
+import { recordedSystemTheme } from './system-terminal-theme.ts';
 
 const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
+const systemTerminal: { theme: SystemTerminalTheme | null } = vi.hoisted(() => ({
+  theme: null,
+}));
 
 vi.mock('../src/api/client.ts', () => ({ addProject }));
+vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
+  useSystemTerminalTheme: () => systemTerminal.theme,
+}));
 
 const { SettingsView } = await import('../src/components/SettingsView.tsx');
 
@@ -23,6 +31,7 @@ describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
     addProject.mockReset();
+    systemTerminal.theme = recordedSystemTheme;
   });
 
   it('shows its groups in order under one heading', () => {
@@ -60,6 +69,35 @@ describe('SettingsView', () => {
     render(<SettingsView projects={projects} notifications={idleNotifications} />);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Small' }).checked).toBe(true);
+  });
+
+  it('uses the system terminal colours by default when a GNOME Terminal profile is found', () => {
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    const colors = within(group('Appearance')).getByRole('radiogroup', {
+      name: 'Terminal colors',
+    });
+    const system = within(colors).getByRole<HTMLInputElement>('radio', {
+      name: 'System terminal',
+    });
+    expect(system.checked).toBe(true);
+    expect(system.disabled).toBe(false);
+  });
+
+  it('remembers the Tracker terminal colours', async () => {
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Tracker' }));
+    expect(localStorage.getItem('tracker.terminalTheme')).toBe('tracker');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tracker' }).checked).toBe(true);
+  });
+
+  it('disables the system terminal colours and says why when no profile is found', () => {
+    systemTerminal.theme = { source: 'none' };
+    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    const system = screen.getByRole<HTMLInputElement>('radio', { name: 'System terminal' });
+    expect(system.disabled).toBe(true);
+    expect(system.checked).toBe(false);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tracker' }).checked).toBe(true);
+    expect(within(group('Appearance')).getByText('No GNOME Terminal profile found')).toBeDefined();
   });
 
   it('disables the notifications toggle and says why when they are unavailable', () => {

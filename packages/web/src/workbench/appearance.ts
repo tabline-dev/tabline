@@ -1,8 +1,10 @@
 export type Theme = 'system' | 'light' | 'dark';
 export type TextSize = 'small' | 'medium' | 'large';
+export type TerminalLook = 'system' | 'tracker';
 
 export const themes: readonly Theme[] = ['system', 'light', 'dark'];
 export const textSizes: readonly TextSize[] = ['small', 'medium', 'large'];
+export const terminalLooks: readonly TerminalLook[] = ['system', 'tracker'];
 
 export const textSizePixels: Readonly<Record<TextSize, number>> = {
   small: 14,
@@ -18,6 +20,10 @@ export function parseTheme(raw: string | null): Theme {
 
 export function parseTextSize(raw: string | null): TextSize {
   return textSizes.find((size) => size === raw) ?? 'medium';
+}
+
+export function parseTerminalLook(raw: string | null): TerminalLook {
+  return terminalLooks.find((look) => look === raw) ?? 'system';
 }
 
 export function terminalFontSizeOf(textSize: TextSize): number {

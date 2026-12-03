@@ -3,27 +3,36 @@ import type { Session } from '@tracker/core/types';
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resumeHereWarning } from '../src/components/SessionControls.tsx';
+import type { TerminalAppearance } from '../src/terminal-appearance.ts';
 import type { TerminalSource } from '../src/terminal-state.ts';
+import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { startSession } = vi.hoisted(() => ({ startSession: vi.fn() }));
+const { startSession, getTerminalTheme } = vi.hoisted(() => ({
+  startSession: vi.fn(),
+  getTerminalTheme: vi.fn(),
+}));
 const terminalMounts = vi.hoisted(() => ({ sources: [] as unknown[] }));
 
-vi.mock('../src/api/client.ts', () => ({ startSession }));
+vi.mock('../src/api/client.ts', () => ({ startSession, getTerminalTheme }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
   TerminalView: ({
     source,
     onClosed,
-    fontSize,
+    appearance,
   }: {
     source: TerminalSource;
     onClosed: () => void;
-    fontSize: number;
+    appearance: TerminalAppearance;
   }) => {
     useEffect(() => {
       terminalMounts.sources.push(source);
     }, [source]);
     return (
-      <div data-testid="terminal-view" data-font-size={String(fontSize)}>
+      <div
+        data-testid="terminal-view"
+        data-font-size={String(appearance.fontSize)}
+        data-background={appearance.theme.background ?? 'tracker'}
+      >
         <button type="button" onClick={onClosed}>
           drop connection
         </button>
@@ -60,14 +69,27 @@ function renderPane(sessions: readonly Session[]) {
 describe('TerminalPane', () => {
   beforeEach(() => {
     startSession.mockReset();
+    getTerminalTheme.mockResolvedValue(recordedSystemTheme);
     terminalMounts.sources = [];
     localStorage.clear();
   });
 
-  it('sizes the terminal font by the chosen text size', async () => {
+  it('sizes the terminal font by the chosen text size with the Tracker look', async () => {
+    localStorage.setItem('tracker.textSize', 'large');
+    localStorage.setItem('tracker.terminalTheme', 'tracker');
+    renderPane([session()]);
+    const view = await screen.findByTestId('terminal-view');
+    expect(view.dataset['fontSize']).toBe('15');
+    expect(view.dataset['background']).toBe('tracker');
+  });
+
+  it('gives the terminal the look of the system terminal by default', async () => {
     localStorage.setItem('tracker.textSize', 'large');
     renderPane([session()]);
-    expect((await screen.findByTestId('terminal-view')).dataset['fontSize']).toBe('15');
+    await waitFor(() => {
+      expect(screen.getByTestId('terminal-view').dataset['background']).toBe('#300a24');
+    });
+    expect(screen.getByTestId('terminal-view').dataset['fontSize']).toBe('17');
   });
 
   it('attaches the terminal of a live tmux session by itself', async () => {

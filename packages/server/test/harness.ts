@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import { startServer } from '../src/index.ts';
+import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const neverReconcileMs = 2 ** 31 - 1;
@@ -27,6 +28,7 @@ export interface TestServerOptions {
   readonly allowedOrigins?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
   readonly maxTerminals?: number;
+  readonly terminalThemeSystem?: TerminalThemeSystem;
 }
 
 export function tempHome(): string {
@@ -44,6 +46,9 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     reconcileMs: neverReconcileMs,
     ...(options.env === undefined ? {} : { env: options.env }),
     ...(options.maxTerminals === undefined ? {} : { maxTerminals: options.maxTerminals }),
+    ...(options.terminalThemeSystem === undefined
+      ? {}
+      : { terminalThemeSystem: options.terminalThemeSystem }),
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

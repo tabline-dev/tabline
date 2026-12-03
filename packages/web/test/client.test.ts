@@ -7,8 +7,15 @@ const { rejectToken, currentToken } = vi.hoisted(() => ({
 
 vi.mock('../src/api/token.ts', () => ({ currentToken, rejectToken }));
 
-const { ApiError, addNote, createCard, createCardForSession, listCards, listSessions } =
-  await import('../src/api/client.ts');
+const {
+  ApiError,
+  addNote,
+  createCard,
+  createCardForSession,
+  getTerminalTheme,
+  listCards,
+  listSessions,
+} = await import('../src/api/client.ts');
 
 const fetchMock = vi.fn();
 
@@ -104,6 +111,16 @@ describe('client requests', () => {
     answer(200, [{ session: { id: 's' } }]);
     expect(await listSessions()).toEqual([{ session: { id: 's' } }]);
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions', {
+      method: 'GET',
+      headers: { authorization: 'Bearer secret' },
+      body: null,
+    });
+  });
+
+  it('asks for the system terminal theme', async () => {
+    answer(200, { source: 'none' });
+    expect(await getTerminalTheme()).toEqual({ source: 'none' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/terminal-theme', {
       method: 'GET',
       headers: { authorization: 'Bearer secret' },
       body: null,

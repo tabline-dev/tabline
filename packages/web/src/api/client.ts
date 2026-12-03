@@ -29,6 +29,23 @@ export interface ItemChanges {
   readonly done?: boolean;
 }
 
+export interface TerminalColors {
+  readonly foreground: string;
+  readonly background: string;
+}
+
+export interface GnomeTerminalTheme extends TerminalColors {
+  readonly source: 'gnome-terminal';
+  readonly bold: string | null;
+  readonly cursor: TerminalColors | null;
+  readonly palette: readonly string[];
+  readonly font: { readonly family: string; readonly points: number } | null;
+  readonly cursorShape: 'block' | 'ibeam' | 'underline';
+  readonly cursorBlink: boolean;
+}
+
+export type SystemTerminalTheme = GnomeTerminalTheme | { readonly source: 'none' };
+
 interface Answer {
   readonly status: number;
   readonly payload: unknown;
@@ -67,6 +84,10 @@ const cardPath = (cardId: number) => `/api/cards/${String(cardId)}`;
 
 export function listProjects(): Promise<readonly Project[]> {
   return request('GET', '/api/projects') as Promise<readonly Project[]>;
+}
+
+export function getTerminalTheme(): Promise<SystemTerminalTheme> {
+  return request('GET', '/api/terminal-theme') as Promise<SystemTerminalTheme>;
 }
 
 export function addProject(path: string): Promise<Project> {

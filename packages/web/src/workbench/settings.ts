@@ -1,4 +1,4 @@
-import { parseTextSize, parseTheme } from './appearance.ts';
+import { parseTerminalLook, parseTextSize, parseTheme } from './appearance.ts';
 import { parseStoredPaneLayout } from './pane-layout.ts';
 import { createStoredSetting } from './stored-setting.ts';
 
@@ -8,6 +8,12 @@ export const textSizeSetting = createStoredSetting(
   'tracker.textSize',
   parseTextSize,
   (size) => size,
+);
+
+export const terminalLookSetting = createStoredSetting(
+  'tracker.terminalTheme',
+  parseTerminalLook,
+  (look) => look,
 );
 
 export const paneLayoutSetting = createStoredSetting(

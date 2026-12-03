@@ -1,8 +1,9 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { useEffect, useRef } from 'react';
+import { type CSSProperties, useEffect, useRef } from 'react';
 import { currentToken } from '../api/token.ts';
+import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
@@ -38,21 +39,34 @@ export interface TerminalViewProps {
   readonly onClosed?: () => void;
   readonly focusOnMount?: boolean;
   readonly onFocused?: () => void;
-  readonly fontSize?: number;
+  readonly appearance: TerminalAppearance;
 }
 
-const defaultFontSize = 13;
+function terminalOptionsOf(appearance: TerminalAppearance) {
+  return {
+    theme: appearance.theme,
+    fontFamily: appearance.fontFamily,
+    fontSize: appearance.fontSize,
+    cursorStyle: appearance.cursorStyle,
+    cursorBlink: appearance.cursorBlink,
+  };
+}
+
+function backgroundStyleOf(appearance: TerminalAppearance): CSSProperties {
+  const background = appearance.theme.background;
+  return background === undefined ? {} : ({ '--terminal-background': background } as CSSProperties);
+}
 
 export function TerminalView({
   source,
   onClosed,
   focusOnMount = false,
   onFocused,
-  fontSize = defaultFontSize,
+  appearance,
 }: TerminalViewProps) {
   const container = useRef<HTMLElement>(null);
-  const initialFontSize = useRef(fontSize);
-  const changeFontSize = useRef<((size: number) => void) | null>(null);
+  const initialAppearance = useRef(appearance);
+  const changeAppearance = useRef<((next: TerminalAppearance) => void) | null>(null);
   const closedHandler = useRef(onClosed);
   const focusRequest = useRef({ focusOnMount, onFocused });
   useEffect(() => {
@@ -64,7 +78,7 @@ export function TerminalView({
     const host = container.current;
     if (host === null) return;
     let disposed = false;
-    const terminal = new Terminal({ cursorBlink: true, fontSize: initialFontSize.current });
+    const terminal = new Terminal(terminalOptionsOf(initialAppearance.current));
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.attachCustomKeyEventHandler((event) => !event.defaultPrevented);
@@ -120,9 +134,8 @@ export function TerminalView({
       sendFrame({ type: 'resize', ...size });
     };
     const observer = new ResizeObserver(refit);
-    changeFontSize.current = (size) => {
-      if (terminal.options.fontSize === size) return;
-      terminal.options.fontSize = size;
+    changeAppearance.current = (next) => {
+      Object.assign(terminal.options, terminalOptionsOf(next));
       refit();
     };
     observer.observe(host);
@@ -133,7 +146,7 @@ export function TerminalView({
     }
     return () => {
       disposed = true;
-      changeFontSize.current = null;
+      changeAppearance.current = null;
       observer.disconnect();
       pacer.stop();
       typing.dispose();
@@ -143,8 +156,16 @@ export function TerminalView({
     };
   }, [parameter, value]);
   useEffect(() => {
-    initialFontSize.current = fontSize;
-    changeFontSize.current?.(fontSize);
-  }, [fontSize]);
-  return <section className="terminal" ref={container} aria-label="Terminal" />;
+    if (initialAppearance.current === appearance) return;
+    initialAppearance.current = appearance;
+    changeAppearance.current?.(appearance);
+  }, [appearance]);
+  return (
+    <section
+      className="terminal"
+      ref={container}
+      aria-label="Terminal"
+      style={backgroundStyleOf(appearance)}
+    />
+  );
 }

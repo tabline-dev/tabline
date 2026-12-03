@@ -1223,8 +1223,12 @@ button.status-item:hover {
 .terminal {
   flex: 1;
   min-height: 0;
-  background: var(--surface-sunk);
+  background: var(--terminal-background, var(--surface-sunk));
   padding: 6px;
+}
+
+.terminal .xterm .xterm-viewport {
+  background-color: var(--terminal-background, #000);
 }
 
 .button-primary {

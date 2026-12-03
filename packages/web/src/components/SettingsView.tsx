@@ -1,9 +1,22 @@
 import type { Project } from '@tracker/core/types';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { type TextSize, type Theme, textSizes, themes } from '../workbench/appearance.ts';
+import {
+  type TerminalLook,
+  type TextSize,
+  type Theme,
+  terminalLooks,
+  textSizes,
+  themes,
+} from '../workbench/appearance.ts';
 import { defaultPaneLayout } from '../workbench/pane-layout.ts';
-import { paneLayoutSetting, textSizeSetting, themeSetting } from '../workbench/settings.ts';
+import {
+  paneLayoutSetting,
+  terminalLookSetting,
+  textSizeSetting,
+  themeSetting,
+} from '../workbench/settings.ts';
 import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
+import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { AddProjectForm } from './ProjectMenu.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 
@@ -17,6 +30,11 @@ const textSizeLabels: Readonly<Record<TextSize, string>> = {
   small: 'Small',
   medium: 'Medium',
   large: 'Large',
+};
+
+const terminalLookLabels: Readonly<Record<TerminalLook, string>> = {
+  system: 'System terminal',
+  tracker: 'Tracker',
 };
 
 function SettingsGroup({
@@ -45,6 +63,13 @@ interface SegmentedChoiceProps<T extends string> {
   readonly options: readonly T[];
   readonly labels: Readonly<Record<T, string>>;
   readonly setting: StoredSetting<T>;
+  readonly unavailable?: UnavailableOption<T> | null;
+}
+
+interface UnavailableOption<T extends string> {
+  readonly option: T;
+  readonly instead: T;
+  readonly reason: string;
 }
 
 function SegmentedChoice<T extends string>({
@@ -53,8 +78,10 @@ function SegmentedChoice<T extends string>({
   options,
   labels,
   setting,
+  unavailable = null,
 }: SegmentedChoiceProps<T>) {
-  const chosen = useStoredSetting(setting);
+  const stored = useStoredSetting(setting);
+  const chosen = stored === unavailable?.option ? unavailable.instead : stored;
   const labelId = `${name}-label`;
   return (
     <div className="settings-row">
@@ -69,6 +96,7 @@ function SegmentedChoice<T extends string>({
               name={name}
               value={option}
               checked={option === chosen}
+              disabled={option === unavailable?.option}
               onChange={() => {
                 setting.write(option);
               }}
@@ -77,7 +105,28 @@ function SegmentedChoice<T extends string>({
           </label>
         ))}
       </div>
+      {unavailable !== null && <span className="muted">{unavailable.reason}</span>}
     </div>
+  );
+}
+
+const noSystemTerminal: UnavailableOption<TerminalLook> = {
+  option: 'system',
+  instead: 'tracker',
+  reason: 'No GNOME Terminal profile found',
+};
+
+function TerminalColorsSetting() {
+  const systemTerminalTheme = useSystemTerminalTheme();
+  return (
+    <SegmentedChoice
+      name="terminal-colors"
+      label="Terminal colors"
+      options={terminalLooks}
+      labels={terminalLookLabels}
+      setting={terminalLookSetting}
+      unavailable={systemTerminalTheme?.source === 'none' ? noSystemTerminal : null}
+    />
   );
 }
 
@@ -198,6 +247,7 @@ export function SettingsView({ projects, notifications }: SettingsViewProps) {
           labels={textSizeLabels}
           setting={textSizeSetting}
         />
+        <TerminalColorsSetting />
       </SettingsGroup>
       <SettingsGroup id="notifications" title="Notifications">
         <NotificationsSetting notifications={notifications} />

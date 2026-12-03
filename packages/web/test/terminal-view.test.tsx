@@ -1,8 +1,35 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TerminalAppearance } from '../src/terminal-appearance.ts';
+
+interface TerminalOptions {
+  fontSize?: number;
+  fontFamily?: string;
+  theme?: object;
+  cursorStyle?: string;
+  cursorBlink?: boolean;
+}
+
+const trackerLook: TerminalAppearance = {
+  theme: {},
+  fontFamily: 'courier-new, courier, monospace',
+  fontSize: 13,
+  cursorStyle: 'block',
+  cursorBlink: true,
+};
+
+const systemLook: TerminalAppearance = {
+  theme: { foreground: '#ffffff', background: '#300a24', red: '#c01c28' },
+  fontFamily: '"Ubuntu Sans Mono", monospace',
+  fontSize: 17,
+  cursorStyle: 'bar',
+  cursorBlink: false,
+};
+
+const withFontSize = (fontSize: number): TerminalAppearance => ({ ...trackerLook, fontSize });
 
 const { fitCalls, fitResult, terminalSize, keyHandler, createdOptions } = vi.hoisted(() => ({
-  createdOptions: [] as { fontSize?: number }[],
+  createdOptions: [] as TerminalOptions[],
   keyHandler: { current: null as ((event: KeyboardEvent) => boolean) | null },
   fitCalls: { count: 0 },
   fitResult: { cols: 132, rows: 43 },
@@ -11,8 +38,8 @@ const { fitCalls, fitResult, terminalSize, keyHandler, createdOptions } = vi.hoi
 
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
-    options: { fontSize?: number };
-    constructor(options: { fontSize?: number } = {}) {
+    options: TerminalOptions;
+    constructor(options: TerminalOptions = {}) {
       this.options = { ...options };
       createdOptions.push(this.options);
     }
@@ -108,7 +135,7 @@ describe('TerminalView sizing', () => {
   });
 
   it('opens no socket while the host has no size', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} />);
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
     act(() => {
       resizeCallback();
     });
@@ -117,7 +144,9 @@ describe('TerminalView sizing', () => {
   });
 
   it('connects once at the real size when the host first gets one', () => {
-    const { container } = render(<TerminalView source={{ target: 'trk-1' }} />);
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
     setHostSize(host, 800, 600);
@@ -131,7 +160,9 @@ describe('TerminalView sizing', () => {
   });
 
   it('sends a resize frame when a connected host changes size later', () => {
-    const { container } = render(<TerminalView source={{ target: 'trk-1' }} />);
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
     setHostSize(host, 800, 600);
@@ -159,7 +190,7 @@ describe('TerminalView sizing', () => {
       get: () => 400,
     });
     try {
-      render(<TerminalView source={{ target: 'trk-1' }} />);
+      render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
       expect(fitCalls.count).toBe(1);
       expect(sizeOf(FakeSocket.instances[0])).toEqual({ cols: '132', rows: '43' });
     } finally {
@@ -187,13 +218,13 @@ describe('TerminalView keys', () => {
   };
 
   it('keeps a key the page already took as a shortcut away from the terminal', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} />);
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'w', code: 'KeyW', altKey: true }, true)).toBe(false);
     expect(terminalTakes({ key: '2', code: 'Digit2', altKey: true }, true)).toBe(false);
   });
 
   it('passes every key the page did not take to the terminal', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} />);
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'a', code: 'KeyA' })).toBe(true);
     expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
@@ -217,14 +248,59 @@ describe('TerminalView font', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens the terminal at the given font size', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} fontSize={15} />);
-    expect(createdOptions).toEqual([expect.objectContaining({ fontSize: 15 })]);
+  it('opens the terminal with the given colours, font and cursor', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={systemLook} />);
+    expect(createdOptions).toEqual([
+      {
+        theme: systemLook.theme,
+        fontFamily: systemLook.fontFamily,
+        fontSize: 17,
+        cursorStyle: 'bar',
+        cursorBlink: false,
+      },
+    ]);
+  });
+
+  it('hands the terminal background to the page around the cells', () => {
+    const { container, rerender } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={systemLook} />,
+    );
+    const host = container.querySelector<HTMLElement>('section');
+    expect(host?.style.getPropertyValue('--terminal-background')).toBe('#300a24');
+    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    expect(host?.style.getPropertyValue('--terminal-background')).toBe('');
+  });
+
+  it('switches colours, font and cursor in place, refits and keeps the connection', () => {
+    const { container, rerender } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
+    const host = container.querySelector('section');
+    if (host === null) throw new Error('no terminal host');
+    setHostSize(host, 800, 600);
+    act(() => {
+      resizeCallback();
+    });
+    fitResult.cols = 100;
+    fitResult.rows = 30;
+    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={systemLook} />);
+    expect(createdOptions).toHaveLength(1);
+    expect(createdOptions[0]).toEqual({
+      theme: systemLook.theme,
+      fontFamily: systemLook.fontFamily,
+      fontSize: 17,
+      cursorStyle: 'bar',
+      cursorBlink: false,
+    });
+    expect(FakeSocket.instances).toHaveLength(1);
+    expect(FakeSocket.instances[0]?.sent.map((frame): unknown => JSON.parse(frame))).toEqual([
+      { type: 'resize', cols: 100, rows: 30 },
+    ]);
   });
 
   it('changes the font size in place, refits and tells the server the new size', () => {
     const { container, rerender } = render(
-      <TerminalView source={{ target: 'trk-1' }} fontSize={13} />,
+      <TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(13)} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -234,7 +310,7 @@ describe('TerminalView font', () => {
     });
     fitResult.cols = 110;
     fitResult.rows = 36;
-    rerender(<TerminalView source={{ target: 'trk-1' }} fontSize={15} />);
+    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(15)} />);
     expect(createdOptions).toHaveLength(1);
     expect(createdOptions[0]?.fontSize).toBe(15);
     expect(FakeSocket.instances).toHaveLength(1);
@@ -244,8 +320,10 @@ describe('TerminalView font', () => {
   });
 
   it('sends no resize while a hidden terminal changes its font size', () => {
-    const { rerender } = render(<TerminalView source={{ target: 'trk-1' }} fontSize={13} />);
-    rerender(<TerminalView source={{ target: 'trk-1' }} fontSize={15} />);
+    const { rerender } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(13)} />,
+    );
+    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(15)} />);
     expect(createdOptions[0]?.fontSize).toBe(15);
     expect(fitCalls.count).toBe(0);
     expect(FakeSocket.instances).toHaveLength(0);

@@ -28,13 +28,15 @@ Open the board with `trk board`. It prints a link whose `#token=` part signs thi
 
 ## The workbench
 
-The web page is laid out like an editor. An activity bar on the left switches between three views: Dashboard (every project at a glance, with the sessions that need you first), Sessions and Settings (theme, text size, notifications, projects, pane layout and the shortcut list).
+The web page is laid out like an editor. An activity bar on the left switches between three views: Dashboard (every project at a glance, with the sessions that need you first), Sessions and Settings (theme, text size, terminal colors, notifications, projects, pane layout and the shortcut list).
 
 Sessions shows one tab per card you are following. Tabs open by themselves when a session starts or begins waiting for you, and each tab carries an indicator for its state: working, needs you, idle or ended. The status bar counts the sessions that need you and filters by project.
 
 An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its Move menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
 
 Press Ctrl+K (Cmd+K on macOS) to open the card picker: type to find a card, create one, switch project, add a project or toggle notifications. The `+` button after the tabs lists the live sessions not already open, including those started without a card; choosing one without a card makes a card for it and opens it. Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
+
+On Linux with GNOME Terminal, the embedded terminal takes the colours, font and cursor of your default GNOME Terminal profile. Choose Tracker under Settings → Terminal colors for the board's own look.
 
 Desktop notifications are off by default. Turn them on with the bell in the status bar or in Settings, and the browser tells you when a session starts waiting for you while you are in another window.
 

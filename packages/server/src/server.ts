@@ -22,6 +22,12 @@ import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
 import { serveStatic } from './static-files.ts';
 import { createTerminals, type Terminals } from './terminal.ts';
+import {
+  createSystemAccess,
+  createTerminalThemeCache,
+  type TerminalTheme,
+  type TerminalThemeSystem,
+} from './terminal-theme.ts';
 import { createTmux, type Tmux } from './tmux.ts';
 import { ensureToken } from './token.ts';
 
@@ -39,6 +45,7 @@ export interface ServerOptions {
   readonly reconcileMs?: number;
   readonly env?: NodeJS.ProcessEnv;
   readonly maxTerminals?: number;
+  readonly terminalThemeSystem?: TerminalThemeSystem;
 }
 
 export interface RunningServer {
@@ -56,6 +63,7 @@ interface Setup {
   readonly announceChange: () => void;
   readonly tmux: Tmux;
   readonly env: NodeJS.ProcessEnv;
+  readonly terminalTheme: (refresh: boolean) => Promise<TerminalTheme>;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -99,6 +107,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     announceChange: changes.announce,
     tmux: createTmux(env),
     env,
+    terminalTheme: createTerminalThemeCache(options.terminalThemeSystem ?? createSystemAccess(env)),
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -227,6 +236,7 @@ async function dispatch(
     query: url.searchParams,
     tmux: setup.tmux,
     env: setup.env,
+    terminalTheme: setup.terminalTheme,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();

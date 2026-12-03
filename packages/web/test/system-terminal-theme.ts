@@ -1,0 +1,30 @@
+import type { SystemTerminalTheme } from '../src/api/client.ts';
+
+export const recordedSystemTheme: SystemTerminalTheme = {
+  source: 'gnome-terminal',
+  foreground: '#ffffff',
+  background: '#300a24',
+  bold: null,
+  cursor: null,
+  palette: [
+    '#171421',
+    '#c01c28',
+    '#26a269',
+    '#a2734c',
+    '#12488b',
+    '#a347ba',
+    '#2aa1b3',
+    '#d0cfcc',
+    '#5e5c64',
+    '#f66151',
+    '#33da7a',
+    '#e9ad0c',
+    '#2a7bde',
+    '#c061cb',
+    '#33c7de',
+    '#ffffff',
+  ],
+  font: { family: 'Ubuntu Sans Mono', points: 13 },
+  cursorShape: 'block',
+  cursorBlink: true,
+};
