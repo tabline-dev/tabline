@@ -63,6 +63,11 @@ describe('groupOf', () => {
     expect(groupOf(summary(1, 'in_progress', 'working'))).toBe('working');
   });
 
+  it('puts a card whose session is paused in paused', () => {
+    expect(groupOf(summary(1, 'in_progress', 'paused'))).toBe('paused');
+    expect(groupOf(summary(2, 'done', 'paused'))).toBe('done');
+  });
+
   it('puts a backlog card with a working session in working', () => {
     expect(groupOf(summary(1, 'backlog', 'working'))).toBe('working');
   });
@@ -81,10 +86,11 @@ describe('groupOf', () => {
 
 describe('groupOrder and groupTitles', () => {
   it('lists the groups from most to least urgent with a title each', () => {
-    expect(groupOrder).toEqual(['needs-you', 'working', 'idle', 'backlog', 'done']);
+    expect(groupOrder).toEqual(['needs-you', 'working', 'paused', 'idle', 'backlog', 'done']);
     expect(groupOrder.map((name) => groupTitles[name])).toEqual([
       'Needs you',
       'Working',
+      'Paused',
       'Idle',
       'Backlog',
       'Done',

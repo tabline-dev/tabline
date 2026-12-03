@@ -39,14 +39,16 @@ function renderPanes() {
   );
 }
 
-function renderPanesWithSwitch(onChange: (checked: boolean) => void, checked = false) {
+function renderPanesWithControls(onClick: () => void = vi.fn()) {
   render(
     <CardPanes
       cardPane={<p>card body</p>}
       terminalPane={() => <div data-testid="terminal-body" />}
-      terminalSwitches={[
-        { label: 'Auto-send', description: 'Send new steps automatically', checked, onChange },
-      ]}
+      terminalControls={
+        <button type="button" onClick={onClick}>
+          Session settings
+        </button>
+      }
     />,
   );
 }
@@ -95,38 +97,22 @@ describe('CardPanes', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('shows the terminal settings as labelled switches in the Terminal pane title bar', async () => {
-    const onChange = vi.fn();
-    renderPanesWithSwitch(onChange);
-    const toggle = within(titleBarOf(terminalPane())).getByRole('switch', { name: 'Auto-send' });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(toggle.title).toBe('Send new steps automatically');
-    expect(toggle.textContent).toContain('Auto-send');
-    await userEvent.click(toggle);
-    expect(onChange).toHaveBeenCalledWith(true);
-  });
-
-  it('shows a terminal switch that is on as checked and turns it off', async () => {
-    const onChange = vi.fn();
-    renderPanesWithSwitch(onChange, true);
-    const toggle = screen.getByRole('switch', { name: 'Auto-send' });
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    await userEvent.click(toggle);
-    expect(onChange).toHaveBeenCalledWith(false);
-  });
-
-  it('keeps the terminal switches out of the Terminal pane menu', async () => {
-    renderPanesWithSwitch(vi.fn());
+  it('shows the terminal controls in the Terminal pane title bar, outside its menu', async () => {
+    const onClick = vi.fn();
+    renderPanesWithControls(onClick);
+    await userEvent.click(
+      within(titleBarOf(terminalPane())).getByRole('button', { name: 'Session settings' }),
+    );
+    expect(onClick).toHaveBeenCalledOnce();
     await userEvent.click(
       within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
-    expect(within(screen.getByRole('menu')).queryByRole('menuitemcheckbox')).toBeNull();
-    expect(within(screen.getByRole('menu')).queryByRole('switch')).toBeNull();
+    expect(within(screen.getByRole('menu')).queryByText('Session settings')).toBeNull();
   });
 
-  it('does not start dragging the pane when the switch is pressed', () => {
-    renderPanesWithSwitch(vi.fn());
-    fireEvent.pointerDown(screen.getByRole('switch', { name: 'Auto-send' }), {
+  it('does not start dragging the pane when a title bar control is pressed', () => {
+    renderPanesWithControls();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Session settings' }), {
       button: 0,
       pointerId: 1,
     });
@@ -353,10 +339,10 @@ describe('CardPanes', () => {
       });
     });
 
-    it('still shows the terminal switches in the title bar, without a pane menu', () => {
+    it('still shows the terminal controls in the title bar, without a pane menu', () => {
       emulateScreenWidth(800);
-      renderPanesWithSwitch(vi.fn());
-      expect(screen.getByRole('switch', { name: 'Auto-send' })).toBeDefined();
+      renderPanesWithControls();
+      expect(screen.getByRole('button', { name: 'Session settings' })).toBeDefined();
       expect(
         within(terminalPane()).queryByRole('button', { name: 'Terminal pane menu' }),
       ).toBeNull();

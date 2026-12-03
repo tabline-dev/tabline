@@ -27,6 +27,7 @@ import { usePageVisible } from '../workbench/use-page-visible.ts';
 import { useSessionProcess } from '../workbench/use-session-process.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { CopiesWarning } from './CopiesWarning.tsx';
+import { PausedSessionNotice } from './PausedSessionNotice.tsx';
 import { type MoveState, SessionControls } from './SessionControls.tsx';
 import { StoppedProcessNotice } from './StoppedProcessNotice.tsx';
 
@@ -211,8 +212,18 @@ export function TerminalPane({
       )}
     </>
   );
+  const currentSession = sessions.find((session) => session.state !== 'ended');
+  const pausedNotice =
+    currentSession?.state === 'paused' ? (
+      <PausedSessionNotice key={`paused:${currentSession.id}`} session={currentSession} />
+    ) : null;
   if (terminal.source === null) {
-    return <div className="terminal-pane terminal-pane-centered">{controls}</div>;
+    return (
+      <div className="terminal-pane terminal-pane-centered">
+        {pausedNotice}
+        {controls}
+      </div>
+    );
   }
   const loadingTerminal = (
     <p role="status" className="muted">
@@ -225,6 +236,7 @@ export function TerminalPane({
   return (
     <div className="terminal-pane">
       {showControls && <div className="terminal-pane-controls">{controls}</div>}
+      {pausedNotice}
       {shownSessionId !== null && sessionProcess.state === 'stopped' && (
         <StoppedProcessNotice
           key={`stopped:${shownSessionId}`}

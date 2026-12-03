@@ -11,6 +11,7 @@ export interface SummaryOptions {
   readonly itemCount?: number;
   readonly lastActivityAt?: string;
   readonly sessionId?: string;
+  readonly pausedUntil?: string | null;
 }
 
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
@@ -46,8 +47,8 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             titleKind: null,
             claudePid: null,
             contextCardId: null,
-            pausedUntil: null,
-            pauseReason: null,
+            pausedUntil: options.pausedUntil ?? null,
+            pauseReason: sessionState === 'paused' ? 'usage' : null,
             contextPercent: null,
             costUsd: null,
             state: sessionState,

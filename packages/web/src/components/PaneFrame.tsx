@@ -17,33 +17,6 @@ const sideLabels: readonly (readonly [DropSide, string])[] = [
   ['bottom', 'Bottom'],
 ];
 
-export interface PaneSwitch {
-  readonly label: string;
-  readonly description: string;
-  readonly checked: boolean;
-  readonly onChange: (checked: boolean) => void;
-}
-
-function PaneSwitchButton({ label, description, checked, onChange }: PaneSwitch) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      className="pane-switch"
-      aria-checked={checked}
-      title={description}
-      onClick={() => {
-        onChange(!checked);
-      }}
-    >
-      <span className="pane-switch-track" aria-hidden="true">
-        <span className="pane-switch-thumb" />
-      </span>
-      {label}
-    </button>
-  );
-}
-
 interface PaneMenuProps {
   readonly paneTitle: string;
   readonly onMove: (side: DropSide) => void;
@@ -144,7 +117,7 @@ export interface PaneFrameProps {
   readonly dragging: boolean;
   readonly dropSide: DropSide | null;
   readonly movable: boolean;
-  readonly switches?: readonly PaneSwitch[];
+  readonly titleControls?: ReactNode;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
   readonly onDragStart: () => void;
@@ -169,7 +142,7 @@ export function PaneFrame({
   dragging,
   dropSide,
   movable,
-  switches = [],
+  titleControls = null,
   onMove,
   onToggleMaximize,
   onDragStart,
@@ -208,9 +181,7 @@ export function PaneFrame({
         }}
       >
         <span className="pane-name">{title}</span>
-        {switches.map((paneSwitch) => (
-          <PaneSwitchButton key={paneSwitch.label} {...paneSwitch} />
-        ))}
+        {titleControls}
         {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
         <button
           type="button"

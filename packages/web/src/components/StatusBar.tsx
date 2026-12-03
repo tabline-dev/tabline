@@ -1,5 +1,8 @@
-import type { Project } from '@tracker/core/types';
+import type { Project, UsageSnapshot } from '@tracker/core/types';
 import type { Live } from '../api/use-live.ts';
+import { clockTime } from '../time.ts';
+import { usageIsStale, usageResetsText, usageText } from '../workbench/usage.ts';
+import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { LiveStatus } from './LiveStatus.tsx';
 import { ProjectMenu } from './ProjectMenu.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
@@ -29,9 +32,26 @@ function BellIcon() {
   );
 }
 
+function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
+  const now = useMinuteClock();
+  const text = usageText(usage);
+  if (text === '') return null;
+  const stale = usageIsStale(usage, now);
+  return (
+    <span
+      className={`status-item status-usage${stale ? ' usage-stale' : ''}`}
+      title={`Claude usage\n${usageResetsText(usage)}`}
+    >
+      {stale ? `${text} · as of ${clockTime(usage.observedAt)}` : text}
+    </span>
+  );
+}
+
 export interface StatusBarProps {
   readonly waitingCount: number;
   readonly workingCount: number;
+  readonly pausedCount: number;
+  readonly usage: UsageSnapshot | null;
   readonly onOpenWaiting: () => void;
   readonly connection: Live<unknown>;
   readonly projects: readonly Project[];
@@ -44,6 +64,8 @@ export interface StatusBarProps {
 export function StatusBar({
   waitingCount,
   workingCount,
+  pausedCount,
+  usage,
   onOpenWaiting,
   connection,
   projects,
@@ -64,6 +86,13 @@ export function StatusBar({
         <SessionIndicator group={workingCount > 0 ? 'working' : 'idle'} />
         {`${String(workingCount)} working`}
       </span>
+      {pausedCount > 0 && (
+        <span className="status-item">
+          <SessionIndicator group="paused" />
+          {`${String(pausedCount)} paused`}
+        </span>
+      )}
+      {usage !== null && <StatusUsage usage={usage} />}
       <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
       <div className="status-connection">
         <LiveStatus live={connection} />

@@ -1,10 +1,19 @@
-import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
-import { type ReactNode, useEffect, useState } from 'react';
+import type {
+  CardSummary,
+  Project,
+  SessionSummary,
+  UsageSnapshot,
+  UsageWindow,
+} from '@tracker/core/types';
+import type { ReactNode } from 'react';
 import { useAction } from '../api/use-action.ts';
-import { timeSince } from '../time.ts';
+import { clockTime, dateTime, timeSince } from '../time.ts';
 import { waitingSessionsWithoutCard } from '../workbench/attention.ts';
 import { type GroupName, groupCards, groupOf, groupOrder } from '../workbench/groups.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
+import { usageIsStale, wholePercent } from '../workbench/usage.ts';
+import { useMinuteClock } from '../workbench/use-minute-clock.ts';
+import { pausedTextOf } from './PausedSessionNotice.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
 
 const recentlyDoneLimit = 5;
@@ -12,25 +21,11 @@ const recentlyDoneLimit = 5;
 const groupCountLabels: Readonly<Record<GroupName, string>> = {
   'needs-you': 'need you',
   working: 'working',
+  paused: 'paused',
   idle: 'idle',
   backlog: 'backlog',
   done: 'done',
 };
-const clockTick = 60_000;
-
-function useMinuteClock(): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, clockTick);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, []);
-  return now;
-}
-
 interface DashboardSectionProps {
   readonly id: string;
   readonly title: string;
@@ -152,7 +147,64 @@ function ProjectTile({ project, cards, waitingSessionCount, onShow }: ProjectTil
   );
 }
 
+const highUsagePercent = 80;
+
+interface UsageBarProps {
+  readonly label: string;
+  readonly window: UsageWindow;
+  readonly resetText: string;
+}
+
+function UsageBar({ label, window, resetText }: UsageBarProps) {
+  return (
+    <div className="usage-bar">
+      <span>{label}</span>
+      <meter
+        className="usage-bar-meter"
+        aria-label={label}
+        min={0}
+        max={100}
+        high={highUsagePercent}
+        value={window.usedPercent}
+      />
+      <span>{wholePercent(window.usedPercent)}</span>
+      <span className="usage-bar-reset">{resetText}</span>
+    </div>
+  );
+}
+
+function UsageBars({ usage, now }: { readonly usage: UsageSnapshot | null; readonly now: number }) {
+  if (usage === null || (usage.fiveHour === null && usage.sevenDay === null)) {
+    return (
+      <p className="muted dashboard-nothing">
+        No usage reported yet. It appears once the status line runs `trk statusline`.
+      </p>
+    );
+  }
+  const stale = usageIsStale(usage, now);
+  return (
+    <div className={`usage-bars${stale ? ' usage-stale' : ''}`}>
+      {usage.fiveHour !== null && (
+        <UsageBar
+          label="5-hour window"
+          window={usage.fiveHour}
+          resetText={`resets at ${clockTime(usage.fiveHour.resetsAt)}`}
+        />
+      )}
+      {usage.sevenDay !== null && (
+        <UsageBar
+          label="7-day window"
+          window={usage.sevenDay}
+          resetText={`resets ${dateTime(usage.sevenDay.resetsAt)}`}
+        />
+      )}
+      {stale && <p className="dashboard-nothing">{`as of ${clockTime(usage.observedAt)}`}</p>}
+    </div>
+  );
+}
+
 export interface DashboardViewProps {
+  readonly usage: UsageSnapshot | null;
   readonly cards: readonly CardSummary[] | null;
   readonly sessions: readonly SessionSummary[] | null;
   readonly projects: readonly Project[] | null;
@@ -161,6 +213,7 @@ export interface DashboardViewProps {
 }
 
 export function DashboardView({
+  usage,
   cards,
   sessions,
   projects,
@@ -242,19 +295,28 @@ export function DashboardView({
       </DashboardSection>
       <DashboardSection id="working" title="Working now">
         <CardsOrNothing
-          cards={cardsIn('working')}
+          cards={[...cardsIn('working'), ...cardsIn('paused')]}
           nothing="No session is working."
-          rowOf={(summary) => (
-            <>
-              <SessionIndicator group="working" />
-              {titleButton(summary)}
-              <span className="dashboard-aside">{summary.projectName}</span>
-              <span className="dashboard-aside dashboard-time">
-                {timeSince(summary.latestSession?.lastActivityAt ?? summary.card.updatedAt, now)}
-              </span>
-            </>
-          )}
+          rowOf={(summary) => {
+            const session = summary.latestSession;
+            const paused = session?.state === 'paused';
+            return (
+              <>
+                <SessionIndicator group={paused ? 'paused' : 'working'} />
+                {titleButton(summary)}
+                <span className="dashboard-aside">{summary.projectName}</span>
+                <span className="dashboard-aside dashboard-time">
+                  {paused
+                    ? pausedTextOf(session)
+                    : timeSince(session?.lastActivityAt ?? summary.card.updatedAt, now)}
+                </span>
+              </>
+            );
+          }}
         />
+      </DashboardSection>
+      <DashboardSection id="usage" title="Usage">
+        <UsageBars usage={usage} now={now} />
       </DashboardSection>
       <DashboardSection id="projects" title="Projects">
         {projects === null && (

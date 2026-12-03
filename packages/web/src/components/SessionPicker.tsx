@@ -6,6 +6,7 @@ import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
+import { SessionIndicator } from './SessionIndicator.tsx';
 
 export interface SessionPickerProps {
   readonly sessions: readonly SessionSummary[] | null;
@@ -266,7 +267,11 @@ export function SessionPicker({
                     if (event.key === 'Enter') choose(row);
                   }}
                 >
+                  {row.summary.session.state === 'paused' && <SessionIndicator group="paused" />}
                   <span className="picker-title">{row.title}</span>
+                  {row.summary.session.state === 'paused' && (
+                    <span className="visually-hidden">, paused</span>
+                  )}
                   <span className="visually-hidden">,</span>{' '}
                   <span className="picker-aside picker-path" title={row.summary.projectPath}>
                     {row.summary.projectPath}

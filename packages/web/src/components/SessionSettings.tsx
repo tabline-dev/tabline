@@ -1,0 +1,175 @@
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { Switch } from './Switch.tsx';
+
+export const defaultPauseAtPercent = 80;
+const lowestPauseAtPercent = 50;
+const highestPauseAtPercent = 100;
+const thresholdProblem = 'Choose a whole number from 50 to 100.';
+
+export interface SessionSettingsProps {
+  readonly autoSend: boolean;
+  readonly pauseAtPercent: number | null;
+  readonly pausable: boolean;
+  readonly onAutoSendChange: (autoSend: boolean) => void;
+  readonly onPauseAtPercentChange: (pauseAtPercent: number | null) => void;
+  readonly onPauseNow: () => void;
+}
+
+function thresholdOf(draft: string): number | null {
+  if (!/^\d{1,3}$/.test(draft.trim())) return null;
+  const value = Number(draft);
+  return value >= lowestPauseAtPercent && value <= highestPauseAtPercent ? value : null;
+}
+
+function GearIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </svg>
+  );
+}
+
+export function SessionSettings({
+  autoSend,
+  pauseAtPercent,
+  pausable,
+  onAutoSendChange,
+  onPauseAtPercentChange,
+  onPauseNow,
+}: SessionSettingsProps) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(String(pauseAtPercent ?? defaultPauseAtPercent));
+  const [shownThreshold, setShownThreshold] = useState(pauseAtPercent);
+  const [problem, setProblem] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
+  if (shownThreshold !== pauseAtPercent) {
+    setShownThreshold(pauseAtPercent);
+    if (pauseAtPercent !== null) setDraft(String(pauseAtPercent));
+    setProblem(null);
+  }
+  useEffect(() => {
+    if (open) popup.current?.querySelector<HTMLElement>('button, input')?.focus();
+  }, [open]);
+  const closeAndRefocus = () => {
+    setOpen(false);
+    toggle.current?.focus();
+  };
+  const pauseOn = pauseAtPercent !== null;
+  const commitDraft = () => {
+    if (!pauseOn) return;
+    const threshold = thresholdOf(draft);
+    setProblem(threshold === null ? thresholdProblem : null);
+    if (threshold !== null && threshold !== pauseAtPercent) onPauseAtPercentChange(threshold);
+  };
+  return (
+    <div className="session-settings" ref={root}>
+      <button
+        ref={toggle}
+        type="button"
+        className="pane-button"
+        aria-label="Session settings"
+        title="Session settings"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <GearIcon />
+      </button>
+      {open && (
+        <div
+          ref={popup}
+          role="dialog"
+          aria-label="Session settings"
+          className="session-settings-popup"
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (!(next instanceof Node && root.current?.contains(next) === true)) setOpen(false);
+          }}
+          onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
+            if (event.key !== 'Escape') return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeAndRefocus();
+          }}
+        >
+          <p className="session-settings-heading">Session settings</p>
+          <Switch
+            label="Auto-send"
+            description="Send new steps automatically"
+            checked={autoSend}
+            onChange={onAutoSendChange}
+          />
+          <div className="session-settings-threshold">
+            <label>
+              <input
+                type="checkbox"
+                checked={pauseOn}
+                onChange={(event) => {
+                  setProblem(null);
+                  onPauseAtPercentChange(
+                    event.target.checked ? (thresholdOf(draft) ?? defaultPauseAtPercent) : null,
+                  );
+                }}
+              />{' '}
+              Pause when usage reaches
+            </label>
+            <input
+              type="number"
+              aria-label="Pause threshold"
+              min={lowestPauseAtPercent}
+              max={highestPauseAtPercent}
+              step={1}
+              value={draft}
+              disabled={!pauseOn}
+              onChange={(event) => {
+                setDraft(event.target.value);
+              }}
+              onBlur={commitDraft}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                commitDraft();
+              }}
+            />
+            %
+          </div>
+          {problem !== null && (
+            <p role="alert" className="error">
+              {problem}
+            </p>
+          )}
+          <p className="session-settings-hint">
+            The session stops working when the 5-hour or 7-day usage reaches this share, and the
+            board resumes it after the reset.
+          </p>
+          <button
+            type="button"
+            disabled={!pausable}
+            title={pausable ? 'Interrupt the session and pause it' : 'The session is not running'}
+            onClick={() => {
+              closeAndRefocus();
+              onPauseNow();
+            }}
+          >
+            Pause now
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

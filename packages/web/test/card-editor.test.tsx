@@ -18,6 +18,8 @@ const client = vi.hoisted(() => ({
   getSessionProcess: vi.fn(() => Promise.resolve({ state: 'running' })),
   continueSession: vi.fn(),
   sendSteps: vi.fn(),
+  pauseSession: vi.fn(),
+  unpauseSession: vi.fn(),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
@@ -31,7 +33,7 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 const { CardEditor } = await import('../src/components/CardEditor.tsx');
 
 const view = {
-  card: { id: 1, title: 'Card one', description: '', status: 'backlog' },
+  card: { id: 1, title: 'Card one', description: '', status: 'backlog', pauseAtPercent: null },
   project: { id: 1, name: 'proj', path: '/p' },
   items: [],
   notes: [],
@@ -214,11 +216,20 @@ describe('CardEditor', () => {
     expect(client.sendSteps).not.toHaveBeenCalled();
   });
 
-  it('turns on sending new steps automatically from the Auto-send switch in the Terminal title bar', async () => {
+  it('turns on sending new steps automatically from the session settings', async () => {
     renderEditor();
     await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
     await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
     expect(client.updateCard).toHaveBeenCalledWith(1, { autoSend: true });
+  });
+
+  it('sets the pause threshold of the card from the session settings', async () => {
+    renderEditor();
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Session settings' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Pause when usage reaches' }));
+    expect(client.updateCard).toHaveBeenCalledWith(1, { pauseAtPercent: 80 });
   });
 
   it('shows the alert when saving the status fails', async () => {

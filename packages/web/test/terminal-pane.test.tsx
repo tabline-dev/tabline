@@ -22,6 +22,7 @@ const {
   keepSessionCopy,
   getSessionProcess,
   continueSession,
+  unpauseSession,
 } = vi.hoisted(() => ({
   startSession: vi.fn(),
   moveSession: vi.fn(),
@@ -30,6 +31,7 @@ const {
   keepSessionCopy: vi.fn(),
   getSessionProcess: vi.fn(),
   continueSession: vi.fn(),
+  unpauseSession: vi.fn(),
 }));
 const terminalMounts = vi.hoisted(() => ({
   sources: [] as unknown[],
@@ -44,6 +46,7 @@ vi.mock('../src/api/client.ts', () => ({
   keepSessionCopy,
   getSessionProcess,
   continueSession,
+  unpauseSession,
 }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
   TerminalView: ({
@@ -77,6 +80,7 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 }));
 
 const { TerminalPane } = await import('../src/components/TerminalPane.tsx');
+const { clockTime } = await import('../src/time.ts');
 const { claimMoveAttempt, forgetAttemptedMoves } = await import(
   '../src/workbench/move-attempts.ts'
 );
@@ -494,6 +498,32 @@ describe('TerminalPane', () => {
     });
     expect(continueSession).toHaveBeenCalledWith('s1');
     expect(screen.getByTestId('terminal-view')).toBeDefined();
+  });
+
+  it('says until when a session is paused at the usage limit and resumes it on request', async () => {
+    unpauseSession.mockResolvedValue(session({ state: 'idle' }));
+    const resetsAt = '2026-12-03T15:00:00.000Z';
+    renderPane([session({ state: 'paused', pauseReason: 'usage', pausedUntil: resetsAt })]);
+    const notice = await screen.findByRole('region', { name: 'Paused session' });
+    expect(notice.textContent).toContain(`Paused until ${clockTime(resetsAt)} (usage)`);
+    expect(notice.querySelector('.indicator-paused')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume now' }));
+    await waitFor(() => {
+      expect(unpauseSession).toHaveBeenCalledWith('s1');
+    });
+  });
+
+  it('says a session was paused by hand', async () => {
+    renderPane([session({ state: 'paused', pauseReason: 'manual' })]);
+    const notice = await screen.findByRole('region', { name: 'Paused session' });
+    expect(notice.textContent).toContain('Paused by you');
+  });
+
+  it('shows why a paused session could not be resumed', async () => {
+    unpauseSession.mockRejectedValue(new Error('Usage is still at 85%'));
+    renderPane([session({ state: 'paused', pauseReason: 'manual' })]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume now' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Usage is still at 85%');
   });
 
   it('shows why the session could not be continued', async () => {

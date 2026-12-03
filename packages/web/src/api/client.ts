@@ -4,7 +4,9 @@ import type {
   CardView,
   ItemPlacement,
   Project,
+  Session,
   SessionSummary,
+  UsageSnapshot,
 } from '@tracker/core/types';
 import { currentToken, rejectToken } from './token.ts';
 
@@ -25,6 +27,7 @@ export interface CardChanges {
   readonly description?: string;
   readonly status?: CardStatus;
   readonly autoSend?: boolean;
+  readonly pauseAtPercent?: number | null;
 }
 
 export interface ItemChanges {
@@ -244,6 +247,18 @@ export function getSessionProcess(sessionId: string): Promise<SessionProcess> {
 
 export function continueSession(sessionId: string): Promise<SessionProcess> {
   return request('POST', `${sessionPath(sessionId)}/continue`, {}) as Promise<SessionProcess>;
+}
+
+export function pauseSession(sessionId: string): Promise<Session> {
+  return request('POST', `${sessionPath(sessionId)}/pause`, {}) as Promise<Session>;
+}
+
+export function unpauseSession(sessionId: string): Promise<Session> {
+  return request('POST', `${sessionPath(sessionId)}/unpause`, {}) as Promise<Session>;
+}
+
+export function getUsage(): Promise<UsageSnapshot | null> {
+  return request('GET', '/api/usage') as Promise<UsageSnapshot | null>;
 }
 
 export function listSessions(): Promise<readonly SessionSummary[]> {

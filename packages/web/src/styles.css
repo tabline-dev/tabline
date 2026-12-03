@@ -437,6 +437,19 @@ button.dashboard-card-title:hover {
   animation: indicator-spin 1s linear infinite;
 }
 
+.indicator-paused {
+  width: 0.75em;
+  height: 0.75em;
+  margin: 0;
+  border-radius: 1px;
+  background: linear-gradient(
+    to right,
+    var(--paused) 0 35%,
+    transparent 35% 65%,
+    var(--paused) 65% 100%
+  );
+}
+
 @keyframes indicator-spin {
   to {
     transform: rotate(360deg);
@@ -1307,7 +1320,8 @@ button.status-item:hover {
   opacity: 0;
 }
 
-.step-check-started .indicator-spinner {
+.step-check-started .indicator-spinner,
+.step-check-started .indicator-paused {
   pointer-events: none;
 }
 
@@ -1689,4 +1703,87 @@ button.status-item:hover {
   text-overflow: ellipsis;
   color: var(--muted);
   font-size: 0.875rem;
+}
+
+.status-usage {
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-stale {
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+.usage-bars {
+  display: grid;
+  gap: 10px;
+  max-width: 32rem;
+}
+
+.usage-bar {
+  display: grid;
+  grid-template-columns: 7rem 1fr 3.5rem;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.usage-bar-meter {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--accent);
+}
+
+.usage-bar-reset {
+  grid-column: 2 / 4;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.session-settings {
+  position: relative;
+}
+
+.session-settings-popup {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  gap: 12px;
+  width: 18rem;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
+  cursor: default;
+}
+
+.session-settings-heading {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.session-settings-threshold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.session-settings-threshold input[type="number"] {
+  width: 4.5rem;
+}
+
+.session-settings-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.paused-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }

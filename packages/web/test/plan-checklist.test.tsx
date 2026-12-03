@@ -204,6 +204,14 @@ describe('PlanChecklist', () => {
     expect(onToggle).toHaveBeenCalledWith(10, true);
   });
 
+  it('shows the pause icon instead of the spinner on a started step while the session is paused', () => {
+    const started = [item(1, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z' })];
+    render(<PlanChecklist items={started} {...noHandlers} sessionPaused />);
+    expect(document.querySelector('.indicator-spinner')).toBeNull();
+    expect(document.querySelector('.indicator-paused')).not.toBeNull();
+    expect(screen.getByText('Paused on this step')).toBeDefined();
+  });
+
   it('shows no spinner on a started step once it is done', () => {
     const finished = [item(1, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z', done: true })];
     render(<PlanChecklist items={finished} {...noHandlers} sendable onSend={vi.fn()} />);

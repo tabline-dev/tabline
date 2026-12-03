@@ -7,6 +7,7 @@ import {
   deleteNote,
   getCard,
   moveItem,
+  pauseSession,
   restoreItem,
   restoreNote,
   sendSteps,
@@ -23,6 +24,7 @@ import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
+import { SessionSettings } from './SessionSettings.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
@@ -132,6 +134,8 @@ export function CardEditor({
   }
   const { card, project, items, notes, sessions } = view.value;
   const sendable = terminalActionOf(sessions).kind === 'open';
+  const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
+  const sessionPaused = currentSession?.state === 'paused';
   const send = (itemIds: readonly number[]) => {
     if (!sendable) return;
     perform(async () => {
@@ -214,6 +218,7 @@ export function CardEditor({
             <PlanChecklist
               items={items}
               sendable={sendable}
+              sessionPaused={sessionPaused}
               onSend={send}
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
@@ -261,16 +266,22 @@ export function CardEditor({
             )}
           </div>
         }
-        terminalSwitches={[
-          {
-            label: 'Auto-send',
-            description: 'Send new steps automatically',
-            checked: card.autoSend,
-            onChange: (autoSend) => {
+        terminalControls={
+          <SessionSettings
+            autoSend={card.autoSend}
+            pauseAtPercent={card.pauseAtPercent}
+            pausable={sendable && currentSession !== null && !sessionPaused}
+            onAutoSendChange={(autoSend) => {
               perform(() => updateCard(cardId, { autoSend }));
-            },
-          },
-        ]}
+            }}
+            onPauseAtPercentChange={(pauseAtPercent) => {
+              perform(() => updateCard(cardId, { pauseAtPercent }));
+            }}
+            onPauseNow={() => {
+              if (currentSession !== null) perform(() => pauseSession(currentSession.id));
+            }}
+          />
+        }
         terminalPane={(shown) => (
           <TerminalPane
             cardId={cardId}

@@ -1,6 +1,6 @@
 import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { listCards, listProjects, listSessions } from '../api/client.ts';
+import { getUsage, listCards, listProjects, listSessions } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import {
   nextWaitingCardId,
@@ -87,6 +87,7 @@ export function Workbench() {
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
+  const usage = useLastReady(useLive('usage', getUsage));
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
   const allCards = loadedCards ?? [];
   const projects: readonly Project[] | null = useLastReady(projectsLive);
@@ -95,6 +96,7 @@ export function Workbench() {
   const waitingWithoutCard = waitingSessionsWithoutCard(loadedSessions ?? []);
   const needYouCount = waiting.length + waitingWithoutCard.length;
   const workingCount = allCards.filter((summary) => groupOf(summary) === 'working').length;
+  const pausedCount = allCards.filter((summary) => groupOf(summary) === 'paused').length;
   const filterProjectId =
     projects === null || projects.some((project) => project.id === projectId) ? projectId : null;
   const [editorTakesFocus, setEditorTakesFocus] = useState(true);
@@ -224,6 +226,7 @@ export function Workbench() {
       {view === 'dashboard' && (
         <main className="view view-scroll">
           <DashboardView
+            usage={usage}
             cards={loadedCards}
             sessions={loadedSessions}
             projects={projects}
@@ -250,6 +253,8 @@ export function Workbench() {
       <StatusBar
         waitingCount={needYouCount}
         workingCount={workingCount}
+        pausedCount={pausedCount}
+        usage={usage}
         onOpenWaiting={() => {
           openWaiting(firstWaitingCardId);
         }}

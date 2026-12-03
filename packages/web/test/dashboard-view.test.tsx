@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clockTime } from '../src/time.ts';
 import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 
@@ -32,6 +33,13 @@ const cards = [
     itemCount: 3,
   }),
   summaryOf(3, { title: 'Idle one', status: 'in_progress' }),
+  summaryOf(11, {
+    title: 'Held at the limit',
+    sessionState: 'paused',
+    projectId: 2,
+    projectName: 'beta',
+    pausedUntil: '2026-12-02T15:00:00.000Z',
+  }),
   summaryOf(4, { title: 'Later', status: 'backlog' }),
   ...[5, 6, 7, 8, 9, 10].map((id) =>
     summaryOf(id, {
@@ -58,9 +66,22 @@ const sessions = [
 
 const section = (name: string) => screen.getByRole('region', { name });
 
-function renderDashboard(overrides: { onOpenCard?: () => void; onShowProject?: () => void } = {}) {
+const usage = {
+  fiveHour: { usedPercent: 82.4, resetsAt: '2026-12-02T15:00:00.000Z' },
+  sevenDay: { usedPercent: 41, resetsAt: '2026-12-07T09:00:00.000Z' },
+  observedAt: '2026-12-02T11:58:00.000Z',
+};
+
+function renderDashboard(
+  overrides: {
+    onOpenCard?: () => void;
+    onShowProject?: () => void;
+    usage?: typeof usage | null;
+  } = {},
+) {
   render(
     <DashboardView
+      usage={overrides.usage === undefined ? usage : overrides.usage}
       cards={cards}
       sessions={sessions}
       projects={projects}
@@ -86,7 +107,44 @@ describe('DashboardView', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Needs you', 'Working now', 'Projects', 'Recently done']);
+    ).toEqual(['Needs you', 'Working now', 'Usage', 'Projects', 'Recently done']);
+  });
+
+  it('shows both usage windows as bars with their reset times', () => {
+    renderDashboard();
+    const bars = within(section('Usage')).getAllByRole('meter');
+    expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
+      '5-hour window',
+      '7-day window',
+    ]);
+    expect(bars.map((bar) => bar.getAttribute('value'))).toEqual(['82.4', '41']);
+    expect(section('Usage').textContent).toContain('82%');
+    expect(section('Usage').textContent).toContain(
+      `resets at ${clockTime(usage.fiveHour.resetsAt)}`,
+    );
+    expect(section('Usage').textContent).not.toContain('as of');
+  });
+
+  it('shows usage older than ten minutes muted with when it was seen', () => {
+    renderDashboard({ usage: { ...usage, observedAt: '2026-12-02T11:30:00.000Z' } });
+    expect(section('Usage').textContent).toContain(
+      `as of ${clockTime('2026-12-02T11:30:00.000Z')}`,
+    );
+    expect(section('Usage').querySelector('.usage-stale')).not.toBeNull();
+  });
+
+  it('says usage is unknown until a status line reports it', () => {
+    renderDashboard({ usage: null });
+    expect(section('Usage').textContent).toContain('No usage reported yet');
+  });
+
+  it('lists a paused card among the working ones with the pause icon and until when', () => {
+    renderDashboard();
+    const row = within(section('Working now'))
+      .getAllByRole('listitem')
+      .find((item) => item.textContent.includes('Held at the limit'));
+    expect(row?.querySelector('.indicator-paused')).not.toBeNull();
+    expect(row?.textContent).toContain(`Paused until ${clockTime('2026-12-02T15:00:00.000Z')}`);
   });
 
   it('lists each card that needs you with its project and last message', () => {
@@ -133,7 +191,8 @@ describe('DashboardView', () => {
 
   it('lists each working card with its project and the time since its last activity', () => {
     renderDashboard();
-    const row = within(section('Working now')).getByRole('listitem');
+    const [row] = within(section('Working now')).getAllByRole('listitem');
+    if (row === undefined) throw new Error('No row in Working now');
     expect(row.textContent).toContain('Rate limiter');
     expect(row.textContent).toContain('beta');
     expect(row.textContent).toContain('5 min ago');
@@ -164,12 +223,14 @@ describe('DashboardView', () => {
     expect(alpha).toContain('6 done');
     expect(alpha).toContain('1/4 steps');
     expect(tiles[1]?.textContent).toContain('1 working');
+    expect(tiles[1]?.textContent).toContain('1 paused');
     expect(tiles[2]?.textContent).toContain('1 need you');
   });
 
   it('says a project has no cards when it has none and no session waits in it', () => {
     render(
       <DashboardView
+        usage={null}
         cards={cards}
         sessions={[]}
         projects={projects}
@@ -200,6 +261,7 @@ describe('DashboardView', () => {
   it('says so calmly when nothing needs you, works or is done', () => {
     render(
       <DashboardView
+        usage={null}
         cards={[]}
         sessions={[]}
         projects={[]}
@@ -216,6 +278,7 @@ describe('DashboardView', () => {
   it('says it is loading until the cards arrive', () => {
     render(
       <DashboardView
+        usage={null}
         cards={null}
         sessions={null}
         projects={null}
@@ -229,6 +292,7 @@ describe('DashboardView', () => {
   it('says the projects are loading until they arrive', () => {
     render(
       <DashboardView
+        usage={null}
         cards={cards}
         sessions={[]}
         projects={null}

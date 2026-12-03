@@ -110,6 +110,15 @@ describe('SessionPicker', () => {
     expect(screen.queryByText(/needs you|working|idle/i)).toBeNull();
   });
 
+  it('marks a paused session with the pause icon', () => {
+    renderPicker({
+      sessions: [sessionSummaryOf('held', { state: 'paused', title: 'Held', projectPath: '/w' })],
+    });
+    const [option] = screen.getAllByRole('option');
+    expect(option?.querySelector('.indicator-paused')).not.toBeNull();
+    expect(option?.textContent).toContain('paused');
+  });
+
   it('filters the sessions by title and folder', async () => {
     renderPicker();
     await userEvent.type(input(), 'api');

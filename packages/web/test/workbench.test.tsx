@@ -10,6 +10,7 @@ const client = vi.hoisted(() => ({
   addProject: vi.fn(),
   createCard: vi.fn(),
   listSessions: vi.fn(),
+  getUsage: vi.fn(() => Promise.resolve(null)),
   createCardForSession: vi.fn(),
 }));
 const systemTheme = vi.hoisted(() => ({

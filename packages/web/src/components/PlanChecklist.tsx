@@ -11,6 +11,7 @@ export const noLiveSessionReason = 'Start or open the session first';
 export interface PlanChecklistProps {
   readonly items: readonly PlanItem[];
   readonly sendable: boolean;
+  readonly sessionPaused?: boolean;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onToggle: (itemId: number, done: boolean) => void;
   readonly onAdd: (text: string) => Promise<void>;
@@ -22,6 +23,7 @@ export interface PlanChecklistProps {
 export function PlanChecklist({
   items,
   sendable,
+  sessionPaused = false,
   onSend,
   onToggle,
   onAdd,
@@ -99,7 +101,13 @@ export function PlanChecklist({
                     onToggle(item.id, event.target.checked);
                   }}
                 />
-                {started && (
+                {started && sessionPaused && (
+                  <>
+                    <span className="indicator indicator-paused" aria-hidden="true" />
+                    <span className="visually-hidden">Paused on this step</span>
+                  </>
+                )}
+                {started && !sessionPaused && (
                   <>
                     <span className="indicator indicator-spinner" aria-hidden="true" />
                     <span className="visually-hidden">Working on this step</span>

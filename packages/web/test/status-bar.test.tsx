@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Project } from '@tracker/core/types';
+import type { Project, UsageSnapshot } from '@tracker/core/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live } from '../src/api/use-live.ts';
 import type { NotificationsControl } from '../src/components/StatusBar.tsx';
@@ -10,6 +10,7 @@ const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
 vi.mock('../src/api/client.ts', () => ({ addProject }));
 
 const { StatusBar } = await import('../src/components/StatusBar.tsx');
+const { clockTime } = await import('../src/time.ts');
 const { ProjectMenu } = await import('../src/components/ProjectMenu.tsx');
 
 const projects: Project[] = [
@@ -33,12 +34,16 @@ function renderStatusBar(
     onOpenPicker: () => void;
     connection: Live<unknown>;
     notifications: NotificationsControl;
+    pausedCount: number;
+    usage: UsageSnapshot | null;
   }> = {},
 ) {
   return render(
     <StatusBar
       waitingCount={overrides.waitingCount ?? 0}
       workingCount={overrides.workingCount ?? 0}
+      pausedCount={overrides.pausedCount ?? 0}
+      usage={overrides.usage ?? null}
       onOpenWaiting={overrides.onOpenWaiting ?? vi.fn()}
       onOpenPicker={overrides.onOpenPicker ?? vi.fn()}
       connection={overrides.connection ?? connected}
@@ -49,6 +54,58 @@ function renderStatusBar(
     />,
   );
 }
+
+function usageSeen(minutesAgo: number): UsageSnapshot {
+  return {
+    fiveHour: { usedPercent: 23, resetsAt: '2026-12-03T15:00:00.000Z' },
+    sevenDay: { usedPercent: 41.6, resetsAt: '2026-12-08T09:00:00.000Z' },
+    observedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(),
+  };
+}
+
+describe('StatusBar usage and pauses', () => {
+  it('shows both usage windows with their reset times in the tooltip', () => {
+    renderStatusBar({ usage: usageSeen(1) });
+    const usage = screen.getByText('5h 23% · 7d 41%');
+    expect(usage.closest('[title]')?.getAttribute('title')).toContain(
+      `5-hour window resets at ${clockTime('2026-12-03T15:00:00.000Z')}`,
+    );
+    expect(usage.closest('.usage-stale')).toBeNull();
+  });
+
+  it('shows usage older than ten minutes muted with when it was seen', () => {
+    const usage = usageSeen(15);
+    renderStatusBar({ usage });
+    const text = screen.getByText(`5h 23% · 7d 41% · as of ${clockTime(usage.observedAt)}`);
+    expect(text.closest('.usage-stale')).not.toBeNull();
+  });
+
+  it('shows no usage until a status line reports it', () => {
+    const { container } = renderStatusBar();
+    expect(container.querySelector('.status-usage')).toBeNull();
+  });
+
+  it('counts paused sessions with the pause icon only when there are some', () => {
+    const { rerender } = renderStatusBar({ pausedCount: 0 });
+    expect(screen.queryByText(/paused/)).toBeNull();
+    rerender(
+      <StatusBar
+        waitingCount={0}
+        workingCount={0}
+        pausedCount={2}
+        usage={null}
+        onOpenWaiting={vi.fn()}
+        onOpenPicker={vi.fn()}
+        connection={connected}
+        projects={projects}
+        projectId={null}
+        onProjectChange={vi.fn()}
+        notifications={notificationsOff}
+      />,
+    );
+    expect(screen.getByText('2 paused').querySelector('.indicator-paused')).not.toBeNull();
+  });
+});
 
 describe('StatusBar', () => {
   it('opens the first card that needs you from the waiting count', async () => {
@@ -97,6 +154,8 @@ describe('StatusBar', () => {
       <StatusBar
         waitingCount={0}
         workingCount={0}
+        pausedCount={0}
+        usage={null}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
@@ -136,6 +195,8 @@ describe('StatusBar', () => {
       <StatusBar
         waitingCount={0}
         workingCount={0}
+        pausedCount={0}
+        usage={null}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={{ status: 'failed', message: 'The server answered 500' }}
