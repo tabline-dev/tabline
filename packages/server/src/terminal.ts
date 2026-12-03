@@ -5,7 +5,7 @@ import { getSession, SessionNotFound } from '@tracker/core';
 import { type IPty, spawn } from 'node-pty';
 import { WebSocket, WebSocketServer } from 'ws';
 import { type LivePane, livePaneOfSession, liveTarget } from './session-pane.ts';
-import { attachArgs, createTmux, hideStatusLine, type Tmux, withoutTmux } from './tmux.ts';
+import { attachArgs, createTmux, hideStatusLine, type Tmux, withoutOuterSession } from './tmux.ts';
 
 export interface Terminals {
   readonly accept: (
@@ -138,7 +138,7 @@ function attach(
       name: 'xterm-256color',
       cols: attachment.cols,
       rows: attachment.rows,
-      env: withoutTmux(env),
+      env: withoutOuterSession(env),
     });
   } catch (error) {
     fail(error);

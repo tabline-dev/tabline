@@ -48,7 +48,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
     launchSession,
     switchArgs,
     tmuxAvailable,
-    withoutTmux,
+    withoutOuterSession,
   } = await import('@tracker/server');
   if (!tmuxAvailable(io.env)) {
     throw new UsageError(
@@ -83,7 +83,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
   const command = plan.kind === 'switch' ? switchArgs(tmux, name) : attachArgs(tmux, name);
   const result = spawnSync('tmux', command, {
     stdio: 'inherit',
-    env: plan.kind === 'switch' ? io.env : withoutTmux(io.env),
+    env: plan.kind === 'switch' ? io.env : withoutOuterSession(io.env),
   });
   return result.status ?? 1;
 }

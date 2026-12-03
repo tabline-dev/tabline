@@ -18,5 +18,5 @@ export {
   type Tmux,
   tmuxArgument,
   tmuxAvailable,
-  withoutTmux,
+  withoutOuterSession,
 } from './tmux.ts';

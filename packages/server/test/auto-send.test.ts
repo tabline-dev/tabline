@@ -4,16 +4,20 @@ import {
   createCard,
   databasePath,
   ensureProject,
+  markStepsSent,
   openDatabase,
   type PlanItem,
   recordSession,
   type Session,
   type SessionState,
   setSessionState,
+  stepsAwaitingSend,
   updateCard,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { type AutoSender, createAutoSender } from '../src/auto-send.ts';
+import { createKeyedLock } from '../src/keyed-lock.ts';
+import type { Delivery } from '../src/send-steps.ts';
 import { tempFolder } from './temp-folder.ts';
 import { waitFor } from './tmux-harness.ts';
 
@@ -44,19 +48,28 @@ function setup(options: { readonly state?: SessionState; readonly autoSend?: boo
   setSessionState(db, sessionId, options.state ?? 'waiting_for_you');
   updateCard(db, card.id, { autoSend: options.autoSend ?? true });
   const delivered: Delivered[] = [];
-  let reachable = true;
+  let outcome: Delivery = 'sent';
+  let attempts = 0;
   const failures: unknown[] = [];
-  const sender: AutoSender = createAutoSender(
-    db,
+  const refusals: string[] = [];
+  const sends = createKeyedLock();
+  const sender: AutoSender = createAutoSender(db, {
     batchMs,
-    (session: Session, _cardId: number, steps: readonly PlanItem[]) => {
-      if (reachable) delivered.push({ sessionId: session.id, steps: steps.map((s) => s.text) });
-      return Promise.resolve(reachable);
+    sends,
+    deliver: (session: Session, _cardId: number, steps: readonly PlanItem[]) => {
+      attempts += 1;
+      if (outcome === 'sent' || outcome === 'pasted-without-enter') {
+        delivered.push({ sessionId: session.id, steps: steps.map((s) => s.text) });
+      }
+      return Promise.resolve(outcome);
     },
-    (error) => {
+    logRefusal: (line) => {
+      refusals.push(line);
+    },
+    logFailure: (error) => {
       failures.push(error);
     },
-  );
+  });
   onTestFinished(() => {
     sender.stop();
     db.close();
@@ -67,8 +80,11 @@ function setup(options: { readonly state?: SessionState; readonly autoSend?: boo
     cardId: card.id,
     sender,
     delivered,
-    setReachable: (value: boolean) => {
-      reachable = value;
+    sends,
+    refusals,
+    attempts: () => attempts,
+    setOutcome: (value: Delivery) => {
+      outcome = value;
     },
     add: (text: string, addedBy?: string) => {
       addPlanItem(db, card.id, text, addedBy);
@@ -133,13 +149,71 @@ describe('sending new steps automatically', () => {
   });
 
   it('keeps the steps when the session cannot be reached and sends them on a later change', async () => {
-    const { add, delivered, setReachable, sender } = setup();
-    setReachable(false);
+    const { add, delivered, setOutcome, sender } = setup();
+    setOutcome('no-pane');
     add('Patch');
     await pause(batchMs * 3);
-    setReachable(true);
+    setOutcome('sent');
     sender.notice();
     await waitFor(() => delivered.length === 1);
     expect(delivered[0]?.steps).toEqual(['Patch']);
+  });
+
+  it('backs off from a card it could not send to instead of trying on every change', async () => {
+    const { add, sender, setOutcome, attempts, refusals } = setup();
+    setOutcome('other-program');
+    add('Patch');
+    const until = Date.now() + batchMs * 6;
+    while (Date.now() < until) {
+      sender.notice();
+      await pause(10);
+    }
+    expect(attempts()).toBeGreaterThanOrEqual(1);
+    expect(attempts()).toBeLessThanOrEqual(3);
+    expect(refusals).toHaveLength(attempts());
+  });
+
+  it('logs one line naming the card and the reason for each refused send', async () => {
+    const { add, cardId, setOutcome, refusals } = setup();
+    setOutcome('other-program');
+    add('Patch');
+    await waitFor(() => refusals.length === 1);
+    expect(refusals[0]).toBe(
+      `could not send new steps of card #${String(cardId)}: the session pane runs another program`,
+    );
+  });
+
+  it('does not paste steps again when Enter could not be pressed after the paste', async () => {
+    const { add, db, cardId, sender, delivered, setOutcome } = setup();
+    setOutcome('pasted-without-enter');
+    add('Patch');
+    await waitFor(() => delivered.length === 1);
+    for (let index = 0; index < 5; index += 1) {
+      sender.notice();
+      await pause(batchMs);
+    }
+    expect(delivered).toHaveLength(1);
+    expect(stepsAwaitingSend(db, cardId)).toEqual([]);
+  });
+
+  it('waits for a send already under way to the session and skips the steps it sent', async () => {
+    const { add, db, cardId, sends, delivered } = setup();
+    const { promise: manualSendMayFinish, resolve: finishManualSend } =
+      Promise.withResolvers<undefined>();
+    const manualSend = sends.hold(sessionId, async () => {
+      await manualSendMayFinish;
+      markStepsSent(
+        db,
+        cardId,
+        stepsAwaitingSend(db, cardId).map((step) => step.id),
+      );
+    });
+    add('Patch');
+    await pause(batchMs * 3);
+    expect(delivered).toEqual([]);
+    finishManualSend(undefined);
+    await manualSend;
+    await pause(batchMs * 2);
+    expect(delivered).toEqual([]);
   });
 });

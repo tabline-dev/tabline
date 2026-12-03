@@ -27,7 +27,7 @@ import {
 } from './claude-process.ts';
 import { createGuard, type Guard, refusalOf } from './guard.ts';
 import { HttpError, readJsonObject, sendJson } from './http-json.ts';
-import { createLaunchLock, type LaunchLock } from './launch-lock.ts';
+import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
@@ -81,7 +81,8 @@ interface Setup {
   readonly stopClaude: (pid: number) => Promise<StopOutcome>;
   readonly processes: ProcessTable;
   readonly claudeStopTimeoutMs: number;
-  readonly launches: LaunchLock;
+  readonly launches: KeyedLock;
+  readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
 }
 
@@ -101,15 +102,20 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     logFailure(options.home, error);
   });
   const processes = options.claudeProcesses ?? procProcessTable();
-  const autoSender = createAutoSender(
-    db,
-    options.autoSendBatchMs ?? autoSendBatchMs,
-    async (session, cardId, steps) =>
-      (await deliverSteps(env, processes, session, cardId, steps, 'chosen-steps')) === 'sent',
-    (error) => {
+  const sends = createKeyedLock();
+  const stepSender = { db, env, processes, sends };
+  const autoSender = createAutoSender(db, {
+    batchMs: options.autoSendBatchMs ?? autoSendBatchMs,
+    sends,
+    deliver: (session, cardId, steps) =>
+      deliverSteps(stepSender, session, cardId, steps, 'chosen-steps'),
+    logRefusal: (line) => {
+      logLine(options.home, line);
+    },
+    logFailure: (error) => {
       logFailure(options.home, error);
     },
-  );
+  });
   changes.subscribe(autoSender.notice);
   autoSender.notice();
   const stopReconciling = startReconciling(
@@ -143,7 +149,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     stopClaude: (pid) => stopClaudeProcess(processes, pid, stopTimeoutMs),
     processes,
     claudeStopTimeoutMs: stopTimeoutMs,
-    launches: createLaunchLock(),
+    launches: createKeyedLock(),
+    sends,
     cardLaunches: new Map(),
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
@@ -280,6 +287,7 @@ async function dispatch(
     processes: setup.processes,
     claudeStopTimeoutMs: setup.claudeStopTimeoutMs,
     launches: setup.launches,
+    sends: setup.sends,
     cardLaunches: setup.cardLaunches,
   });
   sendJson(response, result.status, result.body);
@@ -302,9 +310,12 @@ function statusOf(error: unknown): number {
 }
 
 function logFailure(home: string, error: unknown): void {
-  const detail = error instanceof Error ? (error.stack ?? error.message) : String(error);
+  logLine(home, error instanceof Error ? (error.stack ?? error.message) : String(error));
+}
+
+function logLine(home: string, line: string): void {
   try {
-    appendFileSync(errorLogPath(home), `${new Date().toISOString()} server: ${detail}\n`);
+    appendFileSync(errorLogPath(home), `${new Date().toISOString()} server: ${line}\n`);
   } catch {
     return;
   }

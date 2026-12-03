@@ -1,7 +1,9 @@
+import { existsSync, readFileSync } from 'node:fs';
 import {
   addPlanItem,
   createCard,
   ensureProject,
+  errorLogPath,
   getCard,
   listPlanItems,
   recordSession,
@@ -38,7 +40,7 @@ interface SessionInTmux {
 }
 
 async function boardWithSessionInTmux(setup: SessionInTmux = {}) {
-  const recorder = setup.recorder ?? recordingProgram();
+  const recorder = setup.recorder ?? recordingProgram({ keepsShell: true });
   const { tmux, env } = privateTmux();
   tmux.run([
     'new-session',
@@ -54,7 +56,7 @@ async function boardWithSessionInTmux(setup: SessionInTmux = {}) {
   const server = await startTestServer({
     env,
     autoSendBatchMs: 100,
-    ...(setup.claudeProcesses === undefined ? {} : { claudeProcesses: setup.claudeProcesses }),
+    claudeProcesses: setup.claudeProcesses ?? testProcesses({ stubs: [recorder.program] }),
   });
   const card = createCard(server.seed, {
     projectId: ensureProject(server.seed, tempFolder('trk-send-')).id,
@@ -208,6 +210,31 @@ describe.skipIf(!tmuxAvailable())('sending only into the pane of the session its
     expect(recorder.received()).toBe('');
   });
 
+  it('refuses when the recorded Claude process is another program running in the pane', async () => {
+    const { server, recorder, sendPath } = await boardWithSessionInTmux({
+      claudeProcesses: procProcessTable(),
+    });
+    expect(await server.api('POST', sendPath, {})).toEqual(refusal);
+    await settle();
+    expect(recorder.received()).toBe('');
+  });
+
+  it('refuses when the recorded Claude process has since been seen in another session', async () => {
+    const { server, cardId, recorder, sendPath } = await boardWithSessionInTmux();
+    recordSession(server.seed, {
+      id: laterSessionId,
+      projectId: getCard(server.seed, cardId).projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+      claudePid: recorder.pid(),
+    });
+    expect(await server.api('POST', sendPath, {})).toEqual(refusal);
+    await settle();
+    expect(recorder.received()).toBe('');
+  });
+
   it('refuses when the session has no Claude process on record and none of its Claude runs in the pane', async () => {
     const { server, recorder, sendPath } = await boardWithSessionInTmux({
       claudePidOf: () => null,
@@ -237,12 +264,15 @@ describe.skipIf(!tmuxAvailable())('sending only into the pane of the session its
   });
 
   it('sends to a session whose Claude runs as a child of the pane shell', async () => {
-    const recorder = recordingProgram();
+    const recorder = recordingProgram({ keepsShell: true });
     const shell = fakeClaude(`'${recorder.program}'; exit 0`);
     const { tmux, env } = privateTmux();
     tmux.run(['new-session', '-d', '-s', sessionName, '--', shell]);
     await waitFor(recorder.ready);
-    const server = await startTestServer({ env, claudeProcesses: procProcessTable() });
+    const server = await startTestServer({
+      env,
+      claudeProcesses: testProcesses({ stubs: [recorder.program] }),
+    });
     const card = createCard(server.seed, {
       projectId: ensureProject(server.seed, tempFolder('trk-send-')).id,
       title: 'Fix login',
@@ -285,6 +315,23 @@ describe.skipIf(!tmuxAvailable())('sending only into the pane of the session its
     await server.api('POST', `/api/cards/${String(cardId)}/items`, { text: 'Deploy' });
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(recorder.received()).toBe('');
+  });
+
+  it('logs each refused automatic send to the error log', async () => {
+    const { server, cardId } = await boardWithSessionInTmux({
+      state: 'idle',
+      claudePidOf: () => process.pid,
+    });
+    await server.api('PATCH', `/api/cards/${String(cardId)}`, { autoSend: true });
+    await server.api('POST', `/api/cards/${String(cardId)}/items`, { text: 'Deploy' });
+    const logged = () =>
+      existsSync(errorLogPath(server.home))
+        ? readFileSync(errorLogPath(server.home), 'utf8').trim().split('\n')
+        : [];
+    await waitFor(() => logged().length > 0, 3000);
+    expect(logged()[0]).toContain(
+      `could not send new steps of card #${String(cardId)}: the session pane runs another program`,
+    );
   });
 });
 

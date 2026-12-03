@@ -7,30 +7,49 @@ import {
   type SessionState,
   stepsAwaitingSend,
 } from '@tracker/core';
-import { currentSessionOfCard } from './send-steps.ts';
+import type { KeyedLock } from './keyed-lock.ts';
+import { currentSessionOfCard, type Delivery } from './send-steps.ts';
 
 export const autoSendBatchMs = 2000;
+export const longestRetryMs = 5 * 60_000;
 
 export type StepDelivery = (
   session: Session,
   cardId: number,
   steps: readonly PlanItem[],
-) => Promise<boolean>;
+) => Promise<Delivery>;
+
+export interface AutoSendOptions {
+  readonly batchMs: number;
+  readonly deliver: StepDelivery;
+  readonly sends: KeyedLock;
+  readonly logRefusal: (line: string) => void;
+  readonly logFailure: (error: unknown) => void;
+}
 
 export interface AutoSender {
   readonly notice: () => void;
   readonly stop: () => void;
 }
 
+type CardSendOutcome = 'delivered' | 'refused' | 'not-ready';
+
+interface Retry {
+  readonly refusals: number;
+  readonly at: number;
+}
+
 const readyStates: ReadonlySet<SessionState> = new Set(['waiting_for_you', 'idle']);
 
-export function createAutoSender(
-  db: DatabaseSync,
-  batchMs: number,
-  deliver: StepDelivery,
-  logFailure: (error: unknown) => void,
-): AutoSender {
+const refusalReasons = {
+  'no-pane': 'the session has no live tmux pane',
+  'other-program': 'the session pane runs another program',
+} as const;
+
+export function createAutoSender(db: DatabaseSync, options: AutoSendOptions): AutoSender {
+  const { batchMs, deliver, sends, logRefusal, logFailure } = options;
   const firstSeen = new Map<number, number>();
+  const retries = new Map<number, Retry>();
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   let running = false;
   let checkAgain = false;
@@ -46,38 +65,72 @@ export function createAutoSender(
     timers.set(cardId, timer);
   };
 
-  const sendCard = async (cardId: number) => {
+  const backOff = (cardId: number) => {
+    const refusals = (retries.get(cardId)?.refusals ?? 0) + 1;
+    const delayMs = Math.min(batchMs * 2 ** refusals, longestRetryMs);
+    retries.set(cardId, { refusals, at: Date.now() + delayMs });
+  };
+
+  const sendReadySteps = async (cardId: number): Promise<CardSendOutcome> => {
     const session = currentSessionOfCard(db, cardId);
-    if (session === undefined || !readyStates.has(session.state)) return;
+    if (session === undefined || !readyStates.has(session.state)) return 'not-ready';
     const steps = stepsAwaitingSend(db, cardId);
-    if (steps.length === 0 || !(await deliver(session, cardId, steps)) || stopped) return;
+    if (steps.length === 0) return 'delivered';
+    const delivery = await deliver(session, cardId, steps);
+    const card = `card #${String(cardId)}`;
+    if (delivery === 'no-pane' || delivery === 'other-program') {
+      logRefusal(`could not send new steps of ${card}: ${refusalReasons[delivery]}`);
+      return 'refused';
+    }
+    if (delivery === 'pasted-without-enter') {
+      logRefusal(`pasted new steps of ${card} but could not press Enter`);
+    }
+    if (stopped) return 'delivered';
     markStepsSent(
       db,
       cardId,
       steps.map((step) => step.id),
     );
-    firstSeen.delete(cardId);
+    return 'delivered';
+  };
+
+  const sendCard = async (cardId: number): Promise<CardSendOutcome> => {
+    const session = currentSessionOfCard(db, cardId);
+    if (session === undefined) return 'not-ready';
+    return await sends.hold(session.id, () => sendReadySteps(cardId));
+  };
+
+  const forgetCardsNoLongerWaiting = (waiting: readonly number[]) => {
+    for (const known of [firstSeen, retries]) {
+      for (const cardId of known.keys()) {
+        if (!waiting.includes(cardId)) known.delete(cardId);
+      }
+    }
   };
 
   const sendDueSteps = async () => {
     const waiting = cardsWithStepsAwaitingSend(db);
-    for (const cardId of firstSeen.keys()) {
-      if (!waiting.includes(cardId)) firstSeen.delete(cardId);
-    }
+    forgetCardsNoLongerWaiting(waiting);
     for (const cardId of waiting) {
       if (stopped) return;
       const now = Date.now();
       const since = firstSeen.get(cardId) ?? now;
       firstSeen.set(cardId, since);
-      const remainingMs = since + batchMs - now;
+      const remainingMs = Math.max(since + batchMs, retries.get(cardId)?.at ?? 0) - now;
       if (remainingMs > 0) {
         scheduleCheck(cardId, remainingMs);
         continue;
       }
       try {
-        await sendCard(cardId);
+        const outcome = await sendCard(cardId);
+        if (outcome === 'refused') backOff(cardId);
+        if (outcome === 'delivered') {
+          firstSeen.delete(cardId);
+          retries.delete(cardId);
+        }
       } catch (error) {
         logFailure(error);
+        backOff(cardId);
       }
     }
   };

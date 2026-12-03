@@ -59,7 +59,13 @@ export function exactPaneTarget(target: string): string {
   return target.startsWith('trk-') ? `=${target}:` : target;
 }
 
-export async function pasteIntoPane(tmux: Tmux, target: string, text: string): Promise<void> {
+export type PasteOutcome = 'submitted' | 'pasted-without-enter';
+
+export async function pasteIntoPane(
+  tmux: Tmux,
+  target: string,
+  text: string,
+): Promise<PasteOutcome> {
   const pane = exactPaneTarget(target);
   const buffer = `trk-send-${randomBytes(4).toString('hex')}`;
   await tmux.runAsync(['load-buffer', '-b', buffer, '-'], text);
@@ -69,7 +75,12 @@ export async function pasteIntoPane(tmux: Tmux, target: string, text: string): P
     await tmux.runAsync(['delete-buffer', '-b', buffer]).catch(() => undefined);
     throw error;
   }
-  await tmux.runAsync(['send-keys', '-t', pane, 'Enter']);
+  try {
+    await tmux.runAsync(['send-keys', '-t', pane, 'Enter']);
+    return 'submitted';
+  } catch {
+    return 'pasted-without-enter';
+  }
 }
 
 export function tmuxAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -111,14 +122,14 @@ function tmuxWith(env: NodeJS.ProcessEnv, baseArgs: readonly string[], socketPat
     run: (args) =>
       execFileSync('tmux', tmuxCommand(baseArgs, args), {
         encoding: 'utf8',
-        env: withoutTmux(env),
+        env: withoutOuterSession(env),
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: tmuxTimeoutMs,
       }),
     runAsync: async (args, input) => {
       const running = execFileAsync('tmux', tmuxCommand(baseArgs, args), {
         encoding: 'utf8',
-        env: withoutTmux(env),
+        env: withoutOuterSession(env),
         timeout: tmuxTimeoutMs,
       });
       const { stdin } = running.child;
@@ -144,9 +155,16 @@ export function tmuxArgument(argument: string): string {
   return argument.endsWith(';') ? `${argument.slice(0, -1)}\\;` : argument;
 }
 
-export function withoutTmux(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
+  'TMUX',
+  'TMUX_PANE',
+  'CLAUDE_PID',
+  'CLAUDE_CODE_SESSION_ID',
+]);
+
+export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(
-    Object.entries(env).filter(([key]) => key !== 'TMUX' && key !== 'TMUX_PANE'),
+    Object.entries(env).filter(([key]) => !variablesOfTheOuterSession.has(key)),
   );
 }
 

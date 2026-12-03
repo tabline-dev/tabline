@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { JsonObject } from './http-json.ts';
-import type { LaunchLock } from './launch-lock.ts';
+import type { KeyedLock } from './keyed-lock.ts';
 import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
 
@@ -16,7 +16,8 @@ export interface RouteContext {
   readonly stopClaude: (pid: number) => Promise<StopOutcome>;
   readonly processes: ProcessTable;
   readonly claudeStopTimeoutMs: number;
-  readonly launches: LaunchLock;
+  readonly launches: KeyedLock;
+  readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
 }
 

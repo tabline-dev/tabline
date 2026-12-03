@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getCardView } from '../src/card-view.ts';
 import { createCard, getCard, updateCard } from '../src/cards.ts';
-import { PlanItemNotFound } from '../src/errors.ts';
+import { PlanItemAlreadyDone, PlanItemNotFound } from '../src/errors.ts';
 import {
   addPlanItem,
   cardsWithStepsAwaitingSend,
@@ -53,6 +53,13 @@ describe('starting a step', () => {
     expect(startPlanItem(db, card.id, 2)).toMatchObject({ text: 'Patch' });
     expect(startedSteps(db, card.id)).toEqual(['Patch']);
     expect(listPlanItems(db, card.id)[1]?.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('refuses to start a step that is already done', () => {
+    const { db, card } = cardWithPlan();
+    setPlanItemDone(db, card.id, 1, true, 'user');
+    expect(() => startPlanItem(db, card.id, 1)).toThrow(PlanItemAlreadyDone);
+    expect(startedSteps(db, card.id)).toEqual([]);
   });
 
   it('leaves only the latest started step marked on the card', () => {

@@ -687,6 +687,85 @@ describe('hooks from a stale copy of a session', () => {
   });
 });
 
+describe('a hook run under the Claude of another session', () => {
+  const otherClaude = {
+    CLAUDE_CODE_SESSION_ID: 'session-a',
+    CLAUDE_PID: '4242',
+    TMUX: '/tmp/tmux-1000/default,123,0',
+    TMUX_PANE: '%10',
+  };
+
+  it('records the session without the pane or Claude process of the other session', () => {
+    const sandbox = createSandbox();
+    const result = sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', {
+      env: otherClaude,
+    });
+    expect(result.status).toBe(0);
+    expect(sessionIn(sandbox, 'session-b')).toMatchObject({
+      state: 'idle',
+      claudePid: null,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+    });
+  });
+
+  it('does not attach the card the other session was launched for', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', {
+      env: { ...otherClaude, TRK_CARD_ID: '1' },
+    });
+    expect(sessionIn(sandbox, 'session-b').cardId).toBeNull();
+  });
+
+  it('keeps recording the state of the session', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', { env: otherClaude });
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 'session-b', {
+      env: otherClaude,
+    });
+    expect(sessionIn(sandbox, 'session-b').state).toBe('working');
+  });
+
+  it('records the pane and Claude process when the environment names the session itself', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 'session-a', { env: otherClaude });
+    expect(sessionIn(sandbox, 'session-a')).toMatchObject({
+      claudePid: 4242,
+      tmuxTarget: '%10',
+      tmuxSocket: '/tmp/tmux-1000/default',
+    });
+  });
+
+  it('carries the card over /clear when the environment still names the cleared session', () => {
+    const sandbox = createSandbox();
+    const before = { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1' };
+    sandbox.run(['card', 'new', 'Fix login']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { ...before, TRK_CARD_ID: '1' },
+    });
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: before });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: before });
+    expect(sessionIn(sandbox, 's2')).toMatchObject({ cardId: 1, claudePid: 4242 });
+  });
+
+  it('carries the card over /clear when the environment already names the new session', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1', TRK_CARD_ID: '1' },
+    });
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', {
+      env: { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1' },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+      env: { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's2' },
+    });
+    expect(sessionIn(sandbox, 's2')).toMatchObject({ cardId: 1, claudePid: 4242 });
+  });
+});
+
 describe('hook failures', () => {
   it('never fails the session on a broken payload and logs the error', () => {
     const sandbox = createSandbox();

@@ -36,6 +36,17 @@ export class PlanItemNotFound extends TrackerError {
   }
 }
 
+export class PlanItemAlreadyDone extends TrackerError {
+  readonly cardId: number;
+  readonly position: number;
+
+  constructor(cardId: number, position: number) {
+    super(`Step ${String(position)} of card #${String(cardId)} is already done`);
+    this.cardId = cardId;
+    this.position = position;
+  }
+}
+
 export class NoteNotFound extends TrackerError {
   readonly cardId: number;
   readonly noteId: number;

@@ -55,6 +55,22 @@ describe('trk plan', () => {
     });
   });
 
+  it('refuses to start a step that is already done and keeps the started step', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'start', '2', '--card', '1']);
+    sandbox.run(['plan', 'check', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'start', '1', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'trk: Step 1 of card #1 is already done\n',
+    });
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      expect(listPlanItems(db, 1).map((item) => item.startedAt !== null)).toEqual([false, true]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('renames an item', () => {
     expect(
       sandboxWithCard().run(['plan', 'edit', '2', 'Patch the cookie', '--card', '1']).stdout,

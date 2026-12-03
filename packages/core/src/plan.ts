@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { getCard, touchCard } from './cards.ts';
 import * as column from './columns.ts';
-import { PlanItemNotFound } from './errors.ts';
+import { PlanItemAlreadyDone, PlanItemNotFound } from './errors.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import { type PlanItem, userAuthor } from './types.ts';
@@ -90,6 +90,12 @@ export function setPlanItemDone(
 
 export function startPlanItem(db: DatabaseSync, cardId: number, position: number): PlanItem {
   return inTransaction(db, () => {
+    const done = db
+      .prepare(
+        'SELECT 1 FROM plan_item WHERE card_id = ? AND position = ? AND done = 1 AND deleted_at IS NULL',
+      )
+      .get(cardId, position);
+    if (done !== undefined) throw new PlanItemAlreadyDone(cardId, position);
     touchCard(db, cardId);
     db.prepare('UPDATE plan_item SET started_at = NULL WHERE card_id = ?').run(cardId);
     const row = db

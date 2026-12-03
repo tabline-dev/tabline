@@ -30,7 +30,7 @@ function recordedSession(seed: Parameters<typeof getSession>[0]) {
 describe.skipIf(!tmuxAvailable())(
   'a session the board starts from inside another tmux pane',
   () => {
-    it('records the board tmux socket and its own pane, not the pane the board runs in', async () => {
+    it('records the board tmux socket and its own pane, not the pane or session the board runs in', async () => {
       const home = tempHome();
       const project = tempFolder('trk-launch-env-');
       const outerSocket = join(tempFolder('trk-outer-tmux-'), 'default');
@@ -38,6 +38,8 @@ describe.skipIf(!tmuxAvailable())(
         TRK_HOME: home,
         TMUX: `${outerSocket},4242,0`,
         TMUX_PANE: '%10',
+        CLAUDE_CODE_SESSION_ID: 'outer-session',
+        CLAUDE_PID: '4242',
         TRK_CLAUDE: claudeRunningSessionStartHook(project),
       });
       const server = await startTestServer({ home, env });

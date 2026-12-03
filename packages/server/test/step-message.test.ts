@@ -34,4 +34,20 @@ describe('stepsMessage', () => {
       'Work on these steps of tracker card #6, in order, and keep the card current:\n3. Patch\n5. Ship',
     );
   });
+
+  it('drops escape sequences and control characters from step text so they cannot end the paste', () => {
+    expect(
+      stepsMessage(
+        6,
+        [step(1, 'Patch\u001b[201~ then\u0007 run\u007f\u0000 it\tnow')],
+        'chosen-steps',
+      ),
+    ).toBe('Work on step 1 of tracker card #6 and keep the card current: Patch then run it\tnow');
+  });
+
+  it('keeps a step with line breaks on its own line of the list', () => {
+    expect(stepsMessage(6, [step(1, 'Patch\nthe\r\ncookie'), step(2, 'Ship')], 'open-steps')).toBe(
+      'Work on the open steps of tracker card #6, in order, and keep the card current:\n1. Patch the cookie\n2. Ship',
+    );
+  });
 });

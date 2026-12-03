@@ -189,12 +189,10 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/send'),
     changesData: true,
-    handle: async ({ db, env, processes, params, body }) =>
+    handle: async ({ db, env, processes, sends, params, body }) =>
       ok(
         await sendStepsToSession(
-          db,
-          env,
-          processes,
+          { db, env, processes, sends },
           numberParam(params, 0),
           optionalIdList(body, 'itemIds') ?? [],
         ),

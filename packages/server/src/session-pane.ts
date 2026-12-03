@@ -1,5 +1,6 @@
-import type { Session } from '@tracker/core';
-import type { ProcessTable } from './claude-process.ts';
+import type { DatabaseSync } from 'node:sqlite';
+import { pidSightedLaterByAnotherSession, type Session } from '@tracker/core';
+import { isClaudeOfUser, type ProcessTable } from './claude-process.ts';
 import { findSessionCopies, paneHolding } from './session-copies.ts';
 import {
   isTmuxTarget,
@@ -46,14 +47,29 @@ export async function livePaneOfSession(
   );
 }
 
-function paneRunsSession(processes: ProcessTable, pane: Pane, session: Session): boolean {
-  if (session.claudePid !== null && paneHolding(processes, session.claudePid, [pane]) !== null) {
-    return true;
-  }
+function recordedClaudeOf(
+  db: DatabaseSync,
+  processes: ProcessTable,
+  session: Session,
+): number | null {
+  const pid = session.claudePid;
+  if (pid === null || pidSightedLaterByAnotherSession(db, session.id, pid)) return null;
+  return isClaudeOfUser(processes, processes.read(pid)) ? pid : null;
+}
+
+function paneRunsSession(
+  db: DatabaseSync,
+  processes: ProcessTable,
+  pane: Pane,
+  session: Session,
+): boolean {
+  const claudePid = recordedClaudeOf(db, processes, session);
+  if (claudePid !== null && paneHolding(processes, claudePid, [pane]) !== null) return true;
   return findSessionCopies(processes, [pane], session.id, null).some((copy) => copy.pane !== null);
 }
 
 export async function paneRunningSession(
+  db: DatabaseSync,
   env: NodeJS.ProcessEnv,
   processes: ProcessTable,
   session: Session,
@@ -61,6 +77,6 @@ export async function paneRunningSession(
   const live = await livePaneOfSession(env, session);
   const pane = live === null ? null : await paneAtAsync(live.tmux, live.target);
   if (live === null || pane === null) return { kind: 'no-pane' };
-  if (!paneRunsSession(processes, pane, session)) return { kind: 'other-program' };
+  if (!paneRunsSession(db, processes, pane, session)) return { kind: 'other-program' };
   return { kind: 'session-pane', tmux: live.tmux, paneId: pane.paneId };
 }

@@ -1,8 +1,8 @@
-export interface LaunchLock {
+export interface KeyedLock {
   readonly hold: <T>(key: string, work: () => Promise<T>) => Promise<T>;
 }
 
-export function createLaunchLock(): LaunchLock {
+export function createKeyedLock(): KeyedLock {
   const tails = new Map<string, Promise<unknown>>();
   return {
     hold: async (key, work) => {

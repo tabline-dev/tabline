@@ -12,6 +12,7 @@ export {
   CardNotEmpty,
   CardNotFound,
   NoteNotFound,
+  PlanItemAlreadyDone,
   PlanItemNotFound,
   ProjectNotFound,
   SessionAlreadyHasCard,

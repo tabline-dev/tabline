@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pasteIntoPane, tmuxAvailable, UnsafeTmuxArgument } from '../src/tmux.ts';
+import { pasteIntoPane, type Tmux, tmuxAvailable, UnsafeTmuxArgument } from '../src/tmux.ts';
 import { privateTmux, recordingProgram, waitFor } from './tmux-harness.ts';
 
 const pasteStart = '\u001b[200~';
@@ -42,6 +42,13 @@ describe.skipIf(!tmuxAvailable())('pasteIntoPane', () => {
     expect(tmux.run(['list-buffers']).trim()).toBe('');
   });
 
+  it('leaves no paste buffer behind when the paste fails', async () => {
+    const { tmux } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', 'work', '--', 'sleep', '30']);
+    await expect(pasteIntoPane(tmux, 'trk-0a1b2c3d', 'Hello')).rejects.toThrow();
+    expect(tmux.run(['list-buffers']).trim()).toBe('');
+  });
+
   it('pastes into the exact session, not one whose name merely starts the same', async () => {
     const { tmux } = privateTmux();
     tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d0', '--', 'sleep', '30']);
@@ -53,5 +60,24 @@ describe('pasteIntoPane targets', () => {
   it('refuses a target that is not a board session or pane id', async () => {
     const { tmux } = privateTmux();
     await expect(pasteIntoPane(tmux, 'work', 'Hello')).rejects.toThrow(UnsafeTmuxArgument);
+  });
+});
+
+describe('pasteIntoPane when Enter cannot be pressed', () => {
+  it('reports the text as pasted but not submitted instead of failing', async () => {
+    const commands: string[] = [];
+    const tmux: Tmux = {
+      baseArgs: [],
+      socketPath: '/tmp/trk-test-none',
+      run: () => '',
+      runAsync: (args) => {
+        commands.push(args[0] ?? '');
+        return args[0] === 'send-keys'
+          ? Promise.reject(new Error('tmux send-keys failed'))
+          : Promise.resolve('');
+      },
+    };
+    expect(await pasteIntoPane(tmux, '%3', 'Hello')).toBe('pasted-without-enter');
+    expect(commands).toEqual(['load-buffer', 'paste-buffer', 'send-keys']);
   });
 });

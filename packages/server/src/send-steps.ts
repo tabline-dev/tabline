@@ -9,6 +9,7 @@ import {
 } from '@tracker/core';
 import type { ProcessTable } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
+import type { KeyedLock } from './keyed-lock.ts';
 import { paneRunningSession } from './session-pane.ts';
 import { type StepsChoice, stepsMessage } from './step-message.ts';
 import { pasteIntoPane } from './tmux.ts';
@@ -21,20 +22,26 @@ export function currentSessionOfCard(db: DatabaseSync, cardId: number): Session 
   return sessionsOfCard(db, cardId).find((session) => session.state !== 'ended');
 }
 
-export type Delivery = 'sent' | 'no-pane' | 'other-program';
+export type Delivery = 'sent' | 'pasted-without-enter' | 'no-pane' | 'other-program';
+
+export interface StepSender {
+  readonly db: DatabaseSync;
+  readonly env: NodeJS.ProcessEnv;
+  readonly processes: ProcessTable;
+  readonly sends: KeyedLock;
+}
 
 export async function deliverSteps(
-  env: NodeJS.ProcessEnv,
-  processes: ProcessTable,
+  sender: StepSender,
   session: Session,
   cardId: number,
   steps: readonly PlanItem[],
   choice: StepsChoice,
 ): Promise<Delivery> {
-  const pane = await paneRunningSession(env, processes, session);
+  const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
   if (pane.kind !== 'session-pane') return pane.kind;
-  await pasteIntoPane(pane.tmux, pane.paneId, stepsMessage(cardId, steps, choice));
-  return 'sent';
+  const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepsMessage(cardId, steps, choice));
+  return pasted === 'submitted' ? 'sent' : 'pasted-without-enter';
 }
 
 function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[]): PlanItem[] {
@@ -48,21 +55,17 @@ function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[
   return items.filter((item) => itemIds.includes(item.id));
 }
 
-export async function sendStepsToSession(
-  db: DatabaseSync,
-  env: NodeJS.ProcessEnv,
-  processes: ProcessTable,
+async function sendChosenSteps(
+  sender: StepSender,
+  session: Session | undefined,
   cardId: number,
   itemIds: readonly number[],
 ): Promise<SentSteps> {
-  const steps = chosenSteps(db, cardId, itemIds);
+  const steps = chosenSteps(sender.db, cardId, itemIds);
   if (steps.length === 0) throw new HttpError(409, 'The card has no open steps to send');
-  const session = currentSessionOfCard(db, cardId);
   const choice: StepsChoice = itemIds.length === 0 ? 'open-steps' : 'chosen-steps';
   const delivery =
-    session === undefined
-      ? 'no-pane'
-      : await deliverSteps(env, processes, session, cardId, steps, choice);
+    session === undefined ? 'no-pane' : await deliverSteps(sender, session, cardId, steps, choice);
   if (delivery === 'other-program') {
     throw new HttpError(
       409,
@@ -74,9 +77,21 @@ export async function sendStepsToSession(
     throw new HttpError(409, 'Start or open the session first', 'no-live-session');
   }
   markStepsSent(
-    db,
+    sender.db,
     cardId,
     steps.map((step) => step.id),
   );
   return { queued: session.state === 'working' };
+}
+
+export async function sendStepsToSession(
+  sender: StepSender,
+  cardId: number,
+  itemIds: readonly number[],
+): Promise<SentSteps> {
+  const session = currentSessionOfCard(sender.db, cardId);
+  if (session === undefined) return await sendChosenSteps(sender, session, cardId, itemIds);
+  return await sender.sends.hold(session.id, () =>
+    sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds),
+  );
 }

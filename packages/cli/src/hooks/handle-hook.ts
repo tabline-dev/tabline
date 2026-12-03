@@ -63,13 +63,36 @@ const waitingNotificationTypes = new Set([
   'agent_needs_input',
 ]);
 
+const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
+  'CLAUDE_PID',
+  'TMUX',
+  'TMUX_PANE',
+  'TRK_CARD_ID',
+  'CLAUDE_ENV_FILE',
+]);
+
+function runsUnderAnotherSession(input: HookInput, env: NodeJS.ProcessEnv): boolean {
+  const runningSessionId = env['CLAUDE_CODE_SESSION_ID'];
+  if (runningSessionId === undefined || runningSessionId === '') return false;
+  return runningSessionId !== input.sessionId && input.source !== 'clear';
+}
+
+function ioOwnedBy(input: HookInput, io: Io): Io {
+  if (!runsUnderAnotherSession(input, io.env)) return io;
+  const env = Object.fromEntries(
+    Object.entries(io.env).filter(([key]) => !variablesOfTheRunningSession.has(key)),
+  );
+  return { ...io, env };
+}
+
 export function handleHook(
   event: string,
   input: HookInput,
   db: DatabaseSync,
-  io: Io,
+  receivedIo: Io,
   processes: ProcessTable = procProcessTable(),
 ): void {
+  const io = ioOwnedBy(input, receivedIo);
   const stalePid = staleCopyPid(input.sessionId, db, io.env, processes);
   if (stalePid !== undefined) {
     logStaleHook(io.env, event, stalePid, input.sessionId);
