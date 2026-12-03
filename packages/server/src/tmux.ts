@@ -83,6 +83,10 @@ export async function pasteIntoPane(
   }
 }
 
+export async function sendKeyToPane(tmux: Tmux, target: string, key: string): Promise<void> {
+  await tmux.runAsync(['send-keys', '-t', exactPaneTarget(target), key]);
+}
+
 export function tmuxAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
   return spawnSync('tmux', ['-V'], { env }).status === 0;
 }

@@ -15,6 +15,7 @@ import {
   getProject,
   type ItemPlacement,
   inTransaction,
+  latestUsage,
   listCardSummaries,
   listLiveSessions,
   listProjects,
@@ -37,6 +38,7 @@ import {
   optionalBoolean,
   optionalIdList,
   optionalNonEmptyText,
+  optionalPauseThreshold,
   optionalSessionId,
   optionalStatus,
   optionalText,
@@ -57,6 +59,7 @@ import {
   resumeSession,
   startCardSession,
 } from './session-launch.ts';
+import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
 import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
 
 const id = '([1-9][0-9]{0,14})';
@@ -107,6 +110,7 @@ export const apiRoutes: readonly Route[] = [
         description: optionalText(body, 'description'),
         status: optionalStatus(body, 'status'),
         autoSend: optionalBoolean(body, 'autoSend'),
+        pauseAtPercent: optionalPauseThreshold(body, 'pauseAtPercent'),
       };
       requireSomeChange(changes);
       updateCard(db, cardId, withoutUndefined(changes));
@@ -250,6 +254,24 @@ export const apiRoutes: readonly Route[] = [
     pattern: /^\/api\/sessions$/,
     changesData: false,
     handle: ({ db }) => ok(listLiveSessions(db)),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/usage$/,
+    changesData: false,
+    handle: ({ db }) => ok(latestUsage(db)),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/pause$/,
+    changesData: true,
+    handle: (context) => pauseSessionByHand(context, sessionIdParam(context.params, 0, 'session')),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/unpause$/,
+    changesData: true,
+    handle: (context) => resumePausedSession(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'GET',

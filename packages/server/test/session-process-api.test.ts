@@ -96,7 +96,7 @@ describe.skipIf(!tmuxAvailable())('GET /api/sessions/:id/process', () => {
     await pause();
     expect(await server.api('GET', processPath)).toEqual({
       status: 200,
-      body: { state: 'paused' },
+      body: { state: 'stopped' },
     });
   });
 

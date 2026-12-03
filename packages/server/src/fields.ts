@@ -28,6 +28,21 @@ export function optionalBoolean(body: JsonObject, field: string): boolean | unde
   return value;
 }
 
+export const pauseThresholdRange = { lowest: 50, highest: 100 } as const;
+
+export function optionalPauseThreshold(body: JsonObject, field: string): number | null | undefined {
+  const value = body[field];
+  if (value === undefined || value === null) return value;
+  const { lowest, highest } = pauseThresholdRange;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < lowest || value > highest) {
+    throw new HttpError(
+      400,
+      `${field} must be null or a whole number from ${String(lowest)} to ${String(highest)}`,
+    );
+  }
+  return value;
+}
+
 export function requiredPositiveInteger(body: JsonObject, field: string): number {
   const value = body[field];
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {

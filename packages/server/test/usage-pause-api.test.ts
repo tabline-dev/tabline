@@ -1,0 +1,160 @@
+import { readFileSync } from 'node:fs';
+import {
+  errorLogPath,
+  getSession,
+  pauseSession,
+  recordUsage,
+  setSessionState,
+  updateCard,
+} from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { tmuxAvailable } from '../src/tmux.ts';
+import { startTestServer } from './harness.ts';
+import { boardWithSessionInTmux, sessionId } from './session-in-tmux.ts';
+import { waitFor } from './tmux-harness.ts';
+
+const resetMessage = 'The usage limit has reset. Continue where you left off.';
+const continueMessage = 'Continue where you left off.';
+const sessionPath = `/api/sessions/${sessionId}`;
+const longAgo = '2026-01-01T00:00:00.000Z';
+
+function hoursFromNow(hours: number): string {
+  return new Date(Date.now() + hours * 3_600_000).toISOString();
+}
+
+describe('GET /api/usage', () => {
+  it('answers null before any status line reported usage', async () => {
+    const server = await startTestServer();
+    expect(await server.api('GET', '/api/usage')).toEqual({ status: 200, body: null });
+  });
+
+  it('answers the latest usage snapshot', async () => {
+    const server = await startTestServer();
+    const fiveHour = { usedPercent: 23, resetsAt: hoursFromNow(2) };
+    recordUsage(server.seed, { fiveHour, sevenDay: null });
+    expect(await server.api('GET', '/api/usage')).toMatchObject({
+      status: 200,
+      body: { fiveHour, sevenDay: null },
+    });
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('the pause threshold of a card', () => {
+  it('is set and turned off through the card', async () => {
+    const { server, cardId } = await boardWithSessionInTmux();
+    const path = `/api/cards/${String(cardId)}`;
+    const set = await server.api('PATCH', path, { pauseAtPercent: 80 });
+    expect(set.body).toMatchObject({ card: { pauseAtPercent: 80 } });
+    const off = await server.api('PATCH', path, { pauseAtPercent: null });
+    expect(off.body).toMatchObject({ card: { pauseAtPercent: null } });
+  });
+
+  it.each([49, 101, 80.5, '80'])('refuses %s as a threshold', async (pauseAtPercent) => {
+    const { server, cardId } = await boardWithSessionInTmux();
+    const response = await server.api('PATCH', `/api/cards/${String(cardId)}`, {
+      pauseAtPercent,
+    });
+    expect(response.status).toBe(400);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('resuming a session paused at the usage limit', () => {
+  it('pastes the reset message into the session once its window has reset', async () => {
+    const { server, recorder, pasted } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
+    pauseSession(server.seed, sessionId, 'usage', longAgo);
+    await waitFor(() => recorder.received() === pasted(resetMessage), 5000);
+    expect(getSession(server.seed, sessionId)).toMatchObject({
+      state: 'idle',
+      pauseReason: null,
+      pausedUntil: null,
+    });
+  });
+
+  it('waits while the window has not reset', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
+    pauseSession(server.seed, sessionId, 'usage', hoursFromNow(1));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(recorder.received()).toBe('');
+    expect(getSession(server.seed, sessionId).state).toBe('paused');
+  });
+
+  it('stays paused and logs once when the session cannot be reached', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({
+      resumeCheckMs: 50,
+      claudePidOf: () => 999_999,
+    });
+    pauseSession(server.seed, sessionId, 'usage', longAgo);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(recorder.received()).toBe('');
+    expect(getSession(server.seed, sessionId).state).toBe('paused');
+    const refusals = readFileSync(errorLogPath(server.home), 'utf8')
+      .split('\n')
+      .filter((line) => line.includes('could not resume'));
+    expect(refusals).toHaveLength(1);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('pausing and resuming a session by hand', () => {
+  it('interrupts the session with Escape and marks it paused', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({ state: 'working' });
+    const response = await server.api('POST', `${sessionPath}/pause`, {});
+    expect(response).toMatchObject({
+      status: 200,
+      body: { state: 'paused', pauseReason: 'manual' },
+    });
+    await waitFor(() => recorder.received() === '\u001b');
+  });
+
+  it('refuses to pause a pane that runs another program', async () => {
+    const { server, recorder } = await boardWithSessionInTmux({ claudePidOf: () => 999_999 });
+    const response = await server.api('POST', `${sessionPath}/pause`, {});
+    expect(response).toMatchObject({ status: 409, body: { reason: 'pane-not-session' } });
+    expect(recorder.received()).toBe('');
+    expect(getSession(server.seed, sessionId).state).not.toBe('paused');
+  });
+
+  it('resumes a session paused by hand with a message to continue', async () => {
+    const { server, recorder, pasted } = await boardWithSessionInTmux();
+    pauseSession(server.seed, sessionId, 'manual', null);
+    const response = await server.api('POST', `${sessionPath}/unpause`, {});
+    expect(response).toMatchObject({ status: 200, body: { state: 'idle', pauseReason: null } });
+    await waitFor(() => recorder.received() === pasted(continueMessage));
+  });
+
+  it('refuses to resume early while usage is still at the threshold of the card', async () => {
+    const { server, cardId, recorder } = await boardWithSessionInTmux();
+    updateCard(server.seed, cardId, { pauseAtPercent: 80 });
+    const resetsAt = hoursFromNow(1);
+    recordUsage(server.seed, { fiveHour: { usedPercent: 85, resetsAt }, sevenDay: null });
+    pauseSession(server.seed, sessionId, 'usage', resetsAt);
+    const response = await server.api('POST', `${sessionPath}/unpause`, {});
+    expect(response).toMatchObject({ status: 409, body: { reason: 'usage-still-high' } });
+    expect(recorder.received()).toBe('');
+  });
+
+  it('resumes early once the threshold of the card is raised', async () => {
+    const { server, cardId, recorder, pasted } = await boardWithSessionInTmux();
+    updateCard(server.seed, cardId, { pauseAtPercent: 90 });
+    const resetsAt = hoursFromNow(1);
+    recordUsage(server.seed, { fiveHour: { usedPercent: 85, resetsAt }, sevenDay: null });
+    pauseSession(server.seed, sessionId, 'usage', resetsAt);
+    expect((await server.api('POST', `${sessionPath}/unpause`, {})).status).toBe(200);
+    await waitFor(() => recorder.received() === pasted(resetMessage));
+  });
+
+  it('keeps a session paused when its pane cannot be reached', async () => {
+    const { server } = await boardWithSessionInTmux({ claudePidOf: () => 999_999 });
+    pauseSession(server.seed, sessionId, 'manual', null);
+    const response = await server.api('POST', `${sessionPath}/unpause`, {});
+    expect(response).toMatchObject({ status: 409, body: { reason: 'pane-not-session' } });
+    expect(getSession(server.seed, sessionId).state).toBe('paused');
+  });
+
+  it('answers a session that is not paused as it is', async () => {
+    const { server, recorder } = await boardWithSessionInTmux();
+    setSessionState(server.seed, sessionId, 'idle');
+    const response = await server.api('POST', `${sessionPath}/unpause`, {});
+    expect(response).toMatchObject({ status: 200, body: { state: 'idle' } });
+    expect(recorder.received()).toBe('');
+  });
+});

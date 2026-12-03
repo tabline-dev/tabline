@@ -96,7 +96,7 @@ export async function paneRunningSession(
   return { kind: 'session-pane', tmux: found.tmux, paneId: found.pane.paneId };
 }
 
-export type SessionProcessState = 'running' | 'paused' | 'ended' | 'unknown';
+export type SessionProcessState = 'running' | 'stopped' | 'ended' | 'unknown';
 
 export interface SessionProcess {
   readonly state: SessionProcessState;
@@ -119,5 +119,5 @@ export async function sessionProcessOf(
   const claudePid = claudeHeldByPane(db, processes, found.pane, session);
   if (claudePid === null) return { state: 'unknown', claudePid: null };
   const stopped = processes.read(claudePid)?.stopped === true;
-  return { state: stopped ? 'paused' : 'running', claudePid };
+  return { state: stopped ? 'stopped' : 'running', claudePid };
 }

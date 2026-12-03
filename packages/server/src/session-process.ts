@@ -28,12 +28,12 @@ export async function continueSessionProcess(
       'pane-not-session',
     );
   }
-  if (found.state === 'paused') {
+  if (found.state === 'stopped') {
     try {
       processes.continueProcess(found.claudePid);
     } catch {
-      return ok({ state: processes.read(found.claudePid) === null ? 'ended' : 'paused' });
+      return ok({ state: processes.read(found.claudePid) === null ? 'ended' : 'stopped' });
     }
   }
-  return ok({ state: processes.read(found.claudePid)?.stopped === true ? 'paused' : 'running' });
+  return ok({ state: processes.read(found.claudePid)?.stopped === true ? 'stopped' : 'running' });
 }

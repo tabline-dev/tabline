@@ -481,7 +481,7 @@ describe('TerminalPane', () => {
   });
 
   it('says the session is paused and continues it on request', async () => {
-    getSessionProcess.mockResolvedValue({ state: 'paused' });
+    getSessionProcess.mockResolvedValue({ state: 'stopped' });
     continueSession.mockImplementation(() => {
       getSessionProcess.mockResolvedValue({ state: 'running' });
       return Promise.resolve({ state: 'running' });
@@ -497,7 +497,7 @@ describe('TerminalPane', () => {
   });
 
   it('shows why the session could not be continued', async () => {
-    getSessionProcess.mockResolvedValue({ state: 'paused' });
+    getSessionProcess.mockResolvedValue({ state: 'stopped' });
     continueSession.mockRejectedValue(new Error('The session pane runs another program'));
     renderPane([session()]);
     fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));

@@ -27,8 +27,8 @@ import { usePageVisible } from '../workbench/use-page-visible.ts';
 import { useSessionProcess } from '../workbench/use-session-process.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { CopiesWarning } from './CopiesWarning.tsx';
-import { PausedSessionNotice } from './PausedSessionNotice.tsx';
 import { type MoveState, SessionControls } from './SessionControls.tsx';
+import { StoppedProcessNotice } from './StoppedProcessNotice.tsx';
 
 export const endedSessionMessage = 'The session ended';
 
@@ -225,9 +225,9 @@ export function TerminalPane({
   return (
     <div className="terminal-pane">
       {showControls && <div className="terminal-pane-controls">{controls}</div>}
-      {shownSessionId !== null && sessionProcess.state === 'paused' && (
-        <PausedSessionNotice
-          key={`paused:${shownSessionId}`}
+      {shownSessionId !== null && sessionProcess.state === 'stopped' && (
+        <StoppedProcessNotice
+          key={`stopped:${shownSessionId}`}
           sessionId={shownSessionId}
           onContinued={sessionProcess.checkAgain}
         />

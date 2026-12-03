@@ -1,21 +1,21 @@
 import { continueSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 
-export const pausedSessionMessage = 'The session is paused';
+export const stoppedProcessMessage = 'The session is paused';
 
-export interface PausedSessionNoticeProps {
+export interface StoppedProcessNoticeProps {
   readonly sessionId: string;
   readonly onContinued: () => void;
 }
 
-export function PausedSessionNotice({ sessionId, onContinued }: PausedSessionNoticeProps) {
+export function StoppedProcessNotice({ sessionId, onContinued }: StoppedProcessNoticeProps) {
   const resume = useAction();
   return (
     <section
       className="terminal-pane-controls session-controls warning"
-      aria-label="Paused session"
+      aria-label="Stopped session"
     >
-      <p>{pausedSessionMessage}</p>
+      <p>{stoppedProcessMessage}</p>
       {resume.error !== null && <p role="alert">{resume.error}</p>}
       <button
         type="button"

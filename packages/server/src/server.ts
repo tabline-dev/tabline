@@ -31,6 +31,7 @@ import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
+import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { serveStatic } from './static-files.ts';
 import { createTerminals, type Terminals } from './terminal.ts';
 import {
@@ -60,6 +61,7 @@ export interface ServerOptions {
   readonly claudeProcesses?: ProcessTable;
   readonly claudeStopTimeoutMs?: number;
   readonly autoSendBatchMs?: number;
+  readonly resumeCheckMs?: number;
 }
 
 export interface RunningServer {
@@ -118,6 +120,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   });
   changes.subscribe(autoSender.notice);
   autoSender.notice();
+  const stopResuming = startResumingAfterUsageReset(stepSender, {
+    intervalMs: options.resumeCheckMs ?? defaultResumeCheckMs,
+    onChange: changes.announce,
+    logRefusal: (line) => {
+      logLine(options.home, line);
+    },
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
+  });
   const stopReconciling = startReconciling(
     db,
     env,
@@ -168,6 +180,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     token,
     close: async () => {
       autoSender.stop();
+      stopResuming();
       stopReconciling();
       changes.stop();
       terminals.stop();

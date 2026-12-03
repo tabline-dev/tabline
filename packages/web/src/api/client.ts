@@ -232,7 +232,7 @@ export function keepSessionCopy(sessionId: string): Promise<KeptCopy> {
   return request('POST', `${sessionPath(sessionId)}/keep`, {}) as Promise<KeptCopy>;
 }
 
-export type SessionProcessState = 'running' | 'paused' | 'ended' | 'unknown';
+export type SessionProcessState = 'running' | 'stopped' | 'ended' | 'unknown';
 
 export interface SessionProcess {
   readonly state: SessionProcessState;

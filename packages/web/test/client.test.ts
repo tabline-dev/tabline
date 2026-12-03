@@ -120,8 +120,8 @@ describe('client requests', () => {
   });
 
   it('asks how the process of a session is doing', async () => {
-    answer(200, { state: 'paused' });
-    expect(await getSessionProcess('s 1')).toEqual({ state: 'paused' });
+    answer(200, { state: 'stopped' });
+    expect(await getSessionProcess('s 1')).toEqual({ state: 'stopped' });
     expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s%201/process', {
       method: 'GET',
       headers: { authorization: 'Bearer secret' },
