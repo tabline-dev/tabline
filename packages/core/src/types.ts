@@ -37,6 +37,7 @@ export interface Card {
   readonly createdBy: CardCreator;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly autoSend: boolean;
 }
 
 export interface PlanItem {
@@ -47,6 +48,8 @@ export interface PlanItem {
   readonly done: boolean;
   readonly doneAt: string | null;
   readonly doneBy: string | null;
+  readonly startedAt: string | null;
+  readonly addedBy: string;
 }
 
 export interface Note {

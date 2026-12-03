@@ -6,6 +6,7 @@ import {
   listPlanItems,
   PlanItemNotFound,
   setPlanItemDone,
+  startPlanItem,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { authorOf, type Context, resolveCardId } from '../context.ts';
@@ -15,6 +16,7 @@ import { formatPlanItem } from '../render-card.ts';
 const usage = {
   check: 'trk plan check <n> [--card <id>]',
   uncheck: 'trk plan uncheck <n> [--card <id>]',
+  start: 'trk plan start <n> [--card <id>]',
   add: 'trk plan add "<text>" [--card <id>]',
   edit: 'trk plan edit <n> "<text>" [--card <id>]',
   remove: 'trk plan remove <n> [--card <id>]',
@@ -31,6 +33,8 @@ export function runPlanCommand(args: readonly string[], context: Context): numbe
       return markItem(rest, context, true, usage.check);
     case 'uncheck':
       return markItem(rest, context, false, usage.uncheck);
+    case 'start':
+      return startItem(rest, context);
     case 'add':
       return addItem(rest, context);
     case 'edit':
@@ -64,12 +68,20 @@ function markItem(
   return 0;
 }
 
+function startItem(args: readonly string[], context: Context): number {
+  const { values, positionals } = parsePlanArgs(args, usage.start);
+  const cardId = resolveCardId(context, values.card, usage.start);
+  const position = parsePositiveInteger(positionals[0], 'a plan item number', usage.start);
+  context.io.out(formatPlanItem(startPlanItem(context.db, cardId, position)));
+  return 0;
+}
+
 function addItem(args: readonly string[], context: Context): number {
   const { values, positionals } = parsePlanArgs(args, usage.add);
   const itemText = positionals.join(' ').trim();
   if (itemText === '') throw new UsageError(`A plan item needs text\nUsage: ${usage.add}`);
   const cardId = resolveCardId(context, values.card, usage.add);
-  context.io.out(formatPlanItem(addPlanItem(context.db, cardId, itemText)));
+  context.io.out(formatPlanItem(addPlanItem(context.db, cardId, itemText, authorOf(context))));
   return 0;
 }
 

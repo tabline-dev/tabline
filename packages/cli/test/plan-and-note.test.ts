@@ -37,6 +37,24 @@ describe('trk plan', () => {
     );
   });
 
+  it('marks the step the agent starts and echoes it', () => {
+    const sandbox = sandboxWithCard();
+    expect(sandbox.run(['plan', 'start', '2', '--card', '1']).stdout).toBe('[ ] 2. Patch\n');
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      expect(listPlanItems(db, 1).map((item) => item.startedAt !== null)).toEqual([false, true]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('refuses to start a step the card does not have', () => {
+    expect(sandboxWithCard().run(['plan', 'start', '5', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'trk: Card #1 has no plan item 5\n',
+    });
+  });
+
   it('renames an item', () => {
     expect(
       sandboxWithCard().run(['plan', 'edit', '2', 'Patch the cookie', '--card', '1']).stdout,
@@ -134,6 +152,12 @@ describe('inside a session', () => {
     const sandbox = sandboxWithAttachedSession();
     expect(sandbox.run(['plan', 'check', '1'], { env }).stdout).toBe('[x] 1. Reproduce\n');
     expect(readCard(sandbox, (db) => listPlanItems(db, 1))[0]?.doneBy).toBe('s1');
+  });
+
+  it('records the session as the one who added a step', () => {
+    const sandbox = sandboxWithAttachedSession();
+    sandbox.run(['plan', 'add', 'Ship'], { env });
+    expect(readCard(sandbox, (db) => listPlanItems(db, 1))[2]?.addedBy).toBe('s1');
   });
 
   it('signs a note written inside a session with the session', () => {

@@ -36,6 +36,18 @@ export function requiredPositiveInteger(body: JsonObject, field: string): number
   return value;
 }
 
+export function optionalIdList(body: JsonObject, field: string): number[] | undefined {
+  const value: unknown = body[field];
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    !value.every((item) => typeof item === 'number' && Number.isSafeInteger(item) && item > 0)
+  ) {
+    throw new HttpError(400, `${field} must be a list of positive integers`);
+  }
+  return value as number[];
+}
+
 export function itemPlacementOf(body: JsonObject): ItemPlacement {
   const given = (['to', 'before', 'after'] as const).filter((field) => body[field] !== undefined);
   const [field] = given;

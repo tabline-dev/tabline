@@ -9,7 +9,7 @@ const tmuxTimeoutMs = 5000;
 
 export interface Tmux {
   readonly run: (args: readonly string[]) => string;
-  readonly runAsync: (args: readonly string[]) => Promise<string>;
+  readonly runAsync: (args: readonly string[], input?: string) => Promise<string>;
   readonly baseArgs: readonly string[];
   readonly socketPath: string;
 }
@@ -50,6 +50,26 @@ export function switchArgs(tmux: Tmux, target: string): string[] {
 
 export function exactTarget(target: string): string {
   return target.startsWith('trk-') ? `=${target}` : target;
+}
+
+export function exactPaneTarget(target: string): string {
+  if (!isTmuxTarget(target)) {
+    throw new UnsafeTmuxArgument(`Not a board session or pane id: ${target}`);
+  }
+  return target.startsWith('trk-') ? `=${target}:` : target;
+}
+
+export async function pasteIntoPane(tmux: Tmux, target: string, text: string): Promise<void> {
+  const pane = exactPaneTarget(target);
+  const buffer = `trk-send-${randomBytes(4).toString('hex')}`;
+  await tmux.runAsync(['load-buffer', '-b', buffer, '-'], text);
+  try {
+    await tmux.runAsync(['paste-buffer', '-p', '-d', '-b', buffer, '-t', pane]);
+  } catch (error) {
+    await tmux.runAsync(['delete-buffer', '-b', buffer]).catch(() => undefined);
+    throw error;
+  }
+  await tmux.runAsync(['send-keys', '-t', pane, 'Enter']);
 }
 
 export function tmuxAvailable(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -95,13 +115,16 @@ function tmuxWith(env: NodeJS.ProcessEnv, baseArgs: readonly string[], socketPat
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: tmuxTimeoutMs,
       }),
-    runAsync: async (args) => {
+    runAsync: async (args, input) => {
       const running = execFileAsync('tmux', tmuxCommand(baseArgs, args), {
         encoding: 'utf8',
         env: withoutTmux(env),
         timeout: tmuxTimeoutMs,
       });
-      running.child.stdin?.end();
+      const { stdin } = running.child;
+      stdin?.on('error', () => undefined);
+      if (input === undefined) stdin?.end();
+      else stdin?.end(input);
       const { stdout } = await running;
       return stdout;
     },
@@ -201,6 +224,21 @@ export async function listPanesAsync(tmux: Tmux): Promise<Pane[]> {
     return parsePanes(tmux, await tmux.runAsync(['list-panes', '-a', '-F', paneFormat]));
   } catch {
     return [];
+  }
+}
+
+export async function paneAtAsync(tmux: Tmux, target: string): Promise<Pane | null> {
+  try {
+    const listing = await tmux.runAsync([
+      'display-message',
+      '-p',
+      '-t',
+      exactPaneTarget(target),
+      paneFormat,
+    ]);
+    return parsePanes(tmux, listing)[0] ?? null;
+  } catch {
+    return null;
   }
 }
 

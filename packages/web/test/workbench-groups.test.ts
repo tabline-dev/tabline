@@ -18,6 +18,7 @@ function summary(
       createdBy: 'user',
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: options.updatedAt ?? '2026-12-01T10:00:00.000Z',
+      autoSend: false,
     },
     projectName: 'tracker',
     doneCount: 0,

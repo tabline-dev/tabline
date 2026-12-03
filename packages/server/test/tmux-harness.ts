@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
@@ -65,4 +65,30 @@ export function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
     };
     poll();
   });
+}
+
+export interface RecordingProgram {
+  readonly program: string;
+  readonly received: () => string;
+  readonly ready: () => boolean;
+  readonly pid: () => number;
+}
+
+export function recordingProgram(
+  options: { readonly keepsShell?: boolean } = {},
+): RecordingProgram {
+  const folder = tempFolder('trk-recording-');
+  const log = join(folder, 'received');
+  const readyFile = join(folder, 'ready');
+  const pidFile = join(folder, 'pid');
+  const record = options.keepsShell === true ? 'cat' : 'exec cat';
+  const program = fakeClaude(
+    `echo $$ > '${pidFile}'; printf '\\033[?2004h'; stty raw -echo; touch '${readyFile}'; ${record} > '${log}'`,
+  );
+  return {
+    program,
+    received: () => (existsSync(log) ? readFileSync(log, 'utf8') : ''),
+    ready: () => existsSync(readyFile),
+    pid: () => Number(readFileSync(pidFile, 'utf8').trim()),
+  };
 }

@@ -9,6 +9,7 @@ import {
   moveItem,
   restoreItem,
   restoreNote,
+  sendSteps,
   updateCard,
   updateItem,
 } from '../api/client.ts';
@@ -20,10 +21,12 @@ import { CardPanes } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
-import { PlanChecklist } from './PlanChecklist.tsx';
+import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
+
+const sendStatusMs = 5000;
 
 const statusLabels: Readonly<Record<CardStatus, string>> = {
   backlog: 'Backlog',
@@ -72,6 +75,20 @@ export function CardEditor({
   const settled = useRef(false);
   const [terminalCanTakeFocus] = useState(() => paneLayoutSetting.read().maximized !== 'card');
   const [deletion, setDeletion] = useState<Deletion | null>(null);
+  const [sendStatus, setSendStatus] = useState<{
+    readonly key: number;
+    readonly text: string;
+  } | null>(null);
+  const sendCount = useRef(0);
+  useEffect(() => {
+    if (sendStatus === null) return;
+    const timer = setTimeout(() => {
+      setSendStatus(null);
+    }, sendStatusMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [sendStatus]);
   const deletionCount = useRef(0);
   const dismissDeletion = useCallback(() => {
     setDeletion(null);
@@ -114,6 +131,19 @@ export function CardEditor({
     );
   }
   const { card, project, items, notes, sessions } = view.value;
+  const sendable = terminalActionOf(sessions).kind === 'open';
+  const send = (itemIds: readonly number[]) => {
+    if (!sendable) return;
+    perform(async () => {
+      const { queued } = await sendSteps(cardId, itemIds);
+      sendCount.current += 1;
+      setSendStatus({
+        key: sendCount.current,
+        text: queued ? 'Queued for the session' : 'Sent to the session',
+      });
+    });
+  };
+  const hasOpenSteps = items.some((item) => !item.done);
   return (
     <div className="card-editor">
       <header className="card-editor-header">
@@ -162,9 +192,29 @@ export function CardEditor({
                 {error}
               </p>
             )}
-            <h3>Plan</h3>
+            <div className="plan-heading">
+              <h3>Plan</h3>
+              {hasOpenSteps && (
+                <button
+                  type="button"
+                  className="send-all-button"
+                  aria-disabled={!sendable}
+                  title={sendable ? 'Send every open step to the session' : noLiveSessionReason}
+                  onClick={() => {
+                    send([]);
+                  }}
+                >
+                  Send open steps
+                </button>
+              )}
+              <span role="status" className="send-status">
+                {sendStatus?.text ?? ''}
+              </span>
+            </div>
             <PlanChecklist
               items={items}
+              sendable={sendable}
+              onSend={send}
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
               }}
@@ -211,6 +261,15 @@ export function CardEditor({
             )}
           </div>
         }
+        terminalOptions={[
+          {
+            label: 'Send new steps automatically',
+            checked: card.autoSend,
+            onChange: (autoSend) => {
+              perform(() => updateCard(cardId, { autoSend }));
+            },
+          },
+        ]}
         terminalPane={(shown) => (
           <TerminalPane
             cardId={cardId}

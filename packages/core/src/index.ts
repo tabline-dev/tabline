@@ -24,14 +24,18 @@ export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
 export { databasePath, errorLogPath, tokenPath, trackerHome } from './paths.ts';
 export {
   addPlanItem,
+  cardsWithStepsAwaitingSend,
   deletePlanItem,
   editPlanItem,
   listPlanItems,
+  markStepsSent,
   movePlanItem,
   positionBeside,
   positionOfItem,
   restorePlanItem,
   setPlanItemDone,
+  startPlanItem,
+  stepsAwaitingSend,
 } from './plan.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
 export {

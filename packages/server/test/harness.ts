@@ -33,6 +33,7 @@ export interface TestServerOptions {
   readonly terminalThemeSystem?: TerminalThemeSystem;
   readonly claudeProcesses?: ProcessTable;
   readonly claudeStopTimeoutMs?: number;
+  readonly autoSendBatchMs?: number;
 }
 
 function isolatedEnv(): NodeJS.ProcessEnv {
@@ -66,6 +67,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.claudeStopTimeoutMs === undefined
       ? {}
       : { claudeStopTimeoutMs: options.claudeStopTimeoutMs }),
+    ...(options.autoSendBatchMs === undefined ? {} : { autoSendBatchMs: options.autoSendBatchMs }),
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

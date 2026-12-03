@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { createCard } from '../src/cards.ts';
+import { createCard, getCard } from '../src/cards.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
 import { listNotes } from '../src/notes.ts';
@@ -17,7 +17,14 @@ const noTmux: HandoffKey = {
   tmuxTarget: null,
 };
 
+const withoutSending = `
+  ALTER TABLE plan_item DROP COLUMN started_at;
+  ALTER TABLE plan_item DROP COLUMN added_by;
+  ALTER TABLE plan_item DROP COLUMN awaiting_send;
+  ALTER TABLE card DROP COLUMN auto_send;
+`;
 const withoutDeletion = `
+  ${withoutSending}
   DROP TABLE plan_item;
   CREATE TABLE plan_item (
     id INTEGER PRIMARY KEY,
@@ -202,6 +209,27 @@ describe('upgrading a database from before steps and notes could be deleted', ()
     expect(listNotes(after, card.id).map((note) => note.body)).toEqual(['kept']);
     deletePlanItem(after, card.id, listPlanItems(after, card.id)[1]?.id ?? 0);
     expect(addPlanItem(after, card.id, 'Patch again').position).toBe(2);
+  });
+});
+
+describe('upgrading a database from before steps could be sent to the session', () => {
+  it('keeps its steps as added by the user, not started, on a card that sends nothing by itself', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const card = createCard(before, {
+      projectId: ensureProject(before, '/work/app').id,
+      title: 'Old',
+      createdBy: 'user',
+      items: ['Reproduce'],
+    });
+    before.exec(`${withoutSending} PRAGMA user_version = 7;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(getCard(after, card.id).autoSend).toBe(false);
+    expect(listPlanItems(after, card.id)).toMatchObject([
+      { text: 'Reproduce', startedAt: null, addedBy: 'user' },
+    ]);
   });
 });
 

@@ -39,6 +39,16 @@ function renderPanes() {
   );
 }
 
+function renderPanesWithOption(onChange: (checked: boolean) => void, checked = false) {
+  render(
+    <CardPanes
+      cardPane={<p>card body</p>}
+      terminalPane={() => <div data-testid="terminal-body" />}
+      terminalOptions={[{ label: 'Send new steps automatically', checked, onChange }]}
+    />,
+  );
+}
+
 const terminalShown = () => screen.getByTestId('terminal-body').dataset['shown'];
 
 function dragTerminalOverCard(point: { clientX: number; clientY: number }) {
@@ -71,10 +81,10 @@ describe('CardPanes', () => {
     expect(Number(cardPane().style.order)).toBeLessThan(Number(terminalPane().style.order));
   });
 
-  it('moves the terminal below the card from its Move menu and remembers it', async () => {
+  it('moves the terminal below the card from its pane menu and remembers it', async () => {
     renderPanes();
     await userEvent.click(
-      within(terminalPane()).getByRole('button', { name: 'Move Terminal pane' }),
+      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Bottom' }));
     expect(separator().getAttribute('aria-orientation')).toBe('horizontal');
@@ -83,9 +93,34 @@ describe('CardPanes', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('closes the Move menu with Escape and returns focus to its button', async () => {
+  it('offers the terminal settings as checkboxes in the Terminal pane menu', async () => {
+    const onChange = vi.fn();
+    renderPanesWithOption(onChange);
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
+    );
+    const option = screen.getByRole('menuitemcheckbox', { name: 'Send new steps automatically' });
+    expect(option.getAttribute('aria-checked')).toBe('false');
+    expect(document.activeElement).toBe(option);
+    await userEvent.click(option);
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it('shows a terminal setting that is on as checked', async () => {
+    renderPanesWithOption(vi.fn(), true);
+    await userEvent.click(
+      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
+    );
+    expect(
+      screen
+        .getByRole('menuitemcheckbox', { name: 'Send new steps automatically' })
+        .getAttribute('aria-checked'),
+    ).toBe('true');
+  });
+
+  it('closes the pane menu with Escape and returns focus to its button', async () => {
     renderPanes();
-    const move = within(cardPane()).getByRole('button', { name: 'Move Card pane' });
+    const move = within(cardPane()).getByRole('button', { name: 'Card pane menu' });
     await userEvent.click(move);
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Left' }));
     await userEvent.keyboard('{ArrowDown}');
@@ -206,7 +241,7 @@ describe('CardPanes', () => {
     renderPanes();
     const mounted = screen.getByTestId('terminal-body');
     await userEvent.click(
-      within(terminalPane()).getByRole('button', { name: 'Move Terminal pane' }),
+      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Left' }));
     expect(screen.getByTestId('terminal-body')).toBe(mounted);
@@ -303,12 +338,24 @@ describe('CardPanes', () => {
       });
     });
 
-    it('offers no Move menu and no dragging by the title bar', () => {
+    it('still offers the terminal settings in its menu, without the Move choices', async () => {
+      emulateScreenWidth(800);
+      renderPanesWithOption(vi.fn());
+      await userEvent.click(
+        within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
+      );
+      expect(
+        screen.getByRole('menuitemcheckbox', { name: 'Send new steps automatically' }),
+      ).toBeDefined();
+      expect(screen.queryByRole('menuitem', { name: 'Left' })).toBeNull();
+    });
+
+    it('offers no pane menu and no dragging by the title bar', () => {
       emulateScreenWidth(800);
       renderPanes();
-      expect(within(cardPane()).queryByRole('button', { name: 'Move Card pane' })).toBeNull();
+      expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
       expect(
-        within(terminalPane()).queryByRole('button', { name: 'Move Terminal pane' }),
+        within(terminalPane()).queryByRole('button', { name: 'Terminal pane menu' }),
       ).toBeNull();
       dragTerminalOverCard({ clientX: 200, clientY: 20 });
       expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
@@ -352,7 +399,7 @@ describe('CardPanes', () => {
   it('takes up a layout reset written elsewhere without a reload', async () => {
     renderPanes();
     await userEvent.click(
-      within(terminalPane()).getByRole('button', { name: 'Move Terminal pane' }),
+      within(terminalPane()).getByRole('button', { name: 'Terminal pane menu' }),
     );
     await userEvent.click(screen.getByRole('menuitem', { name: 'Top' }));
     expect(Number(terminalPane().style.order)).toBeLessThan(Number(cardPane().style.order));

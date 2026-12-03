@@ -6,8 +6,12 @@ import { clockTime } from '../time.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
 
+export const noLiveSessionReason = 'Start or open the session first';
+
 export interface PlanChecklistProps {
   readonly items: readonly PlanItem[];
+  readonly sendable: boolean;
+  readonly onSend: (itemIds: readonly number[]) => void;
   readonly onToggle: (itemId: number, done: boolean) => void;
   readonly onAdd: (text: string) => Promise<void>;
   readonly onRename: (itemId: number, text: string) => void;
@@ -17,6 +21,8 @@ export interface PlanChecklistProps {
 
 export function PlanChecklist({
   items,
+  sendable,
+  onSend,
   onToggle,
   onAdd,
   onRename,
@@ -52,6 +58,7 @@ export function PlanChecklist({
         {items.map((item, index) => {
           const previous = items[index - 1];
           const next = items[index + 1];
+          const started = item.startedAt !== null && !item.done;
           return (
             <li
               key={item.id}
@@ -83,14 +90,22 @@ export function PlanChecklist({
                 setDragged(null);
               }}
             >
-              <input
-                type="checkbox"
-                aria-label={`Done: ${item.text}`}
-                checked={item.done}
-                onChange={(event) => {
-                  onToggle(item.id, event.target.checked);
-                }}
-              />
+              <span className={`step-check${started ? ' step-check-started' : ''}`}>
+                <input
+                  type="checkbox"
+                  aria-label={`Done: ${item.text}`}
+                  checked={item.done}
+                  onChange={(event) => {
+                    onToggle(item.id, event.target.checked);
+                  }}
+                />
+                {started && (
+                  <>
+                    <span className="indicator indicator-spinner" aria-hidden="true" />
+                    <span className="visually-hidden">Working on this step</span>
+                  </>
+                )}
+              </span>
               <EditableText
                 wraps
                 value={item.text}
@@ -120,6 +135,20 @@ export function PlanChecklist({
                     }}
                   >
                     ↓
+                  </button>
+                )}
+                {!item.done && (
+                  <button
+                    type="button"
+                    className="send-button"
+                    aria-label={`Send step ${item.text} to the session`}
+                    aria-disabled={!sendable}
+                    title={sendable ? 'Send to the session' : noLiveSessionReason}
+                    onClick={() => {
+                      if (sendable) onSend([item.id]);
+                    }}
+                  >
+                    ➤
                   </button>
                 )}
                 <button

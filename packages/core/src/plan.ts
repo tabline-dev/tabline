@@ -4,7 +4,7 @@ import * as column from './columns.ts';
 import { PlanItemNotFound } from './errors.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
-import type { PlanItem } from './types.ts';
+import { type PlanItem, userAuthor } from './types.ts';
 
 export function listPlanItems(db: DatabaseSync, cardId: number): PlanItem[] {
   getCard(db, cardId);
@@ -38,16 +38,26 @@ export function positionBeside(
   return from < wanted ? wanted - 1 : wanted;
 }
 
-export function addPlanItem(db: DatabaseSync, cardId: number, itemText: string): PlanItem {
+export function addPlanItem(
+  db: DatabaseSync,
+  cardId: number,
+  itemText: string,
+  addedBy: string = userAuthor,
+): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = db
       .prepare(
-        `INSERT INTO plan_item (card_id, position, text)
-         VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM plan_item WHERE card_id = ? AND deleted_at IS NULL), ?)
+        `INSERT INTO plan_item (card_id, position, text, added_by, awaiting_send)
+         VALUES (?1,
+           (SELECT coalesce(max(position), 0) + 1 FROM plan_item WHERE card_id = ?1 AND deleted_at IS NULL),
+           ?2, ?3,
+           (SELECT card.auto_send = 1 AND NOT EXISTS (
+              SELECT 1 FROM session WHERE session.card_id = ?1 AND session.id = ?3)
+            FROM card WHERE card.id = ?1))
          RETURNING *`,
       )
-      .get(cardId, cardId, itemText);
+      .get(cardId, itemText, addedBy);
     return toPlanItem(
       column.requireRow(row, () => new TypeError('Plan item insert returned no row')),
     );
@@ -66,7 +76,7 @@ export function setPlanItemDone(
     const row = done
       ? db
           .prepare(
-            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ? WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, awaiting_send = 0 WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
           )
           .get(by, cardId, position)
       : db
@@ -75,6 +85,48 @@ export function setPlanItemDone(
           )
           .get(cardId, position);
     return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
+  });
+}
+
+export function startPlanItem(db: DatabaseSync, cardId: number, position: number): PlanItem {
+  return inTransaction(db, () => {
+    touchCard(db, cardId);
+    db.prepare('UPDATE plan_item SET started_at = NULL WHERE card_id = ?').run(cardId);
+    const row = db
+      .prepare(
+        `UPDATE plan_item SET started_at = ${nowSql} WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+      )
+      .get(cardId, position);
+    return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
+  });
+}
+
+export function cardsWithStepsAwaitingSend(db: DatabaseSync): number[] {
+  return db
+    .prepare(
+      `SELECT DISTINCT card_id FROM plan_item
+       WHERE awaiting_send = 1 AND done = 0 AND deleted_at IS NULL ORDER BY card_id`,
+    )
+    .all()
+    .map((row) => column.integer(row, 'card_id'));
+}
+
+export function stepsAwaitingSend(db: DatabaseSync, cardId: number): PlanItem[] {
+  return db
+    .prepare(
+      `SELECT * FROM plan_item WHERE card_id = ? AND awaiting_send = 1 AND done = 0
+       AND deleted_at IS NULL ORDER BY position`,
+    )
+    .all(cardId)
+    .map(toPlanItem);
+}
+
+export function markStepsSent(db: DatabaseSync, cardId: number, itemIds: readonly number[]): void {
+  const markSent = db.prepare(
+    'UPDATE plan_item SET awaiting_send = 0 WHERE card_id = ? AND id = ?',
+  );
+  inTransaction(db, () => {
+    for (const itemId of itemIds) markSent.run(cardId, itemId);
   });
 }
 
@@ -180,5 +232,7 @@ function toPlanItem(row: column.Row): PlanItem {
     done: column.integer(row, 'done') === 1,
     doneAt: column.nullableText(row, 'done_at'),
     doneBy: column.nullableText(row, 'done_by'),
+    startedAt: column.nullableText(row, 'started_at'),
+    addedBy: column.text(row, 'added_by'),
   };
 }

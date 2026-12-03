@@ -35,6 +35,7 @@ import {
   itemPlacementOf,
   numberParam,
   optionalBoolean,
+  optionalIdList,
   optionalNonEmptyText,
   optionalSessionId,
   optionalStatus,
@@ -48,6 +49,7 @@ import {
 } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
+import { sendStepsToSession } from './send-steps.ts';
 import {
   keepShownCopy,
   listSessionCopies,
@@ -103,6 +105,7 @@ export const apiRoutes: readonly Route[] = [
         title: optionalNonEmptyText(body, 'title'),
         description: optionalText(body, 'description'),
         status: optionalStatus(body, 'status'),
+        autoSend: optionalBoolean(body, 'autoSend'),
       };
       requireSomeChange(changes);
       updateCard(db, cardId, withoutUndefined(changes));
@@ -181,6 +184,21 @@ export const apiRoutes: readonly Route[] = [
       restorePlanItem(db, cardId, numberParam(params, 1));
       return ok(getCardView(db, cardId));
     },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/send'),
+    changesData: true,
+    handle: async ({ db, env, processes, params, body }) =>
+      ok(
+        await sendStepsToSession(
+          db,
+          env,
+          processes,
+          numberParam(params, 0),
+          optionalIdList(body, 'itemIds') ?? [],
+        ),
+      ),
   },
   {
     method: 'POST',

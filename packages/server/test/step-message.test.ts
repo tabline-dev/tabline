@@ -1,0 +1,37 @@
+import type { PlanItem } from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { stepsMessage } from '../src/step-message.ts';
+
+function step(position: number, text: string): PlanItem {
+  return {
+    id: position * 10,
+    cardId: 6,
+    position,
+    text,
+    done: false,
+    doneAt: null,
+    doneBy: null,
+    startedAt: null,
+    addedBy: 'user',
+  };
+}
+
+describe('stepsMessage', () => {
+  it('asks for every open step of the card in order, numbered as on the card', () => {
+    expect(stepsMessage(6, [step(2, 'Patch'), step(4, 'Ship')], 'open-steps')).toBe(
+      'Work on the open steps of tracker card #6, in order, and keep the card current:\n2. Patch\n4. Ship',
+    );
+  });
+
+  it('asks for one step by its number with its text', () => {
+    expect(stepsMessage(6, [step(3, 'Write the test')], 'chosen-steps')).toBe(
+      'Work on step 3 of tracker card #6 and keep the card current: Write the test',
+    );
+  });
+
+  it('asks for several chosen steps as a numbered list', () => {
+    expect(stepsMessage(6, [step(3, 'Patch'), step(5, 'Ship')], 'chosen-steps')).toBe(
+      'Work on these steps of tracker card #6, in order, and keep the card current:\n3. Patch\n5. Ship',
+    );
+  });
+});

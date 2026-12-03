@@ -17,18 +17,26 @@ const sideLabels: readonly (readonly [DropSide, string])[] = [
   ['bottom', 'Bottom'],
 ];
 
-interface MoveMenuProps {
+export interface PaneOption {
+  readonly label: string;
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+}
+
+interface PaneMenuProps {
   readonly paneTitle: string;
+  readonly movable: boolean;
+  readonly options: readonly PaneOption[];
   readonly onMove: (side: DropSide) => void;
 }
 
-function MoveMenu({ paneTitle, onMove }: MoveMenuProps) {
+function PaneMenu({ paneTitle, movable, options, onMove }: PaneMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open) menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    if (open) menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
   }, [open]);
   const closeAndRefocus = () => {
     setOpen(false);
@@ -40,8 +48,8 @@ function MoveMenu({ paneTitle, onMove }: MoveMenuProps) {
         ref={toggle}
         type="button"
         className="pane-button"
-        aria-label={`Move ${paneTitle} pane`}
-        title="Move"
+        aria-label={`${paneTitle} pane menu`}
+        title={movable ? 'Move and settings' : 'Settings'}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => {
@@ -49,20 +57,16 @@ function MoveMenu({ paneTitle, onMove }: MoveMenuProps) {
         }}
       >
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path
-            d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.3"
-            strokeLinecap="round"
-          />
+          <circle cx="3" cy="8" r="1.3" fill="currentColor" />
+          <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+          <circle cx="13" cy="8" r="1.3" fill="currentColor" />
         </svg>
       </button>
       {open && (
         <div
           ref={menu}
           role="menu"
-          aria-label={`Move ${paneTitle} pane to`}
+          aria-label={`${paneTitle} pane`}
           className="pane-menu-popup"
           tabIndex={-1}
           onBlur={(event) => {
@@ -81,20 +85,45 @@ function MoveMenu({ paneTitle, onMove }: MoveMenuProps) {
             }
           }}
         >
-          {sideLabels.map(([side, label]) => (
+          {options.map((option) => (
             <button
-              key={side}
+              key={option.label}
               type="button"
-              role="menuitem"
+              role="menuitemcheckbox"
+              aria-checked={option.checked}
               tabIndex={-1}
               onClick={() => {
                 closeAndRefocus();
-                onMove(side);
+                option.onChange(!option.checked);
               }}
             >
-              {label}
+              <span className="pane-menu-check" aria-hidden="true">
+                {option.checked ? '✓' : ''}
+              </span>
+              {option.label}
             </button>
           ))}
+          {movable && (
+            <div className="pane-menu-group">
+              <span className="pane-menu-heading" aria-hidden="true">
+                Move to
+              </span>
+              {sideLabels.map(([side, label]) => (
+                <button
+                  key={side}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  onClick={() => {
+                    closeAndRefocus();
+                    onMove(side);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -116,6 +145,7 @@ export interface PaneFrameProps {
   readonly dragging: boolean;
   readonly dropSide: DropSide | null;
   readonly movable: boolean;
+  readonly options?: readonly PaneOption[];
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
   readonly onDragStart: () => void;
@@ -140,6 +170,7 @@ export function PaneFrame({
   dragging,
   dropSide,
   movable,
+  options = [],
   onMove,
   onToggleMaximize,
   onDragStart,
@@ -178,7 +209,9 @@ export function PaneFrame({
         }}
       >
         <span className="pane-name">{title}</span>
-        {movable && <MoveMenu paneTitle={title} onMove={onMove} />}
+        {(movable || options.length > 0) && (
+          <PaneMenu paneTitle={title} movable={movable} options={options} onMove={onMove} />
+        )}
         <button
           type="button"
           className="pane-button"

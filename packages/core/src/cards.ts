@@ -76,16 +76,31 @@ export interface CardChanges {
   readonly title?: string;
   readonly description?: string;
   readonly status?: CardStatus;
+  readonly autoSend?: boolean;
 }
 
 export function updateCard(db: DatabaseSync, cardId: number, changes: CardChanges): Card {
-  const row = db
-    .prepare(
-      `UPDATE card SET title = coalesce(?, title), description = coalesce(?, description),
-       status = coalesce(?, status), updated_at = ${nowSql} WHERE id = ? RETURNING *`,
-    )
-    .get(changes.title ?? null, changes.description ?? null, changes.status ?? null, cardId);
-  return toCard(column.requireRow(row, () => new CardNotFound(cardId)));
+  return inTransaction(db, () => {
+    const autoSend = changes.autoSend === undefined ? null : Number(changes.autoSend);
+    const row = db
+      .prepare(
+        `UPDATE card SET title = coalesce(?, title), description = coalesce(?, description),
+         status = coalesce(?, status), auto_send = coalesce(?, auto_send), updated_at = ${nowSql}
+         WHERE id = ? RETURNING *`,
+      )
+      .get(
+        changes.title ?? null,
+        changes.description ?? null,
+        changes.status ?? null,
+        autoSend,
+        cardId,
+      );
+    const card = toCard(column.requireRow(row, () => new CardNotFound(cardId)));
+    if (!card.autoSend) {
+      db.prepare('UPDATE plan_item SET awaiting_send = 0 WHERE card_id = ?').run(cardId);
+    }
+    return card;
+  });
 }
 
 export function touchCard(db: DatabaseSync, cardId: number): void {
@@ -103,5 +118,6 @@ export function toCard(row: column.Row): Card {
     createdBy: column.oneOf(row, 'created_by', cardCreators),
     createdAt: column.text(row, 'created_at'),
     updatedAt: column.text(row, 'updated_at'),
+    autoSend: column.integer(row, 'auto_send') === 1,
   };
 }

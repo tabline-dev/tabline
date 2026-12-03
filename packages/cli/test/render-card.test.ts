@@ -12,6 +12,8 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   done,
   doneAt: done ? at : null,
   doneBy: done ? 'user' : null,
+  startedAt: null,
+  addedBy: 'user',
 });
 
 const note = (id: number, author: string, body: string): Note => ({
@@ -32,6 +34,7 @@ const view = (overrides: Partial<CardView> = {}): CardView => ({
     createdBy: 'agent',
     createdAt: at,
     updatedAt: at,
+    autoSend: false,
   },
   project: { id: 1, path: '/work/app', name: 'app' },
   items: [item(1, 'Reproduce', true), item(2, 'Patch', false)],

@@ -16,6 +16,7 @@ import {
   TrackerError,
 } from '@tracker/core';
 import { apiRoutes } from './api.ts';
+import { autoSendBatchMs, createAutoSender } from './auto-send.ts';
 import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
 import {
   claudeStopTimeoutMs,
@@ -29,6 +30,7 @@ import { HttpError, readJsonObject, sendJson } from './http-json.ts';
 import { createLaunchLock, type LaunchLock } from './launch-lock.ts';
 import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
+import { deliverSteps } from './send-steps.ts';
 import { serveStatic } from './static-files.ts';
 import { createTerminals, type Terminals } from './terminal.ts';
 import {
@@ -57,6 +59,7 @@ export interface ServerOptions {
   readonly terminalThemeSystem?: TerminalThemeSystem;
   readonly claudeProcesses?: ProcessTable;
   readonly claudeStopTimeoutMs?: number;
+  readonly autoSendBatchMs?: number;
 }
 
 export interface RunningServer {
@@ -97,6 +100,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const changes = createChangeFeed(db, options.changePollMs ?? 500, (error) => {
     logFailure(options.home, error);
   });
+  const processes = options.claudeProcesses ?? procProcessTable();
+  const autoSender = createAutoSender(
+    db,
+    options.autoSendBatchMs ?? autoSendBatchMs,
+    async (session, cardId, steps) =>
+      (await deliverSteps(env, processes, session, cardId, steps, 'chosen-steps')) === 'sent',
+    (error) => {
+      logFailure(options.home, error);
+    },
+  );
+  changes.subscribe(autoSender.notice);
+  autoSender.notice();
   const stopReconciling = startReconciling(
     db,
     env,
@@ -115,7 +130,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     options.maxTerminals,
   );
   const url = `http://${loopback}:${String(port)}`;
-  const processes = options.claudeProcesses ?? procProcessTable();
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const setup: Setup = {
     home: options.home,
@@ -146,6 +160,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     loginUrl: `${url}/#token=${token}`,
     token,
     close: async () => {
+      autoSender.stop();
       stopReconciling();
       changes.stop();
       terminals.stop();

@@ -13,6 +13,8 @@ function item(position: number, text: string, overrides: Partial<PlanItem> = {})
     done: false,
     doneAt: null,
     doneBy: null,
+    startedAt: null,
+    addedBy: 'user',
     ...overrides,
   };
 }
@@ -28,6 +30,8 @@ const items = [
 ];
 
 const noHandlers = {
+  sendable: false,
+  onSend: vi.fn(),
   onToggle: vi.fn(),
   onAdd: vi.fn(() => Promise.resolve()),
   onRename: vi.fn(),
@@ -37,6 +41,8 @@ const noHandlers = {
 
 function renderChecklist() {
   const handlers = {
+    sendable: false,
+    onSend: vi.fn(),
     onToggle: vi.fn(),
     onAdd: vi.fn(() => Promise.resolve()),
     onRename: vi.fn(),
@@ -45,6 +51,12 @@ function renderChecklist() {
   };
   render(<PlanChecklist items={items} {...handlers} />);
   return handlers;
+}
+
+function renderSendable(sendable: boolean, shown: readonly PlanItem[] = items) {
+  const onSend = vi.fn();
+  render(<PlanChecklist items={shown} {...noHandlers} sendable={sendable} onSend={onSend} />);
+  return onSend;
 }
 
 function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
@@ -149,6 +161,53 @@ describe('PlanChecklist', () => {
     expect(field.classList.contains('compose-field-with-button')).toBe(false);
     await userEvent.type(field, 'Ship');
     expect(field.classList.contains('compose-field-with-button')).toBe(true);
+  });
+
+  it('sends one open step to the session', async () => {
+    const onSend = renderSendable(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
+    expect(onSend).toHaveBeenCalledWith([20]);
+  });
+
+  it('offers no send button on a done step', () => {
+    renderSendable(true);
+    expect(screen.queryByRole('button', { name: 'Send step Reproduce to the session' })).toBeNull();
+  });
+
+  it('says why a step cannot be sent while no session is live, and sends nothing', async () => {
+    const onSend = renderSendable(false);
+    const send = screen.getByRole('button', { name: 'Send step Patch to the session' });
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.title).toBe('Start or open the session first');
+    await userEvent.click(send);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('shows a spinner on the step the agent is working on and keeps it checkable', async () => {
+    const onSend = vi.fn();
+    const onToggle = vi.fn();
+    const started = [item(1, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z' }), item(2, 'Ship')];
+    render(
+      <PlanChecklist
+        items={started}
+        {...noHandlers}
+        onToggle={onToggle}
+        onSend={onSend}
+        sendable
+      />,
+    );
+    const [patchRow, shipRow] = screen.getAllByRole('listitem');
+    expect(patchRow?.querySelector('.indicator-spinner')).not.toBeNull();
+    expect(shipRow?.querySelector('.indicator-spinner')).toBeNull();
+    expect(screen.getByText('Working on this step')).toBeDefined();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Patch' }));
+    expect(onToggle).toHaveBeenCalledWith(10, true);
+  });
+
+  it('shows no spinner on a started step once it is done', () => {
+    const finished = [item(1, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z', done: true })];
+    render(<PlanChecklist items={finished} {...noHandlers} sendable onSend={vi.fn()} />);
+    expect(document.querySelector('.indicator-spinner')).toBeNull();
   });
 
   it('renames a step', async () => {

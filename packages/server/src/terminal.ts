@@ -4,16 +4,8 @@ import type { Duplex } from 'node:stream';
 import { getSession, SessionNotFound } from '@tracker/core';
 import { type IPty, spawn } from 'node-pty';
 import { WebSocket, WebSocketServer } from 'ws';
-import {
-  attachArgs,
-  createTmux,
-  hideStatusLine,
-  isTmuxTarget,
-  liveTargetsAsync,
-  type Tmux,
-  tmuxAt,
-  withoutTmux,
-} from './tmux.ts';
+import { type LivePane, livePaneOfSession, liveTarget } from './session-pane.ts';
+import { attachArgs, createTmux, hideStatusLine, type Tmux, withoutTmux } from './tmux.ts';
 
 export interface Terminals {
   readonly accept: (
@@ -106,7 +98,7 @@ async function findAttachment(
   if (sessionId !== null) return await findSessionAttachment(db, env, sessionId);
   const target = query.get('target');
   if (target === null || !boardTargetPattern.test(target)) return null;
-  return await liveAttachment(createTmux(env), target, null);
+  return await shownWithoutStatusLine(await liveTarget(createTmux(env), target, null));
 }
 
 async function findSessionAttachment(
@@ -121,27 +113,13 @@ async function findSessionAttachment(
     if (error instanceof SessionNotFound) return null;
     throw error;
   }
-  if (session.state === 'ended' || session.tmuxTarget === null || session.tmuxSocket === null) {
-    return null;
-  }
-  return await liveAttachment(
-    tmuxAt(env, session.tmuxSocket),
-    session.tmuxTarget,
-    session.tmuxServerPid,
-  );
+  return await shownWithoutStatusLine(await livePaneOfSession(env, session));
 }
 
-async function liveAttachment(
-  tmux: Tmux,
-  target: string,
-  recordedServerPid: number | null,
-): Promise<Pick<Attachment, 'tmux' | 'target'> | null> {
-  if (!isTmuxTarget(target)) return null;
-  const live = await liveTargetsAsync(tmux);
-  if (live === null || !live.targets.has(target)) return null;
-  if (recordedServerPid !== null && recordedServerPid !== live.pid) return null;
-  await hideStatusLine(tmux, target).catch(() => undefined);
-  return { tmux, target };
+async function shownWithoutStatusLine(pane: LivePane | null): Promise<LivePane | null> {
+  if (pane === null) return null;
+  await hideStatusLine(pane.tmux, pane.target).catch(() => undefined);
+  return pane;
 }
 
 function attach(

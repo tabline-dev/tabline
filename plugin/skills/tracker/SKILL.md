@@ -20,6 +20,7 @@ All commands act on this session's card unless you pass `--card <id>`.
 
 ## While working
 
+- Starting a step: `trk plan start <n>`, so the board shows which step you are on.
 - Finished a step: `trk plan check <n>` right away, not at the end.
 - The command echoes the step it changed. If that is not the step you meant, the user reordered the plan on the board: run `trk card show` and use the new number. If you checked the wrong step, `trk plan uncheck <n>` it, then check the right one.
 - The plan changed: `trk plan add "<text>"`, `trk plan edit <n> "<text>"` or `trk plan remove <n>`. Keep the card's plan equal to the plan you actually follow.

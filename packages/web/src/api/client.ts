@@ -24,6 +24,7 @@ export interface CardChanges {
   readonly title?: string;
   readonly description?: string;
   readonly status?: CardStatus;
+  readonly autoSend?: boolean;
 }
 
 export interface ItemChanges {
@@ -153,6 +154,14 @@ export function moveItem(
     `${cardPath(cardId)}/items/${String(itemId)}/move`,
     placement,
   ) as Promise<CardView>;
+}
+
+export interface SentSteps {
+  readonly queued: boolean;
+}
+
+export function sendSteps(cardId: number, itemIds: readonly number[]): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/send`, { itemIds }) as Promise<SentSteps>;
 }
 
 export function deleteItem(cardId: number, itemId: number): Promise<CardView> {

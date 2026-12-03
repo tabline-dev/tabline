@@ -8,7 +8,7 @@ export interface ClaudeCopy {
 
 const maxAncestors = 64;
 
-function paneHolding(table: ProcessTable, pid: number, panes: readonly Pane[]): Pane | null {
+export function paneHolding(table: ProcessTable, pid: number, panes: readonly Pane[]): Pane | null {
   const byPid = new Map(panes.map((pane) => [pane.pid, pane]));
   let current = pid;
   for (let step = 0; step < maxAncestors && current > 1; step += 1) {

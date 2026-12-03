@@ -98,6 +98,12 @@ const migrations: readonly string[] = [
 
   ALTER TABLE note ADD COLUMN deleted_at TEXT;
   `,
+  `
+  ALTER TABLE plan_item ADD COLUMN started_at TEXT;
+  ALTER TABLE plan_item ADD COLUMN added_by TEXT NOT NULL DEFAULT 'user';
+  ALTER TABLE plan_item ADD COLUMN awaiting_send INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE card ADD COLUMN auto_send INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

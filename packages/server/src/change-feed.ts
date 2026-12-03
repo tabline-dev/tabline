@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 export interface ChangeFeed {
   readonly announce: () => void;
+  readonly subscribe: (listener: () => void) => void;
   readonly accept: (request: IncomingMessage, socket: Duplex, head: Buffer) => void;
   readonly stop: () => void;
 }
@@ -17,10 +18,12 @@ export function createChangeFeed(
   logFailure: (error: unknown) => void,
 ): ChangeFeed {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+  const listeners: (() => void)[] = [];
   const announce = () => {
     for (const client of sockets.clients) {
       if (client.readyState === WebSocket.OPEN) client.send('changed');
     }
+    for (const listener of listeners) listener();
   };
   let seenVersion = dataVersion(db);
   let consecutiveFailures = 0;
@@ -43,6 +46,9 @@ export function createChangeFeed(
   timer.unref();
   return {
     announce,
+    subscribe: (listener) => {
+      listeners.push(listener);
+    },
     accept: (request, socket, head) => {
       sockets.handleUpgrade(request, socket, head, (client) => {
         client.on('error', () => {

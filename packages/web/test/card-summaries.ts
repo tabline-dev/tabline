@@ -26,6 +26,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
       createdBy: 'user',
       createdAt: '2026-12-01T10:00:00.000Z',
       updatedAt: '2026-12-01T10:00:00.000Z',
+      autoSend: false,
     },
     projectName: options.projectName ?? 'alpha',
     doneCount: options.doneCount ?? 0,

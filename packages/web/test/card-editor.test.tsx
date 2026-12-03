@@ -15,6 +15,7 @@ const client = vi.hoisted(() => ({
   restoreNote: vi.fn(),
   startSession: vi.fn(),
   listSessionCopies: vi.fn(() => Promise.resolve({ copies: [] })),
+  sendSteps: vi.fn(),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
@@ -124,7 +125,9 @@ describe('CardEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
     expect(client.deleteItem).toHaveBeenCalledWith(1, 7);
     const undo = await screen.findByRole('button', { name: 'Undo' });
-    expect(screen.getByRole('status').textContent).toBe('Step deleted');
+    expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+      'Step deleted',
+    );
     await userEvent.click(undo);
     expect(client.restoreItem).toHaveBeenCalledWith(1, 7);
     await waitFor(() => {
@@ -161,6 +164,58 @@ describe('CardEditor', () => {
     expect(client.deleteNote).toHaveBeenCalledWith(1, 9);
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(client.restoreNote).toHaveBeenCalledWith(1, 9);
+  });
+
+  it('sends every open step from the Plan heading and says a working session queued them', async () => {
+    client.sendSteps.mockResolvedValue({ queued: true });
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
+    expect(client.sendSteps).toHaveBeenCalledWith(1, []);
+    expect(await screen.findByText('Queued for the session')).toBeDefined();
+  });
+
+  it('sends one step from its row', async () => {
+    client.sendSteps.mockResolvedValue({ queued: false });
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
+    expect(client.sendSteps).toHaveBeenCalledWith(1, [7]);
+    expect(await screen.findByText('Sent to the session')).toBeDefined();
+  });
+
+  it('keeps Send open steps unavailable until a session is live', async () => {
+    renderEditor({
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    const send = screen.getByRole('button', { name: 'Send open steps' });
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.title).toBe('Start or open the session first');
+    await userEvent.click(send);
+    expect(client.sendSteps).not.toHaveBeenCalled();
+  });
+
+  it('turns on sending new steps automatically from the Terminal pane menu', async () => {
+    renderEditor();
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Terminal pane menu' }));
+    await userEvent.click(
+      screen.getByRole('menuitemcheckbox', { name: 'Send new steps automatically' }),
+    );
+    expect(client.updateCard).toHaveBeenCalledWith(1, { autoSend: true });
   });
 
   it('shows the alert when saving the status fails', async () => {
