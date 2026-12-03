@@ -108,7 +108,7 @@ describe('restoring a step', () => {
     expect(numberedSteps(db, card.id)).toEqual(['1. Reproduce', '2. Ship']);
   });
 
-  it('restores two steps deleted from the same number in the order they are restored', () => {
+  it('puts two steps deleted from the same number back in place when the later deletion is undone first', () => {
     const { db, card } = cardWithPlan();
     const patchId = idOfStep(db, card.id, 'Patch');
     const shipId = idOfStep(db, card.id, 'Ship');
@@ -117,6 +117,17 @@ describe('restoring a step', () => {
     restorePlanItem(db, card.id, shipId);
     restorePlanItem(db, card.id, patchId);
     expect(numberedSteps(db, card.id)).toEqual(['1. Reproduce', '2. Patch', '3. Ship']);
+  });
+
+  it('puts the step restored last in front when two steps deleted from one number are restored in deletion order', () => {
+    const { db, card } = cardWithPlan();
+    const patchId = idOfStep(db, card.id, 'Patch');
+    const shipId = idOfStep(db, card.id, 'Ship');
+    deletePlanItem(db, card.id, patchId);
+    deletePlanItem(db, card.id, shipId);
+    restorePlanItem(db, card.id, patchId);
+    restorePlanItem(db, card.id, shipId);
+    expect(numberedSteps(db, card.id)).toEqual(['1. Reproduce', '2. Ship', '3. Patch']);
   });
 
   it('leaves a step that was not deleted where it is', () => {
