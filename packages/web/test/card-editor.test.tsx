@@ -65,11 +65,12 @@ describe('CardEditor', () => {
     client.addNote.mockResolvedValue(view);
   });
 
-  it('shows the project and card number with the project path as tooltip', async () => {
+  it('shows the project folder name without the card number, with the path as tooltip', async () => {
     renderEditor();
     await heading();
-    const origin = screen.getByText('proj · #1');
+    const origin = screen.getByText('proj');
     expect(origin.title).toBe('/p');
+    expect(screen.queryByText(/#1/)).toBeNull();
   });
 
   it('saves an edited title through updateCard', async () => {

@@ -10,6 +10,7 @@ import {
 } from '../workbench/attention.ts';
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { groupOf } from '../workbench/groups.ts';
+import { defaultFolderOf } from '../workbench/new-session.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import { readStored, writeStored } from '../workbench/stored.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
@@ -267,6 +268,8 @@ export function Workbench() {
           openCardIds={tabs.open}
           highlightedSessionId={sessionListRequest.highlightedSessionId}
           failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
+          projects={projects}
+          defaultFolder={defaultFolderOf(projects ?? [], filterProjectId, allCards)}
           onOpenCard={openInEditor}
           onClose={() => {
             setSessionListRequest(null);

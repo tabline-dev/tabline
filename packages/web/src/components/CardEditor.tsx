@@ -73,7 +73,7 @@ export function CardEditor({ cardId, focusOnLoad, visible, onMissing }: CardEdit
     <div className="card-editor">
       <header className="card-editor-header">
         <span className="card-editor-origin" title={project.path}>
-          {`${project.name} · #${String(card.id)}`}
+          {project.name}
         </span>
         <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
           <EditableText

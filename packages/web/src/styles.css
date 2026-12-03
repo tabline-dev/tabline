@@ -1300,6 +1300,48 @@ button.status-item:hover {
   outline: none;
 }
 
+.picker-new-session {
+  flex: none;
+  margin: 0;
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+}
+
+.picker-new-session:hover,
+.picker-new-session:focus-visible {
+  background: var(--row-hover);
+}
+
+.new-session {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+}
+
+.new-session-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.new-session-field input {
+  color: var(--text);
+}
+
+.new-session-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .picker-error,
 .picker-note {
   margin: 8px 14px 0;
@@ -1308,6 +1350,10 @@ button.status-item:hover {
 
 .picker-note {
   color: var(--muted);
+}
+
+.new-session .picker-error {
+  margin: 0;
 }
 
 .picker-list {
