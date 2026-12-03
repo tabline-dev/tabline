@@ -110,6 +110,20 @@ describe('CardPanes', () => {
     expect(within(screen.getByRole('menu')).queryByText('Session settings')).toBeNull();
   });
 
+  it('does not start dragging the pane when a field inside a title bar control is pressed', () => {
+    render(
+      <CardPanes
+        cardPane={<p>card body</p>}
+        terminalPane={() => <div />}
+        terminalControls={<input type="checkbox" aria-label="Pause when usage reaches" />}
+      />,
+    );
+    const field = screen.getByRole('checkbox', { name: 'Pause when usage reaches' });
+    const allowed = fireEvent.pointerDown(field, { button: 0, pointerId: 1 });
+    expect(allowed).toBe(true);
+    expect(terminalPane().className).not.toContain('pane-dragged');
+  });
+
   it('does not start dragging the pane when a title bar control is pressed', () => {
     renderPanesWithControls();
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Session settings' }), {

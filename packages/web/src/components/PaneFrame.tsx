@@ -164,7 +164,12 @@ export function PaneFrame({
         className="pane-title-bar"
         onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
           if (!movable || event.button !== 0) return;
-          if (event.target instanceof Element && event.target.closest('button') !== null) return;
+          if (
+            event.target instanceof Element &&
+            event.target.closest('button, .pane-title-controls') !== null
+          ) {
+            return;
+          }
           event.preventDefault();
           event.currentTarget.setPointerCapture(event.pointerId);
           onDragStart();
@@ -181,7 +186,7 @@ export function PaneFrame({
         }}
       >
         <span className="pane-name">{title}</span>
-        {titleControls}
+        {titleControls !== null && <div className="pane-title-controls">{titleControls}</div>}
         {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
         <button
           type="button"

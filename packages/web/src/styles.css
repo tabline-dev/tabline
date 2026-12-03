@@ -1743,6 +1743,10 @@ button.status-item:hover {
   position: relative;
 }
 
+.pane-title-controls {
+  display: contents;
+}
+
 .session-settings-popup {
   position: absolute;
   top: calc(100% + 4px);
@@ -1756,7 +1760,11 @@ button.status-item:hover {
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
+  color: var(--text);
+  letter-spacing: normal;
+  text-transform: none;
   cursor: default;
+  user-select: text;
 }
 
 .session-settings-heading {
