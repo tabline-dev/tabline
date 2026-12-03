@@ -9,7 +9,7 @@ export type SystemTerminalThemeState =
 const retryDelayMs = 5000;
 const listeners = new Set<() => void>();
 let state: SystemTerminalThemeState = { status: 'loading' };
-let loading: Promise<void> | null = null;
+let requesting = false;
 
 function announce(next: SystemTerminalThemeState): void {
   state = next;
@@ -17,20 +17,21 @@ function announce(next: SystemTerminalThemeState): void {
 }
 
 async function loadSystemTerminalTheme(): Promise<void> {
+  requesting = true;
   try {
     announce({ status: 'ready', theme: await getTerminalTheme() });
   } catch {
     announce({ status: 'failed' });
     window.setTimeout(() => {
-      loading = null;
+      requesting = false;
       if (listeners.size > 0) startLoadingSystemTerminalTheme();
     }, retryDelayMs);
   }
 }
 
 export function startLoadingSystemTerminalTheme(): void {
-  if (state.status === 'ready') return;
-  loading ??= loadSystemTerminalTheme();
+  if (state.status === 'ready' || requesting) return;
+  void loadSystemTerminalTheme();
 }
 
 function subscribe(listener: () => void): () => void {
