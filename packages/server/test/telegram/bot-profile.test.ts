@@ -1,6 +1,7 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  avatarHashOf,
   avatarPath,
   avatarTypeOf,
   desiredPart,
@@ -112,5 +113,19 @@ describe('the desired profile of a bot', () => {
     expect(desiredPart(home, { ...profile, avatar: 'png' }, 'userpic', null)?.hash).toBe(
       hashOf(png),
     );
+  });
+
+  it('reads the avatar again only when its time or size changes', () => {
+    const home = tempFolder('trk-avatar-');
+    writeAvatar(home, png, 'png');
+    const path = avatarPath(home, 'png');
+    const stamp = new Date('2026-12-01T10:00:00Z');
+    utimesSync(path, stamp, stamp);
+    const first = avatarHashOf(path);
+    writeFileSync(path, Buffer.from([...png.subarray(0, 10), 9]));
+    utimesSync(path, stamp, stamp);
+    expect(avatarHashOf(path)).toBe(first);
+    writeFileSync(path, Buffer.concat([png, Buffer.from([7])]));
+    expect(avatarHashOf(path)).toBe(hashOf(Buffer.concat([png, Buffer.from([7])])));
   });
 });

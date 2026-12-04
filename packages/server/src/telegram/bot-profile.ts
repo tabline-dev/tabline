@@ -1,5 +1,13 @@
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   type BotAvatarType,
@@ -118,6 +126,36 @@ export function readAvatar(home: string, type: BotAvatarType): Buffer | null {
   }
 }
 
+interface AvatarHash {
+  readonly modifiedMs: number;
+  readonly size: number;
+  readonly hash: string;
+}
+
+const avatarHashes = new Map<string, AvatarHash>();
+
+export function avatarHashOf(path: string): string | null {
+  let modifiedMs: number;
+  let size: number;
+  try {
+    ({ mtimeMs: modifiedMs, size } = statSync(path));
+  } catch {
+    avatarHashes.delete(path);
+    return null;
+  }
+  const known = avatarHashes.get(path);
+  if (known?.modifiedMs === modifiedMs && known.size === size) return known.hash;
+  let bytes: Buffer;
+  try {
+    bytes = readFileSync(path);
+  } catch {
+    return null;
+  }
+  const hash = hashOf(bytes);
+  avatarHashes.set(path, { modifiedMs, size, hash });
+  return hash;
+}
+
 export function hashOf(value: string | Buffer): string {
   return createHash('sha256').update(value).digest('hex');
 }
@@ -159,11 +197,11 @@ export function desiredPart(
       };
     case 'userpic': {
       if (profile.avatar === null) return null;
-      const avatar = readAvatar(home, profile.avatar);
-      if (avatar === null) return null;
       const path = avatarPath(home, profile.avatar);
+      const hash = avatarHashOf(path);
+      if (hash === null) return null;
       return {
-        hash: hashOf(avatar),
+        hash,
         apply: (botFather, username) => botFather.setUserpic(username, path),
       };
     }
