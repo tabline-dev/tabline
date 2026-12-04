@@ -58,6 +58,7 @@ vi.mock('../src/components/CardEditor.tsx', () => ({
 }));
 
 const { Workbench } = await import('../src/components/Workbench.tsx');
+const { announceLaunchNotice } = await import('../src/launch-notices.ts');
 
 const projects = [
   { id: 1, name: 'alpha', path: '/a' },
@@ -711,6 +712,19 @@ describe('Workbench', () => {
     press({ key: 'w', code: 'KeyW', altKey: true });
     expect(within(editor()).queryByRole('tab', { name: 'Alpha working, working' })).toBeNull();
     expect(screen.getByRole('alert').textContent).toBe('The session pane runs another program');
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows the Telegram notice of a launch as a toast', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    act(() => {
+      announceLaunchNotice('Started without a Telegram bot: the account already has 20 bots');
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Started without a Telegram bot: the account already has 20 bots',
+    );
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });

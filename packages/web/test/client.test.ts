@@ -18,7 +18,10 @@ const {
   getTerminalTheme,
   listCards,
   listSessions,
+  moveSession,
+  startSession,
 } = await import('../src/api/client.ts');
+const { listenToLaunchNotices } = await import('../src/launch-notices.ts');
 
 const fetchMock = vi.fn();
 
@@ -180,5 +183,20 @@ describe('client requests', () => {
     await expect(createCardForSession('0a1b')).rejects.toThrow(
       'Session 0a1b is not known to the tracker',
     );
+  });
+
+  it('announces the Telegram notice a launch answers with', async () => {
+    const heard: string[] = [];
+    const stopListening = listenToLaunchNotices((notice) => heard.push(notice));
+    answer(201, { target: 'trk-1', sessionId: null, telegramNotice: 'Started without a bot' });
+    expect(await startSession(1, null)).toMatchObject({ target: 'trk-1' });
+    answer(201, { target: 'trk-2', sessionId: 's1', telegramNotice: 'No bot either' });
+    await moveSession('s1');
+    answer(201, { target: 'trk-3', sessionId: null });
+    await startSession(1, null);
+    stopListening();
+    answer(201, { target: 'trk-4', sessionId: null, telegramNotice: 'Unheard' });
+    await startSession(1, null);
+    expect(heard).toEqual(['Started without a bot', 'No bot either']);
   });
 });

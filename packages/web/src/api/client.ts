@@ -13,6 +13,7 @@ import type {
   TelegramStatus,
   UsageSnapshot,
 } from '@tracker/core/types';
+import { announceLaunchNotice } from '../launch-notices.ts';
 import { currentToken, rejectToken } from './token.ts';
 
 export class ApiError extends Error {
@@ -273,12 +274,17 @@ export function addNote(cardId: number, body: string): Promise<CardView> {
 export interface Launched {
   readonly target: string;
   readonly sessionId: string | null;
+  readonly telegramNotice?: string;
+}
+
+async function launch(path: string, body: object): Promise<Launched> {
+  const launched = (await request('POST', path, body)) as Launched;
+  if (launched.telegramNotice !== undefined) announceLaunchNotice(launched.telegramNotice);
+  return launched;
 }
 
 export function startSession(cardId: number, resume: string | null): Promise<Launched> {
-  return request('POST', `${cardPath(cardId)}/sessions`, {
-    ...(resume === null ? {} : { resume }),
-  }) as Promise<Launched>;
+  return launch(`${cardPath(cardId)}/sessions`, resume === null ? {} : { resume });
 }
 
 function sessionPath(sessionId: string): string {
@@ -286,7 +292,7 @@ function sessionPath(sessionId: string): string {
 }
 
 export function moveSession(sessionId: string): Promise<Launched> {
-  return request('POST', `${sessionPath(sessionId)}/move`, {}) as Promise<Launched>;
+  return launch(`${sessionPath(sessionId)}/move`, {});
 }
 
 export interface SessionCopy {

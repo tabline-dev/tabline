@@ -2,6 +2,7 @@ import type { CardSummary, Project, SessionSummary, Space } from '@tracker/core/
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { getUsage, listCards, listProjects, listSessions, listSpaces } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
+import { listenToLaunchNotices } from '../launch-notices.ts';
 import {
   nextWaitingCardId,
   pageTitle,
@@ -139,6 +140,7 @@ export function Workbench() {
   const dismissSessionRefusal = useCallback(() => {
     setSessionRefusal(null);
   }, []);
+  useEffect(() => listenToLaunchNotices(setSessionRefusal), []);
   const { active } = tabs;
   const spaceIsKnown = spaceId === null || (spaces !== null && projects !== null);
   const cardsWithKnownSpace = spaceIsKnown ? loadedCards : null;
