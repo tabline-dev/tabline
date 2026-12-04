@@ -2335,6 +2335,41 @@ button.status-item:hover {
   flex-basis: 100%;
 }
 
+.session-telegram {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.session-telegram-bot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.session-telegram-instructions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.session-telegram-field,
+.telegram-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+
+.session-telegram-field textarea,
+.telegram-form textarea {
+  font: inherit;
+  resize: vertical;
+}
+
 .paused-notice {
   display: flex;
   align-items: center;

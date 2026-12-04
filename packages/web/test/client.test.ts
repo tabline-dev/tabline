@@ -18,11 +18,12 @@ const {
   getTerminalTheme,
   listCards,
   listSessions,
+  connectSessionTelegram,
   moveSession,
   resumeMachineSession,
   startSession,
 } = await import('../src/api/client.ts');
-const { listenToLaunchNotices } = await import('../src/launch-notices.ts');
+const { listenToLaunchNotices, listenToRelaunches } = await import('../src/launch-notices.ts');
 
 const fetchMock = vi.fn();
 
@@ -201,5 +202,22 @@ describe('client requests', () => {
     answer(201, { target: 'trk-4', sessionId: null, telegramNotice: 'Unheard' });
     await startSession(1, null);
     expect(heard).toEqual(['Started without a bot', 'No bot either', 'From the list']);
+  });
+
+  it('announces the restart and the notice when it connects a Telegram bot', async () => {
+    const notices: string[] = [];
+    const relaunched: string[] = [];
+    const stopNotices = listenToLaunchNotices((notice) => notices.push(notice));
+    const stopRelaunches = listenToRelaunches((sessionId) => relaunched.push(sessionId));
+    answer(201, { target: 'trk-1', sessionId: 's1', telegramNotice: 'No bot' });
+    await connectSessionTelegram('s1');
+    stopNotices();
+    stopRelaunches();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/sessions/s1/telegram/connect',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(notices).toEqual(['No bot']);
+    expect(relaunched).toEqual(['s1']);
   });
 });

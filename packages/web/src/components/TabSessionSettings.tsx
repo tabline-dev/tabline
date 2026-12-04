@@ -3,6 +3,7 @@ import { endSession, pauseSession, updateCard } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { SessionSettings } from './SessionSettings.tsx';
+import { SessionTelegramSection } from './SessionTelegramSection.tsx';
 
 export interface TabSessionSettingsProps {
   readonly summary: CardSummary;
@@ -10,7 +11,8 @@ export interface TabSessionSettingsProps {
 }
 
 export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsProps) {
-  const { card, currentSession } = summary;
+  const { card, currentSession, latestSession } = summary;
+  const telegramSession = currentSession ?? latestSession;
   const sessionLive =
     terminalActionOf(currentSession === null ? [] : [currentSession]).kind === 'open';
   const sessionPaused = currentSession?.state === 'paused';
@@ -38,6 +40,8 @@ export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsPro
       onEndSession={() => {
         if (currentSession !== null) perform(() => endSession(currentSession.id));
       }}
-    />
+    >
+      {telegramSession !== null && <SessionTelegramSection sessionId={telegramSession.id} />}
+    </SessionSettings>
   );
 }

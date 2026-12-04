@@ -1,0 +1,153 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { SessionTelegram, TelegramState } from '@tracker/core/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const client = vi.hoisted(() => ({
+  getTelegramStatus: vi.fn(),
+  getSessionTelegram: vi.fn(),
+  connectSessionTelegram: vi.fn(),
+  disconnectSessionTelegram: vi.fn(),
+  saveSessionTelegramInstructions: vi.fn(),
+}));
+
+vi.mock('../src/api/client.ts', () => client);
+
+const { SessionTelegramSection } = await import('../src/components/SessionTelegramSection.tsx');
+
+function accountIs(state: TelegramState): void {
+  client.getTelegramStatus.mockResolvedValue({
+    state,
+    account: null,
+    prerequisites: { plugin: true, bun: true },
+  });
+}
+
+function sessionHas(telegram: Partial<SessionTelegram>): void {
+  client.getSessionTelegram.mockResolvedValue({
+    bot: null,
+    ownBot: false,
+    instructions: null,
+    ...telegram,
+  });
+}
+
+const section = () => screen.findByRole('region', { name: 'Telegram' });
+
+describe('SessionTelegramSection', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    accountIs('signed-in');
+  });
+
+  it('asks to sign in when the account is signed out', async () => {
+    accountIs('signed-out');
+    sessionHas({});
+    render(<SessionTelegramSection sessionId="s1" />);
+    expect(
+      within(await section()).getByText('Sign in to Telegram in Settings to give sessions bots'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('says a session uses its own bot and offers no buttons', async () => {
+    sessionHas({ ownBot: true });
+    render(<SessionTelegramSection sessionId="s1" />);
+    expect(
+      within(await section()).getByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
+    ).toBeDefined();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('links the bot of the session to its Telegram page', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    render(<SessionTelegramSection sessionId="s1" />);
+    const link = await screen.findByRole('link', { name: '@trk_00000001_bot' });
+    expect(link.getAttribute('href')).toBe('https://t.me/trk_00000001_bot');
+    expect(screen.getByRole('button', { name: 'Disconnect bot' })).toBeDefined();
+  });
+
+  it('connects a bot only after confirming the restart in the section', async () => {
+    sessionHas({});
+    client.connectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    render(<SessionTelegramSection sessionId="s1" />);
+    expect(within(await section()).getByText('No bot')).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect bot' }));
+    expect(screen.getByText('This restarts the session. Continue?')).toBeDefined();
+    expect(client.connectSessionTelegram).not.toHaveBeenCalled();
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(client.connectSessionTelegram).toHaveBeenCalledWith('s1');
+    expect(await screen.findByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
+  });
+
+  it('does not disconnect when the restart is cancelled', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('This restarts the session. Continue?')).toBeNull();
+    expect(client.disconnectSessionTelegram).not.toHaveBeenCalled();
+  });
+
+  it('disconnects the bot after confirming the restart', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    client.disconnectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
+    sessionHas({});
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(client.disconnectSessionTelegram).toHaveBeenCalledWith('s1');
+    expect(await screen.findByText('No bot')).toBeDefined();
+  });
+
+  it('shows why a restart failed', async () => {
+    sessionHas({});
+    client.connectSessionTelegram.mockRejectedValue(new Error('Claude Code did not exit'));
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect bot' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Claude Code did not exit');
+  });
+
+  it('uses the default instructions until the session gets its own', async () => {
+    sessionHas({});
+    client.saveSessionTelegramInstructions.mockResolvedValue({
+      bot: null,
+      ownBot: false,
+      instructions: 'Report only when done.',
+    });
+    render(<SessionTelegramSection sessionId="s1" />);
+    const useDefault = await screen.findByRole('checkbox', { name: 'Use the default' });
+    expect(useDefault).toHaveProperty('checked', true);
+    expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
+    expect(screen.getByText('Takes effect the next time the session starts.')).toBeDefined();
+    await userEvent.click(useDefault);
+    await userEvent.type(
+      screen.getByLabelText('Instructions for this session'),
+      'Report only when done.',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(client.saveSessionTelegramInstructions).toHaveBeenCalledWith(
+      's1',
+      'Report only when done.',
+    );
+  });
+
+  it('goes back to the default instructions when the toggle is turned on', async () => {
+    sessionHas({ instructions: 'Report only when done.' });
+    client.saveSessionTelegramInstructions.mockResolvedValue({
+      bot: null,
+      ownBot: false,
+      instructions: null,
+    });
+    render(<SessionTelegramSection sessionId="s1" />);
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(
+      'Instructions for this session',
+    );
+    expect(field.value).toBe('Report only when done.');
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Use the default' }));
+    expect(client.saveSessionTelegramInstructions).toHaveBeenCalledWith('s1', null);
+    expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
+  });
+});

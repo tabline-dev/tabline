@@ -234,3 +234,9 @@ export interface TelegramBot {
   readonly createdAt: string;
   readonly releasedAt: string | null;
 }
+
+export interface SessionTelegram {
+  readonly bot: { readonly username: string } | null;
+  readonly ownBot: boolean;
+  readonly instructions: string | null;
+}

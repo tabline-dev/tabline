@@ -1,4 +1,12 @@
-import { type KeyboardEvent, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { SheetBar } from './SheetBar.tsx';
 import { Switch } from './Switch.tsx';
@@ -21,6 +29,7 @@ export interface SessionSettingsProps {
   readonly onPauseNow: () => void;
   readonly endable: boolean;
   readonly onEndSession: () => void;
+  readonly children?: ReactNode;
 }
 
 function thresholdOf(draft: string): number | null {
@@ -67,6 +76,7 @@ export function SessionSettings({
   onPauseNow,
   endable,
   onEndSession,
+  children,
 }: SessionSettingsProps) {
   const phone = usePhoneScreen();
   const closable = useNarrowScreen();
@@ -265,6 +275,7 @@ export function SessionSettings({
               </button>
             </fieldset>
           )}
+          {children}
         </div>
       )}
     </div>

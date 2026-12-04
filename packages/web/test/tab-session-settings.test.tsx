@@ -7,6 +7,8 @@ const client = vi.hoisted(() => ({
   updateCard: vi.fn(() => Promise.resolve({})),
   pauseSession: vi.fn(() => Promise.resolve({})),
   endSession: vi.fn(() => Promise.resolve({})),
+  getTelegramStatus: vi.fn(() => new Promise(() => undefined)),
+  getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
 }));
 
 vi.mock('../src/api/client.ts', () => client);

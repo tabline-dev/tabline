@@ -21,6 +21,7 @@ const client = vi.hoisted(() => ({
   updateCard: vi.fn(),
   endSession: vi.fn(),
   getTelegramStatus: vi.fn(),
+  getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),

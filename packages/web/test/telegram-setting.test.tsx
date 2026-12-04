@@ -10,6 +10,8 @@ const telegram = vi.hoisted(() => ({
   sendTelegramPassword: vi.fn(),
   disconnectTelegram: vi.fn(),
   cancelTelegramSignIn: vi.fn(),
+  getTelegramInstructions: vi.fn(),
+  saveTelegramInstructions: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => telegram);
@@ -34,6 +36,33 @@ function status(
 describe('TelegramSetting', () => {
   beforeEach(() => {
     for (const mock of Object.values(telegram)) mock.mockReset();
+    telegram.getTelegramInstructions.mockResolvedValue('');
+  });
+
+  it('saves the reply instructions for every session while signed in', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('signed-in'));
+    telegram.getTelegramInstructions.mockResolvedValue('Answer briefly.');
+    telegram.saveTelegramInstructions.mockResolvedValue('Answer in Russian.');
+    render(<TelegramSetting />);
+    const field = await screen.findByLabelText<HTMLTextAreaElement>(
+      'Reply instructions for every session',
+    );
+    expect(field.value).toBe('Answer briefly.');
+    expect(screen.getByText('Takes effect the next time the session starts.')).toBeDefined();
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toHaveProperty('disabled', true);
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Answer in Russian.');
+    await userEvent.click(save);
+    expect(telegram.saveTelegramInstructions).toHaveBeenCalledWith('Answer in Russian.');
+    expect(field.value).toBe('Answer in Russian.');
+  });
+
+  it('shows no reply instructions while signed out', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('signed-out'));
+    render(<TelegramSetting />);
+    await screen.findByLabelText('api_id');
+    expect(screen.queryByLabelText('Reply instructions for every session')).toBeNull();
   });
 
   it('signs in with api id, api hash and phone, then the code', async () => {

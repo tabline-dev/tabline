@@ -3,16 +3,19 @@ import type {
   TelegramPrerequisites,
   TelegramStatus,
 } from '@tracker/core/types';
-import { type SyntheticEvent, useEffect, useState } from 'react';
+import { type SyntheticEvent, useEffect, useId, useState } from 'react';
 import {
   cancelTelegramSignIn,
   disconnectTelegram,
+  getTelegramInstructions,
   getTelegramStatus,
+  saveTelegramInstructions,
   sendTelegramCode,
   sendTelegramPassword,
   signInToTelegram,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { instructionsTakeEffect } from './SessionTelegramSection.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
 
@@ -222,10 +225,71 @@ function SignedIn({
   readonly onStatus: StatusChange;
 }) {
   return (
-    <div className="settings-row">
-      <span>{account === null ? 'Signed in' : `Signed in as ${accountName(account)}`}</span>
-      <DisconnectButton onStatus={onStatus} />
-    </div>
+    <>
+      <div className="settings-row">
+        <span>{account === null ? 'Signed in' : `Signed in as ${accountName(account)}`}</span>
+        <DisconnectButton onStatus={onStatus} />
+      </div>
+      <ReplyInstructions />
+    </>
+  );
+}
+
+function ReplyInstructions() {
+  const [saved, setSaved] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const { error, pending, perform } = useAction();
+  const hintId = useId();
+  useEffect(() => {
+    let current = true;
+    getTelegramInstructions()
+      .then((instructions) => {
+        if (!current) return;
+        setSaved(instructions);
+        setDraft(instructions);
+      })
+      .catch((cause: unknown) => {
+        if (current) setLoadError(messageOf(cause));
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+  if (saved === null) return <ErrorLine error={loadError} />;
+  return (
+    <form
+      className="telegram-form"
+      aria-label="Reply instructions"
+      onSubmit={(event) => {
+        submitted(event, () => {
+          perform(async () => {
+            const stored = await saveTelegramInstructions(draft);
+            setSaved(stored);
+            setDraft(stored);
+          });
+        });
+      }}
+    >
+      <label>
+        Reply instructions for every session
+        <textarea
+          value={draft}
+          rows={4}
+          aria-describedby={hintId}
+          onChange={(event) => {
+            setDraft(event.target.value);
+          }}
+        />
+      </label>
+      <p id={hintId} className="muted">
+        {instructionsTakeEffect}
+      </p>
+      <button type="submit" disabled={pending || draft === saved}>
+        Save
+      </button>
+      <ErrorLine error={error} />
+    </form>
   );
 }
 

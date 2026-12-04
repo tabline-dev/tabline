@@ -82,6 +82,7 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 
 const { TerminalPane } = await import('../src/components/TerminalPane.tsx');
 const { clockTime } = await import('../src/time.ts');
+const { announceRelaunch } = await import('../src/launch-notices.ts');
 const longReset = '2026-12-03T15:00:00.000Z';
 const { claimMoveAttempt, forgetAttemptedMoves } = await import(
   '../src/workbench/move-attempts.ts'
@@ -221,6 +222,26 @@ describe('TerminalPane', () => {
     expect(await screen.findByTestId('terminal-view')).toBeDefined();
     expect(terminalMounts.sources).toEqual([{ sessionId: 's1' }]);
     expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
+  });
+
+  it('attaches the terminal again when the board restarts the session for Telegram', async () => {
+    renderPane([session()]);
+    await screen.findByTestId('terminal-view');
+    act(() => {
+      announceRelaunch('s1');
+    });
+    await waitFor(() => {
+      expect(terminalMounts.sources).toEqual([{ sessionId: 's1' }, { sessionId: 's1' }]);
+    });
+  });
+
+  it('ignores a restart of a session of another card', async () => {
+    renderPane([session()]);
+    await screen.findByTestId('terminal-view');
+    act(() => {
+      announceRelaunch('other');
+    });
+    expect(terminalMounts.sources).toHaveLength(1);
   });
 
   it('keeps the same terminal when the card refreshes with the same session', async () => {

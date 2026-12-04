@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { type Launched, moveSession, startSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { listenToRelaunches } from '../launch-notices.ts';
 import { type TerminalAction, terminalActionOf } from '../terminal-action.ts';
 import { terminalAppearanceOf } from '../terminal-appearance.ts';
 import {
@@ -134,6 +135,13 @@ export function TerminalPane({
       }
     });
   };
+  const attachRelaunched = useEffectEvent((sessionId: string) => {
+    if (!sessions.some((session) => session.id === sessionId)) return;
+    launchedHere.current = true;
+    attachedSessionId.current = sessionId;
+    dispatchTerminal({ type: 'attach', source: { sessionId }, launched: true });
+  });
+  useEffect(() => listenToRelaunches(attachRelaunched), []);
   const moveOnSight = useEffectEvent(moveHere);
   const movesByItself = openedByUser && pageVisible;
   const sessionToMove =

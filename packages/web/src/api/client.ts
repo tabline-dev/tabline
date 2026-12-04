@@ -8,12 +8,13 @@ import type {
   QuestionAnswers,
   Session,
   SessionSummary,
+  SessionTelegram,
   Space,
   SpaceFolderCheck,
   TelegramStatus,
   UsageSnapshot,
 } from '@tracker/core/types';
-import { announceLaunchNotice } from '../launch-notices.ts';
+import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
 import { currentToken, rejectToken } from './token.ts';
 
 export class ApiError extends Error {
@@ -166,6 +167,50 @@ export function cancelTelegramSignIn(): Promise<TelegramStatus> {
 
 export function disconnectTelegram(): Promise<TelegramStatus> {
   return request('DELETE', '/api/telegram') as Promise<TelegramStatus>;
+}
+
+interface ReplyInstructions {
+  readonly instructions: string;
+}
+
+export async function getTelegramInstructions(): Promise<string> {
+  return ((await request('GET', '/api/telegram/instructions')) as ReplyInstructions).instructions;
+}
+
+export async function saveTelegramInstructions(instructions: string): Promise<string> {
+  const saved = await request('PUT', '/api/telegram/instructions', { instructions });
+  return (saved as ReplyInstructions).instructions;
+}
+
+function sessionTelegramPath(sessionId: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/telegram`;
+}
+
+export function getSessionTelegram(sessionId: string): Promise<SessionTelegram> {
+  return request('GET', sessionTelegramPath(sessionId)) as Promise<SessionTelegram>;
+}
+
+export function saveSessionTelegramInstructions(
+  sessionId: string,
+  instructions: string | null,
+): Promise<SessionTelegram> {
+  return request('PUT', `${sessionTelegramPath(sessionId)}/instructions`, {
+    instructions,
+  }) as Promise<SessionTelegram>;
+}
+
+async function restartForTelegram(sessionId: string, change: string): Promise<Launched> {
+  const launched = await launch(`${sessionTelegramPath(sessionId)}/${change}`, {});
+  announceRelaunch(sessionId);
+  return launched;
+}
+
+export function connectSessionTelegram(sessionId: string): Promise<Launched> {
+  return restartForTelegram(sessionId, 'connect');
+}
+
+export function disconnectSessionTelegram(sessionId: string): Promise<Launched> {
+  return restartForTelegram(sessionId, 'disconnect');
 }
 
 export function getTerminalTheme(): Promise<SystemTerminalTheme> {

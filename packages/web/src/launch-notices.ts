@@ -12,3 +12,18 @@ export function listenToLaunchNotices(listener: LaunchNoticeListener): () => voi
     listeners.delete(listener);
   };
 }
+
+type RelaunchListener = (sessionId: string) => void;
+
+const relaunchListeners = new Set<RelaunchListener>();
+
+export function announceRelaunch(sessionId: string): void {
+  for (const listener of relaunchListeners) listener(sessionId);
+}
+
+export function listenToRelaunches(listener: RelaunchListener): () => void {
+  relaunchListeners.add(listener);
+  return () => {
+    relaunchListeners.delete(listener);
+  };
+}
