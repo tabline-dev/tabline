@@ -3,6 +3,7 @@ import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
+import type { RemoteAccess } from './remote-access.ts';
 import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
 
@@ -23,6 +24,7 @@ export interface RouteContext {
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
   readonly userHome: string;
+  readonly remote: RemoteAccess;
 }
 
 export interface RouteResult {

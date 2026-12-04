@@ -51,6 +51,7 @@ import {
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { questionRoutes } from './question-api.ts';
+import { remoteRoutes } from './remote-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { sendStepsToSession } from './send-steps.ts';
 import { endSessionFromBoard } from './session-end.ts';
@@ -76,6 +77,7 @@ function cardRoute(suffix: string): RegExp {
 export const apiRoutes: readonly Route[] = [
   ...spaceRoutes,
   ...questionRoutes,
+  ...remoteRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,

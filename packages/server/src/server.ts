@@ -44,6 +44,8 @@ import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
+import { createRemoteAccess, type RemoteAccess } from './remote-access.ts';
+import { admitsRemote } from './remote-admission.ts';
 import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
@@ -106,6 +108,7 @@ interface Setup {
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
   readonly userHome: string;
+  readonly remote: RemoteAccess;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -171,6 +174,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const url = `http://${loopback}:${String(port)}`;
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const userHome = env['HOME'] ?? homedir();
+  const remote = createRemoteAccess({
+    home: options.home,
+    boardPort: port,
+    boardToken: token,
+    admitsRemote,
+  });
   const setup: Setup = {
     home: options.home,
     db,
@@ -191,6 +200,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ),
     machineScanWaitMs: options.machineScanWaitMs ?? defaultMachineScanWaitMs,
     userHome,
+    remote,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -201,12 +211,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     void upgrade(setup, changes, terminals, request, socket, head);
   });
+  remote.status();
   return {
     url,
     loginUrl: `${url}/#token=${token}`,
     token,
     close: async () => {
       stopBeating();
+      await remote.stop();
       autoSender.stop();
       stopResuming();
       stopReconciling();
@@ -351,6 +363,7 @@ async function dispatch(
     machineSessions: setup.machineSessions,
     machineScanWaitMs: setup.machineScanWaitMs,
     userHome: setup.userHome,
+    remote: setup.remote,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();

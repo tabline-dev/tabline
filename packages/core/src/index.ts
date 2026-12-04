@@ -25,6 +25,7 @@ export {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  RemoteAccessNotSetUp,
   RemoteConfigInvalid,
   SessionAlreadyHasCard,
   SessionNotFound,

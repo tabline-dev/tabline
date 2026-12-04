@@ -201,3 +201,9 @@ export class RemoteConfigInvalid extends TrackerError {
     this.path = path;
   }
 }
+
+export class RemoteAccessNotSetUp extends TrackerError {
+  constructor() {
+    super('Remote access is not set up; run trk remote connect <relay-url>');
+  }
+}
