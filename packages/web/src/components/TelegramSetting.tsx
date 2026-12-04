@@ -15,6 +15,7 @@ import {
   signInToTelegram,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { BotProfileSetting } from './BotProfileSetting.tsx';
 import { instructionsTakeEffect } from './SessionTelegramSection.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
@@ -231,6 +232,7 @@ function SignedIn({
         <DisconnectButton onStatus={onStatus} />
       </div>
       <ReplyInstructions />
+      <BotProfileSetting />
     </>
   );
 }

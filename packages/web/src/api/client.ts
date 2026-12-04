@@ -1,4 +1,6 @@
 import type {
+  BotMenuCommand,
+  BotProfileQueue,
   CardStatus,
   CardSummary,
   CardView,
@@ -11,6 +13,7 @@ import type {
   SessionTelegram,
   Space,
   SpaceFolderCheck,
+  TelegramBotProfile,
   TelegramStatus,
   UsageSnapshot,
 } from '@tracker/core/types';
@@ -167,6 +170,79 @@ export function cancelTelegramSignIn(): Promise<TelegramStatus> {
 
 export function disconnectTelegram(): Promise<TelegramStatus> {
   return request('DELETE', '/api/telegram') as Promise<TelegramStatus>;
+}
+
+export interface BotProfileState {
+  readonly profile: TelegramBotProfile;
+  readonly queue: BotProfileQueue;
+}
+
+export interface BotProfileFields {
+  readonly nameTemplate: string;
+  readonly description: string;
+  readonly about: string;
+  readonly commands: readonly BotMenuCommand[];
+}
+
+export type BotProfileSave =
+  | { readonly kind: 'saved'; readonly state: BotProfileState }
+  | { readonly kind: 'refused'; readonly problems: Readonly<Record<string, string>> };
+
+const botProfilePath = '/api/telegram/profile';
+
+export function getBotProfile(): Promise<BotProfileState> {
+  return request('GET', botProfilePath) as Promise<BotProfileState>;
+}
+
+function problemsOf(payload: unknown): Readonly<Record<string, string>> | null {
+  if (typeof payload !== 'object' || payload === null || !('problems' in payload)) return null;
+  const { problems } = payload;
+  if (typeof problems !== 'object' || problems === null) return null;
+  return Object.fromEntries(
+    Object.entries(problems).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+}
+
+export async function saveBotProfile(fields: BotProfileFields): Promise<BotProfileSave> {
+  const { status, payload } = await send('PUT', botProfilePath, fields);
+  const problems = status === 400 ? problemsOf(payload) : null;
+  if (problems !== null) return { kind: 'refused', problems };
+  if (status < 200 || status > 299) {
+    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
+  }
+  return { kind: 'saved', state: payload as BotProfileState };
+}
+
+export async function uploadBotAvatar(image: Blob): Promise<BotProfileState> {
+  const token = currentToken();
+  const response = await fetch(`${botProfilePath}/avatar`, {
+    method: 'PUT',
+    headers: {
+      ...(token === '' ? {} : { authorization: `Bearer ${token}` }),
+      'content-type': image.type,
+    },
+    body: image,
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (response.status === 401) rejectToken(token);
+  if (!response.ok) {
+    throw new ApiError(response.status, errorMessageOf(payload, response.status));
+  }
+  return payload as BotProfileState;
+}
+
+export function removeBotAvatar(): Promise<BotProfileState> {
+  return request('DELETE', `${botProfilePath}/avatar`) as Promise<BotProfileState>;
+}
+
+export async function fetchBotAvatar(): Promise<Blob | null> {
+  const token = currentToken();
+  const response = await fetch(`${botProfilePath}/avatar`, {
+    headers: token === '' ? {} : { authorization: `Bearer ${token}` },
+  });
+  return response.ok ? await response.blob() : null;
 }
 
 interface ReplyInstructions {

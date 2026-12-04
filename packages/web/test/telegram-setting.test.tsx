@@ -12,6 +12,11 @@ const telegram = vi.hoisted(() => ({
   cancelTelegramSignIn: vi.fn(),
   getTelegramInstructions: vi.fn(),
   saveTelegramInstructions: vi.fn(),
+  getBotProfile: vi.fn(),
+  saveBotProfile: vi.fn(),
+  uploadBotAvatar: vi.fn(),
+  removeBotAvatar: vi.fn(),
+  fetchBotAvatar: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => telegram);
@@ -37,6 +42,7 @@ describe('TelegramSetting', () => {
   beforeEach(() => {
     for (const mock of Object.values(telegram)) mock.mockReset();
     telegram.getTelegramInstructions.mockResolvedValue('');
+    telegram.getBotProfile.mockReturnValue(new Promise(() => undefined));
   });
 
   it('saves the reply instructions for every session while signed in', async () => {

@@ -2370,6 +2370,39 @@ button.status-item:hover {
   resize: vertical;
 }
 
+.bot-avatar-preview {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.bot-commands {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.bot-command-row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) minmax(8rem, 2fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.bot-command-row .error {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.bot-profile-queue p {
+  margin: 0;
+}
+
 .paused-notice {
   display: flex;
   align-items: center;
