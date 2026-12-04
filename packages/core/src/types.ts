@@ -222,3 +222,13 @@ export interface TelegramStatus {
   readonly account: TelegramAccountSummary | null;
   readonly prerequisites: TelegramPrerequisites;
 }
+
+export interface TelegramBot {
+  readonly id: number;
+  readonly telegramBotId: string;
+  readonly username: string;
+  readonly token: string;
+  readonly sessionId: string | null;
+  readonly createdAt: string;
+  readonly releasedAt: string | null;
+}

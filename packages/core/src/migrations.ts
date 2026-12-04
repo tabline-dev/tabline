@@ -210,6 +210,18 @@ const migrations: readonly string[] = [
   );
   CREATE INDEX session_question_by_session ON session_question (session_id);
   `,
+  `
+  CREATE TABLE telegram_bot (
+    id INTEGER PRIMARY KEY,
+    telegram_bot_id TEXT NOT NULL UNIQUE,
+    username TEXT NOT NULL UNIQUE,
+    token TEXT NOT NULL,
+    session_id TEXT REFERENCES session (id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL DEFAULT (${nowSql}),
+    released_at TEXT
+  );
+  CREATE UNIQUE INDEX telegram_bot_by_session ON telegram_bot (session_id) WHERE session_id IS NOT NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

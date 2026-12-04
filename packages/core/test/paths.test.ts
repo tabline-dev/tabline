@@ -3,6 +3,8 @@ import {
   databasePath,
   errorLogPath,
   telegramAccountPath,
+  telegramBotFolder,
+  telegramBotsFolder,
   telegramFolder,
   trackerHome,
 } from '../src/paths.ts';
@@ -30,5 +32,10 @@ describe('file locations', () => {
   it('keeps the Telegram account session in a telegram folder inside the tracker home', () => {
     expect(telegramFolder('/tmp/trk')).toBe('/tmp/trk/telegram');
     expect(telegramAccountPath('/tmp/trk')).toBe('/tmp/trk/telegram/account.session');
+  });
+
+  it('keeps each Telegram bot in a folder named by its bot id under telegram/bots', () => {
+    expect(telegramBotsFolder('/tmp/trk')).toBe('/tmp/trk/telegram/bots');
+    expect(telegramBotFolder('/tmp/trk', '7000000001')).toBe('/tmp/trk/telegram/bots/7000000001');
   });
 });

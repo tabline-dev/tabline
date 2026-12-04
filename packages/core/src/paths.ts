@@ -25,3 +25,11 @@ export function telegramFolder(home: string): string {
 export function telegramAccountPath(home: string): string {
   return join(telegramFolder(home), 'account.session');
 }
+
+export function telegramBotsFolder(home: string): string {
+  return join(telegramFolder(home), 'bots');
+}
+
+export function telegramBotFolder(home: string, telegramBotId: string): string {
+  return join(telegramBotsFolder(home), telegramBotId);
+}

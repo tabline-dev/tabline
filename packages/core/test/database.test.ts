@@ -45,7 +45,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutSessionQuestions = 'DROP TABLE session_question;';
+const withoutTelegramBots = 'DROP TABLE telegram_bot;';
+const withoutSessionQuestions = `${withoutTelegramBots} DROP TABLE session_question;`;
 const withoutSpaces = `${withoutSessionQuestions} DROP TABLE space_folder; DROP TABLE space;`;
 const withoutClaudeArgs = 'ALTER TABLE session DROP COLUMN claude_args;';
 const withoutSessionFolder = 'ALTER TABLE session DROP COLUMN cwd;';
@@ -105,6 +106,7 @@ describe('openDatabase', () => {
       'session_question',
       'space',
       'space_folder',
+      'telegram_bot',
       'usage_snapshot',
     ]);
     expect(userVersion(db)).toBe(schemaVersion);
@@ -526,7 +528,7 @@ describe('upgrading a database from before spaces', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name != 'session_question' ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session_question', 'telegram_bot') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -554,7 +556,7 @@ describe('upgrading a database from before session questions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name != 'session_question' ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session_question', 'telegram_bot') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -571,6 +573,39 @@ describe('upgrading a database from before session questions', () => {
       'session_question',
       'session_question_by_session',
       'sqlite_autoindex_session_question_1',
+    ]);
+    expect(getCard(after, 1).title).toBe('Fix login');
+  });
+});
+
+describe('upgrading a database from before Telegram bots', () => {
+  it('adds the Telegram bot table and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    before.exec(`${withoutTelegramBots} PRAGMA user_version = 15;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name != 'telegram_bot' ORDER BY name",
+        )
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(
+      after
+        .prepare("SELECT name FROM sqlite_master WHERE tbl_name = 'telegram_bot' ORDER BY name")
+        .all()
+        .map((row) => row['name']),
+    ).toEqual([
+      'sqlite_autoindex_telegram_bot_1',
+      'sqlite_autoindex_telegram_bot_2',
+      'telegram_bot',
+      'telegram_bot_by_session',
     ]);
     expect(getCard(after, 1).title).toBe('Fix login');
   });

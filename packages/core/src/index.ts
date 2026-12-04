@@ -53,6 +53,8 @@ export {
   databasePath,
   errorLogPath,
   telegramAccountPath,
+  telegramBotFolder,
+  telegramBotsFolder,
   telegramFolder,
   tokenPath,
   trackerHome,
@@ -141,6 +143,15 @@ export {
   type SpaceInput,
   updateSpace,
 } from './spaces.ts';
+export {
+  addTelegramBot,
+  bindTelegramBot,
+  type CreatedTelegramBot,
+  countTelegramBots,
+  freeTelegramBots,
+  releaseTelegramBotOfSession,
+  telegramBotOfSession,
+} from './telegram-bots.ts';
 export { inTransaction } from './transaction.ts';
 export {
   claudeProjectsFolder,
