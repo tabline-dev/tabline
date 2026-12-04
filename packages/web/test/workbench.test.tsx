@@ -20,6 +20,16 @@ const client = vi.hoisted(() => ({
   pauseSession: vi.fn(),
   updateCard: vi.fn(),
   endSession: vi.fn(),
+  getRemoteStatus: vi.fn(() =>
+    Promise.resolve({
+      configured: false,
+      enabled: false,
+      relayUrl: null,
+      tunnel: 'off',
+      lastError: null,
+    }),
+  ),
+  setRemoteEnabled: vi.fn(),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),
