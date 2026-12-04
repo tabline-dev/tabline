@@ -23,6 +23,11 @@ import { writeBotFolder } from './bot-folder.ts';
 
 export type BotFatherWork = <T>(work: (botFather: BotFather) => Promise<T>) => Promise<T>;
 
+export type UrgentBotFatherWork = <T>(
+  work: (botFather: BotFather) => Promise<T>,
+  urgency?: 'urgent' | 'in-turn',
+) => Promise<T>;
+
 export interface BotPoolWaits {
   readonly createMs: number;
   readonly renameMs: number;
@@ -80,7 +85,7 @@ export interface BotPool {
   readonly giveToSession: (sessionId: string, displayName: string) => Promise<BotGiving>;
   readonly cancelReservation: (bot: TelegramBot) => void;
   readonly isReady: () => boolean;
-  readonly runBotFather: BotFatherWork;
+  readonly runBotFather: UrgentBotFatherWork;
   readonly busyUntil: () => number | null;
   readonly stateDirOfSession: (sessionId: string) => string | null;
   readonly keepSpare: () => void;
@@ -92,6 +97,13 @@ interface CreationBlock {
   readonly until: number;
   readonly error: unknown;
   readonly botCount: number | null;
+}
+
+type Urgency = 'urgent' | 'in-turn';
+
+interface QueuedConversation {
+  readonly urgency: Urgency;
+  readonly start: () => void;
 }
 
 interface Creation {
@@ -119,40 +131,89 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   const now = options.now ?? Date.now;
   const newUsername = options.newUsername ?? randomBotUsername;
   const profile = options.profile ?? plainNames;
-  let queue: Promise<unknown> = Promise.resolve();
+  const waiting: QueuedConversation[] = [];
+  let talking = false;
+  let drained: Promise<void> = Promise.resolve();
+  let markDrained: (() => void) | null = null;
   let creation: Creation | null = null;
-  let block: CreationBlock | null = null;
+  let busyBlock: CreationBlock | null = null;
+  let limitBlock: CreationBlock | null = null;
   let spareCheck: Promise<void> = Promise.resolve();
   let closed = false;
 
-  const withBotFather = <T>(work: (botFather: BotFather) => Promise<T>): Promise<T> => {
-    const turn = queue
-      .catch(() => undefined)
-      .then(() => (closed ? Promise.reject(new TelegramSignedOut()) : options.withBotFather(work)));
-    queue = turn;
-    return turn;
+  const startNext = () => {
+    if (talking) return;
+    const next = waiting.shift();
+    if (next === undefined) {
+      markDrained?.();
+      markDrained = null;
+      return;
+    }
+    talking = true;
+    next.start();
+  };
+
+  const withBotFather = <T>(
+    work: (botFather: BotFather) => Promise<T>,
+    urgency: Urgency = 'in-turn',
+  ): Promise<T> => {
+    if (markDrained === null) {
+      drained = new Promise((resolve) => {
+        markDrained = resolve;
+      });
+    }
+    return new Promise<T>((resolve, reject) => {
+      const conversation: QueuedConversation = {
+        urgency,
+        start: () => {
+          const talk = closed
+            ? Promise.reject(new TelegramSignedOut())
+            : options.withBotFather(work);
+          void talk.then(resolve, reject).finally(() => {
+            talking = false;
+            startNext();
+          });
+        },
+      };
+      const firstInTurn = waiting.findIndex((queued) => queued.urgency === 'in-turn');
+      if (urgency === 'urgent' && firstInTurn !== -1) waiting.splice(firstInTurn, 0, conversation);
+      else waiting.push(conversation);
+      startNext();
+    });
   };
 
   const firstFree = () => freeTelegramBots(db)[0] ?? null;
 
+  const activeBusy = () => {
+    if (busyBlock !== null && now() >= busyBlock.until) busyBlock = null;
+    return busyBlock;
+  };
+
+  const activeLimit = () => {
+    if (limitBlock === null) return null;
+    if (now() >= limitBlock.until || countTelegramBots(db) !== limitBlock.botCount) {
+      limitBlock = null;
+    }
+    return limitBlock;
+  };
+
   const blockingError = (): unknown => {
-    if (block === null) return null;
-    const stillCounting = block.botCount === null || countTelegramBots(db) === block.botCount;
-    if (now() >= block.until || !stillCounting) {
-      block = null;
-      return null;
+    const busy = activeBusy();
+    if (busy !== null) return new BotFatherBusy(Math.ceil((busy.until - now()) / 1000));
+    return activeLimit()?.error ?? null;
+  };
+
+  const noteBusy = (error: BotFatherBusy) => {
+    const until = now() + Math.max(error.retryAfterSeconds, 1) * 1000;
+    if (busyBlock === null || busyBlock.until < until) {
+      busyBlock = { until, error, botCount: null };
     }
-    if (block.error instanceof BotFatherBusy) {
-      return new BotFatherBusy(Math.ceil((block.until - now()) / 1000));
-    }
-    return block.error;
   };
 
   const noteCreationFailure = (error: unknown) => {
-    if (error instanceof BotFatherBusy) {
-      block = { until: now() + error.retryAfterSeconds * 1000, error, botCount: null };
-    } else if (error instanceof BotLimitReached) {
-      block = { until: now() + waits.limitBackoffMs, error, botCount: countTelegramBots(db) };
+    if (error instanceof BotFatherBusy) noteBusy(error);
+    else if (error instanceof BotLimitReached) {
+      limitBlock = { until: now() + waits.limitBackoffMs, error, botCount: countTelegramBots(db) };
     }
     options.logFailure(error);
   };
@@ -201,21 +262,22 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     });
   };
 
-  const runBotFather = <T>(work: (botFather: BotFather) => Promise<T>): Promise<T> =>
-    withBotFather(work).catch((error: unknown) => {
-      if (error instanceof BotFatherBusy) {
-        block = { until: now() + error.retryAfterSeconds * 1000, error, botCount: null };
-      }
+  const runBotFather = <T>(
+    work: (botFather: BotFather) => Promise<T>,
+    urgency: Urgency = 'in-turn',
+  ): Promise<T> =>
+    withBotFather(work, urgency).catch((error: unknown) => {
+      if (error instanceof BotFatherBusy) noteBusy(error);
       throw error;
     });
 
-  const busyUntil = () => {
-    const blocked = blockingError();
-    return blocked instanceof BotFatherBusy && block !== null ? block.until : null;
-  };
+  const busyUntil = () => activeBusy()?.until ?? null;
 
   const rename = async (bot: TelegramBot, name: string) => {
-    const renaming = runBotFather((botFather) => botFather.setName(bot.username, name)).then(() => {
+    const renaming = runBotFather(
+      (botFather) => botFather.setName(bot.username, name),
+      'urgent',
+    ).then(() => {
       profile.onNamed(bot, name);
     });
     renaming.catch(options.logFailure);
@@ -278,12 +340,12 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     keepSpare,
     settled: async () => {
       await spareCheck;
-      await queue.catch(() => undefined);
+      while (markDrained !== null) await drained;
     },
     close: async () => {
       closed = true;
       await waitWithin(
-        spareCheck.then(() => queue.catch(() => undefined)),
+        spareCheck.then(() => drained),
         closeWaitMs,
       );
     },

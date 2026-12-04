@@ -152,7 +152,8 @@ describe('giving a bot to a launch', () => {
     const { bot, stateDir } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
     expect(bot.username).toMatch(/^trk_[0-9a-f]{8}_bot$/);
     expect(botFather.bots.get(bot.username)?.name).toBe('tracker');
-    expect(botFather.calls).toEqual([`createBot ${bot.username}`]);
+    expect(botFather.calls[0]).toBe(`createBot ${bot.username}`);
+    expect(botFather.calls.every((call) => call.startsWith('createBot'))).toBe(true);
     expect(stateDir).toBe(join(home, 'telegram', 'bots', bot.telegramBotId));
     expect(readFileSync(join(stateDir, '.env'), 'utf8')).toBe(`TELEGRAM_BOT_TOKEN=${bot.token}`);
     expect(readFileSync(join(stateDir, 'access.json'), 'utf8')).toBe(
@@ -384,6 +385,59 @@ describe('backing off BotFather', () => {
     storedBot(db, botFather, 'trk_00000009_bot');
     db.prepare('UPDATE telegram_bot SET session_id = ?').run(sessionId);
     given(await pool.reserveForLaunch('trk-00000002', 'two'));
+  });
+});
+
+describe('the BotFather queue', () => {
+  it('keeps the longer wait when BotFather says to slow down while the account is full', async () => {
+    let clock = 1_000_000;
+    const { pool, db, botFather } = poolWith({ now: () => clock });
+    botFather.botLimit = 0;
+    await pool.reserveForLaunch('trk-00000001', 'one');
+    const bot = storedBot(db, botFather, 'trk_00000001_bot');
+    db.prepare('UPDATE telegram_bot SET session_id = ? WHERE id = ?').run(sessionId, bot.id);
+    botFather.busyForSeconds = 5;
+    await pool.runBotFather((father) => father.setName(bot.username, 'x')).catch(() => undefined);
+    botFather.busyForSeconds = null;
+    clock += 6000;
+    db.prepare('DELETE FROM telegram_bot WHERE id = ?').run(bot.id);
+    expect(await pool.reserveForLaunch('trk-00000002', 'two')).toMatchObject({
+      notice: 'Started without a Telegram bot: the account already has 20 bots',
+    });
+    expect(creations(botFather)).toBe(1);
+  });
+
+  it('treats a busy reply without a wait as a wait of one second', async () => {
+    const { pool, db, botFather } = poolWith();
+    const bot = storedBot(db, botFather, 'trk_00000001_bot');
+    botFather.busyForSeconds = 0;
+    await pool.runBotFather((father) => father.setName(bot.username, 'x')).catch(() => undefined);
+    expect(pool.busyUntil()).not.toBeNull();
+  });
+
+  it('runs an urgent conversation before the ones still waiting their turn', async () => {
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const { pool } = poolWith({
+      withBotFather: async (work) => work(fakeBotFather()),
+    });
+    const first = pool.runBotFather(async () => {
+      order.push('first');
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    });
+    const second = pool.runBotFather(() => {
+      order.push('in turn');
+      return Promise.resolve();
+    });
+    const urgent = pool.runBotFather(() => {
+      order.push('urgent');
+      return Promise.resolve();
+    }, 'urgent');
+    release();
+    await Promise.all([first, second, urgent]);
+    expect(order).toEqual(['first', 'urgent', 'in turn']);
   });
 });
 
