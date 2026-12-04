@@ -1,4 +1,3 @@
-import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import {
@@ -9,7 +8,7 @@ import {
   writeRemoteConfig,
 } from '@tracker/core';
 import { parseOrExplain } from '../args.ts';
-import { RemoteSetupFailed, UsageError } from '../errors.ts';
+import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
 
 const usage = {
@@ -20,7 +19,6 @@ const usage = {
 
 export const remoteUsage = Object.values(usage).join('\n');
 
-const enrollPath = '/_relay/enroll';
 const loopbackHosts: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 export async function runRemoteCommand(args: readonly string[], io: Io): Promise<number> {
@@ -53,15 +51,9 @@ async function connectToRelay(args: readonly string[], io: Io): Promise<number> 
       : readFileSync(secretFile, 'utf8')
   ).trim();
   if (secret === '') throw new UsageError('The enrollment secret is empty');
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const publicPem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
-  const host = await enroll(relayUrl, secret, publicPem);
-  writeRemoteConfig(trackerHome(io.env), {
-    relayUrl,
-    privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
-    publicKey: publicPem,
-    enabled: true,
-  });
+  const { enrollBoard } = await import('@tracker/server/relay-enrollment');
+  const { config, host } = await enrollBoard(relayUrl, secret);
+  writeRemoteConfig(trackerHome(io.env), config);
   io.out(
     `Connected this board to ${relayUrl} as ${host}. trk board opens the tunnel while it runs`,
   );
@@ -80,41 +72,6 @@ function relayOriginOf(typed: string): string {
     throw new UsageError(`The relay URL must start with https://, got ${typed}`);
   }
   return url.origin;
-}
-
-async function enroll(relayUrl: string, secret: string, publicKey: string): Promise<string> {
-  let response: Response;
-  try {
-    response = await fetch(`${relayUrl}${enrollPath}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ secret, publicKey }),
-    });
-  } catch (error) {
-    throw new RemoteSetupFailed(`Could not reach the relay at ${relayUrl}: ${causeOf(error)}`);
-  }
-  const answer: unknown = await response.json().catch(() => null);
-  if (response.status === 403) {
-    throw new RemoteSetupFailed('The relay refused the enrollment secret');
-  }
-  const host = fieldOf(answer, 'host');
-  if (!response.ok || host === null) {
-    const reason = fieldOf(answer, 'error') ?? 'no explanation';
-    throw new RemoteSetupFailed(`The relay answered ${String(response.status)}: ${reason}`);
-  }
-  return host;
-}
-
-function fieldOf(answer: unknown, field: string): string | null {
-  if (typeof answer !== 'object' || answer === null || !(field in answer)) return null;
-  const value: unknown = (answer as Readonly<Record<string, unknown>>)[field];
-  return typeof value === 'string' ? value : null;
-}
-
-function causeOf(error: unknown): string {
-  const cause = error instanceof Error ? error.cause : undefined;
-  if (cause instanceof Error) return cause.message;
-  return error instanceof Error ? error.message : String(error);
 }
 
 function showRemoteStatus(io: Io): number {

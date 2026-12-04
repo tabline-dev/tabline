@@ -47,6 +47,7 @@ export {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  RelayEnrollmentFailed,
   RemoteAccessNotSetUp,
   RemoteConfigInvalid,
   SessionAlreadyHasCard,

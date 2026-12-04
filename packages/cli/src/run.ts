@@ -8,7 +8,7 @@ import { runRunCommand, runUsage } from './commands/run.ts';
 import { runSessionCommand, sessionUsage } from './commands/session.ts';
 import { runSpaceCommand, spaceUsage } from './commands/space.ts';
 import { openContext } from './context.ts';
-import { firstLineOf, LaunchFailed, RemoteSetupFailed, UsageError } from './errors.ts';
+import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
 import type { Io } from './io.ts';
 import { installStatusLine, statusLineUsage } from './statusline/install-statusline.ts';
@@ -54,8 +54,7 @@ export async function run(io: Io): Promise<number> {
     if (
       error instanceof TrackerError ||
       error instanceof UsageError ||
-      error instanceof LaunchFailed ||
-      error instanceof RemoteSetupFailed
+      error instanceof LaunchFailed
     ) {
       io.err(`trk: ${error.message}`);
       return 1;

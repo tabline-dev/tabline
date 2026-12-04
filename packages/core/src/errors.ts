@@ -280,3 +280,5 @@ export class DeviceNotFound extends TrackerError {
     this.deviceId = deviceId;
   }
 }
+
+export class RelayEnrollmentFailed extends TrackerError {}
