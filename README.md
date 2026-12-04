@@ -101,6 +101,22 @@ A relay lets a phone or another computer reach the board while `trk board` keeps
 
 To use the board from a phone, open Settings → Remote access on the board's own machine and press "Add a device". It shows a QR code and the link `https://<relay>/pair#<code>`; the code works once and only for five minutes, and a board restart voids it. Scan it, check the device name the page suggests ("iPhone Safari") and press Pair: the phone gets its own device token, keeps it where the browser keeps the board token, and opens the board. Only the pair page and the board's own files load through the relay without a device token; every API call, the change feed and terminals need one. The device list under "Add a device" shows each device with when it was paired and last seen, and Revoke cuts a device off at once, closing its open change feed and terminals; the phone then says "This device is not paired with the board any more". Turning remote access on and off, pairing and the device list work only on the board's own machine, never through the relay.
 
+### Deploying a relay
+
+`deploy/relay/install.sh HOST DOMAIN` installs a relay on a Debian or Ubuntu server you reach as root over SSH (add `--key <ssh key>` for a specific key). The server needs nginx, certbot, curl and openssl; it does not need Node. Point DOMAIN's DNS at the server first. Run the script from the repository root after `npm install`. It packs `packages/relay` with its runtime dependency (`ws`), sends it over SSH and runs one script on the server, which:
+
+- creates the system user `tracker-relay` (no login shell, no home);
+- downloads the official Node 24 linux-x64 build into `/opt/tracker-relay`, checked against nodejs.org's SHASUMS256.txt, only when that version is not there yet;
+- unpacks the relay into a new folder under `/opt/tracker-relay/releases` and switches the `/opt/tracker-relay/app` link to it in one rename;
+- keeps relay state in `/var/lib/tracker-relay` (0700, owned by the relay user);
+- writes `/etc/tracker-relay/env` (0600, root), with an enrollment secret generated on the first install and kept on every later one;
+- installs `tracker-relay.service`, which runs as the relay user with a read-only system, private /tmp, no access to /home and 200 MB of memory at most;
+- adds one nginx site, `/etc/nginx/sites-available/tracker-relay.conf`, linked from `sites-enabled`. Port 80 answers the ACME challenge and redirects to HTTPS. HTTPS proxies everything, WebSockets included, to the relay on 127.0.0.1:4600. Its access log (`/var/log/nginx/tracker-relay.access.log`) records only the path, never the query string, because device tokens travel in `?token=`. Its error log records only critical errors, since nginx's error lines quote the whole request.
+
+`nginx -t` runs before every nginx reload. If nginx refuses the new site, the script puts back the previous version (or removes the new file) and stops without reloading. The certificate comes from `certbot certonly --webroot` for DOMAIN alone, and only when DOMAIN has no certificate yet. `certonly` never edits nginx configuration, so other sites stay as they are. The script also refuses to run if another enabled site already serves DOMAIN. At the end it waits for the relay's health check on the loopback and over HTTPS, prints the enrollment secret (on the first install only; later runs say where it is kept) and the next command for your machine: `trk remote connect https://DOMAIN`. `--dry-run` prints every remote command and file without connecting.
+
+To update a relay, run `install.sh` again: it installs the new release, keeps the settings, the secret and the enrolled board, and restarts the service. `deploy/relay/uninstall.sh HOST` removes the service, the nginx site, `/opt/tracker-relay` and the relay user. It keeps `/var/lib/tracker-relay`, `/etc/tracker-relay` and the certificate. With `--purge` it removes those too, along with the relay's nginx logs.
+
 ## Troubleshooting
 
 An unexpected failure prints `trk: <first line>` and exits with 2; run with `TRK_DEBUG=1` to print the stack. Domain and usage errors, such as an unknown card, print `trk: <message>` and exit with 1.
