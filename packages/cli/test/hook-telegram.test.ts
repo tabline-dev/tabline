@@ -7,11 +7,13 @@ import {
   openDatabase,
   recordLaunch,
   reserveTelegramBot,
+  setDefaultTelegramInstructions,
+  setSessionTelegramInstructions,
   type TelegramBot,
   telegramBotOfSession,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { sendHook, sessionIn } from './hook-fixtures.ts';
+import { contextOf, sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
 const channelArgs = '["--channels","plugin:telegram@claude-plugins-official"]';
@@ -196,5 +198,61 @@ describe('Telegram bots in the session hooks', () => {
     );
     sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env });
     expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
+  });
+});
+
+const instructionsLine = (text: string) =>
+  `Telegram messages reach this session through the telegram channel. The user's instructions for them: ${text}`;
+
+describe('Telegram reply instructions in the session-start context', () => {
+  it('adds the default instructions after the card for a session with a board bot', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    sandbox.run(['card', 'new', 'Fix login']);
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+    });
+    const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { ...botEnv(sandbox), TRK_CARD_ID: '1' },
+    });
+    const context = contextOf(result.stdout);
+    expect(context).toContain('Fix login');
+    expect(context.endsWith(`\n\n${instructionsLine('Answer briefly.')}`)).toBe(true);
+  });
+
+  it('uses the instructions of the session over the default', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    const env = botEnv(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+      setSessionTelegramInstructions(db, 's1', 'Only report when done.');
+    });
+    const result = sendHook(sandbox, 'session-start', 'session-start-resume', 's1', { env });
+    expect(contextOf(result.stdout)).toContain(instructionsLine('Only report when done.'));
+    expect(contextOf(result.stdout)).not.toContain('Answer briefly.');
+  });
+
+  it('adds nothing when the instructions are empty', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    const env = botEnv(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+      setSessionTelegramInstructions(db, 's1', '  ');
+    });
+    const result = sendHook(sandbox, 'session-start', 'session-start-resume', 's1', { env });
+    expect(contextOf(result.stdout)).not.toContain('Telegram messages');
+  });
+
+  it('adds nothing for a session without a board bot', () => {
+    const sandbox = createSandbox();
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+    });
+    const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    expect(contextOf(result.stdout)).not.toContain('Telegram messages');
   });
 });

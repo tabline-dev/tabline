@@ -5,6 +5,7 @@ import {
   type CardSummary,
   cardExists,
   claudeProjectsFolder,
+  effectiveTelegramInstructions,
   ensureProject,
   errorLogPath,
   getCard,
@@ -32,6 +33,7 @@ import {
   settleQuestionsOfSession,
   takeHandoff,
   telegramBotIdOfFolder,
+  telegramBotOfSession,
   trackerHome,
   usageLimitOf,
 } from '@tracker/core';
@@ -362,15 +364,32 @@ function cardIdHintOf(env: NodeJS.ProcessEnv): number | null {
   return raw === undefined ? null : positiveIntegerOf(raw);
 }
 
+const telegramInstructionsLimit = 2000;
+
+function telegramInstructionsContext(instructions: string): string {
+  return `\n\nTelegram messages reach this session through the telegram channel. The user's instructions for them: ${instructions}`;
+}
+
+function telegramContextOf(db: DatabaseSync, sessionId: string, env: NodeJS.ProcessEnv): string {
+  const hasBoardBot = boardBotIdOf(env) !== null || telegramBotOfSession(db, sessionId) !== null;
+  if (!hasBoardBot) return '';
+  const instructions = effectiveTelegramInstructions(db, sessionId).trim();
+  return instructions === ''
+    ? ''
+    : telegramInstructionsContext(instructions.slice(0, telegramInstructionsLimit));
+}
+
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const session = sightAtStart(input, db, io);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
+  const telegram = telegramContextOf(db, session.id, io.env);
+  const limit = contextLimit - telegram.length;
   const additionalContext =
     session.cardId === null
-      ? unattachedContextWith(inProgressCardsOf(db, session.projectId))
-      : cardContext(db, session.cardId, contextLimit);
+      ? unattachedContextWith(inProgressCardsOf(db, session.projectId), limit)
+      : cardContext(db, session.cardId, limit);
   recordCardContext(db, session.id, session.cardId);
-  writeContext(io, 'SessionStart', additionalContext);
+  writeContext(io, 'SessionStart', additionalContext + telegram);
   bindBoardBot(input, db, session.id, io.env);
 }
 
@@ -451,14 +470,14 @@ function inProgressCardsOf(db: DatabaseSync, projectId: number): CardSummary[] {
   );
 }
 
-function unattachedContextWith(inProgress: readonly CardSummary[]): string {
+function unattachedContextWith(inProgress: readonly CardSummary[], limit: number): string {
   if (inProgress.length === 0) return unattachedContext;
   const lines = inProgress.map(
     (summary) =>
       `- #${String(summary.card.id)} ${summary.card.title} (${String(summary.doneCount)}/${String(summary.itemCount)} done)`,
   );
   const context = `${unattachedContext}${continueInProgressInstruction}\n${lines.join('\n')}`;
-  return context.length > contextLimit ? context.slice(0, contextLimit) : context;
+  return context.length > limit ? context.slice(0, limit) : context;
 }
 
 function exportSessionId(envFile: string | undefined, sessionId: string): void {
