@@ -1,5 +1,5 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { readRemoteConfig, writeRemoteConfig } from '@tracker/core';
+import { forgetRemoteConfig, readRemoteConfig, writeRemoteConfig } from '@tracker/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { type RunningRelay, startRelay } from '../../relay/src/relay.ts';
 import { startTestServer, type TestServer, tempHome } from './harness.ts';
@@ -91,6 +91,20 @@ describe('remote access settings of the board', () => {
     const board = await startTestServer();
     configure(board.home, relay.url, privateKey);
     await tunnelOf(board, 'connected');
+  });
+
+  it('closes the tunnel on its own soon after remote access is forgotten', async () => {
+    const { relay, privateKey } = await enrolledRelay();
+    const home = tempHome();
+    configure(home, relay.url, privateKey);
+    await startTestServer({ home, remoteCheckMs: 20 });
+    await vi.waitFor(async () => {
+      expect((await fetch(`${relay.url}/`)).status).toBe(403);
+    });
+    forgetRemoteConfig(home);
+    await vi.waitFor(async () => {
+      expect((await fetch(`${relay.url}/`)).status).toBe(503);
+    });
   });
 
   it('reports why the tunnel keeps failing', async () => {

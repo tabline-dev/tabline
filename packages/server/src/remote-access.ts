@@ -20,7 +20,10 @@ export interface RemoteAccessOptions {
   readonly boardToken: string;
   readonly admitsRemote: RemoteAdmission;
   readonly backoff?: Backoff;
+  readonly checkMs?: number;
 }
+
+export const defaultRemoteCheckMs = 5000;
 
 interface RunningTunnel {
   readonly connector: Connector;
@@ -81,6 +84,9 @@ export function createRemoteAccess(options: RemoteAccessOptions): RemoteAccess {
     };
   };
 
+  status();
+  const checker = setInterval(status, options.checkMs ?? defaultRemoteCheckMs);
+  checker.unref();
   return {
     status,
     setEnabled: (enabled) => {
@@ -90,6 +96,7 @@ export function createRemoteAccess(options: RemoteAccessOptions): RemoteAccess {
       return status();
     },
     stop: async () => {
+      clearInterval(checker);
       const stopping = running?.connector.stop();
       running = null;
       await stopping;

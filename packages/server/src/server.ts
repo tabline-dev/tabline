@@ -79,6 +79,7 @@ export interface ServerOptions {
   readonly claudeStopTimeoutMs?: number;
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
+  readonly remoteCheckMs?: number;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
 }
@@ -179,6 +180,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     boardPort: port,
     boardToken: token,
     admitsRemote,
+    ...(options.remoteCheckMs === undefined ? {} : { checkMs: options.remoteCheckMs }),
   });
   const setup: Setup = {
     home: options.home,
@@ -211,7 +213,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     void upgrade(setup, changes, terminals, request, socket, head);
   });
-  remote.status();
   return {
     url,
     loginUrl: `${url}/#token=${token}`,
