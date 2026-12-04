@@ -95,6 +95,10 @@ In the workbench, the Terminal pane of a live tmux session attaches by itself wh
 
 Inside tmux, `trk run` switches your client to the new session when it runs on the same tmux socket; otherwise it prints the `tmux attach` command instead of nesting.
 
+## Remote access
+
+A relay lets a phone or another computer reach the board while `trk board` keeps running on your machine behind NAT: the board opens an outgoing tunnel to the relay (`packages/relay`, run behind nginx with TLS), and the relay forwards browser traffic through it. `trk remote connect https://your-relay` asks for the relay's enrollment secret (or reads it from `--secret-file <path>`), creates a key pair for this board, registers the public key with the relay and keeps the pair in `~/.tracker/remote.json`, readable only by you. From then on `trk board` keeps the tunnel open and reconnects by itself; Settings → Remote access shows the relay, the tunnel state and a switch to turn it off and on. `trk remote status` shows the relay and the switch, and `trk remote disconnect` forgets the relay; a running board closes its tunnel within a few seconds. Requests through the relay never accept the board token, and until devices can be paired every remote request is answered "Remote access needs a paired device".
+
 ## Troubleshooting
 
 An unexpected failure prints `trk: <first line>` and exits with 2; run with `TRK_DEBUG=1` to print the stack. Domain and usage errors, such as an unknown card, print `trk: <message>` and exit with 1.
