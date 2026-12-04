@@ -4,6 +4,8 @@ import {
   decodeFrame,
   encodeFrame,
   type Frame,
+  forwardableHeaders,
+  isSendableCloseCode,
   maxStreamId,
   TunnelProtocolError,
 } from '../src/protocol.ts';
@@ -162,5 +164,58 @@ describe('stream lifecycle', () => {
     expect(streams.drop(first)).toBeUndefined();
     expect(streams.dropAll()).toEqual(['b']);
     expect(streams.size).toBe(0);
+  });
+});
+
+describe('forwarded headers', () => {
+  it('pairs raw headers and drops hop-by-hop ones and those named in Connection', () => {
+    expect(
+      forwardableHeaders([
+        'Host',
+        'relay.test',
+        'Connection',
+        'keep-alive, X-Private',
+        'Keep-Alive',
+        'timeout=5',
+        'Transfer-Encoding',
+        'chunked',
+        'X-Private',
+        'secret',
+        'Cookie',
+        'a=1',
+        'Cookie',
+        'b=2',
+      ]),
+    ).toEqual([
+      ['Host', 'relay.test'],
+      ['Cookie', 'a=1'],
+      ['Cookie', 'b=2'],
+    ]);
+  });
+
+  it('drops the WebSocket handshake headers each hop makes for itself', () => {
+    expect(
+      forwardableHeaders([
+        'Upgrade',
+        'websocket',
+        'Sec-WebSocket-Key',
+        'abc',
+        'Sec-WebSocket-Version',
+        '13',
+        'Sec-WebSocket-Extensions',
+        'permessage-deflate',
+        'Sec-WebSocket-Accept',
+        'xyz',
+        'Sec-WebSocket-Protocol',
+        'chat',
+      ]),
+    ).toEqual([['Sec-WebSocket-Protocol', 'chat']]);
+  });
+});
+
+describe('WebSocket close codes', () => {
+  it('passes on codes an endpoint may send and not the reserved ones', () => {
+    expect([1000, 1001, 1008, 1011, 3000, 4999].every(isSendableCloseCode)).toBe(true);
+    expect([999, 1004, 1005, 1006, 1015, 2000, 5000].some(isSendableCloseCode)).toBe(false);
   });
 });
