@@ -1,11 +1,27 @@
-import { useSyncExternalStore } from 'react';
-import { hasToken, subscribeToken } from './api/token.ts';
-import { SignInNotice } from './components/SignInNotice.tsx';
+import { useState, useSyncExternalStore } from 'react';
+import { adoptToken, signInState, subscribeToken } from './api/token.ts';
+import { PairPage, pairingCodeOf } from './components/PairPage.tsx';
+import { NotPairedNotice, SignInNotice } from './components/SignInNotice.tsx';
 import { Workbench } from './components/Workbench.tsx';
 import { useAppearanceOnDocument } from './workbench/use-appearance.ts';
 
 export function App() {
   useAppearanceOnDocument();
-  const signedIn = useSyncExternalStore(subscribeToken, hasToken);
-  return signedIn ? <Workbench /> : <SignInNotice />;
+  const [pairingCode, setPairingCode] = useState(() => pairingCodeOf(window.location));
+  const state = useSyncExternalStore(subscribeToken, signInState);
+  if (pairingCode !== null) {
+    return (
+      <PairPage
+        code={pairingCode}
+        userAgent={window.navigator.userAgent}
+        onPaired={(token) => {
+          adoptToken(token);
+          window.history.replaceState(null, '', '/');
+          setPairingCode(null);
+        }}
+      />
+    );
+  }
+  if (state === 'signed-in') return <Workbench />;
+  return state === 'unpaired' ? <NotPairedNotice /> : <SignInNotice />;
 }

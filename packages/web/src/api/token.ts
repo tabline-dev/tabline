@@ -1,4 +1,7 @@
 export const storageKey = 'tracker-token';
+export const deviceNotPairedReason = 'device-not-paired';
+
+export type SignInState = 'signed-in' | 'signed-out' | 'unpaired';
 
 const fragmentKey = 'token';
 
@@ -83,13 +86,15 @@ export function forgetToken(store: TokenStore, rejected: string): void {
 const browserStore = createTokenStore(() => window.localStorage);
 const listeners = new Set<() => void>();
 let current: string | null = null;
+let unpaired = false;
 
 export function currentToken(): string {
   current ??= findToken(document, window, browserStore);
   return current;
 }
 
-export function rejectToken(rejected: string): void {
+export function rejectToken(rejected: string, reason: string | null = null): void {
+  if (reason === deviceNotPairedReason) unpaired = true;
   forgetToken(browserStore, rejected);
   const next = findToken(document, window, browserStore);
   current = next === rejected ? '' : next;
@@ -122,4 +127,16 @@ export function subscribeToken(listener: () => void): () => void {
 
 export function hasToken(): boolean {
   return currentToken() !== '';
+}
+
+export function signInState(): SignInState {
+  if (hasToken()) return 'signed-in';
+  return unpaired ? 'unpaired' : 'signed-out';
+}
+
+export function adoptToken(token: string): void {
+  browserStore.write(token);
+  unpaired = false;
+  current = token;
+  notifyListeners();
 }

@@ -2,11 +2,13 @@ import type {
   CardStatus,
   CardSummary,
   CardView,
+  Device,
   ItemPlacement,
   MachineSessionList,
+  PairingLink,
   Project,
   QuestionAnswers,
-  RemoteStatus,
+  RemoteView,
   Session,
   SessionSummary,
   Space,
@@ -81,7 +83,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Answe
     body: body === undefined ? null : JSON.stringify(body),
   });
   const payload: unknown = await response.json().catch(() => null);
-  if (response.status === 401) rejectToken(token);
+  if (response.status === 401) rejectToken(token, errorReasonOf(payload));
   return { status: response.status, payload };
 }
 
@@ -368,10 +370,38 @@ export async function releaseQuestion(sessionId: string, questionId: number): Pr
   await request('POST', `${questionPath(sessionId, questionId)}/release`, {});
 }
 
-export function getRemoteStatus(): Promise<RemoteStatus> {
-  return request('GET', '/api/remote') as Promise<RemoteStatus>;
+export function getRemoteStatus(): Promise<RemoteView> {
+  return request('GET', '/api/remote') as Promise<RemoteView>;
 }
 
-export function setRemoteEnabled(enabled: boolean): Promise<RemoteStatus> {
-  return request('POST', '/api/remote', { enabled }) as Promise<RemoteStatus>;
+export function setRemoteEnabled(enabled: boolean): Promise<RemoteView> {
+  return request('POST', '/api/remote', { enabled }) as Promise<RemoteView>;
+}
+
+export function startPairing(): Promise<PairingLink> {
+  return request('POST', '/api/remote/pairing', {}) as Promise<PairingLink>;
+}
+
+export function listDevices(): Promise<readonly Device[]> {
+  return request('GET', '/api/remote/devices') as Promise<readonly Device[]>;
+}
+
+export async function revokeDevice(deviceId: number): Promise<void> {
+  await request('DELETE', `/api/remote/devices/${String(deviceId)}`);
+}
+
+export async function claimDevice(code: string, name: string): Promise<string> {
+  const response = await fetch('/api/remote/claim', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, name }),
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(response.status, errorMessageOf(payload, response.status));
+  const token =
+    typeof payload === 'object' && payload !== null && 'token' in payload ? payload.token : null;
+  if (typeof token !== 'string' || token === '') {
+    throw new ApiError(response.status, 'The board answered without a device token');
+  }
+  return token;
 }
