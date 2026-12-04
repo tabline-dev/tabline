@@ -66,6 +66,7 @@ import { continueSessionProcess, reportSessionProcess } from './session-process.
 import { requireKnownSpace, spaceRoutes } from './space-api.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
 import { askAboutStep } from './step-question.ts';
+import { botProfileRoutes } from './telegram/bot-profile-api.ts';
 import { sessionTelegramRoutes } from './telegram/session-telegram-api.ts';
 import { telegramRoutes } from './telegram/telegram-api.ts';
 
@@ -80,6 +81,7 @@ export const apiRoutes: readonly Route[] = [
   ...questionRoutes,
   ...telegramRoutes,
   ...sessionTelegramRoutes,
+  ...botProfileRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,

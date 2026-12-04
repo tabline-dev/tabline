@@ -2,6 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir } from 'node:os';
+import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +15,8 @@ import {
   databasePath,
   ensureSchemaNotNewer,
   errorLogPath,
+  getProject,
+  getSession,
   NoteNotFound,
   openDatabase,
   PlanItemNotFound,
@@ -40,7 +43,7 @@ import {
   stopClaudeProcess,
 } from './claude-process.ts';
 import { createGuard, type Guard, refusalOf } from './guard.ts';
-import { HttpError, readJsonObject, sendJson } from './http-json.ts';
+import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './http-json.ts';
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
@@ -51,6 +54,11 @@ import { serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
 import { type BotPool, type BotPoolWaits, createBotPool } from './telegram/bot-pool.ts';
 import { telegramPrerequisites } from './telegram/prerequisites.ts';
+import {
+  createProfileUpdater,
+  type ProfileUpdater,
+  profileHooksOf,
+} from './telegram/profile-updater.ts';
 import {
   createTelegramAccount,
   defaultSessionCheckWaitMs,
@@ -121,6 +129,7 @@ interface Setup {
   readonly userHome: string;
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
+  readonly profileUpdater: ProfileUpdater;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -191,7 +200,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     connect: options.telegramConnector ?? connectThroughTeleproto,
     checkWaitMs: options.telegramCheckWaitMs ?? defaultSessionCheckWaitMs,
   });
+  let profileUpdater: ProfileUpdater | null = null;
   const bots = createBotPool({
+    profile: profileHooksOf(db, () => {
+      if (profileUpdater === null) throw new Error('The bot profile updater is not ready');
+      return profileUpdater;
+    }),
     db,
     home: options.home,
     account: () => {
@@ -205,7 +219,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     },
     ...(options.botPoolWaits === undefined ? {} : { waits: options.botPoolWaits }),
   });
-  void telegram.checkStoredSession().then(bots.keepSpare);
+  const updater = createProfileUpdater({
+    db,
+    home: options.home,
+    run: bots.runBotFather,
+    busyUntil: bots.busyUntil,
+    isReady: bots.isReady,
+    sessionNameOf: (sessionId) => sessionNameOf(db, sessionId),
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
+  });
+  profileUpdater = updater;
+  void telegram.checkStoredSession().then(() => {
+    bots.keepSpare();
+    updater.recheckAll();
+  });
   const setup: Setup = {
     home: options.home,
     db,
@@ -228,6 +257,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     userHome,
     telegram,
     bots,
+    profileUpdater: updater,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -249,6 +279,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       stopReconciling();
       changes.stop();
       terminals.stop();
+      updater.close();
       await bots.close();
       await telegram.close();
       server.closeAllConnections();
@@ -266,6 +297,15 @@ const connectThroughTeleproto: TelegramConnector = async (credentials, session) 
   const { connectTeleproto } = await import('./telegram/teleproto-connection.ts');
   return connectTeleproto(credentials, session);
 };
+
+function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {
+  try {
+    const session = getSession(db, sessionId);
+    return session.title ?? basename(session.cwd ?? getProject(db, session.projectId).path);
+  } catch {
+    return null;
+  }
+}
 
 function startBoardHeartbeat(home: string): () => void {
   const beat = () => {
@@ -377,7 +417,13 @@ async function dispatch(
   refuseNewerDatabase(setup.db);
   const match = findRoute(apiRoutes, request.method ?? 'GET', url.pathname);
   if (match === null) throw new HttpError(404, 'No such endpoint');
-  const body = request.method === 'GET' ? {} : await readJsonObject(request);
+  const rawBodyLimit = match.route.rawBodyLimit;
+  const rawBody =
+    rawBodyLimit === undefined || request.method === 'GET'
+      ? null
+      : await readRawBody(request, rawBodyLimit);
+  const body =
+    request.method === 'GET' || rawBodyLimit !== undefined ? {} : await readJsonObject(request);
   const result = await match.route.handle({
     db: setup.db,
     params: match.params,
@@ -395,10 +441,15 @@ async function dispatch(
     machineSessions: setup.machineSessions,
     machineScanWaitMs: setup.machineScanWaitMs,
     userHome: setup.userHome,
+    home: setup.home,
     telegram: setup.telegram,
     bots: setup.bots,
+    profileUpdater: setup.profileUpdater,
+    rawBody,
+    contentType: request.headers['content-type'] ?? null,
   });
-  sendJson(response, result.status, result.body);
+  if (result.file === undefined) sendJson(response, result.status, result.body);
+  else sendFile(response, result.status, result.file);
   if (match.route.changesData) setup.announceChange();
 }
 

@@ -4,6 +4,7 @@ import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
+import type { ProfileUpdater } from './telegram/profile-updater.ts';
 import type { TelegramAccount } from './telegram/telegram-account.ts';
 import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
@@ -25,19 +26,25 @@ export interface RouteContext {
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
   readonly userHome: string;
+  readonly home: string;
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
+  readonly profileUpdater: ProfileUpdater;
+  readonly rawBody: Buffer | null;
+  readonly contentType: string | null;
 }
 
 export interface RouteResult {
   readonly status: number;
   readonly body: unknown;
+  readonly file?: { readonly contentType: string; readonly data: Buffer };
 }
 
 export interface Route {
   readonly method: string;
   readonly pattern: RegExp;
   readonly changesData: boolean;
+  readonly rawBodyLimit?: number;
   readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }
 

@@ -31,9 +31,13 @@ export async function readJsonObject(request: IncomingMessage): Promise<JsonObje
 
 const tooLarge = (): HttpError => new HttpError(413, 'Request body is too large');
 
-function readBody(request: IncomingMessage): Promise<string> {
+async function readBody(request: IncomingMessage): Promise<string> {
+  return (await readRawBody(request, bodyLimit)).toString('utf8');
+}
+
+export function readRawBody(request: IncomingMessage, limit: number): Promise<Buffer> {
   const declared = Number(request.headers['content-length']);
-  if (declared > bodyLimit) return Promise.reject(tooLarge());
+  if (declared > limit) return Promise.reject(tooLarge());
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let received = 0;
@@ -41,7 +45,7 @@ function readBody(request: IncomingMessage): Promise<string> {
     request.on('data', (chunk: Buffer) => {
       if (refused) return;
       received += chunk.length;
-      if (received > bodyLimit) {
+      if (received > limit) {
         refused = true;
         chunks.length = 0;
         reject(tooLarge());
@@ -50,7 +54,7 @@ function readBody(request: IncomingMessage): Promise<string> {
       chunks.push(chunk);
     });
     request.on('end', () => {
-      if (!refused) resolve(Buffer.concat(chunks).toString('utf8'));
+      if (!refused) resolve(Buffer.concat(chunks));
     });
     request.on('error', reject);
   });
@@ -66,6 +70,15 @@ export function sendJson(response: ServerResponse, status: number, body: unknown
     'cache-control': 'no-store',
   });
   response.end(JSON.stringify(body));
+}
+
+export function sendFile(
+  response: ServerResponse,
+  status: number,
+  file: { readonly contentType: string; readonly data: Buffer },
+): void {
+  response.writeHead(status, { 'content-type': file.contentType, 'cache-control': 'no-store' });
+  response.end(file.data);
 }
 
 export function sendText(response: ServerResponse, status: number, body: string): void {
