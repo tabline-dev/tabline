@@ -96,7 +96,7 @@ fi
 
 id -u tracker-relay >/dev/null 2>&1 || useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --user-group tracker-relay
 
-install -d -m 0755 -o root -g root "$root" "$root/releases" "$root/acme"
+install -d -m 0755 -o root -g root "$root" "$root/releases" /var/www/tracker-relay-acme
 install -d -m 0700 -o tracker-relay -g tracker-relay /var/lib/tracker-relay
 chown -R tracker-relay:tracker-relay /var/lib/tracker-relay
 
@@ -209,7 +209,7 @@ EOF
   cat <<'EOF'
 SITE
   write_site "$ipv6"
-  certbot certonly --webroot -w "$root/acme" -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email --deploy-hook 'nginx -t && systemctl reload nginx'
+  certbot certonly --webroot -w /var/www/tracker-relay-acme -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email --deploy-hook 'nginx -t && systemctl reload nginx'
 fi
 
 cat > "$site.next" <<'SITE'
@@ -247,17 +247,18 @@ EOF
 }
 
 upload_command='install -d -m 0700 /opt/tracker-relay/incoming && cat > /opt/tracker-relay/incoming/relay.tgz'
+run_command=$(cat "$here/run-remote-script")
 
 if [ "$dry_run" = true ]; then
   echo "Dry run: nothing is sent to $target."
   echo
   echo "Would run: ${ssh_command[*]} '$upload_command' < relay tarball ($(wc -c < "$tarball") bytes, release $release)"
   echo
-  echo "Would run: ${ssh_command[*]} bash -s <<'SCRIPT'"
+  echo "Would run: ${ssh_command[*]} '$run_command' <<'SCRIPT'"
   remote_script
   echo "SCRIPT"
   exit 0
 fi
 
 "${ssh_command[@]}" "$upload_command" < "$tarball"
-remote_script | "${ssh_command[@]}" bash -s
+remote_script | "${ssh_command[@]}" "$run_command"

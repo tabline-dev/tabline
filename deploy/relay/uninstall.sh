@@ -88,25 +88,27 @@ if id -u tracker-relay >/dev/null 2>&1; then
 fi
 
 if [ "$purge" = true ]; then
-  rm -rf /var/lib/tracker-relay /etc/tracker-relay
+  rm -rf /var/lib/tracker-relay /etc/tracker-relay /var/www/tracker-relay-acme
   rm -f /var/log/nginx/tracker-relay.access.log* /var/log/nginx/tracker-relay.error.log*
   if [ -n "$domain" ] && [ -d "/etc/letsencrypt/live/$domain" ]; then
     certbot delete --cert-name "$domain" --non-interactive
   fi
   echo "tracker-relay: removed, with its state, settings, logs and certificate"
 else
-  echo "tracker-relay: removed; kept /var/lib/tracker-relay, /etc/tracker-relay and the certificate (use --purge to remove them)"
+  echo "tracker-relay: removed; kept /var/lib/tracker-relay, /etc/tracker-relay, /var/www/tracker-relay-acme and the certificate (use --purge to remove them)"
 fi
 EOF
 }
 
+run_command=$(cat "$(dirname "${BASH_SOURCE[0]}")/run-remote-script")
+
 if [ "$dry_run" = true ]; then
   echo "Dry run: nothing is sent to $target."
   echo
-  echo "Would run: ${ssh_command[*]} bash -s <<'SCRIPT'"
+  echo "Would run: ${ssh_command[*]} '$run_command' <<'SCRIPT'"
   remote_script
   echo "SCRIPT"
   exit 0
 fi
 
-remote_script | "${ssh_command[@]}" bash -s
+remote_script | "${ssh_command[@]}" "$run_command"

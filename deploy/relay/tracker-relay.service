@@ -22,7 +22,7 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictSUIDSGID=true
 ReadWritePaths=/var/lib/tracker-relay
-MemoryMax=200M
+MemoryMax=256M
 
 [Install]
 WantedBy=multi-user.target

@@ -15,11 +15,13 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 
 const deployFolder = fileURLToPath(new URL('../../../deploy/relay/', import.meta.url));
 const scripts = ['install.sh', 'uninstall.sh', 'pack.sh'];
+const runCommand = readFileSync(join(deployFolder, 'run-remote-script'), 'utf8').trimEnd();
 const templates = [
   'tracker-relay.service',
   'nginx-common.conf',
   'nginx-http.conf',
   'nginx-https.conf',
+  'run-remote-script',
 ];
 const domain = 'relay.example.com';
 const host = '203.0.113.10';
@@ -32,6 +34,7 @@ const ownPaths = [
   '/etc/nginx/sites-available/tracker-relay.conf',
   '/etc/nginx/sites-enabled/tracker-relay.conf',
   '/var/log/nginx/tracker-relay.',
+  '/var/www/tracker-relay-acme',
   '/dev/null',
 ];
 const ownPathVariables = new Set([
@@ -112,7 +115,7 @@ function runScript(name: string, args: string[]): Run {
 
 function remoteScriptOf(run: Run): string {
   const last = run.calls.at(-1);
-  expect(last?.args.slice(-2)).toEqual(['bash', '-s']);
+  expect(last?.args.at(-1)).toBe(runCommand);
   return last?.stdin.toString('utf8') ?? '';
 }
 
@@ -178,7 +181,7 @@ describe('the relay deploy templates', () => {
       'ProtectHome=true',
       'PrivateTmp=true',
       'ReadWritePaths=/var/lib/tracker-relay',
-      'MemoryMax=200M',
+      'MemoryMax=256M',
       'WantedBy=multi-user.target',
     ]) {
       expect(unit.split('\n')).toContain(directive);
@@ -190,7 +193,7 @@ describe('the relay deploy templates', () => {
     expect(http).toContain('listen 80;');
     expect(http).toContain('server_name __DOMAIN__;');
     expect(http).toMatch(
-      /location \/\.well-known\/acme-challenge\/ \{\s+root \/opt\/tracker-relay\/acme;/,
+      /location \/\.well-known\/acme-challenge\/ \{\s+root \/var\/www\/tracker-relay-acme;/,
     );
     expect(http).toContain('return 301 https://__DOMAIN__$request_uri;');
   });
@@ -213,6 +216,7 @@ describe('the relay deploy templates', () => {
       'proxy_read_timeout 3600s;',
       'proxy_send_timeout 3600s;',
       'client_max_body_size 10m;',
+      'add_header Strict-Transport-Security "max-age=31536000" always;',
       'proxy_buffering on;',
     ]) {
       expect(https).toContain(directive);
@@ -329,6 +333,29 @@ describe('the relay deploy scripts', () => {
   });
 });
 
+describe('running a script on the server', () => {
+  it('stores the whole script before running it, so nothing it runs can read the rest as input', () => {
+    const folder = tempFolder();
+    const script = [
+      'if read -r line; then echo "swallowed: $line"; else echo "nothing to read"; fi',
+      'echo "still running"',
+    ].join('\n');
+    const result = spawnSync('sh', ['-c', runCommand], {
+      input: script,
+      encoding: 'utf8',
+      env: { ...process.env, TMPDIR: folder },
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe('nothing to read\nstill running\n');
+    expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it('passes on the exit status of the script', () => {
+    const result = spawnSync('sh', ['-c', runCommand], { input: 'exit 7', encoding: 'utf8' });
+    expect(result.status).toBe(7);
+  });
+});
+
 describe('the checks on remote scripts', () => {
   it('flag a write outside the relay files and a reload without a test before it', () => {
     const straying = [
@@ -356,7 +383,7 @@ describe('installing a relay', () => {
     expect(run.calls).toEqual([]);
     expect(run.stdout).toContain(`Dry run: nothing is sent to root@${host}.`);
     expect(run.stdout).toContain('cat > /opt/tracker-relay/incoming/relay.tgz');
-    const script = /bash -s <<'SCRIPT'\n([\s\S]*)\nSCRIPT\n$/.exec(run.stdout)?.[1] ?? '';
+    const script = /<<'SCRIPT'\n([\s\S]*)\nSCRIPT\n$/.exec(run.stdout)?.[1] ?? '';
     expect(bashAccepts(script)).toBe(true);
     expect(pathsOutsideOwnFiles(script)).toEqual([]);
     expect(reloadsWithoutTest(script)).toEqual([]);
@@ -374,7 +401,7 @@ describe('installing a relay', () => {
       'install -d -m 0700 /opt/tracker-relay/incoming && cat > /opt/tracker-relay/incoming/relay.tgz',
     ]);
     expect(upload?.stdin.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
-    expect(install?.args).toEqual(['-i', '/keys/relay', `root@${host}`, 'bash', '-s']);
+    expect(install?.args).toEqual(['-i', '/keys/relay', `root@${host}`, runCommand]);
   });
 
   it('touches only its own paths on the server and tests nginx before every reload', () => {
@@ -444,7 +471,7 @@ describe('installing a relay', () => {
     const script = remoteScriptOf(runScript('install.sh', [host, domain]));
     const certbotCalls = script.split('\n').filter((line) => /^\s*certbot /.test(line));
     expect(certbotCalls.map((line) => line.trim())).toEqual([
-      'certbot certonly --webroot -w "$root/acme" -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email --deploy-hook \'nginx -t && systemctl reload nginx\'',
+      'certbot certonly --webroot -w /var/www/tracker-relay-acme -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email --deploy-hook \'nginx -t && systemctl reload nginx\'',
     ]);
     expect(script).not.toContain('--nginx');
     expect(script).toContain('if [ ! -f "$certificate" ]; then');
@@ -483,7 +510,12 @@ describe('uninstalling a relay', () => {
     expect(script).toContain('rm -f "$enabled" "$site"');
     expect(script).toContain('rm -rf /opt/tracker-relay');
     expect(script).toContain('userdel tracker-relay');
-    expect(script).toMatch(/if \[ "\$purge" = true \]; then\s+rm -rf \/var\/lib\/tracker-relay/);
+    expect(script).toMatch(
+      /if \[ "\$purge" = true \]; then\s+rm -rf \/var\/lib\/tracker-relay \/etc\/tracker-relay \/var\/www\/tracker-relay-acme\n/,
+    );
+    expect(script.indexOf('/var/www/tracker-relay-acme')).toBeGreaterThan(
+      script.indexOf('if [ "$purge" = true ]'),
+    );
     for (const call of systemctlCalls(script)) {
       expect(call).toMatch(/^(disable --now tracker-relay\.service|daemon-reload|reload nginx)$/);
     }
