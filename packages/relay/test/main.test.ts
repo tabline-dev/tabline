@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { maxFramePayload, maxTunnelMessage } from '../src/protocol.ts';
+import { defaultRelayLimits } from '../src/relay.ts';
 import { relayOptionsOf } from '../src/relay-options.ts';
 
 const secret = 'a'.repeat(32);
@@ -49,5 +51,38 @@ describe('relay settings from the environment', () => {
         RELAY_PUBLIC_HOST: 'tracker.example',
       }),
     ).toThrow(/RELAY_PORT/);
+  });
+
+  it('takes the buffer caps from the environment', () => {
+    expect(
+      relayOptionsOf({
+        RELAY_STREAM_BUFFER_BYTES: '262144',
+        RELAY_TUNNEL_BUFFER_BYTES: '4194304',
+        RELAY_ENROLL_SECRET: secret,
+        RELAY_PUBLIC_HOST: 'tracker.example',
+      }).limits,
+    ).toEqual({ streamBufferBytes: 262_144, tunnelBufferBytes: 4_194_304 });
+  });
+
+  it('refuses a buffer cap that is not a positive whole number of bytes', () => {
+    for (const value of ['0', '-1', '1.5', 'lots', '99999999999']) {
+      expect(() =>
+        relayOptionsOf({
+          RELAY_STREAM_BUFFER_BYTES: value,
+          RELAY_ENROLL_SECRET: secret,
+          RELAY_PUBLIC_HOST: 'tracker.example',
+        }),
+      ).toThrow(/RELAY_STREAM_BUFFER_BYTES/);
+    }
+  });
+});
+
+describe('the default relay limits', () => {
+  it('keep the worst case of every stream and the tunnel buffering under 200 MB', () => {
+    const frame = maxTunnelMessage;
+    const perStream = defaultRelayLimits.streamBufferBytes + frame + maxFramePayload;
+    const tunnel = defaultRelayLimits.tunnelBufferBytes + frame;
+    const worstCase = defaultRelayLimits.streams * perStream + tunnel;
+    expect(worstCase).toBeLessThan(200 * 1024 * 1024);
   });
 });
