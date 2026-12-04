@@ -4,7 +4,13 @@ import type { Device, PairingLink } from '@tracker/core/types';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { RunningRelay } from '../../relay/src/relay.ts';
-import { startTestServer, type TestServer, type TestServerOptions, tempHome } from './harness.ts';
+import {
+  rawRequest,
+  startTestServer,
+  type TestServer,
+  type TestServerOptions,
+  tempHome,
+} from './harness.ts';
 import { configureRemote, enrolledRelay, tunnelOf } from './relay-harness.ts';
 import { tempFolder } from './temp-folder.ts';
 
@@ -188,6 +194,76 @@ describe('what the tunnel serves without a device token', () => {
     expect(
       await refusalStatus(socketUrl(paired.relay, `/events?token=${paired.board.token}`)),
     ).toBe(403);
+  });
+});
+
+describe('path tricks through the tunnel without a device token', () => {
+  const refusedStatuses = [400, 401, 403];
+
+  it.each([
+    ['GET', '/api/cards/'],
+    ['GET', '/%61pi/cards'],
+    ['GET', '/API/cards'],
+    ['GET', '/Api/remote/devices'],
+    ['GET', '/api%2fcards'],
+    ['GET', '/api%2Fcards'],
+    ['GET', '/assets/..%2fapi/cards'],
+    ['GET', '/assets/../api/cards'],
+    ['GET', '/api\\cards'],
+    ['GET', '/api;/cards'],
+    ['GET', '/api/cards;x'],
+    ['GET', '/%2e%2e/%2e%2e/etc/passwd'],
+    ['GET', '/assets/%2e%2e/%2e%2e/remote.json'],
+    ['GET', '/assets/..%2f..%2findex.html%2f..%2f..%2fremote.json'],
+    ['GET', '/somewhere-else'],
+    ['HEAD', '/api/cards'],
+    ['OPTIONS', '/api/cards'],
+    ['POST', '/assets/app.js'],
+    ['POST', '/pair'],
+    ['PUT', '/'],
+    ['DELETE', '/assets/app.js'],
+    ['POST', '/api/remote/claim/'],
+    ['GET', '/api/remote/claim'],
+  ])('refuses %s %s', async (method, path) => {
+    const { relay } = await boardBehindRelay({ webRoot: builtBoard() });
+    const answer = await rawRequest(relay.url, { method, path });
+    expect(refusedStatuses).toContain(answer.status);
+  });
+
+  it('refuses the board token in the query or the header on any route', async () => {
+    const { relay, board } = await boardBehindRelay({ webRoot: builtBoard() });
+    const paths = [
+      `/api/cards?token=${board.token}`,
+      `/%61pi/cards?token=${board.token}`,
+      `/api/remote/devices?token=${board.token}`,
+    ];
+    for (const path of paths) {
+      expect(refusedStatuses).toContain((await rawRequest(relay.url, { path })).status);
+      expect(refusedStatuses).toContain(
+        (await rawRequest(relay.url, { path, headers: { authorization: `Bearer ${board.token}` } }))
+          .status,
+      );
+    }
+  });
+
+  it.each([
+    '/events',
+    '/events/',
+    '/%65vents',
+    '/EVENTS',
+    '/term?target=trk-00000000',
+    '/%74erm?target=trk-00000000',
+    '/assets/app.js',
+    '/pair',
+    '/',
+    '/api/cards',
+  ])('refuses a WebSocket upgrade on %s', async (path) => {
+    const { relay, board } = await boardBehindRelay({ webRoot: builtBoard() });
+    expect(refusedStatuses).toContain(await refusalStatus(socketUrl(relay, path)));
+    const separator = path.includes('?') ? '&' : '?';
+    expect(refusedStatuses).toContain(
+      await refusalStatus(socketUrl(relay, `${path}${separator}token=${board.token}`)),
+    );
   });
 });
 
