@@ -39,6 +39,30 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
   };
   return (
     <div>
+      <form
+        className="compose"
+        onSubmit={(event) => {
+          event.preventDefault();
+          addNote();
+        }}
+      >
+        <AutoGrowTextArea
+          ref={noteField}
+          aria-label="New note"
+          placeholder="Write a note"
+          className={`compose-field${body.trim() === '' ? '' : ' compose-field-with-button'}`}
+          value={body}
+          onEnter={addNote}
+          onChange={(event) => {
+            setBody(event.target.value);
+          }}
+        />
+        {body.trim() !== '' && (
+          <button type="submit" className="compose-button">
+            Add note
+          </button>
+        )}
+      </form>
       {notes.length === 0 ? (
         <p className="muted">No notes yet.</p>
       ) : (
@@ -72,30 +96,6 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
           ))}
         </ul>
       )}
-      <form
-        className="compose"
-        onSubmit={(event) => {
-          event.preventDefault();
-          addNote();
-        }}
-      >
-        <AutoGrowTextArea
-          ref={noteField}
-          aria-label="New note"
-          placeholder="Write a note"
-          className={`compose-field${body.trim() === '' ? '' : ' compose-field-with-button'}`}
-          value={body}
-          onEnter={addNote}
-          onChange={(event) => {
-            setBody(event.target.value);
-          }}
-        />
-        {body.trim() !== '' && (
-          <button type="submit" className="compose-button">
-            Add note
-          </button>
-        )}
-      </form>
     </div>
   );
 }

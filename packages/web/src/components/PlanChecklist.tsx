@@ -205,6 +205,30 @@ export function PlanChecklist({
   };
   return (
     <div className="checklist">
+      <form
+        className="compose"
+        onSubmit={(event) => {
+          event.preventDefault();
+          addNewStep();
+        }}
+      >
+        <AutoGrowTextArea
+          ref={newStepField}
+          aria-label="New step"
+          placeholder="Add a step"
+          className={`compose-field${newStep.trim() === '' ? '' : ' compose-field-with-button'}`}
+          value={newStep}
+          onEnter={addNewStep}
+          onChange={(event) => {
+            setNewStep(event.target.value);
+          }}
+        />
+        {newStep.trim() !== '' && (
+          <button type="submit" className="compose-button">
+            Add step
+          </button>
+        )}
+      </form>
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>
         {shown.map((item, index) => {
           const next = shown[index + 1];
@@ -357,30 +381,6 @@ export function PlanChecklist({
       <p role="status" className="visually-hidden">
         {announcement}
       </p>
-      <form
-        className="compose"
-        onSubmit={(event) => {
-          event.preventDefault();
-          addNewStep();
-        }}
-      >
-        <AutoGrowTextArea
-          ref={newStepField}
-          aria-label="New step"
-          placeholder="Add a step"
-          className={`compose-field${newStep.trim() === '' ? '' : ' compose-field-with-button'}`}
-          value={newStep}
-          onEnter={addNewStep}
-          onChange={(event) => {
-            setNewStep(event.target.value);
-          }}
-        />
-        {newStep.trim() !== '' && (
-          <button type="submit" className="compose-button">
-            Add step
-          </button>
-        )}
-      </form>
     </div>
   );
 }

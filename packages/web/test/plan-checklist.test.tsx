@@ -69,6 +69,16 @@ function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => 
 }
 
 describe('PlanChecklist', () => {
+  it('puts the new step field above the steps', () => {
+    render(<PlanChecklist items={items} {...noHandlers} />);
+    const field = screen.getByRole('textbox', { name: 'New step' });
+    const firstStep = screen.getAllByRole('listitem')[0];
+    if (firstStep === undefined) throw new Error('no steps rendered');
+    expect(
+      field.compareDocumentPosition(firstStep) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it('checks a step', async () => {
     const { onToggle } = renderChecklist();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Patch' }));

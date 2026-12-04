@@ -39,6 +39,22 @@ describe('NotesFeed', () => {
     expect(screen.queryByText('No notes yet.')).toBeNull();
   });
 
+  it('puts the new note field above the notes', () => {
+    const notes = [
+      {
+        id: 1,
+        cardId: 1,
+        author: 'user',
+        body: 'Seen on iOS',
+        createdAt: '2026-11-27T10:00:00.000Z',
+      },
+    ];
+    render(<NotesFeed notes={notes} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    const note = screen.getByText('Seen on iOS');
+    expect(field.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('says there are no notes yet when the card has none', () => {
     render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByText('No notes yet.')).toBeDefined();
