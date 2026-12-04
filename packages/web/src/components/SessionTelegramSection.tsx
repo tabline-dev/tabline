@@ -13,6 +13,7 @@ export const instructionsTakeEffect = 'Takes effect the next time the session st
 export const signInForBots = 'Sign in to Telegram in Settings to give sessions bots';
 export const ownBotLine = 'Uses your own Telegram bot (~/.claude/channels/telegram)';
 export const restartQuestion = 'This restarts the session. Continue?';
+export const moveQuestion = 'This restarts the session in the board. Continue?';
 
 export interface SessionTelegramSectionProps {
   readonly sessionId: string;
@@ -90,17 +91,24 @@ function SessionInstructions({
 
 export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProps) {
   const [accountState, setAccountState] = useState<TelegramState | null>(null);
-  const [telegram, setTelegram] = useState<SessionTelegram | null>(null);
+  const [loaded, setLoaded] = useState<{
+    readonly sessionId: string;
+    readonly telegram: SessionTelegram;
+  } | null>(null);
+  const telegram = loaded?.sessionId === sessionId ? loaded.telegram : null;
+  const setTelegram = (next: SessionTelegram) => {
+    setLoaded({ sessionId, telegram: next });
+  };
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Restart | null>(null);
   const restart = useAction();
   useEffect(() => {
     let current = true;
     Promise.all([getTelegramStatus(), getSessionTelegram(sessionId)])
-      .then(([status, loaded]) => {
+      .then(([status, sessionTelegram]) => {
         if (!current) return;
         setAccountState(status.state);
-        setTelegram(loaded);
+        setLoaded({ sessionId, telegram: sessionTelegram });
       })
       .catch((error: unknown) => {
         if (current) setLoadError(messageOf(error));
@@ -121,7 +129,8 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     );
   }
   if (accountState === null || telegram === null) return null;
-  if (accountState !== 'signed-in') {
+  const signedIn = accountState === 'signed-in';
+  if (!signedIn && telegram.bot === null) {
     return (
       <section className="session-telegram" aria-label="Telegram">
         {heading}
@@ -147,9 +156,11 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
       setTelegram(await getSessionTelegram(sessionId));
     });
   };
+  const offersButton = bot !== null || telegram.connectable;
   return (
     <section className="session-telegram" aria-label="Telegram">
       {heading}
+      {!signedIn && <p className="session-settings-hint">{signInForBots}</p>}
       <div className="session-telegram-bot">
         {bot === null ? (
           <span>No bot</span>
@@ -158,19 +169,23 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
             @{bot.username}
           </a>
         )}
-        <button
-          type="button"
-          disabled={restart.pending || confirming !== null}
-          onClick={() => {
-            setConfirming(bot === null ? 'connect' : 'disconnect');
-          }}
-        >
-          {bot === null ? 'Connect bot' : 'Disconnect bot'}
-        </button>
+        {offersButton && (
+          <button
+            type="button"
+            disabled={restart.pending || confirming !== null}
+            onClick={() => {
+              setConfirming(bot === null ? 'connect' : 'disconnect');
+            }}
+          >
+            {bot === null ? 'Connect bot' : 'Disconnect bot'}
+          </button>
+        )}
       </div>
       {confirming !== null && (
         <fieldset className="session-settings-confirm">
-          <legend className="session-settings-heading">{restartQuestion}</legend>
+          <legend className="session-settings-heading">
+            {telegram.outsideBoard ? moveQuestion : restartQuestion}
+          </legend>
           <button
             type="button"
             onClick={() => {
@@ -194,11 +209,14 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           {restart.error}
         </p>
       )}
-      <SessionInstructions
-        sessionId={sessionId}
-        instructions={telegram.instructions}
-        onSaved={setTelegram}
-      />
+      {signedIn && (
+        <SessionInstructions
+          key={sessionId}
+          sessionId={sessionId}
+          instructions={telegram.instructions}
+          onSaved={setTelegram}
+        />
+      )}
     </section>
   );
 }

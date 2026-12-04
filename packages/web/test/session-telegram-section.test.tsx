@@ -27,6 +27,8 @@ function sessionHas(telegram: Partial<SessionTelegram>): void {
   client.getSessionTelegram.mockResolvedValue({
     bot: null,
     ownBot: false,
+    connectable: true,
+    outsideBoard: false,
     instructions: null,
     ...telegram,
   });
@@ -115,6 +117,8 @@ describe('SessionTelegramSection', () => {
     client.saveSessionTelegramInstructions.mockResolvedValue({
       bot: null,
       ownBot: false,
+      connectable: true,
+      outsideBoard: false,
       instructions: 'Report only when done.',
     });
     render(<SessionTelegramSection sessionId="s1" />);
@@ -139,6 +143,8 @@ describe('SessionTelegramSection', () => {
     client.saveSessionTelegramInstructions.mockResolvedValue({
       bot: null,
       ownBot: false,
+      connectable: true,
+      outsideBoard: false,
       instructions: null,
     });
     render(<SessionTelegramSection sessionId="s1" />);
@@ -148,6 +154,51 @@ describe('SessionTelegramSection', () => {
     expect(field.value).toBe('Report only when done.');
     await userEvent.click(screen.getByRole('checkbox', { name: 'Use the default' }));
     expect(client.saveSessionTelegramInstructions).toHaveBeenCalledWith('s1', null);
+    expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
+  });
+
+  it('lets a signed-out account disconnect the bot a session still holds', async () => {
+    accountIs('signed-out');
+    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    client.disconnectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    render(<SessionTelegramSection sessionId="s1" />);
+    expect(
+      within(await section()).getByText('Sign in to Telegram in Settings to give sessions bots'),
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
+    expect(screen.queryByRole('checkbox', { name: 'Use the default' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));
+    sessionHas({ connectable: false });
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(client.disconnectSessionTelegram).toHaveBeenCalledWith('s1');
+  });
+
+  it('says the restart moves a session that runs outside the board into it', async () => {
+    sessionHas({ outsideBoard: true });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect bot' }));
+    expect(screen.getByText('This restarts the session in the board. Continue?')).toBeDefined();
+  });
+
+  it('offers no Connect when the board cannot tell how the session was started', async () => {
+    sessionHas({ connectable: false });
+    render(<SessionTelegramSection sessionId="s1" />);
+    expect(within(await section()).getByText('No bot')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Connect bot' })).toBeNull();
+  });
+
+  it('starts a fresh instructions draft for another session', async () => {
+    sessionHas({ instructions: 'For the first session' });
+    const { rerender } = render(<SessionTelegramSection sessionId="s1" />);
+    const first = await screen.findByLabelText<HTMLTextAreaElement>(
+      'Instructions for this session',
+    );
+    await userEvent.type(first, ' and more');
+    sessionHas({ instructions: null });
+    rerender(<SessionTelegramSection sessionId="s2" />);
+    expect(
+      await screen.findByRole('checkbox', { name: 'Use the default', checked: true }),
+    ).toBeDefined();
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
   });
 });
