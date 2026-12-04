@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import {
   TelegramAlreadySignedIn,
   TelegramRequestFailed,
@@ -276,6 +276,16 @@ describe('Telegram account', () => {
         'Could not reach Telegram. Check the internet connection and try again.',
       ),
     );
+  });
+
+  it('makes a session file restored with looser permissions readable only by the owner again', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    chmodSync(telegramFolder(setup.home), 0o755);
+    chmodSync(telegramAccountPath(setup.home), 0o644);
+    expect((await setup.account.status()).state).toBe('signed-in');
+    expect(mode(telegramFolder(setup.home))).toBe(0o700);
+    expect(mode(telegramAccountPath(setup.home))).toBe(0o600);
   });
 
   it('disconnects and closes at once while a code request hangs', async () => {

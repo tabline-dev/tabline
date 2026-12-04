@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { telegramAccountPath, telegramFolder } from '@tracker/core';
 import { isJsonObject } from '../http-json.ts';
 
@@ -18,6 +26,7 @@ export function readTelegramAccount(home: string): StoredTelegramAccount | null 
   } catch {
     return null;
   }
+  keepOwnerOnly(home);
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -38,6 +47,19 @@ function isStoredTelegramAccount(value: unknown): value is StoredTelegramAccount
     textOrNull(value['username']) &&
     textOrNull(value['phone'])
   );
+}
+
+function keepOwnerOnly(home: string): void {
+  restrictMode(telegramFolder(home), 0o700);
+  restrictMode(telegramAccountPath(home), 0o600);
+}
+
+function restrictMode(path: string, mode: number): void {
+  try {
+    if ((statSync(path).mode & 0o777) !== mode) chmodSync(path, mode);
+  } catch {
+    return;
+  }
 }
 
 export function writeTelegramAccount(home: string, account: StoredTelegramAccount): void {
