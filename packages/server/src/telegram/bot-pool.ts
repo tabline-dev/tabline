@@ -8,28 +8,31 @@ import {
   BotFatherSilent,
   BotLimitReached,
   bindTelegramBot,
+  cancelTelegramBotReservation,
+  countTelegramBots,
   freeTelegramBots,
+  reserveTelegramBot,
   type TelegramBot,
   TelegramSignedOut,
   telegramBotFolder,
   telegramBotOfSession,
 } from '@tracker/core';
 import type { StoredTelegramAccount } from './account-file.ts';
-import type { BotFather, OpenBotFather } from './bot-father.ts';
+import type { BotFather } from './bot-father.ts';
 import { writeBotFolder } from './bot-folder.ts';
 
-export type BotFatherOpener = (account: StoredTelegramAccount) => Promise<OpenBotFather>;
+export type BotFatherWork = <T>(work: (botFather: BotFather) => Promise<T>) => Promise<T>;
 
 export interface BotPoolWaits {
   readonly createMs: number;
   readonly renameMs: number;
-  readonly reservationMs: number;
+  readonly limitBackoffMs: number;
 }
 
 export const defaultBotPoolWaits: BotPoolWaits = {
   createMs: 60_000,
   renameMs: 15_000,
-  reservationMs: 600_000,
+  limitBackoffMs: 600_000,
 };
 
 export const botFatherBotLimit = 20;
@@ -41,9 +44,9 @@ const closeWaitMs = 3000;
 export interface BotPoolOptions {
   readonly db: DatabaseSync;
   readonly home: string;
-  readonly account: () => Promise<StoredTelegramAccount | null>;
+  readonly account: () => StoredTelegramAccount | null;
   readonly storedUserId: () => string | null;
-  readonly openBotFather: BotFatherOpener;
+  readonly withBotFather: BotFatherWork;
   readonly logFailure: (error: unknown) => void;
   readonly waits?: BotPoolWaits;
   readonly now?: () => number;
@@ -56,13 +59,19 @@ export type BotGiving =
   | { readonly kind: 'failed'; readonly notice: string };
 
 export interface BotPool {
-  readonly reserveForLaunch: (displayName: string) => Promise<BotGiving>;
+  readonly reserveForLaunch: (launchName: string, displayName: string) => Promise<BotGiving>;
   readonly giveToSession: (sessionId: string, displayName: string) => Promise<BotGiving>;
   readonly cancelReservation: (bot: TelegramBot) => void;
   readonly stateDirOfSession: (sessionId: string) => string | null;
   readonly keepSpare: () => void;
   readonly settled: () => Promise<void>;
   readonly close: () => Promise<void>;
+}
+
+interface CreationBlock {
+  readonly until: number;
+  readonly error: unknown;
+  readonly botCount: number | null;
 }
 
 interface Creation {
@@ -89,38 +98,43 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   const waits = options.waits ?? defaultBotPoolWaits;
   const now = options.now ?? Date.now;
   const newUsername = options.newUsername ?? randomBotUsername;
-  const reservedUntil = new Map<number, number>();
   let queue: Promise<unknown> = Promise.resolve();
   let creation: Creation | null = null;
+  let block: CreationBlock | null = null;
   let spareCheck: Promise<void> = Promise.resolve();
   let closed = false;
 
   const withBotFather = <T>(work: (botFather: BotFather) => Promise<T>): Promise<T> => {
     const turn = queue
       .catch(() => undefined)
-      .then(async () => {
-        const account = closed ? null : await options.account();
-        if (account === null) throw new TelegramSignedOut();
-        const opened = await options.openBotFather(account);
-        try {
-          return await work(opened.botFather);
-        } finally {
-          await opened.close();
-        }
-      });
+      .then(() => (closed ? Promise.reject(new TelegramSignedOut()) : options.withBotFather(work)));
     queue = turn;
     return turn;
   };
 
-  const isReserved = (bot: TelegramBot) => {
-    const until = reservedUntil.get(bot.id);
-    if (until === undefined) return false;
-    if (until > now()) return true;
-    reservedUntil.delete(bot.id);
-    return false;
+  const firstFree = () => freeTelegramBots(db)[0] ?? null;
+
+  const blockingError = (): unknown => {
+    if (block === null) return null;
+    const stillCounting = block.botCount === null || countTelegramBots(db) === block.botCount;
+    if (now() >= block.until || !stillCounting) {
+      block = null;
+      return null;
+    }
+    if (block.error instanceof BotFatherBusy) {
+      return new BotFatherBusy(Math.ceil((block.until - now()) / 1000));
+    }
+    return block.error;
   };
 
-  const firstFree = () => freeTelegramBots(db).find((bot) => !isReserved(bot)) ?? null;
+  const noteCreationFailure = (error: unknown) => {
+    if (error instanceof BotFatherBusy) {
+      block = { until: now() + error.retryAfterSeconds * 1000, error, botCount: null };
+    } else if (error instanceof BotLimitReached) {
+      block = { until: now() + waits.limitBackoffMs, error, botCount: countTelegramBots(db) };
+    }
+    options.logFailure(error);
+  };
 
   const createBot = (name: string) =>
     withBotFather(async (botFather) => {
@@ -128,7 +142,6 @@ export function createBotPool(options: BotPoolOptions): BotPool {
         const username = newUsername();
         try {
           const created = await botFather.createBot(name, username);
-          if (closed) throw new TelegramSignedOut();
           return addTelegramBot(db, {
             telegramBotId: created.botId,
             username,
@@ -150,20 +163,19 @@ export function createBotPool(options: BotPoolOptions): BotPool {
       }),
     };
     creation = started;
-    started.bot.catch(() => undefined);
+    started.bot.catch(noteCreationFailure);
     return started;
   };
 
-  const spareIsMissing = () => creation === null && firstFree() === null;
-
-  const ensureSpare = async () => {
-    if (!spareIsMissing() || (await options.account()) === null) return;
-    if (spareIsMissing()) await startCreation(spareBotName).bot;
-  };
+  const spareIsMissing = () =>
+    creation === null && firstFree() === null && blockingError() === null;
 
   const keepSpare = () => {
     if (closed) return;
-    spareCheck = spareCheck.then(() => ensureSpare().catch(options.logFailure));
+    spareCheck = spareCheck.then(async () => {
+      if (!spareIsMissing() || options.account() === null) return;
+      await startCreation(spareBotName).bot.catch(() => undefined);
+    });
   };
 
   const rename = async (bot: TelegramBot, name: string) => {
@@ -173,20 +185,22 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   };
 
   const give = async (claim: (bot: TelegramBot) => void, displayName: string) => {
-    const account = await options.account();
+    const account = options.account();
     if (account === null) return { kind: 'none' } as const;
     const name = botNameOf(displayName);
     const deadline = now() + waits.createMs;
     let bot = firstFree();
     let named = false;
     while (bot === null) {
+      const blocked = blockingError();
+      if (blocked !== null) return failedBecause(reasonOf(blocked));
       const pending = startCreation(name);
       const waited = await waitWithin(pending.bot, deadline - now());
       if (waited.kind === 'timeout') {
         return failedBecause(`BotFather did not create one within ${secondsOf(waits.createMs)}`);
       }
       if (waited.kind === 'failed') {
-        const signedOut = (await options.account()) === null;
+        const signedOut = options.account() === null;
         return failedBecause(reasonOf(signedOut ? new TelegramSignedOut() : waited.error));
       }
       bot = firstFree();
@@ -200,16 +214,16 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   };
 
   return {
-    reserveForLaunch: (displayName) =>
+    reserveForLaunch: (launchName, displayName) =>
       give((bot) => {
-        reservedUntil.set(bot.id, now() + waits.reservationMs);
+        reserveTelegramBot(db, bot.id, launchName);
       }, displayName),
     giveToSession: (sessionId, displayName) =>
       give((bot) => {
         bindTelegramBot(db, bot.telegramBotId, sessionId);
       }, displayName),
     cancelReservation: (bot) => {
-      reservedUntil.delete(bot.id);
+      cancelTelegramBotReservation(db, bot.id);
     },
     stateDirOfSession: (sessionId) => {
       const bot = telegramBotOfSession(db, sessionId);

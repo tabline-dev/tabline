@@ -1,4 +1,5 @@
 import type { TelegramAccountSummary } from '@tracker/core';
+import type { BotFather } from './bot-father.ts';
 
 export interface TelegramCredentials {
   readonly apiId: number;
@@ -16,6 +17,7 @@ export interface TelegramConnection {
   readonly currentUser: () => Promise<TelegramAccountSummary>;
   readonly logOut: () => Promise<void>;
   readonly savedSession: () => string;
+  readonly botFather: () => BotFather;
   readonly close: () => Promise<void>;
 }
 

@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import {
   TelegramAlreadySignedIn,
+  TelegramRequestFailed,
+  TelegramSignedOut,
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
   telegramAccountPath,
@@ -12,6 +14,7 @@ import {
   type TelegramAccount,
 } from '../../src/telegram/telegram-account.ts';
 import { tempFolder } from '../temp-folder.ts';
+import { fakeBotFather } from './fake-bot-father.ts';
 import { type FakeTelegram, fakeTelegram } from './fake-telegram.ts';
 
 interface Setup {
@@ -349,5 +352,67 @@ describe('Telegram account', () => {
     expect(existsSync(telegramAccountPath(setup.home))).toBe(true);
     expect((await setup.account.status()).state).toBe('session-expired');
     expect(setup.telegram.world.loggedOutSessions).toEqual([]);
+  });
+
+  it('reports the signed-in account as ready without checking it with Telegram', async () => {
+    const setup = setUp();
+    expect(setup.account.readyAccount()).toBeNull();
+    await signIn(setup);
+    const checksBefore = setup.telegram.world.currentUserChecks.length;
+    expect(setup.account.readyAccount()).toMatchObject({ userId: '777000123' });
+    expect(setup.telegram.world.currentUserChecks).toHaveLength(checksBefore);
+  });
+
+  it('runs BotFather work and the session check over one shared connection', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    const botFather = fakeBotFather();
+    setup.telegram.world.botFather = botFather;
+    setup.telegram.world.mostOpenConnections = 0;
+    setup.clock.now += 60_000;
+    await Promise.all([
+      setup.account.withBotFather((bots) => bots.createBot('one', 'trk_00000001_bot')),
+      setup.account.status(),
+      setup.account.withBotFather((bots) => bots.createBot('two', 'trk_00000002_bot')),
+    ]);
+    expect(botFather.bots.size).toBe(2);
+    expect(setup.telegram.world.currentUserChecks).toEqual(['fake-session-1']);
+    expect(setup.telegram.world.mostOpenConnections).toBe(1);
+    await setup.account.close();
+    expect(setup.telegram.world.openConnections).toBe(0);
+  });
+
+  it('marks the session expired when BotFather work finds it revoked', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.botFather = fakeBotFather();
+    await expect(
+      setup.account.withBotFather(() =>
+        Promise.reject(new TelegramRequestFailed('AUTH_KEY_UNREGISTERED')),
+      ),
+    ).rejects.toThrow(TelegramRequestFailed);
+    expect(setup.account.readyAccount()).toBeNull();
+    expect((await setup.account.status()).state).toBe('session-expired');
+    await expect(setup.account.withBotFather(() => Promise.resolve())).rejects.toThrow(
+      TelegramSignedOut,
+    );
+  });
+
+  it('closes the shared connection after it has been idle', async () => {
+    const telegram = fakeTelegram();
+    const home = tempFolder('trk-telegram-');
+    const first = setUp(telegram, home);
+    await signIn(first);
+    const account = createTelegramAccount({
+      home,
+      connect: telegram.connect,
+      idleCloseMs: 30,
+      deadlines: shortDeadlines,
+    });
+    telegram.world.botFather = fakeBotFather();
+    await account.withBotFather(() => Promise.resolve());
+    expect(telegram.world.openConnections).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect(telegram.world.openConnections).toBe(0);
   });
 });

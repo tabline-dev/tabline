@@ -49,12 +49,7 @@ import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
-import {
-  type BotFatherOpener,
-  type BotPool,
-  type BotPoolWaits,
-  createBotPool,
-} from './telegram/bot-pool.ts';
+import { type BotPool, type BotPoolWaits, createBotPool } from './telegram/bot-pool.ts';
 import { telegramPrerequisites } from './telegram/prerequisites.ts';
 import {
   createTelegramAccount,
@@ -96,7 +91,6 @@ export interface ServerOptions {
   readonly machineScanWaitMs?: number;
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
-  readonly openBotFather?: BotFatherOpener;
   readonly botPoolWaits?: BotPoolWaits;
 }
 
@@ -200,13 +194,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const bots = createBotPool({
     db,
     home: options.home,
-    account: async () => {
-      if ((await telegram.status()).state !== 'signed-in') return null;
+    account: () => {
       const { plugin, bun } = telegramPrerequisites(env, userHome);
-      return plugin && bun ? readTelegramAccount(options.home) : null;
+      return plugin && bun ? telegram.readyAccount() : null;
     },
     storedUserId: () => readTelegramAccount(options.home)?.userId ?? null,
-    openBotFather: options.openBotFather ?? openBotFatherThroughTeleproto,
+    withBotFather: telegram.withBotFather,
     logFailure: (error) => {
       logFailure(options.home, error);
     },
@@ -272,11 +265,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 const connectThroughTeleproto: TelegramConnector = async (credentials, session) => {
   const { connectTeleproto } = await import('./telegram/teleproto-connection.ts');
   return connectTeleproto(credentials, session);
-};
-
-const openBotFatherThroughTeleproto: BotFatherOpener = async (account) => {
-  const { openTeleprotoBotFather } = await import('./telegram/teleproto-bot-father.ts');
-  return openTeleprotoBotFather(account, account.session);
 };
 
 function startBoardHeartbeat(home: string): () => void {

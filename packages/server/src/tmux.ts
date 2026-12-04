@@ -34,6 +34,11 @@ export interface Launch {
   readonly claudeArgs: readonly string[];
   readonly keepExitedPane: boolean;
   readonly telegramStateDir?: string;
+  readonly name?: string;
+}
+
+export function newBoardSessionName(): string {
+  return `trk-${randomBytes(4).toString('hex')}`;
 }
 
 const targetPattern = /^(%[0-9]+|trk-[0-9a-f]{8})$/;
@@ -189,7 +194,7 @@ interface LaunchPlan {
 
 function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   if (!isDirectory(launch.cwd)) throw new FolderMissing(`Folder ${launch.cwd} does not exist`);
-  const name = `trk-${randomBytes(4).toString('hex')}`;
+  const name = launch.name ?? newBoardSessionName();
   const claude = env['TRK_CLAUDE'] ?? 'claude';
   const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
   const argsEnv = ['-e', `TRK_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`];

@@ -1,12 +1,7 @@
 import { BotFatherSilent } from '@tracker/core';
 import type { TelegramClient } from 'teleproto';
-import { type BotFatherChat, conversationalBotFather, type OpenBotFather } from './bot-father.ts';
-import type { TelegramCredentials } from './telegram-connection.ts';
-import {
-  destroyQuietly,
-  openTeleprotoClient,
-  translatingFailures,
-} from './teleproto-connection.ts';
+import type { BotFatherChat } from './bot-father.ts';
+import { translatingFailures } from './teleproto-requests.ts';
 
 const botFatherPeer = 'BotFather';
 const defaultPollIntervalMs = 700;
@@ -21,17 +16,6 @@ export interface BotFatherMessages {
   readonly sendText: (text: string) => Promise<number>;
   readonly sendPhoto: (imagePath: string) => Promise<number>;
   readonly messagesAfter: (messageId: number) => Promise<readonly ChatMessage[]>;
-}
-
-export async function openTeleprotoBotFather(
-  credentials: TelegramCredentials,
-  session: string,
-): Promise<OpenBotFather> {
-  const { client } = await openTeleprotoClient(credentials, session);
-  return {
-    botFather: conversationalBotFather(polledBotFatherChat(botFatherMessagesOf(client))),
-    close: () => destroyQuietly(client),
-  };
 }
 
 export function botFatherMessagesOf(client: TelegramClient): BotFatherMessages {

@@ -40,24 +40,36 @@ const account: StoredTelegramAccount = {
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
+interface Conversations {
+  count: number;
+  running: number;
+  mostRunning: number;
+}
+
 interface PoolSetup {
   readonly pool: BotPool;
   readonly db: DatabaseSync;
   readonly home: string;
   readonly botFather: FakeBotFather;
-  readonly opened: { count: number; open: number; mostOpen: number };
+  readonly conversations: Conversations;
+  readonly logged: unknown[];
   signedIn: boolean;
+}
+
+function poolDatabase(home: string): DatabaseSync {
+  const db = openDatabase(databasePath(home));
+  onTestFinished(() => {
+    if (db.isOpen) db.close();
+  });
+  return db;
 }
 
 function poolWith(
   overrides: Partial<BotPoolOptions> = {},
   botFatherOf: (fake: FakeBotFather) => BotFather = (fake) => fake,
+  home = tempFolder('trk-bot-pool-'),
 ): PoolSetup {
-  const home = tempFolder('trk-bot-pool-');
-  const db = openDatabase(databasePath(home));
-  onTestFinished(() => {
-    db.close();
-  });
+  const db = poolDatabase(home);
   recordSession(db, {
     id: sessionId,
     projectId: ensureProject(db, '/work/app').id,
@@ -67,31 +79,31 @@ function poolWith(
     cardIdHint: null,
   });
   const botFather = fakeBotFather();
-  const opened = { count: 0, open: 0, mostOpen: 0 };
+  const conversations: Conversations = { count: 0, running: 0, mostRunning: 0 };
+  const logged: unknown[] = [];
   const setup: PoolSetup = {
     db,
     home,
     botFather,
-    opened,
+    conversations,
+    logged,
     signedIn: true,
     pool: createBotPool({
       db,
       home,
-      account: () => Promise.resolve(setup.signedIn ? account : null),
+      account: () => (setup.signedIn ? account : null),
       storedUserId: () => account.userId,
-      openBotFather: () => {
-        opened.count += 1;
-        opened.open += 1;
-        opened.mostOpen = Math.max(opened.mostOpen, opened.open);
-        return Promise.resolve({
-          botFather: botFatherOf(botFather),
-          close: () => {
-            opened.open -= 1;
-            return Promise.resolve();
-          },
-        });
+      withBotFather: async (work) => {
+        conversations.count += 1;
+        conversations.running += 1;
+        conversations.mostRunning = Math.max(conversations.mostRunning, conversations.running);
+        try {
+          return await work(botFatherOf(botFather));
+        } finally {
+          conversations.running -= 1;
+        }
       },
-      logFailure: () => undefined,
+      logFailure: (error) => logged.push(error),
       ...overrides,
     }),
   };
@@ -100,18 +112,30 @@ function poolWith(
 }
 
 function storedBot(db: DatabaseSync, botFather: FakeBotFather, username: string): TelegramBot {
+  const botId = String(6_000_000_000 + botFather.bots.size);
+  const token = `${botId}:${'B'.repeat(35)}`;
   botFather.bots.set(username, {
-    botId: String(6_000_000_000 + botFather.bots.size),
-    token: `${String(6_000_000_000 + botFather.bots.size)}:${'B'.repeat(35)}`,
+    botId,
+    token,
     name: 'Old name',
     description: '',
     about: '',
     userpic: null,
     commands: [],
   });
-  const profile = botFather.bots.get(username);
-  if (profile === undefined) throw new Error('unreachable');
-  return addTelegramBot(db, { telegramBotId: profile.botId, username, token: profile.token });
+  return addTelegramBot(db, { telegramBotId: botId, username, token });
+}
+
+function ageRelease(db: DatabaseSync, seconds: number): void {
+  db.prepare(
+    `UPDATE telegram_bot SET released_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' seconds') WHERE released_at IS NOT NULL`,
+  ).run(seconds);
+}
+
+function ageReservations(db: DatabaseSync, minutes: number): void {
+  db.prepare(
+    `UPDATE telegram_bot SET reserved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' minutes') WHERE reserved_at IS NOT NULL`,
+  ).run(minutes);
 }
 
 function given(giving: BotGiving): { bot: TelegramBot; stateDir: string } {
@@ -119,10 +143,13 @@ function given(giving: BotGiving): { bot: TelegramBot; stateDir: string } {
   return giving;
 }
 
+const creations = (botFather: FakeBotFather) =>
+  botFather.calls.filter((call) => call.startsWith('createBot')).length;
+
 describe('giving a bot to a launch', () => {
   it('creates a bot named after the session when none is free and writes its folder', async () => {
-    const { pool, home, botFather, db } = poolWith();
-    const { bot, stateDir } = given(await pool.reserveForLaunch('tracker'));
+    const { pool, home, botFather } = poolWith();
+    const { bot, stateDir } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
     expect(bot.username).toMatch(/^trk_[0-9a-f]{8}_bot$/);
     expect(botFather.bots.get(bot.username)?.name).toBe('tracker');
     expect(botFather.calls).toEqual([`createBot ${bot.username}`]);
@@ -131,12 +158,18 @@ describe('giving a bot to a launch', () => {
     expect(readFileSync(join(stateDir, 'access.json'), 'utf8')).toBe(
       '{"dmPolicy":"allowlist","allowFrom":["777000123"],"groups":{}}',
     );
-    expect(countTelegramBots(db)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('records the launch the bot is reserved for', async () => {
+    const { pool, db } = poolWith();
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
+    const stored = db.prepare('SELECT reserved_for FROM telegram_bot WHERE id = ?').get(bot.id);
+    expect(stored?.['reserved_for']).toBe('trk-00000001');
   });
 
   it('cuts the bot name to the 64 characters Telegram allows', async () => {
     const { pool, botFather } = poolWith();
-    const { bot } = given(await pool.reserveForLaunch('x'.repeat(80)));
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'x'.repeat(80)));
     expect(botFather.bots.get(bot.username)?.name).toBe('x'.repeat(64));
   });
 
@@ -145,48 +178,76 @@ describe('giving a bot to a launch', () => {
     const old = storedBot(db, botFather, 'trk_00000001_bot');
     bindTelegramBot(db, old.telegramBotId, sessionId);
     releaseTelegramBotOfSession(db, sessionId);
-    const { bot } = given(await pool.reserveForLaunch('tracker'));
+    ageRelease(db, 31);
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
     expect(bot.id).toBe(old.id);
     expect(botFather.calls[0]).toBe('setName trk_00000001_bot');
     expect(botFather.bots.get('trk_00000001_bot')?.name).toBe('tracker');
   });
 
+  it('does not hand out a bot released less than 30 seconds ago', async () => {
+    const { pool, db, botFather } = poolWith();
+    const old = storedBot(db, botFather, 'trk_00000001_bot');
+    bindTelegramBot(db, old.telegramBotId, sessionId);
+    releaseTelegramBotOfSession(db, sessionId);
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
+    expect(bot.id).not.toBe(old.id);
+  });
+
   it('does not give a reserved bot to a second launch', async () => {
     const { pool, db, botFather } = poolWith();
     storedBot(db, botFather, 'trk_00000001_bot');
-    const first = given(await pool.reserveForLaunch('one'));
-    const second = given(await pool.reserveForLaunch('two'));
+    const first = given(await pool.reserveForLaunch('trk-00000001', 'one'));
+    const second = given(await pool.reserveForLaunch('trk-00000002', 'two'));
     expect(second.bot.id).not.toBe(first.bot.id);
+  });
+
+  it('keeps a reservation across a board restart', async () => {
+    const home = tempFolder('trk-bot-pool-');
+    const before = poolWith({}, (fake) => fake, home);
+    storedBot(before.db, before.botFather, 'trk_00000001_bot');
+    const first = given(await before.pool.reserveForLaunch('trk-00000001', 'one'));
+    await before.pool.close();
+    const after = createBotPool({
+      db: before.db,
+      home,
+      account: () => account,
+      storedUserId: () => account.userId,
+      withBotFather: (work) => work(before.botFather),
+      logFailure: () => undefined,
+    });
+    onTestFinished(() => after.close());
+    expect(given(await after.reserveForLaunch('trk-00000002', 'two')).bot.id).not.toBe(
+      first.bot.id,
+    );
   });
 
   it('frees a reservation that is cancelled', async () => {
     const { pool, db, botFather } = poolWith();
     storedBot(db, botFather, 'trk_00000001_bot');
-    const first = given(await pool.reserveForLaunch('one'));
+    const first = given(await pool.reserveForLaunch('trk-00000001', 'one'));
     pool.cancelReservation(first.bot);
-    expect(given(await pool.reserveForLaunch('two')).bot.id).toBe(first.bot.id);
+    expect(given(await pool.reserveForLaunch('trk-00000002', 'two')).bot.id).toBe(first.bot.id);
   });
 
-  it('frees a reservation that no session bound in time', async () => {
-    let clock = 1_000_000;
-    const { pool, db, botFather } = poolWith({
-      now: () => clock,
-      waits: { createMs: 60_000, renameMs: 15_000, reservationMs: 1000 },
-    });
+  it('frees a reservation that no session bound within 30 minutes', async () => {
+    const { pool, db, botFather } = poolWith();
     storedBot(db, botFather, 'trk_00000001_bot');
-    const first = given(await pool.reserveForLaunch('one'));
-    clock += 1001;
-    expect(given(await pool.reserveForLaunch('two')).bot.id).toBe(first.bot.id);
+    const first = given(await pool.reserveForLaunch('trk-00000001', 'one'));
+    await pool.settled();
+    db.prepare('DELETE FROM telegram_bot WHERE id != ?').run(first.bot.id);
+    ageReservations(db, 31);
+    expect(given(await pool.reserveForLaunch('trk-00000002', 'two')).bot.id).toBe(first.bot.id);
   });
 
   it('launches without waiting for a rename that takes too long', async () => {
     const { pool, db, botFather } = poolWith(
-      { waits: { createMs: 60_000, renameMs: 50, reservationMs: 600_000 } },
+      { waits: { createMs: 60_000, renameMs: 50, limitBackoffMs: 600_000 } },
       (fake) => ({ ...fake, setName: () => never() }),
     );
     storedBot(db, botFather, 'trk_00000001_bot');
     const started = Date.now();
-    given(await pool.reserveForLaunch('one'));
+    given(await pool.reserveForLaunch('trk-00000001', 'one'));
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
@@ -196,7 +257,7 @@ describe('giving a bot to a launch', () => {
       setName: () => Promise.reject(new Error('rename failed')),
     }));
     const old = storedBot(db, botFather, 'trk_00000001_bot');
-    expect(given(await pool.reserveForLaunch('one')).bot.id).toBe(old.id);
+    expect(given(await pool.reserveForLaunch('trk-00000001', 'one')).bot.id).toBe(old.id);
   });
 
   it('picks a new username when BotFather says the username is taken', async () => {
@@ -204,7 +265,7 @@ describe('giving a bot to a launch', () => {
     const { pool, db, botFather } = poolWith({ newUsername: () => names.shift() ?? 'x' });
     storedBot(db, botFather, 'trk_aaaaaaaa_bot');
     db.prepare('UPDATE telegram_bot SET session_id = ?').run(sessionId);
-    const { bot } = given(await pool.reserveForLaunch('one'));
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'one'));
     expect(bot.username).toBe('trk_bbbbbbbb_bot');
   });
 
@@ -212,17 +273,17 @@ describe('giving a bot to a launch', () => {
     const { pool, db, botFather } = poolWith({ newUsername: () => 'trk_aaaaaaaa_bot' });
     storedBot(db, botFather, 'trk_aaaaaaaa_bot');
     db.prepare('UPDATE telegram_bot SET session_id = ?').run(sessionId);
-    expect(await pool.reserveForLaunch('one')).toEqual({
+    expect(await pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
       kind: 'failed',
       notice: 'Started without a Telegram bot: BotFather refused to create one',
     });
-    expect(botFather.calls.filter((call) => call.startsWith('createBot'))).toHaveLength(4);
+    expect(creations(botFather)).toBe(4);
   });
 
   it('says why when the account already has as many bots as BotFather allows', async () => {
     const { pool, botFather } = poolWith();
     botFather.botLimit = 0;
-    expect(await pool.reserveForLaunch('one')).toEqual({
+    expect(await pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
       kind: 'failed',
       notice: 'Started without a Telegram bot: the account already has 20 bots',
     });
@@ -231,7 +292,7 @@ describe('giving a bot to a launch', () => {
   it('says why when BotFather asks to wait', async () => {
     const { pool, botFather } = poolWith();
     botFather.busyForSeconds = 42;
-    expect(await pool.reserveForLaunch('one')).toEqual({
+    expect(await pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
       kind: 'failed',
       notice: 'Started without a Telegram bot: BotFather asks to wait 42 seconds',
     });
@@ -239,10 +300,10 @@ describe('giving a bot to a launch', () => {
 
   it('stops waiting for a new bot after the creation wait', async () => {
     const { pool } = poolWith(
-      { waits: { createMs: 2000, renameMs: 15_000, reservationMs: 600_000 } },
+      { waits: { createMs: 2000, renameMs: 15_000, limitBackoffMs: 600_000 } },
       (fake) => ({ ...fake, createBot: () => never() }),
     );
-    expect(await pool.reserveForLaunch('one')).toEqual({
+    expect(await pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
       kind: 'failed',
       notice: 'Started without a Telegram bot: BotFather did not create one within 2 seconds',
     });
@@ -251,22 +312,78 @@ describe('giving a bot to a launch', () => {
   it('gives no bot and says nothing when the account is not ready', async () => {
     const setup = poolWith();
     setup.signedIn = false;
-    expect(await setup.pool.reserveForLaunch('one')).toEqual({ kind: 'none' });
-    expect(setup.opened.count).toBe(0);
+    expect(await setup.pool.reserveForLaunch('trk-00000001', 'one')).toEqual({ kind: 'none' });
+    expect(setup.conversations.count).toBe(0);
   });
 
   it('says the account signed out when it signs out while a bot is created', async () => {
     const setup = poolWith({
-      openBotFather: () => {
+      withBotFather: () => {
         setup.signedIn = false;
         return Promise.reject(new Error('unreachable'));
       },
     });
-    const giving = setup.pool.reserveForLaunch('one');
-    expect(await giving).toEqual({
+    expect(await setup.pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
       kind: 'failed',
       notice: 'Started without a Telegram bot: the Telegram account is signed out',
     });
+  });
+
+  it('lets two launches with no free bot each get a new one', async () => {
+    const { pool } = poolWith();
+    const [first, second] = await Promise.all([
+      pool.reserveForLaunch('trk-00000001', 'one'),
+      pool.reserveForLaunch('trk-00000002', 'two'),
+    ]);
+    expect(given(first).bot.id).not.toBe(given(second).bot.id);
+  });
+});
+
+describe('backing off BotFather', () => {
+  it('does not ask BotFather again before the wait it asked for has passed', async () => {
+    let clock = 1_000_000;
+    const { pool, botFather, logged } = poolWith({ now: () => clock });
+    botFather.busyForSeconds = 42;
+    await pool.reserveForLaunch('trk-00000001', 'one');
+    clock += 12_000;
+    expect(await pool.reserveForLaunch('trk-00000002', 'two')).toEqual({
+      kind: 'failed',
+      notice: 'Started without a Telegram bot: BotFather asks to wait 30 seconds',
+    });
+    pool.keepSpare();
+    await pool.settled();
+    expect(creations(botFather)).toBe(1);
+    expect(logged).toHaveLength(1);
+    botFather.busyForSeconds = null;
+    clock += 31_000;
+    given(await pool.reserveForLaunch('trk-00000003', 'three'));
+  });
+
+  it('does not try to create spares again and again once the account is full', async () => {
+    const { pool, db, botFather, logged } = poolWith();
+    botFather.botLimit = 1;
+    storedBot(db, botFather, 'trk_00000001_bot');
+    given(await pool.reserveForLaunch('trk-00000001', 'one'));
+    await pool.settled();
+    pool.keepSpare();
+    pool.keepSpare();
+    await pool.settled();
+    expect(creations(botFather)).toBe(1);
+    expect(logged).toHaveLength(1);
+    expect(await pool.reserveForLaunch('trk-00000002', 'two')).toMatchObject({
+      notice: 'Started without a Telegram bot: the account already has 20 bots',
+    });
+    expect(creations(botFather)).toBe(1);
+  });
+
+  it('tries again once the number of bots changes after the account was full', async () => {
+    const { pool, db, botFather } = poolWith();
+    botFather.botLimit = 0;
+    await pool.reserveForLaunch('trk-00000001', 'one');
+    botFather.botLimit = 20;
+    storedBot(db, botFather, 'trk_00000009_bot');
+    db.prepare('UPDATE telegram_bot SET session_id = ?').run(sessionId);
+    given(await pool.reserveForLaunch('trk-00000002', 'two'));
   });
 });
 
@@ -303,11 +420,12 @@ describe('the spare bot', () => {
 
   it('creates the next spare after a bot is given out', async () => {
     const { pool, db, botFather } = poolWith();
-    storedBot(db, botFather, 'trk_00000001_bot');
-    given(await pool.reserveForLaunch('one'));
-    await waitFor(() => countTelegramBots(db) === 2);
+    const reserved = storedBot(db, botFather, 'trk_00000001_bot');
+    given(await pool.reserveForLaunch('trk-00000001', 'one'));
     await pool.settled();
     expect(countTelegramBots(db)).toBe(2);
+    expect(freeTelegramBots(db).map((bot) => bot.id)).not.toContain(reserved.id);
+    expect(freeTelegramBots(db)).toHaveLength(1);
   });
 
   it('creates no spare while the account is not ready', async () => {
@@ -321,22 +439,44 @@ describe('the spare bot', () => {
   it('lets a launch that finds no free bot take the spare being created', async () => {
     const { pool, db, botFather } = poolWith();
     pool.keepSpare();
-    const { bot } = given(await pool.reserveForLaunch('one'));
+    await Promise.resolve();
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'one'));
     await pool.settled();
     expect(botFather.bots.get(bot.username)?.name).toBe('one');
     expect(countTelegramBots(db)).toBe(2);
   });
 
   it('talks to BotFather one conversation at a time', async () => {
-    const { pool, db, botFather, opened } = poolWith();
+    const { pool, db, botFather, conversations } = poolWith();
     storedBot(db, botFather, 'trk_00000001_bot');
     storedBot(db, botFather, 'trk_00000002_bot');
     await Promise.all([
-      pool.reserveForLaunch('one'),
-      pool.reserveForLaunch('two'),
-      pool.reserveForLaunch('three'),
+      pool.reserveForLaunch('trk-00000001', 'one'),
+      pool.reserveForLaunch('trk-00000002', 'two'),
+      pool.reserveForLaunch('trk-00000003', 'three'),
     ]);
     await pool.settled();
-    expect(opened.mostOpen).toBe(1);
+    expect(conversations.mostRunning).toBe(1);
+  });
+
+  it('keeps a bot BotFather created while the board was closing', async () => {
+    let creating = false;
+    let finishCreation: () => void = () => undefined;
+    const { pool, db } = poolWith({}, (fake) => ({
+      ...fake,
+      createBot: async (name, username) => {
+        creating = true;
+        await new Promise<void>((resolve) => {
+          finishCreation = resolve;
+        });
+        return fake.createBot(name, username);
+      },
+    }));
+    pool.keepSpare();
+    await waitFor(() => creating);
+    const closing = pool.close();
+    finishCreation();
+    await closing;
+    expect(countTelegramBots(db)).toBe(1);
   });
 });

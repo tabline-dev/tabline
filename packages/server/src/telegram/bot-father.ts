@@ -26,11 +26,6 @@ export interface BotFather {
   readonly setCommands: (username: string, commands: readonly BotCommand[]) => Promise<void>;
 }
 
-export interface OpenBotFather {
-  readonly botFather: BotFather;
-  readonly close: () => Promise<void>;
-}
-
 export interface BotFatherChat {
   readonly send: (text: string) => Promise<void>;
   readonly sendPhoto: (imagePath: string) => Promise<void>;

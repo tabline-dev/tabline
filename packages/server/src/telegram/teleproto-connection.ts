@@ -1,15 +1,22 @@
 import { type TelegramAccountSummary, TelegramRequestFailed } from '@tracker/core';
 import { Api, TelegramClient } from 'teleproto';
-import { FloodWaitError, RPCError } from 'teleproto/errors';
+import { RPCError } from 'teleproto/errors';
 import { Logger, LogLevel } from 'teleproto/extensions/Logger';
 import { computeCheck } from 'teleproto/Password';
 import { StringSession } from 'teleproto/sessions';
+import type { BotFather } from './bot-father.ts';
+import { conversationalBotFather } from './bot-father.ts';
 import type { TelegramConnection, TelegramCredentials } from './telegram-connection.ts';
+import { botFatherMessagesOf, polledBotFatherChat } from './teleproto-bot-father.ts';
+import {
+  destroyQuietly,
+  requestFailureOf,
+  translatingFailures,
+  withinDeadline,
+} from './teleproto-requests.ts';
 
 const connectDeadlineMs = 15_000;
-const requestDeadlineMs = 30_000;
 const checkDeadlineMs = 15_000;
-const destroyDeadlineMs = 3000;
 
 export interface TeleprotoClient {
   readonly client: TelegramClient;
@@ -45,6 +52,7 @@ export async function connectTeleproto(
   session: string,
 ): Promise<TelegramConnection> {
   const { client, session: stringSession } = await openTeleprotoClient(credentials, session);
+  let botFather: BotFather | null = null;
   return {
     sendCode: (phone) =>
       translatingFailures(async () => (await client.sendCode(credentials, phone)).phoneCodeHash),
@@ -77,6 +85,10 @@ export async function connectTeleproto(
         await client.invoke(new Api.auth.LogOut());
       }),
     savedSession: () => stringSession.save(),
+    botFather: () => {
+      botFather ??= conversationalBotFather(polledBotFatherChat(botFatherMessagesOf(client)));
+      return botFather;
+    },
     close: () => destroyQuietly(client),
   };
 }
@@ -95,46 +107,4 @@ function summaryOfUser(user: Api.TypeUser): TelegramAccountSummary {
     username: user.username ?? user.usernames?.[0]?.username ?? null,
     phone: user.phone ?? null,
   };
-}
-
-export async function translatingFailures<T>(
-  request: () => Promise<T>,
-  deadlineMs = requestDeadlineMs,
-): Promise<T> {
-  try {
-    return await withinDeadline(request(), deadlineMs);
-  } catch (error) {
-    if (error instanceof RPCError) throw requestFailureOf(error);
-    if (error instanceof TelegramRequestFailed) throw error;
-    throw new TelegramRequestFailed('UNREACHABLE');
-  }
-}
-
-function requestFailureOf(error: RPCError): TelegramRequestFailed {
-  return new TelegramRequestFailed(
-    error.errorMessage,
-    error instanceof FloodWaitError ? error.seconds : null,
-  );
-}
-
-async function withinDeadline<T>(work: Promise<T>, deadlineMs: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new TelegramRequestFailed('UNREACHABLE'));
-    }, deadlineMs);
-  });
-  try {
-    return await Promise.race([work, deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function destroyQuietly(client: TelegramClient): Promise<void> {
-  try {
-    await withinDeadline(client.destroy(), destroyDeadlineMs);
-  } catch {
-    return;
-  }
 }

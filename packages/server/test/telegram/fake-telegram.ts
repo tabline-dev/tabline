@@ -1,4 +1,5 @@
 import { type TelegramAccountSummary, TelegramRequestFailed } from '@tracker/core';
+import type { BotFather } from '../../src/telegram/bot-father.ts';
 import type {
   TelegramConnection,
   TelegramConnector,
@@ -16,7 +17,9 @@ export interface FakeTelegramWorld {
   readonly loggedOutSessions: string[];
   readonly currentUserChecks: string[];
   openConnections: number;
+  mostOpenConnections: number;
   stuck: Set<StuckCall>;
+  botFather: BotFather | null;
 }
 
 export type StuckCall = 'connect' | 'sendCode' | 'signIn' | 'currentUser' | 'logOut' | 'close';
@@ -40,7 +43,9 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
     loggedOutSessions: [],
     currentUserChecks: [],
     openConnections: 0,
+    mostOpenConnections: 0,
     stuck: new Set(),
+    botFather: null,
     ...overrides,
   };
   let sessionCount = 0;
@@ -48,6 +53,7 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
     if (world.unreachable) return Promise.reject(new Error('connect ECONNREFUSED'));
     if (world.stuck.has('connect')) return never();
     world.openConnections += 1;
+    world.mostOpenConnections = Math.max(world.mostOpenConnections, world.openConnections);
     return Promise.resolve(
       fakeConnection(world, credentials, session, () => {
         sessionCount += 1;
@@ -114,6 +120,10 @@ function fakeConnection(
       return Promise.resolve();
     },
     savedSession: () => session,
+    botFather: () => {
+      if (world.botFather === null) throw new Error('Tests never reach BotFather');
+      return world.botFather;
+    },
     close: () => {
       world.openConnections -= 1;
       if (world.stuck.has('close')) return never();

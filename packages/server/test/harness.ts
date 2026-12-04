@@ -4,7 +4,7 @@ import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
-import type { BotFatherOpener, BotPoolWaits } from '../src/telegram/bot-pool.ts';
+import type { BotPoolWaits } from '../src/telegram/bot-pool.ts';
 import type { TelegramConnector } from '../src/telegram/telegram-connection.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
 import { noProcesses } from './process-harness.ts';
@@ -41,15 +41,11 @@ export interface TestServerOptions {
   readonly machineScanWaitMs?: number;
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
-  readonly openBotFather?: BotFatherOpener;
   readonly botPoolWaits?: BotPoolWaits;
 }
 
 const telegramOutOfReach: TelegramConnector = () =>
   Promise.reject(new Error('Tests never reach Telegram'));
-
-const botFatherOutOfReach: BotFatherOpener = () =>
-  Promise.reject(new Error('Tests never reach BotFather'));
 
 function isolatedEnv(): NodeJS.ProcessEnv {
   return {
@@ -92,7 +88,6 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.telegramCheckWaitMs === undefined
       ? {}
       : { telegramCheckWaitMs: options.telegramCheckWaitMs }),
-    openBotFather: options.openBotFather ?? botFatherOutOfReach,
     ...(options.botPoolWaits === undefined ? {} : { botPoolWaits: options.botPoolWaits }),
   });
   const seed = openDatabase(databasePath(home));

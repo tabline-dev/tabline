@@ -2,6 +2,7 @@ import {
   type TelegramAccountSummary,
   TelegramAlreadySignedIn,
   TelegramRequestFailed,
+  TelegramSignedOut,
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
   type TelegramState,
@@ -12,6 +13,7 @@ import {
   type StoredTelegramAccount,
   writeTelegramAccount,
 } from './account-file.ts';
+import type { BotFather } from './bot-father.ts';
 import type {
   TelegramConnection,
   TelegramConnector,
@@ -20,6 +22,7 @@ import type {
 
 export const sessionCheckIntervalMs = 60_000;
 export const defaultSessionCheckWaitMs = 3000;
+export const defaultIdleCloseMs = 60_000;
 
 export interface TelegramDeadlines {
   readonly signInMs: number;
@@ -59,6 +62,8 @@ export interface TelegramAccount {
   readonly cancelSignIn: () => Promise<void>;
   readonly disconnect: () => Promise<void>;
   readonly checkStoredSession: () => Promise<void>;
+  readonly readyAccount: () => StoredTelegramAccount | null;
+  readonly withBotFather: <T>(work: (botFather: BotFather) => Promise<T>) => Promise<T>;
   readonly close: () => Promise<void>;
 }
 
@@ -68,6 +73,12 @@ export interface TelegramAccountOptions {
   readonly now?: () => number;
   readonly checkWaitMs?: number;
   readonly deadlines?: TelegramDeadlines;
+  readonly idleCloseMs?: number;
+}
+
+interface SharedConnection {
+  readonly session: string;
+  readonly connection: TelegramConnection;
 }
 
 interface LoginInProgress {
@@ -91,6 +102,10 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   let lastCheckAt: number | null = null;
   let runningCheck: Promise<void> | null = null;
   let queue: Promise<unknown> = Promise.resolve();
+  let sessionQueue: Promise<unknown> = Promise.resolve();
+  let shared: SharedConnection | null = null;
+  let idleTimer: NodeJS.Timeout | undefined;
+  const idleCloseMs = options.idleCloseMs ?? defaultIdleCloseMs;
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const turn = queue.catch(() => undefined).then(work);
@@ -134,19 +149,70 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   const signInStep = <T>(request: () => Promise<T>) =>
     refusingInPlainWords(() => withinDeadline(request(), deadlines.signInMs));
 
-  const checkSession = async (stored: StoredTelegramAccount) => {
-    let connection: TelegramConnection | null = null;
-    try {
-      connection = await connect(stored, stored.session, deadlines.checkMs);
-      await withinDeadline(connection.currentUser(), deadlines.checkMs);
-      if (expiredSession === stored.session) expiredSession = null;
-    } catch (error) {
-      if (error instanceof TelegramRequestFailed && expiredSessionCodes.has(error.code)) {
-        expiredSession = stored.session;
+  const dropShared = async () => {
+    clearTimeout(idleTimer);
+    const dropped = shared;
+    shared = null;
+    if (dropped !== null) await closeQuietly(dropped.connection);
+  };
+
+  const inSessionTurn = <T>(work: () => Promise<T>): Promise<T> => {
+    const turn = sessionQueue.catch(() => undefined).then(work);
+    sessionQueue = turn;
+    return turn;
+  };
+
+  const connectionFor = async (stored: StoredTelegramAccount) => {
+    if (shared?.session === stored.session) return shared.connection;
+    await dropShared();
+    const connection = await connect(stored, stored.session, deadlines.checkMs);
+    shared = { session: stored.session, connection };
+    return connection;
+  };
+
+  const closeWhenIdle = () => {
+    clearTimeout(idleTimer);
+    if (shared === null) return;
+    idleTimer = setTimeout(() => {
+      void inSessionTurn(dropShared);
+    }, idleCloseMs);
+    idleTimer.unref();
+  };
+
+  const onSharedConnection = <T>(
+    stored: StoredTelegramAccount,
+    work: (connection: TelegramConnection) => Promise<T>,
+  ): Promise<T> =>
+    inSessionTurn(async () => {
+      clearTimeout(idleTimer);
+      try {
+        return await work(await connectionFor(stored));
+      } catch (error) {
+        if (error instanceof TelegramRequestFailed) {
+          if (expiredSessionCodes.has(error.code)) expiredSession = stored.session;
+          if (error.waitSeconds === null) await dropShared();
+        }
+        throw error;
+      } finally {
+        closeWhenIdle();
       }
-    } finally {
-      if (connection !== null) await closeQuietly(connection);
+    });
+
+  const checkSession = async (stored: StoredTelegramAccount) => {
+    try {
+      await onSharedConnection(stored, (connection) =>
+        withinDeadline(connection.currentUser(), deadlines.checkMs),
+      );
+      if (expiredSession === stored.session) expiredSession = null;
+    } catch {
+      return;
     }
+  };
+
+  const readyAccount = () => {
+    if (login !== null) return null;
+    const stored = readTelegramAccount(home);
+    return stored === null || expiredSession === stored.session ? null : stored;
   };
 
   const startCheck = (stored: StoredTelegramAccount): Promise<void> => {
@@ -221,9 +287,15 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
       deleteTelegramAccount(home);
       expiredSession = null;
       lastCheckAt = null;
+      clearTimeout(idleTimer);
+      const sharedBefore = shared;
+      shared = null;
+      const taken =
+        sharedBefore?.session === stored?.session ? sharedBefore?.connection : undefined;
+      if (sharedBefore !== null && taken === undefined) await closeQuietly(sharedBefore.connection);
       if (stored === null) return;
       await quietly(async () => {
-        const connection = await connect(stored, stored.session, deadlines.checkMs);
+        const connection = taken ?? (await connect(stored, stored.session, deadlines.checkMs));
         try {
           await withinDeadline(connection.logOut(), deadlines.checkMs);
         } finally {
@@ -235,7 +307,16 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
       const stored = readTelegramAccount(home);
       if (stored !== null) await startCheck(stored);
     },
-    close: abandonLogin,
+    readyAccount,
+    withBotFather: (work) => {
+      const stored = readyAccount();
+      if (stored === null) return Promise.reject(new TelegramSignedOut());
+      return onSharedConnection(stored, (connection) => work(connection.botFather()));
+    },
+    close: async () => {
+      await abandonLogin();
+      await dropShared();
+    },
   };
 }
 

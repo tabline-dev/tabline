@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   addTelegramBot,
@@ -28,6 +36,7 @@ interface BoardSetup {
   readonly signedIn?: boolean;
   readonly prerequisites?: boolean;
   readonly botFather?: FakeBotFather;
+  readonly claudeScript?: string;
 }
 
 function installPrerequisites(configFolder: string, bunFolder: string): void {
@@ -57,7 +66,7 @@ async function boardWithBots(setup: BoardSetup = {}) {
   if (setup.prerequisites !== false) installPrerequisites(configFolder, bunFolder);
   const seen = join(tempFolder('trk-seen-'), 'seen');
   const claude = fakeClaude(
-    `printf '%s\\n%s\\n%s\\n' "$TELEGRAM_STATE_DIR" "$TRK_CLAUDE_ARGS" "$*" > "${seen}"; sleep 30`,
+    `printf '%s\\n%s\\n%s\\n' "$TELEGRAM_STATE_DIR" "$TRK_CLAUDE_ARGS" "$*" > "${seen}"; ${setup.claudeScript ?? 'sleep 30'}`,
   );
   const { env } = privateTmux({
     TRK_CLAUDE: claude,
@@ -66,17 +75,15 @@ async function boardWithBots(setup: BoardSetup = {}) {
     PATH: `${bunFolder}:${process.env['PATH'] ?? ''}`,
   });
   const botFather = setup.botFather ?? fakeBotFather();
-  let openedBotFather = 0;
+  const telegram = fakeTelegram({ botFather });
   const processes = testProcesses({ fixed: new Map([[claudePid, claudeEntry('--resume')]]) });
+  const claudeProjects = tempFolder('trk-claude-projects-');
   const server = await startTestServer({
     home,
     env,
     claudeProcesses: processes,
-    telegramConnector: fakeTelegram().connect,
-    openBotFather: () => {
-      openedBotFather += 1;
-      return Promise.resolve({ botFather, close: () => Promise.resolve() });
-    },
+    claudeProjectsFolder: claudeProjects,
+    telegramConnector: telegram.connect,
   });
   const folder = tempFolder('trk-bots-project-');
   const project = await server.api('POST', '/api/projects', { path: folder });
@@ -96,8 +103,9 @@ async function boardWithBots(setup: BoardSetup = {}) {
     cardId,
     botFather,
     processes,
+    claudeProjects,
     launchSeen,
-    openedBotFather: () => openedBotFather,
+    botFatherCalls: () => botFather.calls.length,
   };
 }
 
@@ -137,6 +145,18 @@ function sessionOnCard(board: Board, claudeArgs: readonly string[], pid: number 
   });
 }
 
+function writeTranscript(projects: string, id: string, cwd: string): void {
+  const folder = join(projects, cwd.replaceAll('/', '-'));
+  mkdirSync(folder, { recursive: true });
+  const path = join(folder, `${id}.jsonl`);
+  writeFileSync(
+    path,
+    `${JSON.stringify({ type: 'user', cwd, message: { role: 'user', content: 'Hello' } })}\n`,
+  );
+  const modified = new Date('2026-12-01T10:00:00Z');
+  utimesSync(path, modified, modified);
+}
+
 function modeOf(path: string): number {
   return statSync(path).mode & 0o777;
 }
@@ -164,7 +184,7 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     await waitFor(() => countTelegramBots(board.server.seed) === 1);
     await startNewSession(board);
     await waitFor(() => countTelegramBots(board.server.seed) === 2);
-    expect(freeTelegramBots(board.server.seed)).toHaveLength(2);
+    expect(freeTelegramBots(board.server.seed)).toHaveLength(1);
   });
 
   it('resumes a session with the folder of its bot and keeps the channel', async () => {
@@ -181,16 +201,77 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     expect(args).toBe(`--resume ${sessionId} --channels ${telegramChannel}`);
   });
 
-  it('resumes a session without a bot as it was, giving it none', async () => {
+  it('gives a bot to a session resumed after End took its bot away', async () => {
     const board = await boardWithBots();
     sessionOnCard(board, []);
+    const response = await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(response.body).not.toHaveProperty('telegramNotice');
+    const { stateDir, args } = await board.launchSeen();
+    const bot = telegramBotOfSession(board.server.seed, sessionId);
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', bot?.telegramBotId ?? 'none'));
+    expect(args).toBe(`--resume ${sessionId} --channels ${telegramChannel}`);
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toEqual([
+      '--channels',
+      telegramChannel,
+    ]);
+  });
+
+  it('resumes a session that uses the default Telegram folder without a bot of its own', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel]);
     await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
       resume: sessionId,
     });
     const { stateDir, args } = await board.launchSeen();
     expect(stateDir).toBe('');
-    expect(args).toBe(`--resume ${sessionId}`);
+    expect(args).toBe(`--resume ${sessionId} --channels ${telegramChannel}`);
     expect(telegramBotOfSession(board.server.seed, sessionId)).toBeNull();
+  });
+
+  it('resumes without a bot and says why when the account has as many bots as allowed', async () => {
+    const botFather = fakeBotFather();
+    botFather.botLimit = 0;
+    const board = await boardWithBots({ botFather });
+    sessionOnCard(board, []);
+    const response = await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(response.body).toMatchObject({
+      telegramNotice: 'Started without a Telegram bot: the account already has 20 bots',
+    });
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe('');
+    expect(args).toBe(`--resume ${sessionId}`);
+  });
+
+  it('gives a bot to a session resumed from the list of sessions on this machine', async () => {
+    const board = await boardWithBots();
+    const cwd = tempFolder('trk-machine-cwd-');
+    writeTranscript(board.claudeProjects, sessionId, cwd);
+    const response = await board.server.api('POST', `/api/sessions/${sessionId}/resume`, {});
+    expect(response.status).toBe(201);
+    const { stateDir, args } = await board.launchSeen();
+    const bot = telegramBotOfSession(board.server.seed, sessionId);
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', bot?.telegramBotId ?? 'none'));
+    expect(args).toBe(`--resume ${sessionId} --channels ${telegramChannel}`);
+  });
+
+  it('frees the bot again when a session from the machine list fails to start', async () => {
+    const board = await boardWithBots({ claudeScript: 'exit 1' });
+    await waitFor(() => countTelegramBots(board.server.seed) === 1);
+    writeTranscript(board.claudeProjects, sessionId, tempFolder('trk-machine-cwd-'));
+    const response = await board.server.api('POST', `/api/sessions/${sessionId}/resume`, {});
+    expect(response.status).toBe(409);
+    expect(board.server.seed.prepare('SELECT count(*) AS count FROM session').get()).toEqual({
+      count: 0,
+    });
+    expect(
+      board.server.seed
+        .prepare('SELECT count(*) AS count FROM telegram_bot WHERE session_id IS NOT NULL')
+        .get(),
+    ).toEqual({ count: 0 });
   });
 
   it('gives a session moved in from outside a bot and remembers the channel for Resume', async () => {
@@ -254,7 +335,7 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     const { stateDir, args } = await board.launchSeen();
     expect(stateDir).toBe('');
     expect(args).toBe('');
-    expect(board.openedBotFather()).toBe(0);
+    expect(board.botFatherCalls()).toBe(0);
   });
 
   it('gives no bot and says nothing while the plugin or Bun is missing', async () => {
@@ -262,7 +343,7 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     const response = await startNewSession(board);
     expect(response.body).not.toHaveProperty('telegramNotice');
     expect((await board.launchSeen()).stateDir).toBe('');
-    expect(board.openedBotFather()).toBe(0);
+    expect(board.botFatherCalls()).toBe(0);
   });
 });
 
@@ -280,8 +361,7 @@ describe('the spare bot after sign-in', () => {
         TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
         TRK_CLAUDE: '/nonexistent/claude',
       },
-      telegramConnector: fakeTelegram().connect,
-      openBotFather: () => Promise.resolve({ botFather, close: () => Promise.resolve() }),
+      telegramConnector: fakeTelegram({ botFather }).connect,
     });
     await server.api('POST', '/api/telegram/sign-in', {
       apiId: 12345,
