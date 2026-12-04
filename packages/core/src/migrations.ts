@@ -228,6 +228,7 @@ const migrations: readonly string[] = [
     value TEXT NOT NULL
   );
   ALTER TABLE session ADD COLUMN telegram_instructions TEXT;
+  ALTER TABLE session ADD COLUMN telegram_declined INTEGER NOT NULL DEFAULT 0;
   `,
 ];
 

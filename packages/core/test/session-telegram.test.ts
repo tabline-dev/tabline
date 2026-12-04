@@ -2,14 +2,16 @@ import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { SessionNotFound } from '../src/errors.ts';
 import { ensureProject } from '../src/projects.ts';
-import { recordSession } from '../src/sessions.ts';
 import {
   defaultTelegramInstructions,
   effectiveTelegramInstructions,
   sessionTelegramInstructions,
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
-} from '../src/telegram-instructions.ts';
+  setTelegramDeclined,
+  telegramDeclined,
+} from '../src/session-telegram.ts';
+import { recordSession } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
@@ -60,5 +62,14 @@ describe('Telegram reply instructions', () => {
     expect(() => {
       setSessionTelegramInstructions(db, 'missing', 'x');
     }).toThrow(SessionNotFound);
+  });
+
+  it('remembers that the user took the bot away from a session until it is connected again', () => {
+    const db = withSession();
+    expect(telegramDeclined(db, sessionId)).toBe(false);
+    setTelegramDeclined(db, sessionId, true);
+    expect(telegramDeclined(db, sessionId)).toBe(true);
+    setTelegramDeclined(db, sessionId, false);
+    expect(telegramDeclined(db, sessionId)).toBe(false);
   });
 });

@@ -35,3 +35,16 @@ export function setSessionTelegramInstructions(
 export function effectiveTelegramInstructions(db: DatabaseSync, sessionId: string): string {
   return sessionTelegramInstructions(db, sessionId) ?? defaultTelegramInstructions(db);
 }
+
+export function telegramDeclined(db: DatabaseSync, sessionId: string): boolean {
+  const row = db.prepare('SELECT telegram_declined FROM session WHERE id = ?').get(sessionId);
+  if (row === undefined) throw new SessionNotFound(sessionId);
+  return column.integer(row, 'telegram_declined') === 1;
+}
+
+export function setTelegramDeclined(db: DatabaseSync, sessionId: string, declined: boolean): void {
+  const result = db
+    .prepare('UPDATE session SET telegram_declined = ? WHERE id = ?')
+    .run(declined ? 1 : 0, sessionId);
+  if (result.changes === 0) throw new SessionNotFound(sessionId);
+}

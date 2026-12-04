@@ -46,7 +46,7 @@ const withWaitingForYouState = `
   CREATE INDEX session_by_card ON session (card_id);
 `;
 const withoutTelegramBots =
-  'DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions;';
+  'DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions; ALTER TABLE session DROP COLUMN telegram_declined;';
 const withoutSessionQuestions = `${withoutTelegramBots} DROP TABLE session_question;`;
 const withoutSpaces = `${withoutSessionQuestions} DROP TABLE space_folder; DROP TABLE space;`;
 const withoutClaudeArgs = 'ALTER TABLE session DROP COLUMN claude_args;';

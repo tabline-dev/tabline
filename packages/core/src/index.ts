@@ -94,6 +94,15 @@ export {
   settleSessionQuestion,
 } from './session-questions.ts';
 export {
+  defaultTelegramInstructions,
+  effectiveTelegramInstructions,
+  sessionTelegramInstructions,
+  setDefaultTelegramInstructions,
+  setSessionTelegramInstructions,
+  setTelegramDeclined,
+  telegramDeclined,
+} from './session-telegram.ts';
+export {
   adoptMachineSession,
   attachSessionToCard,
   cardOfSession,
@@ -161,13 +170,6 @@ export {
   telegramBotReservationMinutes,
   telegramBotWithId,
 } from './telegram-bots.ts';
-export {
-  defaultTelegramInstructions,
-  effectiveTelegramInstructions,
-  sessionTelegramInstructions,
-  setDefaultTelegramInstructions,
-  setSessionTelegramInstructions,
-} from './telegram-instructions.ts';
 export { inTransaction } from './transaction.ts';
 export {
   claudeProjectsFolder,
