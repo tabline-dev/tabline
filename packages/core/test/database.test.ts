@@ -45,8 +45,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutTelegramBots =
-  'DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions; ALTER TABLE session DROP COLUMN telegram_declined;';
+const withoutDevices = 'DROP TABLE device;';
+const withoutTelegramBots = `${withoutDevices} DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions; ALTER TABLE session DROP COLUMN telegram_declined;`;
 const withoutSessionQuestions = `${withoutTelegramBots} DROP TABLE session_question;`;
 const withoutSpaces = `${withoutSessionQuestions} DROP TABLE space_folder; DROP TABLE space;`;
 const withoutClaudeArgs = 'ALTER TABLE session DROP COLUMN claude_args;';
@@ -99,6 +99,7 @@ describe('openDatabase', () => {
       .map((row) => row['name']);
     expect(tables).toEqual([
       'card',
+      'device',
       'note',
       'plan_item',
       'project',
@@ -530,7 +531,7 @@ describe('upgrading a database from before spaces', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -558,7 +559,7 @@ describe('upgrading a database from before session questions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -590,7 +591,7 @@ describe('upgrading a database from before Telegram bots', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -621,6 +622,33 @@ describe('upgrading a database from before Telegram bots', () => {
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'setting'")
         .all(),
     ).toHaveLength(1);
+    expect(getCard(after, 1).title).toBe('Fix login');
+  });
+});
+
+describe('upgrading a database from before paired devices', () => {
+  it('adds an empty device table and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    before.exec(`${withoutDevices} PRAGMA user_version = 16;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'device' ORDER BY name")
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(after.prepare('SELECT * FROM device').all()).toEqual([]);
+    expect(
+      after
+        .prepare('SELECT name FROM pragma_table_info(?) ORDER BY cid')
+        .all('device')
+        .map((row) => row['name']),
+    ).toEqual(['id', 'name', 'token_hash', 'created_at', 'last_seen_at', 'revoked_at']);
     expect(getCard(after, 1).title).toBe('Fix login');
   });
 });

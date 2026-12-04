@@ -4,6 +4,7 @@ import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
+import type { RemoteAdmission } from '../src/remote-admission.ts';
 import type { BotPoolWaits } from '../src/telegram/bot-pool.ts';
 import type { TelegramConnector } from '../src/telegram/telegram-connection.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
@@ -37,6 +38,8 @@ export interface TestServerOptions {
   readonly claudeStopTimeoutMs?: number;
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
+  readonly remoteCheckMs?: number;
+  readonly admitsRemote?: RemoteAdmission;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
   readonly telegramConnector?: TelegramConnector;
@@ -80,6 +83,8 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       : { claudeStopTimeoutMs: options.claudeStopTimeoutMs }),
     ...(options.autoSendBatchMs === undefined ? {} : { autoSendBatchMs: options.autoSendBatchMs }),
     ...(options.resumeCheckMs === undefined ? {} : { resumeCheckMs: options.resumeCheckMs }),
+    ...(options.remoteCheckMs === undefined ? {} : { remoteCheckMs: options.remoteCheckMs }),
+    ...(options.admitsRemote === undefined ? {} : { admitsRemote: options.admitsRemote }),
     claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
     ...(options.machineScanWaitMs === undefined
       ? {}

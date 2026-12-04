@@ -10,6 +10,7 @@ vi.mock('../src/api/token.ts', () => ({ currentToken, rejectToken }));
 const {
   ApiError,
   addNote,
+  claimDevice,
   continueSession,
   endSession,
   createCard,
@@ -106,7 +107,34 @@ describe('client requests', () => {
   it('rejects the token that was sent when the server answers 401', async () => {
     answer(401, { error: 'Unauthorized' });
     await expect(listCards(null)).rejects.toThrow('Unauthorized');
-    expect(rejectToken).toHaveBeenCalledWith('secret');
+    expect(rejectToken).toHaveBeenCalledWith('secret', null);
+  });
+
+  it('passes on that the board no longer knows this device', async () => {
+    answer(401, {
+      error: 'This device is not paired with the board any more',
+      reason: 'device-not-paired',
+    });
+    await expect(listCards(null)).rejects.toThrow('not paired');
+    expect(rejectToken).toHaveBeenCalledWith('secret', 'device-not-paired');
+  });
+
+  it('claims a pairing code without sending any token and returns the device token', async () => {
+    answer(200, { token: 'device-token' });
+    expect(await claimDevice('code', 'iPhone Safari')).toBe('device-token');
+    expect(fetchMock).toHaveBeenCalledWith('/api/remote/claim', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code: 'code', name: 'iPhone Safari' }),
+    });
+  });
+
+  it('fails a claim with the reason the board gave', async () => {
+    answer(403, { error: 'This pairing link is no longer valid' });
+    await expect(claimDevice('code', 'Phone')).rejects.toThrow(
+      'This pairing link is no longer valid',
+    );
+    expect(rejectToken).not.toHaveBeenCalled();
   });
 
   it('keeps the token when the server answers anything but 401', async () => {

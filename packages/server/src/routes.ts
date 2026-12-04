@@ -1,8 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { Viewer } from '@tracker/core/types';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
+import type { DeviceAccess } from './device-access.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
+import type { RemoteAccess } from './remote-access.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
 import type { ProfileUpdater } from './telegram/profile-updater.ts';
 import type { TelegramAccount } from './telegram/telegram-account.ts';
@@ -32,6 +35,9 @@ export interface RouteContext {
   readonly profileUpdater: ProfileUpdater;
   readonly rawBody: Buffer | null;
   readonly contentType: string | null;
+  readonly remote: RemoteAccess;
+  readonly devices: DeviceAccess;
+  readonly viewer: Viewer;
 }
 
 export interface RouteResult {
@@ -40,11 +46,14 @@ export interface RouteResult {
   readonly file?: { readonly contentType: string; readonly data: Buffer };
 }
 
+export type RouteAccess = 'signed-in' | 'anyone' | 'board-machine';
+
 export interface Route {
   readonly method: string;
   readonly pattern: RegExp;
   readonly changesData: boolean;
   readonly rawBodyLimit?: number;
+  readonly access?: RouteAccess;
   readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }
 

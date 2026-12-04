@@ -51,6 +51,7 @@ import {
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { questionRoutes } from './question-api.ts';
+import { remoteRoutes } from './remote-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { sendStepsToSession } from './send-steps.ts';
 import { endSessionFromBoard } from './session-end.ts';
@@ -82,6 +83,7 @@ export const apiRoutes: readonly Route[] = [
   ...telegramRoutes,
   ...sessionTelegramRoutes,
   ...botProfileRoutes,
+  ...remoteRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,

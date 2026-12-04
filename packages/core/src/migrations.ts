@@ -235,6 +235,16 @@ const migrations: readonly string[] = [
   ALTER TABLE session ADD COLUMN telegram_instructions TEXT;
   ALTER TABLE session ADD COLUMN telegram_declined INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  CREATE TABLE device (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_seen_at TEXT,
+    revoked_at TEXT
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

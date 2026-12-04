@@ -272,3 +272,33 @@ export interface BotProfileQueue {
   readonly waitSeconds: number | null;
   readonly failures: readonly BotProfileFailure[];
 }
+
+export const tunnelStates = ['off', 'connecting', 'connected', 'reconnecting'] as const;
+export type TunnelState = (typeof tunnelStates)[number];
+
+export interface RemoteStatus {
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly relayUrl: string | null;
+  readonly tunnel: TunnelState;
+  readonly lastError: string | null;
+}
+
+export type Viewer = 'local' | 'remote';
+
+export interface RemoteView extends RemoteStatus {
+  readonly viewer: Viewer;
+}
+
+export interface PairingLink {
+  readonly code: string;
+  readonly url: string;
+  readonly expiresAt: string;
+}
+
+export interface Device {
+  readonly id: number;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string | null;
+}

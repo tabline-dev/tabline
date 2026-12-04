@@ -256,3 +256,27 @@ export class TelegramSignedOut extends TrackerError {
     super('The Telegram account is signed out');
   }
 }
+
+export class RemoteConfigInvalid extends TrackerError {
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`${path} is not valid remote access settings; run trk remote connect <relay-url> again`);
+    this.path = path;
+  }
+}
+
+export class RemoteAccessNotSetUp extends TrackerError {
+  constructor() {
+    super('Remote access is not set up; run trk remote connect <relay-url>');
+  }
+}
+
+export class DeviceNotFound extends TrackerError {
+  readonly deviceId: number;
+
+  constructor(deviceId: number) {
+    super(`No paired device has id ${String(deviceId)}`);
+    this.deviceId = deviceId;
+  }
+}

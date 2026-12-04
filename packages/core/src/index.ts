@@ -25,6 +25,15 @@ export {
 } from './cards.ts';
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
+  activeDeviceHashes,
+  addDevice,
+  type DeviceHash,
+  type DeviceInput,
+  listDevices,
+  markDeviceSeen,
+  revokeDevice,
+} from './devices.ts';
+export {
   BotFatherBusy,
   BotFatherRefused,
   BotFatherSilent,
@@ -32,11 +41,14 @@ export {
   CardNotEmpty,
   CardNotFound,
   DatabaseNewerThanThisTrk,
+  DeviceNotFound,
   NoteNotFound,
   PlanItemAlreadyDone,
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  RemoteAccessNotSetUp,
+  RemoteConfigInvalid,
   SessionAlreadyHasCard,
   SessionNotFound,
   SessionNotOnCard,
@@ -87,6 +99,13 @@ export {
 } from './plan.ts';
 export { findProjectRoot, projectRootOf } from './project-root.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
+export {
+  forgetRemoteConfig,
+  type RemoteConfig,
+  readRemoteConfig,
+  remoteConfigPath,
+  writeRemoteConfig,
+} from './remote-config.ts';
 export {
   answerSessionQuestion,
   askedQuestionsOf,

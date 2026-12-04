@@ -13,3 +13,5 @@ export function firstLineOf(error: unknown): string {
   const message = error instanceof Error ? error.message || error.name : String(error);
   return message.split('\n')[0] ?? message;
 }
+
+export class RemoteSetupFailed extends CliError {}

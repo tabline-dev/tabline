@@ -402,6 +402,80 @@ button.dashboard-card-title:hover {
   border-top: 1px solid var(--line);
 }
 
+.settings-devices h3 {
+  margin: 16px 0 4px;
+  font-size: 1rem;
+}
+
+.settings-device-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-device {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-device-name {
+  min-width: 10rem;
+  font-weight: 600;
+}
+
+.pairing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.pairing p {
+  margin: 0;
+}
+
+.pairing-qr {
+  width: 220px;
+  height: 220px;
+  margin-bottom: 8px;
+  border-radius: 6px;
+}
+
+.pairing-link {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.pair-page {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+.pair-form {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.pair-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pair-form input {
+  font-size: 1rem;
+  padding: 8px;
+}
+
 .settings-space {
   display: flex;
   flex-direction: column;

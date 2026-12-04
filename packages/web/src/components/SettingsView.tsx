@@ -21,6 +21,7 @@ import {
 import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { AddProjectForm } from './AddProjectForm.tsx';
+import { RemoteAccessSetting } from './RemoteAccessSetting.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
@@ -284,6 +285,9 @@ export function SettingsView({ projects, spaces, notifications }: SettingsViewPr
       </SettingsGroup>
       <SettingsGroup id="telegram" title="Telegram">
         <TelegramSetting />
+      </SettingsGroup>
+      <SettingsGroup id="remote" title="Remote access">
+        <RemoteAccessSetting />
       </SettingsGroup>
       <SettingsGroup id="spaces" title="Spaces">
         <SpacesSetting spaces={spaces} />

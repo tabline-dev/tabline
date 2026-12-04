@@ -22,6 +22,16 @@ const client = vi.hoisted(() => ({
   endSession: vi.fn(),
   getTelegramStatus: vi.fn(),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
+  getRemoteStatus: vi.fn(() =>
+    Promise.resolve({
+      configured: false,
+      enabled: false,
+      relayUrl: null,
+      tunnel: 'off',
+      lastError: null,
+    }),
+  ),
+  setRemoteEnabled: vi.fn(),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),

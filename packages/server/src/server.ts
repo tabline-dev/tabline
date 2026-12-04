@@ -12,6 +12,7 @@ import {
   CardNotFound,
   claudeProjectsFolder,
   DatabaseNewerThanThisTrk,
+  DeviceNotFound,
   databasePath,
   ensureSchemaNotNewer,
   errorLogPath,
@@ -42,15 +43,25 @@ import {
   type StopOutcome,
   stopClaudeProcess,
 } from './claude-process.ts';
-import { createGuard, type Guard, refusalOf } from './guard.ts';
+import { createDeviceAccess, type DeviceAccess } from './device-access.ts';
+import { createGuard, type Guard, type Requester, requesterOf } from './guard.ts';
 import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './http-json.ts';
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
+import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
-import { findRoute } from './routes.ts';
+import { createRemoteAccess, type RemoteAccess } from './remote-access.ts';
+import {
+  createRemoteAdmission,
+  deviceNotPaired,
+  deviceNotPairedReason,
+  type RemoteAdmission,
+} from './remote-admission.ts';
+import { onlyOnBoardMachine } from './remote-api.ts';
+import { findRoute, type RouteAccess } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
-import { serveStatic } from './static-files.ts';
+import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
 import { type BotPool, type BotPoolWaits, createBotPool } from './telegram/bot-pool.ts';
 import { telegramPrerequisites } from './telegram/prerequisites.ts';
@@ -74,8 +85,8 @@ import {
 } from './terminal-theme.ts';
 import { createTmux, type Tmux } from './tmux.ts';
 import { ensureToken } from './token.ts';
+import { createTunnelMark } from './tunnel-mark.ts';
 
-export const loopback = '127.0.0.1';
 export const defaultPort = 4477;
 const defaultReconcileMs = 10_000;
 const defaultMachineScanWaitMs = 2000;
@@ -95,6 +106,8 @@ export interface ServerOptions {
   readonly claudeStopTimeoutMs?: number;
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
+  readonly remoteCheckMs?: number;
+  readonly admitsRemote?: RemoteAdmission;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
   readonly telegramConnector?: TelegramConnector;
@@ -130,6 +143,8 @@ interface Setup {
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
   readonly profileUpdater: ProfileUpdater;
+  readonly remote: RemoteAccess;
+  readonly devices: DeviceAccess;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -235,10 +250,27 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     bots.keepSpare();
     updater.recheckAll();
   });
+  const tunnelMark = createTunnelMark();
+  const devices = createDeviceAccess({ db });
+  const remote = createRemoteAccess({
+    home: options.home,
+    boardPort: port,
+    boardToken: token,
+    tunnelMark,
+    admitsRemote: options.admitsRemote ?? createRemoteAdmission(devices.deviceOfToken),
+    ...(options.remoteCheckMs === undefined ? {} : { checkMs: options.remoteCheckMs }),
+  });
   const setup: Setup = {
     home: options.home,
     db,
-    guard: createGuard(loopback, port, token, options.allowedOrigins ?? []),
+    guard: createGuard(
+      loopback,
+      port,
+      token,
+      options.allowedOrigins ?? [],
+      tunnelMark,
+      devices.deviceOfToken,
+    ),
     webRoot: options.webRoot,
     announceChange: changes.announce,
     tmux: createTmux(env),
@@ -258,6 +290,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     telegram,
     bots,
     profileUpdater: updater,
+    remote,
+    devices,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -274,6 +308,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     token,
     close: async () => {
       stopBeating();
+      await remote.stop();
       autoSender.stop();
       stopResuming();
       stopReconciling();
@@ -341,10 +376,15 @@ async function upgrade(
       rejectUpgrade(socket, 404);
       return;
     }
-    const refusal = refusalOf(setup.guard, request, 'credentials-or-query');
+    const requester = requesterOf(setup.guard, request, true);
+    const refusal = refusalOfRoute(requester, 'signed-in');
     if (refusal !== null) {
-      rejectUpgrade(socket, refusal === 'forbidden' ? 403 : 401);
+      rejectUpgrade(socket, refusal.status);
       return;
+    }
+    if (requester.kind === 'remote' && requester.deviceId !== null) {
+      setup.devices.holdSocket(requester.deviceId, socket);
+      setup.devices.noteSeen(requester.deviceId);
     }
     if (url.pathname === '/events') {
       changes.accept(request, socket, head);
@@ -402,20 +442,28 @@ async function dispatch(
   response: ServerResponse,
 ): Promise<void> {
   const url = parseUrl(request);
+  const method = request.method ?? 'GET';
   const isApi = url.pathname === '/api' || url.pathname.startsWith('/api/');
-  const refusal = refusalOf(setup.guard, request, isApi ? 'credentials' : 'none');
-  if (refusal !== null) {
-    sendJson(response, refusal === 'forbidden' ? 403 : 401, {
-      error: refusal === 'forbidden' ? 'Forbidden' : 'Missing or wrong token',
-    });
+  const requester = requesterOf(setup.guard, request, false);
+  if (!isApi) {
+    const refusal = refusalOfPage(setup, requester, method, url.pathname);
+    if (refusal !== null) {
+      sendJson(response, refusal.status, refusal.body);
+      return;
+    }
+    serveStatic(method, response, setup.webRoot, url.pathname);
     return;
   }
-  if (!isApi) {
-    serveStatic(request.method ?? 'GET', response, setup.webRoot, url.pathname);
+  const match = findRoute(apiRoutes, method, url.pathname);
+  const refusal = refusalOfRoute(requester, match?.route.access ?? 'signed-in');
+  if (refusal !== null) {
+    sendJson(response, refusal.status, refusal.body);
     return;
+  }
+  if (requester.kind === 'remote' && requester.deviceId !== null) {
+    setup.devices.noteSeen(requester.deviceId);
   }
   refuseNewerDatabase(setup.db);
-  const match = findRoute(apiRoutes, request.method ?? 'GET', url.pathname);
   if (match === null) throw new HttpError(404, 'No such endpoint');
   const rawBodyLimit = match.route.rawBodyLimit;
   const rawBody =
@@ -447,10 +495,47 @@ async function dispatch(
     profileUpdater: setup.profileUpdater,
     rawBody,
     contentType: request.headers['content-type'] ?? null,
+    remote: setup.remote,
+    devices: setup.devices,
+    viewer: requester.kind === 'remote' ? 'remote' : 'local',
   });
   if (result.file === undefined) sendJson(response, result.status, result.body);
   else sendFile(response, result.status, result.file);
   if (match.route.changesData) setup.announceChange();
+}
+
+interface Refusal {
+  readonly status: 401 | 403;
+  readonly body: { readonly error: string; readonly reason?: string };
+}
+
+const forbidden: Refusal = { status: 403, body: { error: 'Forbidden' } };
+const wrongToken: Refusal = { status: 401, body: { error: 'Missing or wrong token' } };
+const unpairedDevice: Refusal = {
+  status: 401,
+  body: { error: deviceNotPaired, reason: deviceNotPairedReason },
+};
+const notOnBoardMachine: Refusal = { status: 403, body: { error: onlyOnBoardMachine } };
+
+function refusalOfRoute(requester: Requester, access: RouteAccess): Refusal | null {
+  if (requester.kind === 'refused') return forbidden;
+  if (access === 'anyone') return null;
+  if (requester.kind === 'local') return requester.signedIn ? null : wrongToken;
+  if (access === 'board-machine') return notOnBoardMachine;
+  return requester.deviceId === null ? unpairedDevice : null;
+}
+
+function refusalOfPage(
+  setup: Setup,
+  requester: Requester,
+  method: string,
+  pathname: string,
+): Refusal | null {
+  if (requester.kind === 'refused') return forbidden;
+  if (requester.kind === 'local' || requester.deviceId !== null) return null;
+  const isRead = method === 'GET' || method === 'HEAD';
+  if (isRead && (pathname === '/pair' || isServableFile(setup.webRoot, pathname))) return null;
+  return unpairedDevice;
 }
 
 function refuseNewerDatabase(db: DatabaseSync): void {
@@ -473,7 +558,8 @@ function statusOf(error: unknown): number {
     error instanceof ProjectNotFound ||
     error instanceof SessionNotFound ||
     error instanceof SessionQuestionNotFound ||
-    error instanceof SpaceNotFound
+    error instanceof SpaceNotFound ||
+    error instanceof DeviceNotFound
   ) {
     return 404;
   }

@@ -1,0 +1,28 @@
+[Unit]
+Description=tracker relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tracker-relay
+Group=tracker-relay
+EnvironmentFile=/etc/tracker-relay/env
+WorkingDirectory=/opt/tracker-relay/app
+ExecStart=/opt/tracker-relay/node/bin/node /opt/tracker-relay/app/src/main.ts
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/tracker-relay
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target
