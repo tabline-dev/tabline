@@ -155,7 +155,6 @@ export async function handleHook(
       recordToolActivity(db, input.sessionId, { endsAsking: input.agentId === null });
       return;
     case 'subagent-stop':
-      recordToolActivity(db, input.sessionId, { endsAsking: false });
       return;
     case 'user-prompt-submit':
       submitPrompt(input, db, io);

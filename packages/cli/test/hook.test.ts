@@ -37,13 +37,17 @@ describe('recorded hook payloads', () => {
 describe('the plugin hooks', () => {
   const pluginHooks = fileURLToPath(new URL('../../../plugin/hooks/hooks.json', import.meta.url));
 
+  it('does not run trk when a subagent stops', () => {
+    const config = JSON.parse(readFileSync(pluginHooks, 'utf8')) as { hooks: object };
+    expect(Object.keys(config.hooks)).not.toContain('SubagentStop');
+  });
+
   it.each([
     ['PreToolUse', 'trk hook pre-tool-use'],
     ['PostToolUse', 'trk hook post-tool-use'],
     ['PostToolUseFailure', 'trk hook post-tool-use-failure'],
     ['PermissionDenied', 'trk hook permission-denied'],
     ['Interrupt', 'trk hook interrupt'],
-    ['SubagentStop', 'trk hook subagent-stop'],
     ['Notification', 'trk hook notification'],
     ['Stop', 'trk hook stop'],
   ])('runs trk on every %s', (hookEventName, command) => {
@@ -602,7 +606,6 @@ describe('session state hooks', () => {
   it.each([
     ['pre-tool-use', 'pre-tool-use'],
     ['post-tool-use', 'post-tool-use'],
-    ['subagent-stop', 'subagent-stop'],
   ])(
     'marks a done session working again on %s while the main agent is silent',
     (event, fixture) => {
@@ -613,6 +616,13 @@ describe('session state hooks', () => {
       expect(sessionIn(sandbox, 's1').state).toBe('working');
     },
   );
+
+  it('leaves a done session done when a subagent such as the away summary stops', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
+    sendHook(sandbox, 'subagent-stop', 'subagent-stop', 's1', { overrides: { agent_type: '' } });
+    expect(sessionIn(sandbox, 's1').state).toBe('done');
+  });
 
   it("leaves asking once the main agent's permitted tool has run", () => {
     const sandbox = createSandbox();

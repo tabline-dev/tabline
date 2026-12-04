@@ -32,9 +32,6 @@
         "hooks": [{ "type": "command", "command": "trk hook permission-denied", "timeout": 5 }]
       }
     ],
-    "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "trk hook subagent-stop", "timeout": 5 }] }
-    ],
     "UserPromptSubmit": [
       { "hooks": [{ "type": "command", "command": "trk hook user-prompt-submit", "timeout": 10 }] }
     ],
