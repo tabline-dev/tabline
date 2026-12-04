@@ -1,8 +1,8 @@
 import { BotFatherRefused } from '@tracker/core';
-import type { TelegramClient } from 'telegram';
+import type { TelegramClient } from 'teleproto';
 import { type BotFather, type BotFatherChat, conversationalBotFather } from './bot-father.ts';
-import { openGramJsClient, translatingFailures } from './gramjs-connection.ts';
 import type { TelegramCredentials } from './telegram-connection.ts';
+import { openTeleprotoClient, translatingFailures } from './teleproto-connection.ts';
 
 const botFatherPeer = 'BotFather';
 
@@ -18,20 +18,20 @@ export interface OpenBotFather {
   readonly close: () => Promise<void>;
 }
 
-export async function openGramJsBotFather(
+export async function openTeleprotoBotFather(
   credentials: TelegramCredentials,
   session: string,
 ): Promise<OpenBotFather> {
-  const { client } = await openGramJsClient(credentials, session);
+  const { client } = await openTeleprotoClient(credentials, session);
   return {
-    botFather: conversationalBotFather(gramJsBotFatherChat(client)),
+    botFather: conversationalBotFather(teleprotoBotFatherChat(client)),
     close: async () => {
       await client.destroy();
     },
   };
 }
 
-export function gramJsBotFatherChat(
+export function teleprotoBotFatherChat(
   client: TelegramClient,
   polling: ReplyPolling = defaultReplyPolling,
 ): BotFatherChat {

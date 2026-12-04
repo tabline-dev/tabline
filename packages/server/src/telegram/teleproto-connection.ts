@@ -1,22 +1,22 @@
 import { type TelegramAccountSummary, TelegramRequestFailed } from '@tracker/core';
-import { Api, TelegramClient } from 'telegram';
-import { FloodWaitError, RPCError } from 'telegram/errors/index.js';
-import { Logger, LogLevel } from 'telegram/extensions/Logger.js';
-import { computeCheck } from 'telegram/Password.js';
-import { StringSession } from 'telegram/sessions/index.js';
+import { Api, TelegramClient } from 'teleproto';
+import { FloodWaitError, RPCError } from 'teleproto/errors';
+import { Logger, LogLevel } from 'teleproto/extensions/Logger';
+import { computeCheck } from 'teleproto/Password';
+import { StringSession } from 'teleproto/sessions';
 import type { TelegramConnection, TelegramCredentials } from './telegram-connection.ts';
 
 const connectDeadlineMs = 15_000;
 
-export interface GramJsClient {
+export interface TeleprotoClient {
   readonly client: TelegramClient;
   readonly session: StringSession;
 }
 
-export async function openGramJsClient(
+export async function openTeleprotoClient(
   credentials: TelegramCredentials,
   session: string,
-): Promise<GramJsClient> {
+): Promise<TeleprotoClient> {
   const stringSession = new StringSession(session);
   const client = new TelegramClient(stringSession, credentials.apiId, credentials.apiHash, {
     connectionRetries: 2,
@@ -35,11 +35,11 @@ export async function openGramJsClient(
   return { client, session: stringSession };
 }
 
-export async function connectGramJs(
+export async function connectTeleproto(
   credentials: TelegramCredentials,
   session: string,
 ): Promise<TelegramConnection> {
-  const { client, session: stringSession } = await openGramJsClient(credentials, session);
+  const { client, session: stringSession } = await openTeleprotoClient(credentials, session);
   return {
     sendCode: (phone) =>
       translatingFailures(async () => (await client.sendCode(credentials, phone)).phoneCodeHash),

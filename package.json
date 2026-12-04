@@ -39,10 +39,7 @@
     "vitest": "5.1.2"
   },
   "allowScripts": {
-    "bufferutil@4.2.0": false,
-    "es5-ext@0.10.64": false,
     "fsevents@2.3.3": false,
-    "node-pty@1.1.0": true,
-    "utf-8-validate@5.0.10": false
+    "node-pty@1.1.0": true
   }
 }

@@ -183,7 +183,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const userHome = env['HOME'] ?? homedir();
   const telegram = createTelegramAccount({
     home: options.home,
-    connect: options.telegramConnector ?? connectThroughGramJs,
+    connect: options.telegramConnector ?? connectThroughTeleproto,
     checkWaitMs: options.telegramCheckWaitMs ?? defaultSessionCheckWaitMs,
   });
   void telegram.checkStoredSession();
@@ -241,9 +241,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   };
 }
 
-const connectThroughGramJs: TelegramConnector = async (credentials, session) => {
-  const { connectGramJs } = await import('./telegram/gramjs-connection.ts');
-  return connectGramJs(credentials, session);
+const connectThroughTeleproto: TelegramConnector = async (credentials, session) => {
+  const { connectTeleproto } = await import('./telegram/teleproto-connection.ts');
+  return connectTeleproto(credentials, session);
 };
 
 function startBoardHeartbeat(home: string): () => void {
