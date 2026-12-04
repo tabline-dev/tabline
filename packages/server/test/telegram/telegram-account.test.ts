@@ -13,6 +13,7 @@ import {
   createTelegramAccount,
   type TelegramAccount,
 } from '../../src/telegram/telegram-account.ts';
+import type { TelegramConnector } from '../../src/telegram/telegram-connection.ts';
 import { tempFolder } from '../temp-folder.ts';
 import { fakeBotFather } from './fake-bot-father.ts';
 import { type FakeTelegram, fakeTelegram } from './fake-telegram.ts';
@@ -22,20 +23,25 @@ interface Setup {
   readonly telegram: FakeTelegram;
   readonly account: TelegramAccount;
   readonly clock: { now: number };
+  readonly failures: unknown[];
 }
 
 const shortDeadlines = { signInMs: 40, checkMs: 40, closeMs: 20 };
 
 function setUp(telegram: FakeTelegram = fakeTelegram(), home = tempFolder('trk-telegram-')): Setup {
   const clock = { now: 1_000_000 };
+  const failures: unknown[] = [];
   const account = createTelegramAccount({
     home,
     connect: telegram.connect,
+    logFailure: (error) => {
+      failures.push(error);
+    },
     now: () => clock.now,
     checkWaitMs: 1000,
     deadlines: shortDeadlines,
   });
-  return { home, telegram, account, clock };
+  return { home, telegram, account, clock, failures };
 }
 
 const credentials = { apiId: 12345, apiHash: 'abc123hash', phone: '+15550001111' };
@@ -288,6 +294,49 @@ describe('Telegram account', () => {
     expect(mode(telegramAccountPath(setup.home))).toBe(0o600);
   });
 
+  it('logs why Telegram was out of reach before saying so in plain words', async () => {
+    const setup = setUp();
+    setup.telegram.world.unreachable = true;
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(TelegramSignInRefused);
+    expect(setup.failures).toEqual([new Error('connect ECONNREFUSED')]);
+  });
+
+  it('passes on a failure that is not Telegram refusing or out of reach instead of blaming the network', async () => {
+    const telegram = fakeTelegram();
+    const bug = new TypeError("Cannot read properties of undefined (reading 'phoneCodeHash')");
+    const broken: TelegramConnector = async (given, session) => ({
+      ...(await telegram.connect(given, session)),
+      sendCode: () => Promise.reject(bug),
+    });
+    const setup = setUp({ world: telegram.world, connect: broken });
+    await expect(setup.account.startSignIn(credentials)).rejects.toBe(bug);
+    expect((await setup.account.status()).state).toBe('signed-out');
+    expect(telegram.world.openConnections).toBe(0);
+  });
+
+  it('logs a failure that is not Telegram refusing or out of reach during a background session check', async () => {
+    const telegram = fakeTelegram();
+    const home = tempFolder('trk-telegram-');
+    await signIn(setUp(telegram, home));
+    const bug = new TypeError('user.id.toString is not a function');
+    const broken: TelegramConnector = async (given, session) => ({
+      ...(await telegram.connect(given, session)),
+      currentUser: () => Promise.reject(bug),
+    });
+    const setup = setUp({ world: telegram.world, connect: broken }, home);
+    await setup.account.checkStoredSession();
+    expect(setup.failures).toEqual([bug]);
+    expect((await setup.account.status()).state).toBe('signed-in');
+  });
+
+  it('does not log a session check that finds Telegram out of reach', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.unreachable = true;
+    await setup.account.checkStoredSession();
+    expect(setup.failures).toEqual([]);
+  });
+
   it('disconnects and closes at once while a code request hangs', async () => {
     const setup = setUp();
     await setup.account.startSignIn(credentials);
@@ -340,6 +389,7 @@ describe('Telegram account', () => {
     const account = createTelegramAccount({
       home,
       connect: telegram.connect,
+      logFailure: () => undefined,
       checkWaitMs: 200,
       deadlines: { signInMs: 10_000, checkMs: 10_000, closeMs: 20 },
     });
@@ -416,6 +466,7 @@ describe('Telegram account', () => {
     const account = createTelegramAccount({
       home,
       connect: telegram.connect,
+      logFailure: () => undefined,
       idleCloseMs: 30,
       deadlines: shortDeadlines,
     });

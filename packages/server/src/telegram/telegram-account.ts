@@ -70,6 +70,7 @@ export interface TelegramAccount {
 export interface TelegramAccountOptions {
   readonly home: string;
   readonly connect: TelegramConnector;
+  readonly logFailure: (error: unknown) => void;
   readonly now?: () => number;
   readonly checkWaitMs?: number;
   readonly deadlines?: TelegramDeadlines;
@@ -89,7 +90,7 @@ interface LoginInProgress {
 }
 
 export function createTelegramAccount(options: TelegramAccountOptions): TelegramAccount {
-  const { home } = options;
+  const { home, logFailure } = options;
   const now = options.now ?? Date.now;
   const checkWaitMs = options.checkWaitMs ?? defaultSessionCheckWaitMs;
   const deadlines = options.deadlines ?? defaultTelegramDeadlines;
@@ -144,6 +145,20 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
       throw new TelegramSignInNotWaiting(stage === 'awaiting-code' ? 'code' : 'password');
     }
     return login;
+  };
+
+  const logUnexpected = (error: unknown) => {
+    if (!(error instanceof TelegramRequestFailed)) logFailure(error);
+  };
+
+  const refusingInPlainWords = async <T>(request: () => Promise<T>): Promise<T> => {
+    try {
+      return await request();
+    } catch (error) {
+      if (!(error instanceof TelegramRequestFailed)) throw error;
+      if (error.code === 'UNREACHABLE') logFailure(error.cause ?? error);
+      throw new TelegramSignInRefused(plainReasonOf(error));
+    }
   };
 
   const signInStep = <T>(request: () => Promise<T>) =>
@@ -204,8 +219,8 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
         withinDeadline(connection.currentUser(), deadlines.checkMs),
       );
       if (expiredSession === stored.session) expiredSession = null;
-    } catch {
-      return;
+    } catch (error) {
+      logUnexpected(error);
     }
   };
 
@@ -294,14 +309,16 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
         sharedBefore?.session === stored?.session ? sharedBefore?.connection : undefined;
       if (sharedBefore !== null && taken === undefined) await closeQuietly(sharedBefore.connection);
       if (stored === null) return;
-      await quietly(async () => {
+      try {
         const connection = taken ?? (await connect(stored, stored.session, deadlines.checkMs));
         try {
           await withinDeadline(connection.logOut(), deadlines.checkMs);
         } finally {
           await closeQuietly(connection);
         }
-      });
+      } catch (error) {
+        logUnexpected(error);
+      }
     },
     checkStoredSession: async () => {
       const stored = readTelegramAccount(home);
@@ -340,7 +357,11 @@ async function withinDeadline<T>(work: Promise<T>, deadlineMs: number): Promise<
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(() => {
-      reject(new TelegramRequestFailed('UNREACHABLE'));
+      reject(
+        new TelegramRequestFailed('UNREACHABLE', null, {
+          cause: new Error(`Telegram did not answer within ${String(deadlineMs)} ms`),
+        }),
+      );
     }, deadlineMs);
   });
   try {
@@ -367,7 +388,7 @@ async function connectWithin(
   } catch (error) {
     gaveUp = true;
     connecting.catch(() => undefined);
-    throw error instanceof TelegramRequestFailed ? error : new TelegramRequestFailed('UNREACHABLE');
+    throw error;
   }
 }
 
@@ -376,18 +397,6 @@ async function quietly(work: () => Promise<void>): Promise<void> {
     await work();
   } catch {
     return;
-  }
-}
-
-async function refusingInPlainWords<T>(request: () => Promise<T>): Promise<T> {
-  try {
-    return await request();
-  } catch (error) {
-    throw new TelegramSignInRefused(
-      plainReasonOf(
-        error instanceof TelegramRequestFailed ? error : new TelegramRequestFailed('UNREACHABLE'),
-      ),
-    );
   }
 }
 

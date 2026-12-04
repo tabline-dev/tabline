@@ -26,6 +26,9 @@ export type StuckCall = 'connect' | 'sendCode' | 'signIn' | 'currentUser' | 'log
 
 const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
+const unreachable = (cause: string) =>
+  new TelegramRequestFailed('UNREACHABLE', null, { cause: new Error(cause) });
+
 export interface FakeTelegram {
   readonly world: FakeTelegramWorld;
   readonly connect: TelegramConnector;
@@ -50,7 +53,7 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
   };
   let sessionCount = 0;
   const connect: TelegramConnector = (credentials, session) => {
-    if (world.unreachable) return Promise.reject(new Error('connect ECONNREFUSED'));
+    if (world.unreachable) return Promise.reject(unreachable('connect ECONNREFUSED'));
     if (world.stuck.has('connect')) return never();
     world.openConnections += 1;
     world.mostOpenConnections = Math.max(world.mostOpenConnections, world.openConnections);
@@ -107,7 +110,7 @@ function fakeConnection(
     currentUser: () => {
       world.currentUserChecks.push(session);
       if (world.stuck.has('currentUser')) return never();
-      if (world.unreachable) return Promise.reject(new Error('socket closed'));
+      if (world.unreachable) return Promise.reject(unreachable('socket closed'));
       if (world.revokedSessions.has(session)) {
         return Promise.reject(new TelegramRequestFailed('AUTH_KEY_UNREGISTERED'));
       }
@@ -115,7 +118,7 @@ function fakeConnection(
     },
     logOut: () => {
       if (world.stuck.has('logOut')) return never();
-      if (world.unreachable) return Promise.reject(new Error('socket closed'));
+      if (world.unreachable) return Promise.reject(unreachable('socket closed'));
       world.loggedOutSessions.push(session);
       return Promise.resolve();
     },

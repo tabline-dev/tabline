@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { telegramAccountPath } from '@tracker/core';
+import { errorLogPath, telegramAccountPath } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
+import type { TelegramConnector } from '../../src/telegram/telegram-connection.ts';
 import { startTestServer, type TestServer } from '../harness.ts';
 import { tempFolder } from '../temp-folder.ts';
 import { type FakeTelegram, fakeTelegram } from './fake-telegram.ts';
@@ -174,6 +175,38 @@ describe('Telegram API', () => {
       status: 400,
       body: { error: 'Could not reach Telegram. Check the internet connection and try again.' },
     });
+  });
+
+  it('writes why Telegram was out of reach to the error log', async () => {
+    const { server, telegram } = await startBoard();
+    telegram.world.unreachable = true;
+    await server.api('POST', '/api/telegram/sign-in', signInBody);
+    expect(readFileSync(errorLogPath(server.home), 'utf8')).toContain(
+      'server: Error: connect ECONNREFUSED',
+    );
+  });
+
+  it('answers a sign-in that fails for a reason other than Telegram with a plain 500 and logs the original error', async () => {
+    const telegram = fakeTelegram();
+    const broken: TelegramConnector = async (credentials, session) => ({
+      ...(await telegram.connect(credentials, session)),
+      sendCode: () =>
+        Promise.reject(
+          new TypeError("Cannot read properties of undefined (reading 'phoneCodeHash')"),
+        ),
+    });
+    const { server } = await startBoard({ world: telegram.world, connect: broken });
+    expect(await server.api('POST', '/api/telegram/sign-in', signInBody)).toEqual({
+      status: 500,
+      body: { error: 'Internal error' },
+    });
+    const log = readFileSync(errorLogPath(server.home), 'utf8');
+    expect(log).toContain(
+      "server: TypeError: Cannot read properties of undefined (reading 'phoneCodeHash')",
+    );
+    expect(log).toContain('    at ');
+    expect(log).not.toContain(signInBody.apiHash);
+    expect(log).not.toContain(signInBody.phone);
   });
 
   it('cancels a login in progress and keeps the stored account of an expired session', async () => {

@@ -1,6 +1,6 @@
 import { type IncomingHttpHeaders, request } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
-import { databasePath, openDatabase } from '@tracker/core';
+import { databasePath, openDatabase, TelegramRequestFailed } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
@@ -48,7 +48,11 @@ export interface TestServerOptions {
 }
 
 const telegramOutOfReach: TelegramConnector = () =>
-  Promise.reject(new Error('Tests never reach Telegram'));
+  Promise.reject(
+    new TelegramRequestFailed('UNREACHABLE', null, {
+      cause: new Error('Tests never reach Telegram'),
+    }),
+  );
 
 function isolatedEnv(): NodeJS.ProcessEnv {
   return {

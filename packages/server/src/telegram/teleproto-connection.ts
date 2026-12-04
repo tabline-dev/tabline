@@ -10,7 +10,7 @@ import type { TelegramConnection, TelegramCredentials } from './telegram-connect
 import { botFatherMessagesOf, polledBotFatherChat } from './teleproto-bot-father.ts';
 import {
   destroyQuietly,
-  requestFailureOf,
+  failureOf,
   translatingFailures,
   withinDeadline,
 } from './teleproto-requests.ts';
@@ -37,12 +37,14 @@ export async function openTeleprotoClient(
   });
   try {
     const connected = await withinDeadline(client.connect(), connectDeadlineMs);
-    if (!connected) throw new TelegramRequestFailed('UNREACHABLE');
+    if (!connected) {
+      throw new TelegramRequestFailed('UNREACHABLE', null, {
+        cause: new Error('teleproto could not open a connection to Telegram'),
+      });
+    }
   } catch (error) {
     await destroyQuietly(client);
-    throw error instanceof RPCError
-      ? requestFailureOf(error)
-      : new TelegramRequestFailed('UNREACHABLE');
+    throw failureOf(error);
   }
   return { client, session: stringSession };
 }

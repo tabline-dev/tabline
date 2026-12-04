@@ -213,6 +213,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const telegram = createTelegramAccount({
     home: options.home,
     connect: options.telegramConnector ?? connectThroughTeleproto,
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
     checkWaitMs: options.telegramCheckWaitMs ?? defaultSessionCheckWaitMs,
   });
   let profileUpdater: ProfileUpdater | null = null;
@@ -577,7 +580,13 @@ function statusOf(error: unknown): number {
 }
 
 function logFailure(home: string, error: unknown): void {
-  logLine(home, error instanceof Error ? (error.stack ?? error.message) : String(error));
+  logLine(home, error instanceof Error ? describedError(error) : String(error));
+}
+
+function describedError(error: Error): string {
+  const described = error.stack ?? `${error.name}: ${error.message}`;
+  const className = error.constructor.name;
+  return described.startsWith(className) ? described : `${className} ${described}`;
 }
 
 function logLine(home: string, line: string): void {

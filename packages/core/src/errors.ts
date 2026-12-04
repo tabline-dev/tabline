@@ -1,6 +1,6 @@
 export class TrackerError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = new.target.name;
   }
 }
@@ -197,8 +197,8 @@ export class TelegramRequestFailed extends TrackerError {
   readonly code: string;
   readonly waitSeconds: number | null;
 
-  constructor(code: string, waitSeconds: number | null = null) {
-    super(`Telegram refused the request: ${code}`);
+  constructor(code: string, waitSeconds: number | null = null, options?: ErrorOptions) {
+    super(`Telegram refused the request: ${code}`, options);
     this.code = code;
     this.waitSeconds = waitSeconds;
   }
