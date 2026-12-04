@@ -15,7 +15,7 @@ import {
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { hookInput, sendHook, sessionIn } from './hook-fixtures.ts';
-import { createSandbox, type Sandbox, type TrkResult } from './sandbox.ts';
+import { createSandbox, type RunningTrk, type Sandbox } from './sandbox.ts';
 
 const fixture = 'pre-tool-use-ask-user-question';
 const cacheQuestion = 'Which database should the cache use?';
@@ -54,7 +54,7 @@ function boardRunsIn(sandbox: Sandbox): void {
   beatBoardHeartbeat(sandbox.home);
 }
 
-function askInBackground(sandbox: Sandbox, env: NodeJS.ProcessEnv = {}): Promise<TrkResult> {
+function askInBackground(sandbox: Sandbox, env: NodeJS.ProcessEnv = {}): RunningTrk {
   return sandbox.start(['hook', 'pre-tool-use'], {
     stdin: hookInput(fixture, { session_id: 's1', cwd: sandbox.project }),
     env,
@@ -115,7 +115,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     withDatabase(sandbox, (db) => {
       releaseSessionQuestion(db, 's1', question.id);
     });
-    await asked;
+    await asked.finished;
   });
 
   it('prints the allow decision with the original questions and the answers stored by the board', async () => {
@@ -129,7 +129,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
         [platformQuestion]: 'Linux, macOS',
       }),
     );
-    const result = await asked;
+    const result = await asked.finished;
     expect(result.status).toBe(0);
     expect(JSON.parse(result.stdout)).toEqual({
       hookSpecificOutput: {
@@ -155,7 +155,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
         [platformQuestion]: 'Linux',
       }),
     );
-    const output: unknown = JSON.parse((await asked).stdout);
+    const output: unknown = JSON.parse((await asked.finished).stdout);
     expect(output).toMatchObject({
       hookSpecificOutput: {
         updatedInput: { answers: { [cacheQuestion]: 'Postgres, since we already run it' } },
@@ -171,14 +171,14 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     withDatabase(sandbox, (db) => {
       releaseSessionQuestion(db, 's1', question.id);
     });
-    expect(await asked).toMatchObject({ status: 0, stdout: '' });
+    expect(await asked.finished).toMatchObject({ status: 0, stdout: '' });
     expect(questionOnCard(sandbox)).toBeNull();
   });
 
   it('prints nothing and leaves the card when nobody answers in time', async () => {
     const sandbox = sessionOnCard();
     boardRunsIn(sandbox);
-    const result = await askInBackground(sandbox, { TRK_QUESTION_WAIT_MS: '300' });
+    const result = await askInBackground(sandbox, { TRK_QUESTION_WAIT_MS: '300' }).finished;
     expect(result).toMatchObject({ status: 0, stdout: '' });
     expect(questionOnCard(sandbox)).toBeNull();
   });
@@ -195,7 +195,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
         [platformQuestion]: 'Windows',
       }),
     );
-    expect(JSON.parse((await asked).stdout)).toMatchObject({
+    expect(JSON.parse((await asked.finished).stdout)).toMatchObject({
       hookSpecificOutput: { permissionDecision: 'allow' },
     });
     expect(sessionIn(sandbox, 's1').state).toBe('paused');
@@ -207,8 +207,59 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     const asked = askInBackground(sandbox);
     await questionShownOnCard(sandbox);
     sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1');
-    expect(await asked).toMatchObject({ status: 0, stdout: '' });
+    expect(await asked.finished).toMatchObject({ status: 0, stdout: '' });
     expect(questionOnCard(sandbox)).toBeNull();
+  });
+
+  it.each(['SIGTERM', 'SIGINT', 'SIGHUP'] as const)(
+    'takes the question off the card when the waiting hook gets %s',
+    async (signal) => {
+      const sandbox = sessionOnCard();
+      boardRunsIn(sandbox);
+      const asked = askInBackground(sandbox);
+      await questionShownOnCard(sandbox);
+      asked.send(signal);
+      expect(await asked.finished).toMatchObject({ status: 0, stdout: '' });
+      expect(questionOnCard(sandbox)).toBeNull();
+    },
+  );
+
+  it('takes the question off the card and prints nothing when the user sends a new prompt', async () => {
+    const sandbox = sessionOnCard();
+    boardRunsIn(sandbox);
+    const asked = askInBackground(sandbox);
+    await questionShownOnCard(sandbox);
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(questionOnCard(sandbox)).toBeNull();
+    expect(await asked.finished).toMatchObject({ status: 0, stdout: '' });
+    expect(sessionIn(sandbox, 's1').state).toBe('working');
+  });
+
+  it('takes the question off the card and ends asking when the session starts another tool', async () => {
+    const sandbox = sessionOnCard();
+    boardRunsIn(sandbox);
+    const asked = askInBackground(sandbox);
+    await questionShownOnCard(sandbox);
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    expect(questionOnCard(sandbox)).toBeNull();
+    expect(await asked.finished).toMatchObject({ status: 0, stdout: '' });
+    expect(sessionIn(sandbox, 's1').state).toBe('working');
+  });
+
+  it('keeps the question on the card while a subagent of the session uses a tool', async () => {
+    const sandbox = sessionOnCard();
+    boardRunsIn(sandbox);
+    const asked = askInBackground(sandbox);
+    const question = await questionShownOnCard(sandbox);
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', {
+      overrides: { agent_id: 'agent-1', agent_type: 'Explore' },
+    });
+    expect(questionOnCard(sandbox)?.id).toBe(question.id);
+    expect(sessionIn(sandbox, 's1').state).toBe('asking');
+    withDatabase(sandbox, (db) => {
+      releaseSessionQuestion(db, 's1', question.id);
+    });
+    await asked.finished;
   });
 });
 

@@ -191,8 +191,11 @@ export function settleQuestionOfToolUse(db: DatabaseSync, toolUseId: string): vo
   ).run(toolUseId);
 }
 
-export function settleQuestionsOfSession(db: DatabaseSync, sessionId: string): void {
-  db.prepare(
-    `UPDATE session_question SET settled_at = ${nowSql} WHERE session_id = ? AND settled_at IS NULL`,
-  ).run(sessionId);
+export function settleQuestionsOfSession(db: DatabaseSync, sessionId: string): boolean {
+  const settled = db
+    .prepare(
+      `UPDATE session_question SET settled_at = ${nowSql} WHERE session_id = ? AND settled_at IS NULL`,
+    )
+    .run(sessionId);
+  return settled.changes > 0;
 }

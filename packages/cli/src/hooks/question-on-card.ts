@@ -22,6 +22,8 @@ export const askUserQuestionTool = 'AskUserQuestion';
 export const questionPollMs = 500;
 export const questionWaitMs = 540_000;
 
+const hangupSignals: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
+
 type Answered = Extract<QuestionReply, { kind: 'answered' }>;
 
 interface PendingQuestion {
@@ -67,16 +69,31 @@ async function replyWithin(
   questionId: number,
   home: string,
   waitMs: number,
+  hungUp: AbortSignal,
 ): Promise<Answered | null> {
   const deadline = Date.now() + waitMs;
   for (;;) {
+    if (hungUp.aborted) return null;
     const reply = questionReplyOf(db, questionId);
     if (reply.kind === 'answered') return reply;
     if (reply.kind === 'released') return null;
     const left = deadline - Date.now();
     if (left <= 0 || !boardIsRunning(home)) return null;
-    await sleep(Math.min(questionPollMs, left));
+    await sleep(Math.min(questionPollMs, left), undefined, { signal: hungUp }).catch(
+      () => undefined,
+    );
   }
+}
+
+function abortedOnHangup<T>(work: (hungUp: AbortSignal) => Promise<T>): Promise<T> {
+  const hangup = new AbortController();
+  const hangUp = (): void => {
+    hangup.abort();
+  };
+  for (const signal of hangupSignals) process.on(signal, hangUp);
+  return work(hangup.signal).finally(() => {
+    for (const signal of hangupSignals) process.off(signal, hangUp);
+  });
 }
 
 export async function askOnTheCard(input: HookInput, db: DatabaseSync, io: Io): Promise<void> {
@@ -93,7 +110,9 @@ export async function askOnTheCard(input: HookInput, db: DatabaseSync, io: Io): 
   });
   recordQuestion(db, pending.sessionId, pending.questions[0]?.question ?? null);
   try {
-    const reply = await replyWithin(db, questionId, home, waitMsOf(io.env));
+    const reply = await abortedOnHangup((hungUp) =>
+      replyWithin(db, questionId, home, waitMsOf(io.env), hungUp),
+    );
     if (reply === null) return;
     io.out(
       JSON.stringify({

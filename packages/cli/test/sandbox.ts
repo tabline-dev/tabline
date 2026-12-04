@@ -19,12 +19,17 @@ export interface RunOptions {
   readonly cwd?: string;
 }
 
+export interface RunningTrk {
+  readonly finished: Promise<TrkResult>;
+  readonly send: (signal: NodeJS.Signals) => void;
+}
+
 export interface Sandbox {
   readonly root: string;
   readonly home: string;
   readonly project: string;
   readonly run: (args: readonly string[], options?: RunOptions) => TrkResult;
-  readonly start: (args: readonly string[], options?: RunOptions) => Promise<TrkResult>;
+  readonly start: (args: readonly string[], options?: RunOptions) => RunningTrk;
 }
 
 export function createGitRepo(path: string): string {
@@ -53,12 +58,15 @@ export function createSandbox(): Sandbox {
       });
       return { status: result.status, stdout: result.stdout, stderr: result.stderr };
     },
-    start: (args, options = {}) =>
-      new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, [mainPath, ...args], {
-          cwd: options.cwd ?? project,
-          env: { PATH: process.env['PATH'], TRK_HOME: home, ...options.env },
-        });
+    start: (args, options = {}) => {
+      const child = spawn(process.execPath, [mainPath, ...args], {
+        cwd: options.cwd ?? project,
+        env: { PATH: process.env['PATH'], TRK_HOME: home, ...options.env },
+      });
+      onTestFinished(() => {
+        child.kill('SIGKILL');
+      });
+      const finished = new Promise<TrkResult>((resolve, reject) => {
         let stdout = '';
         let stderr = '';
         child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
@@ -71,7 +79,14 @@ export function createSandbox(): Sandbox {
         child.on('close', (status) => {
           resolve({ status, stdout, stderr });
         });
-        child.stdin.end(options.stdin ?? '');
-      }),
+      });
+      child.stdin.end(options.stdin ?? '');
+      return {
+        finished,
+        send: (signal) => {
+          child.kill(signal);
+        },
+      };
+    },
   };
 }

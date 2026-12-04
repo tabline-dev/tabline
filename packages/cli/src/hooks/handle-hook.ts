@@ -146,9 +146,7 @@ export async function handleHook(
         await askOnTheCard(input, db, io);
         return;
       }
-      if (!deniedWhilePaused(input, db, io)) {
-        recordToolActivity(db, input.sessionId, { endsAsking: false });
-      }
+      startTool(input, db, io);
       return;
     case 'post-tool-use':
     case 'post-tool-use-failure':
@@ -185,6 +183,12 @@ export async function handleHook(
     default:
       throw new Error(`Unknown hook event: ${event}`);
   }
+}
+
+function startTool(input: HookInput, db: DatabaseSync, io: Io): void {
+  const abandonedQuestion = input.agentId === null && settleQuestionsOfSession(db, input.sessionId);
+  if (deniedWhilePaused(input, db, io)) return;
+  recordToolActivity(db, input.sessionId, { endsAsking: abandonedQuestion });
 }
 
 function recordNotification(input: HookInput, db: DatabaseSync, io: Io): void {
@@ -369,6 +373,7 @@ function deniedWhilePaused(input: HookInput, db: DatabaseSync, io: Io): boolean 
 }
 
 function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
+  settleQuestionsOfSession(db, input.sessionId);
   const sighted = sight(input, db, io);
   const reason = promptBlockOf(db, sighted.id);
   if (reason !== null) {
