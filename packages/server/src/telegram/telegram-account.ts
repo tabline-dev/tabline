@@ -21,6 +21,18 @@ import type {
 export const sessionCheckIntervalMs = 60_000;
 export const defaultSessionCheckWaitMs = 3000;
 
+export interface TelegramDeadlines {
+  readonly signInMs: number;
+  readonly checkMs: number;
+  readonly closeMs: number;
+}
+
+export const defaultTelegramDeadlines: TelegramDeadlines = {
+  signInMs: 30_000,
+  checkMs: 15_000,
+  closeMs: 3000,
+};
+
 const expiredSessionCodes = new Set([
   'AUTH_KEY_UNREGISTERED',
   'AUTH_KEY_INVALID',
@@ -44,6 +56,7 @@ export interface TelegramAccount {
   readonly startSignIn: (request: SignInRequest) => Promise<void>;
   readonly submitCode: (code: string) => Promise<void>;
   readonly submitPassword: (password: string) => Promise<void>;
+  readonly cancelSignIn: () => Promise<void>;
   readonly disconnect: () => Promise<void>;
   readonly checkStoredSession: () => Promise<void>;
   readonly close: () => Promise<void>;
@@ -54,6 +67,7 @@ export interface TelegramAccountOptions {
   readonly connect: TelegramConnector;
   readonly now?: () => number;
   readonly checkWaitMs?: number;
+  readonly deadlines?: TelegramDeadlines;
 }
 
 interface LoginInProgress {
@@ -64,9 +78,14 @@ interface LoginInProgress {
 }
 
 export function createTelegramAccount(options: TelegramAccountOptions): TelegramAccount {
-  const { home, connect } = options;
+  const { home } = options;
   const now = options.now ?? Date.now;
   const checkWaitMs = options.checkWaitMs ?? defaultSessionCheckWaitMs;
+  const deadlines = options.deadlines ?? defaultTelegramDeadlines;
+  const closeQuietly = (connection: TelegramConnection) =>
+    quietly(() => withinDeadline(connection.close(), deadlines.closeMs));
+  const connect = (credentials: TelegramCredentials, session: string, deadlineMs: number) =>
+    connectWithin(options.connect, credentials, session, deadlineMs, closeQuietly);
   let login: LoginInProgress | null = null;
   let expiredSession: string | null = null;
   let lastCheckAt: number | null = null;
@@ -85,7 +104,14 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     if (abandoned !== null) await closeQuietly(abandoned.connection);
   };
 
+  const requireStillCurrent = (current: LoginInProgress) => {
+    if (login !== current) {
+      throw new TelegramSignInNotWaiting(current.stage === 'awaiting-code' ? 'code' : 'password');
+    }
+  };
+
   const finishLogin = async (current: LoginInProgress, user: TelegramAccountSummary) => {
+    requireStillCurrent(current);
     const { apiId, apiHash } = current.request;
     writeTelegramAccount(home, {
       apiId,
@@ -105,12 +131,14 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     return login;
   };
 
+  const signInStep = <T>(request: () => Promise<T>) =>
+    refusingInPlainWords(() => withinDeadline(request(), deadlines.signInMs));
+
   const checkSession = async (stored: StoredTelegramAccount) => {
-    lastCheckAt = now();
     let connection: TelegramConnection | null = null;
     try {
-      connection = await connect(stored, stored.session);
-      await connection.currentUser();
+      connection = await connect(stored, stored.session, deadlines.checkMs);
+      await withinDeadline(connection.currentUser(), deadlines.checkMs);
       if (expiredSession === stored.session) expiredSession = null;
     } catch (error) {
       if (error instanceof TelegramRequestFailed && expiredSessionCodes.has(error.code)) {
@@ -122,20 +150,28 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   };
 
   const startCheck = (stored: StoredTelegramAccount): Promise<void> => {
-    runningCheck ??= checkSession(stored).finally(() => {
-      runningCheck = null;
-    });
+    if (runningCheck === null) {
+      lastCheckAt = now();
+      runningCheck = checkSession(stored).finally(() => {
+        runningCheck = null;
+      });
+    }
     return runningCheck;
   };
 
   const checkIsDue = () => lastCheckAt === null || now() - lastCheckAt >= sessionCheckIntervalMs;
+
+  const waitLeftForRunningCheck = () =>
+    runningCheck === null || lastCheckAt === null ? 0 : lastCheckAt + checkWaitMs - now();
 
   return {
     status: async () => {
       if (login !== null) return { state: login.stage, account: null };
       const stored = readTelegramAccount(home);
       if (stored === null) return { state: 'signed-out', account: null };
-      if (checkIsDue() || runningCheck !== null) await within(startCheck(stored), checkWaitMs);
+      if (checkIsDue()) startCheck(stored).catch(() => undefined);
+      const waitLeft = waitLeftForRunningCheck();
+      if (runningCheck !== null && waitLeft > 0) await within(runningCheck, waitLeft);
       return {
         state: expiredSession === stored.session ? 'session-expired' : 'signed-in',
         account: summaryOf(stored),
@@ -148,11 +184,11 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
           throw new TelegramAlreadySignedIn();
         }
         await abandonLogin();
-        const connection = await refusingInPlainWords(() => connect(request, ''));
+        const connection = await refusingInPlainWords(() =>
+          connect(request, '', deadlines.signInMs),
+        );
         try {
-          const phoneCodeHash = await refusingInPlainWords(() =>
-            connection.sendCode(request.phone),
-          );
+          const phoneCodeHash = await signInStep(() => connection.sendCode(request.phone));
           login = { connection, request, phoneCodeHash, stage: 'awaiting-code' };
         } catch (error) {
           await closeQuietly(connection);
@@ -162,10 +198,11 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     submitCode: (code) =>
       inTurn(async () => {
         const current = loginWaitingFor('awaiting-code');
-        const outcome = await refusingInPlainWords(() =>
+        const outcome = await signInStep(() =>
           current.connection.signIn(current.request.phone, current.phoneCodeHash, code),
         );
         if (outcome === 'password-needed') {
+          requireStillCurrent(current);
           current.stage = 'awaiting-password';
           return;
         }
@@ -174,23 +211,31 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     submitPassword: (password) =>
       inTurn(async () => {
         const current = loginWaitingFor('awaiting-password');
-        const user = await refusingInPlainWords(() => current.connection.checkPassword(password));
+        const user = await signInStep(() => current.connection.checkPassword(password));
         await finishLogin(current, user);
       }),
-    disconnect: () =>
-      inTurn(async () => {
-        await abandonLogin();
-        const stored = readTelegramAccount(home);
-        if (stored !== null) await logOutQuietly(connect, stored);
-        deleteTelegramAccount(home);
-        expiredSession = null;
-        lastCheckAt = null;
-      }),
+    cancelSignIn: abandonLogin,
+    disconnect: async () => {
+      await abandonLogin();
+      const stored = readTelegramAccount(home);
+      deleteTelegramAccount(home);
+      expiredSession = null;
+      lastCheckAt = null;
+      if (stored === null) return;
+      await quietly(async () => {
+        const connection = await connect(stored, stored.session, deadlines.checkMs);
+        try {
+          await withinDeadline(connection.logOut(), deadlines.checkMs);
+        } finally {
+          await closeQuietly(connection);
+        }
+      });
+    },
     checkStoredSession: async () => {
       const stored = readTelegramAccount(home);
       if (stored !== null) await startCheck(stored);
     },
-    close: () => inTurn(abandonLogin),
+    close: abandonLogin,
   };
 }
 
@@ -204,32 +249,52 @@ async function within(work: Promise<void>, waitMs: number): Promise<void> {
     timer = setTimeout(resolve, waitMs);
   });
   try {
-    await Promise.race([work, timeout]);
+    await Promise.race([work.catch(() => undefined), timeout]);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function closeQuietly(connection: TelegramConnection): Promise<void> {
+async function withinDeadline<T>(work: Promise<T>, deadlineMs: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new TelegramRequestFailed('UNREACHABLE'));
+    }, deadlineMs);
+  });
   try {
-    await connection.close();
-  } catch {
-    return;
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-async function logOutQuietly(
-  connect: TelegramConnector,
-  stored: StoredTelegramAccount,
-): Promise<void> {
-  let connection: TelegramConnection | null = null;
+async function connectWithin(
+  connector: TelegramConnector,
+  credentials: TelegramCredentials,
+  session: string,
+  deadlineMs: number,
+  closeLate: (connection: TelegramConnection) => Promise<void>,
+): Promise<TelegramConnection> {
+  let gaveUp = false;
+  const connecting = connector(credentials, session).then(async (connection) => {
+    if (gaveUp) await closeLate(connection);
+    return connection;
+  });
   try {
-    connection = await connect(stored, stored.session);
-    await connection.logOut();
+    return await withinDeadline(connecting, deadlineMs);
+  } catch (error) {
+    gaveUp = true;
+    connecting.catch(() => undefined);
+    throw error instanceof TelegramRequestFailed ? error : new TelegramRequestFailed('UNREACHABLE');
+  }
+}
+
+async function quietly(work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
   } catch {
     return;
-  } finally {
-    if (connection !== null) await closeQuietly(connection);
   }
 }
 
@@ -237,10 +302,11 @@ async function refusingInPlainWords<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (error) {
-    if (error instanceof TelegramRequestFailed) {
-      throw new TelegramSignInRefused(plainReasonOf(error));
-    }
-    throw error;
+    throw new TelegramSignInRefused(
+      plainReasonOf(
+        error instanceof TelegramRequestFailed ? error : new TelegramRequestFailed('UNREACHABLE'),
+      ),
+    );
   }
 }
 

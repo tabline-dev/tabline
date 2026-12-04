@@ -5,6 +5,7 @@ import type {
 } from '@tracker/core/types';
 import { type SyntheticEvent, useEffect, useState } from 'react';
 import {
+  cancelTelegramSignIn,
   disconnectTelegram,
   getTelegramStatus,
   sendTelegramCode,
@@ -174,7 +175,7 @@ function SecretStep({ label, hidden, hint, submit, onStatus }: SecretStepProps) 
           disabled={startOver.pending}
           onClick={() => {
             startOver.perform(async () => {
-              onStatus(await disconnectTelegram());
+              onStatus(await cancelTelegramSignIn());
             });
           }}
         >

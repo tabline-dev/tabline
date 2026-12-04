@@ -21,6 +21,8 @@ interface Setup {
   readonly clock: { now: number };
 }
 
+const shortDeadlines = { signInMs: 40, checkMs: 40, closeMs: 20 };
+
 function setUp(telegram: FakeTelegram = fakeTelegram(), home = tempFolder('trk-telegram-')): Setup {
   const clock = { now: 1_000_000 };
   const account = createTelegramAccount({
@@ -28,6 +30,7 @@ function setUp(telegram: FakeTelegram = fakeTelegram(), home = tempFolder('trk-t
     connect: telegram.connect,
     now: () => clock.now,
     checkWaitMs: 1000,
+    deadlines: shortDeadlines,
   });
   return { home, telegram, account, clock };
 }
@@ -240,5 +243,111 @@ describe('Telegram account', () => {
     await setup.account.startSignIn(credentials);
     await setup.account.close();
     expect(setup.telegram.world.openConnections).toBe(0);
+  });
+
+  it('gives up on a sign-in request Telegram never answers and lets the next request through', async () => {
+    const setup = setUp();
+    setup.telegram.world.stuck.add('sendCode');
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(
+      new TelegramSignInRefused(
+        'Could not reach Telegram. Check the internet connection and try again.',
+      ),
+    );
+    setup.telegram.world.stuck.clear();
+    await setup.account.startSignIn(credentials);
+    expect((await setup.account.status()).state).toBe('awaiting-code');
+  });
+
+  it('gives up on a connection that never opens', async () => {
+    const setup = setUp();
+    setup.telegram.world.stuck.add('connect');
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(TelegramSignInRefused);
+    expect((await setup.account.status()).state).toBe('signed-out');
+  });
+
+  it('says Telegram is out of reach in plain words when the connection fails', async () => {
+    const setup = setUp();
+    setup.telegram.world.unreachable = true;
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(
+      new TelegramSignInRefused(
+        'Could not reach Telegram. Check the internet connection and try again.',
+      ),
+    );
+  });
+
+  it('disconnects and closes at once while a code request hangs', async () => {
+    const setup = setUp();
+    await setup.account.startSignIn(credentials);
+    setup.telegram.world.stuck.add('signIn');
+    const hanging = setup.account.submitCode('24680');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await setup.account.disconnect();
+    expect((await setup.account.status()).state).toBe('signed-out');
+    await setup.account.close();
+    await expect(hanging).rejects.toThrow(TelegramSignInRefused);
+  });
+
+  it('does not sign in when the login was abandoned while its code was being checked', async () => {
+    const telegram = fakeTelegram();
+    const setup = setUp(telegram);
+    await setup.account.startSignIn(credentials);
+    const submitting = setup.account.submitCode('24680');
+    await setup.account.cancelSignIn();
+    await expect(submitting).rejects.toThrow(TelegramSignInNotWaiting);
+    expect(existsSync(telegramAccountPath(setup.home))).toBe(false);
+  });
+
+  it('disconnects promptly when logging out hangs and closing hangs', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.stuck.add('logOut');
+    setup.telegram.world.stuck.add('close');
+    await setup.account.disconnect();
+    expect(existsSync(telegramAccountPath(setup.home))).toBe(false);
+  });
+
+  it('ends a session check that hangs and checks again a minute later', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.stuck.add('currentUser');
+    setup.clock.now += 60_000;
+    expect((await setup.account.status()).state).toBe('signed-in');
+    setup.telegram.world.stuck.clear();
+    setup.telegram.world.revokedSessions.add('fake-session-1');
+    setup.clock.now += 60_000;
+    expect((await setup.account.status()).state).toBe('session-expired');
+  });
+
+  it('waits for a hanging check only until the wait runs out, not on every status', async () => {
+    const telegram = fakeTelegram();
+    const signedIn = setUp(telegram);
+    await signIn(signedIn);
+    const { home } = signedIn;
+    telegram.world.stuck.add('currentUser');
+    const account = createTelegramAccount({
+      home,
+      connect: telegram.connect,
+      checkWaitMs: 200,
+      deadlines: { signInMs: 10_000, checkMs: 10_000, closeMs: 20 },
+    });
+    void account.checkStoredSession();
+    await new Promise((resolve) => setTimeout(resolve, 210));
+    const started = Date.now();
+    await account.status();
+    await account.status();
+    expect(Date.now() - started).toBeLessThan(150);
+  });
+
+  it('cancels a login in progress without touching the stored account of an expired session', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.revokedSessions.add('fake-session-1');
+    setup.clock.now += 60_000;
+    expect((await setup.account.status()).state).toBe('session-expired');
+    await setup.account.startSignIn(credentials);
+    await setup.account.cancelSignIn();
+    expect(existsSync(telegramAccountPath(setup.home))).toBe(true);
+    expect((await setup.account.status()).state).toBe('session-expired');
+    expect(setup.telegram.world.loggedOutSessions).toEqual([]);
   });
 });

@@ -9,6 +9,7 @@ const telegram = vi.hoisted(() => ({
   sendTelegramCode: vi.fn(),
   sendTelegramPassword: vi.fn(),
   disconnectTelegram: vi.fn(),
+  cancelTelegramSignIn: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => telegram);
@@ -120,10 +121,12 @@ describe('TelegramSetting', () => {
 
   it('lets the user start over while Telegram waits for the code', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('awaiting-code'));
-    telegram.disconnectTelegram.mockResolvedValue(status('signed-out'));
+    telegram.cancelTelegramSignIn.mockResolvedValue(status('signed-out'));
     render(<TelegramSetting />);
     await userEvent.click(await screen.findByRole('button', { name: 'Start over' }));
     expect(await screen.findByLabelText('api_id')).toBeDefined();
+    expect(telegram.cancelTelegramSignIn).toHaveBeenCalled();
+    expect(telegram.disconnectTelegram).not.toHaveBeenCalled();
   });
 
   it('names each missing prerequisite on its own line', async () => {

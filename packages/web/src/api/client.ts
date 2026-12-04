@@ -159,6 +159,10 @@ export function sendTelegramPassword(password: string): Promise<TelegramStatus> 
   return request('POST', '/api/telegram/password', { password }) as Promise<TelegramStatus>;
 }
 
+export function cancelTelegramSignIn(): Promise<TelegramStatus> {
+  return request('POST', '/api/telegram/cancel') as Promise<TelegramStatus>;
+}
+
 export function disconnectTelegram(): Promise<TelegramStatus> {
   return request('DELETE', '/api/telegram') as Promise<TelegramStatus>;
 }

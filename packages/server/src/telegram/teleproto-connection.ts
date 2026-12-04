@@ -7,6 +7,9 @@ import { StringSession } from 'teleproto/sessions';
 import type { TelegramConnection, TelegramCredentials } from './telegram-connection.ts';
 
 const connectDeadlineMs = 15_000;
+const requestDeadlineMs = 30_000;
+const checkDeadlineMs = 15_000;
+const destroyDeadlineMs = 3000;
 
 export interface TeleprotoClient {
   readonly client: TelegramClient;
@@ -20,6 +23,8 @@ export async function openTeleprotoClient(
   const stringSession = new StringSession(session);
   const client = new TelegramClient(stringSession, credentials.apiId, credentials.apiHash, {
     connectionRetries: 2,
+    reconnectRetries: 2,
+    requestRetries: 2,
     floodSleepThreshold: 0,
     baseLogger: new Logger(LogLevel.NONE),
   });
@@ -65,7 +70,8 @@ export async function connectTeleproto(
           await client.invoke(new Api.auth.CheckPassword({ password: proof })),
         );
       }),
-    currentUser: () => translatingFailures(async () => summaryOfUser(await client.getMe())),
+    currentUser: () =>
+      translatingFailures(async () => summaryOfUser(await client.getMe()), checkDeadlineMs),
     logOut: () =>
       translatingFailures(async () => {
         await client.invoke(new Api.auth.LogOut());
@@ -91,12 +97,16 @@ function summaryOfUser(user: Api.TypeUser): TelegramAccountSummary {
   };
 }
 
-export async function translatingFailures<T>(request: () => Promise<T>): Promise<T> {
+export async function translatingFailures<T>(
+  request: () => Promise<T>,
+  deadlineMs = requestDeadlineMs,
+): Promise<T> {
   try {
-    return await request();
+    return await withinDeadline(request(), deadlineMs);
   } catch (error) {
     if (error instanceof RPCError) throw requestFailureOf(error);
-    throw error;
+    if (error instanceof TelegramRequestFailed) throw error;
+    throw new TelegramRequestFailed('UNREACHABLE');
   }
 }
 
@@ -121,9 +131,9 @@ async function withinDeadline<T>(work: Promise<T>, deadlineMs: number): Promise<
   }
 }
 
-async function destroyQuietly(client: TelegramClient): Promise<void> {
+export async function destroyQuietly(client: TelegramClient): Promise<void> {
   try {
-    await client.destroy();
+    await withinDeadline(client.destroy(), destroyDeadlineMs);
   } catch {
     return;
   }

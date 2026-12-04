@@ -161,4 +161,58 @@ describe('Telegram API', () => {
     const response = await fetch(`${server.url}/api/telegram`);
     expect(response.status).toBe(401);
   });
+
+  it('says in plain words that Telegram is out of reach', async () => {
+    const { server, telegram } = await startBoard();
+    telegram.world.unreachable = true;
+    expect(await server.api('POST', '/api/telegram/sign-in', signInBody)).toEqual({
+      status: 400,
+      body: { error: 'Could not reach Telegram. Check the internet connection and try again.' },
+    });
+  });
+
+  it('cancels a login in progress and keeps the stored account of an expired session', async () => {
+    const telegram = fakeTelegram();
+    const first = await startBoard(telegram);
+    await first.server.api('POST', '/api/telegram/sign-in', signInBody);
+    await first.server.api('POST', '/api/telegram/code', { code: '24680' });
+    await first.server.close();
+    telegram.world.revokedSessions.add('fake-session-1');
+    const restarted = await startTestServer({
+      home: first.server.home,
+      env: { HOME: first.userHome, PATH: '' },
+      telegramConnector: telegram.connect,
+    });
+    await restarted.api('POST', '/api/telegram/sign-in', signInBody);
+    expect(await restarted.api('POST', '/api/telegram/cancel')).toMatchObject({
+      status: 200,
+      body: { state: 'session-expired' },
+    });
+    expect(existsSync(telegramAccountPath(restarted.home))).toBe(true);
+  });
+
+  it('answers status quickly and closes quickly while a session check hangs', async () => {
+    const telegram = fakeTelegram();
+    const first = await startBoard(telegram);
+    await first.server.api('POST', '/api/telegram/sign-in', signInBody);
+    await first.server.api('POST', '/api/telegram/code', { code: '24680' });
+    await first.server.close();
+    telegram.world.stuck.add('currentUser');
+    const restarted = await startTestServer({
+      home: first.server.home,
+      env: { HOME: first.userHome, PATH: '' },
+      telegramConnector: telegram.connect,
+      telegramCheckWaitMs: 300,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 310));
+    const started = Date.now();
+    expect((await restarted.api('GET', '/api/telegram')).body).toMatchObject({
+      state: 'signed-in',
+    });
+    await restarted.api('GET', '/api/telegram');
+    expect(Date.now() - started).toBeLessThan(250);
+    const closing = Date.now();
+    await restarted.close();
+    expect(Date.now() - closing).toBeLessThan(1000);
+  });
 });

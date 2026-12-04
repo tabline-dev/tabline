@@ -39,6 +39,7 @@ export interface TestServerOptions {
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
   readonly telegramConnector?: TelegramConnector;
+  readonly telegramCheckWaitMs?: number;
 }
 
 const telegramOutOfReach: TelegramConnector = () =>
@@ -82,6 +83,9 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { machineScanWaitMs: options.machineScanWaitMs }),
     telegramConnector: options.telegramConnector ?? telegramOutOfReach,
+    ...(options.telegramCheckWaitMs === undefined
+      ? {}
+      : { telegramCheckWaitMs: options.telegramCheckWaitMs }),
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

@@ -49,6 +49,15 @@ export const telegramRoutes: readonly Route[] = [
     },
   },
   {
+    method: 'POST',
+    pattern: /^\/api\/telegram\/cancel$/,
+    changesData: false,
+    handle: async (context) => {
+      await context.telegram.cancelSignIn();
+      return telegramStatus(context);
+    },
+  },
+  {
     method: 'DELETE',
     pattern: /^\/api\/telegram$/,
     changesData: false,

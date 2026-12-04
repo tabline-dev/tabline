@@ -16,7 +16,12 @@ export interface FakeTelegramWorld {
   readonly loggedOutSessions: string[];
   readonly currentUserChecks: string[];
   openConnections: number;
+  stuck: Set<StuckCall>;
 }
+
+export type StuckCall = 'connect' | 'sendCode' | 'signIn' | 'currentUser' | 'logOut' | 'close';
+
+const never = <T>(): Promise<T> => new Promise<T>(() => undefined);
 
 export interface FakeTelegram {
   readonly world: FakeTelegramWorld;
@@ -35,11 +40,13 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
     loggedOutSessions: [],
     currentUserChecks: [],
     openConnections: 0,
+    stuck: new Set(),
     ...overrides,
   };
   let sessionCount = 0;
   const connect: TelegramConnector = (credentials, session) => {
     if (world.unreachable) return Promise.reject(new Error('connect ECONNREFUSED'));
+    if (world.stuck.has('connect')) return never();
     world.openConnections += 1;
     return Promise.resolve(
       fakeConnection(world, credentials, session, () => {
@@ -68,11 +75,13 @@ function fakeConnection(
   };
   return {
     sendCode: (phone) => {
+      if (world.stuck.has('sendCode')) return never();
       refuseWrongApi();
       if (phone !== world.phone) throw new TelegramRequestFailed('PHONE_NUMBER_INVALID');
       return Promise.resolve('fake-phone-code-hash');
     },
     signIn: (phone, phoneCodeHash, code) => {
+      if (world.stuck.has('signIn')) return never();
       refuseWrongApi();
       if (phone !== world.phone || phoneCodeHash !== 'fake-phone-code-hash') {
         throw new TelegramRequestFailed('PHONE_CODE_EXPIRED');
@@ -91,6 +100,7 @@ function fakeConnection(
     },
     currentUser: () => {
       world.currentUserChecks.push(session);
+      if (world.stuck.has('currentUser')) return never();
       if (world.unreachable) return Promise.reject(new Error('socket closed'));
       if (world.revokedSessions.has(session)) {
         return Promise.reject(new TelegramRequestFailed('AUTH_KEY_UNREGISTERED'));
@@ -98,6 +108,7 @@ function fakeConnection(
       return Promise.resolve(world.user);
     },
     logOut: () => {
+      if (world.stuck.has('logOut')) return never();
       if (world.unreachable) return Promise.reject(new Error('socket closed'));
       world.loggedOutSessions.push(session);
       return Promise.resolve();
@@ -105,6 +116,7 @@ function fakeConnection(
     savedSession: () => session,
     close: () => {
       world.openConnections -= 1;
+      if (world.stuck.has('close')) return never();
       return Promise.resolve();
     },
   };
