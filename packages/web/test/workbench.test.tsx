@@ -185,6 +185,18 @@ describe('Workbench', () => {
     });
   });
 
+  it('opens tabs on the first visit in all spaces even when the spaces cannot be loaded', async () => {
+    client.listSpaces.mockRejectedValue(new Error('spaces are down'));
+    render(<Workbench />);
+    await waitFor(() => {
+      expect(tabNames()).toEqual([
+        'Alpha asking, needs you',
+        'Beta asking, needs you',
+        'Alpha working, working',
+      ]);
+    });
+  });
+
   it('opens a tab when a session starts working, keeping the active tab', async () => {
     startWithTabs([1], 1);
     client.listCards.mockResolvedValue([...cards, summaryOf(4, { title: 'Fresh' })]);
@@ -583,6 +595,24 @@ describe('Workbench', () => {
     localStorage.setItem('tracker.space', '9');
     render(<Workbench />);
     expect(await screen.findByRole('button', { name: 'Space: All spaces' })).toBeDefined();
+  });
+
+  it('forgets a deleted space so a new space taking its id is not chosen by itself', async () => {
+    localStorage.setItem('tracker.space', '9');
+    render(<Workbench />);
+    await waitFor(() => {
+      expect(localStorage.getItem('tracker.space')).toBe('');
+    });
+    client.listSpaces.mockResolvedValue([
+      ...spaces,
+      { id: 9, name: 'Play', folders: ['/b'], createdAt: '2026-12-02T10:00:00.000Z' },
+    ]);
+    refreshEverything();
+    await userEvent.click(await screen.findByRole('button', { name: 'Space: All spaces' }));
+    expect(await screen.findByRole('menuitemradio', { name: 'Play' })).toBeDefined();
+    expect(
+      screen.getByRole('menuitemradio', { name: 'All spaces' }).getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
   it('opens the first card that needs you from the status bar', async () => {

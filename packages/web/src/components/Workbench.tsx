@@ -117,6 +117,10 @@ export function Workbench() {
   const projects: readonly Project[] | null = useLastReady(projectsLive);
   const loadedSessions: readonly SessionSummary[] | null = useLastReady(sessionsLive);
   const space = chosenSpaceOf(spaces, spaceId);
+  const chosenSpaceIsGone = spaces !== null && spaceId !== null && space === null;
+  useEffect(() => {
+    if (chosenSpaceIsGone) spaceSetting.write(null);
+  }, [chosenSpaceIsGone]);
   const knownProjects = projects ?? [];
   const isInSpace = (summary: CardSummary) => cardIsInSpace(summary, knownProjects, space);
   const spaceCards = cardsInSpace(allCards, knownProjects, space);
@@ -136,7 +140,8 @@ export function Workbench() {
     setSessionRefusal(null);
   }, []);
   const { active } = tabs;
-  const cardsWithKnownSpace = spaces === null || projects === null ? null : loadedCards;
+  const spaceIsKnown = spaceId === null || (spaces !== null && projects !== null);
+  const cardsWithKnownSpace = spaceIsKnown ? loadedCards : null;
   useTabsFollowingSessions(cardsWithKnownSpace, isInSpace, hadStoredTabs, (cardIds) => {
     if (active === null) setEditorTakesFocus(false);
     for (const cardId of cardIds) addCard(cardId);
