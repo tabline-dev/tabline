@@ -1,0 +1,505 @@
+import { spawn, spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it, onTestFinished } from 'vitest';
+
+const deployFolder = fileURLToPath(new URL('../../../deploy/relay/', import.meta.url));
+const scripts = ['install.sh', 'uninstall.sh', 'pack.sh'];
+const templates = [
+  'tracker-relay.service',
+  'nginx-common.conf',
+  'nginx-http.conf',
+  'nginx-https.conf',
+];
+const domain = 'relay.example.com';
+const host = '203.0.113.10';
+
+const ownPaths = [
+  '/opt/tracker-relay',
+  '/var/lib/tracker-relay',
+  '/etc/tracker-relay',
+  '/etc/systemd/system/tracker-relay.service',
+  '/etc/nginx/sites-available/tracker-relay.conf',
+  '/etc/nginx/sites-enabled/tracker-relay.conf',
+  '/var/log/nginx/tracker-relay.',
+  '/dev/null',
+];
+const ownPathVariables = new Set([
+  'root',
+  'site',
+  'enabled',
+  'node_dir',
+  'release_dir',
+  'download',
+  'old',
+  'node_version',
+  'release',
+]);
+const mutatingCommand =
+  /^\s*(?:if\s+!?\s*)?(rm|mv|ln|install|chown|chmod|cp|mkdir|tar|userdel|useradd)\b/;
+
+function tempFolder(): string {
+  const folder = mkdtempSync(join(tmpdir(), 'trk-deploy-'));
+  onTestFinished(() => {
+    rmSync(folder, { recursive: true, force: true });
+  });
+  return folder;
+}
+
+function template(name: string): string {
+  return readFileSync(join(deployFolder, name), 'utf8');
+}
+
+interface SshCall {
+  readonly args: string[];
+  readonly stdin: Buffer;
+}
+
+interface Run {
+  readonly status: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly calls: SshCall[];
+}
+
+function fakeSshFolder(): { bin: string; record: string } {
+  const folder = tempFolder();
+  const bin = join(folder, 'bin');
+  const record = join(folder, 'calls');
+  mkdirSync(bin);
+  mkdirSync(record);
+  writeFileSync(
+    join(bin, 'ssh'),
+    `#!/usr/bin/env bash
+set -euo pipefail
+call=$(ls "${record}" | wc -l)
+printf '%s\\n' "$@" > "${record}/$call.args"
+cat > "${record}/$call.stdin"
+`,
+  );
+  chmodSync(join(bin, 'ssh'), 0o755);
+  return { bin, record };
+}
+
+function runScript(name: string, args: string[]): Run {
+  const { bin, record } = fakeSshFolder();
+  const result = spawnSync('bash', [join(deployFolder, name), ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` },
+  });
+  const calls = readdirSync(record)
+    .filter((file) => file.endsWith('.args'))
+    .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
+    .map((file) => {
+      const call = file.replace('.args', '');
+      return {
+        args: readFileSync(join(record, file), 'utf8').trimEnd().split('\n'),
+        stdin: readFileSync(join(record, `${call}.stdin`)),
+      };
+    });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr, calls };
+}
+
+function remoteScriptOf(run: Run): string {
+  const last = run.calls.at(-1);
+  expect(last?.args.slice(-2)).toEqual(['bash', '-s']);
+  return last?.stdin.toString('utf8') ?? '';
+}
+
+function bashAccepts(script: string): boolean {
+  return spawnSync('bash', ['-n'], { input: script }).status === 0;
+}
+
+function outsideOwnFiles(text: string): string[] {
+  const literalPaths = [...text.matchAll(/(?<![\w.$}])\/[\w./*:-]+/g)].map((match) => match[0]);
+  const variables = [...text.matchAll(/\$\{?(\w+)/g)].map((match) => match[1] ?? '');
+  return [
+    ...literalPaths.filter(
+      (path) =>
+        !ownPaths.some((own) => path.startsWith(own)) &&
+        path !== '/usr/sbin/nologin' &&
+        path !== '/nonexistent',
+    ),
+    ...variables.filter((name) => !ownPathVariables.has(name)).map((name) => `$${name}`),
+  ];
+}
+
+function pathsOutsideOwnFiles(script: string): string[] {
+  return script.split('\n').flatMap((line) => {
+    const touched = mutatingCommand.test(line)
+      ? [line]
+      : [...line.matchAll(/(?<![2&])>\s*("[^"]*"|[^\s;|&]+)/g)].map((match) => match[1] ?? '');
+    return touched.flatMap(outsideOwnFiles).map((finding) => `${finding} in: ${line.trim()}`);
+  });
+}
+
+function reloadsWithoutTest(script: string): string[] {
+  const lines = script.split('\n');
+  let testedSinceReload = false;
+  const findings: string[] = [];
+  for (const line of lines) {
+    const reloadAt = line.indexOf('systemctl reload nginx');
+    const testAt = line.indexOf('nginx -t');
+    if (testAt !== -1 && (reloadAt === -1 || testAt < reloadAt)) testedSinceReload = true;
+    if (reloadAt !== -1) {
+      if (!testedSinceReload) findings.push(line.trim());
+      testedSinceReload = false;
+    }
+  }
+  return findings;
+}
+
+function systemctlCalls(script: string): string[] {
+  return [...script.matchAll(/(?:^|&&|;|then)\s*systemctl ([^;\n|&']+)/gm)].map((match) =>
+    (match[1] ?? '').trim(),
+  );
+}
+
+describe('the relay deploy templates', () => {
+  it('runs the relay as its own user with the /opt node and a locked-down service', () => {
+    const unit = template('tracker-relay.service');
+    for (const directive of [
+      'User=tracker-relay',
+      'EnvironmentFile=/etc/tracker-relay/env',
+      'ExecStart=/opt/tracker-relay/node/bin/node /opt/tracker-relay/app/src/main.ts',
+      'Restart=on-failure',
+      'NoNewPrivileges=true',
+      'ProtectSystem=strict',
+      'ProtectHome=true',
+      'PrivateTmp=true',
+      'ReadWritePaths=/var/lib/tracker-relay',
+      'MemoryMax=200M',
+      'WantedBy=multi-user.target',
+    ]) {
+      expect(unit.split('\n')).toContain(directive);
+    }
+  });
+
+  it('serves the ACME challenge on port 80 and sends everything else to HTTPS', () => {
+    const http = template('nginx-http.conf');
+    expect(http).toContain('listen 80;');
+    expect(http).toContain('server_name __DOMAIN__;');
+    expect(http).toMatch(
+      /location \/\.well-known\/acme-challenge\/ \{\s+root \/opt\/tracker-relay\/acme;/,
+    );
+    expect(http).toContain('return 301 https://__DOMAIN__$request_uri;');
+  });
+
+  it('proxies HTTPS and WebSockets to the relay on the loopback with long timeouts', () => {
+    const https = template('nginx-https.conf');
+    for (const directive of [
+      'listen 443 ssl;',
+      'server_name __DOMAIN__;',
+      'ssl_certificate /etc/letsencrypt/live/__DOMAIN__/fullchain.pem;',
+      'ssl_certificate_key /etc/letsencrypt/live/__DOMAIN__/privkey.pem;',
+      'proxy_pass http://127.0.0.1:4600;',
+      'proxy_http_version 1.1;',
+      'proxy_set_header Upgrade $http_upgrade;',
+      'proxy_set_header Connection $tracker_relay_connection;',
+      'proxy_set_header Host $host;',
+      'proxy_set_header X-Real-IP $remote_addr;',
+      'proxy_set_header X-Forwarded-For $remote_addr;',
+      'proxy_set_header X-Forwarded-Proto https;',
+      'proxy_read_timeout 3600s;',
+      'proxy_send_timeout 3600s;',
+      'client_max_body_size 10m;',
+      'proxy_buffering on;',
+    ]) {
+      expect(https).toContain(directive);
+    }
+    expect(https).not.toContain('$proxy_add_x_forwarded_for');
+    expect(https).not.toContain('$http_x_forwarded');
+    expect(template('nginx-common.conf')).toMatch(
+      /map \$http_upgrade \$tracker_relay_connection \{\s+default upgrade;\s+'' close;\s+\}/,
+    );
+  });
+
+  it('logs requests by path only, so device tokens in the query never reach the log', () => {
+    const logFormat = /log_format tracker_relay ([^;]+);/.exec(template('nginx-common.conf'))?.[1];
+    expect(logFormat).toContain('$uri');
+    for (const leaking of [
+      '$request ',
+      '$request"',
+      '$request_uri',
+      '$args',
+      '$query_string',
+      '$arg_',
+      '$is_args',
+      '$http_referer',
+      '$http_authorization',
+    ]) {
+      expect(logFormat).not.toContain(leaking);
+    }
+    for (const site of ['nginx-http.conf', 'nginx-https.conf']) {
+      const logs = template(site).match(/^\s*(access_log|error_log) .+;$/gm) ?? [];
+      expect(logs.map((line) => line.trim())).toEqual([
+        'access_log /var/log/nginx/tracker-relay.access.log tracker_relay;',
+        'error_log /var/log/nginx/tracker-relay.error.log crit;',
+      ]);
+    }
+  });
+
+  it('keeps scripts and templates free of comments', () => {
+    for (const name of [...scripts, ...templates]) {
+      const lines = template(name).split('\n');
+      const commentLines = lines.filter(
+        (line, index) => /^\s*#/.test(line) && !(index === 0 && line.startsWith('#!')),
+      );
+      expect(commentLines, name).toEqual([]);
+    }
+  });
+});
+
+describe('the relay deploy scripts', () => {
+  it('parse as bash', () => {
+    for (const name of scripts) {
+      expect(spawnSync('bash', ['-n', join(deployFolder, name)]).status, name).toBe(0);
+    }
+  });
+
+  it.skipIf(spawnSync('shellcheck', ['--version']).status !== 0)('pass shellcheck', () => {
+    const result = spawnSync(
+      'shellcheck',
+      scripts.map((name) => join(deployFolder, name)),
+      {
+        encoding: 'utf8',
+      },
+    );
+    expect(result.stdout).toBe('');
+  });
+
+  it('packs a relay that starts on its own and answers its health check', async () => {
+    const folder = tempFolder();
+    const tarball = join(folder, 'relay.tgz');
+    expect(spawnSync('bash', [join(deployFolder, 'pack.sh'), tarball]).status).toBe(0);
+    const app = join(folder, 'app');
+    mkdirSync(app);
+    expect(spawnSync('tar', ['-xzf', tarball, '-C', app]).status).toBe(0);
+    expect(readdirSync(app).sort()).toEqual(['node_modules', 'package.json', 'src']);
+    const relay = spawn(process.execPath, [join(app, 'src', 'main.ts')], {
+      env: {
+        RELAY_PORT: '0',
+        RELAY_HOST: '127.0.0.1',
+        RELAY_STATE_DIR: join(folder, 'state'),
+        RELAY_PUBLIC_HOST: domain,
+        RELAY_ENROLL_SECRET: 'f'.repeat(64),
+      },
+      cwd: app,
+    });
+    onTestFinished(() => {
+      relay.kill();
+    });
+    const url = await new Promise<string>((resolve, reject) => {
+      let output = '';
+      relay.stdout.setEncoding('utf8');
+      relay.stdout.on('data', (chunk: string) => {
+        output += chunk;
+        const found = /on (http:\/\/127\.0\.0\.1:\d+)/.exec(output);
+        if (found?.[1] !== undefined) resolve(found[1]);
+      });
+      relay.once('exit', (code) => {
+        reject(new Error(`the packed relay exited with ${String(code)}`));
+      });
+    });
+    const health = await fetch(`${url}/_relay/health`);
+    expect(await health.json()).toEqual({ ok: true });
+  });
+
+  it('refuses a domain or host that is not a plain name, before packing or connecting', () => {
+    for (const args of [
+      [host, 'relay.example.com;reboot'],
+      [host, '$(reboot)'],
+      ['root@host;reboot', domain],
+      [host],
+    ]) {
+      const run = runScript('install.sh', args);
+      expect(run.status, args.join(' ')).toBe(2);
+      expect(run.calls).toEqual([]);
+    }
+  });
+});
+
+describe('the checks on remote scripts', () => {
+  it('flag a write outside the relay files and a reload without a test before it', () => {
+    const straying = [
+      'chown root /etc/nginx/nginx.conf',
+      'cat /dev/null > "$certificate"',
+      'nginx -t',
+      'systemctl reload nginx',
+      'systemctl reload nginx',
+    ].join('\n');
+    expect(pathsOutsideOwnFiles(straying)).toEqual([
+      '/etc/nginx/nginx.conf in: chown root /etc/nginx/nginx.conf',
+      '$certificate in: cat /dev/null > "$certificate"',
+    ]);
+    expect(reloadsWithoutTest(straying)).toEqual(['systemctl reload nginx']);
+    expect(systemctlCalls('for tool in systemctl nginx; do\n  systemctl restart x\n')).toEqual([
+      'restart x',
+    ]);
+  });
+});
+
+describe('installing a relay', () => {
+  it('prints every remote command in a dry run and sends nothing', () => {
+    const run = runScript('install.sh', ['--dry-run', host, domain]);
+    expect(run.status).toBe(0);
+    expect(run.calls).toEqual([]);
+    expect(run.stdout).toContain(`Dry run: nothing is sent to root@${host}.`);
+    expect(run.stdout).toContain('cat > /opt/tracker-relay/incoming/relay.tgz');
+    const script = /bash -s <<'SCRIPT'\n([\s\S]*)\nSCRIPT\n$/.exec(run.stdout)?.[1] ?? '';
+    expect(bashAccepts(script)).toBe(true);
+    expect(pathsOutsideOwnFiles(script)).toEqual([]);
+    expect(reloadsWithoutTest(script)).toEqual([]);
+  });
+
+  it('uploads the packed relay and runs one script on the server', () => {
+    const run = runScript('install.sh', ['--key', '/keys/relay', host, domain]);
+    expect(run.status).toBe(0);
+    expect(run.calls).toHaveLength(2);
+    const [upload, install] = run.calls;
+    expect(upload?.args).toEqual([
+      '-i',
+      '/keys/relay',
+      `root@${host}`,
+      'install -d -m 0700 /opt/tracker-relay/incoming && cat > /opt/tracker-relay/incoming/relay.tgz',
+    ]);
+    expect(upload?.stdin.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
+    expect(install?.args).toEqual(['-i', '/keys/relay', `root@${host}`, 'bash', '-s']);
+  });
+
+  it('touches only its own paths on the server and tests nginx before every reload', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    expect(bashAccepts(script)).toBe(true);
+    expect(pathsOutsideOwnFiles(script)).toEqual([]);
+    expect(reloadsWithoutTest(script)).toEqual([]);
+    expect(script).toContain('root=/opt/tracker-relay');
+    expect(script).toContain('site=/etc/nginx/sites-available/tracker-relay.conf');
+    expect(script).toContain('enabled=/etc/nginx/sites-enabled/tracker-relay.conf');
+    for (const call of systemctlCalls(script)) {
+      expect(call).toMatch(
+        /^(daemon-reload|enable tracker-relay\.service|restart tracker-relay\.service|reload nginx)$/,
+      );
+    }
+  });
+
+  it('takes the new site back when nginx refuses it, and stops before reloading', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    expect(script).toMatch(
+      /if ! nginx -t; then\s+if \[ -f "\$site\.previous" \]; then\s+mv -f "\$site\.previous" "\$site"\s+else\s+rm -f "\$enabled" "\$site"\s+fi\s+fail /,
+    );
+  });
+
+  it('downloads Node 24 once and checks it against the official checksums', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    expect(script).toContain('node_version=v24.18.0');
+    expect(script).toContain('if [ ! -x "$node_dir/bin/node" ]; then');
+    expect(script).toContain('https://nodejs.org/dist/$node_version/SHASUMS256.txt');
+    expect(script).toContain('sha256sum --check --strict -');
+    expect(script).toContain('mv -Tf "$root/node.next" "$root/node"');
+  });
+
+  it('switches the app to a new release folder in one rename', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    expect(script).toMatch(/release=\d{14}-[0-9a-f]{12}/);
+    expect(script).toContain('ln -sfn "$release_dir" "$root/app.next"');
+    expect(script).toContain('mv -Tf "$root/app.next" "$root/app"');
+  });
+
+  it('writes the relay settings once with a generated secret it keeps on later runs', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    for (const line of [
+      'RELAY_PORT=4600',
+      'RELAY_HOST=127.0.0.1',
+      'RELAY_STATE_DIR=/var/lib/tracker-relay',
+      `RELAY_PUBLIC_HOST=$domain`,
+      'RELAY_ENROLL_SECRET=$secret',
+    ]) {
+      expect(script.split('\n')).toContain(line);
+    }
+    expect(script).toContain(`domain=${domain}`);
+    expect(script).toContain(
+      "secret=$(sed -n 's/^RELAY_ENROLL_SECRET=//p' /etc/tracker-relay/env)",
+    );
+    expect(script).toContain('secret=$(openssl rand -hex 32)');
+    expect(script).toContain('chmod 0600 /etc/tracker-relay/env.next');
+    expect(script).toContain(
+      'install -d -m 0700 -o tracker-relay -g tracker-relay /var/lib/tracker-relay',
+    );
+    expect(script).toContain(
+      'useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --user-group tracker-relay',
+    );
+  });
+
+  it('asks certbot only for this domain, only when it has no certificate, without touching nginx', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    const certbotCalls = script.split('\n').filter((line) => /^\s*certbot /.test(line));
+    expect(certbotCalls.map((line) => line.trim())).toEqual([
+      'certbot certonly --webroot -w "$root/acme" -d "$domain" --non-interactive --agree-tos --register-unsafely-without-email --deploy-hook \'nginx -t && systemctl reload nginx\'',
+    ]);
+    expect(script).not.toContain('--nginx');
+    expect(script).toContain('if [ ! -f "$certificate" ]; then');
+  });
+
+  it('waits for the relay on the loopback and through HTTPS, then names the next step', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    const loopback = script.indexOf('wait_for http://127.0.0.1:4600/_relay/health');
+    const public_ = script.indexOf('wait_for "https://$domain/_relay/health"');
+    expect(loopback).toBeGreaterThan(script.indexOf('systemctl restart tracker-relay.service'));
+    expect(public_).toBeGreaterThan(loopback);
+    expect(script).toContain('echo "Next, on your machine: trk remote connect https://$domain"');
+    expect(script).toContain('RELAY_ENROLL_SECRET in /etc/tracker-relay/env');
+  });
+
+  it('embeds the templates with the domain filled in', () => {
+    const script = remoteScriptOf(runScript('install.sh', [host, domain]));
+    expect(script).not.toContain('__DOMAIN__');
+    expect(script).toContain(template('tracker-relay.service').trimEnd());
+    expect(script).toContain(
+      template('nginx-https.conf').replaceAll('__DOMAIN__', domain).trimEnd(),
+    );
+  });
+});
+
+describe('uninstalling a relay', () => {
+  it('removes its unit, site, app and user but keeps state, settings and certificate', () => {
+    const run = runScript('uninstall.sh', [host]);
+    expect(run.status).toBe(0);
+    const script = remoteScriptOf(run);
+    expect(bashAccepts(script)).toBe(true);
+    expect(script).toContain('purge=false');
+    expect(pathsOutsideOwnFiles(script)).toEqual([]);
+    expect(reloadsWithoutTest(script)).toEqual([]);
+    expect(script).toContain('rm -f /etc/systemd/system/tracker-relay.service');
+    expect(script).toContain('rm -f "$enabled" "$site"');
+    expect(script).toContain('rm -rf /opt/tracker-relay');
+    expect(script).toContain('userdel tracker-relay');
+    expect(script).toMatch(/if \[ "\$purge" = true \]; then\s+rm -rf \/var\/lib\/tracker-relay/);
+    for (const call of systemctlCalls(script)) {
+      expect(call).toMatch(/^(disable --now tracker-relay\.service|daemon-reload|reload nginx)$/);
+    }
+  });
+
+  it('removes state, settings, logs and the certificate of its own domain with --purge', () => {
+    const script = remoteScriptOf(runScript('uninstall.sh', ['--purge', host]));
+    expect(script).toContain('purge=true');
+    expect(script).toContain("domain=$(sed -n 's/^RELAY_PUBLIC_HOST=//p' /etc/tracker-relay/env)");
+    expect(script).toContain('certbot delete --cert-name "$domain" --non-interactive');
+  });
+
+  it('prints the removal in a dry run and sends nothing', () => {
+    const run = runScript('uninstall.sh', ['--dry-run', host]);
+    expect(run.status).toBe(0);
+    expect(run.calls).toEqual([]);
+    expect(run.stdout).toContain('rm -rf /opt/tracker-relay');
+  });
+});
