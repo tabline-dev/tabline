@@ -33,12 +33,14 @@ const shiftBit = 4;
 const altBit = 8;
 const ctrlBit = 16;
 const roundingSlack = 1e-9;
+export const pixelsPerReport = 60;
+export const maxReportsPerEvent = 8;
 
-function linesOf(event: WheelInput, cellHeight: number, rows: number): number {
+function stepsOf(event: WheelInput, rows: number): number {
   const distance = Math.abs(event.deltaY);
   if (event.deltaMode === lineDeltaMode) return distance;
   if (event.deltaMode === pageDeltaMode) return distance * rows;
-  return cellHeight > 0 ? distance / cellHeight : 0;
+  return distance / pixelsPerReport;
 }
 
 function buttonCodeOf(event: WheelInput, direction: WheelDirection): number {
@@ -53,7 +55,6 @@ function buttonCodeOf(event: WheelInput, direction: WheelDirection): number {
 export function wheelReports(
   event: WheelInput,
   state: WheelState,
-  cell: { readonly height: number },
   rows: number,
   speed: number,
   pointerCell: CellPosition,
@@ -61,12 +62,13 @@ export function wheelReports(
   if (event.deltaY === 0) return { reports: [], state };
   const direction: WheelDirection = event.deltaY < 0 ? 'up' : 'down';
   const carried = state.direction === direction ? state.remainder : 0;
-  const lines = carried + linesOf(event, cell.height, rows) * speed;
-  const wholeLines = Math.floor(lines + roundingSlack);
+  const steps = carried + stepsOf(event, rows) * speed;
+  const wholeSteps = Math.floor(steps + roundingSlack);
+  const sent = Math.min(wholeSteps, maxReportsPerEvent);
   const report = `\x1b[<${String(buttonCodeOf(event, direction))};${String(pointerCell.col)};${String(pointerCell.row)}M`;
   return {
-    reports: Array.from({ length: wholeLines }, () => report),
-    state: { remainder: Math.max(0, lines - wholeLines), direction },
+    reports: Array.from({ length: sent }, () => report),
+    state: { remainder: sent < wholeSteps ? 0 : Math.max(0, steps - wholeSteps), direction },
   };
 }
 

@@ -89,7 +89,6 @@ function reportWheelToApp(terminal: Terminal, host: HTMLElement, send: (data: st
     const result = wheelReports(
       event,
       state,
-      { height: size.rows > 0 ? screen.height / size.rows : 0 },
       size.rows,
       scrollSpeedMultipliers[scrollSpeedSetting.read()],
       pointerCellOf({ x: event.clientX, y: event.clientY }, screen, size),

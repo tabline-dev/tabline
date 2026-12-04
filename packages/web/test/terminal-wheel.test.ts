@@ -10,7 +10,6 @@ import {
 const pixelMode = 0;
 const lineMode = 1;
 const pageMode = 2;
-const cell = { height: 20 };
 const rows = 30;
 const pointer = { col: 7, row: 3 };
 const up = '\x1b[<64;7;3M';
@@ -24,7 +23,7 @@ function scroll(events: readonly WheelInput[], speed = 1, start: WheelState = in
   let state = start;
   const reports: string[] = [];
   for (const event of events) {
-    const result = wheelReports(event, state, cell, rows, speed, pointer);
+    const result = wheelReports(event, state, rows, speed, pointer);
     reports.push(...result.reports);
     state = result.state;
   }
@@ -32,25 +31,40 @@ function scroll(events: readonly WheelInput[], speed = 1, start: WheelState = in
 }
 
 describe('wheelReports', () => {
-  it('sends one report per cell height of pixels, at the pointer cell', () => {
-    expect(scroll([wheel(60)]).reports).toEqual([down, down, down]);
-    expect(scroll([wheel(-40)]).reports).toEqual([up, up]);
+  it('sends one report per 60 pixels, at the pointer cell', () => {
+    expect(scroll([wheel(180)]).reports).toEqual([down, down, down]);
+    expect(scroll([wheel(-120)]).reports).toEqual([up, up]);
   });
 
-  it('does not damp small touchpad deltas', () => {
-    const swipe = Array.from({ length: 10 }, () => wheel(-8));
+  it('turns a short browser touchpad swipe into about as many reports as GNOME Terminal sends', () => {
+    const swipe = [165, 270.9, 283.1, 270.9, 550.3, 555.9, 543.8, 690.5, 303.8].map((deltaY) =>
+      wheel(deltaY),
+    );
+    const { reports } = scroll(swipe);
+    expect(reports.length).toBeGreaterThanOrEqual(24);
+    expect(reports.length).toBeLessThanOrEqual(60);
+  });
+
+  it('caps the reports of one event and drops the rest of a momentum burst', () => {
+    const result = scroll([wheel(1600)]);
+    expect(result.reports).toHaveLength(8);
+    expect(result.state.remainder).toBe(0);
+  });
+
+  it('does not lose slow touchpad movement', () => {
+    const swipe = Array.from({ length: 10 }, () => wheel(-24));
     expect(scroll(swipe).reports).toHaveLength(4);
   });
 
-  it('carries the fraction of a line over to the next events', () => {
-    const first = scroll([wheel(15)]);
+  it('carries the fraction of a report over to the next events', () => {
+    const first = scroll([wheel(45)]);
     expect(first.reports).toEqual([]);
     expect(first.state.remainder).toBeCloseTo(0.75);
-    expect(scroll([wheel(15)], 1, first.state).reports).toEqual([down]);
+    expect(scroll([wheel(45)], 1, first.state).reports).toEqual([down]);
   });
 
   it('drops the carried fraction when the direction changes', () => {
-    const { reports } = scroll([wheel(15), wheel(-15), wheel(-15)]);
+    const { reports } = scroll([wheel(45), wheel(-45), wheel(-45)]);
     expect(reports).toEqual([up]);
   });
 
@@ -58,28 +72,28 @@ describe('wheelReports', () => {
     expect(scroll([wheel(3, lineMode)]).reports).toEqual([down, down, down]);
   });
 
-  it('counts a page as the number of rows in page mode', () => {
-    expect(scroll([wheel(-1, pageMode)]).reports).toHaveLength(rows);
+  it('counts a page as the number of rows in page mode, within the per-event cap', () => {
+    expect(scroll([wheel(-1, pageMode)]).reports).toHaveLength(Math.min(rows, 8));
   });
 
-  it('multiplies the lines by the scroll speed', () => {
-    expect(scroll([wheel(40)], 2).reports).toHaveLength(4);
-    expect(scroll([wheel(40)], 0.5).reports).toHaveLength(1);
+  it('multiplies the reports by the scroll speed', () => {
+    expect(scroll([wheel(120)], 2).reports).toHaveLength(4);
+    expect(scroll([wheel(120)], 0.5).reports).toHaveLength(1);
   });
 
   it('adds Shift, Alt and Ctrl to the button code as xterm does', () => {
-    const report = (keys: Partial<WheelInput>) => scroll([wheel(-20, pixelMode, keys)]).reports[0];
+    const report = (keys: Partial<WheelInput>) => scroll([wheel(-60, pixelMode, keys)]).reports[0];
     expect(report({ shiftKey: true })).toBe('\x1b[<68;7;3M');
     expect(report({ altKey: true })).toBe('\x1b[<72;7;3M');
     expect(report({ ctrlKey: true })).toBe('\x1b[<80;7;3M');
-    expect(scroll([wheel(20, pixelMode, { ctrlKey: true, altKey: true })]).reports[0]).toBe(
+    expect(scroll([wheel(60, pixelMode, { ctrlKey: true, altKey: true })]).reports[0]).toBe(
       '\x1b[<89;7;3M',
     );
   });
 
   it('ignores an event without vertical movement', () => {
     const start: WheelState = { remainder: 0.5, direction: 'down' };
-    const result = wheelReports(wheel(0), start, cell, rows, 1, pointer);
+    const result = wheelReports(wheel(0), start, rows, 1, pointer);
     expect(result.reports).toEqual([]);
     expect(result.state).toBe(start);
   });

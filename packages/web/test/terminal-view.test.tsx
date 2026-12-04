@@ -534,18 +534,18 @@ describe('TerminalView wheel', () => {
       .filter((frame) => frame.type === 'input')
       .map((frame) => frame.data);
 
-  it('sends a wheel report per line at the pointer cell while the app tracks the mouse', () => {
+  it('sends a wheel report per 60 pixels at the pointer cell while the app tracks the mouse', () => {
     connectedTerminal();
     mouseTracking.mode = 'vt200';
-    expect(scrollDown(40)).toBe(false);
+    expect(scrollDown(120)).toBe(false);
     expect(sentInput()).toEqual(['\x1b[<65;2;2M\x1b[<65;2;2M']);
   });
 
-  it('carries part of a line over to the next wheel event', () => {
+  it('carries part of a report over to the next wheel event', () => {
     connectedTerminal();
     mouseTracking.mode = 'any';
-    scrollDown(12);
-    scrollDown(12);
+    scrollDown(36);
+    scrollDown(36);
     expect(sentInput()).toEqual(['\x1b[<65;2;2M']);
   });
 
@@ -553,7 +553,7 @@ describe('TerminalView wheel', () => {
     localStorage.setItem('tracker.scrollSpeed', 'fast');
     connectedTerminal();
     mouseTracking.mode = 'vt200';
-    scrollDown(20);
+    scrollDown(60);
     expect(sentInput()).toEqual(['\x1b[<65;2;2M\x1b[<65;2;2M']);
   });
 
