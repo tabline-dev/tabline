@@ -1,0 +1,249 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Device, PairingLink } from '@tracker/core/types';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import type { RunningRelay } from '../../relay/src/relay.ts';
+import { startTestServer, type TestServer, type TestServerOptions, tempHome } from './harness.ts';
+import { configureRemote, enrolledRelay, tunnelOf } from './relay-harness.ts';
+import { tempFolder } from './temp-folder.ts';
+
+interface PairedBoard {
+  readonly board: TestServer;
+  readonly relay: RunningRelay;
+}
+
+async function boardBehindRelay(options: TestServerOptions = {}): Promise<PairedBoard> {
+  const { relay, privateKey } = await enrolledRelay();
+  const home = tempHome();
+  configureRemote(home, relay.url, privateKey);
+  const board = await startTestServer({ ...options, home });
+  await tunnelOf(board, 'connected');
+  return { board, relay };
+}
+
+async function pairingLink(board: TestServer): Promise<PairingLink> {
+  const { status, body } = await board.api('POST', '/api/remote/pairing');
+  expect(status).toBe(200);
+  return body as PairingLink;
+}
+
+function claim(relay: RunningRelay, code: string, name = 'iPhone Safari'): Promise<Response> {
+  return fetch(`${relay.url}/api/remote/claim`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, name }),
+  });
+}
+
+async function pairDevice(paired: PairedBoard, name = 'iPhone Safari'): Promise<string> {
+  const { code } = await pairingLink(paired.board);
+  const response = await claim(paired.relay, code, name);
+  expect(response.status).toBe(200);
+  const { token } = (await response.json()) as { token: string };
+  return token;
+}
+
+function remoteFetch(
+  relay: RunningRelay,
+  path: string,
+  token: string | null,
+  init: RequestInit = {},
+): Promise<Response> {
+  return fetch(`${relay.url}${path}`, {
+    ...init,
+    headers: {
+      ...(token === null ? {} : { authorization: `Bearer ${token}` }),
+      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+    },
+  });
+}
+
+function socketUrl(relay: RunningRelay, path: string): string {
+  return `${relay.url.replace('http', 'ws')}${path}`;
+}
+
+function openSocket(url: string): Promise<WebSocket> {
+  const socket = new WebSocket(url);
+  onTestFinished(() => {
+    socket.terminate();
+  });
+  return new Promise((resolve, reject) => {
+    socket.once('open', () => {
+      resolve(socket);
+    });
+    socket.once('error', reject);
+  });
+}
+
+function refusalStatus(url: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url);
+    socket.once('unexpected-response', (_request, response) => {
+      resolve(response.statusCode ?? 0);
+      socket.terminate();
+    });
+    socket.once('open', () => {
+      socket.terminate();
+      reject(new Error(`${url} was opened`));
+    });
+    socket.once('error', () => undefined);
+  });
+}
+
+function builtBoard(): string {
+  const webRoot = tempFolder('trk-web-');
+  mkdirSync(join(webRoot, 'assets'));
+  writeFileSync(join(webRoot, 'index.html'), '<!doctype html><div id="root"></div>');
+  writeFileSync(join(webRoot, 'assets', 'app.js'), 'export {};');
+  return webRoot;
+}
+
+describe('pairing a device by its one-time link', () => {
+  it('gives a link on the relay host that expires in five minutes', async () => {
+    const { board, relay } = await boardBehindRelay();
+    const link = await pairingLink(board);
+    expect(link.url).toBe(`${relay.url}/pair#${link.code}`);
+    const remainingMs = Date.parse(link.expiresAt) - Date.now();
+    expect(remainingMs).toBeGreaterThan(4 * 60_000);
+    expect(remainingMs).toBeLessThanOrEqual(5 * 60_000);
+  });
+
+  it('refuses a pairing link before remote access is set up', async () => {
+    const board = await startTestServer();
+    expect(await board.api('POST', '/api/remote/pairing')).toMatchObject({ status: 409 });
+  });
+
+  it('pairs a device through the relay, then serves it the API and the change feed', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const cards = await remoteFetch(paired.relay, '/api/cards', token);
+    expect(cards.status).toBe(200);
+    expect(await cards.json()).toEqual([]);
+    const status = await remoteFetch(paired.relay, '/api/remote', token);
+    expect(await status.json()).toMatchObject({ viewer: 'remote' });
+    const feed = await openSocket(socketUrl(paired.relay, `/events?token=${token}`));
+    const changed = new Promise<string>((resolve) => {
+      feed.once('message', (data: Buffer) => {
+        resolve(data.toString('utf8'));
+      });
+    });
+    await paired.board.api('POST', '/api/projects', { path: '/work/app' });
+    expect(await changed).toBe('changed');
+  });
+
+  it('accepts a code only once', async () => {
+    const paired = await boardBehindRelay();
+    const { code } = await pairingLink(paired.board);
+    expect((await claim(paired.relay, code)).status).toBe(200);
+    const again = await claim(paired.relay, code);
+    expect(again.status).toBe(403);
+    expect(await again.json()).toEqual({ error: 'This pairing link is no longer valid' });
+  });
+
+  it('stops answering claims after ten failed ones', async () => {
+    const paired = await boardBehindRelay();
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      expect((await claim(paired.relay, `wrong-${String(attempt)}`)).status).toBe(403);
+    }
+    const { code } = await pairingLink(paired.board);
+    expect((await claim(paired.relay, code)).status).toBe(429);
+  });
+
+  it('lists a paired device with when it was paired and last seen', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired, 'Android Chrome');
+    await remoteFetch(paired.relay, '/api/cards', token);
+    const { body } = await paired.board.api('GET', '/api/remote/devices');
+    expect(body).toEqual([
+      {
+        id: expect.any(Number) as unknown,
+        name: 'Android Chrome',
+        createdAt: expect.any(String) as unknown,
+        lastSeenAt: expect.any(String) as unknown,
+      },
+    ]);
+  });
+});
+
+describe('what the tunnel serves without a device token', () => {
+  it('serves the pair page and the app files, but neither the API nor the sockets', async () => {
+    const { relay } = await boardBehindRelay({ webRoot: builtBoard() });
+    const pairPage = await fetch(`${relay.url}/pair`);
+    expect(pairPage.status).toBe(200);
+    expect(await pairPage.text()).toContain('id="root"');
+    expect((await fetch(`${relay.url}/`)).status).toBe(200);
+    expect((await fetch(`${relay.url}/assets/app.js`)).status).toBe(200);
+    expect((await fetch(`${relay.url}/somewhere-else`)).status).toBe(401);
+    expect((await fetch(`${relay.url}/api/cards`)).status).toBe(403);
+    expect((await fetch(`${relay.url}/api/remote`)).status).toBe(403);
+    expect(await refusalStatus(socketUrl(relay, '/events'))).toBe(403);
+    expect(await refusalStatus(socketUrl(relay, '/term?target=trk-00000000'))).toBe(403);
+  });
+
+  it('keeps the board token useless through the tunnel', async () => {
+    const paired = await boardBehindRelay();
+    expect((await remoteFetch(paired.relay, '/api/cards', paired.board.token)).status).toBe(403);
+    expect(
+      await refusalStatus(socketUrl(paired.relay, `/events?token=${paired.board.token}`)),
+    ).toBe(403);
+  });
+});
+
+describe('managing remote access only from the board machine', () => {
+  it('refuses the local-only routes through the tunnel even to a paired device', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const refusals = await Promise.all([
+      remoteFetch(paired.relay, '/api/remote', token, {
+        method: 'POST',
+        body: JSON.stringify({ enabled: false }),
+      }),
+      remoteFetch(paired.relay, '/api/remote/pairing', token, { method: 'POST', body: '{}' }),
+      remoteFetch(paired.relay, '/api/remote/devices', token),
+      remoteFetch(paired.relay, '/api/remote/devices/1', token, { method: 'DELETE' }),
+    ]);
+    for (const refusal of refusals) {
+      expect(refusal.status).toBe(403);
+      expect(await refusal.json()).toEqual({ error: "Only on the board's own machine" });
+    }
+    expect((await paired.board.api('GET', '/api/remote/devices')).body).toHaveLength(1);
+  });
+
+  it('answers revoking an unknown device with not found', async () => {
+    const board = await startTestServer();
+    expect(await board.api('DELETE', '/api/remote/devices/42')).toMatchObject({ status: 404 });
+  });
+});
+
+describe('revoking a device', () => {
+  it('refuses its token from then on and closes its open sockets at once', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const other = await pairDevice(paired, 'Tablet');
+    const feed = await openSocket(socketUrl(paired.relay, `/events?token=${token}`));
+    const otherFeed = await openSocket(socketUrl(paired.relay, `/events?token=${other}`));
+    const closed = new Promise<void>((resolve) => {
+      feed.once('close', () => {
+        resolve();
+      });
+    });
+    const devices = (await paired.board.api('GET', '/api/remote/devices')).body as Device[];
+    const revoked = devices.find((device) => device.name === 'iPhone Safari');
+    expect(
+      await paired.board.api('DELETE', `/api/remote/devices/${String(revoked?.id ?? 0)}`),
+    ).toMatchObject({ status: 200 });
+    await closed;
+    const refused = await remoteFetch(paired.relay, '/api/cards', token);
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toEqual({
+      error: 'This device is not paired with the board any more',
+      reason: 'device-not-paired',
+    });
+    expect(await refusalStatus(socketUrl(paired.relay, `/events?token=${token}`))).toBe(401);
+    await vi.waitFor(() => {
+      expect(otherFeed.readyState).toBe(WebSocket.OPEN);
+    });
+    expect((await remoteFetch(paired.relay, '/api/cards', other)).status).toBe(200);
+  });
+});

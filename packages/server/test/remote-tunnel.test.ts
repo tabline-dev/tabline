@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { type RelayLimits, type RunningRelay, startRelay } from '../../relay/src/relay.ts';
 import { type Connector, startConnector } from '../src/connector.ts';
-import { admitsRemote } from '../src/remote-admission.ts';
+import type { RemoteAdmission } from '../src/remote-admission.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const secret = 'tunnel-test-secret-0123456789abcdef';
@@ -130,7 +130,7 @@ function connect(
   relayUrl: string,
   privateKey: string,
   boardPort: number,
-  admits: typeof admitsRemote = () => true,
+  admits: RemoteAdmission = () => true,
 ): Connector {
   const connector = startConnector({
     relayUrl,
@@ -155,7 +155,7 @@ async function connected(connector: Connector): Promise<void> {
 }
 
 async function tunnelThroughRelay(
-  admits: typeof admitsRemote = () => true,
+  admits: RemoteAdmission = () => true,
   limits: Partial<RelayLimits> = {},
 ) {
   const stateDir = tempFolder('trk-relay-state-');
@@ -468,12 +468,21 @@ describe('remote access through the relay', () => {
     expect(board.seen).toEqual([]);
   });
 
-  it('refuses every request until devices can be paired', async () => {
-    const { relay, board } = await tunnelThroughRelay(admitsRemote);
+  it('refuses a request without credentials and answers a token it does not know as unpaired', async () => {
+    const { relay, board } = await tunnelThroughRelay(() => false);
     const response = await fetch(`${relay.url}/api/cards`);
     expect(response.status).toBe(403);
     expect(await response.json()).toEqual({ error: 'Remote access needs a paired device' });
+    const unknown = await fetch(`${relay.url}/api/cards`, {
+      headers: { authorization: 'Bearer unknown-device' },
+    });
+    expect(unknown.status).toBe(401);
+    expect(await unknown.json()).toEqual({
+      error: 'This device is not paired with the board any more',
+      reason: 'device-not-paired',
+    });
     expect(await refusalStatus(socketUrl(relay, '/events'))).toBe(403);
+    expect(await refusalStatus(socketUrl(relay, '/events?token=unknown-device'))).toBe(401);
     expect(board.seen).toEqual([]);
   });
 });

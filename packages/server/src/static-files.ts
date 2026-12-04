@@ -66,6 +66,12 @@ export function serveStatic(
   send(content);
 }
 
+export function isServableFile(webRoot: string | null, pathname: string): boolean {
+  if (webRoot === null) return false;
+  const file = fileFor(webRoot, pathname);
+  return file !== null && existsSync(file) && statSync(file).isFile();
+}
+
 function fileFor(webRoot: string, pathname: string): string | null {
   let relative: string;
   try {

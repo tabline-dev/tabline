@@ -208,6 +208,18 @@ export interface RemoteStatus {
   readonly lastError: string | null;
 }
 
+export type Viewer = 'local' | 'remote';
+
+export interface RemoteView extends RemoteStatus {
+  readonly viewer: Viewer;
+}
+
+export interface PairingLink {
+  readonly code: string;
+  readonly url: string;
+  readonly expiresAt: string;
+}
+
 export interface Device {
   readonly id: number;
   readonly name: string;

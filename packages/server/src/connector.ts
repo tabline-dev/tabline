@@ -23,7 +23,12 @@ import {
 } from '@tracker/relay/protocol';
 import { type RawData, WebSocket } from 'ws';
 import { loopback } from './loopback.ts';
-import { type RemoteAdmission, remoteRefusal } from './remote-admission.ts';
+import {
+  deviceNotPaired,
+  deviceNotPairedReason,
+  type RemoteAdmission,
+  remoteRefusal,
+} from './remote-admission.ts';
 import { tunnelMarkHeader } from './tunnel-mark.ts';
 
 export interface Backoff {
@@ -168,7 +173,7 @@ export function startConnector(options: ConnectorOptions): Connector {
       },
       congested: () => current.bufferedAmount > buffers.tunnelHighWaterBytes,
     };
-    const answer = (streamId: number, status: number, error: string) => {
+    const answer = (streamId: number, status: number, error: string, reason?: string) => {
       link.send({
         kind: 'response-head',
         streamId,
@@ -180,7 +185,8 @@ export function startConnector(options: ConnectorOptions): Connector {
           ],
         },
       });
-      link.send({ kind: 'data', streamId, chunk: Buffer.from(JSON.stringify({ error })) });
+      const body = reason === undefined ? { error } : { error, reason };
+      link.send({ kind: 'data', streamId, chunk: Buffer.from(JSON.stringify(body)) });
       link.send({ kind: 'end', streamId });
     };
     const openStream = (streamId: number, open: StreamOpen) => {
@@ -188,8 +194,16 @@ export function startConnector(options: ConnectorOptions): Connector {
         link.send({ kind: 'reset', streamId, reason: 'Stream id in use or too many streams' });
         return;
       }
-      if (carriesToken(open, options.boardToken) || !options.admitsRemote(open)) {
+      if (carriesToken(open, options.boardToken)) {
         answer(streamId, 403, remoteRefusal);
+        return;
+      }
+      if (!options.admitsRemote(open)) {
+        if (carriesCredentials(open)) {
+          answer(streamId, 401, deviceNotPaired, deviceNotPairedReason);
+        } else {
+          answer(streamId, 403, remoteRefusal);
+        }
         return;
       }
       const context: StreamContext = {
@@ -347,6 +361,11 @@ function carriesToken(open: StreamOpen, token: string): boolean {
     .map(([, value]) => value.replace(/^Bearer\s+/i, '').trim());
   const queryToken = new URL(open.path, 'http://localhost').searchParams.getAll('token');
   return [...presented, ...queryToken].some((value) => sameText(value, token));
+}
+
+function carriesCredentials(open: StreamOpen): boolean {
+  const hasHeader = open.headers.some(([name]) => name.toLowerCase() === 'authorization');
+  return hasHeader || new URL(open.path, 'http://localhost').searchParams.has('token');
 }
 
 function sameText(given: string, expected: string): boolean {

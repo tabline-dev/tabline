@@ -1,5 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
+import type { Viewer } from '@tracker/core/types';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
+import type { DeviceAccess } from './device-access.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
@@ -25,6 +27,8 @@ export interface RouteContext {
   readonly machineScanWaitMs: number;
   readonly userHome: string;
   readonly remote: RemoteAccess;
+  readonly devices: DeviceAccess;
+  readonly viewer: Viewer;
 }
 
 export interface RouteResult {
@@ -32,10 +36,13 @@ export interface RouteResult {
   readonly body: unknown;
 }
 
+export type RouteAccess = 'signed-in' | 'anyone' | 'board-machine';
+
 export interface Route {
   readonly method: string;
   readonly pattern: RegExp;
   readonly changesData: boolean;
+  readonly access?: RouteAccess;
   readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }
 
