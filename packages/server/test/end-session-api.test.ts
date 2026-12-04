@@ -1,5 +1,13 @@
-import { getSession, setSessionState } from '@tracker/core';
+import {
+  addTelegramBot,
+  bindTelegramBot,
+  getSession,
+  replaceClaudeArgs,
+  setSessionState,
+  telegramBotOfSession,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
+import { telegramChannel } from '../src/telegram/telegram-channel.ts';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { boardWithSessionInTmux, sessionId, sessionName } from './session-in-tmux.ts';
 import { waitFor } from './tmux-harness.ts';
@@ -12,6 +20,20 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     const response = await server.api('POST', endPath, {});
     expect(response).toMatchObject({ status: 200, body: { id: sessionId } });
     await waitFor(() => recorder.received() === `\u0003${pasted('/exit')}`);
+  });
+
+  it('releases the Telegram bot of the session and drops the channel from its launch', async () => {
+    const { server } = await boardWithSessionInTmux();
+    replaceClaudeArgs(server.seed, sessionId, ['--channels', telegramChannel]);
+    const bot = addTelegramBot(server.seed, {
+      telegramBotId: '7000000001',
+      username: 'trk_00000001_bot',
+      token: 'token',
+    });
+    bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
+    expect((await server.api('POST', endPath, {})).status).toBe(200);
+    expect(telegramBotOfSession(server.seed, sessionId)).toBeNull();
+    expect(getSession(server.seed, sessionId).claudeArgs).toEqual([]);
   });
 
   it('refuses to end a pane that runs another program and sends it nothing', async () => {

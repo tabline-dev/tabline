@@ -2,6 +2,7 @@ import { getSession } from '@tracker/core';
 import { ok, type RouteContext, type RouteResult } from './routes.ts';
 import { paneRunningSession } from './session-pane.ts';
 import { refuseUnreachable } from './session-pause.ts';
+import { releaseSessionBot } from './telegram/session-bot.ts';
 import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
 
 const exitCommand = '/exit';
@@ -18,6 +19,7 @@ export async function endSessionFromBoard(
     if (pane.kind !== 'session-pane') refuseUnreachable(pane.kind);
     await sendKeyToPane(pane.tmux, pane.paneId, 'C-c');
     await pasteIntoPane(pane.tmux, pane.paneId, exitCommand);
+    releaseSessionBot(db, sessionId);
     return ok(getSession(db, sessionId));
   });
 }
