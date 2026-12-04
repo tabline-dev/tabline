@@ -373,3 +373,162 @@ describe('the spare bot after sign-in', () => {
     await waitFor(() => countTelegramBots(server.seed) === 1);
   });
 });
+
+const telegramPath = `/api/sessions/${sessionId}/telegram`;
+
+describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', () => {
+  it('shows the bot of a session', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel]);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    expect(await board.server.api('GET', telegramPath)).toEqual({
+      status: 200,
+      body: { bot: { username: 'trk_00000001_bot' }, ownBot: false, instructions: null },
+    });
+  });
+
+  it('shows a session that uses the default Telegram folder as using its own bot', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel]);
+    expect((await board.server.api('GET', telegramPath)).body).toEqual({
+      bot: null,
+      ownBot: true,
+      instructions: null,
+    });
+  });
+
+  it('connects a bot by restarting the session with its folder and the channel', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus'], claudePid);
+    const response = await board.server.api('POST', `${telegramPath}/connect`, {});
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({ sessionId });
+    expect(board.processes.terminated).toEqual([claudePid]);
+    const bot = telegramBotOfSession(board.server.seed, sessionId);
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', bot?.telegramBotId ?? 'none'));
+    expect(args).toBe(`--resume ${sessionId} --model opus --channels ${telegramChannel}`);
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toEqual([
+      '--model',
+      'opus',
+      '--channels',
+      telegramChannel,
+    ]);
+  });
+
+  it('restarts without a bot and says why when connecting finds no bot to give', async () => {
+    const botFather = fakeBotFather();
+    botFather.botLimit = 0;
+    const board = await boardWithBots({ botFather });
+    sessionOnCard(board, [], claudePid);
+    const response = await board.server.api('POST', `${telegramPath}/connect`, {});
+    expect(response).toMatchObject({
+      status: 201,
+      body: { telegramNotice: 'Started without a Telegram bot: the account already has 20 bots' },
+    });
+    expect((await board.launchSeen()).stateDir).toBe('');
+  });
+
+  it('refuses to connect while the account is signed out and leaves the session running', async () => {
+    const board = await boardWithBots({ signedIn: false });
+    sessionOnCard(board, [], claudePid);
+    expect(await board.server.api('POST', `${telegramPath}/connect`, {})).toEqual({
+      status: 409,
+      body: { error: 'Sign in to Telegram in Settings to give sessions bots' },
+    });
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('refuses to connect a session that uses the default Telegram folder', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const response = await board.server.api('POST', `${telegramPath}/connect`, {});
+    expect(response.status).toBe(409);
+    expect(board.processes.terminated).toEqual([]);
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toEqual([
+      '--channels',
+      telegramChannel,
+    ]);
+  });
+
+  it('disconnects the bot by restarting without the channel or its folder', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus', '--channels', telegramChannel], claudePid);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    const response = await board.server.api('POST', `${telegramPath}/disconnect`, {});
+    expect(response.status).toBe(201);
+    expect(board.processes.terminated).toEqual([claudePid]);
+    expect(telegramBotOfSession(board.server.seed, sessionId)).toBeNull();
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe('');
+    expect(args).toBe(`--resume ${sessionId} --model opus`);
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toEqual(['--model', 'opus']);
+  });
+
+  it('gives a disconnected session no bot on its next Resume until it is connected again', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    await board.server.api('POST', `${telegramPath}/disconnect`, {});
+    await board.launchSeen();
+    board.server.seed.prepare('UPDATE session SET tmux_target = NULL, claude_pid = NULL').run();
+    const resumed = await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(resumed.status).toBe(201);
+    expect(telegramBotOfSession(board.server.seed, sessionId)).toBeNull();
+  });
+
+  it('refuses to disconnect a session without a board bot', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const response = await board.server.api('POST', `${telegramPath}/disconnect`, {});
+    expect(response.status).toBe(409);
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('stores the instructions of a session and the default for every session', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, []);
+    expect(
+      await board.server.api('PUT', `${telegramPath}/instructions`, {
+        instructions: 'Report only when done.',
+      }),
+    ).toMatchObject({ status: 200, body: { instructions: 'Report only when done.' } });
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      instructions: 'Report only when done.',
+    });
+    await board.server.api('PUT', `${telegramPath}/instructions`, { instructions: null });
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      instructions: null,
+    });
+    expect(await board.server.api('GET', '/api/telegram/instructions')).toEqual({
+      status: 200,
+      body: { instructions: '' },
+    });
+    expect(
+      await board.server.api('PUT', '/api/telegram/instructions', { instructions: 'Be brief.' }),
+    ).toEqual({ status: 200, body: { instructions: 'Be brief.' } });
+    expect((await board.server.api('GET', '/api/telegram/instructions')).body).toEqual({
+      instructions: 'Be brief.',
+    });
+  });
+
+  it('refuses instructions that are not text or are too long', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, []);
+    expect(
+      (await board.server.api('PUT', `${telegramPath}/instructions`, { instructions: 5 })).status,
+    ).toBe(400);
+    expect(
+      (
+        await board.server.api('PUT', '/api/telegram/instructions', {
+          instructions: 'x'.repeat(2001),
+        })
+      ).status,
+    ).toBe(400);
+  });
+});

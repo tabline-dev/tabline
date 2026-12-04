@@ -10,7 +10,10 @@ import {
   rememberClaudeArgs,
   replaceClaudeArgs,
   type Session,
+  setTelegramDeclined,
   type TelegramBot,
+  telegramBotOfSession,
+  telegramDeclined,
   tmuxSocketsInUse,
   undoMachineAdoption,
 } from '@tracker/core';
@@ -24,6 +27,7 @@ import {
   findSessionCopies,
   paneShowsTarget,
 } from './session-copies.ts';
+import { releaseSessionBot } from './telegram/session-bot.ts';
 import { hasTelegramChannel, withTelegramChannel } from './telegram/telegram-channel.ts';
 import {
   closeDeadBoardSession,
@@ -149,7 +153,9 @@ async function telegramOfResume(
   if (stateDir !== null) {
     return { claudeArgs: withTelegramChannel(storedArgs), telegramStateDir: stateDir };
   }
-  if (hasTelegramChannel(storedArgs)) return { claudeArgs: storedArgs };
+  if (hasTelegramChannel(storedArgs) || telegramDeclined(context.db, session.id)) {
+    return { claudeArgs: storedArgs };
+  }
   const giving = await context.bots.giveToSession(session.id, session.title ?? basename(folder));
   if (giving.kind === 'failed') return { claudeArgs: storedArgs, telegramNotice: giving.notice };
   if (giving.kind === 'none') return { claudeArgs: storedArgs };
@@ -291,24 +297,65 @@ export function moveSession(context: RouteContext, sessionId: string): Promise<R
       throw new HttpError(409, 'The session already runs in tmux; open its terminal instead');
     }
     requireTmux(context.env);
-    const originals = new Set(found.copies.map((copy) => copy.pid));
-    if (found.recordedPid !== null) originals.add(found.recordedPid);
+    const originals = originalsOf(found);
     const launched =
-      session.claudeArgs === null
-        ? rememberArgsOfOriginal(context, session, [...originals])
-        : session;
-    for (const pid of originals) {
-      const outcome = await context.stopClaude(pid);
-      const refusal = stopRefusal(outcome, pid, context.claudeStopTimeoutMs);
-      if (refusal !== null) {
-        throw new HttpError(
-          409,
-          refusal,
-          outcome === 'not-claude' ? 'unidentified-process' : 'still-running',
-        );
-      }
-    }
+      session.claudeArgs === null ? rememberArgsOfOriginal(context, session, originals) : session;
+    await stopOriginals(context, originals);
     return await launchResumed(context, launched, session.cardId);
+  });
+}
+
+function originalsOf(found: SessionCopies): number[] {
+  const originals = new Set(found.copies.map((copy) => copy.pid));
+  if (found.recordedPid !== null) originals.add(found.recordedPid);
+  return [...originals];
+}
+
+async function stopOriginals(context: RouteContext, originals: readonly number[]): Promise<void> {
+  for (const pid of originals) {
+    const outcome = await context.stopClaude(pid);
+    const refusal = stopRefusal(outcome, pid, context.claudeStopTimeoutMs);
+    if (refusal !== null) {
+      throw new HttpError(
+        409,
+        refusal,
+        outcome === 'not-claude' ? 'unidentified-process' : 'still-running',
+      );
+    }
+  }
+}
+
+const signedOutRefusal = 'Sign in to Telegram in Settings to give sessions bots';
+
+export function connectTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  requireTmux(context.env);
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const found = await copiesOf(context, sessionId);
+    const { session } = found;
+    if (telegramBotOfSession(context.db, session.id) !== null) {
+      throw new HttpError(409, 'The session already has a Telegram bot');
+    }
+    if (hasTelegramChannel(session.claudeArgs ?? [])) {
+      throw new HttpError(409, 'The session uses your own Telegram bot');
+    }
+    if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
+    await stopOriginals(context, originalsOf(found));
+    setTelegramDeclined(context.db, session.id, false);
+    return await launchResumed(context, session, session.cardId);
+  });
+}
+
+export function disconnectTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  requireTmux(context.env);
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const found = await copiesOf(context, sessionId);
+    const bot = telegramBotOfSession(context.db, sessionId);
+    if (bot === null) throw new HttpError(409, 'The session has no bot from the board');
+    await stopOriginals(context, originalsOf(found));
+    releaseSessionBot(context.db, sessionId, bot.telegramBotId);
+    setTelegramDeclined(context.db, sessionId, true);
+    const session = getSession(context.db, sessionId);
+    return await launchResumed(context, session, session.cardId);
   });
 }
 

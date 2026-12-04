@@ -1,0 +1,93 @@
+import {
+  defaultTelegramInstructions,
+  getSession,
+  sessionTelegramInstructions,
+  setDefaultTelegramInstructions,
+  setSessionTelegramInstructions,
+  telegramBotOfSession,
+} from '@tracker/core';
+import { sessionIdParam } from '../fields.ts';
+import { HttpError, type JsonObject } from '../http-json.ts';
+import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
+import { connectTelegram, disconnectTelegram } from '../session-launch.ts';
+import { hasTelegramChannel } from './telegram-channel.ts';
+
+const instructionsLengthLimit = 2000;
+
+const sessionTelegramRoute = (suffix: string) =>
+  new RegExp(`^/api/sessions/([^/]+)/telegram${suffix}$`);
+
+function sessionOf(context: RouteContext): string {
+  return sessionIdParam(context.params, 0, 'session');
+}
+
+function instructionsOf(body: JsonObject, nullable: boolean): string | null {
+  const value = body['instructions'];
+  if (value === null && nullable) return null;
+  if (typeof value !== 'string') {
+    throw new HttpError(400, `instructions must be ${nullable ? 'a string or null' : 'a string'}`);
+  }
+  if (value.length > instructionsLengthLimit) {
+    throw new HttpError(
+      400,
+      `instructions must be at most ${String(instructionsLengthLimit)} characters`,
+    );
+  }
+  return value;
+}
+
+function sessionTelegram(context: RouteContext, sessionId: string): RouteResult {
+  const session = getSession(context.db, sessionId);
+  const bot = telegramBotOfSession(context.db, sessionId);
+  return ok({
+    bot: bot === null ? null : { username: bot.username },
+    ownBot: bot === null && hasTelegramChannel(session.claudeArgs ?? []),
+    instructions: sessionTelegramInstructions(context.db, sessionId),
+  });
+}
+
+export const sessionTelegramRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/telegram\/instructions$/,
+    changesData: false,
+    handle: ({ db }) => ok({ instructions: defaultTelegramInstructions(db) }),
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/telegram\/instructions$/,
+    changesData: false,
+    handle: ({ db, body }) => {
+      setDefaultTelegramInstructions(db, instructionsOf(body, false) ?? '');
+      return ok({ instructions: defaultTelegramInstructions(db) });
+    },
+  },
+  {
+    method: 'GET',
+    pattern: sessionTelegramRoute(''),
+    changesData: false,
+    handle: (context) => sessionTelegram(context, sessionOf(context)),
+  },
+  {
+    method: 'PUT',
+    pattern: sessionTelegramRoute('/instructions'),
+    changesData: false,
+    handle: (context) => {
+      const sessionId = sessionOf(context);
+      setSessionTelegramInstructions(context.db, sessionId, instructionsOf(context.body, true));
+      return sessionTelegram(context, sessionId);
+    },
+  },
+  {
+    method: 'POST',
+    pattern: sessionTelegramRoute('/connect'),
+    changesData: true,
+    handle: (context) => connectTelegram(context, sessionOf(context)),
+  },
+  {
+    method: 'POST',
+    pattern: sessionTelegramRoute('/disconnect'),
+    changesData: true,
+    handle: (context) => disconnectTelegram(context, sessionOf(context)),
+  },
+];

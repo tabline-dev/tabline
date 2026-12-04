@@ -62,6 +62,7 @@ export interface BotPool {
   readonly reserveForLaunch: (launchName: string, displayName: string) => Promise<BotGiving>;
   readonly giveToSession: (sessionId: string, displayName: string) => Promise<BotGiving>;
   readonly cancelReservation: (bot: TelegramBot) => void;
+  readonly isReady: () => boolean;
   readonly stateDirOfSession: (sessionId: string) => string | null;
   readonly keepSpare: () => void;
   readonly settled: () => Promise<void>;
@@ -225,6 +226,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     cancelReservation: (bot) => {
       cancelTelegramBotReservation(db, bot.id);
     },
+    isReady: () => options.account() !== null,
     stateDirOfSession: (sessionId) => {
       const bot = telegramBotOfSession(db, sessionId);
       if (bot === null) return null;
