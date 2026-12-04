@@ -3,11 +3,12 @@ import { boardUsage, runBoardCommand } from './commands/board.ts';
 import { cardUsage, runCardCommand } from './commands/card.ts';
 import { noteUsage, runNoteCommand } from './commands/note.ts';
 import { planUsage, runPlanCommand } from './commands/plan.ts';
+import { remoteUsage, runRemoteCommand } from './commands/remote.ts';
 import { runRunCommand, runUsage } from './commands/run.ts';
 import { runSessionCommand, sessionUsage } from './commands/session.ts';
 import { runSpaceCommand, spaceUsage } from './commands/space.ts';
 import { openContext } from './context.ts';
-import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
+import { firstLineOf, LaunchFailed, RemoteSetupFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
 import type { Io } from './io.ts';
 import { installStatusLine, statusLineUsage } from './statusline/install-statusline.ts';
@@ -21,6 +22,7 @@ const usage = [
   sessionUsage,
   spaceUsage,
   boardUsage,
+  remoteUsage,
   runUsage,
   statusLineUsage,
   'trk hook <event>',
@@ -45,13 +47,15 @@ export async function run(io: Io): Promise<number> {
   try {
     if (group === 'run') return await runRunCommand(rest, io);
     if (group === 'board') return await runBoardCommand(rest, io);
+    if (group === 'remote') return await runRemoteCommand(rest, io);
     if (group === 'statusline') return installStatusLine(rest, io);
     return runCommand(group, rest, io);
   } catch (error) {
     if (
       error instanceof TrackerError ||
       error instanceof UsageError ||
-      error instanceof LaunchFailed
+      error instanceof LaunchFailed ||
+      error instanceof RemoteSetupFailed
     ) {
       io.err(`trk: ${error.message}`);
       return 1;
