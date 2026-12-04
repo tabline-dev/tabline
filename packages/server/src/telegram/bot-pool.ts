@@ -41,6 +41,22 @@ const usernameRetries = 3;
 const spareBotName = 'Claude Code session';
 const closeWaitMs = 3000;
 
+export interface BotProfileHooks {
+  readonly nameFor: (displayName: string) => string;
+  readonly isNamed: (bot: TelegramBot, name: string) => boolean;
+  readonly onCreated: (bot: TelegramBot, name: string) => void;
+  readonly onNamed: (bot: TelegramBot, name: string) => void;
+  readonly onGiven: (bot: TelegramBot) => void;
+}
+
+const plainNames: BotProfileHooks = {
+  nameFor: (displayName) => botNameOf(displayName),
+  isNamed: () => false,
+  onCreated: () => undefined,
+  onNamed: () => undefined,
+  onGiven: () => undefined,
+};
+
 export interface BotPoolOptions {
   readonly db: DatabaseSync;
   readonly home: string;
@@ -51,6 +67,7 @@ export interface BotPoolOptions {
   readonly waits?: BotPoolWaits;
   readonly now?: () => number;
   readonly newUsername?: () => string;
+  readonly profile?: BotProfileHooks;
 }
 
 export type BotGiving =
@@ -63,6 +80,8 @@ export interface BotPool {
   readonly giveToSession: (sessionId: string, displayName: string) => Promise<BotGiving>;
   readonly cancelReservation: (bot: TelegramBot) => void;
   readonly isReady: () => boolean;
+  readonly runBotFather: BotFatherWork;
+  readonly busyUntil: () => number | null;
   readonly stateDirOfSession: (sessionId: string) => string | null;
   readonly keepSpare: () => void;
   readonly settled: () => Promise<void>;
@@ -99,6 +118,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   const waits = options.waits ?? defaultBotPoolWaits;
   const now = options.now ?? Date.now;
   const newUsername = options.newUsername ?? randomBotUsername;
+  const profile = options.profile ?? plainNames;
   let queue: Promise<unknown> = Promise.resolve();
   let creation: Creation | null = null;
   let block: CreationBlock | null = null;
@@ -143,11 +163,13 @@ export function createBotPool(options: BotPoolOptions): BotPool {
         const username = newUsername();
         try {
           const created = await botFather.createBot(name, username);
-          return addTelegramBot(db, {
+          const bot = addTelegramBot(db, {
             telegramBotId: created.botId,
             username,
             token: created.token,
           });
+          profile.onCreated(bot, name);
+          return bot;
         } catch (error) {
           if (retry < usernameRetries && isUsernameTaken(error)) continue;
           throw error;
@@ -179,8 +201,23 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     });
   };
 
+  const runBotFather = <T>(work: (botFather: BotFather) => Promise<T>): Promise<T> =>
+    withBotFather(work).catch((error: unknown) => {
+      if (error instanceof BotFatherBusy) {
+        block = { until: now() + error.retryAfterSeconds * 1000, error, botCount: null };
+      }
+      throw error;
+    });
+
+  const busyUntil = () => {
+    const blocked = blockingError();
+    return blocked instanceof BotFatherBusy && block !== null ? block.until : null;
+  };
+
   const rename = async (bot: TelegramBot, name: string) => {
-    const renaming = withBotFather((botFather) => botFather.setName(bot.username, name));
+    const renaming = runBotFather((botFather) => botFather.setName(bot.username, name)).then(() => {
+      profile.onNamed(bot, name);
+    });
     renaming.catch(options.logFailure);
     await waitWithin(renaming, waits.renameMs);
   };
@@ -188,7 +225,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   const give = async (claim: (bot: TelegramBot) => void, displayName: string) => {
     const account = options.account();
     if (account === null) return { kind: 'none' } as const;
-    const name = botNameOf(displayName);
+    const name = profile.nameFor(displayName);
     const deadline = now() + waits.createMs;
     let bot = firstFree();
     let named = false;
@@ -209,7 +246,8 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     }
     claim(bot);
     const stateDir = writeBotFolder(home, bot, account.userId);
-    if (!named) await rename(bot, name);
+    if (!named && !profile.isNamed(bot, name)) await rename(bot, name);
+    profile.onGiven(bot);
     keepSpare();
     return { kind: 'given', bot, stateDir } as const;
   };
@@ -227,6 +265,8 @@ export function createBotPool(options: BotPoolOptions): BotPool {
       cancelTelegramBotReservation(db, bot.id);
     },
     isReady: () => options.account() !== null,
+    runBotFather,
+    busyUntil,
     stateDirOfSession: (sessionId) => {
       const bot = telegramBotOfSession(db, sessionId);
       if (bot === null) return null;
