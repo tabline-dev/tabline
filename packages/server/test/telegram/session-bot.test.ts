@@ -1,0 +1,58 @@
+import {
+  addTelegramBot,
+  bindTelegramBot,
+  databasePath,
+  ensureProject,
+  freeTelegramBots,
+  getSession,
+  openDatabase,
+  recordSession,
+  telegramBotOfSession,
+} from '@tracker/core';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { releaseSessionBot } from '../../src/telegram/session-bot.ts';
+import { telegramChannel } from '../../src/telegram/telegram-channel.ts';
+import { tempFolder } from '../temp-folder.ts';
+
+const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+
+function sessionWithArgs(claudeArgs: readonly string[]) {
+  const db = openDatabase(databasePath(tempFolder('trk-session-bot-')));
+  onTestFinished(() => {
+    db.close();
+  });
+  recordSession(db, {
+    id: sessionId,
+    projectId: ensureProject(db, '/work/app').id,
+    tmuxTarget: null,
+    tmuxSocket: null,
+    tmuxServerPid: null,
+    cardIdHint: null,
+    claudeArgs,
+  });
+  return db;
+}
+
+describe('releaseSessionBot', () => {
+  it('frees the bot and drops the Telegram channel from the session launch', () => {
+    const db = sessionWithArgs(['--model', 'opus', '--channels', telegramChannel]);
+    const bot = addTelegramBot(db, { telegramBotId: '7000000001', username: 'u', token: 't' });
+    bindTelegramBot(db, bot.telegramBotId, sessionId);
+    expect(releaseSessionBot(db, sessionId)?.id).toBe(bot.id);
+    expect(telegramBotOfSession(db, sessionId)).toBeNull();
+    expect(freeTelegramBots(db).map((free) => free.id)).toEqual([bot.id]);
+    expect(getSession(db, sessionId).claudeArgs).toEqual(['--model', 'opus']);
+  });
+
+  it('keeps the channel of a session that never had a board bot', () => {
+    const db = sessionWithArgs(['--channels', telegramChannel]);
+    expect(releaseSessionBot(db, sessionId)).toBeNull();
+    expect(getSession(db, sessionId).claudeArgs).toEqual(['--channels', telegramChannel]);
+  });
+
+  it('drops the channel of a session that ran with a board bot already released', () => {
+    const db = sessionWithArgs(['--channels', telegramChannel]);
+    expect(releaseSessionBot(db, sessionId, true)).toBeNull();
+    expect(getSession(db, sessionId).claudeArgs).toEqual([]);
+  });
+});

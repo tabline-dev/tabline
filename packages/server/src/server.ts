@@ -48,6 +48,14 @@ import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { serveStatic } from './static-files.ts';
+import { readTelegramAccount } from './telegram/account-file.ts';
+import {
+  type BotFatherOpener,
+  type BotPool,
+  type BotPoolWaits,
+  createBotPool,
+} from './telegram/bot-pool.ts';
+import { telegramPrerequisites } from './telegram/prerequisites.ts';
 import {
   createTelegramAccount,
   defaultSessionCheckWaitMs,
@@ -88,6 +96,8 @@ export interface ServerOptions {
   readonly machineScanWaitMs?: number;
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
+  readonly openBotFather?: BotFatherOpener;
+  readonly botPoolWaits?: BotPoolWaits;
 }
 
 export interface RunningServer {
@@ -116,6 +126,7 @@ interface Setup {
   readonly machineScanWaitMs: number;
   readonly userHome: string;
   readonly telegram: TelegramAccount;
+  readonly bots: BotPool;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -186,7 +197,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     connect: options.telegramConnector ?? connectThroughTeleproto,
     checkWaitMs: options.telegramCheckWaitMs ?? defaultSessionCheckWaitMs,
   });
-  void telegram.checkStoredSession();
+  const bots = createBotPool({
+    db,
+    home: options.home,
+    account: async () => {
+      if ((await telegram.status()).state !== 'signed-in') return null;
+      const { plugin, bun } = telegramPrerequisites(env, userHome);
+      return plugin && bun ? readTelegramAccount(options.home) : null;
+    },
+    storedUserId: () => readTelegramAccount(options.home)?.userId ?? null,
+    openBotFather: options.openBotFather ?? openBotFatherThroughTeleproto,
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
+    ...(options.botPoolWaits === undefined ? {} : { waits: options.botPoolWaits }),
+  });
+  void telegram.checkStoredSession().then(bots.keepSpare);
   const setup: Setup = {
     home: options.home,
     db,
@@ -208,6 +234,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     machineScanWaitMs: options.machineScanWaitMs ?? defaultMachineScanWaitMs,
     userHome,
     telegram,
+    bots,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -229,6 +256,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       stopReconciling();
       changes.stop();
       terminals.stop();
+      await bots.close();
       await telegram.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => {
@@ -244,6 +272,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
 const connectThroughTeleproto: TelegramConnector = async (credentials, session) => {
   const { connectTeleproto } = await import('./telegram/teleproto-connection.ts');
   return connectTeleproto(credentials, session);
+};
+
+const openBotFatherThroughTeleproto: BotFatherOpener = async (account) => {
+  const { openTeleprotoBotFather } = await import('./telegram/teleproto-bot-father.ts');
+  return openTeleprotoBotFather(account, account.session);
 };
 
 function startBoardHeartbeat(home: string): () => void {
@@ -375,6 +408,7 @@ async function dispatch(
     machineScanWaitMs: setup.machineScanWaitMs,
     userHome: setup.userHome,
     telegram: setup.telegram,
+    bots: setup.bots,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();

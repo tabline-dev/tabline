@@ -33,6 +33,7 @@ export interface Launch {
   readonly resume: string | null;
   readonly claudeArgs: readonly string[];
   readonly keepExitedPane: boolean;
+  readonly telegramStateDir?: string;
 }
 
 const targetPattern = /^(%[0-9]+|trk-[0-9a-f]{8})$/;
@@ -192,6 +193,10 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   const claude = env['TRK_CLAUDE'] ?? 'claude';
   const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
   const argsEnv = ['-e', `TRK_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`];
+  const telegramEnv =
+    launch.telegramStateDir === undefined
+      ? []
+      : ['-e', `TELEGRAM_STATE_DIR=${launch.telegramStateDir}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
   return {
     name,
@@ -205,6 +210,7 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       launch.cwd.replaceAll('#', '##'),
       ...cardEnv,
       ...argsEnv,
+      ...telegramEnv,
       '--',
       'env',
       '--',

@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./claude-process": "./src/claude-process.ts"
+    "./claude-process": "./src/claude-process.ts",
+    "./session-bot": "./src/telegram/session-bot.ts",
+    "./telegram-channel": "./src/telegram/telegram-channel.ts"
   },
   "dependencies": {
     "@tracker/core": "0.1.0",

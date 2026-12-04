@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import {
   getProject,
   getSession,
@@ -7,7 +8,9 @@ import {
   pidSightedLaterByAnotherSession,
   recordLaunch,
   rememberClaudeArgs,
+  replaceClaudeArgs,
   type Session,
+  type TelegramBot,
   tmuxSocketsInUse,
   undoMachineAdoption,
 } from '@tracker/core';
@@ -21,6 +24,7 @@ import {
   findSessionCopies,
   paneShowsTarget,
 } from './session-copies.ts';
+import { hasTelegramChannel, withTelegramChannel } from './telegram/telegram-channel.ts';
 import {
   closeDeadBoardSession,
   isBoardSessionName,
@@ -128,17 +132,56 @@ async function launchInTmux(
   }
 }
 
+interface TelegramOfLaunch {
+  readonly claudeArgs: readonly string[];
+  readonly telegramStateDir?: string;
+  readonly telegramNotice?: string;
+}
+
+type BotOnResume = 'keep-its-bot' | 'give-a-bot';
+
+async function telegramOfResume(
+  context: RouteContext,
+  session: Session,
+  folder: string,
+  botOnResume: BotOnResume,
+): Promise<TelegramOfLaunch> {
+  const storedArgs = session.claudeArgs ?? [];
+  const stateDir = context.bots.stateDirOfSession(session.id);
+  if (stateDir !== null) {
+    return { claudeArgs: withTelegramChannel(storedArgs), telegramStateDir: stateDir };
+  }
+  if (botOnResume === 'keep-its-bot' || hasTelegramChannel(storedArgs)) {
+    return { claudeArgs: storedArgs };
+  }
+  const giving = await context.bots.giveToSession(session.id, session.title ?? basename(folder));
+  if (giving.kind === 'failed') return { claudeArgs: storedArgs, telegramNotice: giving.notice };
+  if (giving.kind === 'none') return { claudeArgs: storedArgs };
+  const claudeArgs = withTelegramChannel(storedArgs);
+  replaceClaudeArgs(context.db, session.id, claudeArgs);
+  return { claudeArgs, telegramStateDir: giving.stateDir };
+}
+
+function noticeOf(telegram: TelegramOfLaunch): { telegramNotice?: string } {
+  return telegram.telegramNotice === undefined ? {} : { telegramNotice: telegram.telegramNotice };
+}
+
 async function launchResumed(
   context: RouteContext,
   session: Session,
   cardId: number | null,
+  botOnResume: BotOnResume = 'keep-its-bot',
 ): Promise<RouteResult> {
   const folder = session.cwd ?? getProject(context.db, session.projectId).path;
+  const telegram = await telegramOfResume(context, session, folder, botOnResume);
   const name = await launchInTmux(context, {
     cwd: folder,
     cardId,
     resume: session.id,
-    claudeArgs: session.claudeArgs ?? [],
+    claudeArgs: telegram.claudeArgs,
+    ...(telegram.telegramStateDir === undefined
+      ? {}
+      : { telegramStateDir: telegram.telegramStateDir }),
   });
   await closeDeadPaneOf(context, session);
   const pane = await paneOfSessionAsync(context.tmux, name);
@@ -148,7 +191,7 @@ async function launchResumed(
     tmuxServerPid: pane?.serverPid ?? null,
     claudePid: pane?.pid ?? session.claudePid,
   });
-  return created({ target: name, sessionId: session.id });
+  return created({ target: name, sessionId: session.id, ...noticeOf(telegram) });
 }
 
 async function closeDeadPaneOf(context: RouteContext, session: Session): Promise<void> {
@@ -270,7 +313,7 @@ export function moveSession(context: RouteContext, sessionId: string): Promise<R
         );
       }
     }
-    return await launchResumed(context, launched, session.cardId);
+    return await launchResumed(context, launched, session.cardId, 'give-a-bot');
   });
 }
 
@@ -318,10 +361,42 @@ export function startCardSession(
         `Claude Code for this card already runs (process ${String(elsewhere.pid)}); continue it there`,
       );
     }
-    const name = await launchInTmux(context, { cwd, cardId, resume: null, claudeArgs: [] });
+    const telegram = await telegramOfNewSession(context, cwd);
+    let name: string;
+    try {
+      name = await launchInTmux(context, {
+        cwd,
+        cardId,
+        resume: null,
+        claudeArgs: telegram.claudeArgs,
+        ...(telegram.given === null ? {} : { telegramStateDir: telegram.given.stateDir }),
+      });
+    } catch (error) {
+      if (telegram.given !== null) context.bots.cancelReservation(telegram.given.bot);
+      throw error;
+    }
     context.cardLaunches.set(cardId, name);
-    return created({ target: name, sessionId: null });
+    return created({ target: name, sessionId: null, ...noticeOf(telegram) });
   });
+}
+
+interface TelegramOfNewSession extends TelegramOfLaunch {
+  readonly given: { readonly bot: TelegramBot; readonly stateDir: string } | null;
+}
+
+async function telegramOfNewSession(
+  context: RouteContext,
+  cwd: string,
+): Promise<TelegramOfNewSession> {
+  const giving = await context.bots.reserveForLaunch(basename(cwd));
+  if (giving.kind === 'given') {
+    return { claudeArgs: withTelegramChannel([]), given: giving };
+  }
+  return {
+    claudeArgs: [],
+    given: null,
+    ...(giving.kind === 'failed' ? { telegramNotice: giving.notice } : {}),
+  };
 }
 
 export async function listSessionCopies(

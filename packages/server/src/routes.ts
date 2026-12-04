@@ -3,6 +3,7 @@ import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
+import type { BotPool } from './telegram/bot-pool.ts';
 import type { TelegramAccount } from './telegram/telegram-account.ts';
 import type { TerminalTheme } from './terminal-theme.ts';
 import type { Tmux } from './tmux.ts';
@@ -25,6 +26,7 @@ export interface RouteContext {
   readonly machineScanWaitMs: number;
   readonly userHome: string;
   readonly telegram: TelegramAccount;
+  readonly bots: BotPool;
 }
 
 export interface RouteResult {

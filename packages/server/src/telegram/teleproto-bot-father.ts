@@ -1,6 +1,6 @@
 import { BotFatherSilent } from '@tracker/core';
 import type { TelegramClient } from 'teleproto';
-import { type BotFather, type BotFatherChat, conversationalBotFather } from './bot-father.ts';
+import { type BotFatherChat, conversationalBotFather, type OpenBotFather } from './bot-father.ts';
 import type { TelegramCredentials } from './telegram-connection.ts';
 import {
   destroyQuietly,
@@ -21,11 +21,6 @@ export interface BotFatherMessages {
   readonly sendText: (text: string) => Promise<number>;
   readonly sendPhoto: (imagePath: string) => Promise<number>;
   readonly messagesAfter: (messageId: number) => Promise<readonly ChatMessage[]>;
-}
-
-export interface OpenBotFather {
-  readonly botFather: BotFather;
-  readonly close: () => Promise<void>;
 }
 
 export async function openTeleprotoBotFather(

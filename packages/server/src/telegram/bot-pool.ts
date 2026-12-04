@@ -15,13 +15,8 @@ import {
   telegramBotOfSession,
 } from '@tracker/core';
 import type { StoredTelegramAccount } from './account-file.ts';
-import type { BotFather } from './bot-father.ts';
+import type { BotFather, OpenBotFather } from './bot-father.ts';
 import { writeBotFolder } from './bot-folder.ts';
-
-export interface OpenBotFather {
-  readonly botFather: BotFather;
-  readonly close: () => Promise<void>;
-}
 
 export type BotFatherOpener = (account: StoredTelegramAccount) => Promise<OpenBotFather>;
 
