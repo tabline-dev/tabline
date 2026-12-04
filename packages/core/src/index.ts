@@ -161,6 +161,13 @@ export {
   telegramBotReservationMinutes,
   telegramBotWithId,
 } from './telegram-bots.ts';
+export {
+  defaultTelegramInstructions,
+  effectiveTelegramInstructions,
+  sessionTelegramInstructions,
+  setDefaultTelegramInstructions,
+  setSessionTelegramInstructions,
+} from './telegram-instructions.ts';
 export { inTransaction } from './transaction.ts';
 export {
   claudeProjectsFolder,

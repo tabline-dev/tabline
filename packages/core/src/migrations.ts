@@ -223,6 +223,11 @@ const migrations: readonly string[] = [
     released_at TEXT
   );
   CREATE UNIQUE INDEX telegram_bot_by_session ON telegram_bot (session_id) WHERE session_id IS NOT NULL;
+  CREATE TABLE setting (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  ALTER TABLE session ADD COLUMN telegram_instructions TEXT;
   `,
 ];
 
