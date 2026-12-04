@@ -52,6 +52,12 @@ describe('shortcutOf', () => {
     });
   });
 
+  it('opens the session settings of the tab with Alt+comma', () => {
+    expect(shortcutOf({ ...plain, key: ',', code: 'Comma', altKey: true })).toEqual({
+      kind: 'session-settings',
+    });
+  });
+
   it('reads Alt shortcuts from the physical key so macOS Option characters still match', () => {
     expect(shortcutOf({ ...plain, key: '∑', code: 'KeyW', altKey: true })).toEqual({
       kind: 'close-tab',

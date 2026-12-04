@@ -29,6 +29,7 @@ export interface EditorTabsProps {
   readonly onClose: (cardId: number) => void;
   readonly onAddSession: () => void;
   readonly onMove: (cardId: number, toIndex: number) => void;
+  readonly onSessionRefusal: (message: string) => void;
   readonly ref?: Ref<HTMLDivElement>;
 }
 
@@ -93,6 +94,7 @@ export function EditorTabs({
   onClose,
   onAddSession,
   onMove,
+  onSessionRefusal,
   ref,
 }: EditorTabsProps) {
   const press = useRef<TabPress | null>(null);
@@ -155,7 +157,7 @@ export function EditorTabs({
                     if (event.button !== primaryButton) return;
                     if (
                       event.target instanceof Element &&
-                      event.target.closest('.editor-tab-close, .session-settings, .refusal-toast')
+                      event.target.closest('.editor-tab-close, .session-settings')
                     ) {
                       return;
                     }
@@ -209,7 +211,9 @@ export function EditorTabs({
                       <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
                     )}
                   </button>
-                  {tab.summary !== null && <TabSessionSettings summary={tab.summary} />}
+                  {tab.summary !== null && (
+                    <TabSessionSettings summary={tab.summary} onRefusal={onSessionRefusal} />
+                  )}
                   <button
                     type="button"
                     className="editor-tab-close"

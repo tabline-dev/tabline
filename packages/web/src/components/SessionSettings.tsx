@@ -121,6 +121,7 @@ export function SessionSettings({
         title={autoSend ? 'Session settings (Auto-send is on)' : 'Session settings'}
         aria-haspopup="dialog"
         aria-expanded={open}
+        tabIndex={-1}
         onClick={() => {
           setOpen(!open);
         }}

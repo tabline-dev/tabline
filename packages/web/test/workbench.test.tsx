@@ -16,6 +16,9 @@ const client = vi.hoisted(() => ({
   getMachine: vi.fn(() => Promise.resolve({ userHome: '/home/someone' })),
   getUsage: vi.fn(() => Promise.resolve(null)),
   createCardForSession: vi.fn(),
+  pauseSession: vi.fn(),
+  updateCard: vi.fn(),
+  endSession: vi.fn(),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),
@@ -565,6 +568,43 @@ describe('Workbench', () => {
     expect(document.activeElement).toBe(
       within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' }),
     );
+  });
+
+  it('opens the session settings of the active tab with Alt+comma', async () => {
+    startWithTabs([1, 3], 3);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(press({ key: ',', code: 'Comma', altKey: true })).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Session settings' })).toBeDefined();
+  });
+
+  it('keeps showing why a pause was refused after the tab of that card is closed', async () => {
+    const working = cards[2];
+    const session = working?.currentSession;
+    if (working === undefined || session === null || session === undefined) {
+      throw new Error('no working card');
+    }
+    const attachable = { ...session, tmuxTarget: 'trk-3', tmuxSocket: 'sock' };
+    client.listCards.mockResolvedValue([
+      ...cards.slice(0, 2),
+      { ...working, latestSession: attachable, currentSession: attachable },
+    ]);
+    client.pauseSession.mockRejectedValue(new Error('The session pane runs another program'));
+    startWithTabs([1, 3], 3);
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(
+      within(editor()).getByRole('button', { name: 'Session settings of Alpha working' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Pause now' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The session pane runs another program',
+    );
+    press({ key: 'w', code: 'KeyW', altKey: true });
+    expect(within(editor()).queryByRole('tab', { name: 'Alpha working, working' })).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('The session pane runs another program');
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('moves the active tab with Alt+Shift and an arrow and remembers the order', async () => {

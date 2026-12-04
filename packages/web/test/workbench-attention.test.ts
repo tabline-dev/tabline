@@ -17,7 +17,7 @@ function summary(
   status: CardStatus = 'in_progress',
   lastActivityAt = '2026-12-01T10:00:00.000Z',
 ): CardSummary {
-  return {
+  const summary: Omit<CardSummary, 'currentSession'> = {
     card: {
       id,
       projectId: 1,
@@ -60,6 +60,8 @@ function summary(
             lastMessage: null,
           },
   };
+  const { latestSession } = summary;
+  return { ...summary, currentSession: latestSession?.state === 'ended' ? null : latestSession };
 }
 
 function ids(summaries: readonly CardSummary[]): number[] {

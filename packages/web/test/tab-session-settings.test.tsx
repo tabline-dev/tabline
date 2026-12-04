@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CardSummary, Session } from '@tracker/core/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,7 +34,12 @@ const runningSession = {
   costUsd: null,
 } as unknown as Session;
 
-function summaryOf(cardId: number, title: string, latestSession: Session | null): CardSummary {
+function summaryOf(
+  cardId: number,
+  title: string,
+  latestSession: Session | null,
+  currentSession: Session | null = latestSession,
+): CardSummary {
   return {
     card: {
       id: cardId,
@@ -52,10 +57,13 @@ function summaryOf(cardId: number, title: string, latestSession: Session | null)
     doneCount: 0,
     itemCount: 0,
     latestSession,
+    currentSession,
   };
 }
 
-function renderTabs(latestSession: Session | null = runningSession) {
+const onSessionRefusal = vi.fn();
+
+function renderTabs(summary: CardSummary = summaryOf(1, 'Rate limiter', runningSession)) {
   render(
     <EditorTabs
       tabs={[
@@ -64,7 +72,7 @@ function renderTabs(latestSession: Session | null = runningSession) {
           title: 'Rate limiter',
           projectName: 'api',
           group: 'working',
-          summary: summaryOf(1, 'Rate limiter', latestSession),
+          summary,
         },
         {
           cardId: 2,
@@ -80,6 +88,7 @@ function renderTabs(latestSession: Session | null = runningSession) {
       onClose={vi.fn()}
       onAddSession={vi.fn()}
       onMove={vi.fn()}
+      onSessionRefusal={onSessionRefusal}
     />,
   );
 }
@@ -90,6 +99,7 @@ const gearOf = (title: string) =>
 describe('session settings on an editor tab', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockClear();
+    onSessionRefusal.mockClear();
   });
 
   it('puts the gear of each card on its tab, just before the close button', () => {
@@ -139,7 +149,7 @@ describe('session settings on an editor tab', () => {
   });
 
   it('offers no End session or Pause now without a live session', async () => {
-    renderTabs(null);
+    renderTabs(summaryOf(1, 'Rate limiter', null));
     await userEvent.click(gearOf('Rate limiter'));
     expect(screen.getByRole('button', { name: 'End session' })).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Pause now' })).toHaveProperty('disabled', true);
@@ -153,11 +163,32 @@ describe('session settings on an editor tab', () => {
     await userEvent.click(gearOf('Rate limiter'));
     await userEvent.click(screen.getByRole('button', { name: 'Pause now' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'The session pane runs another program, so the board left it alone',
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => {
+      expect(onSessionRefusal).toHaveBeenCalledWith(
+        'The session pane runs another program, so the board left it alone',
+      );
+    });
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('pauses a live older session when a newer session of the card has ended', async () => {
+    const endedNewer = {
+      ...runningSession,
+      id: 's2',
+      state: 'ended',
+      startedAt: '2026-11-27T10:05:00.000Z',
+      tmuxTarget: null,
+      tmuxSocket: null,
+    } as Session;
+    renderTabs(summaryOf(1, 'Rate limiter', endedNewer, runningSession));
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause now' }));
+    expect(client.pauseSession).toHaveBeenCalledWith('s1');
+  });
+
+  it('keeps the gear out of the tab order, like the close button', () => {
+    renderTabs();
+    expect(gearOf('Rate limiter').tabIndex).toBe(-1);
   });
 
   it('shows a failed change of the settings in the same toast', async () => {
@@ -165,6 +196,8 @@ describe('session settings on an editor tab', () => {
     renderTabs();
     await userEvent.click(gearOf('Rate limiter'));
     await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('offline');
+    await waitFor(() => {
+      expect(onSessionRefusal).toHaveBeenCalledWith('offline');
+    });
   });
 });

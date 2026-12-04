@@ -8,7 +8,7 @@ function summary(
   sessionState: SessionState | null = null,
   options: { updatedAt?: string; lastActivityAt?: string } = {},
 ): CardSummary {
-  return {
+  const summary: Omit<CardSummary, 'currentSession'> = {
     card: {
       id,
       projectId: 1,
@@ -51,6 +51,8 @@ function summary(
             lastMessage: null,
           },
   };
+  const { latestSession } = summary;
+  return { ...summary, currentSession: latestSession?.state === 'ended' ? null : latestSession };
 }
 
 describe('groupOf', () => {

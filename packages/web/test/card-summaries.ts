@@ -18,7 +18,7 @@ export interface SummaryOptions {
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
   const sessionState = options.sessionState ?? null;
   const projectId = options.projectId ?? 1;
-  return {
+  const summary: Omit<CardSummary, 'currentSession'> = {
     card: {
       id,
       projectId,
@@ -61,4 +61,6 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             claudeArgs: null,
           },
   };
+  const { latestSession } = summary;
+  return { ...summary, currentSession: latestSession?.state === 'ended' ? null : latestSession };
 }

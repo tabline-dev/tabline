@@ -1,5 +1,5 @@
 import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { getUsage, listCards, listProjects, listSessions } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import {
@@ -24,13 +24,23 @@ import { useView } from '../workbench/use-view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
 import { DashboardView } from './DashboardView.tsx';
-import type { EditorTab } from './EditorTabs.tsx';
+import { type EditorTab, editorTabId } from './EditorTabs.tsx';
+import { RefusalToast } from './RefusalToast.tsx';
 import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
 const projectKey = 'tracker.project';
+
+function openSessionSettingsOfTab(cardId: number): boolean {
+  const gear = document
+    .getElementById(editorTabId(cardId))
+    ?.parentElement?.querySelector<HTMLButtonElement>('.session-settings-toggle');
+  if (gear === null || gear === undefined) return false;
+  gear.click();
+  return true;
+}
 
 interface SessionListRequest {
   readonly highlightedSessionId: string | null;
@@ -109,6 +119,10 @@ export function Workbench() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sessionListRequest, setSessionListRequest] = useState<SessionListRequest | null>(null);
   const [tabFocusRequest, setTabFocusRequest] = useState(0);
+  const [sessionRefusal, setSessionRefusal] = useState<string | null>(null);
+  const dismissSessionRefusal = useCallback(() => {
+    setSessionRefusal(null);
+  }, []);
   const { active } = tabs;
   useTabsFollowingSessions(loadedCards, filterProjectId, hadStoredTabs, (cardIds) => {
     if (active === null) setEditorTakesFocus(false);
@@ -194,6 +208,9 @@ export function Workbench() {
         if (active === null || view !== 'sessions') return false;
         closeFromTab(active);
         return true;
+      case 'session-settings':
+        if (active === null || view !== 'sessions') return false;
+        return openSessionSettingsOfTab(active);
       case 'tab': {
         const cardId = tabs.open[shortcut.index];
         if (cardId === undefined) return false;
@@ -240,6 +257,7 @@ export function Workbench() {
           openSessionList(null);
         }}
         onMove={moveCard}
+        onSessionRefusal={setSessionRefusal}
       />
       {view === 'dashboard' && (
         <main className="view view-scroll">
@@ -325,6 +343,9 @@ export function Workbench() {
             setPickerOpen(false);
           }}
         />
+      )}
+      {sessionRefusal !== null && (
+        <RefusalToast message={sessionRefusal} onDismiss={dismissSessionRefusal} />
       )}
     </div>
   );

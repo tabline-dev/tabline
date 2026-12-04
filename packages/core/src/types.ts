@@ -127,6 +127,7 @@ export interface CardSummary {
   readonly doneCount: number;
   readonly itemCount: number;
   readonly latestSession: Session | null;
+  readonly currentSession: Session | null;
 }
 
 export interface SessionSummary {

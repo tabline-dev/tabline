@@ -127,6 +127,7 @@ describe('cards', () => {
         doneCount: 0,
         itemCount: 3,
         latestSession: null,
+        currentSession: null,
       },
     ]);
   });

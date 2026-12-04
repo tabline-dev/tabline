@@ -4,7 +4,7 @@ import { createCard } from '../src/cards.ts';
 import { addNote } from '../src/notes.ts';
 import { setPlanItemDone } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
-import { recordSession } from '../src/sessions.ts';
+import { recordSession, setSessionState } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
 
 describe('getCardView', () => {
@@ -54,9 +54,36 @@ describe('listCardSummaries', () => {
         doneCount: 1,
         itemCount: 2,
         latestSession: null,
+        currentSession: null,
       },
     ]);
     expect(listCardSummaries(db)).toHaveLength(2);
+  });
+
+  it('gives as current session the newest one not ended, even when a newer one has ended', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    for (const id of ['live-older', 'ended-newer']) {
+      recordSession(db, {
+        id,
+        projectId: project.id,
+        tmuxTarget: null,
+        tmuxSocket: null,
+        tmuxServerPid: null,
+        cardIdHint: card.id,
+      });
+    }
+    db.prepare(
+      "UPDATE session SET started_at = '2026-12-01T10:00:00.000Z' WHERE id = 'live-older'",
+    ).run();
+    db.prepare(
+      "UPDATE session SET started_at = '2026-12-01T10:05:00.000Z' WHERE id = 'ended-newer'",
+    ).run();
+    setSessionState(db, 'ended-newer', 'ended');
+    const [summary] = listCardSummaries(db);
+    expect(summary?.latestSession?.id).toBe('ended-newer');
+    expect(summary?.currentSession?.id).toBe('live-older');
   });
 
   it('puts the most recently updated card first', () => {

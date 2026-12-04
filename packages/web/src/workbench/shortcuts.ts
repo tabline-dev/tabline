@@ -1,6 +1,7 @@
 export type Shortcut =
   | { readonly kind: 'card-picker' }
   | { readonly kind: 'close-tab' }
+  | { readonly kind: 'session-settings' }
   | { readonly kind: 'tab'; readonly index: number }
   | { readonly kind: 'next-waiting' }
   | { readonly kind: 'move-tab'; readonly offset: -1 | 1 };
@@ -26,6 +27,7 @@ const commandShortcuts: Readonly<Record<string, Shortcut>> = {
 
 const altShortcuts: Readonly<Record<string, Shortcut>> = {
   KeyW: { kind: 'close-tab' },
+  Comma: { kind: 'session-settings' },
   KeyN: { kind: 'next-waiting' },
 };
 
@@ -75,6 +77,7 @@ export function shortcutOf(
 export const shortcutReference: readonly { readonly keys: string; readonly action: string }[] = [
   { keys: 'Ctrl+K', action: 'Open a card' },
   { keys: 'Alt+W', action: 'Close tab' },
+  { keys: 'Alt+,', action: 'Session settings of the tab' },
   { keys: 'Alt+1…9', action: 'Go to tab' },
   { keys: 'Alt+N', action: 'Next card that needs you' },
   { keys: 'Alt+Shift+←/→', action: 'Move tab' },

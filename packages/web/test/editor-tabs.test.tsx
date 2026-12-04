@@ -24,6 +24,7 @@ function renderTabs(activeCardId: number | null = 2) {
       onClose={onClose}
       onAddSession={onAddSession}
       onMove={onMove}
+      onSessionRefusal={vi.fn()}
     />,
   );
   return { onActivate, onClose, onAddSession, onMove };
@@ -155,6 +156,7 @@ describe('EditorTabs', () => {
         onClose={vi.fn()}
         onAddSession={vi.fn()}
         onMove={vi.fn()}
+        onSessionRefusal={vi.fn()}
       />,
     );
     const tab = screen.getByRole('tab', { name: '#4' });
@@ -184,6 +186,7 @@ describe('EditorTabs', () => {
         onClose={vi.fn()}
         onAddSession={vi.fn()}
         onMove={vi.fn()}
+        onSessionRefusal={vi.fn()}
       />,
     );
     expect(screen.queryByRole('tablist')).toBeNull();
@@ -296,6 +299,7 @@ describe('EditorTabs dragging', () => {
           onClose={vi.fn()}
           onAddSession={vi.fn()}
           onMove={vi.fn()}
+          onSessionRefusal={vi.fn()}
         />
       </Profiler>,
     );
