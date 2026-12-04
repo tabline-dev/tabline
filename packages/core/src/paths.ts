@@ -17,3 +17,11 @@ export function errorLogPath(home: string): string {
 export function tokenPath(home: string): string {
   return join(home, 'token');
 }
+
+export function telegramFolder(home: string): string {
+  return join(home, 'telegram');
+}
+
+export function telegramAccountPath(home: string): string {
+  return join(telegramFolder(home), 'account.session');
+}

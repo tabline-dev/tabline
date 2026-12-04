@@ -41,7 +41,14 @@ export {
 export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
 export { schemaVersion } from './migrations.ts';
 export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
-export { databasePath, errorLogPath, tokenPath, trackerHome } from './paths.ts';
+export {
+  databasePath,
+  errorLogPath,
+  telegramAccountPath,
+  telegramFolder,
+  tokenPath,
+  trackerHome,
+} from './paths.ts';
 export {
   addPlanItem,
   cardsWithStepsAwaitingSend,
