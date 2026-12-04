@@ -51,7 +51,59 @@ function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement 
 }
 
 function startsOnControl(target: EventTarget): boolean {
-  return target instanceof Element && target.closest('input, textarea, .step-tools') !== null;
+  return (
+    target instanceof Element &&
+    target.closest('input, textarea, .step-tools, .step-question') !== null
+  );
+}
+
+interface StepQuestionProps {
+  readonly stepText: string;
+  readonly onAsk: (question: string) => Promise<void>;
+  readonly onClose: () => void;
+}
+
+function StepQuestion({ stepText, onAsk, onClose }: StepQuestionProps) {
+  const [question, setQuestion] = useState('');
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
+  const ask = () => {
+    const text = singleLine(question);
+    if (text === '') return;
+    onAsk(text).then(onClose, () => undefined);
+  };
+  return (
+    <form
+      className="step-question"
+      onSubmit={(event) => {
+        event.preventDefault();
+        ask();
+      }}
+    >
+      <input
+        ref={field}
+        type="text"
+        className="step-question-field"
+        aria-label={`Question about step ${stepText}`}
+        placeholder="Ask the session about this step"
+        value={question}
+        onChange={(event) => {
+          setQuestion(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }}
+      />
+      <button type="submit" className="compose-button" disabled={question.trim() === ''}>
+        Ask
+      </button>
+    </form>
+  );
 }
 
 export interface PlanChecklistProps {
@@ -61,6 +113,7 @@ export interface PlanChecklistProps {
   readonly sessionPaused?: boolean;
   readonly order?: StepOrder;
   readonly onSend: (itemIds: readonly number[]) => void;
+  readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
   readonly onAdd: (text: string) => Promise<void>;
   readonly onRename: (itemId: number, text: string) => void;
@@ -75,6 +128,7 @@ export function PlanChecklist({
   sessionPaused = false,
   order = 'added',
   onSend,
+  onAsk,
   onToggle,
   onAdd,
   onRename,
@@ -113,6 +167,7 @@ export function PlanChecklist({
   };
   const moveByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
     if (!reorderable || event.target instanceof HTMLTextAreaElement) return;
+    if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
@@ -126,6 +181,7 @@ export function PlanChecklist({
   const touch = useCoarsePointer();
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [newStep, setNewStep] = useState('');
+  const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const newStepField = useRef<HTMLTextAreaElement>(null);
   const focusAfterDeleting = (nextId: number | undefined) => () => {
@@ -172,6 +228,21 @@ export function PlanChecklist({
                   }}
                 >
                   ➤
+                </button>
+              )}
+              {!item.done && (
+                <button
+                  type="button"
+                  className="ask-button"
+                  aria-label={`Ask about step ${item.text}`}
+                  aria-disabled={!sendable}
+                  aria-expanded={askedStepId === item.id}
+                  title={sendable ? 'Ask the session about this step' : unsendableReason}
+                  onClick={() => {
+                    if (sendable) setAskedStepId(askedStepId === item.id ? null : item.id);
+                  }}
+                >
+                  ?
                 </button>
               )}
               <button
@@ -232,7 +303,7 @@ export function PlanChecklist({
                 moveByKey(event, item, index);
               }}
             >
-              {!touch && reorderable && grip}
+              {!touch && (reorderable ? grip : <span className="step-grip-space" />)}
               <label className={`step-check${started ? ' step-check-started' : ''}`}>
                 <input
                   type="checkbox"
@@ -269,6 +340,15 @@ export function PlanChecklist({
                   {reorderable && grip}
                   {tools}
                 </span>
+              )}
+              {askedStepId === item.id && !item.done && (
+                <StepQuestion
+                  stepText={item.text}
+                  onAsk={(question) => onAsk(item.id, question)}
+                  onClose={() => {
+                    setAskedStepId(null);
+                  }}
+                />
               )}
             </li>
           );

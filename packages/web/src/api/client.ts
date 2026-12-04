@@ -174,6 +174,12 @@ export interface DeletedStep extends CardView {
   readonly sessionNotice: SessionNotice;
 }
 
+export function askAboutStep(cardId: number, itemId: number, question: string): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/items/${String(itemId)}/question`, {
+    question,
+  }) as Promise<SentSteps>;
+}
+
 export function deleteItem(cardId: number, itemId: number): Promise<DeletedStep> {
   return request('DELETE', `${cardPath(cardId)}/items/${String(itemId)}`) as Promise<DeletedStep>;
 }

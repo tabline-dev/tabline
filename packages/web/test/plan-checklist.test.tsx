@@ -33,6 +33,7 @@ const items = [
 const noHandlers = {
   sendable: false,
   onSend: vi.fn(),
+  onAsk: vi.fn(() => Promise.resolve()),
   onToggle: vi.fn(),
   onAdd: vi.fn(() => Promise.resolve()),
   onRename: vi.fn(),
@@ -44,6 +45,7 @@ function renderChecklist() {
   const handlers = {
     sendable: false,
     onSend: vi.fn(),
+    onAsk: vi.fn(() => Promise.resolve()),
     onToggle: vi.fn(),
     onAdd: vi.fn(() => Promise.resolve()),
     onRename: vi.fn(),
@@ -227,6 +229,59 @@ describe('PlanChecklist', () => {
     expect(send.getAttribute('aria-disabled')).toBe('false');
     await userEvent.click(send);
     expect(onSend).toHaveBeenCalledWith([10]);
+  });
+
+  describe('asking about a step', () => {
+    const renderAsking = (sendable: boolean, onAsk = vi.fn(() => Promise.resolve())) => {
+      render(<PlanChecklist items={items} {...noHandlers} sendable={sendable} onAsk={onAsk} />);
+      return onAsk;
+    };
+    const askButton = () => screen.getByRole('button', { name: 'Ask about step Patch' });
+    const questionField = () => screen.getByRole('textbox', { name: 'Question about step Patch' });
+
+    it('offers a question button on open steps only', () => {
+      renderAsking(true);
+      expect(askButton()).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Ask about step Reproduce' })).toBeNull();
+    });
+
+    it('opens a one-line question field under the step and sends the question on Enter', async () => {
+      const onAsk = renderAsking(true);
+      await userEvent.click(askButton());
+      expect(askButton().getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe(questionField());
+      await userEvent.type(questionField(), '  Which file?  {Enter}');
+      expect(onAsk).toHaveBeenCalledWith(20, 'Which file?');
+      await waitFor(() => {
+        expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
+      });
+    });
+
+    it('keeps the question when asking fails', async () => {
+      renderAsking(
+        true,
+        vi.fn(() => Promise.reject(new Error('offline'))),
+      );
+      await userEvent.click(askButton());
+      await userEvent.type(questionField(), 'Which file?{Enter}');
+      expect((questionField() as HTMLInputElement).value).toBe('Which file?');
+    });
+
+    it('closes the question field with Escape without asking', async () => {
+      const onAsk = renderAsking(true);
+      await userEvent.click(askButton());
+      await userEvent.type(questionField(), 'Which{Escape}');
+      expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
+      expect(onAsk).not.toHaveBeenCalled();
+    });
+
+    it('says why nothing can be asked while no session is live', async () => {
+      renderAsking(false);
+      expect(askButton().getAttribute('aria-disabled')).toBe('true');
+      expect(askButton().title).toBe('Start or open the session first');
+      await userEvent.click(askButton());
+      expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
+    });
   });
 
   describe('ordered by state', () => {

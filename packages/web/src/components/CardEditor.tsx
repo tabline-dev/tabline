@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
   addNote,
+  askAboutStep,
   deleteItem,
   deleteNote,
   getCard,
@@ -189,15 +190,20 @@ export function CardEditor({
   const sessionLive = terminalActionOf(sessions).kind === 'open';
   const sendable = sessionLive && !sessionPaused;
   const unsendableReason = sessionPaused ? pausedSessionReason : noLiveSessionReason;
+  const showSendStatus = (text: string) => {
+    sendCount.current += 1;
+    setSendStatus({ key: sendCount.current, text });
+  };
+  const ask = (itemId: number, question: string) =>
+    performAndWait(async () => {
+      const { queued } = await askAboutStep(cardId, itemId, question);
+      showSendStatus(queued ? 'Question queued for the session' : 'Asked the session');
+    });
   const send = (itemIds: readonly number[]) => {
     if (!sendable) return;
     perform(async () => {
       const { queued } = await sendSteps(cardId, itemIds);
-      sendCount.current += 1;
-      setSendStatus({
-        key: sendCount.current,
-        text: queued ? 'Queued for the session' : 'Sent to the session',
-      });
+      showSendStatus(queued ? 'Queued for the session' : 'Sent to the session');
     });
   };
   const hasOpenSteps = items.some((item) => !item.done);
@@ -277,6 +283,7 @@ export function CardEditor({
               sessionPaused={sessionPaused}
               order={stepOrder}
               onSend={send}
+              onAsk={ask}
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
               }}

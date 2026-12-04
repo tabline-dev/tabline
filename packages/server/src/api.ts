@@ -63,6 +63,7 @@ import {
 import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
 import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
+import { askAboutStep } from './step-question.ts';
 
 const id = '([1-9][0-9]{0,14})';
 
@@ -195,6 +196,20 @@ export const apiRoutes: readonly Route[] = [
       restorePlanItem(db, cardId, numberParam(params, 1));
       return ok(getCardView(db, cardId));
     },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute(`/items/${id}/question`),
+    changesData: false,
+    handle: async ({ db, env, processes, sends, params, body }) =>
+      ok(
+        await askAboutStep(
+          { db, env, processes, sends },
+          numberParam(params, 0),
+          numberParam(params, 1),
+          requiredText(body, 'question'),
+        ),
+      ),
   },
   {
     method: 'POST',

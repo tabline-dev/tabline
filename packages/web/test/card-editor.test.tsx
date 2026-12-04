@@ -18,6 +18,7 @@ const client = vi.hoisted(() => ({
   getSessionProcess: vi.fn(() => Promise.resolve({ state: 'running' })),
   continueSession: vi.fn(),
   sendSteps: vi.fn(),
+  askAboutStep: vi.fn(),
   pauseSession: vi.fn(),
   unpauseSession: vi.fn(),
   endSession: vi.fn(),
@@ -250,6 +251,24 @@ describe('CardEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
     expect(client.sendSteps).toHaveBeenCalledWith(1, []);
     expect(await screen.findByText('Queued for the session')).toBeDefined();
+  });
+
+  it('asks the session about a step and says it was asked', async () => {
+    client.askAboutStep.mockResolvedValue({ queued: false });
+    renderEditor({
+      sessions: [{ ...runningSession, state: 'idle' }],
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Ask about step Patch' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Question about step Patch' }),
+      'Which file?{Enter}',
+    );
+    expect(client.askAboutStep).toHaveBeenCalledWith(1, 7, 'Which file?');
+    expect(await screen.findByText('Asked the session')).toBeDefined();
   });
 
   it('keeps steps from being sent while the session is paused and says why', async () => {

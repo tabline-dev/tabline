@@ -45,3 +45,7 @@ export function stepsMessage(
 export function stepCancelledMessage(cardId: number, step: PlanItem): string {
   return `The user cancelled step ${String(step.position)} "${pastableText(step.text)}" on card #${String(cardId)}. Stop working on it and do not redo it.`;
 }
+
+export function stepQuestionMessage(cardId: number, step: PlanItem, question: string): string {
+  return `Question about step ${String(step.position)} "${pastableText(step.text)}" on card #${String(cardId)}: ${pastableText(question)}. Answer it; do not start work on the step.`;
+}
