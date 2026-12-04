@@ -93,6 +93,7 @@ export {
   listSpaces,
   pathIsInSpace,
   pathIsInsideFolder,
+  realPathOf,
   resolveSpaceFolder,
   resolveSpaceFolders,
   type SpaceChanges,

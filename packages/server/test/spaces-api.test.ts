@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCard, ensureProject, listCardSummaries, recordSession } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
@@ -88,6 +88,37 @@ describe('spaces API', () => {
       status: 200,
       body: { id: space.id, name: 'Job', folders: [other, root] },
     });
+  });
+
+  it('adds and removes a folder while another stored folder is gone from disk', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-space-');
+    const gone = folderIn(root, 'gone');
+    const kept = folderIn(root, 'kept');
+    const added = folderIn(root, 'added');
+    const space = await createdSpace(server, 'Work', [gone, kept]);
+    rmSync(gone, { recursive: true });
+    const path = `/api/spaces/${String(space.id)}`;
+    expect(await server.api('PATCH', path, { folders: [gone, kept, added] })).toMatchObject({
+      status: 200,
+      body: { folders: [gone, kept, added] },
+    });
+    expect(await server.api('PATCH', path, { folders: [gone, added] })).toMatchObject({
+      status: 200,
+      body: { folders: [gone, added] },
+    });
+    expect(
+      await server.api('PATCH', path, { folders: [gone, join(root, 'missing')] }),
+    ).toMatchObject({ status: 400 });
+  });
+
+  it('stores a folder typed through a symlink by its real path', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-space-');
+    const real = folderIn(root, 'real');
+    symlinkSync(real, join(root, 'link'));
+    const space = await createdSpace(server, 'Work', [join(root, 'link')]);
+    expect(space.folders).toEqual([real]);
   });
 
   it('refuses an edit that changes nothing or leaves no folder', async () => {

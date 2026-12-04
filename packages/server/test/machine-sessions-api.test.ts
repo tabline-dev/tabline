@@ -1,5 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   createCard,
@@ -126,6 +133,23 @@ describe('GET /api/sessions?scope=machine', () => {
       machine: { id: string }[];
     };
     expect(body.sessions.map((summary) => summary.session.id)).toEqual([liveId]);
+    expect(body.machine.map((session) => session.id)).toEqual([historicId]);
+  });
+
+  it('places a session whose folder was reached through a symlink by its real folder', async () => {
+    const projects = tempFolder('trk-projects-');
+    const server = await startTestServer({ claudeProjectsFolder: projects });
+    const work = tempFolder('trk-space-');
+    const link = `${tempFolder('trk-link-')}/work`;
+    symlinkSync(work, link);
+    const space = (await server.api('POST', '/api/spaces', { name: 'Work', folders: [work] }))
+      .body as { id: number };
+    writeTranscripts(projects, [{ id: historicId, cwd: link }]);
+    const response = await server.api(
+      'GET',
+      `/api/sessions?scope=machine&space=${String(space.id)}`,
+    );
+    const body = response.body as { machine: { id: string }[] };
     expect(body.machine.map((session) => session.id)).toEqual([historicId]);
   });
 

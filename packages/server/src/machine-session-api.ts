@@ -8,6 +8,7 @@ import {
   type MachineSession,
   type MachineSessionList,
   pathIsInSpace,
+  realPathOf,
 } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import type { MachineTranscript } from './machine-sessions.ts';
@@ -42,7 +43,7 @@ export async function listMachineSessions(context: RouteContext): Promise<RouteR
     .flatMap((transcript) => {
       const known = tracked.get(transcript.id);
       if (known !== undefined && known.state !== 'ended') return [];
-      if (space !== null && !pathIsInSpace(transcript.cwd, space)) return [];
+      if (space !== null && !pathIsInSpace(realPathOf(transcript.cwd), space)) return [];
       return [
         {
           id: transcript.id,

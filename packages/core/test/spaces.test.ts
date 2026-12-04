@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -12,7 +12,7 @@ import {
   SpaceNotFound,
 } from '../src/errors.ts';
 import { ensureProject } from '../src/projects.ts';
-import { listLiveSessions, recordSession } from '../src/sessions.ts';
+import { attachSessionToCard, listLiveSessions, recordSession } from '../src/sessions.ts';
 import {
   createSpace,
   deleteSpace,
@@ -21,7 +21,9 @@ import {
   listSpaces,
   pathIsInSpace,
   pathIsInsideFolder,
+  realPathOf,
   resolveSpaceFolder,
+  resolveSpaceFolders,
   updateSpace,
 } from '../src/spaces.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -183,6 +185,41 @@ describe('listing by space', () => {
     ).toEqual(['inside']);
     expect(listLiveSessions(db)).toHaveLength(2);
   });
+
+  it('places a card with live sessions in two spaces by its newest session only', () => {
+    const db = tempDatabase();
+    const work = createSpace(db, { name: 'Work', folders: ['/work'] });
+    const play = createSpace(db, { name: 'Play', folders: ['/play'] });
+    const cardId = cardIn(db, '/work', 'Split card');
+    liveSessionIn(db, '/work/app', 'older-in-work');
+    liveSessionIn(db, '/play/app', 'newer-in-play');
+    attachSessionToCard(db, 'older-in-work', cardId);
+    attachSessionToCard(db, 'newer-in-play', cardId);
+    const idsIn = (spaceId?: number) =>
+      listLiveSessions(db, spaceId === undefined ? {} : { spaceId }).map(
+        (summary) => summary.session.id,
+      );
+    expect(idsIn()).toEqual(['newer-in-play']);
+    expect(idsIn(play.id)).toEqual(['newer-in-play']);
+    expect(idsIn(work.id)).toEqual([]);
+  });
+
+  it('matches a project recorded by its real path to a folder typed through a symlink', () => {
+    const db = tempDatabase();
+    const root = tempFolder();
+    const real = join(root, 'real');
+    mkdirSync(real);
+    symlinkSync(real, join(root, 'link'));
+    const space = createSpace(db, {
+      name: 'Work',
+      folders: resolveSpaceFolders([join(root, 'link')], root),
+    });
+    cardIn(db, join(real, 'app'), 'Behind the link');
+    expect(space.folders).toEqual([real]);
+    expect(
+      listCardSummaries(db, { spaceId: space.id }).map((summary) => summary.card.title),
+    ).toEqual(['Behind the link']);
+  });
 });
 
 describe('resolveSpaceFolder', () => {
@@ -199,5 +236,35 @@ describe('resolveSpaceFolder', () => {
     expect(() => resolveSpaceFolder('code', home)).toThrow(SpaceFolderInvalid);
     expect(() => resolveSpaceFolder(join(home, 'missing'), home)).toThrow(/does not exist/);
     expect(() => resolveSpaceFolder(join(home, 'notes.txt'), home)).toThrow(/is not a folder/);
+  });
+
+  it('stores a folder typed through a symlink by its real path', () => {
+    const home = tempFolder();
+    mkdirSync(join(home, 'data'));
+    symlinkSync(join(home, 'data'), join(home, 'work'));
+    expect(resolveSpaceFolder('~/work', home)).toBe(join(home, 'data'));
+  });
+
+  it('keeps an already stored folder that is gone and checks only the new ones', () => {
+    const home = tempFolder();
+    mkdirSync(join(home, 'new'));
+    const gone = join(home, 'gone');
+    expect(resolveSpaceFolders([gone, join(home, 'new')], home, [gone])).toEqual([
+      gone,
+      join(home, 'new'),
+    ]);
+    expect(() => resolveSpaceFolders([gone, join(home, 'missing')], home, [gone])).toThrow(
+      /missing does not exist/,
+    );
+  });
+});
+
+describe('realPathOf', () => {
+  it('follows a symlink to the real folder and leaves a missing path as typed', () => {
+    const root = tempFolder();
+    mkdirSync(join(root, 'data'));
+    symlinkSync(join(root, 'data'), join(root, 'work'));
+    expect(realPathOf(join(root, 'work', '.'))).toBe(join(root, 'data'));
+    expect(realPathOf(join(root, 'missing/'))).toBe(join(root, 'missing'));
   });
 });

@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
@@ -54,11 +54,26 @@ export function resolveSpaceFolder(raw: string, home: string): string {
   const facts = statSync(folder, { throwIfNoEntry: false });
   if (facts === undefined) throw new SpaceFolderInvalid(folder, 'does not exist');
   if (!facts.isDirectory()) throw new SpaceFolderInvalid(folder, 'is not a folder');
-  return folder;
+  return realpathSync(folder);
 }
 
-export function resolveSpaceFolders(raw: readonly string[], home: string): string[] {
-  return raw.map((folder) => resolveSpaceFolder(folder, home));
+export function resolveSpaceFolders(
+  raw: readonly string[],
+  home: string,
+  storedFolders: readonly string[] = [],
+): string[] {
+  return raw.map((folder) =>
+    storedFolders.includes(folder.trim()) ? folder.trim() : resolveSpaceFolder(folder, home),
+  );
+}
+
+export function realPathOf(path: string): string {
+  const absolute = resolve(path);
+  try {
+    return realpathSync(absolute);
+  } catch {
+    return absolute;
+  }
 }
 
 function spaceNameOf(name: string): string {

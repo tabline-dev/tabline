@@ -52,10 +52,13 @@ export const spaceRoutes: readonly Route[] = [
       const name = optionalNonEmptyText(body, 'name');
       const typedFolders = optionalTextList(body, 'folders');
       requireSomeChange({ name, typedFolders });
+      const spaceId = numberParam(params, 0);
       const folders =
-        typedFolders === undefined ? undefined : resolveSpaceFolders(typedFolders, userHome);
+        typedFolders === undefined
+          ? undefined
+          : resolveSpaceFolders(typedFolders, userHome, getSpace(db, spaceId).folders);
       return ok(
-        updateSpace(db, numberParam(params, 0), {
+        updateSpace(db, spaceId, {
           ...(name === undefined ? {} : { name }),
           ...(folders === undefined ? {} : { folders }),
         }),
