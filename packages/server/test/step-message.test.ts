@@ -1,6 +1,6 @@
 import type { PlanItem } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { stepsMessage } from '../src/step-message.ts';
+import { stepQuestionMessage, stepsMessage } from '../src/step-message.ts';
 
 function step(position: number, text: string): PlanItem {
   return {
@@ -58,5 +58,21 @@ describe('stepsMessage', () => {
     expect(stepsMessage(6, [step(1, 'Patch\nthe\r\ncookie'), step(2, 'Ship')], 'open-steps')).toBe(
       'Work on the open steps of tracker card #6, in order, and keep the card current:\n1. Patch the cookie\n2. Ship\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
     );
+  });
+});
+
+describe('stepQuestionMessage', () => {
+  it('drops the closing mark of the question before its own period', () => {
+    for (const question of [
+      'Which file?',
+      'Which file.',
+      'Which file!',
+      'Which file?!',
+      'Which file',
+    ]) {
+      expect(stepQuestionMessage(6, step(2, 'Patch'), question)).toBe(
+        'Question about step 2 "Patch" on card #6: Which file. Answer it; do not start work on the step.',
+      );
+    }
   });
 });

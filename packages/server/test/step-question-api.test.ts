@@ -21,7 +21,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
       () =>
         recorder.received() ===
         pasted(
-          `Question about step 2 "Patch" on card #${String(cardId)}: Which file holds the redirect?. Answer it; do not start work on the step.`,
+          `Question about step 2 "Patch" on card #${String(cardId)}: Which file holds the redirect. Answer it; do not start work on the step.`,
         ),
     );
   });

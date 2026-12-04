@@ -9,6 +9,10 @@ const lineBreaks = /[\r\n]+/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
 const controlCharacters = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 
+function withoutClosingPunctuation(text: string): string {
+  return text.replace(/[.?!]+$/, '');
+}
+
 function pastableText(text: string): string {
   return text
     .replace(escapeSequence, '')
@@ -47,5 +51,5 @@ export function stepCancelledMessage(cardId: number, step: PlanItem): string {
 }
 
 export function stepQuestionMessage(cardId: number, step: PlanItem, question: string): string {
-  return `Question about step ${String(step.position)} "${pastableText(step.text)}" on card #${String(cardId)}: ${pastableText(question)}. Answer it; do not start work on the step.`;
+  return `Question about step ${String(step.position)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; do not start work on the step.`;
 }
