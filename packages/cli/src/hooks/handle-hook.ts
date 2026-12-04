@@ -2,7 +2,6 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  bindTelegramBot,
   type CardSummary,
   cardExists,
   claudeProjectsFolder,
@@ -41,7 +40,7 @@ import {
   type ProcessTable,
   processTableOfThisSystem,
 } from '@tracker/server/claude-process';
-import { releaseSessionBot } from '@tracker/server/session-bot';
+import { bindLaunchedBot, releaseSessionBot } from '@tracker/server/session-bot';
 import { positiveIntegerOf } from '../args.ts';
 import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
@@ -301,7 +300,8 @@ function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
     }
     return;
   }
-  releaseSessionBot(db, session.id, boardBotIdOf(io.env) !== null);
+  const telegramBotId = boardBotIdOf(io.env);
+  if (telegramBotId !== null) releaseSessionBot(db, session.id, telegramBotId);
 }
 
 function boardBotIdOf(env: NodeJS.ProcessEnv): string | null {
@@ -309,9 +309,20 @@ function boardBotIdOf(env: NodeJS.ProcessEnv): string | null {
   return stateDir === undefined ? null : telegramBotIdOfFolder(trackerHome(env), stateDir);
 }
 
-function bindBoardBot(db: DatabaseSync, sessionId: string, env: NodeJS.ProcessEnv): void {
+function bindBoardBot(
+  input: HookInput,
+  db: DatabaseSync,
+  sessionId: string,
+  env: NodeJS.ProcessEnv,
+): void {
   const telegramBotId = boardBotIdOf(env);
-  if (telegramBotId !== null) bindTelegramBot(db, telegramBotId, sessionId);
+  if (telegramBotId === null) return;
+  bindLaunchedBot(
+    db,
+    telegramBotId,
+    sessionId,
+    (holderId) => input.source === 'clear' && clearedInTheSameProcess(db, holderId, env),
+  );
 }
 
 function isDone(db: DatabaseSync, cardId: number): boolean {
@@ -339,7 +350,6 @@ function cardIdHintOf(env: NodeJS.ProcessEnv): number | null {
 
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const session = sightAtStart(input, db, io);
-  bindBoardBot(db, session.id, io.env);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
   const additionalContext =
     session.cardId === null
@@ -347,6 +357,7 @@ function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
       : cardContext(db, session.cardId, contextLimit);
   recordCardContext(db, session.id, session.cardId);
   writeContext(io, 'SessionStart', additionalContext);
+  bindBoardBot(input, db, session.id, io.env);
 }
 
 function toolDenialOf(db: DatabaseSync, sessionId: string): string | null {

@@ -17,7 +17,12 @@ export interface LivePane {
 }
 
 export type PaneOfSession =
-  | { readonly kind: 'session-pane'; readonly tmux: Tmux; readonly paneId: string }
+  | {
+      readonly kind: 'session-pane';
+      readonly tmux: Tmux;
+      readonly paneId: string;
+      readonly claudePid: number;
+    }
   | { readonly kind: 'no-pane' }
   | { readonly kind: 'other-program' }
   | { readonly kind: 'unverifiable'; readonly reason: string };
@@ -87,13 +92,14 @@ export async function paneRunningSession(
 ): Promise<PaneOfSession> {
   const found = await paneOfLiveSession(env, session);
   if (found === null) return { kind: 'no-pane' };
-  if (claudeHeldByPane(db, processes, found.pane, session) === null) {
+  const claudePid = claudeHeldByPane(db, processes, found.pane, session);
+  if (claudePid === null) {
     const unavailable = processes.checksUnavailable?.() ?? null;
     return unavailable === null
       ? { kind: 'other-program' }
       : { kind: 'unverifiable', reason: unavailable };
   }
-  return { kind: 'session-pane', tmux: found.tmux, paneId: found.pane.paneId };
+  return { kind: 'session-pane', tmux: found.tmux, paneId: found.pane.paneId, claudePid };
 }
 
 export type SessionProcessState = 'running' | 'stopped' | 'ended' | 'unknown';

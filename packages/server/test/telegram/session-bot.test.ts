@@ -3,7 +3,6 @@ import {
   bindTelegramBot,
   databasePath,
   ensureProject,
-  freeTelegramBots,
   getSession,
   openDatabase,
   recordSession,
@@ -38,21 +37,23 @@ describe('releaseSessionBot', () => {
     const db = sessionWithArgs(['--model', 'opus', '--channels', telegramChannel]);
     const bot = addTelegramBot(db, { telegramBotId: '7000000001', username: 'u', token: 't' });
     bindTelegramBot(db, bot.telegramBotId, sessionId);
-    expect(releaseSessionBot(db, sessionId)?.id).toBe(bot.id);
+    expect(releaseSessionBot(db, sessionId, '7000000001')?.id).toBe(bot.id);
     expect(telegramBotOfSession(db, sessionId)).toBeNull();
-    expect(freeTelegramBots(db).map((free) => free.id)).toEqual([bot.id]);
     expect(getSession(db, sessionId).claudeArgs).toEqual(['--model', 'opus']);
   });
 
-  it('keeps the channel of a session that never had a board bot', () => {
+  it('leaves a session alone whose bot is not the one that ended', () => {
     const db = sessionWithArgs(['--channels', telegramChannel]);
-    expect(releaseSessionBot(db, sessionId)).toBeNull();
+    const bot = addTelegramBot(db, { telegramBotId: '7000000002', username: 'u', token: 't' });
+    bindTelegramBot(db, bot.telegramBotId, sessionId);
+    expect(releaseSessionBot(db, sessionId, '7000000001')).toBeNull();
+    expect(telegramBotOfSession(db, sessionId)?.id).toBe(bot.id);
     expect(getSession(db, sessionId).claudeArgs).toEqual(['--channels', telegramChannel]);
   });
 
-  it('drops the channel of a session that ran with a board bot already released', () => {
+  it('drops the channel of a session whose board bot was already released', () => {
     const db = sessionWithArgs(['--channels', telegramChannel]);
-    expect(releaseSessionBot(db, sessionId, true)).toBeNull();
+    expect(releaseSessionBot(db, sessionId, '7000000001')).toBeNull();
     expect(getSession(db, sessionId).claudeArgs).toEqual([]);
   });
 });

@@ -22,8 +22,8 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     await waitFor(() => recorder.received() === `\u0003${pasted('/exit')}`);
   });
 
-  it('releases the Telegram bot of the session and drops the channel from its launch', async () => {
-    const { server } = await boardWithSessionInTmux();
+  it('releases the Telegram bot once the Claude process has exited and drops the channel', async () => {
+    const { server, recorder } = await boardWithSessionInTmux();
     replaceClaudeArgs(server.seed, sessionId, ['--channels', telegramChannel]);
     const bot = addTelegramBot(server.seed, {
       telegramBotId: '7000000001',
@@ -32,7 +32,10 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     });
     bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
     expect((await server.api('POST', endPath, {})).status).toBe(200);
-    expect(telegramBotOfSession(server.seed, sessionId)).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(telegramBotOfSession(server.seed, sessionId)?.id).toBe(bot.id);
+    process.kill(recorder.pid(), 'SIGKILL');
+    await waitFor(() => telegramBotOfSession(server.seed, sessionId) === null);
     expect(getSession(server.seed, sessionId).claudeArgs).toEqual([]);
   });
 

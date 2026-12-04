@@ -158,6 +158,7 @@ export {
   telegramBotOfSession,
   telegramBotReleaseRestSeconds,
   telegramBotReservationMinutes,
+  telegramBotWithId,
 } from './telegram-bots.ts';
 export { inTransaction } from './transaction.ts';
 export {

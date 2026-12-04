@@ -30,7 +30,7 @@ function toTelegramBot(row: column.Row): TelegramBot {
   };
 }
 
-function botWithTelegramId(db: DatabaseSync, telegramBotId: string): TelegramBot | null {
+export function telegramBotWithId(db: DatabaseSync, telegramBotId: string): TelegramBot | null {
   const row = db.prepare('SELECT * FROM telegram_bot WHERE telegram_bot_id = ?').get(telegramBotId);
   return row === undefined ? null : toTelegramBot(row);
 }
@@ -41,7 +41,7 @@ export function addTelegramBot(db: DatabaseSync, created: CreatedTelegramBot): T
     created.username,
     created.token,
   );
-  const stored = botWithTelegramId(db, created.telegramBotId);
+  const stored = telegramBotWithId(db, created.telegramBotId);
   if (stored === null) throw new Error(`Bot ${created.telegramBotId} was not stored`);
   return stored;
 }
@@ -95,7 +95,7 @@ export function bindTelegramBot(
   predecessorId: string | null = null,
 ): TelegramBot | null {
   return inTransaction(db, () => {
-    const bot = botWithTelegramId(db, telegramBotId);
+    const bot = telegramBotWithId(db, telegramBotId);
     if (bot === null) return null;
     if (bot.sessionId === sessionId) return bot;
     if (bot.sessionId !== null && bot.sessionId !== predecessorId) return null;
@@ -105,7 +105,7 @@ export function bindTelegramBot(
        SET session_id = ?, released_at = NULL, reserved_for = NULL, reserved_at = NULL
        WHERE id = ?`,
     ).run(sessionId, bot.id);
-    return botWithTelegramId(db, telegramBotId);
+    return telegramBotWithId(db, telegramBotId);
   });
 }
 
@@ -118,7 +118,7 @@ export function releaseTelegramBotOfSession(
   db.prepare(`UPDATE telegram_bot SET session_id = NULL, released_at = ${nowSql} WHERE id = ?`).run(
     bot.id,
   );
-  return botWithTelegramId(db, bot.telegramBotId);
+  return telegramBotWithId(db, bot.telegramBotId);
 }
 
 export function countTelegramBots(db: DatabaseSync): number {
