@@ -17,9 +17,19 @@ export {
 } from './cards.ts';
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
+  activeDeviceHashes,
+  addDevice,
+  type DeviceHash,
+  type DeviceInput,
+  listDevices,
+  markDeviceSeen,
+  revokeDevice,
+} from './devices.ts';
+export {
   CardNotEmpty,
   CardNotFound,
   DatabaseNewerThanThisTrk,
+  DeviceNotFound,
   NoteNotFound,
   PlanItemAlreadyDone,
   PlanItemNotFound,

@@ -210,6 +210,16 @@ const migrations: readonly string[] = [
   );
   CREATE INDEX session_question_by_session ON session_question (session_id);
   `,
+  `
+  CREATE TABLE device (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_seen_at TEXT,
+    revoked_at TEXT
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

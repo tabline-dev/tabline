@@ -207,3 +207,12 @@ export class RemoteAccessNotSetUp extends TrackerError {
     super('Remote access is not set up; run trk remote connect <relay-url>');
   }
 }
+
+export class DeviceNotFound extends TrackerError {
+  readonly deviceId: number;
+
+  constructor(deviceId: number) {
+    super(`No paired device has id ${String(deviceId)}`);
+    this.deviceId = deviceId;
+  }
+}

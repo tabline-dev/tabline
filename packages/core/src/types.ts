@@ -207,3 +207,10 @@ export interface RemoteStatus {
   readonly tunnel: TunnelState;
   readonly lastError: string | null;
 }
+
+export interface Device {
+  readonly id: number;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string | null;
+}
