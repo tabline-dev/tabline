@@ -20,6 +20,7 @@ import { createBoardStore } from './boards.ts';
 import { offlinePage } from './offline-page.ts';
 import {
   agentPath,
+  bufferOf,
   challengeContext,
   createStreamTable,
   decodeFrame,
@@ -485,12 +486,6 @@ function listen(server: Server, host: string, port: number): Promise<number> {
 
 function pathOf(request: IncomingMessage): string {
   return (request.url ?? '/').split('?')[0] ?? '/';
-}
-
-function bufferOf(data: RawData): Buffer {
-  if (Buffer.isBuffer(data)) return data;
-  if (Array.isArray(data)) return Buffer.concat(data);
-  return Buffer.from(data);
 }
 
 function proofMatches(message: Buffer, nonce: string, publicKey: KeyObject): boolean {

@@ -41,6 +41,7 @@ import {
 import { createGuard, type Guard, refusalOf } from './guard.ts';
 import { HttpError, readJsonObject, sendJson } from './http-json.ts';
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
+import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
 import { findRoute } from './routes.ts';
@@ -57,7 +58,6 @@ import {
 import { createTmux, type Tmux } from './tmux.ts';
 import { ensureToken } from './token.ts';
 
-export const loopback = '127.0.0.1';
 export const defaultPort = 4477;
 const defaultReconcileMs = 10_000;
 const defaultMachineScanWaitMs = 2000;
