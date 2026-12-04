@@ -6,6 +6,14 @@ export {
   boardIsRunning,
   stopBoardHeartbeat,
 } from './board-heartbeat.ts';
+export {
+  type AppliedProfileHashes,
+  appliedProfileHashes,
+  defaultBotProfile,
+  recordAppliedProfileHash,
+  saveTelegramBotProfile,
+  telegramBotProfile,
+} from './bot-profile.ts';
 export { type CardFilter, getCardView, listCardSummaries } from './card-view.ts';
 export {
   cardExists,
@@ -162,6 +170,7 @@ export {
   cancelTelegramBotReservation,
   countTelegramBots,
   freeTelegramBots,
+  listTelegramBots,
   releaseTelegramBotOfSession,
   reserveTelegramBot,
   type TelegramBotClaim,

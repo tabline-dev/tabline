@@ -242,3 +242,33 @@ export interface SessionTelegram {
   readonly outsideBoard: boolean;
   readonly instructions: string | null;
 }
+
+export const botProfileParts = ['name', 'description', 'about', 'userpic', 'commands'] as const;
+export type BotProfilePart = (typeof botProfileParts)[number];
+
+export interface BotMenuCommand {
+  readonly command: string;
+  readonly description: string;
+}
+
+export type BotAvatarType = 'png' | 'jpeg';
+
+export interface TelegramBotProfile {
+  readonly nameTemplate: string;
+  readonly description: string;
+  readonly about: string;
+  readonly commands: readonly BotMenuCommand[];
+  readonly avatar: BotAvatarType | null;
+}
+
+export interface BotProfileFailure {
+  readonly username: string;
+  readonly reason: string;
+}
+
+export interface BotProfileQueue {
+  readonly state: 'up-to-date' | 'updating' | 'waiting';
+  readonly bots: number;
+  readonly waitSeconds: number | null;
+  readonly failures: readonly BotProfileFailure[];
+}

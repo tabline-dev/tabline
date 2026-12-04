@@ -219,6 +219,11 @@ const migrations: readonly string[] = [
     session_id TEXT REFERENCES session (id) ON DELETE SET NULL,
     reserved_for TEXT,
     reserved_at TEXT,
+    applied_name TEXT,
+    applied_description TEXT,
+    applied_about TEXT,
+    applied_userpic TEXT,
+    applied_commands TEXT,
     created_at TEXT NOT NULL DEFAULT (${nowSql}),
     released_at TEXT
   );

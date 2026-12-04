@@ -46,6 +46,10 @@ export function addTelegramBot(db: DatabaseSync, created: CreatedTelegramBot): T
   return stored;
 }
 
+export function listTelegramBots(db: DatabaseSync): TelegramBot[] {
+  return db.prepare('SELECT * FROM telegram_bot ORDER BY id').all().map(toTelegramBot);
+}
+
 export function freeTelegramBots(db: DatabaseSync): TelegramBot[] {
   return db
     .prepare(
