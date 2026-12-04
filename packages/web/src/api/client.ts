@@ -6,6 +6,7 @@ import type {
   MachineSessionList,
   Project,
   QuestionAnswers,
+  RemoteStatus,
   Session,
   SessionSummary,
   Space,
@@ -365,4 +366,12 @@ export async function answerQuestion(
 
 export async function releaseQuestion(sessionId: string, questionId: number): Promise<void> {
   await request('POST', `${questionPath(sessionId, questionId)}/release`, {});
+}
+
+export function getRemoteStatus(): Promise<RemoteStatus> {
+  return request('GET', '/api/remote') as Promise<RemoteStatus>;
+}
+
+export function setRemoteEnabled(enabled: boolean): Promise<RemoteStatus> {
+  return request('POST', '/api/remote', { enabled }) as Promise<RemoteStatus>;
 }

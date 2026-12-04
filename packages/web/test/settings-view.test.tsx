@@ -11,6 +11,13 @@ const { addProject, checkSpaceFolder, createSpace, updateSpace, deleteSpace } = 
   updateSpace: vi.fn(),
   deleteSpace: vi.fn(),
 }));
+const remoteStatus = {
+  configured: false,
+  enabled: false,
+  relayUrl: null,
+  tunnel: 'off',
+  lastError: null,
+};
 const systemTerminal: { state: SystemTerminalThemeState } = vi.hoisted(() => ({
   state: { status: 'loading' },
 }));
@@ -21,6 +28,8 @@ vi.mock('../src/api/client.ts', () => ({
   createSpace,
   updateSpace,
   deleteSpace,
+  getRemoteStatus: () => Promise.resolve(remoteStatus),
+  setRemoteEnabled: () => Promise.resolve(remoteStatus),
 }));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
   useSystemTerminalTheme: () => systemTerminal.state,
@@ -68,6 +77,7 @@ describe('SettingsView', () => {
     ).toEqual([
       'Appearance',
       'Notifications',
+      'Remote access',
       'Spaces',
       'Projects',
       'Session states',
