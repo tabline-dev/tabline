@@ -46,10 +46,16 @@ interface Board {
   readonly settled: () => Promise<void>;
 }
 
+interface Clock {
+  now: number;
+  sessionName: string;
+}
+
 function boardWith(
   botFatherOf: (fake: FakeBotFather) => BotFather = (fake) => fake,
   home = tempFolder('trk-profile-'),
   sharedBotFather: FakeBotFather = fakeBotFather(),
+  clock: Clock | null = null,
 ): Board {
   const db = openDatabase(databasePath(home));
   onTestFinished(() => {
@@ -75,8 +81,9 @@ function boardWith(
     run: pool.runBotFather,
     busyUntil: pool.busyUntil,
     isReady: pool.isReady,
-    sessionNameOf: () => 'tracker',
+    sessionNameOf: () => clock?.sessionName ?? 'tracker',
     logFailure: () => undefined,
+    ...(clock === null ? {} : { now: () => clock.now }),
   });
   updater = created;
   onTestFinished(async () => {
@@ -278,6 +285,47 @@ describe('applying a saved profile to every bot', () => {
     after.updater.recheckAll();
     await after.settled();
     expect(shared.bots.get('trk_00000001_bot')?.description).toBe('Saved before the restart');
+  });
+});
+
+describe('renaming a bot once its session has a title', () => {
+  it('renames a bound bot after the title has stayed the same for two minutes', async () => {
+    const clock: Clock = { now: 1_000_000, sessionName: 'tracker' };
+    const board = boardWith((fake) => fake, tempFolder('trk-profile-'), fakeBotFather(), clock);
+    const bot = oldBot(board, 'trk_00000001_bot', 'tracker');
+    onSession(board, bot);
+    board.updater.checkNames();
+    clock.sessionName = 'Fix login';
+    board.updater.checkNames();
+    clock.now += 60_000;
+    board.updater.checkNames();
+    clock.sessionName = 'Fix the login form';
+    board.updater.checkNames();
+    clock.now += 119_000;
+    board.updater.checkNames();
+    await board.settled();
+    expect(board.botFather.calls).toEqual([]);
+    clock.now += 1000;
+    board.updater.checkNames();
+    await board.settled();
+    expect(board.botFather.bots.get('trk_00000001_bot')?.name).toBe('Fix the login form');
+    clock.now += 600_000;
+    board.updater.checkNames();
+    await board.settled();
+    expect(board.botFather.calls).toEqual(['setName trk_00000001_bot']);
+  });
+
+  it('leaves free bots and a bot whose name is right alone', async () => {
+    const clock: Clock = { now: 1_000_000, sessionName: 'tracker' };
+    const board = boardWith((fake) => fake, tempFolder('trk-profile-'), fakeBotFather(), clock);
+    const bot = oldBot(board, 'trk_00000001_bot', 'tracker');
+    oldBot(board, 'trk_00000002_bot');
+    onSession(board, bot);
+    board.updater.checkNames();
+    clock.now += 600_000;
+    board.updater.checkNames();
+    await board.settled();
+    expect(board.botFather.calls).toEqual([]);
   });
 });
 

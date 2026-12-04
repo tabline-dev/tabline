@@ -25,11 +25,16 @@ export interface ProfileUpdaterOptions {
   readonly sessionNameOf: (sessionId: string) => string | null;
   readonly logFailure: (error: unknown) => void;
   readonly now?: () => number;
+  readonly nameCheckMs?: number;
 }
+
+export const defaultNameCheckMs = 60_000;
+export const titleSteadyMs = 120_000;
 
 export interface ProfileUpdater {
   readonly queueBot: (bot: TelegramBot, parts?: readonly BotProfilePart[]) => void;
   readonly recheckAll: () => void;
+  readonly checkNames: () => void;
   readonly status: () => BotProfileQueue;
   readonly settled: () => Promise<void>;
   readonly close: () => void;
@@ -50,6 +55,7 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
   let working: Promise<void> | null = null;
   let timer: NodeJS.Timeout | undefined;
   let closed = false;
+  const nameSightings = new Map<number, { readonly hash: string; readonly since: number }>();
 
   const desiredFor = (bot: TelegramBot, part: BotProfilePart) =>
     desiredPart(
@@ -139,8 +145,29 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
     kick();
   };
 
+  const checkNames = () => {
+    if (closed || !options.isReady()) return;
+    for (const bot of listTelegramBots(db)) {
+      const desired = bot.sessionId === null ? null : desiredFor(bot, 'name');
+      if (desired === null) {
+        nameSightings.delete(bot.id);
+        continue;
+      }
+      const seen = nameSightings.get(bot.id);
+      if (seen?.hash !== desired.hash) {
+        nameSightings.set(bot.id, { hash: desired.hash, since: now() });
+        continue;
+      }
+      if (now() - seen.since >= titleSteadyMs) queueBot(bot, ['name']);
+    }
+  };
+
+  const nameTimer = setInterval(checkNames, options.nameCheckMs ?? defaultNameCheckMs);
+  nameTimer.unref();
+
   return {
     queueBot,
+    checkNames,
     recheckAll: () => {
       if (!options.isReady()) return;
       for (const bot of listTelegramBots(db)) queueBot(bot);
@@ -162,6 +189,7 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
     close: () => {
       closed = true;
       clearTimeout(timer);
+      clearInterval(nameTimer);
     },
   };
 }
