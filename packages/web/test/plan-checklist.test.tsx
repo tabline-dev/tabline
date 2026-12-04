@@ -313,23 +313,63 @@ describe('PlanChecklist', () => {
       expect(shownTexts()).toEqual(['Reproduce', 'Patch', 'Test']);
     });
 
-    it('hides the grip and moves nothing by dragging or by keys', () => {
-      const onMove = vi.fn();
-      render(<PlanChecklist items={mixed} {...noHandlers} order="state" onMove={onMove} />);
-      expect(document.querySelector('.step-grip')).toBeNull();
-      const rows = screen.getAllByRole('listitem');
-      rows.forEach((row, index) => {
-        row.getBoundingClientRect = () => new DOMRect(0, index * 40, 300, 40);
+    describe('reordering within a state', () => {
+      const queue = [
+        item(1, 'Reproduce', { done: true }),
+        item(2, 'Patch'),
+        item(3, 'Test', { startedAt: '2026-12-03T10:00:00.000Z' }),
+        item(4, 'Ship'),
+      ];
+      const renderQueue = () => {
+        const onMove = vi.fn();
+        render(<PlanChecklist items={queue} {...noHandlers} order="state" onMove={onMove} />);
+        const rows = screen.getAllByRole('listitem');
+        rows.forEach((row, index) => {
+          row.getBoundingClientRect = () => new DOMRect(0, index * 40, 300, 40);
+        });
+        return { onMove, rows };
+      };
+      const rowAt = (rows: readonly HTMLElement[], index: number) => {
+        const row = rows[index];
+        if (row === undefined) throw new Error(`no row ${String(index)}`);
+        return row;
+      };
+      const dragRow = (row: HTMLElement, fromY: number, toY: number) => {
+        fireEvent.pointerDown(row, { button: 0, pointerId: 1, clientX: 20, clientY: fromY });
+        fireEvent.pointerMove(row, { pointerId: 1, clientX: 20, clientY: toY });
+        fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: toY });
+      };
+
+      it('shows the grip on every step', () => {
+        renderQueue();
+        expect(document.querySelectorAll('.step-grip')).toHaveLength(4);
       });
-      const [first] = rows;
-      if (first === undefined) throw new Error('no rows');
-      fireEvent.pointerDown(first, { button: 0, pointerId: 1, clientX: 20, clientY: 20 });
-      fireEvent.pointerMove(first, { pointerId: 1, clientX: 20, clientY: 110 });
-      fireEvent.pointerUp(first, { pointerId: 1, clientX: 20, clientY: 110 });
-      fireEvent.keyDown(first, { key: 'ArrowDown', altKey: true, shiftKey: true });
-      expect(first.classList.contains('dragging')).toBe(false);
-      expect(onMove).not.toHaveBeenCalled();
-      expect(first.getAttribute('aria-keyshortcuts')).toBeNull();
+
+      it('moves an open step dragged above another open step to go before it', () => {
+        const { onMove, rows } = renderQueue();
+        dragRow(rowAt(rows, 2), 100, 45);
+        expect(onMove).toHaveBeenCalledWith(40, { before: 20 });
+      });
+
+      it('keeps a step dragged past the done steps last among the open ones', () => {
+        const { onMove, rows } = renderQueue();
+        dragRow(rowAt(rows, 1), 60, 155);
+        expect(onMove).toHaveBeenCalledWith(20, { after: 40 });
+      });
+
+      it('moves nothing when an open step is dragged above the step in progress', () => {
+        const { onMove, rows } = renderQueue();
+        dragRow(rowAt(rows, 1), 60, 5);
+        expect(onMove).not.toHaveBeenCalled();
+      });
+
+      it('moves a step by keys only among the steps in the same state', () => {
+        const { onMove, rows } = renderQueue();
+        fireEvent.keyDown(rowAt(rows, 2), { key: 'ArrowDown', altKey: true, shiftKey: true });
+        expect(onMove).not.toHaveBeenCalled();
+        fireEvent.keyDown(rowAt(rows, 2), { key: 'ArrowUp', altKey: true, shiftKey: true });
+        expect(onMove).toHaveBeenCalledWith(40, { before: 20 });
+      });
     });
   });
 

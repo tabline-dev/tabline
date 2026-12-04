@@ -18,6 +18,10 @@ export function stepsByState(items: readonly PlanItem[], sessionPaused: boolean)
   );
 }
 
+export function stepGroupOf(item: PlanItem, order: StepOrder, sessionPaused: boolean): number {
+  return order === 'state' ? stateRank(item, sessionPaused) : 0;
+}
+
 export function stepsInOrder(
   items: readonly PlanItem[],
   order: StepOrder,

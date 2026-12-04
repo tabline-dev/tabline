@@ -10,7 +10,7 @@ import {
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
-import { type StepOrder, stepsInOrder } from '../workbench/step-order.ts';
+import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
@@ -144,8 +144,19 @@ export function PlanChecklist({
   onMove,
   onDelete,
 }: PlanChecklistProps) {
-  const reorderable = order === 'added';
   const shown = stepsInOrder(items, order, sessionPaused);
+  const groupOf = (item: PlanItem) => stepGroupOf(item, order, sessionPaused);
+  const sameGroup = (index: number, other: PlanItem | undefined) => {
+    const moving = shown[index];
+    return moving !== undefined && other !== undefined && groupOf(other) === groupOf(moving);
+  };
+  const gapWithinGroup = (fromIndex: number, gap: number) => {
+    let low = fromIndex;
+    while (sameGroup(fromIndex, shown[low - 1])) low -= 1;
+    let high = fromIndex + 1;
+    while (sameGroup(fromIndex, shown[high])) high += 1;
+    return Math.min(Math.max(gap, low), high);
+  };
   const stepInProgress = shown.find((item) => item.startedAt !== null && !item.done);
   const press = useRef<StepPress | null>(null);
   const [drag, setDrag] = useState<StepDrag | null>(null);
@@ -171,21 +182,24 @@ export function PlanChecklist({
     if (pressed === null) return null;
     const moved = Math.hypot(event.clientX - pressed.startX, event.clientY - pressed.startY);
     if (drag === null && moved < dragThresholdPixels) return null;
-    const gap = gapAt(event.currentTarget.parentElement, event.clientY);
+    const gap = gapWithinGroup(
+      pressed.fromIndex,
+      gapAt(event.currentTarget.parentElement, event.clientY),
+    );
     if (drag?.gap === gap) return drag;
     return { itemId: pressed.itemId, fromIndex: pressed.fromIndex, gap };
   };
   const moveByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
-    if (!reorderable || event.target instanceof HTMLTextAreaElement) return;
+    if (event.target instanceof HTMLTextAreaElement) return;
     if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
     const up = event.key === 'ArrowUp';
-    const neighbour = items[up ? index - 1 : index + 1];
-    if (neighbour === undefined) return;
+    const neighbour = shown[up ? index - 1 : index + 1];
+    if (neighbour === undefined || !sameGroup(index, neighbour)) return;
     onMove(item.id, up ? { before: neighbour.id } : { after: neighbour.id });
-    setAnnouncement(`Step moved to ${String(up ? index : index + 2)} of ${String(items.length)}`);
+    setAnnouncement(`Step moved to ${String(neighbour.position)} of ${String(items.length)}`);
   };
   const markedGap = movesStep(drag) ? drag.gap : null;
   const touch = useCoarsePointer();
@@ -296,14 +310,14 @@ export function PlanChecklist({
             <li
               key={item.id}
               data-step-id={item.id}
-              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === items.length - 1 ? ' step-gap-after' : ''}`}
+              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === shown.length - 1 ? ' step-gap-after' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
                   ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
                   : undefined
               }
               onPointerDown={(event) => {
-                if (!reorderable || event.button !== primaryButton) return;
+                if (event.button !== primaryButton) return;
                 if (startsOnControl(event.target)) return;
                 press.current = {
                   itemId: item.id,
@@ -321,7 +335,7 @@ export function PlanChecklist({
               onPointerUp={(event) => {
                 const dropped = drag === null ? null : dragAt(event);
                 endDrag();
-                const placement = movesStep(dropped) ? placementOf(dropped, items) : null;
+                const placement = movesStep(dropped) ? placementOf(dropped, shown) : null;
                 if (dropped !== null && placement !== null) onMove(dropped.itemId, placement);
               }}
               onPointerCancel={endDrag}
@@ -333,12 +347,12 @@ export function PlanChecklist({
                   event.stopPropagation();
                 }
               }}
-              aria-keyshortcuts={reorderable ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined}
+              aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
               onKeyDown={(event) => {
                 moveByKey(event, item, index);
               }}
             >
-              {!touch && (reorderable ? grip : <span className="step-grip-space" />)}
+              {!touch && grip}
               <label className={`step-check${started ? ' step-check-started' : ''}`}>
                 <input
                   type="checkbox"
@@ -372,7 +386,7 @@ export function PlanChecklist({
               {!touch && tools}
               {touch && revealedStepId === item.id && (
                 <span className="step-overlay">
-                  {reorderable && grip}
+                  {grip}
                   {tools}
                 </span>
               )}

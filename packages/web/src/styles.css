@@ -1133,10 +1133,6 @@ button.status-item:hover {
   background: none;
 }
 
-.step-grip-space {
-  width: 0;
-}
-
 .step-question {
   grid-column: 1 / -1;
   display: flex;
