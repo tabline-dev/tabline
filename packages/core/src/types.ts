@@ -357,6 +357,7 @@ export interface RelayServerView {
   readonly settings: RelayServerSettings | null;
   readonly hostKey: HostKeyView | null;
   readonly relayUrl: string | null;
+  readonly relayReachable: boolean;
   readonly deployedVersion: string | null;
   readonly boardRelayVersion: string;
   readonly job: RelayJob | null;

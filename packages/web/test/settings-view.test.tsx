@@ -33,6 +33,8 @@ vi.mock('../src/api/client.ts', () => ({
   getTelegramStatus,
   getRemoteStatus: () => Promise.resolve(remoteStatus),
   setRemoteEnabled: () => Promise.resolve(remoteStatus),
+  getRelayServer: () => new Promise(() => undefined),
+  listSshKeys: () => new Promise(() => undefined),
 }));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
   useSystemTerminalTheme: () => systemTerminal.state,

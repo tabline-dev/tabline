@@ -124,7 +124,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
       hostKey:
         settings?.hostKey === null || settings === null ? null : hostKeyViewOf(settings.hostKey),
       relayUrl,
-      deployedVersion: relayUrl === null ? null : await deployedVersionAt(relayUrl),
+      ...(relayUrl === null ? unreachable : await deployedRelayAt(relayUrl)),
       boardRelayVersion: relayBuildVersion(),
       job: record?.view() ?? null,
     };
@@ -387,17 +387,28 @@ async function resolveAddresses(name: string): Promise<readonly string[]> {
   return found.flatMap((outcome) => (outcome.status === 'fulfilled' ? outcome.value : []));
 }
 
-async function deployedVersionAt(relayUrl: string): Promise<string | null> {
+interface DeployedRelay {
+  readonly relayReachable: boolean;
+  readonly deployedVersion: string | null;
+}
+
+const unreachable: DeployedRelay = { relayReachable: false, deployedVersion: null };
+
+async function deployedRelayAt(relayUrl: string): Promise<DeployedRelay> {
   try {
     const response = await fetch(new URL('/_relay/health', relayUrl), {
       signal: AbortSignal.timeout(healthWaitMs),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return unreachable;
     const health: unknown = await response.json();
-    if (typeof health !== 'object' || health === null || !('version' in health)) return null;
-    return typeof health.version === 'string' ? health.version : null;
+    if (typeof health !== 'object' || health === null || !('ok' in health)) return unreachable;
+    const version = 'version' in health ? health.version : null;
+    return {
+      relayReachable: true,
+      deployedVersion: typeof version === 'string' ? version : null,
+    };
   } catch {
-    return null;
+    return unreachable;
   }
 }
 

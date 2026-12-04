@@ -19,6 +19,8 @@ vi.mock('../src/api/client.ts', () => ({
   listDevices,
   revokeDevice,
   startPairing,
+  getRelayServer: () => new Promise(() => undefined),
+  listSshKeys: () => new Promise(() => undefined),
 }));
 
 const { RemoteAccessSetting, remotePollMs } = await import(
@@ -129,6 +131,21 @@ describe('RemoteAccessSetting', () => {
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
     expect(listDevices).not.toHaveBeenCalled();
+    const ownServer = screen.getByRole('region', { name: 'Your own server' });
+    expect(
+      within(ownServer).getByText("Set up the server on the board's own machine."),
+    ).toBeDefined();
+    expect(within(ownServer).queryByRole('textbox')).toBeNull();
+  });
+
+  it('offers the own server both before and after remote access is set up', async () => {
+    getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
+    const { unmount } = render(<RemoteAccessSetting />);
+    expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
+    unmount();
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteAccessSetting />);
+    expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
   });
 });
 

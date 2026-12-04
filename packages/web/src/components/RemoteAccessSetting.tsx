@@ -1,7 +1,8 @@
 import type { RemoteView, TunnelState } from '@tracker/core/types';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getRemoteStatus, setRemoteEnabled } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { RelayServerReadOnly, RelayServerSetting } from './RelayServerSetting.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import { Switch } from './Switch.tsx';
 
@@ -17,6 +18,7 @@ const tunnelLabels: Readonly<Record<TunnelState, string>> = {
 function useRemoteStatus() {
   const [status, setStatus] = useState<RemoteView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [generation, setGeneration] = useState(0);
   useEffect(() => {
     let active = true;
     const load = () => {
@@ -37,26 +39,37 @@ function useRemoteStatus() {
       active = false;
       clearInterval(timer);
     };
+  }, [generation]);
+  const reload = useCallback(() => {
+    setGeneration((current) => current + 1);
   }, []);
-  return { status, setStatus, loadError };
+  return { status, setStatus, loadError, reload };
 }
 
 export function RemoteAccessSetting() {
-  const { status, setStatus, loadError } = useRemoteStatus();
+  const { status, setStatus, loadError, reload } = useRemoteStatus();
   const { error, perform } = useAction();
   if (status === null) return <p className="muted">{loadError ?? 'Loading…'}</p>;
   if (status.viewer === 'remote') {
     return (
-      <p className="muted">Remote access and its devices are managed on the board's own machine.</p>
+      <>
+        <p className="muted">
+          Remote access and its devices are managed on the board's own machine.
+        </p>
+        <RelayServerReadOnly />
+      </>
     );
   }
+  const ownServer = <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />;
   if (!status.configured) {
     return (
       <>
         <p className="muted">
-          Not set up. Run <code>trk remote connect https://your-relay</code> on this machine.
+          Not set up. Deploy a relay to your own server below, or run{' '}
+          <code>trk remote connect https://your-relay</code> on this machine.
         </p>
         {status.lastError !== null && <p className="muted">{status.lastError}</p>}
+        {ownServer}
       </>
     );
   }
@@ -89,6 +102,7 @@ export function RemoteAccessSetting() {
         </p>
       )}
       <RemoteDevices />
+      {ownServer}
     </>
   );
 }

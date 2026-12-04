@@ -139,6 +139,7 @@ describe('saving the own server settings', () => {
       settings: { host, user: 'root', domain, keyPath: null },
       hostKey: null,
       relayUrl: 'http://127.0.0.1:9',
+      relayReachable: false,
       deployedVersion: null,
       boardRelayVersion: relayBuildVersion(),
       job: null,
@@ -535,6 +536,7 @@ describe('deploying the relay', () => {
     });
     await tunnelOf(setup.board, 'connected');
     expect((await setup.board.api('GET', '/api/remote/server')).body).toMatchObject({
+      relayReachable: true,
       deployedVersion: relayBuildVersion(),
       boardRelayVersion: relayBuildVersion(),
     });
@@ -652,6 +654,24 @@ describe('deploying the relay', () => {
     });
     setup.ssh.release('go');
     expect((await finishedJob(setup.board)).state).toBe('failed');
+  });
+});
+
+describe('the relay already on the server', () => {
+  it('counts a relay installed by the older script, which tells no version, as reachable and out of date', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      stateDir: tempFolder('trk-relay-state-'),
+      enrollSecret,
+      publicHost: '127.0.0.1',
+    });
+    onTestFinished(() => relay.close());
+    const { board } = await boardWithFakeSsh({ relayUrlOf: () => relay.url });
+    expect(await save(board, { host, domain })).toMatchObject({
+      relayReachable: true,
+      deployedVersion: null,
+    });
   });
 });
 

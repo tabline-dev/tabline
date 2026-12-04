@@ -1,0 +1,257 @@
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { RelayJob, RelayServerView, SshKeyList } from '@tracker/core/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const client = vi.hoisted(() => ({
+  getRelayServer: vi.fn(),
+  saveRelayServer: vi.fn(),
+  listSshKeys: vi.fn(),
+  fetchHostKey: vi.fn(),
+  confirmHostKey: vi.fn(),
+  checkRelayServer: vi.fn(),
+  deployRelay: vi.fn(),
+  removeRelay: vi.fn(),
+  getRelayJob: vi.fn(),
+}));
+
+vi.mock('../src/api/client.ts', () => client);
+
+const { RelayServerSetting, relayJobPollMs } = await import(
+  '../src/components/RelayServerSetting.tsx'
+);
+
+const boardVersion = '0.1.0+aaaaaaaaaaaa';
+
+const empty: RelayServerView = {
+  settings: null,
+  hostKey: null,
+  relayUrl: null,
+  relayReachable: false,
+  deployedVersion: null,
+  boardRelayVersion: boardVersion,
+  job: null,
+};
+
+const saved: RelayServerView = {
+  ...empty,
+  settings: { host: '203.0.113.10', user: 'root', domain: 'relay.example.com', keyPath: null },
+  relayUrl: 'https://relay.example.com',
+};
+
+const confirmed: RelayServerView = {
+  ...saved,
+  hostKey: { type: 'ssh-ed25519', fingerprint: 'SHA256:first' },
+};
+
+const keys: SshKeyList = {
+  keys: [{ name: 'id_ed25519', path: '/home/me/.ssh/id_ed25519' }],
+  agent: true,
+};
+
+const stepNames = ['Upload', 'Node', 'Relay', 'Service', 'Site', 'Certificate', 'Health', 'Enroll'];
+
+function deployJob(states: readonly string[], extra: Partial<RelayJob> = {}): RelayJob {
+  return {
+    kind: 'deploy',
+    state: 'running',
+    error: null,
+    steps: stepNames.map((name, index) => ({
+      name,
+      state: (states[index] ?? 'pending') as RelayJob['steps'][number]['state'],
+      output: '',
+    })),
+    ...extra,
+  };
+}
+
+function renderSetting(onChange = vi.fn()) {
+  render(<RelayServerSetting tunnel="Off" onChange={onChange} />);
+  return onChange;
+}
+
+describe('RelayServerSetting', () => {
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    client.listSshKeys.mockResolvedValue(keys);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('saves the server, the SSH user and the domain with the chosen key', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    client.saveRelayServer.mockResolvedValue(saved);
+    renderSetting();
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Server address'), '203.0.113.10');
+    expect((screen.getByLabelText('SSH user') as HTMLInputElement).value).toBe('root');
+    await user.type(screen.getByLabelText('Domain'), 'relay.example.com');
+    await user.selectOptions(screen.getByLabelText('SSH key'), 'id_ed25519');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(client.saveRelayServer).toHaveBeenCalledWith({
+      host: '203.0.113.10',
+      user: 'root',
+      domain: 'relay.example.com',
+      keyPath: '/home/me/.ssh/id_ed25519',
+    });
+    expect(await screen.findByRole('button', { name: 'Fetch host key' })).toBeDefined();
+    expect(
+      screen.getByText('Server 203.0.113.10 · Relay not reachable · Tunnel Off'),
+    ).toBeDefined();
+  });
+
+  it('shows why the board refused the settings', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    client.saveRelayServer.mockRejectedValue(new Error('localhost is not a domain name'));
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('localhost is not a domain name');
+  });
+
+  it('asks in the page to trust the fingerprint before it confirms the host key', async () => {
+    client.getRelayServer.mockResolvedValueOnce(saved).mockResolvedValue(confirmed);
+    client.fetchHostKey.mockResolvedValue({
+      type: 'ssh-ed25519',
+      fingerprint: 'SHA256:first',
+      previous: null,
+    });
+    client.confirmHostKey.mockResolvedValue(confirmed.hostKey);
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Fetch host key' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm the host key' });
+    expect(within(dialog).getByText('SHA256:first')).toBeDefined();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(client.confirmHostKey).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Trust this key' }));
+    expect(client.confirmHostKey).toHaveBeenCalledWith('SHA256:first');
+    expect(await screen.findByText('SHA256:first (ssh-ed25519)')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Check' })).toBeDefined();
+  });
+
+  it('warns loudly when the host key is not the one confirmed before, and cancels', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.fetchHostKey.mockResolvedValue({
+      type: 'ssh-ed25519',
+      fingerprint: 'SHA256:second',
+      previous: { type: 'ssh-ed25519', fingerprint: 'SHA256:first' },
+    });
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Fetch again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Confirm the host key' });
+    expect(within(dialog).getByRole('alert').textContent).toMatch(
+      /not the key you confirmed before \(SHA256:first\)/,
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(client.confirmHostKey).not.toHaveBeenCalled();
+  });
+
+  it('lists the checks with pass or fail and the reason', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.checkRelayServer.mockResolvedValue([
+      { name: 'Domain points at the server', ok: true, reason: 'relay.example.com resolves' },
+      { name: 'Programs the install needs', ok: false, reason: 'missing on the server: certbot' },
+    ]);
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Check' }));
+    const list = await screen.findByRole('list', { name: 'Checks' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'PassDomain points at the serverrelay.example.com resolves',
+      'FailPrograms the install needsmissing on the server: certbot',
+    ]);
+  });
+
+  it('follows the deploy steps live and offers devices once it is done', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const finished = deployJob(Array(8).fill('done'), { state: 'done' });
+    client.getRelayServer
+      .mockResolvedValueOnce(confirmed)
+      .mockResolvedValue({ ...confirmed, job: finished });
+    client.deployRelay.mockResolvedValue(deployJob(['running']));
+    client.getRelayJob
+      .mockResolvedValueOnce(deployJob(['done', 'done', 'running']))
+      .mockResolvedValue(finished);
+    const onChange = renderSetting();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime.bind(vi) });
+    await user.click(await screen.findByRole('button', { name: 'Deploy' }));
+    const steps = await screen.findByRole('list', { name: 'Deploy steps' });
+    expect(within(steps).getAllByRole('listitem')[0]?.textContent).toBe('UploadRunning…');
+    expect(screen.getByRole('button', { name: 'Check' }).hasAttribute('disabled')).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(relayJobPollMs);
+    });
+    expect(within(steps).getAllByRole('listitem')[2]?.textContent).toBe('RelayRunning…');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(relayJobPollMs);
+    });
+    expect(await screen.findByText(/Add a device below/)).toBeDefined();
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('shows the failed step with its output and offers to deploy again', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      job: deployJob(['done', 'failed'], {
+        state: 'failed',
+        error: 'Node: the command on line 40 failed',
+        steps: deployJob(['done', 'failed']).steps.map((step) =>
+          step.name === 'Node' ? { ...step, output: 'curl: (6) Could not resolve host' } : step,
+        ),
+      }),
+    });
+    renderSetting();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Node: the command on line 40 failed',
+    );
+    expect(screen.getByText('curl: (6) Could not resolve host')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Deploy again' })).toBeDefined();
+  });
+
+  it('offers Update relay only when the deployed relay differs from the board', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: '0.1.0+bbbbbbbbbbbb',
+    });
+    renderSetting();
+    expect(await screen.findByRole('button', { name: 'Update relay' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Deploy' })).toBeNull();
+  });
+
+  it('offers no deploy when the relay is up to date', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: boardVersion,
+    });
+    renderSetting();
+    expect(await screen.findByText(/up to date/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Deploy|Update relay/ })).toBeNull();
+  });
+
+  it('removes the relay from the server, keeping the certificate unless asked', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.removeRelay.mockResolvedValue({
+      kind: 'remove',
+      state: 'done',
+      error: null,
+      steps: [],
+    });
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Remove from server' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Also remove the certificate' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(client.removeRelay).toHaveBeenCalledWith(true);
+    expect(await screen.findByText('The relay was removed from the server.')).toBeDefined();
+  });
+});

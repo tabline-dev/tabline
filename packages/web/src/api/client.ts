@@ -5,17 +5,24 @@ import type {
   CardSummary,
   CardView,
   Device,
+  HostKeyOffer,
+  HostKeyView,
   ItemPlacement,
   MachineSessionList,
   PairingLink,
   Project,
   QuestionAnswers,
+  RelayJob,
+  RelayServerSettings,
+  RelayServerView,
   RemoteView,
+  ServerCheck,
   Session,
   SessionSummary,
   SessionTelegram,
   Space,
   SpaceFolderCheck,
+  SshKeyList,
   TelegramBotProfile,
   TelegramStatus,
   UsageSnapshot,
@@ -546,6 +553,44 @@ export function listDevices(): Promise<readonly Device[]> {
 
 export async function revokeDevice(deviceId: number): Promise<void> {
   await request('DELETE', `/api/remote/devices/${String(deviceId)}`);
+}
+
+export function getRelayServer(): Promise<RelayServerView> {
+  return request('GET', '/api/remote/server') as Promise<RelayServerView>;
+}
+
+export function saveRelayServer(settings: RelayServerSettings): Promise<RelayServerView> {
+  return request('PUT', '/api/remote/server', settings) as Promise<RelayServerView>;
+}
+
+export function listSshKeys(): Promise<SshKeyList> {
+  return request('GET', '/api/remote/server/keys') as Promise<SshKeyList>;
+}
+
+export function fetchHostKey(): Promise<HostKeyOffer> {
+  return request('POST', '/api/remote/server/host-key', {}) as Promise<HostKeyOffer>;
+}
+
+export function confirmHostKey(fingerprint: string): Promise<HostKeyView> {
+  return request('POST', '/api/remote/server/host-key/confirm', {
+    fingerprint,
+  }) as Promise<HostKeyView>;
+}
+
+export function checkRelayServer(): Promise<readonly ServerCheck[]> {
+  return request('POST', '/api/remote/server/check', {}) as Promise<readonly ServerCheck[]>;
+}
+
+export function deployRelay(): Promise<RelayJob> {
+  return request('POST', '/api/remote/server/deploy', {}) as Promise<RelayJob>;
+}
+
+export function removeRelay(purgeCertificate: boolean): Promise<RelayJob> {
+  return request('POST', '/api/remote/server/remove', { purgeCertificate }) as Promise<RelayJob>;
+}
+
+export function getRelayJob(): Promise<RelayJob | null> {
+  return request('GET', '/api/remote/server/job') as Promise<RelayJob | null>;
 }
 
 export async function claimDevice(code: string, name: string): Promise<string> {
