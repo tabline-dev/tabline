@@ -48,6 +48,32 @@ describe('trk plan', () => {
     }
   });
 
+  it('moves the started mark to the step the agent starts next', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'start', '1', '--card', '1']);
+    sandbox.run(['plan', 'start', '2', '--card', '1']);
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      expect(listPlanItems(db, 1).map((item) => item.startedAt !== null)).toEqual([false, true]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('keeps the steps already started when the agent starts another with --also', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'start', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'start', '2', '--also', '--card', '1']).stdout).toBe(
+      '[ ] 2. Patch\n',
+    );
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      expect(listPlanItems(db, 1).map((item) => item.startedAt !== null)).toEqual([true, true]);
+    } finally {
+      db.close();
+    }
+  });
+
   it('refuses to start a step the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'start', '5', '--card', '1'])).toMatchObject({
       status: 1,

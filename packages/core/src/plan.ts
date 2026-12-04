@@ -88,7 +88,14 @@ export function setPlanItemDone(
   });
 }
 
-export function startPlanItem(db: DatabaseSync, cardId: number, position: number): PlanItem {
+export type StartedSteps = 'only-this' | 'alongside-others';
+
+export function startPlanItem(
+  db: DatabaseSync,
+  cardId: number,
+  position: number,
+  started: StartedSteps = 'only-this',
+): PlanItem {
   return inTransaction(db, () => {
     const done = db
       .prepare(
@@ -97,7 +104,9 @@ export function startPlanItem(db: DatabaseSync, cardId: number, position: number
       .get(cardId, position);
     if (done !== undefined) throw new PlanItemAlreadyDone(cardId, position);
     touchCard(db, cardId);
-    db.prepare('UPDATE plan_item SET started_at = NULL WHERE card_id = ?').run(cardId);
+    if (started === 'only-this') {
+      db.prepare('UPDATE plan_item SET started_at = NULL WHERE card_id = ?').run(cardId);
+    }
     const row = db
       .prepare(
         `UPDATE plan_item SET started_at = ${nowSql} WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,

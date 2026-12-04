@@ -17,7 +17,7 @@ import { formatPlanItem } from '../render-card.ts';
 const usage = {
   check: 'trk plan check <n> [--card <id>]',
   uncheck: 'trk plan uncheck <n> [--card <id>]',
-  start: 'trk plan start <n> [--card <id>]',
+  start: 'trk plan start <n> [--also] [--card <id>]',
   add: 'trk plan add "<text>" [--card <id>]',
   edit: 'trk plan edit <n> "<text>" [--card <id>]',
   remove: 'trk plan remove <n> [--card <id>]',
@@ -73,10 +73,19 @@ function markItem(
 }
 
 function startItem(args: readonly string[], context: Context): number {
-  const { values, positionals } = parsePlanArgs(args, usage.start);
+  const { values, positionals } = parseOrExplain(
+    () =>
+      parseArgs({
+        args: [...args],
+        allowPositionals: true,
+        options: { ...cardOption, also: { type: 'boolean' } },
+      }),
+    usage.start,
+  );
   const cardId = resolveCardId(context, values.card, usage.start);
   const position = parsePositiveInteger(positionals[0], 'a plan item number', usage.start);
-  context.io.out(formatPlanItem(startPlanItem(context.db, cardId, position)));
+  const started = values.also === true ? 'alongside-others' : 'only-this';
+  context.io.out(formatPlanItem(startPlanItem(context.db, cardId, position, started)));
   return 0;
 }
 
