@@ -1,0 +1,124 @@
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  addTelegramBot,
+  bindTelegramBot,
+  databasePath,
+  openDatabase,
+  type TelegramBot,
+  telegramBotOfSession,
+} from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { sendHook, sessionIn } from './hook-fixtures.ts';
+import { createSandbox, type Sandbox } from './sandbox.ts';
+
+const channelArgs = '["--channels","plugin:telegram@claude-plugins-official"]';
+
+function withDatabase<T>(sandbox: Sandbox, work: (db: DatabaseSync) => T): T {
+  const db = openDatabase(databasePath(sandbox.home));
+  try {
+    return work(db);
+  } finally {
+    db.close();
+  }
+}
+
+function poolBot(sandbox: Sandbox): TelegramBot {
+  return withDatabase(sandbox, (db) =>
+    addTelegramBot(db, {
+      telegramBotId: '7000000001',
+      username: 'trk_00000001_bot',
+      token: 'token',
+    }),
+  );
+}
+
+function botOf(sandbox: Sandbox, sessionId: string): TelegramBot | null {
+  return withDatabase(sandbox, (db) => telegramBotOfSession(db, sessionId));
+}
+
+function botEnv(sandbox: Sandbox): NodeJS.ProcessEnv {
+  return {
+    TELEGRAM_STATE_DIR: join(sandbox.home, 'telegram', 'bots', '7000000001'),
+    TRK_CLAUDE_ARGS: channelArgs,
+  };
+}
+
+describe('Telegram bots in the session hooks', () => {
+  it('binds the bot the session was launched with to the session at its start', () => {
+    const sandbox = createSandbox();
+    const bot = poolBot(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: botEnv(sandbox) });
+    expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
+  });
+
+  it('binds no bot for a Telegram folder outside the tracker home', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TELEGRAM_STATE_DIR: join(sandbox.root, 'channels', 'telegram') },
+    });
+    expect(botOf(sandbox, 's1')).toBeNull();
+  });
+
+  it('does not give the bot to a session run under the Claude of another session', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', {
+      env: { ...botEnv(sandbox), CLAUDE_CODE_SESSION_ID: 'session-a' },
+    });
+    expect(botOf(sandbox, 'session-b')).toBeNull();
+  });
+
+  it('releases the bot when the session ends and drops the channel from its launch', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    const env = botEnv(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env });
+    expect(botOf(sandbox, 's1')).toBeNull();
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual([]);
+  });
+
+  it('drops the channel at the end even when the board released the bot first', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    const env = botEnv(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    withDatabase(sandbox, (db) => db.prepare('UPDATE telegram_bot SET session_id = NULL').run());
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env });
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual([]);
+  });
+
+  it('keeps the channel of a session that ends without a board bot', () => {
+    const sandbox = createSandbox();
+    const env = { TRK_CLAUDE_ARGS: channelArgs };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env });
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual([
+      '--channels',
+      'plugin:telegram@claude-plugins-official',
+    ]);
+  });
+
+  it('hands the bot to the session that /clear starts in the same Claude', () => {
+    const sandbox = createSandbox();
+    const bot = poolBot(sandbox);
+    const env = botEnv(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env });
+    expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env });
+    expect(botOf(sandbox, 's1')).toBeNull();
+    expect(botOf(sandbox, 's2')?.id).toBe(bot.id);
+  });
+
+  it('keeps a bot bound by the board when the session starts without a bot folder', () => {
+    const sandbox = createSandbox();
+    const bot = poolBot(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    withDatabase(sandbox, (db) => bindTelegramBot(db, bot.telegramBotId, 's1'));
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1');
+    expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
+  });
+});

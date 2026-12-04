@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  bindTelegramBot,
   type CardSummary,
   cardExists,
   claudeProjectsFolder,
@@ -31,6 +32,7 @@ import {
   settleQuestionOfToolUse,
   settleQuestionsOfSession,
   takeHandoff,
+  telegramBotIdOfFolder,
   trackerHome,
   usageLimitOf,
 } from '@tracker/core';
@@ -39,6 +41,7 @@ import {
   type ProcessTable,
   processTableOfThisSystem,
 } from '@tracker/server/claude-process';
+import { releaseSessionBot } from '@tracker/server/session-bot';
 import { positiveIntegerOf } from '../args.ts';
 import type { Io } from '../io.ts';
 import { renderCard } from '../render-card.ts';
@@ -88,6 +91,7 @@ const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'TRK_CARD_ID',
   'TRK_CLAUDE_ARGS',
   'CLAUDE_ENV_FILE',
+  'TELEGRAM_STATE_DIR',
 ]);
 
 function clearedInTheSameProcess(
@@ -291,9 +295,23 @@ function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
   settleQuestionsOfSession(db, input.sessionId);
   const session = sight(input, db, io);
   setSessionState(db, session.id, 'ended');
-  if (input.reason === 'clear' && session.cardId !== null && !isDone(db, session.cardId)) {
-    recordHandoff(db, handoffKeyOf(io.env), session.cardId);
+  if (input.reason === 'clear') {
+    if (session.cardId !== null && !isDone(db, session.cardId)) {
+      recordHandoff(db, handoffKeyOf(io.env), session.cardId);
+    }
+    return;
   }
+  releaseSessionBot(db, session.id, boardBotIdOf(io.env) !== null);
+}
+
+function boardBotIdOf(env: NodeJS.ProcessEnv): string | null {
+  const stateDir = env['TELEGRAM_STATE_DIR'];
+  return stateDir === undefined ? null : telegramBotIdOfFolder(trackerHome(env), stateDir);
+}
+
+function bindBoardBot(db: DatabaseSync, sessionId: string, env: NodeJS.ProcessEnv): void {
+  const telegramBotId = boardBotIdOf(env);
+  if (telegramBotId !== null) bindTelegramBot(db, telegramBotId, sessionId);
 }
 
 function isDone(db: DatabaseSync, cardId: number): boolean {
@@ -321,6 +339,7 @@ function cardIdHintOf(env: NodeJS.ProcessEnv): number | null {
 
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const session = sightAtStart(input, db, io);
+  bindBoardBot(db, session.id, io.env);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
   const additionalContext =
     session.cardId === null
