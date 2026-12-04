@@ -103,27 +103,27 @@ export async function askOnTheCard(input: HookInput, db: DatabaseSync, io: Io): 
     recordToolActivity(db, input.sessionId, { endsAsking: false });
     return;
   }
-  const questionId = openSessionQuestion(db, {
-    sessionId: pending.sessionId,
-    toolUseId: pending.toolUseId,
-    questions: pending.original,
+  await abortedOnHangup(async (hungUp) => {
+    const questionId = openSessionQuestion(db, {
+      sessionId: pending.sessionId,
+      toolUseId: pending.toolUseId,
+      questions: pending.original,
+    });
+    recordQuestion(db, pending.sessionId, pending.questions[0]?.question ?? null);
+    try {
+      const reply = await replyWithin(db, questionId, home, waitMsOf(io.env), hungUp);
+      if (reply === null) return;
+      io.out(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'allow',
+            updatedInput: { questions: reply.questions, answers: reply.answers },
+          },
+        }),
+      );
+    } finally {
+      settleSessionQuestion(db, questionId);
+    }
   });
-  recordQuestion(db, pending.sessionId, pending.questions[0]?.question ?? null);
-  try {
-    const reply = await abortedOnHangup((hungUp) =>
-      replyWithin(db, questionId, home, waitMsOf(io.env), hungUp),
-    );
-    if (reply === null) return;
-    io.out(
-      JSON.stringify({
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'allow',
-          updatedInput: { questions: reply.questions, answers: reply.answers },
-        },
-      }),
-    );
-  } finally {
-    settleSessionQuestion(db, questionId);
-  }
 }
