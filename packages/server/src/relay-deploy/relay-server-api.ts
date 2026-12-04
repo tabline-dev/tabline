@@ -67,4 +67,11 @@ export const relayServerRoutes: readonly Route[] = [
     access: local,
     handle: ({ relayServer }) => ok(relayServer.job()),
   },
+  {
+    method: 'POST',
+    pattern: /^\/api\/remote\/server\/job\/cancel$/,
+    changesData: false,
+    access: local,
+    handle: ({ relayServer }) => ok(relayServer.cancel()),
+  },
 ];

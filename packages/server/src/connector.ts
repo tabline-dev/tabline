@@ -315,7 +315,7 @@ export function startConnector(options: ConnectorOptions): Connector {
   };
 }
 
-async function proveToRelay(
+export async function proveToRelay(
   relayUrl: string,
   relayHost: string,
   privateKey: KeyObject,

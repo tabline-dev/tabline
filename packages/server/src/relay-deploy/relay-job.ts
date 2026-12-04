@@ -1,4 +1,5 @@
 import type { RelayJob, RelayJobKind, RelayJobState, RelayStepState } from '@tracker/core/types';
+import type { OutputStream } from './ssh.ts';
 
 export const outputTailLines = 40;
 
@@ -26,7 +27,8 @@ export interface JobRecord {
   readonly view: () => RelayJob;
   readonly isRunning: () => boolean;
   readonly begin: (step: string) => void;
-  readonly write: (text: string) => void;
+  readonly write: (text: string, stream?: OutputStream) => void;
+  readonly cancel: () => void;
   readonly fail: (reason: string, step?: string) => void;
   readonly finish: () => void;
   readonly flush: () => void;
@@ -38,7 +40,7 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
   let state: RelayJobState = 'running';
   let error: string | null = null;
   let current: MutableStep | null = null;
-  let partial = '';
+  const partials: Record<OutputStream, string> = { stdout: '', stderr: '' };
   let done = false;
 
   const stepNamed = (name: string) => steps.find((step) => step.name === name) ?? null;
@@ -55,9 +57,11 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
   };
 
   const flush = () => {
-    const rest = partial;
-    partial = '';
-    if (rest !== '') take(rest);
+    for (const stream of ['stdout', 'stderr'] as const) {
+      const rest = partials[stream];
+      partials[stream] = '';
+      if (rest !== '') take(rest);
+    }
   };
 
   const fail = (reason: string, name?: string) => {
@@ -93,10 +97,17 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
     }),
     isRunning: () => state === 'running',
     begin,
-    write: (text) => {
-      const lines = (partial + text).split(/\r?\n/);
-      partial = lines.pop() ?? '';
+    write: (text, stream = 'stdout') => {
+      const lines = (partials[stream] + text).split(/\r?\n/);
+      partials[stream] = lines.pop() ?? '';
       for (const line of lines) take(line);
+    },
+    cancel: () => {
+      flush();
+      if (state !== 'running') return;
+      if (current !== null) current.state = 'failed';
+      state = 'failed';
+      error = 'Cancelled';
     },
     fail,
     flush,

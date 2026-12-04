@@ -306,6 +306,7 @@ export interface Device {
 
 export interface RelayServerSettings {
   readonly host: string;
+  readonly port: number;
   readonly user: string;
   readonly domain: string;
   readonly keyPath: string | null;

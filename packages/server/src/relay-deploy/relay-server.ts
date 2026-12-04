@@ -15,6 +15,7 @@ import type {
 import { HttpError, type JsonObject } from '../http-json.ts';
 import { enrollBoard } from '../relay-enrollment.ts';
 import { createJobRecord, type JobRecord } from './relay-job.ts';
+import { boardKeyStanding } from './relay-key-check.ts';
 import { packRelay, relayBuildVersion } from './relay-package.ts';
 import {
   checkScript,
@@ -29,9 +30,12 @@ import {
 } from './remote-scripts.ts';
 import { isDomainName, isServerAddress, isSshUser } from './server-fields.ts';
 import {
+  defaultSshPort,
+  isSshPort,
   knownHostsPath,
   readServerSettings,
   type StoredRelayServer,
+  writeKnownHosts,
   writeServerSettings,
 } from './server-settings.ts';
 import { HostKeyChanged, runSsh, type SshTarget, scanHostKey, type ToolResult } from './ssh.ts';
@@ -57,6 +61,7 @@ export interface RelayServer {
   readonly deploy: () => RelayJob;
   readonly remove: (purgeCertificate: unknown) => RelayJob;
   readonly job: () => RelayJob | null;
+  readonly cancel: () => RelayJob | null;
   readonly stop: () => Promise<void>;
 }
 
@@ -69,6 +74,7 @@ const checkNames: Readonly<Record<string, string>> = {
   architecture: 'x86_64 server',
   'nginx-sites': 'nginx sites-available and sites-enabled',
   'domain-free': 'No other nginx site serves the domain',
+  root: 'Root on the server',
 };
 
 export const dnsCheckName = 'Domain points at the server';
@@ -79,6 +85,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
   const relayUrlOf = options.relayUrlOf ?? ((domain: string) => `https://${domain}`);
   const aborts = new AbortController();
   let record: JobRecord | null = null;
+  let jobAborts: AbortController | null = null;
   let running: Promise<void> = Promise.resolve();
 
   const stored = () => readServerSettings(options.home);
@@ -89,15 +96,23 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     return settings;
   };
 
+  const refuseWhileBusy = () => {
+    if (record?.isRunning() === true) {
+      throw new HttpError(409, 'The server is busy with another deploy or removal');
+    }
+  };
+
   const requireTarget = (): { settings: StoredRelayServer; target: SshTarget } => {
     const settings = requireSettings();
     if (settings.hostKey === null) {
       throw new HttpError(409, "Confirm the server's host key first");
     }
+    writeKnownHosts(options.home, settings);
     return {
       settings,
       target: {
         host: settings.host,
+        port: settings.port,
         user: settings.user,
         keyPath: settings.keyPath,
         hostKeyType: settings.hostKey.type,
@@ -117,6 +132,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
           ? null
           : {
               host: settings.host,
+              port: settings.port,
               user: settings.user,
               domain: settings.domain,
               keyPath: settings.keyPath,
@@ -133,20 +149,28 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
   const startJob = (
     kind: 'deploy' | 'remove',
     steps: readonly string[],
-    work: (job: JobRecord) => Promise<void>,
+    work: (job: JobRecord, signal: AbortSignal) => Promise<void>,
   ): RelayJob => {
-    if (record?.isRunning() === true) {
-      throw new HttpError(409, 'The server is busy with another deploy or removal');
-    }
+    refuseWhileBusy();
     const job = createJobRecord(kind, steps);
+    const ownAborts = new AbortController();
     record = job;
-    running = work(job).catch((error: unknown) => {
-      job.fail(messageOf(error));
-    });
+    jobAborts = ownAborts;
+    running = work(job, AbortSignal.any([aborts.signal, ownAborts.signal])).catch(
+      (error: unknown) => {
+        job.fail(messageOf(error));
+      },
+    );
     return job.view();
   };
 
-  const runDeploy = async (job: JobRecord, settings: StoredRelayServer, target: SshTarget) => {
+  const runDeploy = async (
+    job: JobRecord,
+    settings: StoredRelayServer,
+    target: SshTarget,
+    signal: AbortSignal,
+  ) => {
+    const sshRun = { env: options.env, signal };
     const relayUrl = relayUrlOf(settings.domain);
     job.begin('Upload');
     const folder = mkdtempSync(join(tmpdir(), 'trk-relay-upload-'));
@@ -179,21 +203,31 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
         return;
       }
       job.begin(enrollStep);
-      await enrollWithDeployedRelay(target, relayUrl);
+      await enrollWithDeployedRelay(target, relayUrl, signal);
       job.finish();
     } finally {
       rmSync(folder, { recursive: true, force: true });
     }
   };
 
-  const enrollWithDeployedRelay = async (target: SshTarget, relayUrl: string) => {
+  const enrollWithDeployedRelay = async (
+    target: SshTarget,
+    relayUrl: string,
+    signal: AbortSignal,
+  ) => {
     const existing = readRemoteConfig(options.home);
-    if (existing?.relayUrl === relayUrl) {
+    if (
+      existing?.relayUrl === relayUrl &&
+      (await boardKeyStanding(relayUrl, existing.privateKey)) !== 'unknown'
+    ) {
+      signal.throwIfAborted();
       if (!existing.enabled) writeRemoteConfig(options.home, { ...existing, enabled: true });
       return;
     }
+    signal.throwIfAborted();
     const read = await runSsh(target, readSecretCommand, {
-      ...sshRun,
+      env: options.env,
+      signal,
       timeoutMs: sshCheckTimeoutMs,
     });
     const secret = read.stdout.trim();
@@ -201,6 +235,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
       throw new Error('Could not read the enrollment secret on the server');
     }
     const { config } = await enrollBoard(relayUrl, secret);
+    signal.throwIfAborted();
     writeRemoteConfig(options.home, config);
   };
 
@@ -209,9 +244,11 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     settings: StoredRelayServer,
     target: SshTarget,
     purge: boolean,
+    signal: AbortSignal,
   ) => {
     const removal = await runSsh(target, runRemoteScriptCommand, {
-      ...sshRun,
+      env: options.env,
+      signal,
       input: uninstallScript({ purge }),
       onOutput: job.write,
     });
@@ -274,6 +311,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     view,
     keys: () => listSshKeys(options.userHome, options.env),
     save: async (body) => {
+      refuseWhileBusy();
       const previous = stored();
       const host = requiredField(body, 'host', 'Enter the server address').trim();
       if (!isServerAddress(host)) {
@@ -293,9 +331,17 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
       ) {
         throw new HttpError(400, 'Choose one of the SSH keys in ~/.ssh, or ssh-agent');
       }
-      const sameHost = previous !== null && previous.host.toLowerCase() === host.toLowerCase();
+      const port = body['port'] ?? defaultSshPort;
+      if (!isSshPort(port)) {
+        throw new HttpError(400, 'The SSH port must be a whole number from 1 to 65535');
+      }
+      const sameHost =
+        previous !== null &&
+        previous.host.toLowerCase() === host.toLowerCase() &&
+        previous.port === port;
       writeServerSettings(options.home, {
         host,
+        port,
         user,
         domain,
         keyPath,
@@ -304,8 +350,9 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
       return view();
     },
     fetchHostKey: async () => {
+      refuseWhileBusy();
       const settings = requireSettings();
-      const scanned = await scanOrExplain(settings.host, options.env);
+      const scanned = await scanOrExplain(settings, options.env);
       return {
         type: scanned.type,
         fingerprint: scanned.fingerprint,
@@ -316,8 +363,9 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
       if (typeof fingerprint !== 'string' || fingerprint === '') {
         throw new HttpError(400, 'fingerprint must be the fingerprint you were shown');
       }
+      refuseWhileBusy();
       const settings = requireSettings();
-      const scanned = await scanOrExplain(settings.host, options.env);
+      const scanned = await scanOrExplain(settings, options.env);
       if (scanned.fingerprint !== fingerprint) {
         throw new HttpError(
           409,
@@ -331,8 +379,8 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     check,
     deploy: () => {
       const { settings, target } = requireTarget();
-      return startJob('deploy', [...deploySteps, enrollStep], (job) =>
-        runDeploy(job, settings, target),
+      return startJob('deploy', [...deploySteps, enrollStep], (job, signal) =>
+        runDeploy(job, settings, target, signal),
       );
     },
     remove: (purgeCertificate) => {
@@ -340,11 +388,19 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
         throw new HttpError(400, 'purgeCertificate must be true or false');
       }
       const { settings, target } = requireTarget();
-      return startJob('remove', removeSteps, (job) =>
-        runRemove(job, settings, target, purgeCertificate === true),
+      return startJob('remove', removeSteps, (job, signal) =>
+        runRemove(job, settings, target, purgeCertificate === true, signal),
       );
     },
     job: () => record?.view() ?? null,
+    cancel: () => {
+      if (record === null) return null;
+      if (record.isRunning()) {
+        record.cancel();
+        jobAborts?.abort();
+      }
+      return record.view();
+    },
     stop: async () => {
       aborts.abort();
       await running;
@@ -352,9 +408,9 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
   };
 }
 
-async function scanOrExplain(host: string, env: NodeJS.ProcessEnv) {
+async function scanOrExplain(settings: StoredRelayServer, env: NodeJS.ProcessEnv) {
   try {
-    return await scanHostKey(host, env);
+    return await scanHostKey(settings.host, settings.port, env);
   } catch (error) {
     throw new HttpError(502, messageOf(error));
   }

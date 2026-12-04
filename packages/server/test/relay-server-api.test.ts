@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readRemoteConfig, writeRemoteConfig } from '@tracker/core';
 import type {
@@ -15,6 +15,7 @@ import { type RunningRelay, startRelay } from '../../relay/src/relay.ts';
 import { relayBuildVersion } from '../src/relay-deploy/relay-package.ts';
 import { runRemoteScriptCommand, uploadCommand } from '../src/relay-deploy/remote-scripts.ts';
 import { fingerprintOf } from '../src/relay-deploy/ssh.ts';
+import { enrollBoard } from '../src/relay-enrollment.ts';
 import { type FakeSsh, fakeSsh } from './fake-ssh.ts';
 import { startTestServer, type TestServer, type TestServerOptions } from './harness.ts';
 import { tunnelOf } from './relay-harness.ts';
@@ -136,7 +137,7 @@ describe('saving the own server settings', () => {
   it('keeps the server, the user root by default and the domain in lower case, for the owner only', async () => {
     const { board } = await boardWithFakeSsh();
     expect(await save(board, { host, domain: 'Relay.Example.COM' })).toMatchObject({
-      settings: { host, user: 'root', domain, keyPath: null },
+      settings: { host, port: 22, user: 'root', domain, keyPath: null },
       hostKey: null,
       relayUrl: 'http://127.0.0.1:9',
       relayReachable: false,
@@ -148,6 +149,7 @@ describe('saving the own server settings', () => {
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({
       host,
+      port: 22,
       user: 'root',
       domain,
       keyPath: null,
@@ -247,7 +249,7 @@ describe("confirming the server's host key", () => {
     expect(body).toEqual({ type: 'ssh-ed25519', fingerprint: fingerprintOf(key), previous: null });
     expect(setup.ssh.calls().at(-1)).toMatchObject({
       tool: 'ssh-keyscan',
-      args: ['-T', '15', '-t', 'ed25519,ecdsa,rsa', '--', host],
+      args: ['-T', '15', '-p', '22', '-t', 'ed25519,ecdsa,rsa', '--', host],
     });
     expect((await setup.board.api('GET', '/api/remote/server')).body).toMatchObject({
       hostKey: null,
@@ -353,6 +355,10 @@ describe('checking the server', () => {
       '-o',
       'ConnectTimeout=15',
       '-o',
+      'ServerAliveInterval=15',
+      '-o',
+      'ServerAliveCountMax=4',
+      '-o',
       `UserKnownHostsFile=${join(setup.board.home, 'remote-known-hosts')}`,
       '-o',
       'GlobalKnownHostsFile=/dev/null',
@@ -368,6 +374,8 @@ describe('checking the server', () => {
       key,
       '-o',
       'IdentitiesOnly=yes',
+      '-p',
+      '22',
       '-l',
       'root',
       '--',
@@ -420,6 +428,23 @@ describe('checking the server', () => {
         reason: `no other nginx site serves ${domain}`,
       },
     ] satisfies ServerCheck[]);
+  });
+
+  it('fails the root check for a user other than root', async () => {
+    const setup = await boardWithFakeSsh();
+    await confirmedServer(setup);
+    setup.ssh.reply({
+      tool: 'ssh',
+      when: 'report root',
+      stdout: '::check root fail the install needs root; log in as root\n',
+    });
+    const checks = (await setup.board.api('POST', '/api/remote/server/check'))
+      .body as ServerCheck[];
+    expect(checks).toContainEqual({
+      name: 'Root on the server',
+      ok: false,
+      reason: 'the install needs root; log in as root',
+    });
   });
 
   it('fails the DNS check when the domain points elsewhere', async () => {
@@ -558,22 +583,40 @@ describe('deploying the relay', () => {
     }
   });
 
-  it('does not enroll again with a relay it is already enrolled with', async () => {
+  it('does not enroll again with a relay that still knows its key', async () => {
     const relay = await freshRelay();
     const setup = await boardWithFakeSsh({ relayUrlOf: () => relay.url });
     await confirmedServer(setup);
-    writeRemoteConfig(setup.board.home, {
-      relayUrl: relay.url,
-      privateKey: 'kept',
-      publicKey: 'kept',
-      enabled: false,
-    });
+    const { config } = await enrollBoard(relay.url, enrollSecret);
+    writeRemoteConfig(setup.board.home, { ...config, enabled: false });
     replyToDeploy(setup.ssh);
     await setup.board.api('POST', '/api/remote/server/deploy');
     expect((await finishedJob(setup.board)).state).toBe('done');
     const commands = setup.ssh.calls().map((call) => call.args.at(-1));
     expect(commands).not.toContain("sed -n 's/^RELAY_ENROLL_SECRET=//p' /etc/tracker-relay/env");
-    expect(readRemoteConfig(setup.board.home)).toMatchObject({ privateKey: 'kept', enabled: true });
+    expect(readRemoteConfig(setup.board.home)).toEqual({ ...config, enabled: true });
+  });
+
+  it('enrolls again when the relay no longer knows the key it has for that relay', async () => {
+    const relay = await freshRelay();
+    const setup = await boardWithFakeSsh({ relayUrlOf: () => relay.url });
+    await confirmedServer(setup);
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    writeRemoteConfig(setup.board.home, {
+      relayUrl: relay.url,
+      privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+      publicKey: publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+      enabled: true,
+    });
+    const forgotten = readRemoteConfig(setup.board.home);
+    replyToDeploy(setup.ssh);
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    expect((await finishedJob(setup.board)).state).toBe('done');
+    const commands = setup.ssh.calls().map((call) => call.args.at(-1));
+    expect(commands).toContain("sed -n 's/^RELAY_ENROLL_SECRET=//p' /etc/tracker-relay/env");
+    const enrolled = readRemoteConfig(setup.board.home);
+    expect(enrolled?.publicKey).not.toBe(forgotten?.publicKey);
+    await tunnelOf(setup.board, 'connected');
   });
 
   it('shows the failed step with the tail of its output, and deploys again when asked', async () => {
@@ -720,5 +763,134 @@ describe('removing the relay from the server', () => {
     expect(
       await setup.board.api('POST', '/api/remote/server/remove', { purgeCertificate: 'yes' }),
     ).toMatchObject({ status: 400 });
+  });
+});
+
+describe('cancelling a job', () => {
+  it('stops a deploy whose ssh hangs, ends it as cancelled and lets it run again', async () => {
+    const relay = await freshRelay();
+    const setup = await boardWithFakeSsh({ relayUrlOf: () => relay.url });
+    await confirmedServer(setup);
+    setup.ssh.reply({
+      tool: 'ssh',
+      when: 'node_version=',
+      stdout: '::step Upload\n::step Node\n',
+      once: true,
+      holdUntil: 'never',
+    });
+    replyToDeploy(setup.ssh);
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    await vi.waitFor(async () => {
+      const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
+      expect(job.steps[1]?.state).toBe('running');
+    });
+    const cancelled = await setup.board.api('POST', '/api/remote/server/job/cancel');
+    expect(cancelled).toMatchObject({ status: 200, body: { state: 'failed', error: 'Cancelled' } });
+    expect((cancelled.body as RelayJob).steps[1]?.state).toBe('failed');
+    expect(await finishedJob(setup.board)).toMatchObject({ state: 'failed', error: 'Cancelled' });
+    expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
+      status: 200,
+    });
+    expect(await finishedJob(setup.board)).toMatchObject({ state: 'done', error: null });
+  });
+
+  it('answers a cancel with no job as nothing', async () => {
+    const { board } = await boardWithFakeSsh();
+    expect(await board.api('POST', '/api/remote/server/job/cancel')).toEqual({
+      status: 200,
+      body: null,
+    });
+  });
+
+  it('keeps the settings and the host key while a job runs', async () => {
+    const setup = await boardWithFakeSsh();
+    await confirmedServer(setup);
+    setup.ssh.reply({
+      tool: 'ssh',
+      when: 'node_version=',
+      stdout: '::step Upload\n',
+      holdUntil: 'go',
+    });
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    for (const [method, path, body] of [
+      ['PUT', '/api/remote/server', { host: '203.0.113.20', domain }],
+      ['POST', '/api/remote/server/host-key', {}],
+      ['POST', '/api/remote/server/host-key/confirm', { fingerprint: 'SHA256:x' }],
+    ] as const) {
+      expect(await setup.board.api(method, path, body)).toMatchObject({ status: 409 });
+    }
+    expect(readFileSync(join(setup.board.home, 'remote-known-hosts'), 'utf8')).toContain(host);
+    setup.ssh.release('go');
+    await finishedJob(setup.board);
+  });
+});
+
+describe('the SSH port', () => {
+  it.each([0, 65536, '22a', -1, 2.5, '22'])('refuses %j', async (port) => {
+    const { board } = await boardWithFakeSsh();
+    expect(await board.api('PUT', '/api/remote/server', { host, domain, port })).toMatchObject({
+      status: 400,
+      body: { error: expect.stringMatching(/SSH port/) as unknown },
+    });
+  });
+
+  it('scans, trusts and connects on a port other than 22', async () => {
+    const setup = await boardWithFakeSsh();
+    const key = publicKeyBlob();
+    setup.ssh.reply({ tool: 'ssh-keyscan', stdout: `[${host}]:2222 ssh-ed25519 ${key}\n` });
+    await save(setup.board, { host, port: 2222, domain });
+    const offer = (await setup.board.api('POST', '/api/remote/server/host-key'))
+      .body as HostKeyOffer;
+    expect(setup.ssh.calls().at(-1)?.args).toEqual([
+      '-T',
+      '15',
+      '-p',
+      '2222',
+      '-t',
+      'ed25519,ecdsa,rsa',
+      '--',
+      host,
+    ]);
+    await setup.board.api('POST', '/api/remote/server/host-key/confirm', {
+      fingerprint: offer.fingerprint,
+    });
+    expect(readFileSync(join(setup.board.home, 'remote-known-hosts'), 'utf8')).toBe(
+      `[${host}]:2222 ssh-ed25519 ${key}\n`,
+    );
+    await setup.board.api('POST', '/api/remote/server/check');
+    const args = setup.ssh.calls().find((call) => call.tool === 'ssh')?.args ?? [];
+    expect(args.slice(args.indexOf('-p'), args.indexOf('-p') + 2)).toEqual(['-p', '2222']);
+  });
+
+  it('forgets the confirmed host key when the port changes', async () => {
+    const setup = await boardWithFakeSsh();
+    await confirmedServer(setup);
+    expect((await save(setup.board, { host, port: 22, domain })).hostKey).not.toBeNull();
+    expect((await save(setup.board, { host, port: 2222, domain })).hostKey).toBeNull();
+  });
+
+  it('reads settings saved before the port existed as port 22', async () => {
+    const { board } = await boardWithFakeSsh();
+    writeFileSync(
+      join(board.home, 'remote-server.json'),
+      JSON.stringify({ host, user: 'root', domain, keyPath: null, hostKey: null }),
+    );
+    expect((await board.api('GET', '/api/remote/server')).body).toMatchObject({
+      settings: { host, port: 22 },
+    });
+  });
+});
+
+describe('the known-hosts file', () => {
+  it('is written again from the confirmed key when it went missing, instead of warning of a changed key', async () => {
+    const setup = await boardWithFakeSsh();
+    const key = await confirmedServer(setup);
+    const knownHosts = join(setup.board.home, 'remote-known-hosts');
+    rmSync(knownHosts);
+    await setup.board.api('POST', '/api/remote/server/check');
+    expect(readFileSync(knownHosts, 'utf8')).toBe(`${host} ssh-ed25519 ${key}\n`);
+    writeFileSync(knownHosts, '');
+    await setup.board.api('POST', '/api/remote/server/check');
+    expect(readFileSync(knownHosts, 'utf8')).toBe(`${host} ssh-ed25519 ${key}\n`);
   });
 });

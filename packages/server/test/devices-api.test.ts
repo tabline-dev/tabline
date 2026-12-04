@@ -312,6 +312,7 @@ describe('managing remote access only from the board machine', () => {
       remoteFetch(paired.relay, '/api/remote/server/deploy', token, post({})),
       remoteFetch(paired.relay, '/api/remote/server/remove', token, post({})),
       remoteFetch(paired.relay, '/api/remote/server/job', token),
+      remoteFetch(paired.relay, '/api/remote/server/job/cancel', token, post({})),
     ]);
     for (const refusal of refusals) {
       expect(refusal.status).toBe(403);

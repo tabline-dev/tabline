@@ -570,6 +570,7 @@ describe('the scripts the board runs on the server', () => {
     expect(script).toContain('echo "::step $1"');
     expect(script.trimEnd().endsWith('echo "::done"')).toBe(true);
     expect(script).toContain('echo "::fail $current_step $*"');
+    expect(script).toContain('[ "$(id -u)" = 0 ] || fail "the install needs root; log in as root"');
     expect(script).toContain(
       'trap \'echo "::fail $current_step the command on line $LINENO failed"\' ERR',
     );
@@ -605,7 +606,7 @@ describe('the scripts the board runs on the server', () => {
     for (const line of script.split('\n')) expect(line).not.toMatch(mutatingCommand);
     const checks = [...script.matchAll(/report ([\w-]+) (pass|fail)/g)].map((match) => match[1]);
     expect(new Set(checks)).toEqual(
-      new Set(['programs', 'architecture', 'nginx-sites', 'domain-free']),
+      new Set(['root', 'programs', 'architecture', 'nginx-sites', 'domain-free']),
     );
   });
 

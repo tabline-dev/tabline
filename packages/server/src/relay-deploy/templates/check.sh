@@ -2,6 +2,12 @@ report() {
   echo "::check $1 $2 $3"
 }
 
+if [ "$(id -u)" = 0 ]; then
+  report root pass "the install runs as root"
+else
+  report root fail "the install needs root; log in as root"
+fi
+
 missing=
 for tool in __PROGRAMS__; do
   command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tempFolder } from './temp-folder.ts';
 
 export interface FakeReply {
-  readonly tool: 'ssh' | 'ssh-keyscan' | 'ssh-keygen';
+  readonly tool: 'ssh' | 'ssh-keyscan';
   readonly when?: string;
   readonly stdout?: string;
   readonly stderr?: string;
@@ -68,7 +68,7 @@ export function fakeSsh(): FakeSsh {
   mkdirSync(bin);
   const script = join(folder, 'fake-tool.cjs');
   writeFileSync(script, fakeTool);
-  for (const tool of ['ssh', 'ssh-keyscan', 'ssh-keygen']) {
+  for (const tool of ['ssh', 'ssh-keyscan']) {
     const path = join(bin, tool);
     writeFileSync(
       path,

@@ -6,6 +6,7 @@ export const sshConnectTimeoutSeconds = 15;
 
 export interface SshTarget {
   readonly host: string;
+  readonly port: number;
   readonly user: string;
   readonly keyPath: string | null;
   readonly hostKeyType: string;
@@ -18,6 +19,8 @@ export interface ScannedHostKey {
   readonly fingerprint: string;
 }
 
+export type OutputStream = 'stdout' | 'stderr';
+
 export interface ToolResult {
   readonly code: number | null;
   readonly stdout: string;
@@ -27,7 +30,7 @@ export interface ToolResult {
 export interface ToolRun {
   readonly env: NodeJS.ProcessEnv;
   readonly input?: string | Buffer | Readable;
-  readonly onOutput?: (text: string) => void;
+  readonly onOutput?: (text: string, stream: OutputStream) => void;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
 }
@@ -62,6 +65,10 @@ export function sshArgs(target: SshTarget, remoteCommand: string): string[] {
     '-o',
     `ConnectTimeout=${String(sshConnectTimeoutSeconds)}`,
     '-o',
+    'ServerAliveInterval=15',
+    '-o',
+    'ServerAliveCountMax=4',
+    '-o',
     `UserKnownHostsFile=${target.knownHostsFile}`,
     '-o',
     'GlobalKnownHostsFile=/dev/null',
@@ -74,6 +81,8 @@ export function sshArgs(target: SshTarget, remoteCommand: string): string[] {
     '-o',
     `HostKeyAlgorithms=${hostKeyAlgorithmsOf[target.hostKeyType] ?? target.hostKeyType}`,
     ...(target.keyPath === null ? [] : ['-i', target.keyPath, '-o', 'IdentitiesOnly=yes']),
+    '-p',
+    String(target.port),
     '-l',
     target.user,
     '--',
@@ -92,10 +101,23 @@ export async function runSsh(
   return result;
 }
 
-export async function scanHostKey(host: string, env: NodeJS.ProcessEnv): Promise<ScannedHostKey> {
+export async function scanHostKey(
+  host: string,
+  port: number,
+  env: NodeJS.ProcessEnv,
+): Promise<ScannedHostKey> {
   const result = await runTool(
     'ssh-keyscan',
-    ['-T', String(sshConnectTimeoutSeconds), '-t', 'ed25519,ecdsa,rsa', '--', host],
+    [
+      '-T',
+      String(sshConnectTimeoutSeconds),
+      '-p',
+      String(port),
+      '-t',
+      'ed25519,ecdsa,rsa',
+      '--',
+      host,
+    ],
     { env, timeoutMs: (sshConnectTimeoutSeconds + 5) * 1000 },
   );
   const keys = result.stdout
@@ -149,11 +171,11 @@ export function runTool(
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (text: string) => {
       stdout += text;
-      run.onOutput?.(text);
+      run.onOutput?.(text, 'stdout');
     });
     child.stderr.on('data', (text: string) => {
       stderr += text;
-      run.onOutput?.(text);
+      run.onOutput?.(text, 'stderr');
     });
     child.stdin.on('error', () => undefined);
     child.once('error', (error) => {

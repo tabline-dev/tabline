@@ -47,13 +47,33 @@ export function readServerSettings(home: string): StoredRelayServer | null {
   return settings;
 }
 
+export const defaultSshPort = 22;
+
 export function writeServerSettings(home: string, settings: StoredRelayServer): void {
   writePrivately(home, serverSettingsPath(home), `${JSON.stringify(settings, null, 2)}\n`);
-  if (settings.hostKey === null) rmSync(knownHostsPath(home), { force: true });
-  else {
-    const { type, key } = settings.hostKey;
-    writePrivately(home, knownHostsPath(home), `${settings.host.toLowerCase()} ${type} ${key}\n`);
+  writeKnownHosts(home, settings);
+}
+
+export function writeKnownHosts(home: string, settings: StoredRelayServer): void {
+  if (settings.hostKey === null) {
+    rmSync(knownHostsPath(home), { force: true });
+    return;
   }
+  const { type, key } = settings.hostKey;
+  writePrivately(
+    home,
+    knownHostsPath(home),
+    `${knownHostsNameOf(settings.host, settings.port)} ${type} ${key}\n`,
+  );
+}
+
+export function knownHostsNameOf(host: string, port: number): string {
+  const name = host.toLowerCase();
+  return port === defaultSshPort ? name : `[${name}]:${String(port)}`;
+}
+
+export function isSshPort(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535;
 }
 
 function writePrivately(home: string, path: string, text: string): void {
@@ -67,6 +87,7 @@ function storedServerOf(value: unknown): StoredRelayServer | null {
   if (typeof value !== 'object' || value === null) return null;
   const fields = value as Readonly<Record<string, unknown>>;
   const { host, user, domain, keyPath } = fields;
+  const port = fields['port'] ?? defaultSshPort;
   if (
     typeof host !== 'string' ||
     !isServerAddress(host) ||
@@ -74,13 +95,14 @@ function storedServerOf(value: unknown): StoredRelayServer | null {
     !isSshUser(user) ||
     typeof domain !== 'string' ||
     !isDomainName(domain) ||
-    !(keyPath === null || typeof keyPath === 'string')
+    !(keyPath === null || typeof keyPath === 'string') ||
+    !isSshPort(port)
   ) {
     return null;
   }
   const hostKey = fields['hostKey'] === null ? null : hostKeyOf(fields['hostKey']);
   if (hostKey === undefined) return null;
-  return { host, user, domain, keyPath, hostKey };
+  return { host, port, user, domain, keyPath, hostKey };
 }
 
 function hostKeyOf(value: unknown): StoredHostKey | undefined {
