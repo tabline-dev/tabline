@@ -1,6 +1,5 @@
 import {
   defaultTelegramInstructions,
-  getSession,
   sessionTelegramInstructions,
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
@@ -9,7 +8,7 @@ import {
 import { sessionIdParam } from '../fields.ts';
 import { HttpError, type JsonObject } from '../http-json.ts';
 import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
-import { connectTelegram, disconnectTelegram } from '../session-launch.ts';
+import { connectTelegram, disconnectTelegram, sessionLaunchFacts } from '../session-launch.ts';
 import { hasTelegramChannel } from './telegram-channel.ts';
 
 const instructionsLengthLimit = 2000;
@@ -36,12 +35,15 @@ function instructionsOf(body: JsonObject, nullable: boolean): string | null {
   return value;
 }
 
-function sessionTelegram(context: RouteContext, sessionId: string): RouteResult {
-  const session = getSession(context.db, sessionId);
+async function sessionTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  const { claudeArgs, outsideBoard } = await sessionLaunchFacts(context, sessionId);
   const bot = telegramBotOfSession(context.db, sessionId);
+  const ownBot = bot === null && claudeArgs !== null && hasTelegramChannel(claudeArgs);
   return ok({
     bot: bot === null ? null : { username: bot.username },
-    ownBot: bot === null && hasTelegramChannel(session.claudeArgs ?? []),
+    ownBot,
+    connectable: bot === null && claudeArgs !== null && !ownBot,
+    outsideBoard,
     instructions: sessionTelegramInstructions(context.db, sessionId),
   });
 }
@@ -72,10 +74,10 @@ export const sessionTelegramRoutes: readonly Route[] = [
     method: 'PUT',
     pattern: sessionTelegramRoute('/instructions'),
     changesData: false,
-    handle: (context) => {
+    handle: async (context) => {
       const sessionId = sessionOf(context);
       setSessionTelegramInstructions(context.db, sessionId, instructionsOf(context.body, true));
-      return sessionTelegram(context, sessionId);
+      return await sessionTelegram(context, sessionId);
     },
   },
   {

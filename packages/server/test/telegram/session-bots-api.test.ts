@@ -37,6 +37,7 @@ interface BoardSetup {
   readonly prerequisites?: boolean;
   readonly botFather?: FakeBotFather;
   readonly claudeScript?: string;
+  readonly originalArgs?: readonly string[];
 }
 
 function installPrerequisites(configFolder: string, bunFolder: string): void {
@@ -76,7 +77,9 @@ async function boardWithBots(setup: BoardSetup = {}) {
   });
   const botFather = setup.botFather ?? fakeBotFather();
   const telegram = fakeTelegram({ botFather });
-  const processes = testProcesses({ fixed: new Map([[claudePid, claudeEntry('--resume')]]) });
+  const processes = testProcesses({
+    fixed: new Map([[claudePid, claudeEntry(...(setup.originalArgs ?? ['--resume']))]]),
+  });
   const claudeProjects = tempFolder('trk-claude-projects-');
   const server = await startTestServer({
     home,
@@ -384,7 +387,13 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
     expect(await board.server.api('GET', telegramPath)).toEqual({
       status: 200,
-      body: { bot: { username: 'trk_00000001_bot' }, ownBot: false, instructions: null },
+      body: {
+        bot: { username: 'trk_00000001_bot' },
+        ownBot: false,
+        connectable: false,
+        outsideBoard: false,
+        instructions: null,
+      },
     });
   });
 
@@ -394,6 +403,8 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     expect((await board.server.api('GET', telegramPath)).body).toEqual({
       bot: null,
       ownBot: true,
+      connectable: false,
+      outsideBoard: false,
       instructions: null,
     });
   });
@@ -428,6 +439,52 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
       body: { telegramNotice: 'Started without a Telegram bot: the account already has 20 bots' },
     });
     expect((await board.launchSeen()).stateDir).toBe('');
+  });
+
+  it('recognises its own bot from the running Claude Code when its flags were never recorded', async () => {
+    const board = await boardWithBots({
+      originalArgs: ['--model', 'opus', '--channels', telegramChannel],
+    });
+    sessionOnCard(board, [], claudePid);
+    board.server.seed.prepare('UPDATE session SET claude_args = NULL').run();
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      ownBot: true,
+      connectable: false,
+      outsideBoard: true,
+    });
+    expect((await board.server.api('POST', `${telegramPath}/connect`, {})).status).toBe(409);
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('keeps the flags of the running Claude Code when it connects a session that never recorded them', async () => {
+    const board = await boardWithBots({ originalArgs: ['--model', 'opus'] });
+    sessionOnCard(board, [], claudePid);
+    board.server.seed.prepare('UPDATE session SET claude_args = NULL').run();
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      ownBot: false,
+      connectable: true,
+    });
+    const response = await board.server.api('POST', `${telegramPath}/connect`, {});
+    expect(response.status).toBe(201);
+    const { args } = await board.launchSeen();
+    expect(args).toBe(`--resume ${sessionId} --model opus --channels ${telegramChannel}`);
+  });
+
+  it('refuses to connect a running session whose flags it cannot read', async () => {
+    const board = await boardWithBots({ originalArgs: ['--resume', '--unknown-flag'] });
+    sessionOnCard(board, [], claudePid);
+    board.server.seed.prepare('UPDATE session SET claude_args = NULL').run();
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      connectable: false,
+    });
+    expect(await board.server.api('POST', `${telegramPath}/connect`, {})).toEqual({
+      status: 409,
+      body: {
+        error:
+          'The board cannot tell how this session was started, so it cannot restart it with a bot',
+      },
+    });
+    expect(board.processes.terminated).toEqual([]);
   });
 
   it('refuses to connect while the account is signed out and leaves the session running', async () => {

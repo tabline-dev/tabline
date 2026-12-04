@@ -326,16 +326,53 @@ async function stopOriginals(context: RouteContext, originals: readonly number[]
 }
 
 const signedOutRefusal = 'Sign in to Telegram in Settings to give sessions bots';
+const unreadableArgsRefusal =
+  'The board cannot tell how this session was started, so it cannot restart it with a bot';
+
+export interface LaunchFacts {
+  readonly session: Session;
+  readonly claudeArgs: readonly string[] | null;
+  readonly outsideBoard: boolean;
+}
+
+function runsInBoard(context: RouteContext, copy: ClaudeCopy): boolean {
+  return (
+    copy.pane !== null &&
+    copy.pane.socketPath === context.tmux.socketPath &&
+    isBoardSessionName(copy.pane.sessionName)
+  );
+}
+
+function launchFactsOf(context: RouteContext, found: SessionCopies): LaunchFacts {
+  const session =
+    found.session.claudeArgs === null
+      ? rememberArgsOfOriginal(context, found.session, originalsOf(found))
+      : found.session;
+  const running = found.copies.length > 0;
+  return {
+    session,
+    claudeArgs: session.claudeArgs ?? (running ? null : []),
+    outsideBoard: found.copies.some((copy) => !runsInBoard(context, copy)),
+  };
+}
+
+export async function sessionLaunchFacts(
+  context: RouteContext,
+  sessionId: string,
+): Promise<LaunchFacts> {
+  return launchFactsOf(context, await copiesOf(context, sessionId));
+}
 
 export function connectTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
   requireTmux(context.env);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
-    const { session } = found;
+    const { session, claudeArgs } = launchFactsOf(context, found);
     if (telegramBotOfSession(context.db, session.id) !== null) {
       throw new HttpError(409, 'The session already has a Telegram bot');
     }
-    if (hasTelegramChannel(session.claudeArgs ?? [])) {
+    if (claudeArgs === null) throw new HttpError(409, unreadableArgsRefusal);
+    if (hasTelegramChannel(claudeArgs)) {
       throw new HttpError(409, 'The session uses your own Telegram bot');
     }
     if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
