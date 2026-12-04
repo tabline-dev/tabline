@@ -295,6 +295,40 @@ describe('managing remote access only from the board machine', () => {
   });
 });
 
+describe('managing the Telegram account only from the board machine', () => {
+  it('refuses signing in, the code, the password, cancelling and disconnecting through the tunnel', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+    const refusals = await Promise.all([
+      remoteFetch(
+        paired.relay,
+        '/api/telegram/sign-in',
+        token,
+        post({ apiId: 1, apiHash: 'hash', phone: '+10000000000' }),
+      ),
+      remoteFetch(paired.relay, '/api/telegram/code', token, post({ code: '12345' })),
+      remoteFetch(paired.relay, '/api/telegram/password', token, post({ password: 'secret' })),
+      remoteFetch(paired.relay, '/api/telegram/cancel', token, post({})),
+      remoteFetch(paired.relay, '/api/telegram', token, { method: 'DELETE' }),
+    ]);
+    for (const refusal of refusals) {
+      expect(refusal.status).toBe(403);
+      expect(await refusal.json()).toEqual({ error: "Only on the board's own machine" });
+    }
+  });
+
+  it('still shows a paired device the Telegram status and the reply instructions', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const status = await remoteFetch(paired.relay, '/api/telegram', token);
+    expect(status.status).toBe(200);
+    expect(await status.json()).toMatchObject({ state: 'signed-out' });
+    const instructions = await remoteFetch(paired.relay, '/api/telegram/instructions', token);
+    expect(instructions.status).toBe(200);
+  });
+});
+
 describe('revoking a device', () => {
   it('refuses its token from then on and closes its open sockets at once', async () => {
     const paired = await boardBehindRelay();

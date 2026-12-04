@@ -20,6 +20,7 @@ export const telegramRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/telegram\/sign-in$/,
     changesData: false,
+    access: 'board-machine',
     handle: async (context) => {
       const { body } = context;
       await context.telegram.startSignIn({
@@ -34,6 +35,7 @@ export const telegramRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/telegram\/code$/,
     changesData: false,
+    access: 'board-machine',
     handle: async (context) => {
       await context.telegram.submitCode(requiredText(context.body, 'code'));
       context.bots.keepSpare();
@@ -45,6 +47,7 @@ export const telegramRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/telegram\/password$/,
     changesData: false,
+    access: 'board-machine',
     handle: async (context) => {
       await context.telegram.submitPassword(requiredSecret(context.body, 'password'));
       context.bots.keepSpare();
@@ -56,6 +59,7 @@ export const telegramRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/telegram\/cancel$/,
     changesData: false,
+    access: 'board-machine',
     handle: async (context) => {
       await context.telegram.cancelSignIn();
       return telegramStatus(context);
@@ -65,6 +69,7 @@ export const telegramRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: /^\/api\/telegram$/,
     changesData: false,
+    access: 'board-machine',
     handle: async (context) => {
       await context.telegram.disconnect();
       return telegramStatus(context);
