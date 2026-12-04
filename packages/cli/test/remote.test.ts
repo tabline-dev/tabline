@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { type RunningRelay, startRelay } from '../../relay/src/relay.ts';
 import { createSandbox, type RunOptions, type Sandbox, type TrkResult } from './sandbox.ts';
 
-const secret = 'cli-enroll-secret';
+const secret = 'cli-enroll-secret-0123456789abcdefgh';
 
 async function startTestRelay(sandbox: Sandbox): Promise<RunningRelay> {
   const relay = await startRelay({

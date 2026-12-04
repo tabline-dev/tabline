@@ -5,7 +5,7 @@ import { type RunningRelay, startRelay } from '../../relay/src/relay.ts';
 import { startTestServer, type TestServer, tempHome } from './harness.ts';
 import { tempFolder } from './temp-folder.ts';
 
-const secret = 'remote-api-secret';
+const secret = 'remote-api-secret-0123456789abcdefgh';
 
 async function enrolledRelay(): Promise<{ relay: RunningRelay; privateKey: string }> {
   const relay = await startRelay({
@@ -13,7 +13,7 @@ async function enrolledRelay(): Promise<{ relay: RunningRelay; privateKey: strin
     port: 0,
     stateDir: tempFolder('trk-relay-state-'),
     enrollSecret: secret,
-    publicHost: 'relay.test',
+    publicHost: '127.0.0.1',
   });
   onTestFinished(() => relay.close());
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -65,6 +65,17 @@ describe('remote access settings of the board', () => {
     });
     expect(remote.status).toBe(403);
     expect(await remote.json()).toEqual({ error: 'Remote access needs a paired device' });
+  });
+
+  it('answers a tunnelled API request as unauthorized even when the device check admits it', async () => {
+    const { relay, privateKey } = await enrolledRelay();
+    const home = tempHome();
+    configure(home, relay.url, privateKey);
+    const board = await startTestServer({ home, admitsRemote: () => true });
+    await tunnelOf(board, 'connected');
+    expect((await fetch(`${relay.url}/api/projects`)).status).toBe(401);
+    expect((await fetch(`${relay.url}/api/projects?token=${board.token}`)).status).toBe(403);
+    expect(await board.api('GET', '/api/projects')).toMatchObject({ status: 200 });
   });
 
   it('turns the tunnel off and on and remembers the choice', async () => {

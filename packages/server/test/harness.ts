@@ -4,6 +4,7 @@ import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
+import type { RemoteAdmission } from '../src/remote-admission.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
 import { noProcesses } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
@@ -36,6 +37,7 @@ export interface TestServerOptions {
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
   readonly remoteCheckMs?: number;
+  readonly admitsRemote?: RemoteAdmission;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
 }
@@ -74,6 +76,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.autoSendBatchMs === undefined ? {} : { autoSendBatchMs: options.autoSendBatchMs }),
     ...(options.resumeCheckMs === undefined ? {} : { resumeCheckMs: options.resumeCheckMs }),
     ...(options.remoteCheckMs === undefined ? {} : { remoteCheckMs: options.remoteCheckMs }),
+    ...(options.admitsRemote === undefined ? {} : { admitsRemote: options.admitsRemote }),
     claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
     ...(options.machineScanWaitMs === undefined
       ? {}

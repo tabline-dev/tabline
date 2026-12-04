@@ -1,10 +1,12 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
+import { tunnelMarkHeader } from './tunnel-mark.ts';
 
 export interface Guard {
   readonly hosts: ReadonlySet<string>;
   readonly origins: ReadonlySet<string>;
   readonly token: string;
+  readonly tunnelMark: string;
 }
 
 export function createGuard(
@@ -12,12 +14,14 @@ export function createGuard(
   port: number,
   token: string,
   extraOrigins: readonly string[],
+  tunnelMark: string,
 ): Guard {
   const hosts = [`${address}:${String(port)}`, `localhost:${String(port)}`];
   return {
     hosts: new Set(hosts),
     origins: new Set([...hosts.map((host) => `http://${host}`), ...extraOrigins]),
     token,
+    tunnelMark,
   };
 }
 
@@ -29,7 +33,15 @@ export function refusalOf(guard: Guard, request: IncomingMessage, accepts: Token
   if (!guard.hosts.has(request.headers.host ?? '')) return 'forbidden';
   const origin = request.headers.origin;
   if (origin !== undefined && !guard.origins.has(origin)) return 'forbidden';
-  if (accepts !== 'none' && !hasCredentials(guard, request, accepts === 'credentials-or-query')) {
+  const mark = request.headers[tunnelMarkHeader];
+  const tunnelled = mark !== undefined;
+  if (tunnelled && (typeof mark !== 'string' || !tokensMatch(mark, guard.tunnelMark))) {
+    return 'forbidden';
+  }
+  if (
+    accepts !== 'none' &&
+    (tunnelled || !hasCredentials(guard, request, accepts === 'credentials-or-query'))
+  ) {
     return 'unauthorized';
   }
   return null;

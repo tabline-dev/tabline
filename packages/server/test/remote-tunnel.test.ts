@@ -1,26 +1,44 @@
-import { generateKeyPairSync } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
+import { type AddressInfo, connect as connectSocket } from 'node:net';
+import { decodeFrame } from '@tracker/relay/protocol';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { type RunningRelay, startRelay } from '../../relay/src/relay.ts';
+import { type RelayLimits, type RunningRelay, startRelay } from '../../relay/src/relay.ts';
 import { type Connector, startConnector } from '../src/connector.ts';
 import { admitsRemote } from '../src/remote-admission.ts';
 import { tempFolder } from './temp-folder.ts';
 
-const secret = 'tunnel-test-secret';
-const publicHost = 'relay.test';
+const secret = 'tunnel-test-secret-0123456789abcdef';
+const publicHost = '127.0.0.1';
 const boardToken = 'b'.repeat(64);
+const tunnelMark = 'm'.repeat(64);
 
 interface StandInBoard {
   readonly port: number;
   readonly seen: IncomingMessage[];
+  readonly bigAnswerClosed: Promise<void>;
 }
 
 async function startStandInBoard(): Promise<StandInBoard> {
   const seen: IncomingMessage[] = [];
+  let bigAnswerWasClosed = () => undefined as unknown;
+  const bigAnswerClosed = new Promise<void>((resolve) => {
+    bigAnswerWasClosed = resolve;
+  });
   const server = createServer((request, response) => {
     seen.push(request);
+    if (request.url === '/big') {
+      response.writeHead(200, { 'content-type': 'application/octet-stream' });
+      const chunk = Buffer.alloc(256 * 1024, 1);
+      const pump = () => {
+        while (!response.destroyed && response.write(chunk));
+      };
+      response.on('drain', pump);
+      response.on('close', () => bigAnswerWasClosed());
+      pump();
+      return;
+    }
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
     request.on('end', () => {
@@ -33,6 +51,7 @@ async function startStandInBoard(): Promise<StandInBoard> {
           path: request.url,
           host: request.headers.host,
           origin: request.headers.origin ?? null,
+          mark: request.headers['x-trk-tunnel'] ?? null,
           body: Buffer.concat(chunks).toString('utf8'),
         }),
       );
@@ -54,7 +73,7 @@ async function startStandInBoard(): Promise<StandInBoard> {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   });
-  return { port, seen };
+  return { port, seen, bigAnswerClosed };
 }
 
 function listenOnLoopback(server: Server, port = 0): Promise<number> {
@@ -66,16 +85,29 @@ function listenOnLoopback(server: Server, port = 0): Promise<number> {
   });
 }
 
-async function startTestRelay(stateDir: string, port = 0): Promise<RunningRelay> {
-  const relay = await startRelay({
-    host: '127.0.0.1',
-    port,
-    stateDir,
-    enrollSecret: secret,
-    publicHost,
-  });
-  onTestFinished(() => relay.close());
-  return relay;
+async function startTestRelay(
+  stateDir: string,
+  port = 0,
+  limits: Partial<RelayLimits> = {},
+): Promise<RunningRelay> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const relay = await startRelay({
+        host: '127.0.0.1',
+        port,
+        stateDir,
+        enrollSecret: secret,
+        publicHost,
+        limits,
+      });
+      onTestFinished(() => relay.close());
+      return relay;
+    } catch (error) {
+      const taken = error instanceof Error && 'code' in error && error.code === 'EADDRINUSE';
+      if (!taken || attempt >= 50) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
 }
 
 function newBoardKey() {
@@ -105,6 +137,7 @@ function connect(
     privateKey,
     boardPort,
     boardToken,
+    tunnelMark,
     admitsRemote: admits,
     backoff: { firstMs: 20, maxMs: 100 },
   });
@@ -121,9 +154,12 @@ async function connected(connector: Connector): Promise<void> {
   );
 }
 
-async function tunnelThroughRelay(admits: typeof admitsRemote = () => true) {
+async function tunnelThroughRelay(
+  admits: typeof admitsRemote = () => true,
+  limits: Partial<RelayLimits> = {},
+) {
   const stateDir = tempFolder('trk-relay-state-');
-  const relay = await startTestRelay(stateDir);
+  const relay = await startTestRelay(stateDir, 0, limits);
   const board = await startStandInBoard();
   const key = newBoardKey();
   await enroll(relay, key.publicKey);
@@ -159,7 +195,126 @@ function refusalStatus(url: string): Promise<number> {
   });
 }
 
+function rawExchange(port: number, request: string | Buffer): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connectSocket(port, '127.0.0.1');
+    let reply = '';
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      reply += chunk;
+    });
+    socket.on('end', () => {
+      resolve(reply);
+    });
+    socket.on('error', reject);
+    socket.write(request);
+  });
+}
+
 describe('remote access through the relay', () => {
+  it('keeps a smuggled request inside the body of the request that carried it', async () => {
+    const { relay, board } = await tunnelThroughRelay();
+    const inner = [
+      'GET /api/secret HTTP/1.1',
+      `Host: 127.0.0.1:${String(board.port)}`,
+      `Authorization: Bearer ${boardToken}`,
+      '',
+      '',
+    ].join('\r\n');
+    const reply = await rawExchange(
+      Number(new URL(relay.url).port),
+      [
+        'GET /outer HTTP/1.1',
+        `Host: ${publicHost}`,
+        'Transfer-Encoding: chunked',
+        'Connection: close',
+        '',
+        Buffer.byteLength(inner).toString(16),
+        inner,
+        '0',
+        '',
+        '',
+      ].join('\r\n'),
+    );
+    expect(reply).toMatch(/^HTTP\/1\.1 200/);
+    expect(reply).toContain(JSON.stringify(inner).slice(1, -1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(board.seen.map((request) => request.url)).toEqual(['/outer']);
+    expect(board.seen.every((request) => request.headers.authorization === undefined)).toBe(true);
+  });
+
+  it('marks tunnelled requests with its own mark and drops a mark the browser sent', async () => {
+    const { relay } = await tunnelThroughRelay();
+    const response = await fetch(`${relay.url}/api/cards`, {
+      headers: { 'x-trk-tunnel': 'forged' },
+    });
+    expect(await response.json()).toMatchObject({ mark: tunnelMark });
+  });
+
+  it('keeps repeated cookie headers on a WebSocket', async () => {
+    const { relay, board } = await tunnelThroughRelay();
+    await new Promise<void>((resolve, reject) => {
+      const outgoing = httpRequest({
+        host: '127.0.0.1',
+        port: Number(new URL(relay.url).port),
+        path: '/events',
+        headers: [
+          'Connection',
+          'Upgrade',
+          'Upgrade',
+          'websocket',
+          'Sec-WebSocket-Version',
+          '13',
+          'Sec-WebSocket-Key',
+          randomBytes(16).toString('base64'),
+          'Cookie',
+          'a=1',
+          'Cookie',
+          'b=2',
+        ],
+      });
+      outgoing.on('upgrade', (_response, socket) => {
+        socket.destroy();
+        resolve();
+      });
+      outgoing.on('error', reject);
+      outgoing.end();
+    });
+    const last = board.seen.at(-1);
+    expect(last?.headers.cookie).toBe('a=1; b=2');
+    expect(last?.headers['x-trk-tunnel']).toBe(tunnelMark);
+  });
+
+  it('answers 400 to a request target the board could not parse and keeps the tunnel', async () => {
+    const { relay, board, connector } = await tunnelThroughRelay();
+    const port = Number(new URL(relay.url).port);
+    for (const target of ['//[', '*', 'http://evil.example/api/cards']) {
+      const reply = await rawExchange(
+        port,
+        `GET ${target} HTTP/1.1\r\nHost: ${publicHost}\r\nConnection: close\r\n\r\n`,
+      );
+      expect(reply).toMatch(/^HTTP\/1\.1 400/);
+    }
+    expect(board.seen).toEqual([]);
+    expect(connector.state().tunnel).toBe('connected');
+    expect((await fetch(`${relay.url}/api/cards`)).status).toBe(200);
+  });
+
+  it('gives up on a stream whose browser does not read and keeps the tunnel', async () => {
+    const { relay, board, connector } = await tunnelThroughRelay(() => true, {
+      streamBufferBytes: 256 * 1024,
+    });
+    const client = connectSocket(Number(new URL(relay.url).port), '127.0.0.1');
+    onTestFinished(() => {
+      client.destroy();
+    });
+    client.pause();
+    client.write(`GET /big HTTP/1.1\r\nHost: ${publicHost}\r\n\r\n`);
+    await board.bigAnswerClosed;
+    expect(connector.state().tunnel).toBe('connected');
+    expect((await fetch(`${relay.url}/api/cards`)).status).toBe(200);
+  });
+
   it('forwards a GET to the board listener with the loopback host and without the origin', async () => {
     const { relay, board } = await tunnelThroughRelay();
     const response = await fetch(`${relay.url}/api/cards?space=2`, {
@@ -171,6 +326,7 @@ describe('remote access through the relay', () => {
       path: '/api/cards?space=2',
       host: `127.0.0.1:${String(board.port)}`,
       origin: null,
+      mark: tunnelMark,
       body: '',
     });
   });
@@ -297,5 +453,51 @@ describe('remote access through the relay', () => {
     expect(await response.json()).toEqual({ error: 'Remote access needs a paired device' });
     expect(await refusalStatus(socketUrl(relay, '/events'))).toBe(403);
     expect(board.seen).toEqual([]);
+  });
+});
+
+describe('the connector facing a misbehaving relay', () => {
+  it('answers 400 on the stream of a request it cannot parse and keeps serving others', async () => {
+    const board = await startStandInBoard();
+    const relayServer = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ nonce: 'any' }));
+    });
+    const agents = new WebSocketServer({ server: relayServer });
+    const relayPort = await listenOnLoopback(relayServer);
+    onTestFinished(async () => {
+      for (const client of agents.clients) client.terminate();
+      relayServer.closeAllConnections();
+      await new Promise((resolve) => relayServer.close(resolve));
+    });
+    const agentSocket = new Promise<WebSocket>((resolve) => {
+      agents.once('connection', resolve);
+    });
+    const connector = connect(
+      `http://127.0.0.1:${String(relayPort)}`,
+      newBoardKey().privateKey,
+      board.port,
+    );
+    await connected(connector);
+    const agent = await agentSocket;
+    const heads = new Map<number, number>();
+    agent.on('message', (data: Buffer) => {
+      const frame = decodeFrame(data);
+      if (frame.kind === 'response-head') heads.set(frame.streamId, frame.head.status);
+    });
+    const openWith = (streamId: number, payload: string) =>
+      Buffer.concat([Buffer.from([0, 0, 0, streamId, 1]), Buffer.from(payload)]);
+    const request = (path: string) =>
+      JSON.stringify({ method: 'GET', path, headers: [], isWebSocket: false });
+    agent.send(openWith(1, request('//[')));
+    agent.send(openWith(2, request('*')));
+    agent.send(openWith(3, '{not json'));
+    agent.send(openWith(4, request('/api/cards')));
+    agent.send(Buffer.from([0, 0, 0, 4, 3]));
+    await vi.waitFor(() => {
+      expect(Object.fromEntries(heads)).toEqual({ 1: 400, 2: 400, 3: 400, 4: 200 });
+    });
+    expect(connector.state().tunnel).toBe('connected');
+    expect(board.seen.map((seen) => seen.url)).toEqual(['/api/cards']);
   });
 });

@@ -18,6 +18,7 @@ export interface RemoteAccessOptions {
   readonly home: string;
   readonly boardPort: number;
   readonly boardToken: string;
+  readonly tunnelMark: string;
   readonly admitsRemote: RemoteAdmission;
   readonly backoff?: Backoff;
   readonly checkMs?: number;
@@ -48,6 +49,7 @@ export function createRemoteAccess(options: RemoteAccessOptions): RemoteAccess {
           privateKey: config.privateKey,
           boardPort: options.boardPort,
           boardToken: options.boardToken,
+          tunnelMark: options.tunnelMark,
           admitsRemote: options.admitsRemote,
           ...(options.backoff === undefined ? {} : { backoff: options.backoff }),
         }),

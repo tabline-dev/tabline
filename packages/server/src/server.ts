@@ -45,7 +45,7 @@ import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
 import { createRemoteAccess, type RemoteAccess } from './remote-access.ts';
-import { admitsRemote } from './remote-admission.ts';
+import { admitsRemote, type RemoteAdmission } from './remote-admission.ts';
 import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
@@ -59,6 +59,7 @@ import {
 } from './terminal-theme.ts';
 import { createTmux, type Tmux } from './tmux.ts';
 import { ensureToken } from './token.ts';
+import { createTunnelMark } from './tunnel-mark.ts';
 
 export const defaultPort = 4477;
 const defaultReconcileMs = 10_000;
@@ -80,6 +81,7 @@ export interface ServerOptions {
   readonly autoSendBatchMs?: number;
   readonly resumeCheckMs?: number;
   readonly remoteCheckMs?: number;
+  readonly admitsRemote?: RemoteAdmission;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
 }
@@ -175,17 +177,19 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const url = `http://${loopback}:${String(port)}`;
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const userHome = env['HOME'] ?? homedir();
+  const tunnelMark = createTunnelMark();
   const remote = createRemoteAccess({
     home: options.home,
     boardPort: port,
     boardToken: token,
-    admitsRemote,
+    tunnelMark,
+    admitsRemote: options.admitsRemote ?? admitsRemote,
     ...(options.remoteCheckMs === undefined ? {} : { checkMs: options.remoteCheckMs }),
   });
   const setup: Setup = {
     home: options.home,
     db,
-    guard: createGuard(loopback, port, token, options.allowedOrigins ?? []),
+    guard: createGuard(loopback, port, token, options.allowedOrigins ?? [], tunnelMark),
     webRoot: options.webRoot,
     announceChange: changes.announce,
     tmux: createTmux(env),
