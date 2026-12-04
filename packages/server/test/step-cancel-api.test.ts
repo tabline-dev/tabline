@@ -2,7 +2,7 @@ import { listPlanItems, pauseSession, startPlanItem } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { boardWithSessionInTmux, sessionId } from './session-in-tmux.ts';
-import { waitFor } from './tmux-harness.ts';
+import { recordingProgram, waitFor } from './tmux-harness.ts';
 
 const escapeKey = '\u001b';
 
@@ -55,6 +55,19 @@ describe.skipIf(!tmuxAvailable())('DELETE /api/cards/:id/items/:itemId', () => {
     expect(listPlanItems(server.seed, cardId)).toHaveLength(2);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(recorder.received()).toBe('');
+  });
+
+  it('forgets the start and says the session was interrupted but not told why when the paste fails after Escape', async () => {
+    const recorder = recordingProgram({ keepsShell: true, quitsAfterFirstKey: true });
+    const { server, cardId, stepId, stepPath } = await boardWorkingOnPatch({ recorder });
+    const patch = stepId('Patch');
+    const response = await server.api('DELETE', stepPath('Patch'));
+    expect(response).toMatchObject({ status: 200, body: { sessionNotice: 'interrupted' } });
+    expect(recorder.received()).toBe(escapeKey);
+    await server.api('POST', `/api/cards/${String(cardId)}/items/${String(patch)}/restore`);
+    expect(listPlanItems(server.seed, cardId).find((item) => item.id === patch)?.startedAt).toBe(
+      null,
+    );
   });
 
   it('sends no keys when the deleted step is not in progress', async () => {

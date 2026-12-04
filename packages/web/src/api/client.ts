@@ -168,7 +168,7 @@ export function sendSteps(cardId: number, itemIds: readonly number[]): Promise<S
   return request('POST', `${cardPath(cardId)}/send`, { itemIds }) as Promise<SentSteps>;
 }
 
-export type SessionNotice = 'told' | 'not-told' | 'none';
+export type SessionNotice = 'told' | 'interrupted' | 'not-told' | 'none';
 
 export interface DeletedStep extends CardView {
   readonly sessionNotice: SessionNotice;

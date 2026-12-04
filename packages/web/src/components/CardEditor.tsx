@@ -10,6 +10,7 @@ import {
   moveItem,
   restoreItem,
   restoreNote,
+  type SessionNotice,
   sendSteps,
   updateCard,
   updateItem,
@@ -30,6 +31,13 @@ import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
 const sendStatusMs = 5000;
+
+const stepDeletedMessages: Readonly<Record<SessionNotice, string>> = {
+  told: 'Step deleted',
+  none: 'Step deleted',
+  'not-told': 'Step deleted; the session was not told',
+  interrupted: 'Step deleted; the session was interrupted but not told why',
+};
 const pausedSessionReason = 'The session is paused; resume it first';
 
 const statusLabels: Readonly<Record<CardStatus, string>> = {
@@ -297,10 +305,7 @@ export function CardEditor({
               onDelete={(itemId, returnFocus) => {
                 deleteThenOfferUndo(
                   'card',
-                  ({ sessionNotice }) =>
-                    sessionNotice === 'not-told'
-                      ? 'Step deleted; the session was not told'
-                      : 'Step deleted',
+                  ({ sessionNotice }) => stepDeletedMessages[sessionNotice],
                   () => deleteItem(cardId, itemId),
                   () => restoreItem(cardId, itemId),
                   returnFocus,

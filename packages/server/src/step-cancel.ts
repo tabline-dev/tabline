@@ -5,7 +5,7 @@ import { paneRunningSession } from './session-pane.ts';
 import { stepCancelledMessage } from './step-message.ts';
 import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
 
-export type SessionNotice = 'told' | 'not-told' | 'none';
+export type SessionNotice = 'told' | 'interrupted' | 'not-told' | 'none';
 
 const interruptSettleMs = 250;
 
@@ -24,11 +24,15 @@ async function tellSessionStepCancelled(
   if (pane.kind !== 'session-pane') return 'not-told';
   try {
     await sendKeyToPane(pane.tmux, pane.paneId, 'Escape');
-    await waitMs(interruptSettleMs);
-    const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepCancelledMessage(cardId, step));
-    return pasted === 'submitted' ? 'told' : 'not-told';
   } catch {
     return 'not-told';
+  }
+  await waitMs(interruptSettleMs);
+  try {
+    const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepCancelledMessage(cardId, step));
+    return pasted === 'submitted' ? 'told' : 'interrupted';
+  } catch {
+    return 'interrupted';
   }
 }
 
@@ -46,6 +50,6 @@ export async function deleteStepTellingSession(
     if (current === undefined) return 'none';
     return await tellSessionStepCancelled(sender, current, cardId, step);
   });
-  if (notice === 'told') forgetStepStart(sender.db, cardId, itemId);
+  if (notice === 'told' || notice === 'interrupted') forgetStepStart(sender.db, cardId, itemId);
   return notice;
 }

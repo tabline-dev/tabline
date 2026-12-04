@@ -125,7 +125,7 @@ describe('CardEditor', () => {
   });
 
   it('deletes a step and brings it back from the Undo toast', async () => {
-    client.deleteItem.mockResolvedValue(view);
+    client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'none' });
     client.restoreItem.mockResolvedValue(view);
     renderEditor({
       items: [
@@ -147,7 +147,7 @@ describe('CardEditor', () => {
   });
 
   it('moves focus to Undo inside the Card pane after a step is deleted', async () => {
-    client.deleteItem.mockResolvedValue(view);
+    client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'none' });
     renderEditor({
       items: [
         { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
@@ -184,6 +184,31 @@ describe('CardEditor', () => {
     await screen.findByRole('button', { name: 'Undo delete' });
     expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
       'Step deleted; the session was not told',
+    );
+  });
+
+  it('says the session was interrupted but not told why when only the Escape reached it', async () => {
+    client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'interrupted' });
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          startedAt: '2026-11-27T10:01:00.000Z',
+        },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await screen.findByRole('button', { name: 'Undo delete' });
+    expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+      'Step deleted; the session was interrupted but not told why',
     );
   });
 

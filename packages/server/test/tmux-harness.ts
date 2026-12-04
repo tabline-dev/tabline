@@ -75,13 +75,14 @@ export interface RecordingProgram {
 }
 
 export function recordingProgram(
-  options: { readonly keepsShell?: boolean } = {},
+  options: { readonly keepsShell?: boolean; readonly quitsAfterFirstKey?: boolean } = {},
 ): RecordingProgram {
   const folder = tempFolder('trk-recording-');
   const log = join(folder, 'received');
   const readyFile = join(folder, 'ready');
   const pidFile = join(folder, 'pid');
-  const record = options.keepsShell === true ? 'cat' : 'exec cat';
+  const reader = options.quitsAfterFirstKey === true ? 'head -c 1' : 'cat';
+  const record = options.keepsShell === true ? reader : `exec ${reader}`;
   const program = fakeClaude(
     `echo $$ > '${pidFile}'; printf '\\033[?2004h'; stty raw -echo; touch '${readyFile}'; ${record} > '${log}'`,
   );
