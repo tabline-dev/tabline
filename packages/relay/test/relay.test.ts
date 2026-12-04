@@ -109,6 +109,7 @@ describe('enrollment', () => {
   it('throttles enrollment attempts from one address', async () => {
     const relay = await startTestRelay({ enrollAttemptsPerAddress: 2 });
     const keys = generateBoardKeys();
+    expect((await enroll(relay, keys)).status).toBe(200);
     expect((await enroll(relay, keys, 'wrong')).status).toBe(403);
     expect((await enroll(relay, keys, 'wrong')).status).toBe(403);
     expect((await enroll(relay, keys)).status).toBe(429);
@@ -178,7 +179,7 @@ describe('the board tunnel', () => {
     expect(outcome).toEqual({
       kind: 'refused',
       status: 403,
-      body: 'Signature does not match the enrolled board key',
+      body: `Signature does not match the board key enrolled for ${publicHost}`,
     });
   });
 
@@ -232,16 +233,50 @@ describe('the board tunnel', () => {
     });
   });
 
-  it('keeps only a bounded number of pending challenges', async () => {
-    const relay = await startTestRelay({ pendingChallenges: 2 });
+  it('still admits the board after a flood of challenge requests', async () => {
+    const relay = await startTestRelay();
     const keys = generateBoardKeys();
     await enroll(relay, keys);
-    const oldest = await proveTo(relay.url, keys.privateKey, publicHost);
-    await proveTo(relay.url, keys.privateKey, publicHost);
-    await proveTo(relay.url, keys.privateKey, publicHost);
-    expect(await connectFakeAgent(relay.url, keys.privateKey, publicHost, oldest)).toMatchObject({
-      kind: 'refused',
-      status: 401,
+    const proof = await proveTo(relay.url, keys.privateKey, publicHost);
+    await Promise.all(
+      Array.from({ length: 300 }, () =>
+        fetch(`${relay.url}/_relay/challenge`).then((r) => r.text()),
+      ),
+    );
+    const outcome = await connectFakeAgent(relay.url, keys.privateKey, publicHost, proof);
+    expect(outcome.kind).toBe('ready');
+    if (outcome.kind === 'ready') {
+      onTestFinished(() => {
+        outcome.agent.socket.terminate();
+      });
+    }
+  });
+
+  it('keeps a nonce usable after a wrong signature on it', async () => {
+    const relay = await startTestRelay();
+    const keys = generateBoardKeys();
+    await enroll(relay, keys);
+    const proof = await proveTo(relay.url, keys.privateKey, publicHost);
+    const forged = await proveTo(relay.url, generateBoardKeys().privateKey, publicHost);
+    expect(
+      await connectFakeAgent(relay.url, keys.privateKey, publicHost, {
+        nonce: proof.nonce,
+        signature: forged.signature,
+      }),
+    ).toMatchObject({ kind: 'refused', status: 403 });
+    const outcome = await connectFakeAgent(relay.url, keys.privateKey, publicHost, proof);
+    expect(outcome.kind).toBe('ready');
+    if (outcome.kind === 'ready') {
+      onTestFinished(() => {
+        outcome.agent.socket.terminate();
+      });
+    }
+  });
+
+  it('tells the host it serves along with the challenge', async () => {
+    const relay = await startTestRelay();
+    expect(await (await fetch(`${relay.url}/_relay/challenge`)).json()).toMatchObject({
+      host: publicHost,
     });
   });
 
@@ -388,6 +423,35 @@ describe('browser traffic', () => {
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
     expect(seen.reset).toBe(true);
+  });
+
+  it('frees the slot of an answered stream whose browser stopped reading', async () => {
+    const { relay, agent } = await enrolledRelay({
+      streams: 1,
+      flushMs: 100,
+      streamBufferBytes: 256 * 1024 * 1024,
+    });
+    const { port } = new URL(relay.url);
+    const client = connect(Number(port), '127.0.0.1');
+    onTestFinished(() => {
+      client.destroy();
+    });
+    client.pause();
+    client.write(`GET /big HTTP/1.1\r\nHost: ${publicHost}\r\n\r\n`);
+    const open = await agent.nextFrame(isOpen);
+    agent.send({
+      kind: 'response-head',
+      streamId: open.streamId,
+      head: { status: 200, headers: [] },
+    });
+    const chunk = Buffer.alloc(1024 * 1024);
+    for (let sent = 0; sent < 48; sent += 1) {
+      agent.send({ kind: 'data', streamId: open.streamId, chunk });
+    }
+    agent.send({ kind: 'end', streamId: open.streamId });
+    await agent.nextFrame((frame) => frame.kind === 'reset' && frame.streamId === open.streamId);
+    void fetch(`${relay.url}/next`).catch(() => undefined);
+    expect(await agent.nextFrame(isOpen)).toMatchObject({ open: { path: '/next' } });
   });
 
   it('resets the WebSocket of a browser that does not read its messages', async () => {

@@ -1,11 +1,4 @@
-import {
-  createHash,
-  createPublicKey,
-  type KeyObject,
-  randomBytes,
-  timingSafeEqual,
-  verify,
-} from 'node:crypto';
+import { createHash, createPublicKey, type KeyObject, timingSafeEqual, verify } from 'node:crypto';
 import {
   createServer,
   type IncomingMessage,
@@ -17,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
 import { createBoardStore } from './boards.ts';
+import { createChallengeBook } from './challenges.ts';
 import { createEnrollThrottle } from './enroll-throttle.ts';
 import { offlinePage } from './offline-page.ts';
 import {
@@ -49,7 +43,7 @@ export interface RelayLimits {
   readonly idleMs: number;
   readonly pingMs: number;
   readonly challengeMs: number;
-  readonly pendingChallenges: number;
+  readonly flushMs: number;
   readonly streamBufferBytes: number;
   readonly tunnelHighWaterBytes: number;
   readonly tunnelBufferBytes: number;
@@ -63,8 +57,8 @@ export const defaultRelayLimits: RelayLimits = {
   streams: 64,
   idleMs: 120_000,
   pingMs: 25_000,
-  challengeMs: 10_000,
-  pendingChallenges: 32,
+  challengeMs: 60_000,
+  flushMs: 30_000,
   streamBufferBytes: 4 * 1024 * 1024,
   tunnelHighWaterBytes: 1024 * 1024,
   tunnelBufferBytes: 16 * 1024 * 1024,
@@ -128,7 +122,7 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
   const throttle = createEnrollThrottle(limits);
   const allowedOrigin = `https://${options.publicHost}`;
   const chosenProtocols = new WeakMap<IncomingMessage, string | false>();
-  const challenges = new Map<string, number>();
+  const challenges = createChallengeBook(limits.challengeMs);
   const agents = new WebSocketServer({ noServer: true, maxPayload: maxTunnelMessage });
   const browsers = new WebSocketServer({
     noServer: true,
@@ -232,24 +226,7 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
   };
 
   const issueChallenge = (response: ServerResponse) => {
-    const now = Date.now();
-    for (const [nonce, expiresAt] of challenges) {
-      if (expiresAt <= now) challenges.delete(nonce);
-    }
-    while (challenges.size >= limits.pendingChallenges) {
-      const oldest = challenges.keys().next().value;
-      if (oldest === undefined) break;
-      challenges.delete(oldest);
-    }
-    const nonce = randomBytes(32).toString('base64url');
-    challenges.set(nonce, now + limits.challengeMs);
-    sendJson(response, 200, { nonce });
-  };
-
-  const takeChallenge = (nonce: string): boolean => {
-    const expiresAt = challenges.get(nonce);
-    challenges.delete(nonce);
-    return expiresAt !== undefined && expiresAt > Date.now();
+    sendJson(response, 200, { nonce: challenges.issue(), host: options.publicHost });
   };
 
   const acceptAgent = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -266,12 +243,23 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     }
     const nonce = request.headers[nonceHeader];
     const signature = request.headers[signatureHeader];
-    if (typeof nonce !== 'string' || typeof signature !== 'string' || !takeChallenge(nonce)) {
+    if (typeof nonce !== 'string' || typeof signature !== 'string') {
       refuse(socket, 401, `Ask ${challengePath} for a fresh challenge first`);
       return;
     }
-    if (!signatureMatches(options.publicHost, nonce, signature, enrolledKey)) {
-      refuse(socket, 403, 'Signature does not match the enrolled board key');
+    const redemption = challenges.redeem(nonce, () =>
+      signatureMatches(options.publicHost, nonce, signature, enrolledKey),
+    );
+    if (redemption === 'unknown') {
+      refuse(socket, 401, `Ask ${challengePath} for a fresh challenge first`);
+      return;
+    }
+    if (redemption === 'bad-proof') {
+      refuse(
+        socket,
+        403,
+        `Signature does not match the board key enrolled for ${options.publicHost}`,
+      );
       return;
     }
     agents.handleUpgrade(request, socket, head, becomeTunnel);
@@ -283,7 +271,8 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
       sendJson(response, 405, { error: 'Enroll with POST' });
       return;
     }
-    if (!throttle.admits(clientAddressOf(request))) {
+    const address = clientAddressOf(request);
+    if (!throttle.admits(address)) {
       request.resume();
       sendJson(response, 429, { error: 'Too many enrollment attempts; try again later' });
       return;
@@ -292,6 +281,7 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     const secret = body?.['secret'];
     const publicKey = body?.['publicKey'];
     if (typeof secret !== 'string' || !secretsMatch(secret, options.enrollSecret)) {
+      throttle.recordFailure(address);
       sendJson(response, 403, { error: 'Wrong enrollment secret' });
       return;
     }
@@ -329,6 +319,25 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
       if (response.headersSent) response.destroy();
       else sendText(response, status, STATUS_CODES[status] ?? 'Error');
     };
+    const watchFlush = () => {
+      let pending = response.writableLength;
+      const flush = setInterval(() => {
+        const left = response.writableLength;
+        if (settled || response.writableFinished) {
+          clearInterval(flush);
+          return;
+        }
+        if (left >= pending) {
+          clearInterval(flush);
+          stop(502, 'The browser stopped reading');
+          return;
+        }
+        pending = left;
+      }, limits.flushMs);
+      response.once('close', () => {
+        clearInterval(flush);
+      });
+    };
     const stream: RelayStream = {
       receive: (frame) => {
         if (settled || answered) return;
@@ -352,6 +361,7 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
           answered = true;
           clearTimeout(idle);
           response.end();
+          watchFlush();
           return;
         }
         stop(502, frame.kind === 'reset' ? null : `Unexpected ${frame.kind} frame`);
