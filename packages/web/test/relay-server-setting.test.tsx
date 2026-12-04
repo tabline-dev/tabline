@@ -86,7 +86,7 @@ describe('RelayServerSetting', () => {
     renderSetting();
     const user = userEvent.setup();
     await user.type(await screen.findByLabelText('Server address'), '203.0.113.10');
-    expect((screen.getByLabelText('SSH user') as HTMLInputElement).value).toBe('root');
+    expect(screen.getByLabelText<HTMLInputElement>('SSH user').value).toBe('root');
     await user.type(screen.getByLabelText('Domain'), 'relay.example.com');
     await user.selectOptions(screen.getByLabelText('SSH key'), 'id_ed25519');
     await user.click(screen.getByRole('button', { name: 'Save' }));

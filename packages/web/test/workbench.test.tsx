@@ -32,6 +32,8 @@ const client = vi.hoisted(() => ({
     }),
   ),
   setRemoteEnabled: vi.fn(),
+  getRelayServer: vi.fn(() => new Promise(() => undefined)),
+  listSshKeys: vi.fn(() => new Promise(() => undefined)),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),

@@ -18,7 +18,6 @@ const tunnelLabels: Readonly<Record<TunnelState, string>> = {
 function useRemoteStatus() {
   const [status, setStatus] = useState<RemoteView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [generation, setGeneration] = useState(0);
   useEffect(() => {
     let active = true;
     const load = () => {
@@ -39,9 +38,9 @@ function useRemoteStatus() {
       active = false;
       clearInterval(timer);
     };
-  }, [generation]);
+  }, []);
   const reload = useCallback(() => {
-    setGeneration((current) => current + 1);
+    getRemoteStatus().then(setStatus, () => undefined);
   }, []);
   return { status, setStatus, loadError, reload };
 }
