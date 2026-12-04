@@ -4,14 +4,18 @@ export const telegramChannel = `plugin:${telegramPluginName}`;
 const channelsFlag = '--channels';
 const inlineChannel = `${channelsFlag}=${telegramChannel}`;
 
-function channelLengthAt(args: readonly string[], index: number): number {
-  if (args[index] === inlineChannel) return 1;
-  if (args[index] === channelsFlag && args[index + 1] === telegramChannel) return 2;
-  return 0;
+function isFlag(argument: string): boolean {
+  return argument.startsWith('-');
+}
+
+function channelValuesAfter(args: readonly string[], flagIndex: number): number {
+  let end = flagIndex + 1;
+  while (end < args.length && !isFlag(args[end] ?? '-')) end += 1;
+  return end;
 }
 
 export function hasTelegramChannel(args: readonly string[]): boolean {
-  return args.some((_argument, index) => channelLengthAt(args, index) > 0);
+  return withoutTelegramChannel(args).length !== args.length;
 }
 
 export function withTelegramChannel(args: readonly string[]): string[] {
@@ -22,9 +26,17 @@ export function withoutTelegramChannel(args: readonly string[]): string[] {
   const kept: string[] = [];
   let index = 0;
   while (index < args.length) {
-    const length = channelLengthAt(args, index);
-    if (length === 0) kept.push(args[index] ?? '');
-    index += Math.max(length, 1);
+    const argument = args[index] ?? '';
+    if (argument === channelsFlag) {
+      const end = channelValuesAfter(args, index);
+      const values = args.slice(index + 1, end);
+      const others = values.filter((value) => value !== telegramChannel);
+      if (others.length === values.length || others.length > 0) kept.push(argument, ...others);
+      index = end;
+    } else {
+      if (argument !== inlineChannel) kept.push(argument);
+      index += 1;
+    }
   }
   return kept;
 }

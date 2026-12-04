@@ -49,4 +49,22 @@ describe('the Telegram channel flag', () => {
       ]),
     ).toEqual(['--model', 'opus', '--channels', 'plugin:other@market']);
   });
+
+  it('sees the channel among several channels after one flag', () => {
+    expect(
+      hasTelegramChannel(['--channels', 'plugin:other@market', telegramChannel, '--model', 'x']),
+    ).toBe(true);
+    expect(
+      hasTelegramChannel(['--channels', 'plugin:other@market', '--model', telegramChannel]),
+    ).toBe(false);
+  });
+
+  it('removes the channel from a list of channels and the flag once the list is empty', () => {
+    expect(
+      withoutTelegramChannel(['--channels', 'plugin:other@market', telegramChannel, '--verbose']),
+    ).toEqual(['--channels', 'plugin:other@market', '--verbose']);
+    expect(withoutTelegramChannel(['--channels', telegramChannel, '--verbose'])).toEqual([
+      '--verbose',
+    ]);
+  });
 });
