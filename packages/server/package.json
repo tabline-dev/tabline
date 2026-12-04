@@ -10,6 +10,7 @@
   "dependencies": {
     "@tracker/core": "0.1.0",
     "node-pty": "1.1.0",
+    "telegram": "2.26.22",
     "ws": "8.23.0"
   }
 }
