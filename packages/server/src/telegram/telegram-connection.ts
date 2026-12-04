@@ -1,0 +1,25 @@
+import type { TelegramAccountSummary } from '@tracker/core';
+
+export interface TelegramCredentials {
+  readonly apiId: number;
+  readonly apiHash: string;
+}
+
+export interface TelegramConnection {
+  readonly sendCode: (phone: string) => Promise<string>;
+  readonly signIn: (
+    phone: string,
+    phoneCodeHash: string,
+    code: string,
+  ) => Promise<TelegramAccountSummary | 'password-needed'>;
+  readonly checkPassword: (password: string) => Promise<TelegramAccountSummary>;
+  readonly currentUser: () => Promise<TelegramAccountSummary>;
+  readonly logOut: () => Promise<void>;
+  readonly savedSession: () => string;
+  readonly close: () => Promise<void>;
+}
+
+export type TelegramConnector = (
+  credentials: TelegramCredentials,
+  session: string,
+) => Promise<TelegramConnection>;

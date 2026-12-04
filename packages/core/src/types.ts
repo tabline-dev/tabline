@@ -196,3 +196,29 @@ export interface MachineSessionList {
   readonly complete: boolean;
   readonly home: string;
 }
+
+export const telegramStates = [
+  'signed-out',
+  'awaiting-code',
+  'awaiting-password',
+  'signed-in',
+  'session-expired',
+] as const;
+export type TelegramState = (typeof telegramStates)[number];
+
+export interface TelegramAccountSummary {
+  readonly userId: string;
+  readonly username: string | null;
+  readonly phone: string | null;
+}
+
+export interface TelegramPrerequisites {
+  readonly plugin: boolean;
+  readonly bun: boolean;
+}
+
+export interface TelegramStatus {
+  readonly state: TelegramState;
+  readonly account: TelegramAccountSummary | null;
+  readonly prerequisites: TelegramPrerequisites;
+}

@@ -17,6 +17,9 @@ export {
 } from './cards.ts';
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
+  BotFatherBusy,
+  BotFatherRefused,
+  BotLimitReached,
   CardNotEmpty,
   CardNotFound,
   DatabaseNewerThanThisTrk,
@@ -35,6 +38,10 @@ export {
   SpaceNameTaken,
   SpaceNeedsFolder,
   SpaceNotFound,
+  TelegramAlreadySignedIn,
+  TelegramRequestFailed,
+  TelegramSignInNotWaiting,
+  TelegramSignInRefused,
   TrackerError,
   UsageStillAtLimit,
 } from './errors.ts';

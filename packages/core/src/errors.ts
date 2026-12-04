@@ -192,3 +192,52 @@ export class SessionQuestionClosed extends TrackerError {
 }
 
 export class QuestionAnswersInvalid extends TrackerError {}
+
+export class TelegramRequestFailed extends TrackerError {
+  readonly code: string;
+  readonly waitSeconds: number | null;
+
+  constructor(code: string, waitSeconds: number | null = null) {
+    super(`Telegram refused the request: ${code}`);
+    this.code = code;
+    this.waitSeconds = waitSeconds;
+  }
+}
+
+export class TelegramSignInRefused extends TrackerError {}
+
+export class TelegramSignInNotWaiting extends TrackerError {
+  constructor(expected: 'code' | 'password') {
+    super(`No Telegram sign-in is waiting for a ${expected}; start signing in again`);
+  }
+}
+
+export class TelegramAlreadySignedIn extends TrackerError {
+  constructor() {
+    super('A Telegram account is already signed in; disconnect it first');
+  }
+}
+
+export class BotFatherBusy extends TrackerError {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super(`BotFather asks to wait ${String(retryAfterSeconds)} seconds`);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+export class BotLimitReached extends TrackerError {
+  constructor() {
+    super('The Telegram account already has as many bots as BotFather allows');
+  }
+}
+
+export class BotFatherRefused extends TrackerError {
+  readonly reply: string;
+
+  constructor(reply: string) {
+    super(`BotFather refused: ${reply}`);
+    this.reply = reply;
+  }
+}
