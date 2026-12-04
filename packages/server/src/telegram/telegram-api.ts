@@ -37,6 +37,7 @@ export const telegramRoutes: readonly Route[] = [
     handle: async (context) => {
       await context.telegram.submitCode(requiredText(context.body, 'code'));
       context.bots.keepSpare();
+      context.profileUpdater.recheckAll();
       return telegramStatus(context);
     },
   },
@@ -47,6 +48,7 @@ export const telegramRoutes: readonly Route[] = [
     handle: async (context) => {
       await context.telegram.submitPassword(requiredSecret(context.body, 'password'));
       context.bots.keepSpare();
+      context.profileUpdater.recheckAll();
       return telegramStatus(context);
     },
   },

@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  addTelegramBot,
   countTelegramBots,
   databasePath,
   openDatabase,
@@ -163,5 +164,35 @@ describe('the bot profile API', () => {
     db.close();
     await board(home, botFather, env);
     await waitFor(() => [...botFather.bots.values()][0]?.description === 'Set while closed');
+  });
+
+  it('applies the profile once the account signs in again', async () => {
+    const home = tempHome();
+    const botFather = fakeBotFather();
+    botFather.bots.set('trk_00000001_bot', {
+      botId: '6000000001',
+      token: 't',
+      name: 'tracker',
+      description: '',
+      about: '',
+      userpic: null,
+      commands: [],
+    });
+    const db = openDatabase(databasePath(home));
+    addTelegramBot(db, { telegramBotId: '6000000001', username: 'trk_00000001_bot', token: 't' });
+    saveTelegramBotProfile(db, { ...telegramBotProfile(db), about: 'Saved while signed out' });
+    db.close();
+    const server = await startTestServer({
+      home,
+      env: signedInEnv(),
+      telegramConnector: fakeTelegram({ botFather }).connect,
+    });
+    await server.api('POST', '/api/telegram/sign-in', {
+      apiId: 12345,
+      apiHash: 'abc123hash',
+      phone: '+15550001111',
+    });
+    await server.api('POST', '/api/telegram/code', { code: '24680' });
+    await waitFor(() => botFather.bots.get('trk_00000001_bot')?.about === 'Saved while signed out');
   });
 });
