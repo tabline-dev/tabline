@@ -155,6 +155,7 @@ export {
   freeTelegramBots,
   releaseTelegramBotOfSession,
   reserveTelegramBot,
+  type TelegramBotClaim,
   telegramBotOfSession,
   telegramBotReleaseRestSeconds,
   telegramBotReservationMinutes,

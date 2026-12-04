@@ -100,7 +100,7 @@ describe('telegram bot pool', () => {
     const db = withSessions();
     const bot = addBot(db, 1);
     bindTelegramBot(db, bot.telegramBotId, firstSession);
-    bindTelegramBot(db, bot.telegramBotId, secondSession, firstSession);
+    bindTelegramBot(db, bot.telegramBotId, secondSession, { predecessorId: firstSession });
     expect(telegramBotOfSession(db, firstSession)).toBeNull();
     expect(telegramBotOfSession(db, secondSession)?.id).toBe(bot.id);
   });
@@ -200,5 +200,28 @@ describe('telegram bot pool', () => {
     releaseTelegramBotOfSession(db, firstSession);
     ageRelease(db, bot.id, 31);
     expect(freeIds(db)).toEqual([bot.id]);
+  });
+
+  it('refuses to bind a bot reserved for another launch', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-0000000c');
+    expect(
+      bindTelegramBot(db, bot.telegramBotId, firstSession, { launchName: 'trk-0000000a' }),
+    ).toBeNull();
+    expect(bindTelegramBot(db, bot.telegramBotId, firstSession, { launchName: null })).toBeNull();
+    expect(
+      bindTelegramBot(db, bot.telegramBotId, secondSession, { launchName: 'trk-0000000c' }),
+    ).toMatchObject({ sessionId: secondSession });
+  });
+
+  it('lets a launch bind a bot whose reservation for another launch has expired', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-0000000c');
+    ageReservation(db, bot.id, 31);
+    expect(
+      bindTelegramBot(db, bot.telegramBotId, firstSession, { launchName: 'trk-0000000a' }),
+    ).toMatchObject({ sessionId: firstSession });
   });
 });

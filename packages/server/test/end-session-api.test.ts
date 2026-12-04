@@ -2,6 +2,7 @@ import {
   addTelegramBot,
   bindTelegramBot,
   getSession,
+  recordLaunch,
   replaceClaudeArgs,
   setSessionState,
   telegramBotOfSession,
@@ -37,6 +38,26 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     process.kill(recorder.pid(), 'SIGKILL');
     await waitFor(() => telegramBotOfSession(server.seed, sessionId) === null);
     expect(getSession(server.seed, sessionId).claudeArgs).toEqual([]);
+  });
+
+  it('keeps the bot when the session was resumed in a new process before the old one exited', async () => {
+    const { server, recorder, tmux } = await boardWithSessionInTmux();
+    const bot = addTelegramBot(server.seed, {
+      telegramBotId: '7000000001',
+      username: 'trk_00000001_bot',
+      token: 'token',
+    });
+    bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
+    expect((await server.api('POST', endPath, {})).status).toBe(200);
+    recordLaunch(server.seed, sessionId, {
+      tmuxTarget: 'trk-0000000b',
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: null,
+      claudePid: 999_999_999,
+    });
+    process.kill(recorder.pid(), 'SIGKILL');
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(telegramBotOfSession(server.seed, sessionId)?.id).toBe(bot.id);
   });
 
   it('refuses to end a pane that runs another program and sends it nothing', async () => {

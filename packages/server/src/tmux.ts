@@ -177,6 +177,7 @@ const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
   'TRK_CARD_ID',
   'TRK_SESSION_ID',
   'TRK_CLAUDE_ARGS',
+  'TRK_LAUNCH_NAME',
 ]);
 
 export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -197,7 +198,12 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   const name = launch.name ?? newBoardSessionName();
   const claude = env['TRK_CLAUDE'] ?? 'claude';
   const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
-  const argsEnv = ['-e', `TRK_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`];
+  const argsEnv = [
+    '-e',
+    `TRK_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`,
+    '-e',
+    `TRK_LAUNCH_NAME=${name}`,
+  ];
   const telegramEnv =
     launch.telegramStateDir === undefined
       ? []

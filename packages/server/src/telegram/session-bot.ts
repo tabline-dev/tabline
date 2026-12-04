@@ -36,13 +36,14 @@ export function bindLaunchedBot(
   db: DatabaseSync,
   telegramBotId: string,
   sessionId: string,
+  launchName: string | null,
   isPredecessor: (holderId: string) => boolean,
 ): TelegramBot | null {
   return inTransaction(db, () => {
     const holderId = telegramBotWithId(db, telegramBotId)?.sessionId ?? null;
     const predecessorId =
       holderId !== null && holderId !== sessionId && isPredecessor(holderId) ? holderId : null;
-    const bound = bindTelegramBot(db, telegramBotId, sessionId, predecessorId);
+    const bound = bindTelegramBot(db, telegramBotId, sessionId, { predecessorId, launchName });
     if (bound !== null && predecessorId !== null) dropTelegramChannel(db, predecessorId);
     return bound;
   });

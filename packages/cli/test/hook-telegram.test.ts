@@ -5,6 +5,8 @@ import {
   bindTelegramBot,
   databasePath,
   openDatabase,
+  recordLaunch,
+  reserveTelegramBot,
   type TelegramBot,
   telegramBotOfSession,
 } from '@tracker/core';
@@ -162,6 +164,37 @@ describe('Telegram bots in the session hooks', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
     withDatabase(sandbox, (db) => bindTelegramBot(db, bot.telegramBotId, 's1'));
     sendHook(sandbox, 'session-start', 'session-start-resume', 's1');
+    expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
+  });
+
+  it('binds a reserved bot only for the launch it was reserved for', () => {
+    const sandbox = createSandbox();
+    const bot = poolBot(sandbox);
+    withDatabase(sandbox, (db) => reserveTelegramBot(db, bot.id, 'trk-0000000c'));
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { ...botEnv(sandbox), TRK_LAUNCH_NAME: 'trk-0000000a' },
+    });
+    expect(botOf(sandbox, 's1')).toBeNull();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's2', {
+      env: { ...botEnv(sandbox), TRK_LAUNCH_NAME: 'trk-0000000c' },
+    });
+    expect(botOf(sandbox, 's2')?.id).toBe(bot.id);
+  });
+
+  it('releases nothing at the late end of an older process of a resumed session', () => {
+    const sandbox = createSandbox();
+    const bot = poolBot(sandbox);
+    const env = { ...botEnv(sandbox), CLAUDE_PID: '4242' };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    withDatabase(sandbox, (db) =>
+      recordLaunch(db, 's1', {
+        tmuxTarget: 'trk-0000000b',
+        tmuxSocket: '/tmp/sock',
+        tmuxServerPid: null,
+        claudePid: 999_999_999,
+      }),
+    );
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env });
     expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
   });
 });

@@ -89,6 +89,7 @@ const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'TMUX_PANE',
   'TRK_CARD_ID',
   'TRK_CLAUDE_ARGS',
+  'TRK_LAUNCH_NAME',
   'CLAUDE_ENV_FILE',
   'TELEGRAM_STATE_DIR',
 ]);
@@ -290,8 +291,18 @@ function handoffKeyOf(env: NodeJS.ProcessEnv): HandoffKey {
   };
 }
 
+function recordedClaudePidOf(db: DatabaseSync, sessionId: string): number | null {
+  try {
+    return getSession(db, sessionId).claudePid;
+  } catch (error) {
+    if (error instanceof SessionNotFound) return null;
+    throw error;
+  }
+}
+
 function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
   settleQuestionsOfSession(db, input.sessionId);
+  const recordedPid = recordedClaudePidOf(db, input.sessionId);
   const session = sight(input, db, io);
   setSessionState(db, session.id, 'ended');
   if (input.reason === 'clear') {
@@ -301,7 +312,9 @@ function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
     return;
   }
   const telegramBotId = boardBotIdOf(io.env);
-  if (telegramBotId !== null) releaseSessionBot(db, session.id, telegramBotId);
+  const hookPid = claudePidOf(io.env);
+  const sameProcess = recordedPid === null || hookPid === null || recordedPid === hookPid;
+  if (telegramBotId !== null && sameProcess) releaseSessionBot(db, session.id, telegramBotId);
 }
 
 function boardBotIdOf(env: NodeJS.ProcessEnv): string | null {
@@ -321,6 +334,7 @@ function bindBoardBot(
     db,
     telegramBotId,
     sessionId,
+    env['TRK_LAUNCH_NAME'] ?? null,
     (holderId) => input.source === 'clear' && clearedInTheSameProcess(db, holderId, env),
   );
 }

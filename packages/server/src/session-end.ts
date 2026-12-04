@@ -42,7 +42,9 @@ function releaseBotOnceExited(
   const check = () => {
     try {
       if (processes.read(claudePid) === null) {
-        if (db.isOpen) releaseSessionBot(db, sessionId, telegramBotId);
+        if (db.isOpen && getSession(db, sessionId).claudePid === claudePid) {
+          releaseSessionBot(db, sessionId, telegramBotId);
+        }
         return;
       }
     } catch {

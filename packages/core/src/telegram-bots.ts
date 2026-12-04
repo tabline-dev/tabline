@@ -88,17 +88,44 @@ export function telegramBotOfSession(db: DatabaseSync, sessionId: string): Teleg
   return row === undefined ? null : toTelegramBot(row);
 }
 
+export interface TelegramBotClaim {
+  readonly predecessorId?: string | null;
+  readonly launchName?: string | null;
+}
+
+function reservedForAnotherLaunch(
+  db: DatabaseSync,
+  botId: number,
+  launchName: string | null,
+): boolean {
+  const row = db
+    .prepare(
+      `SELECT reserved_for FROM telegram_bot
+       WHERE id = ? AND reserved_for IS NOT NULL
+         AND reserved_at > ${timeAgoSql(telegramBotReservationMinutes, 'minutes')}`,
+    )
+    .get(botId);
+  return row !== undefined && column.text(row, 'reserved_for') !== launchName;
+}
+
 export function bindTelegramBot(
   db: DatabaseSync,
   telegramBotId: string,
   sessionId: string,
-  predecessorId: string | null = null,
+  claim: TelegramBotClaim = {},
 ): TelegramBot | null {
   return inTransaction(db, () => {
     const bot = telegramBotWithId(db, telegramBotId);
     if (bot === null) return null;
     if (bot.sessionId === sessionId) return bot;
-    if (bot.sessionId !== null && bot.sessionId !== predecessorId) return null;
+    if (bot.sessionId !== null && bot.sessionId !== (claim.predecessorId ?? null)) return null;
+    if (
+      bot.sessionId === null &&
+      claim.launchName !== undefined &&
+      reservedForAnotherLaunch(db, bot.id, claim.launchName)
+    ) {
+      return null;
+    }
     releaseTelegramBotOfSession(db, sessionId);
     db.prepare(
       `UPDATE telegram_bot
