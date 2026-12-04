@@ -323,7 +323,7 @@ export interface SessionFilter {
 
 export function listLiveSessions(db: DatabaseSync, filter: SessionFilter = {}): SessionSummary[] {
   const inSpace =
-    filter.spaceId === undefined ? '' : `AND ${spaceMembershipSql('project.path', '?')}`;
+    filter.spaceId === undefined ? '' : `AND ${spaceMembershipSql('project_path', '?')}`;
   return db
     .prepare(
       `SELECT * FROM (
@@ -336,9 +336,9 @@ export function listLiveSessions(db: DatabaseSync, filter: SessionFilter = {}): 
          FROM session
          JOIN project ON project.id = session.project_id
          LEFT JOIN card ON card.id = session.card_id
-         WHERE session.state != 'ended' ${inSpace}
+         WHERE session.state != 'ended'
        )
-       WHERE rank_in_card = 1
+       WHERE rank_in_card = 1 ${inSpace}
        ORDER BY last_activity_at DESC, session_order DESC`,
     )
     .all(...(filter.spaceId === undefined ? [] : [filter.spaceId]))
