@@ -12,16 +12,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { packRelay, relayBuildVersion } from '../src/relay-deploy/relay-package.ts';
+import {
+  checkScript,
+  deploySteps,
+  installScript,
+  removeSteps,
+  runRemoteScriptCommand,
+  uninstallScript,
+} from '../src/relay-deploy/remote-scripts.ts';
 
 const deployFolder = fileURLToPath(new URL('../../../deploy/relay/', import.meta.url));
-const scripts = ['install.sh', 'uninstall.sh', 'pack.sh'];
-const runCommand = readFileSync(join(deployFolder, 'run-remote-script'), 'utf8').trimEnd();
+const templateFolder = fileURLToPath(new URL('../src/relay-deploy/templates/', import.meta.url));
+const scripts = ['install.sh', 'uninstall.sh'];
+const runCommand = runRemoteScriptCommand;
 const templates = [
   'tracker-relay.service',
   'nginx-common.conf',
   'nginx-http.conf',
   'nginx-https.conf',
   'run-remote-script',
+  'install.sh',
+  'uninstall.sh',
+  'check.sh',
 ];
 const domain = 'relay.example.com';
 const host = '203.0.113.10';
@@ -47,6 +60,7 @@ const ownPathVariables = new Set([
   'old',
   'node_version',
   'release',
+  'current_step',
 ]);
 const mutatingCommand =
   /^\s*(?:if\s+!?\s*)?(rm|mv|ln|install|chown|chmod|cp|mkdir|tar|userdel|useradd)\b/;
@@ -60,7 +74,11 @@ function tempFolder(): string {
 }
 
 function template(name: string): string {
-  return readFileSync(join(deployFolder, name), 'utf8');
+  return readFileSync(join(templateFolder, name), 'utf8');
+}
+
+function boardInstallScript(): string {
+  return installScript({ domain, release: '20261204120000-0123456789ab', announceSecret: false });
 }
 
 interface SshCall {
@@ -254,8 +272,11 @@ describe('the relay deploy templates', () => {
   });
 
   it('keeps scripts and templates free of comments', () => {
-    for (const name of [...scripts, ...templates]) {
-      const lines = template(name).split('\n');
+    for (const [name, text] of [
+      ...scripts.map((script) => [script, readFileSync(join(deployFolder, script), 'utf8')]),
+      ...templates.map((name) => [name, template(name)]),
+    ]) {
+      const lines = (text ?? '').split('\n');
       const commentLines = lines.filter(
         (line, index) => /^\s*#/.test(line) && !(index === 0 && line.startsWith('#!')),
       );
@@ -282,14 +303,17 @@ describe('the relay deploy scripts', () => {
     expect(result.stdout).toBe('');
   });
 
-  it('packs a relay that starts on its own and answers its health check', async () => {
+  it('packs a relay that starts on its own and reports the version the board expects', async () => {
     const folder = tempFolder();
     const tarball = join(folder, 'relay.tgz');
-    expect(spawnSync('bash', [join(deployFolder, 'pack.sh'), tarball]).status).toBe(0);
+    const { sha256 } = await packRelay(tarball);
+    expect(sha256).toMatch(/^[0-9a-f]{64}$/);
     const app = join(folder, 'app');
     mkdirSync(app);
     expect(spawnSync('tar', ['-xzf', tarball, '-C', app]).status).toBe(0);
     expect(readdirSync(app).sort()).toEqual(['node_modules', 'package.json', 'src']);
+    expect(readdirSync(join(app, 'node_modules'))).toEqual(['ws']);
+    expect(readdirSync(join(app, 'src'))).not.toContain('relay.test.ts');
     const relay = spawn(process.execPath, [join(app, 'src', 'main.ts')], {
       env: {
         RELAY_PORT: '0',
@@ -316,7 +340,8 @@ describe('the relay deploy scripts', () => {
       });
     });
     const health = await fetch(`${url}/_relay/health`);
-    expect(await health.json()).toEqual({ ok: true, version: '0.1.0' });
+    expect(await health.json()).toEqual({ ok: true, version: relayBuildVersion() });
+    expect(relayBuildVersion()).toMatch(/^0\.1\.0\+[0-9a-f]{12}$/);
   });
 
   it('refuses a domain or host that is not a plain name, before packing or connecting', () => {
@@ -533,5 +558,77 @@ describe('uninstalling a relay', () => {
     expect(run.status).toBe(0);
     expect(run.calls).toEqual([]);
     expect(run.stdout).toContain('rm -rf /opt/tracker-relay');
+  });
+});
+
+describe('the scripts the board runs on the server', () => {
+  it('mark every install step in order and finish with done', () => {
+    const script = boardInstallScript();
+    expect(bashAccepts(script)).toBe(true);
+    const steps = [...script.matchAll(/^step (\w+)$/gm)].map((match) => match[1]);
+    expect(steps).toEqual([...deploySteps]);
+    expect(script).toContain('echo "::step $1"');
+    expect(script.trimEnd().endsWith('echo "::done"')).toBe(true);
+    expect(script).toContain('echo "::fail $current_step $*"');
+    expect(script).toContain(
+      'trap \'echo "::fail $current_step the command on line $LINENO failed"\' ERR',
+    );
+  });
+
+  it('touch only their own paths and test nginx before every reload', () => {
+    for (const script of [boardInstallScript(), uninstallScript({ purge: true })]) {
+      expect(pathsOutsideOwnFiles(script)).toEqual([]);
+      expect(reloadsWithoutTest(script)).toEqual([]);
+    }
+  });
+
+  it('never print the enrollment secret when the board installs', () => {
+    const script = boardInstallScript();
+    const echoes = script.split('\n').filter((line) => /\becho\b|printf|cat\s*$/.test(line));
+    expect(echoes.filter((line) => line.includes('$secret'))).toEqual([]);
+    expect(script).not.toContain('trk remote connect');
+  });
+
+  it('mark every removal step in order and finish with done', () => {
+    const script = uninstallScript({ purge: false });
+    expect(bashAccepts(script)).toBe(true);
+    const steps = [...script.matchAll(/^step (\w+)$/gm)].map((match) => match[1]);
+    expect(steps).toEqual([...removeSteps]);
+    expect(script.trimEnd().endsWith('echo "::done"')).toBe(true);
+  });
+
+  it('check the server without changing anything on it', () => {
+    const script = checkScript({ domain });
+    expect(bashAccepts(script)).toBe(true);
+    expect(script).toContain(`domain=${domain}`);
+    expect(script).not.toMatch(mutatingCommand);
+    for (const line of script.split('\n')) expect(line).not.toMatch(mutatingCommand);
+    const checks = [...script.matchAll(/report ([\w-]+) (pass|fail)/g)].map((match) => match[1]);
+    expect(new Set(checks)).toEqual(
+      new Set(['programs', 'architecture', 'nginx-sites', 'domain-free']),
+    );
+  });
+
+  it('refuses to render a script for a domain that is not a plain name', () => {
+    for (const bad of ['relay.example.com;reboot', '$(reboot)', 'localhost', '-x.example.com']) {
+      expect(() =>
+        installScript({
+          domain: bad,
+          release: '20261204120000-0123456789ab',
+          announceSecret: false,
+        }),
+      ).toThrow(/not a domain name/);
+      expect(() => checkScript({ domain: bad })).toThrow(/not a domain name/);
+    }
+  });
+
+  it('runs the stored script with its error output on the same stream', () => {
+    const result = spawnSync('sh', ['-c', runCommand], {
+      input: 'echo out\necho err >&2\nexit 3',
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(3);
+    expect(result.stdout).toBe('out\nerr\n');
+    expect(result.stderr).toBe('');
   });
 });

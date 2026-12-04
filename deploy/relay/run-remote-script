@@ -1,1 +1,0 @@
-script=$(mktemp) && chmod 0700 "$script" && trap "rm -f -- \"$script\"" EXIT && cat > "$script" && bash "$script" < /dev/null
