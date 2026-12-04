@@ -1,0 +1,75 @@
+import {
+  createSpace,
+  deleteSpace,
+  getSpace,
+  listSpaces,
+  resolveSpaceFolders,
+  updateSpace,
+} from '@tracker/core';
+import {
+  numberParam,
+  optionalNonEmptyText,
+  optionalTextList,
+  requiredFolderList,
+  requiredText,
+  requireSomeChange,
+  spaceFilterOf,
+} from './fields.ts';
+import { created, ok, type Route, type RouteContext } from './routes.ts';
+
+const spaceRoute = /^\/api\/spaces\/([1-9][0-9]{0,14})$/;
+
+export function requireKnownSpace(context: RouteContext): { spaceId?: number } {
+  const filter = spaceFilterOf(context.query);
+  if (filter.spaceId !== undefined) getSpace(context.db, filter.spaceId);
+  return filter;
+}
+
+export const spaceRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/spaces$/,
+    changesData: false,
+    handle: ({ db }) => ok(listSpaces(db)),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/spaces$/,
+    changesData: true,
+    handle: ({ db, body, userHome }) =>
+      created(
+        createSpace(db, {
+          name: requiredText(body, 'name'),
+          folders: resolveSpaceFolders(requiredFolderList(body, 'folders'), userHome),
+        }),
+      ),
+  },
+  {
+    method: 'PATCH',
+    pattern: spaceRoute,
+    changesData: true,
+    handle: ({ db, params, body, userHome }) => {
+      const name = optionalNonEmptyText(body, 'name');
+      const typedFolders = optionalTextList(body, 'folders');
+      requireSomeChange({ name, typedFolders });
+      const folders =
+        typedFolders === undefined ? undefined : resolveSpaceFolders(typedFolders, userHome);
+      return ok(
+        updateSpace(db, numberParam(params, 0), {
+          ...(name === undefined ? {} : { name }),
+          ...(folders === undefined ? {} : { folders }),
+        }),
+      );
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: spaceRoute,
+    changesData: true,
+    handle: ({ db, params }) => {
+      const spaceId = numberParam(params, 0);
+      deleteSpace(db, spaceId);
+      return ok({ deleted: spaceId });
+    },
+  },
+];

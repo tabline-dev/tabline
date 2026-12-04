@@ -2,15 +2,18 @@ import { existsSync } from 'node:fs';
 import {
   adoptMachineSession,
   findProjectRoot,
+  getSpace,
   listLiveSessions,
   listTrackedSessions,
   type MachineSession,
   type MachineSessionList,
+  pathIsInSpace,
 } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import type { MachineTranscript } from './machine-sessions.ts';
 import { ok, type RouteContext, type RouteResult } from './routes.ts';
 import { requireTmux, resumeAdoptedSession } from './session-launch.ts';
+import { requireKnownSpace } from './space-api.ts';
 
 const shownTitleLength = 200;
 
@@ -30,13 +33,16 @@ function newestFirst(left: MachineSession, right: MachineSession): number {
 }
 
 export async function listMachineSessions(context: RouteContext): Promise<RouteResult> {
-  const sessions = listLiveSessions(context.db);
+  const filter = requireKnownSpace(context);
+  const space = filter.spaceId === undefined ? null : getSpace(context.db, filter.spaceId);
+  const sessions = listLiveSessions(context.db, filter);
   const tracked = new Map(listTrackedSessions(context.db).map((entry) => [entry.id, entry]));
   const scan = await context.machineSessions.scan(context.machineScanWaitMs);
   const machine: MachineSession[] = scan.transcripts
     .flatMap((transcript) => {
       const known = tracked.get(transcript.id);
       if (known !== undefined && known.state !== 'ended') return [];
+      if (space !== null && !pathIsInSpace(transcript.cwd, space)) return [];
       return [
         {
           id: transcript.id,

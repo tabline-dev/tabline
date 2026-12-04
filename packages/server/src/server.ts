@@ -17,6 +17,10 @@ import {
   PlanItemNotFound,
   ProjectNotFound,
   SessionNotFound,
+  SpaceFolderInvalid,
+  SpaceNameMissing,
+  SpaceNeedsFolder,
+  SpaceNotFound,
   TrackerError,
 } from '@tracker/core';
 import { apiRoutes } from './api.ts';
@@ -346,9 +350,17 @@ function statusOf(error: unknown): number {
     error instanceof PlanItemNotFound ||
     error instanceof NoteNotFound ||
     error instanceof ProjectNotFound ||
-    error instanceof SessionNotFound
+    error instanceof SessionNotFound ||
+    error instanceof SpaceNotFound
   ) {
     return 404;
+  }
+  if (
+    error instanceof SpaceFolderInvalid ||
+    error instanceof SpaceNameMissing ||
+    error instanceof SpaceNeedsFolder
+  ) {
+    return 400;
   }
   if (error instanceof TrackerError) return 409;
   return 500;

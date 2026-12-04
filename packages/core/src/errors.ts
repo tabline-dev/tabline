@@ -127,3 +127,46 @@ export class UsageStillAtLimit extends TrackerError {
     this.pauseAtPercent = pauseAtPercent;
   }
 }
+
+export class SpaceNotFound extends TrackerError {
+  readonly reference: number | string;
+
+  constructor(reference: number | string) {
+    super(
+      typeof reference === 'number'
+        ? `Space ${String(reference)} does not exist`
+        : `There is no space named ${reference}`,
+    );
+    this.reference = reference;
+  }
+}
+
+export class SpaceNameTaken extends TrackerError {
+  readonly spaceName: string;
+
+  constructor(spaceName: string) {
+    super(`A space named ${spaceName} already exists`);
+    this.spaceName = spaceName;
+  }
+}
+
+export class SpaceNameMissing extends TrackerError {
+  constructor() {
+    super('A space needs a name');
+  }
+}
+
+export class SpaceNeedsFolder extends TrackerError {
+  constructor() {
+    super('A space needs at least one folder');
+  }
+}
+
+export class SpaceFolderInvalid extends TrackerError {
+  readonly folder: string;
+
+  constructor(folder: string, problem: string) {
+    super(`${folder} ${problem}`);
+    this.folder = folder;
+  }
+}

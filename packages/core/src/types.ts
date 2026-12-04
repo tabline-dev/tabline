@@ -56,6 +56,13 @@ export interface Project {
   readonly name: string;
 }
 
+export interface Space {
+  readonly id: number;
+  readonly name: string;
+  readonly folders: readonly string[];
+  readonly createdAt: string;
+}
+
 export interface Card {
   readonly id: number;
   readonly projectId: number;

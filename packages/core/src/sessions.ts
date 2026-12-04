@@ -4,6 +4,7 @@ import { cardExists, createCard, getCard, setCardStatus } from './cards.ts';
 import * as column from './columns.ts';
 import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from './errors.ts';
 import { ensureProject, findProjectByPath, getProject } from './projects.ts';
+import { spaceMembershipSql } from './spaces.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import {
@@ -316,7 +317,13 @@ export function cardOfSession(db: DatabaseSync, sessionId: string): Card {
   return getCard(db, session.cardId);
 }
 
-export function listLiveSessions(db: DatabaseSync): SessionSummary[] {
+export interface SessionFilter {
+  readonly spaceId?: number;
+}
+
+export function listLiveSessions(db: DatabaseSync, filter: SessionFilter = {}): SessionSummary[] {
+  const inSpace =
+    filter.spaceId === undefined ? '' : `AND ${spaceMembershipSql('project.path', '?')}`;
   return db
     .prepare(
       `SELECT * FROM (
@@ -329,12 +336,12 @@ export function listLiveSessions(db: DatabaseSync): SessionSummary[] {
          FROM session
          JOIN project ON project.id = session.project_id
          LEFT JOIN card ON card.id = session.card_id
-         WHERE session.state != 'ended'
+         WHERE session.state != 'ended' ${inSpace}
        )
        WHERE rank_in_card = 1
        ORDER BY last_activity_at DESC, session_order DESC`,
     )
-    .all()
+    .all(...(filter.spaceId === undefined ? [] : [filter.spaceId]))
     .map((row) => ({
       session: toSession(row),
       projectName: column.text(row, 'project_name'),

@@ -5,6 +5,7 @@ import { listNotes } from './notes.ts';
 import { listPlanItems } from './plan.ts';
 import { getProject } from './projects.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
+import { spaceMembershipSql } from './spaces.ts';
 import type { CardSummary, CardView } from './types.ts';
 
 const summarySql = `
@@ -29,16 +30,28 @@ export function getCardView(db: DatabaseSync, cardId: number): CardView {
   };
 }
 
-export function listCardSummaries(
-  db: DatabaseSync,
-  filter: { readonly projectId?: number } = {},
-): CardSummary[] {
-  const rows =
-    filter.projectId === undefined
-      ? db.prepare(`${summarySql} ORDER BY card.updated_at DESC, card.id`).all()
-      : db
-          .prepare(`${summarySql} WHERE card.project_id = ? ORDER BY card.updated_at DESC, card.id`)
-          .all(filter.projectId);
+export interface CardFilter {
+  readonly projectId?: number;
+  readonly spaceId?: number;
+}
+
+function cardSummaryRows(db: DatabaseSync, filter: CardFilter): column.Row[] {
+  const conditions: string[] = [];
+  const values: number[] = [];
+  if (filter.projectId !== undefined) {
+    conditions.push('card.project_id = ?');
+    values.push(filter.projectId);
+  }
+  if (filter.spaceId !== undefined) {
+    conditions.push(spaceMembershipSql('project.path', '?'));
+    values.push(filter.spaceId);
+  }
+  const where = conditions.length === 0 ? '' : ` WHERE ${conditions.join(' AND ')}`;
+  return db.prepare(`${summarySql}${where} ORDER BY card.updated_at DESC, card.id`).all(...values);
+}
+
+export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): CardSummary[] {
+  const rows = cardSummaryRows(db, filter);
   return rows.map((row) => {
     const latestSessionId = column.nullableText(row, 'latest_session_id');
     const currentSessionId = column.nullableText(row, 'current_session_id');

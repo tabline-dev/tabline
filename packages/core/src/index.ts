@@ -1,4 +1,4 @@
-export { getCardView, listCardSummaries } from './card-view.ts';
+export { type CardFilter, getCardView, listCardSummaries } from './card-view.ts';
 export {
   cardExists,
   createCard,
@@ -19,6 +19,11 @@ export {
   SessionAlreadyHasCard,
   SessionNotFound,
   SessionNotOnCard,
+  SpaceFolderInvalid,
+  SpaceNameMissing,
+  SpaceNameTaken,
+  SpaceNeedsFolder,
+  SpaceNotFound,
   TrackerError,
   UsageStillAtLimit,
 } from './errors.ts';
@@ -70,6 +75,7 @@ export {
   recordStop,
   recordToolActivity,
   rememberClaudeArgs,
+  type SessionFilter,
   type SessionLaunch,
   type SessionReadings,
   sessionsOfCard,
@@ -79,6 +85,20 @@ export {
   undoMachineAdoption,
   usagePausesDue,
 } from './sessions.ts';
+export {
+  createSpace,
+  deleteSpace,
+  findSpaceByName,
+  getSpace,
+  listSpaces,
+  pathIsInSpace,
+  pathIsInsideFolder,
+  resolveSpaceFolder,
+  resolveSpaceFolders,
+  type SpaceChanges,
+  type SpaceInput,
+  updateSpace,
+} from './spaces.ts';
 export { inTransaction } from './transaction.ts';
 export {
   claudeProjectsFolder,

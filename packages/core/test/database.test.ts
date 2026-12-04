@@ -45,6 +45,7 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
+const withoutSpaces = 'DROP TABLE space_folder; DROP TABLE space;';
 const withoutClaudeArgs = 'ALTER TABLE session DROP COLUMN claude_args;';
 const withoutSessionFolder = 'ALTER TABLE session DROP COLUMN cwd;';
 const withoutUsageOverride = `${withoutSessionFolder} ALTER TABLE session DROP COLUMN usage_override_until;`;
@@ -100,6 +101,8 @@ describe('openDatabase', () => {
       'project',
       'session',
       'session_handoff',
+      'space',
+      'space_folder',
       'usage_snapshot',
     ]);
     expect(userVersion(db)).toBe(schemaVersion);
@@ -131,7 +134,7 @@ describe('upgrading a database from before tmux sockets were recorded', () => {
     });
     setSessionState(before, 's1', 'working');
     before.exec(
-      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;`,
+      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; ${withoutSpaces} PRAGMA user_version = 1;`,
     );
     before.close();
     const after = openClosingDatabase(path);
@@ -159,7 +162,7 @@ describe('upgrading a database from before tmux server pids were recorded', () =
       cardIdHint: null,
     });
     before.exec(
-      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;`,
+      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ${withoutSpaces} PRAGMA user_version = 2;`,
     );
     before.close();
     expect(getSession(openClosingDatabase(path), 's1')).toMatchObject({
@@ -176,7 +179,9 @@ describe('upgrading a database from before session handoffs existed', () => {
     const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
     createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
-    before.exec(`${withoutSessionTitles} DROP TABLE session_handoff; PRAGMA user_version = 3;`);
+    before.exec(
+      `${withoutSessionTitles} DROP TABLE session_handoff; ${withoutSpaces} PRAGMA user_version = 3;`,
+    );
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -198,7 +203,7 @@ describe('upgrading a database from before session titles and process ids existe
       tmuxServerPid: null,
       cardIdHint: null,
     });
-    before.exec(`${withoutSessionTitles} PRAGMA user_version = 4;`);
+    before.exec(`${withoutSessionTitles} ${withoutSpaces} PRAGMA user_version = 4;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -223,7 +228,7 @@ describe('upgrading a database from before the card context was tracked', () => 
       tmuxServerPid: null,
       cardIdHint: null,
     });
-    before.exec(`${withoutCardContext} PRAGMA user_version = 5;`);
+    before.exec(`${withoutCardContext} ${withoutSpaces} PRAGMA user_version = 5;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -244,7 +249,7 @@ describe('upgrading a database from before steps and notes could be deleted', ()
       ${withoutDeletion}
       INSERT INTO plan_item (card_id, position, text, done) VALUES (${String(card.id)}, 1, 'Reproduce', 1), (${String(card.id)}, 2, 'Patch', 0);
       INSERT INTO note (card_id, author, body) VALUES (${String(card.id)}, 'user', 'kept');
-      PRAGMA user_version = 6;
+      ${withoutSpaces} PRAGMA user_version = 6;
     `);
     before.close();
     const after = openClosingDatabase(path);
@@ -271,7 +276,7 @@ describe('upgrading a database from before steps could be sent to the session', 
       createdBy: 'user',
       items: ['Reproduce'],
     });
-    before.exec(`${withoutSending} PRAGMA user_version = 7;`);
+    before.exec(`${withoutSending} ${withoutSpaces} PRAGMA user_version = 7;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -300,7 +305,7 @@ describe('upgrading a database from before sessions could pause at a usage limit
       });
     }
     setSessionState(before, 'second', 'working');
-    before.exec(`${withoutPausing} PRAGMA user_version = 8;`);
+    before.exec(`${withoutPausing} ${withoutSpaces} PRAGMA user_version = 8;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -336,7 +341,7 @@ describe('upgrading a database from before a usage pause could be overridden', (
       cardIdHint: null,
     });
     before.prepare("UPDATE session SET state = 'paused', pause_reason = 'manual'").run();
-    before.exec(`${withoutUsageOverride} PRAGMA user_version = 9;`);
+    before.exec(`${withoutUsageOverride} ${withoutSpaces} PRAGMA user_version = 9;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -360,7 +365,7 @@ describe('upgrading a database from before sessions recorded their folder', () =
       tmuxServerPid: null,
       cardIdHint: null,
     });
-    before.exec(`${withoutSessionFolder} PRAGMA user_version = 10;`);
+    before.exec(`${withoutSessionFolder} ${withoutSpaces} PRAGMA user_version = 10;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -378,7 +383,7 @@ describe('upgrading a database from before sessions told asking from done', () =
       title: 'Fix login',
       createdBy: 'user',
     });
-    before.exec(`${withWaitingForYouState} PRAGMA user_version = 11;`);
+    before.exec(`${withWaitingForYouState} ${withoutSpaces} PRAGMA user_version = 11;`);
     before
       .prepare(
         `INSERT INTO session (id, project_id, card_id, state, last_message, cwd, last_activity_at)
@@ -448,7 +453,7 @@ describe('upgrading a database from before sessions kept their launch arguments'
       cardIdHint: null,
     };
     recordSession(before, { ...sighting, cwd: '/work/app' });
-    before.exec(`${withoutClaudeArgs} PRAGMA user_version = 12;`);
+    before.exec(`${withoutClaudeArgs} ${withoutSpaces} PRAGMA user_version = 12;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -506,5 +511,33 @@ describe('inTransaction', () => {
       });
     });
     expect(projectCount(db)).toBe(1);
+  });
+});
+
+describe('upgrading a database from before spaces', () => {
+  it('adds the space tables and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    before.exec(`${withoutSpaces} PRAGMA user_version = 13;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' ORDER BY name",
+        )
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(
+      after
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'space%'")
+        .all()
+        .map((row) => row['name']),
+    ).toEqual(['space', 'space_folder']);
+    expect(getCard(after, 1).title).toBe('Fix login');
   });
 });

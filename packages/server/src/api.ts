@@ -62,6 +62,7 @@ import {
 } from './session-launch.ts';
 import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
 import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
+import { requireKnownSpace, spaceRoutes } from './space-api.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
 import { askAboutStep } from './step-question.ts';
 
@@ -72,6 +73,7 @@ function cardRoute(suffix: string): RegExp {
 }
 
 export const apiRoutes: readonly Route[] = [
+  ...spaceRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,
@@ -88,7 +90,13 @@ export const apiRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/cards$/,
     changesData: false,
-    handle: ({ db, query }) => ok(listCardSummaries(db, projectFilterOf(query))),
+    handle: (context) =>
+      ok(
+        listCardSummaries(context.db, {
+          ...projectFilterOf(context.query),
+          ...requireKnownSpace(context),
+        }),
+      ),
   },
   {
     method: 'POST',
@@ -277,7 +285,7 @@ export const apiRoutes: readonly Route[] = [
     handle: (context) =>
       context.query.get('scope') === 'machine'
         ? listMachineSessions(context)
-        : ok(listLiveSessions(context.db)),
+        : ok(listLiveSessions(context.db, requireKnownSpace(context))),
   },
   {
     method: 'GET',

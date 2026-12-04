@@ -5,6 +5,7 @@ import { noteUsage, runNoteCommand } from './commands/note.ts';
 import { planUsage, runPlanCommand } from './commands/plan.ts';
 import { runRunCommand, runUsage } from './commands/run.ts';
 import { runSessionCommand, sessionUsage } from './commands/session.ts';
+import { runSpaceCommand, spaceUsage } from './commands/space.ts';
 import { openContext } from './context.ts';
 import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
@@ -18,6 +19,7 @@ const usage = [
   planUsage,
   noteUsage,
   sessionUsage,
+  spaceUsage,
   boardUsage,
   runUsage,
   statusLineUsage,
@@ -29,6 +31,7 @@ const commands = {
   plan: runPlanCommand,
   note: runNoteCommand,
   session: runSessionCommand,
+  space: runSpaceCommand,
 } as const;
 
 export async function run(io: Io): Promise<number> {

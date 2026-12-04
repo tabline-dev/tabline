@@ -184,6 +184,19 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN claude_args TEXT;
   `,
+  `
+  CREATE TABLE space (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL DEFAULT (${nowSql})
+  );
+
+  CREATE TABLE space_folder (
+    space_id INTEGER NOT NULL REFERENCES space (id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    UNIQUE (space_id, path)
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

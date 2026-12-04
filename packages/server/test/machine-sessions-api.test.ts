@@ -106,6 +106,29 @@ describe('GET /api/sessions?scope=machine', () => {
     expect(body.home).not.toBe('');
   });
 
+  it('lists only the sessions whose folder is in the chosen space', async () => {
+    const projects = tempFolder('trk-projects-');
+    const server = await startTestServer({ claudeProjectsFolder: projects });
+    const work = tempFolder('trk-space-');
+    const space = (await server.api('POST', '/api/spaces', { name: 'Work', folders: [work] }))
+      .body as { id: number };
+    track(server, liveId, `${work}/api`, null);
+    writeTranscripts(projects, [
+      { id: historicId, cwd: `${work}/app/web` },
+      { id: endedId, cwd: `${work}-other` },
+    ]);
+    const response = await server.api(
+      'GET',
+      `/api/sessions?scope=machine&space=${String(space.id)}`,
+    );
+    const body = response.body as {
+      sessions: { session: { id: string } }[];
+      machine: { id: string }[];
+    };
+    expect(body.sessions.map((summary) => summary.session.id)).toEqual([liveId]);
+    expect(body.machine.map((session) => session.id)).toEqual([historicId]);
+  });
+
   it('titles a session by its first prompt, else by its id', async () => {
     const projects = tempFolder('trk-projects-');
     const server = await startTestServer({ claudeProjectsFolder: projects });

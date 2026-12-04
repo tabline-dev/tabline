@@ -131,12 +131,27 @@ export function numberParam(params: readonly string[], index: number): number {
   return Number(raw);
 }
 
+function positiveIntegerQuery(query: URLSearchParams, name: string): number | undefined {
+  const raw = query.get(name);
+  if (raw === null) return undefined;
+  if (!/^[1-9]\d{0,14}$/.test(raw)) throw new HttpError(400, `${name} must be a positive integer`);
+  return Number(raw);
+}
+
 export function projectFilterOf(query: URLSearchParams): { projectId?: number } {
-  const raw = query.get('projectId');
-  if (raw === null) return {};
-  if (!/^[1-9]\d{0,14}$/.test(raw))
-    throw new HttpError(400, 'projectId must be a positive integer');
-  return { projectId: Number(raw) };
+  const projectId = positiveIntegerQuery(query, 'projectId');
+  return projectId === undefined ? {} : { projectId };
+}
+
+export function spaceFilterOf(query: URLSearchParams): { spaceId?: number } {
+  const spaceId = positiveIntegerQuery(query, 'space');
+  return spaceId === undefined ? {} : { spaceId };
+}
+
+export function requiredFolderList(body: JsonObject, field: string): string[] {
+  const folders = optionalTextList(body, field);
+  if (folders === undefined) throw new HttpError(400, `${field} must be a list of folders`);
+  return folders;
 }
 
 export function requireSomeChange(changes: object): void {
