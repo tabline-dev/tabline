@@ -8,11 +8,13 @@ export interface ScriptedTurn {
 
 export interface ScriptedChat extends BotFatherChat {
   readonly sent: string[];
+  readonly replyWaits: number[];
 }
 
 export function scriptedChat(turns: readonly ScriptedTurn[]): ScriptedChat {
   const remaining = [...turns];
   const sent: string[] = [];
+  const replyWaits: number[] = [];
   let pendingReply: string | Error | null = null;
   const take = (message: string) => {
     sent.push(message);
@@ -23,6 +25,7 @@ export function scriptedChat(turns: readonly ScriptedTurn[]): ScriptedChat {
   };
   return {
     sent,
+    replyWaits,
     send: (text) => {
       take(text);
       return Promise.resolve();
@@ -31,7 +34,8 @@ export function scriptedChat(turns: readonly ScriptedTurn[]): ScriptedChat {
       take(`photo:${path}`);
       return Promise.resolve();
     },
-    nextReply: () => {
+    nextReply: (waitMs) => {
+      replyWaits.push(waitMs);
       const reply = pendingReply;
       pendingReply = null;
       if (reply === null) return Promise.reject(new Error('BotFather was not asked anything'));

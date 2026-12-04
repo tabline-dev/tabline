@@ -1,6 +1,7 @@
 import {
   BotFatherBusy,
   BotFatherRefused,
+  BotFatherSilent,
   BotLimitReached,
   TelegramRequestFailed,
 } from '@tracker/core';
@@ -28,8 +29,15 @@ export interface BotFather {
 export interface BotFatherChat {
   readonly send: (text: string) => Promise<void>;
   readonly sendPhoto: (imagePath: string) => Promise<void>;
-  readonly nextReply: () => Promise<string>;
+  readonly nextReply: (waitMs: number) => Promise<string>;
 }
+
+export interface ReplyWaits {
+  readonly replyWaitMs: number;
+  readonly cancelReplyWaitMs: number;
+}
+
+export const defaultReplyWaits: ReplyWaits = { replyWaitMs: 30_000, cancelReplyWaitMs: 5000 };
 
 const tokenPattern = /\d+:[A-Za-z0-9_-]{35}/;
 const busyPattern = /too many attempts.*?(\d+)\s*seconds?/is;
@@ -55,7 +63,10 @@ export function isBotLimitReply(reply: string): boolean {
 
 type Outgoing = { readonly text: string } | { readonly photo: string };
 
-export function conversationalBotFather(chat: BotFatherChat): BotFather {
+export function conversationalBotFather(
+  chat: BotFatherChat,
+  waits: ReplyWaits = defaultReplyWaits,
+): BotFather {
   let queue: Promise<unknown> = Promise.resolve();
 
   const inTurn = <T>(conversation: () => Promise<T>): Promise<T> => {
@@ -64,11 +75,11 @@ export function conversationalBotFather(chat: BotFatherChat): BotFather {
     return turn;
   };
 
-  const ask = async (outgoing: Outgoing): Promise<string> => {
+  const ask = async (outgoing: Outgoing, waitMs = waits.replyWaitMs): Promise<string> => {
     try {
       if ('text' in outgoing) await chat.send(outgoing.text);
       else await chat.sendPhoto(outgoing.photo);
-      return await chat.nextReply();
+      return await chat.nextReply(waitMs);
     } catch (error) {
       if (error instanceof TelegramRequestFailed && error.waitSeconds !== null) {
         throw new BotFatherBusy(error.waitSeconds);
@@ -79,7 +90,7 @@ export function conversationalBotFather(chat: BotFatherChat): BotFather {
 
   const cancelQuietly = async () => {
     try {
-      await ask({ text: '/cancel' });
+      await ask({ text: '/cancel' }, waits.cancelReplyWaitMs);
     } catch {
       return;
     }
@@ -99,7 +110,9 @@ export function conversationalBotFather(chat: BotFatherChat): BotFather {
       try {
         return await steps();
       } catch (error) {
-        if (error instanceof BotFatherRefused) await cancelQuietly();
+        if (error instanceof BotFatherRefused || error instanceof BotFatherSilent) {
+          await cancelQuietly();
+        }
         throw error;
       }
     });

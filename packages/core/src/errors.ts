@@ -241,3 +241,12 @@ export class BotFatherRefused extends TrackerError {
     this.reply = reply;
   }
 }
+
+export class BotFatherSilent extends TrackerError {
+  readonly waitedMs: number;
+
+  constructor(waitedMs: number) {
+    super(`BotFather did not answer within ${String(Math.round(waitedMs / 1000))} seconds`);
+    this.waitedMs = waitedMs;
+  }
+}

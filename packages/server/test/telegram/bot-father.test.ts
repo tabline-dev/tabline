@@ -1,6 +1,7 @@
 import {
   BotFatherBusy,
   BotFatherRefused,
+  BotFatherSilent,
   BotLimitReached,
   TelegramRequestFailed,
 } from '@tracker/core';
@@ -93,6 +94,20 @@ describe('BotFather conversation', () => {
       new BotFatherRefused(taken),
     );
     expect(chat.sent.at(-1)).toBe('/cancel');
+  });
+
+  it('reports a silent BotFather as such and cancels without waiting long for the answer', async () => {
+    const chat = scriptedChat([
+      { expectSent: '/newbot', reply: askName },
+      { expectSent: 'Name', reply: new BotFatherSilent(30_000) },
+      { expectSent: '/cancel', reply: new BotFatherSilent(5000) },
+    ]);
+    const botFather = conversationalBotFather(chat, {
+      replyWaitMs: 30_000,
+      cancelReplyWaitMs: 5000,
+    });
+    await expect(botFather.createBot('Name', 'trk_1_bot')).rejects.toThrow(BotFatherSilent);
+    expect(chat.replyWaits).toEqual([30_000, 30_000, 5000]);
   });
 
   it('deletes a bot after confirming', async () => {

@@ -1,17 +1,27 @@
-import { BotFatherRefused } from '@tracker/core';
+import { BotFatherSilent } from '@tracker/core';
 import type { TelegramClient } from 'teleproto';
 import { type BotFather, type BotFatherChat, conversationalBotFather } from './bot-father.ts';
 import type { TelegramCredentials } from './telegram-connection.ts';
-import { openTeleprotoClient, translatingFailures } from './teleproto-connection.ts';
+import {
+  destroyQuietly,
+  openTeleprotoClient,
+  translatingFailures,
+} from './teleproto-connection.ts';
 
 const botFatherPeer = 'BotFather';
+const defaultPollIntervalMs = 700;
 
-export interface ReplyPolling {
-  readonly timeoutMs: number;
-  readonly intervalMs: number;
+export interface ChatMessage {
+  readonly id: number;
+  readonly out: boolean;
+  readonly text: string;
 }
 
-const defaultReplyPolling: ReplyPolling = { timeoutMs: 30_000, intervalMs: 700 };
+export interface BotFatherMessages {
+  readonly sendText: (text: string) => Promise<number>;
+  readonly sendPhoto: (imagePath: string) => Promise<number>;
+  readonly messagesAfter: (messageId: number) => Promise<readonly ChatMessage[]>;
+}
 
 export interface OpenBotFather {
   readonly botFather: BotFather;
@@ -24,45 +34,55 @@ export async function openTeleprotoBotFather(
 ): Promise<OpenBotFather> {
   const { client } = await openTeleprotoClient(credentials, session);
   return {
-    botFather: conversationalBotFather(teleprotoBotFatherChat(client)),
-    close: async () => {
-      await client.destroy();
-    },
+    botFather: conversationalBotFather(polledBotFatherChat(botFatherMessagesOf(client))),
+    close: () => destroyQuietly(client),
   };
 }
 
-export function teleprotoBotFatherChat(
-  client: TelegramClient,
-  polling: ReplyPolling = defaultReplyPolling,
+export function botFatherMessagesOf(client: TelegramClient): BotFatherMessages {
+  return {
+    sendText: (text) =>
+      translatingFailures(
+        async () => (await client.sendMessage(botFatherPeer, { message: text })).id,
+      ),
+    sendPhoto: (imagePath) =>
+      translatingFailures(
+        async () => (await client.sendFile(botFatherPeer, { file: imagePath })).id,
+      ),
+    messagesAfter: (messageId) =>
+      translatingFailures(async () =>
+        (await client.getMessages(botFatherPeer, { minId: messageId, limit: 10 })).map(
+          (message) => ({ id: message.id, out: message.out === true, text: message.message }),
+        ),
+      ),
+  };
+}
+
+export function polledBotFatherChat(
+  messages: BotFatherMessages,
+  pollIntervalMs = defaultPollIntervalMs,
 ): BotFatherChat {
   let readUpToId = 0;
   return {
-    send: (text) =>
-      translatingFailures(async () => {
-        readUpToId = (await client.sendMessage(botFatherPeer, { message: text })).id;
-      }),
-    sendPhoto: (imagePath) =>
-      translatingFailures(async () => {
-        readUpToId = (await client.sendFile(botFatherPeer, { file: imagePath })).id;
-      }),
-    nextReply: () =>
-      translatingFailures(async () => {
-        const deadline = Date.now() + polling.timeoutMs;
-        while (Date.now() < deadline) {
-          const messages = await client.getMessages(botFatherPeer, {
-            minId: readUpToId,
-            limit: 10,
-          });
-          const reply = messages
-            .filter((message) => message.out !== true)
-            .sort((first, second) => first.id - second.id)[0];
-          if (reply !== undefined) {
-            readUpToId = reply.id;
-            return reply.message;
-          }
-          await new Promise((resolve) => setTimeout(resolve, polling.intervalMs));
+    send: async (text) => {
+      readUpToId = await messages.sendText(text);
+    },
+    sendPhoto: async (imagePath) => {
+      readUpToId = await messages.sendPhoto(imagePath);
+    },
+    nextReply: async (waitMs) => {
+      const deadline = Date.now() + waitMs;
+      for (;;) {
+        const reply = (await messages.messagesAfter(readUpToId))
+          .filter((message) => !message.out && message.id > readUpToId)
+          .sort((first, second) => first.id - second.id)[0];
+        if (reply !== undefined) {
+          readUpToId = reply.id;
+          return reply.text;
         }
-        throw new BotFatherRefused(`no reply within ${String(polling.timeoutMs / 1000)} seconds`);
-      }),
+        if (Date.now() + pollIntervalMs > deadline) throw new BotFatherSilent(waitMs);
+        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+      }
+    },
   };
 }

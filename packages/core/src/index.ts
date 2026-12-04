@@ -19,6 +19,7 @@ export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts
 export {
   BotFatherBusy,
   BotFatherRefused,
+  BotFatherSilent,
   BotLimitReached,
   CardNotEmpty,
   CardNotFound,
