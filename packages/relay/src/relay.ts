@@ -34,6 +34,7 @@ import {
   type StreamTable,
   signatureHeader,
   TunnelProtocolError,
+  verifyPath,
   whenDrained,
 } from './protocol.ts';
 import { RelaySettingInvalid, requireStrongSecret } from './relay-options.ts';
@@ -265,6 +266,39 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
       return;
     }
     agents.handleUpgrade(request, socket, head, becomeTunnel);
+  };
+
+  const verifyBoard = (request: IncomingMessage, response: ServerResponse) => {
+    const nonce = request.headers[nonceHeader];
+    const signature = request.headers[signatureHeader];
+    if (typeof nonce !== 'string' || typeof signature !== 'string') {
+      sendJson(response, 401, { error: `Ask ${challengePath} for a fresh challenge first` });
+      return;
+    }
+    let enrolledKey: string | null;
+    try {
+      enrolledKey = boards.publicKeyOf(options.publicHost);
+    } catch {
+      sendJson(response, 503, { error: 'The board list is unreadable' });
+      return;
+    }
+    const redemption = challenges.redeem(
+      nonce,
+      () =>
+        enrolledKey !== null && signatureMatches(options.publicHost, nonce, signature, enrolledKey),
+    );
+    if (redemption === 'unknown') {
+      sendJson(response, 401, { error: `Ask ${challengePath} for a fresh challenge first` });
+      return;
+    }
+    if (redemption === 'bad-proof') {
+      sendJson(response, 403, {
+        error: `This board key is not enrolled for ${options.publicHost}`,
+      });
+      return;
+    }
+    response.writeHead(204, { 'cache-control': 'no-store' });
+    response.end();
   };
 
   const enrollBoard = async (request: IncomingMessage, response: ServerResponse) => {
@@ -580,6 +614,11 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     if (path === challengePath) {
       request.resume();
       issueChallenge(response);
+      return;
+    }
+    if (path === verifyPath) {
+      request.resume();
+      verifyBoard(request, response);
       return;
     }
     if (path === healthPath) {

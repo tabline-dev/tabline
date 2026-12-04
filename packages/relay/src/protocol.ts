@@ -39,6 +39,7 @@ export const agentPath = '/_relay/agent';
 export const challengePath = '/_relay/challenge';
 export const enrollPath = '/_relay/enroll';
 export const healthPath = '/_relay/health';
+export const verifyPath = '/_relay/verify';
 
 export const nonceHeader = 'x-relay-nonce';
 export const signatureHeader = 'x-relay-signature';

@@ -296,6 +296,26 @@ describe('the board tunnel', () => {
     expect(await health.json()).toEqual({ ok: true, version: '0.1.0+abc123' });
   });
 
+  it('confirms a board key it knows by a signed challenge, without opening a tunnel', async () => {
+    const { relay, keys, agent } = await enrolledRelay();
+    const verify = async (privateKey: BoardKeys['privateKey']) => {
+      const proof = await proveTo(relay.url, privateKey, publicHost);
+      return fetch(`${relay.url}/_relay/verify`, {
+        headers: { 'x-relay-nonce': proof.nonce, 'x-relay-signature': proof.signature },
+      });
+    };
+    expect((await verify(keys.privateKey)).status).toBe(204);
+    expect((await verify(generateBoardKeys().privateKey)).status).toBe(403);
+    expect((await fetch(`${relay.url}/_relay/verify`)).status).toBe(401);
+    expect(agent.socket.readyState).toBe(WebSocket.OPEN);
+    const empty = await startTestRelay();
+    const proof = await proveTo(empty.url, keys.privateKey, publicHost);
+    const unknown = await fetch(`${empty.url}/_relay/verify`, {
+      headers: { 'x-relay-nonce': proof.nonce, 'x-relay-signature': proof.signature },
+    });
+    expect(unknown.status).toBe(403);
+  });
+
   it('tells the host it serves along with the challenge', async () => {
     const relay = await startTestRelay();
     expect(await (await fetch(`${relay.url}/_relay/challenge`)).json()).toMatchObject({
