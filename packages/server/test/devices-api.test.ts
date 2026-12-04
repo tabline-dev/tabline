@@ -4,6 +4,7 @@ import type { Device, PairingLink } from '@tracker/core/types';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { RunningRelay } from '../../relay/src/relay.ts';
+import { launchSession, tmuxAvailable } from '../src/tmux.ts';
 import {
   rawRequest,
   startTestServer,
@@ -13,6 +14,7 @@ import {
 } from './harness.ts';
 import { configureRemote, enrolledRelay, tunnelOf } from './relay-harness.ts';
 import { tempFolder } from './temp-folder.ts';
+import { fakeClaude, privateTmux } from './tmux-harness.ts';
 
 interface PairedBoard {
   readonly board: TestServer;
@@ -322,5 +324,36 @@ describe('revoking a device', () => {
       expect(otherFeed.readyState).toBe(WebSocket.OPEN);
     });
     expect((await remoteFetch(paired.relay, '/api/cards', other)).status).toBe(200);
+  });
+
+  it.skipIf(!tmuxAvailable())('closes its open terminal at once', async () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const paired = await boardBehindRelay({ env });
+    const target = launchSession(
+      tmux,
+      {
+        cwd: tempFolder('trk-terminal-'),
+        cardId: null,
+        resume: null,
+        claudeArgs: [],
+        keepExitedPane: false,
+      },
+      env,
+    );
+    const token = await pairDevice(paired);
+    const terminal = await openSocket(
+      socketUrl(paired.relay, `/term?target=${target}&token=${token}`),
+    );
+    const closed = new Promise<void>((resolve) => {
+      terminal.once('close', () => {
+        resolve();
+      });
+    });
+    const [device] = (await paired.board.api('GET', '/api/remote/devices')).body as Device[];
+    await paired.board.api('DELETE', `/api/remote/devices/${String(device?.id ?? 0)}`);
+    await closed;
+    expect(
+      await refusalStatus(socketUrl(paired.relay, `/term?target=${target}&token=${token}`)),
+    ).toBe(401);
   });
 });
