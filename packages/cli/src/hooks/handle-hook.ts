@@ -370,9 +370,8 @@ function telegramInstructionsContext(instructions: string): string {
   return `\n\nTelegram messages reach this session through the telegram channel. The user's instructions for them: ${instructions}`;
 }
 
-function telegramContextOf(db: DatabaseSync, sessionId: string, env: NodeJS.ProcessEnv): string {
-  const hasBoardBot = boardBotIdOf(env) !== null || telegramBotOfSession(db, sessionId) !== null;
-  if (!hasBoardBot) return '';
+function telegramContextOf(db: DatabaseSync, sessionId: string): string {
+  if (telegramBotOfSession(db, sessionId) === null) return '';
   const instructions = effectiveTelegramInstructions(db, sessionId).trim();
   return instructions === ''
     ? ''
@@ -382,7 +381,13 @@ function telegramContextOf(db: DatabaseSync, sessionId: string, env: NodeJS.Proc
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const session = sightAtStart(input, db, io);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
-  const telegram = telegramContextOf(db, session.id, io.env);
+  let bindFailure: Error | null = null;
+  try {
+    bindBoardBot(input, db, session.id, io.env);
+  } catch (error) {
+    bindFailure = error instanceof Error ? error : new Error(String(error));
+  }
+  const telegram = telegramContextOf(db, session.id);
   const limit = contextLimit - telegram.length;
   const additionalContext =
     session.cardId === null
@@ -390,7 +395,7 @@ function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
       : cardContext(db, session.cardId, limit);
   recordCardContext(db, session.id, session.cardId);
   writeContext(io, 'SessionStart', additionalContext + telegram);
-  bindBoardBot(input, db, session.id, io.env);
+  if (bindFailure !== null) throw bindFailure;
 }
 
 function toolDenialOf(db: DatabaseSync, sessionId: string): string | null {

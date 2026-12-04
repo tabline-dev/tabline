@@ -255,4 +255,19 @@ describe('Telegram reply instructions in the session-start context', () => {
     const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
     expect(contextOf(result.stdout)).not.toContain('Telegram messages');
   });
+
+  it('adds nothing when the bot named in the environment belongs to another session', () => {
+    const sandbox = createSandbox();
+    const bot = poolBot(sandbox);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's0');
+    withDatabase(sandbox, (db) => {
+      bindTelegramBot(db, bot.telegramBotId, 's0');
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+    });
+    const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: botEnv(sandbox),
+    });
+    expect(contextOf(result.stdout)).not.toContain('Telegram messages');
+    expect(botOf(sandbox, 's0')?.id).toBe(bot.id);
+  });
 });
