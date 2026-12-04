@@ -273,6 +273,15 @@ describe('the board tunnel', () => {
     }
   });
 
+  it('answers its health check whether or not a board is connected', async () => {
+    const relay = await startTestRelay();
+    const health = await fetch(`${relay.url}/_relay/health`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toEqual({ ok: true });
+    const { relay: withBoard } = await enrolledRelay();
+    expect((await fetch(`${withBoard.url}/_relay/health`)).status).toBe(200);
+  });
+
   it('tells the host it serves along with the challenge', async () => {
     const relay = await startTestRelay();
     expect(await (await fetch(`${relay.url}/_relay/challenge`)).json()).toMatchObject({

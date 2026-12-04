@@ -25,6 +25,7 @@ import {
   type Frame,
   forwardableHeaders,
   type HeaderList,
+  healthPath,
   isOriginFormTarget,
   isSendableCloseCode,
   maxFramePayload,
@@ -578,6 +579,11 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     if (path === challengePath) {
       request.resume();
       issueChallenge(response);
+      return;
+    }
+    if (path === healthPath) {
+      request.resume();
+      sendJson(response, 200, { ok: true });
       return;
     }
     if (path.startsWith('/_relay/')) {
