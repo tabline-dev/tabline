@@ -423,6 +423,28 @@ describe('remote access through the relay', () => {
     expect((await fetch(`${relay.url}/`)).status).toBe(503);
   });
 
+  it('says which host name to connect by when the relay serves another one', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      stateDir: tempFolder('trk-relay-state-'),
+      enrollSecret: secret,
+      publicHost: 'tracker.example',
+    });
+    onTestFinished(() => relay.close());
+    const board = await startStandInBoard();
+    const key = newBoardKey();
+    await enroll(relay, key.publicKey);
+    const connector = connect(relay.url, key.privateKey, board.port);
+    await vi.waitFor(() => {
+      expect(connector.state()).toEqual({
+        tunnel: 'reconnecting',
+        lastError:
+          'The relay serves tracker.example, but this board reaches it as 127.0.0.1; run trk remote connect https://tracker.example',
+      });
+    });
+  });
+
   it('reconnects after the relay restarts', async () => {
     const { relay, connector, stateDir } = await tunnelThroughRelay();
     const port = Number(new URL(relay.url).port);

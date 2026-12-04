@@ -135,7 +135,11 @@ export function startConnector(options: ConnectorOptions): Connector {
         if (!stopped) openTunnel(proof);
       },
       (error: unknown) => {
-        retryLater(`Could not reach the relay: ${causeOf(error)}`);
+        retryLater(
+          error instanceof RelayHostMismatch
+            ? error.message
+            : `Could not reach the relay: ${causeOf(error)}`,
+        );
       },
     );
   };
@@ -311,10 +315,24 @@ async function proveToRelay(
   if (!response.ok || typeof nonce !== 'string') {
     throw new Error(`the relay answered ${String(response.status)} to the challenge`);
   }
+  const servedHost =
+    typeof body === 'object' && body !== null && 'host' in body ? body.host : undefined;
+  if (typeof servedHost === 'string' && servedHost !== relayHost) {
+    throw new RelayHostMismatch(servedHost, relayHost);
+  }
   return {
     nonce,
     signature: sign(null, challengeMessage(relayHost, nonce), privateKey).toString('base64'),
   };
+}
+
+class RelayHostMismatch extends Error {
+  constructor(servedHost: string, relayHost: string) {
+    super(
+      `The relay serves ${servedHost}, but this board reaches it as ${relayHost}; run trk remote connect https://${servedHost}`,
+    );
+    this.name = new.target.name;
+  }
 }
 
 function causeOf(error: unknown): string {
