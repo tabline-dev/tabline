@@ -1,3 +1,4 @@
+import { setTimeout as waitMs } from 'node:timers/promises';
 import { deletePlanItem, forgetStepStart, type PlanItem, type Session } from '@tracker/core';
 import { currentSessionOfCard, type StepSender } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
@@ -5,6 +6,8 @@ import { stepCancelledMessage } from './step-message.ts';
 import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
 
 export type SessionNotice = 'told' | 'not-told' | 'none';
+
+const interruptSettleMs = 250;
 
 function isInProgress(step: PlanItem): boolean {
   return step.startedAt !== null && !step.done;
@@ -21,6 +24,7 @@ async function tellSessionStepCancelled(
   if (pane.kind !== 'session-pane') return 'not-told';
   try {
     await sendKeyToPane(pane.tmux, pane.paneId, 'Escape');
+    await waitMs(interruptSettleMs);
     const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepCancelledMessage(cardId, step));
     return pasted === 'submitted' ? 'told' : 'not-told';
   } catch {
