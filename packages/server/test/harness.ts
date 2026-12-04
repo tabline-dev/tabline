@@ -45,6 +45,8 @@ export interface TestServerOptions {
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
   readonly botPoolWaits?: BotPoolWaits;
+  readonly resolveDomain?: (name: string) => Promise<readonly string[]>;
+  readonly relayUrlOf?: (domain: string) => string;
 }
 
 const telegramOutOfReach: TelegramConnector = () =>
@@ -98,6 +100,8 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { telegramCheckWaitMs: options.telegramCheckWaitMs }),
     ...(options.botPoolWaits === undefined ? {} : { botPoolWaits: options.botPoolWaits }),
+    resolveDomain: options.resolveDomain ?? (() => Promise.resolve([])),
+    relayUrlOf: options.relayUrlOf ?? (() => 'http://127.0.0.1:9'),
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

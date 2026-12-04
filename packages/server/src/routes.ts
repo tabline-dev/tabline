@@ -5,6 +5,7 @@ import type { DeviceAccess } from './device-access.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
+import type { RelayServer } from './relay-deploy/relay-server.ts';
 import type { RemoteAccess } from './remote-access.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
 import type { ProfileUpdater } from './telegram/profile-updater.ts';
@@ -37,6 +38,7 @@ export interface RouteContext {
   readonly contentType: string | null;
   readonly remote: RemoteAccess;
   readonly devices: DeviceAccess;
+  readonly relayServer: RelayServer;
   readonly viewer: Viewer;
 }
 

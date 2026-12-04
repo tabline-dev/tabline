@@ -50,6 +50,11 @@ import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
 import { startReconciling } from './reconcile.ts';
+import {
+  createRelayServer,
+  type DomainResolver,
+  type RelayServer,
+} from './relay-deploy/relay-server.ts';
 import { createRemoteAccess, type RemoteAccess } from './remote-access.ts';
 import {
   createRemoteAdmission,
@@ -113,6 +118,8 @@ export interface ServerOptions {
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
   readonly botPoolWaits?: BotPoolWaits;
+  readonly resolveDomain?: DomainResolver;
+  readonly relayUrlOf?: (domain: string) => string;
 }
 
 export interface RunningServer {
@@ -145,6 +152,7 @@ interface Setup {
   readonly profileUpdater: ProfileUpdater;
   readonly remote: RemoteAccess;
   readonly devices: DeviceAccess;
+  readonly relayServer: RelayServer;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -263,6 +271,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     admitsRemote: options.admitsRemote ?? createRemoteAdmission(devices.deviceOfToken),
     ...(options.remoteCheckMs === undefined ? {} : { checkMs: options.remoteCheckMs }),
   });
+  const relayServer = createRelayServer({
+    home: options.home,
+    env,
+    userHome,
+    ...(options.resolveDomain === undefined ? {} : { resolveDomain: options.resolveDomain }),
+    ...(options.relayUrlOf === undefined ? {} : { relayUrlOf: options.relayUrlOf }),
+  });
   const setup: Setup = {
     home: options.home,
     db,
@@ -295,6 +310,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     profileUpdater: updater,
     remote,
     devices,
+    relayServer,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -311,6 +327,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     token,
     close: async () => {
       stopBeating();
+      await relayServer.stop();
       await remote.stop();
       autoSender.stop();
       stopResuming();
@@ -500,6 +517,7 @@ async function dispatch(
     contentType: request.headers['content-type'] ?? null,
     remote: setup.remote,
     devices: setup.devices,
+    relayServer: setup.relayServer,
     viewer: requester.kind === 'remote' ? 'remote' : 'local',
   });
   if (result.file === undefined) sendJson(response, result.status, result.body);

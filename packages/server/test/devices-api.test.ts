@@ -290,6 +290,38 @@ describe('managing remote access only from the board machine', () => {
     expect((await paired.board.api('GET', '/api/remote/devices')).body).toHaveLength(1);
   });
 
+  it('refuses every own-server route through the tunnel even to a paired device', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
+    const refusals = await Promise.all([
+      remoteFetch(paired.relay, '/api/remote/server', token),
+      remoteFetch(paired.relay, '/api/remote/server', token, {
+        method: 'PUT',
+        body: JSON.stringify({ host: '203.0.113.10', domain: 'relay.example.com' }),
+      }),
+      remoteFetch(paired.relay, '/api/remote/server/keys', token),
+      remoteFetch(paired.relay, '/api/remote/server/host-key', token, post({})),
+      remoteFetch(
+        paired.relay,
+        '/api/remote/server/host-key/confirm',
+        token,
+        post({ fingerprint: 'SHA256:x' }),
+      ),
+      remoteFetch(paired.relay, '/api/remote/server/check', token, post({})),
+      remoteFetch(paired.relay, '/api/remote/server/deploy', token, post({})),
+      remoteFetch(paired.relay, '/api/remote/server/remove', token, post({})),
+      remoteFetch(paired.relay, '/api/remote/server/job', token),
+    ]);
+    for (const refusal of refusals) {
+      expect(refusal.status).toBe(403);
+      expect(await refusal.json()).toEqual({ error: "Only on the board's own machine" });
+    }
+    expect((await paired.board.api('GET', '/api/remote/server')).body).toMatchObject({
+      settings: null,
+    });
+  });
+
   it('answers revoking an unknown device with not found', async () => {
     const board = await startTestServer();
     expect(await board.api('DELETE', '/api/remote/devices/42')).toMatchObject({ status: 404 });

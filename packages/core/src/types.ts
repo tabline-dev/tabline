@@ -303,3 +303,61 @@ export interface Device {
   readonly createdAt: string;
   readonly lastSeenAt: string | null;
 }
+
+export interface RelayServerSettings {
+  readonly host: string;
+  readonly user: string;
+  readonly domain: string;
+  readonly keyPath: string | null;
+}
+
+export interface HostKeyView {
+  readonly type: string;
+  readonly fingerprint: string;
+}
+
+export interface HostKeyOffer extends HostKeyView {
+  readonly previous: HostKeyView | null;
+}
+
+export interface SshKeyChoice {
+  readonly name: string;
+  readonly path: string;
+}
+
+export interface SshKeyList {
+  readonly keys: readonly SshKeyChoice[];
+  readonly agent: boolean;
+}
+
+export interface ServerCheck {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly reason: string;
+}
+
+export type RelayJobKind = 'deploy' | 'remove';
+export type RelayJobState = 'running' | 'done' | 'failed';
+export type RelayStepState = 'pending' | 'running' | 'done' | 'failed';
+
+export interface RelayJobStep {
+  readonly name: string;
+  readonly state: RelayStepState;
+  readonly output: string;
+}
+
+export interface RelayJob {
+  readonly kind: RelayJobKind;
+  readonly state: RelayJobState;
+  readonly steps: readonly RelayJobStep[];
+  readonly error: string | null;
+}
+
+export interface RelayServerView {
+  readonly settings: RelayServerSettings | null;
+  readonly hostKey: HostKeyView | null;
+  readonly relayUrl: string | null;
+  readonly deployedVersion: string | null;
+  readonly boardRelayVersion: string;
+  readonly job: RelayJob | null;
+}

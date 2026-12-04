@@ -51,6 +51,7 @@ import {
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { questionRoutes } from './question-api.ts';
+import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
 import { remoteRoutes } from './remote-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { sendStepsToSession } from './send-steps.ts';
@@ -84,6 +85,7 @@ export const apiRoutes: readonly Route[] = [
   ...sessionTelegramRoutes,
   ...botProfileRoutes,
   ...remoteRoutes,
+  ...relayServerRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,
