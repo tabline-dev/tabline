@@ -4,6 +4,12 @@ import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import type { TelegramBot } from './types.ts';
 
+export const telegramBotReservationMinutes = 30;
+export const telegramBotReleaseRestSeconds = 30;
+
+const timeAgoSql = (amount: number, unit: string) =>
+  `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${String(amount)} ${unit}')`;
+
 export interface CreatedTelegramBot {
   readonly telegramBotId: string;
   readonly username: string;
@@ -17,6 +23,8 @@ function toTelegramBot(row: column.Row): TelegramBot {
     username: column.text(row, 'username'),
     token: column.text(row, 'token'),
     sessionId: column.nullableText(row, 'session_id'),
+    reservedFor: column.nullableText(row, 'reserved_for'),
+    reservedAt: column.nullableText(row, 'reserved_at'),
     createdAt: column.text(row, 'created_at'),
     releasedAt: column.nullableText(row, 'released_at'),
   };
@@ -41,11 +49,38 @@ export function addTelegramBot(db: DatabaseSync, created: CreatedTelegramBot): T
 export function freeTelegramBots(db: DatabaseSync): TelegramBot[] {
   return db
     .prepare(
-      `SELECT * FROM telegram_bot WHERE session_id IS NULL
+      `SELECT * FROM telegram_bot
+       WHERE session_id IS NULL
+         AND (reserved_at IS NULL OR reserved_at <= ${timeAgoSql(telegramBotReservationMinutes, 'minutes')})
+         AND (released_at IS NULL OR released_at <= ${timeAgoSql(telegramBotReleaseRestSeconds, 'seconds')})
        ORDER BY released_at IS NULL, released_at, created_at, id`,
     )
     .all()
     .map(toTelegramBot);
+}
+
+function botWithId(db: DatabaseSync, botId: number): TelegramBot {
+  const row = db.prepare('SELECT * FROM telegram_bot WHERE id = ?').get(botId);
+  if (row === undefined) throw new Error(`Bot ${String(botId)} is not stored`);
+  return toTelegramBot(row);
+}
+
+export function reserveTelegramBot(
+  db: DatabaseSync,
+  botId: number,
+  launchName: string,
+): TelegramBot {
+  db.prepare(`UPDATE telegram_bot SET reserved_for = ?, reserved_at = ${nowSql} WHERE id = ?`).run(
+    launchName,
+    botId,
+  );
+  return botWithId(db, botId);
+}
+
+export function cancelTelegramBotReservation(db: DatabaseSync, botId: number): void {
+  db.prepare(
+    'UPDATE telegram_bot SET reserved_for = NULL, reserved_at = NULL WHERE id = ? AND session_id IS NULL',
+  ).run(botId);
 }
 
 export function telegramBotOfSession(db: DatabaseSync, sessionId: string): TelegramBot | null {
@@ -57,16 +92,19 @@ export function bindTelegramBot(
   db: DatabaseSync,
   telegramBotId: string,
   sessionId: string,
+  predecessorId: string | null = null,
 ): TelegramBot | null {
   return inTransaction(db, () => {
     const bot = botWithTelegramId(db, telegramBotId);
     if (bot === null) return null;
     if (bot.sessionId === sessionId) return bot;
+    if (bot.sessionId !== null && bot.sessionId !== predecessorId) return null;
     releaseTelegramBotOfSession(db, sessionId);
-    db.prepare('UPDATE telegram_bot SET session_id = ?, released_at = NULL WHERE id = ?').run(
-      sessionId,
-      bot.id,
-    );
+    db.prepare(
+      `UPDATE telegram_bot
+       SET session_id = ?, released_at = NULL, reserved_for = NULL, reserved_at = NULL
+       WHERE id = ?`,
+    ).run(sessionId, bot.id);
     return botWithTelegramId(db, telegramBotId);
   });
 }

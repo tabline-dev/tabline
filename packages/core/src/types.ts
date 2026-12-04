@@ -229,6 +229,8 @@ export interface TelegramBot {
   readonly username: string;
   readonly token: string;
   readonly sessionId: string | null;
+  readonly reservedFor: string | null;
+  readonly reservedAt: string | null;
   readonly createdAt: string;
   readonly releasedAt: string | null;
 }

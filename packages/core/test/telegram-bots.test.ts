@@ -5,9 +5,11 @@ import { recordSession } from '../src/sessions.ts';
 import {
   addTelegramBot,
   bindTelegramBot,
+  cancelTelegramBotReservation,
   countTelegramBots,
   freeTelegramBots,
   releaseTelegramBotOfSession,
+  reserveTelegramBot,
   telegramBotOfSession,
 } from '../src/telegram-bots.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -43,6 +45,20 @@ function releasedAt(db: DatabaseSync, botId: number, when: string): void {
   db.prepare('UPDATE telegram_bot SET released_at = ? WHERE id = ?').run(when, botId);
 }
 
+function ageRelease(db: DatabaseSync, botId: number, seconds: number): void {
+  db.prepare(
+    `UPDATE telegram_bot SET released_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' seconds') WHERE id = ?`,
+  ).run(seconds, botId);
+}
+
+function ageReservation(db: DatabaseSync, botId: number, minutes: number): void {
+  db.prepare(
+    `UPDATE telegram_bot SET reserved_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' minutes') WHERE id = ?`,
+  ).run(minutes, botId);
+}
+
+const freeIds = (db: DatabaseSync) => freeTelegramBots(db).map((bot) => bot.id);
+
 describe('telegram bot pool', () => {
   it('stores a created bot as free and never used', () => {
     const db = withSessions();
@@ -52,6 +68,8 @@ describe('telegram bot pool', () => {
       username: 'trk_00000001_bot',
       token: `7000000001:${'A'.repeat(35)}`,
       sessionId: null,
+      reservedFor: null,
+      reservedAt: null,
       releasedAt: null,
     });
     expect(freeTelegramBots(db)).toEqual([bot]);
@@ -69,11 +87,20 @@ describe('telegram bot pool', () => {
     expect(freeTelegramBots(db)).toEqual([]);
   });
 
-  it('moves a bound bot to the session that binds it next', () => {
+  it('never moves a bot bound to another session', () => {
     const db = withSessions();
     const bot = addBot(db, 1);
     bindTelegramBot(db, bot.telegramBotId, firstSession);
-    bindTelegramBot(db, bot.telegramBotId, secondSession);
+    expect(bindTelegramBot(db, bot.telegramBotId, secondSession)).toBeNull();
+    expect(telegramBotOfSession(db, firstSession)?.id).toBe(bot.id);
+    expect(telegramBotOfSession(db, secondSession)).toBeNull();
+  });
+
+  it('moves a bot to the session that succeeds its session in the same process', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    bindTelegramBot(db, bot.telegramBotId, firstSession);
+    bindTelegramBot(db, bot.telegramBotId, secondSession, firstSession);
     expect(telegramBotOfSession(db, firstSession)).toBeNull();
     expect(telegramBotOfSession(db, secondSession)?.id).toBe(bot.id);
   });
@@ -85,7 +112,8 @@ describe('telegram bot pool', () => {
     bindTelegramBot(db, first.telegramBotId, firstSession);
     bindTelegramBot(db, second.telegramBotId, firstSession);
     expect(telegramBotOfSession(db, firstSession)?.id).toBe(second.id);
-    expect(freeTelegramBots(db).map((bot) => bot.id)).toEqual([first.id]);
+    ageRelease(db, first.id, 31);
+    expect(freeIds(db)).toEqual([first.id]);
   });
 
   it('ignores binding a bot it does not know', () => {
@@ -102,7 +130,18 @@ describe('telegram bot pool', () => {
     expect(released).toMatchObject({ id: bot.id, sessionId: null });
     expect(released?.releasedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(telegramBotOfSession(db, firstSession)).toBeNull();
-    expect(freeTelegramBots(db).map((free) => free.id)).toEqual([bot.id]);
+  });
+
+  it('does not offer a bot released less than 30 seconds ago', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    bindTelegramBot(db, bot.telegramBotId, firstSession);
+    releaseTelegramBotOfSession(db, firstSession);
+    expect(freeIds(db)).toEqual([]);
+    ageRelease(db, bot.id, 29);
+    expect(freeIds(db)).toEqual([]);
+    ageRelease(db, bot.id, 31);
+    expect(freeIds(db)).toEqual([bot.id]);
   });
 
   it('releases nothing for a session without a bot', () => {
@@ -118,11 +157,7 @@ describe('telegram bot pool', () => {
     const releasedEarlier = addBot(db, 3);
     releasedAt(db, releasedLater.id, '2026-12-02T10:00:00.000Z');
     releasedAt(db, releasedEarlier.id, '2026-12-01T10:00:00.000Z');
-    expect(freeTelegramBots(db).map((bot) => bot.id)).toEqual([
-      releasedEarlier.id,
-      releasedLater.id,
-      neverUsed.id,
-    ]);
+    expect(freeIds(db)).toEqual([releasedEarlier.id, releasedLater.id, neverUsed.id]);
   });
 
   it('frees the bot of a session that is deleted', () => {
@@ -130,6 +165,40 @@ describe('telegram bot pool', () => {
     const bot = addBot(db, 1);
     bindTelegramBot(db, bot.telegramBotId, firstSession);
     db.prepare('DELETE FROM session WHERE id = ?').run(firstSession);
-    expect(freeTelegramBots(db).map((free) => free.id)).toEqual([bot.id]);
+    expect(freeIds(db)).toEqual([bot.id]);
+  });
+
+  it('holds a reserved bot for its launch for 30 minutes', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    expect(reserveTelegramBot(db, bot.id, 'trk-0a1b2c3d')).toMatchObject({
+      reservedFor: 'trk-0a1b2c3d',
+    });
+    expect(freeIds(db)).toEqual([]);
+    ageReservation(db, bot.id, 29);
+    expect(freeIds(db)).toEqual([]);
+    ageReservation(db, bot.id, 31);
+    expect(freeIds(db)).toEqual([bot.id]);
+  });
+
+  it('frees a reservation that is cancelled', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-0a1b2c3d');
+    cancelTelegramBotReservation(db, bot.id);
+    expect(freeIds(db)).toEqual([bot.id]);
+  });
+
+  it('ends the reservation when the bot is bound to its session', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-0a1b2c3d');
+    expect(bindTelegramBot(db, bot.telegramBotId, firstSession)).toMatchObject({
+      reservedFor: null,
+      reservedAt: null,
+    });
+    releaseTelegramBotOfSession(db, firstSession);
+    ageRelease(db, bot.id, 31);
+    expect(freeIds(db)).toEqual([bot.id]);
   });
 });

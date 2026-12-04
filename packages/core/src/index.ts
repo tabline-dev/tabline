@@ -150,10 +150,14 @@ export {
   addTelegramBot,
   bindTelegramBot,
   type CreatedTelegramBot,
+  cancelTelegramBotReservation,
   countTelegramBots,
   freeTelegramBots,
   releaseTelegramBotOfSession,
+  reserveTelegramBot,
   telegramBotOfSession,
+  telegramBotReleaseRestSeconds,
+  telegramBotReservationMinutes,
 } from './telegram-bots.ts';
 export { inTransaction } from './transaction.ts';
 export {
