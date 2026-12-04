@@ -74,10 +74,10 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
     },
     claim: (code, name) => {
       forgetExpired();
-      if (failures.length >= claimFailureLimit) {
-        throw new HttpError(429, 'Too many failed pairing attempts; try again later');
-      }
       if (!takeCode(code)) {
+        if (failures.length >= claimFailureLimit) {
+          throw new HttpError(429, 'Too many failed pairing attempts; try again later');
+        }
         failures.push(now());
         throw new HttpError(403, stalePairingLink);
       }

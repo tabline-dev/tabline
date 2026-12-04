@@ -141,13 +141,14 @@ describe('pairing a device by its one-time link', () => {
     expect(await again.json()).toEqual({ error: 'This pairing link is no longer valid' });
   });
 
-  it('stops answering claims after ten failed ones', async () => {
+  it('throttles failed claims after ten but still pairs with a fresh code', async () => {
     const paired = await boardBehindRelay();
     for (let attempt = 0; attempt < 10; attempt += 1) {
       expect((await claim(paired.relay, `wrong-${String(attempt)}`)).status).toBe(403);
     }
+    expect((await claim(paired.relay, 'wrong-again')).status).toBe(429);
     const { code } = await pairingLink(paired.board);
-    expect((await claim(paired.relay, code)).status).toBe(429);
+    expect((await claim(paired.relay, code)).status).toBe(200);
   });
 
   it('lists a paired device with when it was paired and last seen', async () => {

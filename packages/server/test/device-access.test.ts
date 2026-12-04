@@ -85,15 +85,29 @@ describe('pairing a device with a one-time code', () => {
     expect(refusalOf(() => devices.claim(code, 'Phone')).status).toBe(403);
   });
 
-  it('refuses every claim after ten failed ones within fifteen minutes, then accepts again', () => {
+  it('answers failed claims beyond ten within fifteen minutes as too many, then as invalid again', () => {
     const { devices, clock } = deviceAccess();
     for (let attempt = 0; attempt < 10; attempt += 1) {
       expect(claimWithWrongCode(devices).status).toBe(403);
     }
-    const { code } = devices.startPairing();
-    expect(refusalOf(() => devices.claim(code, 'Phone')).status).toBe(429);
+    expect(claimWithWrongCode(devices).status).toBe(429);
     clock.advance(15 * 60_000 + 1);
+    expect(claimWithWrongCode(devices).status).toBe(403);
+  });
+
+  it('pairs with a fresh code while the failure limit is reached', () => {
+    const { devices } = deviceAccess();
+    for (let attempt = 0; attempt < 12; attempt += 1) claimWithWrongCode(devices);
+    expect(claimWithWrongCode(devices).status).toBe(429);
     expect(devices.claim(devices.startPairing().code, 'Phone')).not.toBe('');
+  });
+
+  it('refuses an expired code as too many while the failure limit is reached', () => {
+    const { devices, clock } = deviceAccess();
+    const { code } = devices.startPairing();
+    for (let attempt = 0; attempt < 10; attempt += 1) claimWithWrongCode(devices);
+    clock.advance(5 * 60_000 + 1);
+    expect(refusalOf(() => devices.claim(code, 'Phone')).status).toBe(429);
   });
 
   it('forgets failures older than fifteen minutes', () => {
