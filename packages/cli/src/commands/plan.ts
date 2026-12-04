@@ -4,6 +4,7 @@ import {
   deletePlanItem,
   editPlanItem,
   listPlanItems,
+  movePlanItem,
   PlanItemNotFound,
   setPlanItemDone,
   startPlanItem,
@@ -20,6 +21,7 @@ const usage = {
   add: 'trk plan add "<text>" [--card <id>]',
   edit: 'trk plan edit <n> "<text>" [--card <id>]',
   remove: 'trk plan remove <n> [--card <id>]',
+  move: 'trk plan move <n> <to> [--card <id>]',
 } as const;
 
 export const planUsage = Object.values(usage).join('\n');
@@ -41,6 +43,8 @@ export function runPlanCommand(args: readonly string[], context: Context): numbe
       return editItem(rest, context);
     case 'remove':
       return removeItem(rest, context);
+    case 'move':
+      return moveItem(rest, context);
     default:
       throw new UsageError(`Usage:\n${planUsage}`);
   }
@@ -102,5 +106,16 @@ function removeItem(args: readonly string[], context: Context): number {
   const item = listPlanItems(context.db, cardId).find((shown) => shown.position === position);
   if (item === undefined) throw new PlanItemNotFound(cardId, position);
   context.io.out(`Removed ${formatPlanItem(deletePlanItem(context.db, cardId, item.id))}`);
+  return 0;
+}
+
+function moveItem(args: readonly string[], context: Context): number {
+  const { values, positionals } = parsePlanArgs(args, usage.move);
+  const from = parsePositiveInteger(positionals[0], 'a plan item number', usage.move);
+  const to = parsePositiveInteger(positionals[1], 'a plan item number', usage.move);
+  const cardId = resolveCardId(context, values.card, usage.move);
+  const moved = movePlanItem(context.db, cardId, from, to).find((item) => item.position === to);
+  if (moved === undefined) throw new PlanItemNotFound(cardId, to);
+  context.io.out(formatPlanItem(moved));
   return 0;
 }

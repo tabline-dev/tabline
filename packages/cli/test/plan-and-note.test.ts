@@ -77,6 +77,25 @@ describe('trk plan', () => {
     ).toBe('[ ] 2. Patch the cookie\n');
   });
 
+  it('moves an item to the position the agent will do it in and echoes it there', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'add', 'Ship', '--card', '1']);
+    expect(sandbox.run(['plan', 'move', '3', '1', '--card', '1']).stdout).toBe('[ ] 1. Ship\n');
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      expect(listPlanItems(db, 1).map((item) => item.text)).toEqual(['Ship', 'Reproduce', 'Patch']);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('refuses to move an item to a position the card does not have', () => {
+    expect(sandboxWithCard().run(['plan', 'move', '1', '3', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'trk: Card #1 has no plan item 3\n',
+    });
+  });
+
   it('removes an item and numbers the rest without a gap', () => {
     const sandbox = sandboxWithCard();
     sandbox.run(['plan', 'add', 'Ship', '--card', '1']);

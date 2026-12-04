@@ -107,7 +107,7 @@ After `/clear` the new session keeps the card only when Claude Code exports `CLA
 
 A session started outside tmux cannot be shown in the browser and in its own terminal at once: moving it into the board ends it in the original terminal. Start sessions with `trk run` when you want both, since a tmux session can be attached from a normal terminal and from the board together.
 
-Step numbers can change when someone reorders or deletes steps on the board; `trk plan check`, `uncheck`, `edit` and `remove` echo the step they touched so an agent can notice.
+The plan's order is the order the session works in. Drag steps on the board to change it; a session that takes a step out of turn moves it first with `trk plan move <n> <to>`, and Send open steps asks for the steps in that order. Step numbers can change when someone reorders or deletes steps; `trk plan check`, `uncheck`, `edit`, `remove` and `move` echo the step they touched so an agent can notice.
 
 ## License
 
