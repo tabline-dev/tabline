@@ -19,6 +19,7 @@ import {
   recordStop,
   recordToolActivity,
   rememberClaudeArgs,
+  replaceClaudeArgs,
   type SessionSighting,
   sessionsOfCard,
   setSessionState,
@@ -75,6 +76,13 @@ describe('recordSession', () => {
       'x',
     ]);
     expect(rememberClaudeArgs(db, 's1', ['--model', 'y']).claudeArgs).toEqual(['--channels', 'x']);
+  });
+
+  it('replaces the remembered launch arguments when asked to', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    rememberClaudeArgs(db, 's1', ['--channels', 'x']);
+    expect(replaceClaudeArgs(db, 's1', ['--model', 'y']).claudeArgs).toEqual(['--model', 'y']);
   });
 
   it('stores the Claude Code process id of the latest sighting', () => {

@@ -111,6 +111,18 @@ export function rememberClaudeArgs(
   return getSession(db, sessionId);
 }
 
+export function replaceClaudeArgs(
+  db: DatabaseSync,
+  sessionId: string,
+  claudeArgs: readonly string[],
+): Session {
+  db.prepare('UPDATE session SET claude_args = ? WHERE id = ?').run(
+    JSON.stringify(claudeArgs),
+    sessionId,
+  );
+  return getSession(db, sessionId);
+}
+
 export function pidSightedLaterByAnotherSession(
   db: DatabaseSync,
   sessionId: string,

@@ -2,8 +2,7 @@ import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import type { TelegramPrerequisites } from '@tracker/core';
 import { isJsonObject } from '../http-json.ts';
-
-export const telegramPluginName = 'telegram@claude-plugins-official';
+import { telegramPluginName } from './telegram-channel.ts';
 
 export function telegramPrerequisites(
   env: NodeJS.ProcessEnv,

@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 export function trackerHome(env: NodeJS.ProcessEnv = process.env): string {
   const override = env['TRK_HOME'];
@@ -32,4 +32,12 @@ export function telegramBotsFolder(home: string): string {
 
 export function telegramBotFolder(home: string, telegramBotId: string): string {
   return join(telegramBotsFolder(home), telegramBotId);
+}
+
+export function telegramBotIdOfFolder(home: string, folder: string): string | null {
+  if (folder === '') return null;
+  const resolved = resolve(folder);
+  if (dirname(resolved) !== resolve(telegramBotsFolder(home))) return null;
+  const telegramBotId = basename(resolved);
+  return /^[0-9]+$/.test(telegramBotId) ? telegramBotId : null;
 }

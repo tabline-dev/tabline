@@ -4,6 +4,7 @@ import {
   errorLogPath,
   telegramAccountPath,
   telegramBotFolder,
+  telegramBotIdOfFolder,
   telegramBotsFolder,
   telegramFolder,
   trackerHome,
@@ -37,5 +38,22 @@ describe('file locations', () => {
   it('keeps each Telegram bot in a folder named by its bot id under telegram/bots', () => {
     expect(telegramBotsFolder('/tmp/trk')).toBe('/tmp/trk/telegram/bots');
     expect(telegramBotFolder('/tmp/trk', '7000000001')).toBe('/tmp/trk/telegram/bots/7000000001');
+  });
+
+  it('reads the bot id back from a bot folder of this tracker home', () => {
+    expect(telegramBotIdOfFolder('/tmp/trk', '/tmp/trk/telegram/bots/7000000001')).toBe(
+      '7000000001',
+    );
+    expect(telegramBotIdOfFolder('/tmp/trk', '/tmp/trk/telegram/bots/7000000001/')).toBe(
+      '7000000001',
+    );
+  });
+
+  it('reads no bot id from a folder outside the bots folder or not named by a bot id', () => {
+    expect(telegramBotIdOfFolder('/tmp/trk', '/home/ada/.claude/channels/telegram')).toBeNull();
+    expect(telegramBotIdOfFolder('/tmp/trk', '/tmp/other/telegram/bots/7000000001')).toBeNull();
+    expect(telegramBotIdOfFolder('/tmp/trk', '/tmp/trk/telegram/bots/../bots/x')).toBeNull();
+    expect(telegramBotIdOfFolder('/tmp/trk', '/tmp/trk/telegram/bots/1/2')).toBeNull();
+    expect(telegramBotIdOfFolder('/tmp/trk', '')).toBeNull();
   });
 });
