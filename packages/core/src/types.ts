@@ -221,6 +221,7 @@ export interface TelegramStatus {
   readonly state: TelegramState;
   readonly account: TelegramAccountSummary | null;
   readonly prerequisites: TelegramPrerequisites;
+  readonly viewer: Viewer;
 }
 
 export interface TelegramBot {

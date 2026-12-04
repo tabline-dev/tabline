@@ -34,6 +34,7 @@ function status(
     state,
     account: state === 'signed-in' || state === 'session-expired' ? account : null,
     prerequisites: allInstalled,
+    viewer: 'local',
     ...overrides,
   };
 }
@@ -184,6 +185,46 @@ describe('TelegramSetting', () => {
     render(<TelegramSetting />);
     expect(await screen.findByText('Install Bun: https://bun.sh')).toBeDefined();
     expect(screen.queryByText(/Install the Telegram plugin/)).toBeNull();
+  });
+
+  it('shows a paired device the account read-only and sends it to the board machine to sign in or out', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(
+      status('signed-in', { account: { ...account, phone: null }, viewer: 'remote' }),
+    );
+    render(<TelegramSetting />);
+    expect(await screen.findByText('Signed in as @ada')).toBeDefined();
+    expect(
+      screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
+    expect(await screen.findByLabelText('Reply instructions for every session')).toBeDefined();
+  });
+
+  it('shows a paired device no sign-in form while the board is signed out', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('signed-out', { viewer: 'remote' }));
+    render(<TelegramSetting />);
+    expect(await screen.findByText('Not signed in.')).toBeDefined();
+    expect(
+      screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
+    ).toBeDefined();
+    expect(screen.queryByLabelText('api_id')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
+  });
+
+  it('shows a paired device no code field or Start over while the board waits for the code', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('awaiting-code', { viewer: 'remote' }));
+    render(<TelegramSetting />);
+    expect(await screen.findByText('Signing in: Telegram waits for the login code.')).toBeDefined();
+    expect(screen.queryByLabelText('Login code')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
+  });
+
+  it('shows a paired device an expired session without Sign in again or Disconnect', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('session-expired', { viewer: 'remote' }));
+    render(<TelegramSetting />);
+    expect(await screen.findByText('Telegram signed this board out.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Sign in again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
   });
 
   it('shows why the status could not be loaded', async () => {

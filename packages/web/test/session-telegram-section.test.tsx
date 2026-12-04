@@ -20,6 +20,7 @@ function accountIs(state: TelegramState): void {
     state,
     account: null,
     prerequisites: { plugin: true, bun: true },
+    viewer: 'local',
   });
 }
 

@@ -1,12 +1,17 @@
+import type { TelegramStatus } from '@tracker/core';
 import { requiredPositiveInteger, requiredSecret, requiredText } from '../fields.ts';
 import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
 import { telegramPrerequisites } from './prerequisites.ts';
 
 async function telegramStatus(context: RouteContext): Promise<RouteResult> {
-  return ok({
-    ...(await context.telegram.status()),
+  const { state, account } = await context.telegram.status();
+  const status: TelegramStatus = {
+    state,
+    account: account === null || context.viewer === 'local' ? account : { ...account, phone: null },
     prerequisites: telegramPrerequisites(context.env, context.userHome),
-  });
+    viewer: context.viewer,
+  };
+  return ok(status);
 }
 
 export const telegramRoutes: readonly Route[] = [

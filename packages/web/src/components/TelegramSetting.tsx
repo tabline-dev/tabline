@@ -1,6 +1,7 @@
 import type {
   TelegramAccountSummary,
   TelegramPrerequisites,
+  TelegramState,
   TelegramStatus,
 } from '@tracker/core/types';
 import { type SyntheticEvent, useEffect, useId, useState } from 'react';
@@ -218,6 +219,10 @@ function DisconnectButton({ onStatus }: { readonly onStatus: StatusChange }) {
   );
 }
 
+function signedInLine(account: TelegramAccountSummary | null): string {
+  return account === null ? 'Signed in' : `Signed in as ${accountName(account)}`;
+}
+
 function SignedIn({
   account,
   onStatus,
@@ -228,11 +233,40 @@ function SignedIn({
   return (
     <>
       <div className="settings-row">
-        <span>{account === null ? 'Signed in' : `Signed in as ${accountName(account)}`}</span>
+        <span>{signedInLine(account)}</span>
         <DisconnectButton onStatus={onStatus} />
       </div>
       <ReplyInstructions />
       <BotProfileSetting />
+    </>
+  );
+}
+
+const remoteStateLines: Readonly<Record<TelegramState, string>> = {
+  'signed-out': 'Not signed in.',
+  'awaiting-code': 'Signing in: Telegram waits for the login code.',
+  'awaiting-password': 'Signing in: Telegram waits for the two-step password.',
+  'signed-in': 'Signed in',
+  'session-expired': 'Telegram signed this board out.',
+};
+
+function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) {
+  return (
+    <>
+      <div className="settings-row">
+        <span>
+          {status.state === 'signed-in'
+            ? signedInLine(status.account)
+            : remoteStateLines[status.state]}
+        </span>
+      </div>
+      <p className="muted">Sign in or disconnect Telegram on the board's own machine</p>
+      {status.state === 'signed-in' && (
+        <>
+          <ReplyInstructions />
+          <BotProfileSetting />
+        </>
+      )}
     </>
   );
 }
@@ -321,6 +355,7 @@ function TelegramStep({
   readonly status: TelegramStatus;
   readonly onStatus: StatusChange;
 }) {
+  if (status.viewer === 'remote') return <SeenFromAnotherDevice status={status} />;
   switch (status.state) {
     case 'signed-out':
       return <SignInForm onStatus={onStatus} />;

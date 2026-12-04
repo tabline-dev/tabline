@@ -13,6 +13,7 @@ import {
   tempHome,
 } from './harness.ts';
 import { configureRemote, enrolledRelay, tunnelOf } from './relay-harness.ts';
+import { fakeTelegram } from './telegram/fake-telegram.ts';
 import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux } from './tmux-harness.ts';
 
@@ -326,6 +327,29 @@ describe('managing the Telegram account only from the board machine', () => {
     expect(await status.json()).toMatchObject({ state: 'signed-out' });
     const instructions = await remoteFetch(paired.relay, '/api/telegram/instructions', token);
     expect(instructions.status).toBe(200);
+  });
+});
+
+describe('the Telegram account seen through the tunnel', () => {
+  it('shows a paired device the account without its phone number and tells it is remote', async () => {
+    const paired = await boardBehindRelay({ telegramConnector: fakeTelegram().connect });
+    await paired.board.api('POST', '/api/telegram/sign-in', {
+      apiId: 12345,
+      apiHash: 'abc123hash',
+      phone: '+15550001111',
+    });
+    await paired.board.api('POST', '/api/telegram/code', { code: '24680' });
+    const token = await pairDevice(paired);
+    const remote = await remoteFetch(paired.relay, '/api/telegram', token);
+    expect(await remote.json()).toMatchObject({
+      state: 'signed-in',
+      account: { userId: '777000123', username: 'ada', phone: null },
+      viewer: 'remote',
+    });
+    expect((await paired.board.api('GET', '/api/telegram')).body).toMatchObject({
+      account: { phone: '15550001111' },
+      viewer: 'local',
+    });
   });
 });
 

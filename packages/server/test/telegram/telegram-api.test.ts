@@ -33,7 +33,12 @@ describe('Telegram API', () => {
     const { server } = await startBoard();
     expect(await server.api('GET', '/api/telegram')).toEqual({
       status: 200,
-      body: { state: 'signed-out', account: null, prerequisites: { plugin: false, bun: false } },
+      body: {
+        state: 'signed-out',
+        account: null,
+        prerequisites: { plugin: false, bun: false },
+        viewer: 'local',
+      },
     });
   });
 
