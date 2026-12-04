@@ -10,6 +10,7 @@ import type {
   SessionSummary,
   Space,
   SpaceFolderCheck,
+  TelegramStatus,
   UsageSnapshot,
 } from '@tracker/core/types';
 import { currentToken, rejectToken } from './token.ts';
@@ -134,6 +135,32 @@ export function checkSpaceFolder(path: string): Promise<SpaceFolderCheck> {
 
 export async function deleteSpace(spaceId: number): Promise<void> {
   await request('DELETE', spacePath(spaceId));
+}
+
+export interface TelegramSignIn {
+  readonly apiId: number;
+  readonly apiHash: string;
+  readonly phone: string;
+}
+
+export function getTelegramStatus(): Promise<TelegramStatus> {
+  return request('GET', '/api/telegram') as Promise<TelegramStatus>;
+}
+
+export function signInToTelegram(signIn: TelegramSignIn): Promise<TelegramStatus> {
+  return request('POST', '/api/telegram/sign-in', signIn) as Promise<TelegramStatus>;
+}
+
+export function sendTelegramCode(code: string): Promise<TelegramStatus> {
+  return request('POST', '/api/telegram/code', { code }) as Promise<TelegramStatus>;
+}
+
+export function sendTelegramPassword(password: string): Promise<TelegramStatus> {
+  return request('POST', '/api/telegram/password', { password }) as Promise<TelegramStatus>;
+}
+
+export function disconnectTelegram(): Promise<TelegramStatus> {
+  return request('DELETE', '/api/telegram') as Promise<TelegramStatus>;
 }
 
 export function getTerminalTheme(): Promise<SystemTerminalTheme> {

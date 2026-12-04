@@ -4,13 +4,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { addProject, checkSpaceFolder, createSpace, updateSpace, deleteSpace } = vi.hoisted(() => ({
-  addProject: vi.fn(),
-  checkSpaceFolder: vi.fn(),
-  createSpace: vi.fn(),
-  updateSpace: vi.fn(),
-  deleteSpace: vi.fn(),
-}));
+const { addProject, checkSpaceFolder, createSpace, updateSpace, deleteSpace, getTelegramStatus } =
+  vi.hoisted(() => ({
+    addProject: vi.fn(),
+    getTelegramStatus: vi.fn(),
+    checkSpaceFolder: vi.fn(),
+    createSpace: vi.fn(),
+    updateSpace: vi.fn(),
+    deleteSpace: vi.fn(),
+  }));
 const systemTerminal: { state: SystemTerminalThemeState } = vi.hoisted(() => ({
   state: { status: 'loading' },
 }));
@@ -21,6 +23,7 @@ vi.mock('../src/api/client.ts', () => ({
   createSpace,
   updateSpace,
   deleteSpace,
+  getTelegramStatus,
 }));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
   useSystemTerminalTheme: () => systemTerminal.state,
@@ -58,6 +61,8 @@ describe('SettingsView', () => {
       mock.mockResolvedValue(undefined);
     }
     systemTerminal.state = { status: 'ready', theme: recordedSystemTheme };
+    getTelegramStatus.mockReset();
+    getTelegramStatus.mockReturnValue(new Promise(() => undefined));
   });
 
   it('shows its groups in order under one heading', () => {
@@ -68,6 +73,7 @@ describe('SettingsView', () => {
     ).toEqual([
       'Appearance',
       'Notifications',
+      'Telegram',
       'Spaces',
       'Projects',
       'Session states',

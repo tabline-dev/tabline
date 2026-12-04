@@ -24,6 +24,7 @@ import { AddProjectForm } from './AddProjectForm.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
+import { TelegramSetting } from './TelegramSetting.tsx';
 
 const themeLabels: Readonly<Record<Theme, string>> = {
   system: 'System',
@@ -280,6 +281,9 @@ export function SettingsView({ projects, spaces, notifications }: SettingsViewPr
       </SettingsGroup>
       <SettingsGroup id="notifications" title="Notifications">
         <NotificationsSetting notifications={notifications} />
+      </SettingsGroup>
+      <SettingsGroup id="telegram" title="Telegram">
+        <TelegramSetting />
       </SettingsGroup>
       <SettingsGroup id="spaces" title="Spaces">
         <SpacesSetting spaces={spaces} />

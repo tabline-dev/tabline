@@ -20,6 +20,7 @@ const client = vi.hoisted(() => ({
   pauseSession: vi.fn(),
   updateCard: vi.fn(),
   endSession: vi.fn(),
+  getTelegramStatus: vi.fn(),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),
@@ -115,6 +116,7 @@ const cardsLoaded = () => screen.findByRole('button', { name: '2 need you' });
 describe('Workbench', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
     client.listSpaces.mockResolvedValue(spaces);
@@ -827,6 +829,7 @@ describe('Workbench views', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
     client.listSpaces.mockResolvedValue(spaces);
@@ -1059,6 +1062,7 @@ describe('Workbench on a phone', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
     client.listSpaces.mockResolvedValue(spaces);
