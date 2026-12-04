@@ -19,6 +19,7 @@ const {
   listCards,
   listSessions,
   moveSession,
+  resumeMachineSession,
   startSession,
 } = await import('../src/api/client.ts');
 const { listenToLaunchNotices } = await import('../src/launch-notices.ts');
@@ -192,11 +193,13 @@ describe('client requests', () => {
     expect(await startSession(1, null)).toMatchObject({ target: 'trk-1' });
     answer(201, { target: 'trk-2', sessionId: 's1', telegramNotice: 'No bot either' });
     await moveSession('s1');
+    answer(201, { target: 'trk-5', sessionId: 's2', cardId: 3, telegramNotice: 'From the list' });
+    expect(await resumeMachineSession('s2')).toMatchObject({ cardId: 3 });
     answer(201, { target: 'trk-3', sessionId: null });
     await startSession(1, null);
     stopListening();
     answer(201, { target: 'trk-4', sessionId: null, telegramNotice: 'Unheard' });
     await startSession(1, null);
-    expect(heard).toEqual(['Started without a bot', 'No bot either']);
+    expect(heard).toEqual(['Started without a bot', 'No bot either', 'From the list']);
   });
 });

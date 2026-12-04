@@ -277,8 +277,8 @@ export interface Launched {
   readonly telegramNotice?: string;
 }
 
-async function launch(path: string, body: object): Promise<Launched> {
-  const launched = (await request('POST', path, body)) as Launched;
+async function launch<T extends Launched>(path: string, body: object): Promise<T> {
+  const launched = (await request('POST', path, body)) as T;
   if (launched.telegramNotice !== undefined) announceLaunchNotice(launched.telegramNotice);
   return launched;
 }
@@ -370,7 +370,7 @@ export interface ResumedSession extends Launched {
 }
 
 export function resumeMachineSession(sessionId: string): Promise<ResumedSession> {
-  return request('POST', `${sessionPath(sessionId)}/resume`, {}) as Promise<ResumedSession>;
+  return launch<ResumedSession>(`${sessionPath(sessionId)}/resume`, {});
 }
 
 const sessionHasCardStatus = 409;
