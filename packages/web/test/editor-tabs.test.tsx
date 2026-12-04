@@ -5,9 +5,23 @@ import { describe, expect, it, vi } from 'vitest';
 import { type EditorTab, EditorTabs } from '../src/components/EditorTabs.tsx';
 
 const tabs: readonly EditorTab[] = [
-  { cardId: 1, title: 'Rate limiter', projectName: 'api', group: 'needs-you', summary: null },
-  { cardId: 2, title: 'Dark theme', projectName: 'web', group: 'working', summary: null },
-  { cardId: 3, title: '#3', projectName: null, group: null, summary: null },
+  {
+    cardId: 1,
+    title: 'Rate limiter',
+    projectName: 'api',
+    group: 'needs-you',
+    summary: null,
+    outsideSpace: false,
+  },
+  {
+    cardId: 2,
+    title: 'Dark theme',
+    projectName: 'web',
+    group: 'working',
+    summary: null,
+    outsideSpace: false,
+  },
+  { cardId: 3, title: '#3', projectName: null, group: null, summary: null, outsideSpace: false },
 ];
 
 function renderTabs(activeCardId: number | null = 2) {
@@ -41,6 +55,45 @@ describe('EditorTabs', () => {
     renderTabs(3);
     expect(scrolled).toHaveBeenLastCalledWith('editor-tab-3');
     scrollIntoView.mockRestore();
+  });
+
+  it('dims a tab whose card is outside the chosen space and says so', () => {
+    render(
+      <EditorTabs
+        tabs={[
+          {
+            cardId: 5,
+            title: 'Elsewhere',
+            projectName: 'site',
+            group: null,
+            summary: null,
+            outsideSpace: true,
+          },
+          {
+            cardId: 6,
+            title: 'Here',
+            projectName: 'api',
+            group: null,
+            summary: null,
+            outsideSpace: false,
+          },
+        ]}
+        activeCardId={6}
+        panelId="card-editor"
+        onActivate={vi.fn()}
+        onClose={vi.fn()}
+        onAddSession={vi.fn()}
+        onMove={vi.fn()}
+        onSessionRefusal={vi.fn()}
+      />,
+    );
+    const elsewhere = screen.getByRole('tab', { name: 'Elsewhere, not in this space' });
+    expect(elsewhere.closest('.editor-tab')?.classList.contains('editor-tab-outside-space')).toBe(
+      true,
+    );
+    expect(elsewhere.title).toBe('site, not in this space');
+    const here = screen.getByRole('tab', { name: 'Here' });
+    expect(here.closest('.editor-tab')?.classList.contains('editor-tab-outside-space')).toBe(false);
   });
 
   it('lists one tab per open card with the active one selected', () => {
@@ -149,7 +202,16 @@ describe('EditorTabs', () => {
   it('shows a placeholder until the title of a tab is known', () => {
     render(
       <EditorTabs
-        tabs={[{ cardId: 4, title: null, projectName: null, group: null, summary: null }]}
+        tabs={[
+          {
+            cardId: 4,
+            title: null,
+            projectName: null,
+            group: null,
+            summary: null,
+            outsideSpace: false,
+          },
+        ]}
         activeCardId={4}
         panelId="card-editor"
         onActivate={vi.fn()}

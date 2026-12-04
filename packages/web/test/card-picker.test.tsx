@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CardSummary, Project } from '@tracker/core/types';
+import type { CardSummary, Project, Space } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
 import { emulateScreenWidth } from './screen-width.ts';
@@ -11,9 +11,13 @@ vi.mock('../src/api/client.ts', () => client);
 
 const { CardPicker } = await import('../src/components/CardPicker.tsx');
 
-const projects: Project[] = [
-  { id: 1, name: 'alpha', path: '/a' },
-  { id: 2, name: 'beta', path: '/b' },
+const alpha: Project = { id: 1, name: 'alpha', path: '/a' };
+const beta: Project = { id: 2, name: 'beta', path: '/b' };
+const projects: Project[] = [alpha, beta];
+
+const spaces: Space[] = [
+  { id: 1, name: 'Work', folders: ['/a'], createdAt: '' },
+  { id: 2, name: 'Home', folders: ['/b'], createdAt: '' },
 ];
 
 const mixedCards: CardSummary[] = [
@@ -36,26 +40,27 @@ const mixedCards: CardSummary[] = [
 interface PickerOptions {
   readonly cards?: readonly CardSummary[] | null;
   readonly projects?: readonly Project[];
-  readonly projectId?: number | null;
+  readonly spaceId?: number | null;
   readonly notifications?: { readonly enabled: boolean; readonly onToggle: () => void };
 }
 
 function renderPicker(options: PickerOptions = {}) {
   const onOpenCard = vi.fn();
-  const onProjectChange = vi.fn();
+  const onSpaceChange = vi.fn();
   const onClose = vi.fn();
   render(
     <CardPicker
       cards={options.cards === undefined ? mixedCards : options.cards}
       projects={options.projects ?? projects}
-      projectId={options.projectId ?? null}
+      spaces={spaces}
+      spaceId={options.spaceId ?? null}
       onOpenCard={onOpenCard}
-      onProjectChange={onProjectChange}
+      onSpaceChange={onSpaceChange}
       onClose={onClose}
       {...(options.notifications === undefined ? {} : { notifications: options.notifications })}
     />,
   );
-  return { onOpenCard, onProjectChange, onClose };
+  return { onOpenCard, onSpaceChange, onClose };
 }
 
 const input = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Find a card' });
@@ -91,19 +96,12 @@ describe('CardPicker', () => {
       'Working card',
       'Backlog card',
       'Done card',
-      'Switch project…',
+      'Switch space…',
       'Add project…',
     ]);
   });
 
-  it('shows only the cards of the filtered project and then no project names', () => {
-    renderPicker({ projectId: 1 });
-    expect(screen.queryByRole('option', { name: /Working card/ })).toBeNull();
-    const backlog = screen.getByRole('option', { name: /Backlog card/ });
-    expect(within(backlog).queryByText('alpha')).toBeNull();
-  });
-
-  it('shows the project of each card when all projects are shown', () => {
+  it('shows the project of each card', () => {
     renderPicker();
     expect(
       within(screen.getByRole('option', { name: /Working card/ })).getByText('beta'),
@@ -174,7 +172,7 @@ describe('CardPicker', () => {
     expect(screen.queryByRole('option', { name: /Waiting card/ })).toBeNull();
   });
 
-  it('puts a new card row per project first while all projects are shown', async () => {
+  it('puts a new card row per given project first', async () => {
     renderPicker();
     await userEvent.type(input(), 'wrk');
     expect(optionNames().slice(0, 3)).toEqual([
@@ -184,8 +182,8 @@ describe('CardPicker', () => {
     ]);
   });
 
-  it('offers the new card only in the filtered project', async () => {
-    renderPicker({ projectId: 2 });
+  it('offers the new card only in the projects it is given', async () => {
+    renderPicker({ projects: [beta] });
     await userEvent.type(input(), 'Fix');
     expect(
       screen.getAllByRole('option', { name: /^New card/ }).map((option) => option.textContent),
@@ -206,20 +204,20 @@ describe('CardPicker', () => {
   });
 
   it('keeps the new card active when cards match the query only loosely', async () => {
-    renderPicker({ projectId: 1 });
+    renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'wtng');
     expect(screen.getByRole('option', { name: /^Waiting card/ })).toBeDefined();
     expect(activeOption()?.textContent).toBe('New card “wtng” in alpha');
   });
 
   it('makes a command whose name contains the query the active row when no card does', async () => {
-    renderPicker({ projectId: 1 });
+    renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'switch');
-    expect(activeOption()?.textContent).toBe('Switch project…');
+    expect(activeOption()?.textContent).toBe('Switch space…');
   });
 
   it('makes the new card the active row when nothing else matches', async () => {
-    renderPicker({ projectId: 1 });
+    renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'zzz');
     expect(activeOption()?.textContent).toBe('New card “zzz” in alpha');
   });
@@ -248,7 +246,7 @@ describe('CardPicker', () => {
 
   it('creates the card with the trimmed query in its project and opens it', async () => {
     client.createCard.mockResolvedValue({ card: { id: 42 } });
-    const { onOpenCard } = renderPicker({ projectId: 2 });
+    const { onOpenCard } = renderPicker({ projects: [beta] });
     await userEvent.type(input(), '  Fix login  {Enter}');
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(42);
@@ -258,7 +256,7 @@ describe('CardPicker', () => {
 
   it('shows the error and keeps the query when creating the card fails', async () => {
     client.createCard.mockRejectedValue(new Error('The server answered 500'));
-    const { onOpenCard } = renderPicker({ projectId: 1 });
+    const { onOpenCard } = renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'Fix login{Enter}');
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
     expect(input().value).toBe('Fix login');
@@ -266,7 +264,7 @@ describe('CardPicker', () => {
   });
 
   it('offers no new card for a query of blanks and keeps the first row active', async () => {
-    const { onOpenCard } = renderPicker({ projectId: 1 });
+    const { onOpenCard } = renderPicker({ projects: [alpha] });
     await userEvent.type(input(), '   ');
     expect(screen.queryByRole('option', { name: /^New card/ })).toBeNull();
     await userEvent.keyboard('{Enter}');
@@ -281,7 +279,7 @@ describe('CardPicker', () => {
         finish = resolve;
       }),
     );
-    const { onOpenCard } = renderPicker({ projectId: 1 });
+    const { onOpenCard } = renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'Fix login{Enter}');
     const row = screen.getByRole('option', { name: /^New card/ });
     expect(row.getAttribute('aria-disabled')).toBe('true');
@@ -297,70 +295,67 @@ describe('CardPicker', () => {
 
   it('forgets a failed create once another step opens', async () => {
     client.createCard.mockRejectedValue(new Error('The server answered 500'));
-    renderPicker({ projectId: 1 });
+    renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'zzz{Enter}');
     await screen.findByRole('alert');
     await userEvent.clear(input());
-    await userEvent.click(screen.getByRole('option', { name: 'Switch project…' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Switch space…' }));
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('lists the commands after the cards and matches them by name', async () => {
-    renderPicker({ projectId: 1 });
+    renderPicker({ projects: [alpha] });
     await userEvent.type(input(), 'add pro');
     const names = optionNames();
     expect(names).toContain('Add project…');
-    expect(names).not.toContain('Switch project…');
+    expect(names).not.toContain('Switch space…');
     expect(names.at(-1)).toBe('Add project…');
   });
 
-  it('switches the project filter from a second step', async () => {
-    const { onProjectChange } = renderPicker({ projectId: 1 });
-    await userEvent.click(screen.getByRole('option', { name: 'Switch project…' }));
-    expect(screen.getByRole('dialog', { name: 'Switch project' })).toBeDefined();
-    expect(optionNames()).toEqual(['All projects', 'alpha, current', 'beta']);
+  it('switches the space from a second step', async () => {
+    const { onSpaceChange } = renderPicker({ spaceId: 1 });
+    await userEvent.click(screen.getByRole('option', { name: 'Switch space…' }));
+    expect(screen.getByRole('dialog', { name: 'Switch space' })).toBeDefined();
+    expect(optionNames()).toEqual(['All spaces', 'Work, current', 'Home']);
     expect(
-      within(screen.getByRole('option', { name: /^alpha/ })).getByText('current'),
+      within(screen.getByRole('option', { name: /^Work/ })).getByText('current'),
     ).toBeDefined();
-    const projectField = screen.getByRole('combobox', { name: 'Find a project' });
-    expect(projectField.getAttribute('aria-activedescendant')).toBe(
-      screen.getByRole('option', { name: /^alpha/ }).id,
+    const spaceField = screen.getByRole('combobox', { name: 'Find a space' });
+    expect(spaceField.getAttribute('aria-activedescendant')).toBe(
+      screen.getByRole('option', { name: /^Work/ }).id,
     );
-    expect(document.activeElement).toBe(projectField);
-    await userEvent.keyboard('bet{Enter}');
-    expect(onProjectChange).toHaveBeenCalledWith(2);
+    expect(document.activeElement).toBe(spaceField);
+    await userEvent.keyboard('hom{Enter}');
+    expect(onSpaceChange).toHaveBeenCalledWith(2);
   });
 
-  it('switches to all projects', async () => {
-    const { onProjectChange } = renderPicker({ projectId: 1 });
-    await userEvent.click(screen.getByRole('option', { name: 'Switch project…' }));
-    await userEvent.click(screen.getByRole('option', { name: 'All projects' }));
-    expect(onProjectChange).toHaveBeenCalledWith(null);
+  it('switches to all spaces', async () => {
+    const { onSpaceChange } = renderPicker({ spaceId: 1 });
+    await userEvent.click(screen.getByRole('option', { name: 'Switch space…' }));
+    await userEvent.click(screen.getByRole('option', { name: 'All spaces' }));
+    expect(onSpaceChange).toHaveBeenCalledWith(null);
   });
 
-  it('adds a project from a path step and switches to it', async () => {
+  it('adds a project from a path step and goes back to the cards', async () => {
     client.addProject.mockResolvedValue({ id: 9, name: 'gamma', path: '/g' });
-    const { onProjectChange } = renderPicker();
+    renderPicker();
     await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
     const path = screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
     expect(document.activeElement).toBe(path);
     await userEvent.type(path, ' /g {Enter}');
-    await waitFor(() => {
-      expect(onProjectChange).toHaveBeenCalledWith(9);
-    });
+    expect(await screen.findByRole('dialog', { name: 'Open a card' })).toBeDefined();
     expect(client.addProject).toHaveBeenCalledWith('/g');
   });
 
   it('shows the error and keeps the path when adding the project fails', async () => {
     client.addProject.mockRejectedValue(new Error('Not a directory'));
-    const { onProjectChange } = renderPicker();
+    renderPicker();
     await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
     const path = screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
     await userEvent.type(path, '/nope{Enter}');
     expect((await screen.findByRole('alert')).textContent).toBe('Not a directory');
     expect(path.value).toBe('/nope');
     expect(document.activeElement).toBe(path);
-    expect(onProjectChange).not.toHaveBeenCalled();
   });
 
   it('says a path is needed instead of adding an empty one', async () => {
@@ -422,9 +417,10 @@ describe('CardPicker', () => {
         <CardPicker
           cards={mixedCards}
           projects={projects}
-          projectId={null}
+          spaces={spaces}
+          spaceId={null}
           onOpenCard={vi.fn()}
-          onProjectChange={vi.fn()}
+          onSpaceChange={vi.fn()}
           onClose={vi.fn()}
         />,
       );

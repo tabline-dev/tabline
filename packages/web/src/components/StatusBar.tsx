@@ -1,12 +1,12 @@
-import type { Project, UsageSnapshot } from '@tracker/core/types';
+import type { Space, UsageSnapshot } from '@tracker/core/types';
 import type { Live } from '../api/use-live.ts';
 import { clockTime } from '../time.ts';
 import { usageIsStale, usageResetsText, usageText } from '../workbench/usage.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { LiveStatus } from './LiveStatus.tsx';
-import { ProjectMenu } from './ProjectMenu.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
+import { SpaceMenu } from './SpaceMenu.tsx';
 
 export interface NotificationsControl {
   readonly enabled: boolean;
@@ -66,9 +66,9 @@ export interface StatusBarProps {
   readonly onShowUsage: () => void;
   readonly onOpenWaiting: () => void;
   readonly connection: Live<unknown>;
-  readonly projects: readonly Project[];
-  readonly projectId: number | null;
-  readonly onProjectChange: (projectId: number | null) => void;
+  readonly spaces: readonly Space[];
+  readonly spaceId: number | null;
+  readonly onSpaceChange: (spaceId: number | null) => void;
   readonly onOpenPicker: () => void;
   readonly notifications: NotificationsControl;
 }
@@ -81,9 +81,9 @@ export function StatusBar({
   onShowUsage,
   onOpenWaiting,
   connection,
-  projects,
-  projectId,
-  onProjectChange,
+  spaces,
+  spaceId,
+  onSpaceChange,
   onOpenPicker,
   notifications,
 }: StatusBarProps) {
@@ -107,9 +107,7 @@ export function StatusBar({
         </span>
       )}
       {!phone && usage !== null && <StatusUsage usage={usage} onShow={onShowUsage} />}
-      {!phone && (
-        <ProjectMenu projects={projects} projectId={projectId} onChange={onProjectChange} />
-      )}
+      {!phone && <SpaceMenu spaces={spaces} spaceId={spaceId} onChange={onSpaceChange} />}
       <div className="status-connection">
         <LiveStatus live={connection} />
       </div>

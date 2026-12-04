@@ -7,6 +7,7 @@ import type {
   Project,
   Session,
   SessionSummary,
+  Space,
   UsageSnapshot,
 } from '@tracker/core/types';
 import { currentToken, rejectToken } from './token.ts';
@@ -101,6 +102,29 @@ const cardPath = (cardId: number) => `/api/cards/${String(cardId)}`;
 
 export function listProjects(): Promise<readonly Project[]> {
   return request('GET', '/api/projects') as Promise<readonly Project[]>;
+}
+
+export interface SpaceChanges {
+  readonly name?: string;
+  readonly folders?: readonly string[];
+}
+
+const spacePath = (spaceId: number) => `/api/spaces/${String(spaceId)}`;
+
+export function listSpaces(): Promise<readonly Space[]> {
+  return request('GET', '/api/spaces') as Promise<readonly Space[]>;
+}
+
+export function createSpace(name: string, folders: readonly string[]): Promise<Space> {
+  return request('POST', '/api/spaces', { name, folders }) as Promise<Space>;
+}
+
+export function updateSpace(spaceId: number, changes: SpaceChanges): Promise<Space> {
+  return request('PATCH', spacePath(spaceId), changes) as Promise<Space>;
+}
+
+export async function deleteSpace(spaceId: number): Promise<void> {
+  await request('DELETE', spacePath(spaceId));
 }
 
 export function getTerminalTheme(): Promise<SystemTerminalTheme> {
@@ -290,8 +314,9 @@ export function getMachine(): Promise<MachineFacts> {
   return request('GET', '/api/machine') as Promise<MachineFacts>;
 }
 
-export function listMachineSessions(): Promise<MachineSessionList> {
-  return request('GET', '/api/sessions?scope=machine') as Promise<MachineSessionList>;
+export function listMachineSessions(spaceId: number | null): Promise<MachineSessionList> {
+  const space = spaceId === null ? '' : `&space=${String(spaceId)}`;
+  return request('GET', `/api/sessions?scope=machine${space}`) as Promise<MachineSessionList>;
 }
 
 export interface ResumedSession extends Launched {

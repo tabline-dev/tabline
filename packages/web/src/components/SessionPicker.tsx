@@ -1,4 +1,4 @@
-import type { MachineSession, Project, SessionSummary } from '@tracker/core/types';
+import type { MachineSession, Project, SessionSummary, Space } from '@tracker/core/types';
 import {
   type KeyboardEvent,
   useCallback,
@@ -23,6 +23,7 @@ import {
   visibleTreeRows,
 } from '../workbench/session-tree.ts';
 import { allSessionsSetting } from '../workbench/settings.ts';
+import { pathIsInSpace } from '../workbench/spaces.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMachineSessions } from '../workbench/use-machine-sessions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
@@ -36,6 +37,7 @@ export interface SessionPickerProps {
   readonly highlightedSessionId: string | null;
   readonly failure: string | null;
   readonly projects: readonly Project[] | null;
+  readonly space: Space | null;
   readonly defaultFolder: string;
   readonly userHome: string | null;
   readonly onOpenCard: (cardId: number) => void;
@@ -44,12 +46,23 @@ export interface SessionPickerProps {
 
 interface NewSessionFormProps {
   readonly projects: readonly Project[] | null;
+  readonly space: Space | null;
   readonly defaultFolder: string;
   readonly onStarted: (cardId: number) => void;
   readonly onBack: () => void;
 }
 
-function NewSessionForm({ projects, defaultFolder, onStarted, onBack }: NewSessionFormProps) {
+function folderSuggestionsOf(projects: readonly Project[] | null, space: Space | null): string[] {
+  return space === null ? (projects ?? []).map((project) => project.path) : [...space.folders];
+}
+
+function NewSessionForm({
+  projects,
+  space,
+  defaultFolder,
+  onStarted,
+  onBack,
+}: NewSessionFormProps) {
   const [folder, setFolder] = useState(defaultFolder);
   const [name, setName] = useState('');
   const [missing, setMissing] = useState<string | null>(null);
@@ -105,10 +118,15 @@ function NewSessionForm({ projects, defaultFolder, onStarted, onBack }: NewSessi
         />
       </label>
       <datalist id={suggestionsId}>
-        {(projects ?? []).map((project) => (
-          <option key={project.id} value={project.path} />
+        {folderSuggestionsOf(projects, space).map((path) => (
+          <option key={path} value={path} />
         ))}
       </datalist>
+      {space !== null && folder.trim() !== '' && !pathIsInSpace(folder, space) && (
+        <p className="picker-note new-session-outside">
+          {`This folder is outside ${space.name}, so the session will not show in this space.`}
+        </p>
+      )}
       <label className="new-session-field">
         <span>Session name</span>
         <input
@@ -189,6 +207,7 @@ export function SessionPicker({
   highlightedSessionId,
   failure,
   projects,
+  space,
   defaultFolder,
   userHome,
   onOpenCard,
@@ -202,7 +221,7 @@ export function SessionPicker({
   );
   const [openedAt] = useState(Date.now);
   const allSessions = useStoredSetting(allSessionsSetting);
-  const machine = useMachineSessions(allSessions);
+  const machine = useMachineSessions(allSessions, space?.id ?? null);
   const { error, pending, perform } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
   const closable = useNarrowScreen();
@@ -327,6 +346,7 @@ export function SessionPicker({
         <div className="picker-body">
           <NewSessionForm
             projects={projects}
+            space={space}
             defaultFolder={defaultFolder}
             onStarted={onOpenCard}
             onBack={() => {

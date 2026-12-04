@@ -1,22 +1,26 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Project, UsageSnapshot } from '@tracker/core/types';
+import type { Space, UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live } from '../src/api/use-live.ts';
 import type { NotificationsControl } from '../src/components/StatusBar.tsx';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
+const { addProject, createSpace } = vi.hoisted(() => ({
+  addProject: vi.fn(),
+  createSpace: vi.fn(),
+}));
 
-vi.mock('../src/api/client.ts', () => ({ addProject }));
+vi.mock('../src/api/client.ts', () => ({ addProject, createSpace }));
 
 const { StatusBar } = await import('../src/components/StatusBar.tsx');
 const { clockTime } = await import('../src/time.ts');
-const { ProjectMenu } = await import('../src/components/ProjectMenu.tsx');
+const { SpaceMenu } = await import('../src/components/SpaceMenu.tsx');
+const { AddProjectForm } = await import('../src/components/AddProjectForm.tsx');
 
-const projects: Project[] = [
-  { id: 1, name: 'alpha', path: '/a' },
-  { id: 2, name: 'beta', path: '/b' },
+const spaces: Space[] = [
+  { id: 1, name: 'alpha', folders: ['/a'], createdAt: '' },
+  { id: 2, name: 'beta', folders: ['/b'], createdAt: '' },
 ];
 
 const connected: Live<unknown> = { status: 'ready', value: null };
@@ -50,9 +54,9 @@ function renderStatusBar(
       onOpenWaiting={overrides.onOpenWaiting ?? vi.fn()}
       onOpenPicker={overrides.onOpenPicker ?? vi.fn()}
       connection={overrides.connection ?? connected}
-      projects={projects}
-      projectId={null}
-      onProjectChange={vi.fn()}
+      spaces={spaces}
+      spaceId={null}
+      onSpaceChange={vi.fn()}
       notifications={overrides.notifications ?? notificationsOff}
     />,
   );
@@ -105,9 +109,9 @@ describe('StatusBar usage and pauses', () => {
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
-        projects={projects}
-        projectId={null}
-        onProjectChange={vi.fn()}
+        spaces={spaces}
+        spaceId={null}
+        onSpaceChange={vi.fn()}
         notifications={notificationsOff}
       />,
     );
@@ -168,9 +172,9 @@ describe('StatusBar', () => {
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
-        projects={projects}
-        projectId={null}
-        onProjectChange={vi.fn()}
+        spaces={spaces}
+        spaceId={null}
+        onSpaceChange={vi.fn()}
         notifications={{ ...notificationsOff, enabled: true }}
       />,
     );
@@ -210,9 +214,9 @@ describe('StatusBar', () => {
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={{ status: 'failed', message: 'The server answered 500' }}
-        projects={projects}
-        projectId={null}
-        onProjectChange={vi.fn()}
+        spaces={spaces}
+        spaceId={null}
+        onSpaceChange={vi.fn()}
         notifications={notificationsOff}
       />,
     );
@@ -220,13 +224,17 @@ describe('StatusBar', () => {
   });
 });
 
-const menuButton = (value: string) =>
-  screen.getByRole('button', { name: `Project filter: ${value}` });
+const menuButton = (value: string) => screen.getByRole('button', { name: `Space: ${value}` });
 const pathField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
 
-async function openAddProject() {
-  await userEvent.click(menuButton('All projects'));
-  await userEvent.click(screen.getByRole('menuitem', { name: 'Add project…' }));
+async function openNewSpace() {
+  await userEvent.click(menuButton('All spaces'));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'New space…' }));
+}
+
+function renderAddProjectForm(onAdded = vi.fn(), onCancel = vi.fn()) {
+  render(<AddProjectForm className="settings-add-project" onAdded={onAdded} onCancel={onCancel} />);
+  return { onAdded, onCancel };
 }
 
 describe('StatusBar on a phone', () => {
@@ -241,7 +249,7 @@ describe('StatusBar on a phone', () => {
     expect(screen.getByText('1 working')).toBeDefined();
     expect(screen.getByText('1 paused')).toBeDefined();
     expect(screen.queryByRole('button', { name: /Claude usage/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /All projects/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /All spaces/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Desktop notifications' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Open a card (Ctrl+K)' })).toBeNull();
   });
@@ -253,105 +261,128 @@ describe('StatusBar on a phone', () => {
   });
 });
 
-describe('ProjectMenu', () => {
+describe('SpaceMenu', () => {
   beforeEach(() => {
-    addProject.mockReset();
+    createSpace.mockReset();
   });
 
-  it('shows the current project, or All projects without a filter', () => {
-    const { rerender } = render(
-      <ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />,
-    );
-    expect(menuButton('All projects')).toBeDefined();
-    rerender(<ProjectMenu projects={projects} projectId={2} onChange={vi.fn()} />);
+  it('shows the current space, or All spaces when none is chosen', () => {
+    const { rerender } = render(<SpaceMenu spaces={spaces} spaceId={null} onChange={vi.fn()} />);
+    expect(menuButton('All spaces')).toBeDefined();
+    rerender(<SpaceMenu spaces={spaces} spaceId={2} onChange={vi.fn()} />);
     expect(menuButton('beta')).toBeDefined();
   });
 
-  it('lists all projects and each project with the current one checked', async () => {
-    render(<ProjectMenu projects={projects} projectId={2} onChange={vi.fn()} />);
+  it('lists all spaces and each space with the current one checked', async () => {
+    render(<SpaceMenu spaces={spaces} spaceId={2} onChange={vi.fn()} />);
     await userEvent.click(menuButton('beta'));
     const items = screen.getAllByRole('menuitemradio');
-    expect(items.map((item) => item.textContent)).toEqual(['All projects', 'alpha', 'beta']);
+    expect(items.map((item) => item.textContent)).toEqual(['All spaces', 'alpha', 'beta']);
     expect(items.map((item) => item.getAttribute('aria-checked'))).toEqual([
       'false',
       'false',
       'true',
     ]);
-    expect(screen.getByRole('menuitem', { name: 'Add project…' })).toBeDefined();
+    expect(screen.getByRole('menuitem', { name: 'New space…' })).toBeDefined();
   });
 
-  it('reports the chosen project and null for all projects, closing the menu', async () => {
+  it('reports the chosen space and null for all spaces, closing the menu', async () => {
     const onChange = vi.fn();
-    render(<ProjectMenu projects={projects} projectId={null} onChange={onChange} />);
-    await userEvent.click(menuButton('All projects'));
+    render(<SpaceMenu spaces={spaces} spaceId={null} onChange={onChange} />);
+    await userEvent.click(menuButton('All spaces'));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'beta' }));
     expect(onChange).toHaveBeenLastCalledWith(2);
     expect(screen.queryByRole('menu')).toBeNull();
-    await userEvent.click(menuButton('All projects'));
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'All projects' }));
+    await userEvent.click(menuButton('All spaces'));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'All spaces' }));
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
   it('closes on Escape and returns focus to its button', async () => {
-    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
-    await userEvent.click(menuButton('All projects'));
+    render(<SpaceMenu spaces={spaces} spaceId={null} onChange={vi.fn()} />);
+    await userEvent.click(menuButton('All spaces'));
     expect(screen.getByRole('menu')).toBeDefined();
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(menuButton('All projects'));
+    expect(document.activeElement).toBe(menuButton('All spaces'));
   });
 
   it('closes when Tab moves focus out of the menu', async () => {
     render(
       <>
-        <ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />
+        <SpaceMenu spaces={spaces} spaceId={null} onChange={vi.fn()} />
         <button type="button">After</button>
       </>,
     );
-    await userEvent.click(menuButton('All projects'));
+    await userEvent.click(menuButton('All spaces'));
     await userEvent.tab();
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('moves between items with the arrow keys', async () => {
-    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
-    await userEvent.click(menuButton('All projects'));
-    expect(document.activeElement?.textContent).toBe('All projects');
+    render(<SpaceMenu spaces={spaces} spaceId={null} onChange={vi.fn()} />);
+    await userEvent.click(menuButton('All spaces'));
+    expect(document.activeElement?.textContent).toBe('All spaces');
     await userEvent.keyboard('{ArrowDown}');
     expect(document.activeElement?.textContent).toBe('alpha');
     await userEvent.keyboard('{ArrowUp}{ArrowUp}');
-    expect(document.activeElement?.textContent).toBe('Add project…');
+    expect(document.activeElement?.textContent).toBe('New space…');
   });
 
-  it('adds the trimmed path, selects the new project and closes', async () => {
-    addProject.mockResolvedValue({ id: 9, name: 'gamma', path: '/g' });
+  it('creates a space from New space… and switches to it', async () => {
+    createSpace.mockResolvedValue({ id: 9, name: 'gamma', folders: ['/g'], createdAt: '' });
     const onChange = vi.fn();
-    render(<ProjectMenu projects={projects} projectId={null} onChange={onChange} />);
-    await openAddProject();
-    await userEvent.type(pathField(), ' /g ');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    render(<SpaceMenu spaces={spaces} spaceId={null} onChange={onChange} />);
+    await openNewSpace();
+    const form = screen.getByRole('form', { name: 'New space' });
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' gamma ');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Folder 1' }), ' /g ');
+    await userEvent.click(screen.getByRole('button', { name: 'Create space' }));
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith(9);
     });
+    expect(createSpace).toHaveBeenCalledWith('gamma', ['/g']);
+    expect(form.isConnected).toBe(false);
+  });
+
+  it('closes the new space form on Escape', async () => {
+    render(<SpaceMenu spaces={spaces} spaceId={null} onChange={vi.fn()} />);
+    await openNewSpace();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('form', { name: 'New space' })).toBeNull();
+    expect(document.activeElement).toBe(menuButton('All spaces'));
+  });
+});
+
+describe('AddProjectForm', () => {
+  beforeEach(() => {
+    addProject.mockReset();
+  });
+
+  it('adds the trimmed path and reports the new project', async () => {
+    addProject.mockResolvedValue({ id: 9, name: 'gamma', path: '/g' });
+    const { onAdded } = renderAddProjectForm();
+    await userEvent.type(pathField(), ' /g ');
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => {
+      expect(onAdded).toHaveBeenCalledWith(9);
+    });
     expect(addProject).toHaveBeenCalledWith('/g');
-    expect(screen.queryByRole('textbox', { name: 'Project path' })).toBeNull();
   });
 
   it('shows the error and keeps the path when adding the project fails', async () => {
     addProject.mockRejectedValue(new Error('Not a directory'));
-    const onChange = vi.fn();
-    render(<ProjectMenu projects={projects} projectId={null} onChange={onChange} />);
-    await openAddProject();
+    const { onAdded } = renderAddProjectForm();
     await userEvent.type(pathField(), '/nope');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Not a directory');
     expect(pathField().value).toBe('/nope');
-    expect(onChange).not.toHaveBeenCalled();
+    expect(onAdded).not.toHaveBeenCalled();
   });
 
   it('says a path is needed instead of ignoring an empty submit', async () => {
-    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
-    await openAddProject();
+    renderAddProjectForm();
     fireEvent.submit(screen.getByRole('button', { name: 'Add' }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Enter the path of a project folder',
@@ -361,11 +392,10 @@ describe('ProjectMenu', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('closes the path field on Escape', async () => {
-    render(<ProjectMenu projects={projects} projectId={null} onChange={vi.fn()} />);
-    await openAddProject();
+  it('cancels on Escape', async () => {
+    const { onCancel } = renderAddProjectForm();
     expect(document.activeElement).toBe(pathField());
     await userEvent.keyboard('{Escape}');
-    expect(screen.queryByRole('textbox', { name: 'Project path' })).toBeNull();
+    expect(onCancel).toHaveBeenCalledOnce();
   });
 });

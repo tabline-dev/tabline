@@ -1,4 +1,4 @@
-import type { CardSummary, Project } from '@tracker/core/types';
+import type { CardSummary, Project, Space } from '@tracker/core/types';
 import {
   addProject,
   createCard,
@@ -7,15 +7,11 @@ import {
   updateCard,
 } from '../api/client.ts';
 import { rememberCardLaunch } from './pending-launches.ts';
-
-function comparableFolder(path: string): string {
-  const trimmed = path.trim();
-  return trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : trimmed;
-}
+import { comparablePath } from './spaces.ts';
 
 export function projectAtFolder(projects: readonly Project[], folder: string): Project | null {
-  const wanted = comparableFolder(folder);
-  return projects.find((project) => comparableFolder(project.path) === wanted) ?? null;
+  const wanted = comparablePath(folder);
+  return projects.find((project) => comparablePath(project.path) === wanted) ?? null;
 }
 
 function lastActivityOf(summary: CardSummary): string {
@@ -24,11 +20,11 @@ function lastActivityOf(summary: CardSummary): string {
 
 export function defaultFolderOf(
   projects: readonly Project[],
-  filterProjectId: number | null,
+  space: Space | null,
   cards: readonly CardSummary[],
 ): string {
-  const filtered = projects.find((project) => project.id === filterProjectId);
-  if (filtered !== undefined) return filtered.path;
+  const firstSpaceFolder = space?.folders[0];
+  if (firstSpaceFolder !== undefined) return firstSpaceFolder;
   const latest = cards.reduce<CardSummary | null>(
     (newest, summary) =>
       newest === null || lastActivityOf(summary) > lastActivityOf(newest) ? summary : newest,

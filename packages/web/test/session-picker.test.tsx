@@ -5,6 +5,7 @@ import type {
   MachineSessionList,
   Project,
   SessionSummary,
+  Space,
 } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emulateScreenWidth } from './screen-width.ts';
@@ -55,9 +56,17 @@ interface PickerOptions {
   readonly highlightedSessionId?: string | null;
   readonly failure?: string | null;
   readonly projects?: readonly Project[] | null;
+  readonly space?: Space | null;
   readonly defaultFolder?: string;
   readonly userHome?: string | null;
 }
+
+const workSpace: Space = {
+  id: 4,
+  name: 'Work',
+  folders: ['/work/beta', '/srv'],
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
 
 const knownProjects: readonly Project[] = [
   { id: 1, name: 'alpha', path: '/work/alpha' },
@@ -74,6 +83,7 @@ function renderPicker(options: PickerOptions = {}) {
       highlightedSessionId={options.highlightedSessionId ?? null}
       failure={options.failure ?? null}
       projects={options.projects === undefined ? knownProjects : options.projects}
+      space={options.space ?? null}
       defaultFolder={options.defaultFolder ?? '/work/beta'}
       userHome={options.userHome ?? null}
       onOpenCard={onOpenCard}
@@ -363,6 +373,14 @@ describe('SessionPicker with all sessions on this machine', () => {
     expect(rowNames()[0]).toBe('v ~/Projects/parser, 1 session');
   });
 
+  it('reads only the sessions of the chosen space from the machine', async () => {
+    client.listMachineSessions.mockResolvedValue(machineList([historic]));
+    renderPicker({ sessions: [], space: workSpace });
+    await userEvent.click(allSessionsBox());
+    await screen.findByRole('treeitem', { name: 'Old parser work, not running, 12 d ago' });
+    expect(client.listMachineSessions).toHaveBeenCalledWith(4);
+  });
+
   it('reads the machine again once when the first answer was partial', async () => {
     vi.useRealTimers();
     localStorage.setItem('tracker.allSessions', 'on');
@@ -483,6 +501,28 @@ describe('SessionPicker new session form', () => {
       '/work/beta',
     ]);
     expect(document.activeElement).toBe(name());
+  });
+
+  it('suggests only the folders of the chosen space', async () => {
+    renderPicker({ space: workSpace });
+    await openForm();
+    expect([...(folder().list?.options ?? [])].map((option) => option.value)).toEqual([
+      '/work/beta',
+      '/srv',
+    ]);
+  });
+
+  it('says a folder outside the chosen space starts a session that will not show in it', async () => {
+    renderPicker({ space: workSpace });
+    await openForm();
+    const note = 'This folder is outside Work, so the session will not show in this space.';
+    expect(screen.queryByText(note)).toBeNull();
+    await userEvent.clear(folder());
+    await userEvent.type(folder(), '/srv/api');
+    expect(screen.queryByText(note)).toBeNull();
+    await userEvent.clear(folder());
+    await userEvent.type(folder(), '/work/betamax');
+    expect(screen.getByText(note)).toBeDefined();
   });
 
   it('asks for a session name and a folder before starting', async () => {

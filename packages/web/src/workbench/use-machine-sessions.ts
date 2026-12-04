@@ -12,7 +12,7 @@ export const partialScanRetryMs = 1000;
 
 const notLoaded: MachineSessionsLoad = { list: null, failure: null };
 
-export function useMachineSessions(enabled: boolean): MachineSessionsLoad {
+export function useMachineSessions(enabled: boolean, spaceId: number | null): MachineSessionsLoad {
   const [load, setLoad] = useState<MachineSessionsLoad>(notLoaded);
   useEffect(() => {
     if (!enabled) return;
@@ -20,7 +20,7 @@ export function useMachineSessions(enabled: boolean): MachineSessionsLoad {
     let retry: ReturnType<typeof setTimeout> | undefined;
     const fetchList = async (mayRetry: boolean) => {
       try {
-        const list = await listMachineSessions();
+        const list = await listMachineSessions(spaceId);
         if (cancelled) return;
         setLoad({ list, failure: null });
         if (!list.complete && mayRetry) {
@@ -38,6 +38,6 @@ export function useMachineSessions(enabled: boolean): MachineSessionsLoad {
       clearTimeout(retry);
       setLoad(notLoaded);
     };
-  }, [enabled]);
+  }, [enabled, spaceId]);
   return load;
 }

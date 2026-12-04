@@ -1,4 +1,4 @@
-import type { Project } from '@tracker/core/types';
+import type { Project, Space } from '@tracker/core/types';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type ScrollSpeed,
@@ -20,9 +20,10 @@ import {
 } from '../workbench/settings.ts';
 import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
-import { AddProjectForm } from './ProjectMenu.tsx';
+import { AddProjectForm } from './AddProjectForm.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
+import { SpacesSetting } from './SpacesSetting.tsx';
 
 const themeLabels: Readonly<Record<Theme, string>> = {
   system: 'System',
@@ -245,10 +246,11 @@ function LayoutSetting() {
 
 export interface SettingsViewProps {
   readonly projects: readonly Project[] | null;
+  readonly spaces: readonly Space[] | null;
   readonly notifications: NotificationsToggle;
 }
 
-export function SettingsView({ projects, notifications }: SettingsViewProps) {
+export function SettingsView({ projects, spaces, notifications }: SettingsViewProps) {
   return (
     <div className="view-page settings">
       <h1 className="view-title">Settings</h1>
@@ -278,6 +280,9 @@ export function SettingsView({ projects, notifications }: SettingsViewProps) {
       </SettingsGroup>
       <SettingsGroup id="notifications" title="Notifications">
         <NotificationsSetting notifications={notifications} />
+      </SettingsGroup>
+      <SettingsGroup id="spaces" title="Spaces">
+        <SpacesSetting spaces={spaces} />
       </SettingsGroup>
       <SettingsGroup id="projects" title="Projects">
         <ProjectsSetting projects={projects} />

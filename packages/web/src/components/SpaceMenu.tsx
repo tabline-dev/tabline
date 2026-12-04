@@ -1,85 +1,24 @@
-import type { Project } from '@tracker/core/types';
+import type { Space } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { addProject } from '../api/client.ts';
-import { useAction } from '../api/use-action.ts';
 import { moveFocusWithin } from '../menu-focus.ts';
+import { SpaceForm } from './SpaceForm.tsx';
 
 type MenuState = 'closed' | 'choosing' | 'adding';
 
-export interface AddProjectFormProps {
-  readonly onAdded: (projectId: number) => void;
-  readonly onCancel: () => void;
-  readonly className?: string;
+export const allSpacesName = 'All spaces';
+
+export interface SpaceMenuProps {
+  readonly spaces: readonly Space[];
+  readonly spaceId: number | null;
+  readonly onChange: (spaceId: number | null) => void;
 }
 
-export function AddProjectForm({
-  onAdded,
-  onCancel,
-  className = 'project-menu-popup',
-}: AddProjectFormProps) {
-  const [path, setPath] = useState('');
-  const [pathMissing, setPathMissing] = useState(false);
-  const pathField = useRef<HTMLInputElement>(null);
-  const { error, pending, perform } = useAction();
-  useEffect(() => {
-    pathField.current?.focus();
-  }, []);
-  return (
-    <form
-      className={`${className} add-project`}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        onCancel();
-      }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const trimmed = path.trim();
-        if (trimmed === '') {
-          setPathMissing(true);
-          return;
-        }
-        perform(async () => {
-          const project = await addProject(trimmed);
-          onAdded(project.id);
-        });
-      }}
-    >
-      <input
-        ref={pathField}
-        aria-label="Project path"
-        placeholder="/absolute/path/to/project"
-        aria-invalid={pathMissing}
-        value={path}
-        onChange={(event) => {
-          setPath(event.target.value);
-          setPathMissing(false);
-        }}
-      />
-      <button type="submit" disabled={pending}>
-        Add
-      </button>
-      {(pathMissing || error !== null) && (
-        <p role="alert" className="error">
-          {pathMissing ? 'Enter the path of a project folder' : error}
-        </p>
-      )}
-    </form>
-  );
-}
-
-export interface ProjectMenuProps {
-  readonly projects: readonly Project[];
-  readonly projectId: number | null;
-  readonly onChange: (projectId: number | null) => void;
-}
-
-export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps) {
+export function SpaceMenu({ spaces, spaceId, onChange }: SpaceMenuProps) {
   const [state, setState] = useState<MenuState>('closed');
   const root = useRef<HTMLDivElement>(null);
   const toggleButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const currentName = projects.find((project) => project.id === projectId)?.name ?? 'All projects';
+  const currentName = spaces.find((space) => space.id === spaceId)?.name ?? allSpacesName;
   useEffect(() => {
     if (state === 'choosing')
       menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
@@ -105,18 +44,18 @@ export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps)
     closeAndRefocus();
   };
   const options: readonly { readonly id: number | null; readonly name: string }[] = [
-    { id: null, name: 'All projects' },
-    ...projects,
+    { id: null, name: allSpacesName },
+    ...spaces,
   ];
   return (
-    <div className="project-menu" ref={root}>
+    <div className="space-menu" ref={root}>
       <button
         ref={toggleButton}
         type="button"
         className="status-item"
         aria-haspopup="menu"
         aria-expanded={state === 'choosing'}
-        aria-label={`Project filter: ${currentName}`}
+        aria-label={`Space: ${currentName}`}
         onClick={() => {
           setState(state === 'closed' ? 'choosing' : 'closed');
         }}
@@ -127,8 +66,8 @@ export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps)
         <div
           ref={menu}
           role="menu"
-          aria-label="Project filter"
-          className="project-menu-popup"
+          aria-label="Spaces"
+          className="space-menu-popup"
           tabIndex={-1}
           onBlur={(event) => {
             const next = event.relatedTarget;
@@ -152,7 +91,7 @@ export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps)
               key={option.id ?? 'all'}
               type="button"
               role="menuitemradio"
-              aria-checked={option.id === projectId}
+              aria-checked={option.id === spaceId}
               tabIndex={-1}
               onClick={() => {
                 choose(option.id);
@@ -169,11 +108,19 @@ export function ProjectMenu({ projects, projectId, onChange }: ProjectMenuProps)
               setState('adding');
             }}
           >
-            Add project…
+            New space…
           </button>
         </div>
       )}
-      {state === 'adding' && <AddProjectForm onAdded={choose} onCancel={closeAndRefocus} />}
+      {state === 'adding' && (
+        <SpaceForm
+          className="space-menu-popup"
+          onCreated={(space) => {
+            choose(space.id);
+          }}
+          onCancel={closeAndRefocus}
+        />
+      )}
     </div>
   );
 }

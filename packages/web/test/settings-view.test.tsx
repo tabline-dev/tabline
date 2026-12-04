@@ -4,12 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { addProject } = vi.hoisted(() => ({ addProject: vi.fn() }));
+const { addProject, createSpace, updateSpace, deleteSpace } = vi.hoisted(() => ({
+  addProject: vi.fn(),
+  createSpace: vi.fn(),
+  updateSpace: vi.fn(),
+  deleteSpace: vi.fn(),
+}));
 const systemTerminal: { state: SystemTerminalThemeState } = vi.hoisted(() => ({
   state: { status: 'loading' },
 }));
 
-vi.mock('../src/api/client.ts', () => ({ addProject }));
+vi.mock('../src/api/client.ts', () => ({ addProject, createSpace, updateSpace, deleteSpace }));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
   useSystemTerminalTheme: () => systemTerminal.state,
 }));
@@ -22,6 +27,11 @@ const projects = [
   { id: 2, name: 'beta', path: '/work/beta' },
 ];
 
+const spaces = [
+  { id: 1, name: 'Work', folders: ['/work', '/srv/api'], createdAt: '' },
+  { id: 2, name: 'Home', folders: ['/home/me'], createdAt: '' },
+];
+
 const group = (name: string) => screen.getByRole('region', { name });
 const storedLayout = (): unknown =>
   JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
@@ -32,17 +42,22 @@ describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
     addProject.mockReset();
+    for (const mock of [createSpace, updateSpace, deleteSpace]) {
+      mock.mockReset();
+      mock.mockResolvedValue(undefined);
+    }
     systemTerminal.state = { status: 'ready', theme: recordedSystemTheme };
   });
 
   it('shows its groups in order under one heading', () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
     ).toEqual([
       'Appearance',
       'Notifications',
+      'Spaces',
       'Projects',
       'Session states',
       'Layout',
@@ -51,7 +66,7 @@ describe('SettingsView', () => {
   });
 
   it('explains each session state next to its indicator', () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const terms = within(group('Session states')).getAllByRole('term');
     expect(terms.map((term) => term.textContent)).toEqual([
       'Asking',
@@ -70,7 +85,7 @@ describe('SettingsView', () => {
   });
 
   it('follows the system theme and medium text size by default', () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const theme = within(group('Appearance')).getByRole('radiogroup', { name: 'Theme' });
     const size = within(group('Appearance')).getByRole('radiogroup', { name: 'Text size' });
     expect(within(theme).getByRole<HTMLInputElement>('radio', { name: 'System' }).checked).toBe(
@@ -82,7 +97,7 @@ describe('SettingsView', () => {
   });
 
   it('remembers the chosen theme and text size', async () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Large' }));
     expect(localStorage.getItem('tracker.theme')).toBe('dark');
@@ -93,13 +108,13 @@ describe('SettingsView', () => {
   it('shows the stored theme and text size', () => {
     localStorage.setItem('tracker.theme', 'light');
     localStorage.setItem('tracker.textSize', 'small');
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Small' }).checked).toBe(true);
   });
 
   it('uses the system terminal colours by default when a GNOME Terminal profile is found', () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const colors = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Terminal colors',
     });
@@ -111,7 +126,7 @@ describe('SettingsView', () => {
   });
 
   it('remembers the Tracker terminal colours', async () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Tracker' }));
     expect(localStorage.getItem('tracker.terminalTheme')).toBe('tracker');
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tracker' }).checked).toBe(true);
@@ -119,7 +134,7 @@ describe('SettingsView', () => {
 
   it('disables the system terminal colours and says why when no profile is found', () => {
     systemTerminal.state = { status: 'ready', theme: { source: 'none' } };
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const system = screen.getByRole<HTMLInputElement>('radio', { name: 'System terminal' });
     expect(system.disabled).toBe(true);
     expect(system.checked).toBe(false);
@@ -129,7 +144,7 @@ describe('SettingsView', () => {
 
   it('says the system terminal could not be read, without claiming there is no profile', () => {
     systemTerminal.state = { status: 'failed' };
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const appearance = within(group('Appearance'));
     expect(
       appearance.getByText('Could not read the system terminal profile. Trying again…'),
@@ -141,7 +156,7 @@ describe('SettingsView', () => {
   });
 
   it('scrolls the terminal at normal speed by default and remembers the chosen speed', async () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const speed = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Terminal scroll speed',
     });
@@ -160,6 +175,7 @@ describe('SettingsView', () => {
     render(
       <SettingsView
         projects={projects}
+        spaces={spaces}
         notifications={{ enabled: false, onToggle: vi.fn(), unavailableReason: 'Blocked' }}
       />,
     );
@@ -175,6 +191,7 @@ describe('SettingsView', () => {
     render(
       <SettingsView
         projects={projects}
+        spaces={spaces}
         notifications={{ enabled: true, onToggle, unavailableReason: null }}
       />,
     );
@@ -187,14 +204,14 @@ describe('SettingsView', () => {
   });
 
   it('lists the projects with their paths', () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const rows = within(group('Projects')).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual(['alpha/work/alpha', 'beta/work/beta']);
   });
 
   it('adds a project by its path', async () => {
     addProject.mockResolvedValue({ id: 3, name: 'gamma', path: '/work/gamma' });
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(within(group('Projects')).getByRole('button', { name: 'Add project' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '/work/gamma');
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
@@ -217,25 +234,131 @@ describe('SettingsView', () => {
         maximized: 'card',
       }),
     );
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
     expect(storedLayout()).toEqual(defaultPaneLayout);
     expect(within(group('Layout')).getByRole('status').textContent).toBe('Pane layout reset.');
   });
 
   it('lists the keyboard shortcuts', () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     expect(within(group('Keyboard shortcuts')).getByText('Ctrl+K')).toBeDefined();
     expect(within(group('Keyboard shortcuts')).getByText('Close tab')).toBeDefined();
   });
 
   it('announces every reset of the pane layout anew', async () => {
-    render(<SettingsView projects={projects} notifications={idleNotifications} />);
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const reset = screen.getByRole('button', { name: 'Reset pane layout' });
     await userEvent.click(reset);
     const firstMessage = within(group('Layout')).getByText('Pane layout reset.');
     await userEvent.click(reset);
     const secondMessage = within(group('Layout')).getByText('Pane layout reset.');
     expect(secondMessage).not.toBe(firstMessage);
+  });
+
+  describe('Spaces', () => {
+    const entryOf = (name: string) =>
+      within(group('Spaces'))
+        .getAllByRole('listitem')
+        .find((item) => item.querySelector('h3')?.textContent === name) as HTMLElement;
+
+    it('lists every space with its folders', () => {
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const folders = within(group('Spaces')).getByRole('list', { name: 'Folders of Work' });
+      expect(
+        within(folders)
+          .getAllByRole('listitem')
+          .map((item) => item.firstChild?.textContent),
+      ).toEqual(['/work', '/srv/api']);
+    });
+
+    it('creates a space from a name and its folders', async () => {
+      render(<SettingsView projects={projects} spaces={[]} notifications={idleNotifications} />);
+      expect(within(group('Spaces')).getByText('No spaces yet.')).toBeDefined();
+      await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
+      const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Work');
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '~/code');
+      await userEvent.click(within(form).getByRole('button', { name: 'Add another folder' }));
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 2' }), '/srv');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
+      expect(createSpace).toHaveBeenCalledWith('Work', ['~/code', '/srv']);
+      expect(
+        await within(group('Spaces')).findByRole('button', { name: 'New space' }),
+      ).toBeDefined();
+    });
+
+    it('asks for a name and a folder before creating a space', async () => {
+      render(<SettingsView projects={projects} spaces={[]} notifications={idleNotifications} />);
+      await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
+      const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
+      await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
+      expect(within(form).getByRole('alert').textContent).toBe('Name the space.');
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Work');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
+      expect(within(form).getByRole('alert').textContent).toBe('Add at least one folder.');
+      expect(createSpace).not.toHaveBeenCalled();
+    });
+
+    it('shows why the board refused a folder', async () => {
+      createSpace.mockRejectedValue(new Error('/nowhere does not exist'));
+      render(<SettingsView projects={projects} spaces={[]} notifications={idleNotifications} />);
+      await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
+      const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Work');
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '/nowhere');
+      await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
+      expect((await within(form).findByRole('alert')).textContent).toBe('/nowhere does not exist');
+    });
+
+    it('renames a space', async () => {
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const work = entryOf('Work');
+      await userEvent.click(within(work).getByRole('button', { name: 'Edit name of space Work' }));
+      const field = within(work).getByRole('textbox', { name: 'name of space Work' });
+      await userEvent.clear(field);
+      await userEvent.type(field, 'Job{Enter}');
+      expect(updateSpace).toHaveBeenCalledWith(1, { name: 'Job' });
+    });
+
+    it('adds a folder to a space and removes one', async () => {
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const work = entryOf('Work');
+      await userEvent.type(
+        within(work).getByRole('textbox', { name: 'Add a folder to Work' }),
+        '/opt{Enter}',
+      );
+      expect(updateSpace).toHaveBeenCalledWith(1, { folders: ['/work', '/srv/api', '/opt'] });
+      await userEvent.click(within(work).getByRole('button', { name: 'Remove /work from Work' }));
+      expect(updateSpace).toHaveBeenLastCalledWith(1, { folders: ['/srv/api'] });
+    });
+
+    it('keeps the only folder of a space', () => {
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const remove = within(entryOf('Home')).getByRole<HTMLButtonElement>('button', {
+        name: 'Remove /home/me from Home',
+      });
+      expect(remove.disabled).toBe(true);
+    });
+
+    it('deletes a space once confirmed, saying its cards and sessions stay', async () => {
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const home = entryOf('Home');
+      await userEvent.click(within(home).getByRole('button', { name: 'Delete space' }));
+      expect(within(home).getByText('Delete Home? Its cards and sessions stay.')).toBeDefined();
+      expect(deleteSpace).not.toHaveBeenCalled();
+      await userEvent.click(within(home).getByRole('button', { name: 'Delete' }));
+      expect(deleteSpace).toHaveBeenCalledWith(2);
+    });
   });
 });

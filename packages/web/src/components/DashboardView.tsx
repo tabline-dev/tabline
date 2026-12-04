@@ -123,7 +123,6 @@ interface ProjectTileProps {
   readonly project: Project;
   readonly cards: readonly CardSummary[];
   readonly waitingSessionCount: number;
-  readonly onShow: () => void;
 }
 
 function groupCountsOf(
@@ -140,12 +139,12 @@ function groupCountsOf(
     .map(([name, count]) => `${String(count)} ${groupCountLabels[name]}`);
 }
 
-function ProjectTile({ project, cards, waitingSessionCount, onShow }: ProjectTileProps) {
+function ProjectTile({ project, cards, waitingSessionCount }: ProjectTileProps) {
   const counts = groupCountsOf(cards, waitingSessionCount);
   const doneSteps = cards.reduce((total, summary) => total + summary.doneCount, 0);
   const allSteps = cards.reduce((total, summary) => total + summary.itemCount, 0);
   return (
-    <button type="button" className="project-tile" title={project.path} onClick={onShow}>
+    <div className="project-tile" title={project.path}>
       <span className="project-tile-name">{project.name}</span>
       <span className="project-tile-counts">
         {counts.length === 0 ? 'No cards' : counts.join(' · ')}
@@ -153,7 +152,7 @@ function ProjectTile({ project, cards, waitingSessionCount, onShow }: ProjectTil
       {allSteps > 0 && (
         <span className="project-tile-progress">{`${String(doneSteps)}/${String(allSteps)} steps`}</span>
       )}
-    </button>
+    </div>
   );
 }
 
@@ -219,7 +218,6 @@ export interface DashboardViewProps {
   readonly sessions: readonly SessionSummary[] | null;
   readonly projects: readonly Project[] | null;
   readonly onOpenCard: (cardId: number) => void;
-  readonly onShowProject: (projectId: number) => void;
 }
 
 export function DashboardView({
@@ -228,7 +226,6 @@ export function DashboardView({
   sessions,
   projects,
   onOpenCard,
-  onShowProject,
 }: DashboardViewProps) {
   const now = useMinuteClock();
   const openingSession = useAction();
@@ -392,9 +389,6 @@ export function DashboardView({
                   waitingSessions.filter((summary) => summary.session.projectId === project.id)
                     .length
                 }
-                onShow={() => {
-                  onShowProject(project.id);
-                }}
               />
             ))}
           </div>

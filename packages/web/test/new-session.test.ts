@@ -8,9 +8,10 @@ const projects = [
 ];
 
 describe('defaultFolderOf', () => {
-  it('uses the folder of the filtered project', () => {
+  it('uses the first folder of the chosen space', () => {
     const cards = [summaryOf(1, { projectId: 1, lastActivityAt: '2026-12-02T10:00:00.000Z' })];
-    expect(defaultFolderOf(projects, 2, cards)).toBe('/work/beta');
+    const space = { id: 1, name: 'Work', folders: ['/work/beta', '/work'], createdAt: '' };
+    expect(defaultFolderOf(projects, space, cards)).toBe('/work/beta');
   });
 
   it('uses the folder of the most recently active project without a filter', () => {

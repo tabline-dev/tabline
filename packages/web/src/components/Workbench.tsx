@@ -1,6 +1,6 @@
-import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
+import type { CardSummary, Project, SessionSummary, Space } from '@tracker/core/types';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { getUsage, listCards, listProjects, listSessions } from '../api/client.ts';
+import { getUsage, listCards, listProjects, listSessions, listSpaces } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import {
   nextWaitingCardId,
@@ -14,7 +14,15 @@ import { defaultFolderOf } from '../workbench/new-session.ts';
 import { type PaneName, withEntryPane } from '../workbench/pane-layout.ts';
 import { phonePanesSetting } from '../workbench/settings.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
-import { readStored, writeStored } from '../workbench/stored.ts';
+import {
+  cardIsInSpace,
+  cardsInSpace,
+  chosenSpaceOf,
+  projectsInSpace,
+  sessionsInSpace,
+  spaceSetting,
+} from '../workbench/spaces.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
@@ -31,8 +39,6 @@ import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { StatusBar } from './StatusBar.tsx';
 
-const projectKey = 'tracker.project';
-
 function openSessionSettingsOfTab(cardId: number): boolean {
   const gear = document
     .getElementById(editorTabId(cardId))
@@ -44,11 +50,6 @@ function openSessionSettingsOfTab(cardId: number): boolean {
 
 interface SessionListRequest {
   readonly highlightedSessionId: string | null;
-}
-
-function storedProjectId(): number | null {
-  const stored = Number(readStored(projectKey) ?? '');
-  return Number.isInteger(stored) && stored > 0 ? stored : null;
 }
 
 function useShortcuts(run: (shortcut: Shortcut) => boolean): void {
@@ -78,23 +79,29 @@ function useLastReady<T>(live: Live<T>): T | null {
 
 function useTabsFollowingSessions(
   allCards: readonly CardSummary[] | null,
-  projectId: number | null,
+  isShown: (summary: CardSummary) => boolean,
   hadStoredTabs: boolean,
   openTabs: (cardIds: readonly number[]) => void,
 ): void {
   const previousCards = useRef<readonly CardSummary[] | null>(null);
   const openTabsOnce = useEffectEvent(openTabs);
+  const isShownNow = useEffectEvent(isShown);
   useEffect(() => {
     if (allCards === null || allCards === previousCards.current) return;
-    const cardIds = cardsToAutoOpen(previousCards.current, allCards, projectId, hadStoredTabs);
+    const cardIds = cardsToAutoOpen(
+      previousCards.current,
+      allCards,
+      (summary) => isShownNow(summary),
+      hadStoredTabs,
+    );
     previousCards.current = allCards;
     if (cardIds.length > 0) openTabsOnce(cardIds);
-  }, [allCards, projectId, hadStoredTabs]);
+  }, [allCards, hadStoredTabs]);
 }
 
 export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
-  const [projectId, setProjectId] = useState(storedProjectId);
+  const spaceId = useStoredSetting(spaceSetting);
   const [view, setView] = useView();
   const phone = usePhoneScreen();
   const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } =
@@ -102,19 +109,24 @@ export function Workbench() {
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
+  const spaces: readonly Space[] | null = useLastReady(useLive('spaces', listSpaces));
   const userHome = useUserHome();
   const usage = useLastReady(useLive('usage', getUsage));
   const loadedCards: readonly CardSummary[] | null = useLastReady(cardsLive);
   const allCards = loadedCards ?? [];
   const projects: readonly Project[] | null = useLastReady(projectsLive);
   const loadedSessions: readonly SessionSummary[] | null = useLastReady(sessionsLive);
-  const waiting = waitingCards(allCards);
-  const waitingWithoutCard = waitingSessionsWithoutCard(loadedSessions ?? []);
+  const space = chosenSpaceOf(spaces, spaceId);
+  const knownProjects = projects ?? [];
+  const isInSpace = (summary: CardSummary) => cardIsInSpace(summary, knownProjects, space);
+  const spaceCards = cardsInSpace(allCards, knownProjects, space);
+  const loadedSpaceCards = loadedCards === null ? null : spaceCards;
+  const spaceSessions = loadedSessions === null ? null : sessionsInSpace(loadedSessions, space);
+  const waiting = waitingCards(spaceCards);
+  const waitingWithoutCard = waitingSessionsWithoutCard(spaceSessions ?? []);
   const needYouCount = waiting.length + waitingWithoutCard.length;
-  const workingCount = allCards.filter((summary) => groupOf(summary) === 'working').length;
-  const pausedCount = allCards.filter((summary) => groupOf(summary) === 'paused').length;
-  const filterProjectId =
-    projects === null || projects.some((project) => project.id === projectId) ? projectId : null;
+  const workingCount = spaceCards.filter((summary) => groupOf(summary) === 'working').length;
+  const pausedCount = spaceCards.filter((summary) => groupOf(summary) === 'paused').length;
   const [editorTakesFocus, setEditorTakesFocus] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [sessionListRequest, setSessionListRequest] = useState<SessionListRequest | null>(null);
@@ -124,7 +136,8 @@ export function Workbench() {
     setSessionRefusal(null);
   }, []);
   const { active } = tabs;
-  useTabsFollowingSessions(loadedCards, filterProjectId, hadStoredTabs, (cardIds) => {
+  const cardsWithKnownSpace = spaces === null || projects === null ? null : loadedCards;
+  useTabsFollowingSessions(cardsWithKnownSpace, isInSpace, hadStoredTabs, (cardIds) => {
     if (active === null) setEditorTakesFocus(false);
     for (const cardId of cardIds) addCard(cardId);
   });
@@ -137,6 +150,7 @@ export function Workbench() {
         projectName: null,
         group: null,
         summary: null,
+        outsideSpace: false,
       };
     }
     return {
@@ -145,14 +159,14 @@ export function Workbench() {
       projectName: summary.projectName,
       group: groupOf(summary),
       summary,
+      outsideSpace: !isInSpace(summary),
     };
   };
   useEffect(() => {
     document.title = pageTitle(needYouCount);
   }, [needYouCount]);
-  const chooseProject = (next: number | null) => {
-    setProjectId(next);
-    writeStored(projectKey, next === null ? '' : String(next));
+  const chooseSpace = (next: number | null) => {
+    spaceSetting.write(next);
   };
   const firstWaitingCardId = waiting[0]?.card.id ?? null;
   const openInEditor = (cardId: number, firstPaneOnPhone: PaneName | null = null) => {
@@ -263,15 +277,11 @@ export function Workbench() {
         <main className="view view-scroll">
           <DashboardView
             usage={usage}
-            cards={loadedCards}
-            sessions={loadedSessions}
-            projects={projects}
+            cards={loadedSpaceCards}
+            sessions={spaceSessions}
+            projects={projects === null ? null : projectsInSpace(projects, space)}
             onOpenCard={(cardId) => {
               openInEditor(cardId, 'terminal');
-            }}
-            onShowProject={(shownProjectId) => {
-              chooseProject(shownProjectId);
-              setView('sessions');
             }}
           />
         </main>
@@ -280,6 +290,7 @@ export function Workbench() {
         <main className="view view-scroll">
           <SettingsView
             projects={projects}
+            spaces={spaces}
             notifications={{
               enabled: notifications.enabled,
               onToggle: notifications.toggle,
@@ -300,9 +311,9 @@ export function Workbench() {
           openWaiting(firstWaitingCardId);
         }}
         connection={cardsLive.status === 'ready' ? projectsLive : cardsLive}
-        projects={projects ?? []}
-        projectId={filterProjectId}
-        onProjectChange={chooseProject}
+        spaces={spaces ?? []}
+        spaceId={space?.id ?? null}
+        onSpaceChange={chooseSpace}
         onOpenPicker={openPicker}
         notifications={{
           enabled: notifications.enabled,
@@ -312,12 +323,13 @@ export function Workbench() {
       />
       {sessionListRequest !== null && (
         <SessionPicker
-          sessions={loadedSessions}
+          sessions={spaceSessions}
           openCardIds={tabs.open}
           highlightedSessionId={sessionListRequest.highlightedSessionId}
           failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
           projects={projects}
-          defaultFolder={defaultFolderOf(projects ?? [], filterProjectId, allCards)}
+          space={space}
+          defaultFolder={defaultFolderOf(knownProjects, space, spaceCards)}
           userHome={userHome}
           onOpenCard={(cardId) => {
             openInEditor(cardId, 'terminal');
@@ -329,13 +341,14 @@ export function Workbench() {
       )}
       {pickerOpen && (
         <CardPicker
-          cards={loadedCards}
-          projects={projects}
-          projectId={filterProjectId}
+          cards={loadedSpaceCards}
+          projects={projectsInSpace(knownProjects, space)}
+          spaces={spaces ?? []}
+          spaceId={space?.id ?? null}
           onOpenCard={(cardId) => {
             openInEditor(cardId, 'card');
           }}
-          onProjectChange={chooseProject}
+          onSpaceChange={chooseSpace}
           {...(notifications.unavailableReason === null
             ? { notifications: { enabled: notifications.enabled, onToggle: notifications.toggle } }
             : {})}

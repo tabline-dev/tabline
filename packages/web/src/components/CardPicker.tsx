@@ -1,4 +1,4 @@
-import type { CardSummary, Project } from '@tracker/core/types';
+import type { CardSummary, Project, Space } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useId, useState } from 'react';
 import { addProject, createCard } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
@@ -9,6 +9,7 @@ import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { SheetBar } from './SheetBar.tsx';
+import { allSpacesName } from './SpaceMenu.tsx';
 
 const cardRowLimit = 50;
 const doneRowLimit = 20;
@@ -18,15 +19,15 @@ export interface NotificationsSetting {
   readonly onToggle: () => void;
 }
 
-type PickerStep = 'cards' | 'projects' | 'add-project';
+type PickerStep = 'cards' | 'spaces' | 'add-project';
 
 type PickerRow =
   | { readonly kind: 'card'; readonly summary: CardSummary; readonly group: GroupName }
   | { readonly kind: 'new-card'; readonly project: Project }
   | { readonly kind: 'command'; readonly label: string; readonly run: () => void }
   | {
-      readonly kind: 'project';
-      readonly projectId: number | null;
+      readonly kind: 'space';
+      readonly spaceId: number | null;
       readonly name: string;
       readonly current: boolean;
     };
@@ -75,7 +76,7 @@ function containsSearch(row: PickerRow, needle: string): boolean {
       return false;
     case 'command':
       return row.label.toLowerCase().includes(needle);
-    case 'project':
+    case 'space':
       return row.name.toLowerCase().includes(needle);
   }
 }
@@ -83,7 +84,7 @@ function containsSearch(row: PickerRow, needle: string): boolean {
 function defaultRowIndex(rows: readonly PickerRow[], search: string): number {
   const preferred =
     search === ''
-      ? rows.findIndex((row) => row.kind === 'project' && row.current)
+      ? rows.findIndex((row) => row.kind === 'space' && row.current)
       : rows.findIndex((row) => containsSearch(row, search.toLowerCase()));
   return preferred === -1 ? 0 : preferred;
 }
@@ -96,18 +97,17 @@ function rowKey(row: PickerRow): string {
       return `new-card-${String(row.project.id)}`;
     case 'command':
       return `command-${row.label}`;
-    case 'project':
-      return `project-${String(row.projectId)}`;
+    case 'space':
+      return `space-${String(row.spaceId)}`;
   }
 }
 
 interface RowContentProps {
   readonly row: PickerRow;
   readonly title: string;
-  readonly showProjectNames: boolean;
 }
 
-function RowContent({ row, title, showProjectNames }: RowContentProps) {
+function RowContent({ row, title }: RowContentProps) {
   switch (row.kind) {
     case 'card': {
       const { card, projectName, doneCount, itemCount, latestSession } = row.summary;
@@ -120,7 +120,7 @@ function RowContent({ row, title, showProjectNames }: RowContentProps) {
           <SessionIndicator group={row.group} />
           <span className="picker-title">{card.title}</span>
           <span className="visually-hidden">{`, ${groupStateNames[row.group]}`}</span>
-          {showProjectNames && <span className="picker-aside">{projectName}</span>}
+          <span className="picker-aside">{projectName}</span>
           {itemCount > 0 && (
             <span className="picker-aside picker-progress">{`${String(doneCount)}/${String(itemCount)}`}</span>
           )}
@@ -137,7 +137,7 @@ function RowContent({ row, title, showProjectNames }: RowContentProps) {
       );
     case 'command':
       return <span className="picker-title picker-command">{row.label}</span>;
-    case 'project':
+    case 'space':
       return (
         <>
           <span className="picker-title">{row.name}</span>
@@ -154,10 +154,11 @@ function RowContent({ row, title, showProjectNames }: RowContentProps) {
 
 export interface CardPickerProps {
   readonly cards: readonly CardSummary[] | null;
-  readonly projects: readonly Project[] | null;
-  readonly projectId: number | null;
+  readonly projects: readonly Project[];
+  readonly spaces: readonly Space[];
+  readonly spaceId: number | null;
   readonly onOpenCard: (cardId: number) => void;
-  readonly onProjectChange: (projectId: number | null) => void;
+  readonly onSpaceChange: (spaceId: number | null) => void;
   readonly onClose: () => void;
   readonly notifications?: NotificationsSetting;
 }
@@ -165,9 +166,10 @@ export interface CardPickerProps {
 export function CardPicker({
   cards,
   projects,
-  projectId,
+  spaces,
+  spaceId,
   onOpenCard,
-  onProjectChange,
+  onSpaceChange,
   onClose,
   notifications,
 }: CardPickerProps) {
@@ -179,12 +181,6 @@ export function CardPicker({
   const { attachField, dialogProps } = useModalPicker(onClose);
   const closable = useNarrowScreen();
   const listId = useId();
-  const knownProjects = projects ?? [];
-  const showProjectNames = projectId === null;
-  const shownCards =
-    cards === null || projectId === null
-      ? cards
-      : cards.filter((summary) => summary.card.projectId === projectId);
   const search = query.trim();
 
   const goTo = (next: PickerStep) => {
@@ -198,9 +194,9 @@ export function CardPicker({
   const commands: readonly PickerRow[] = [
     {
       kind: 'command',
-      label: 'Switch project…',
+      label: 'Switch space…',
       run: () => {
-        goTo('projects');
+        goTo('spaces');
       },
     },
     {
@@ -225,16 +221,13 @@ export function CardPicker({
   ];
 
   const sectionsOfCardsStep = (): readonly PickerSection[] => {
-    const newCardProjects =
-      search === ''
-        ? []
-        : knownProjects.filter((project) => projectId === null || project.id === projectId);
+    const newCardProjects = search === '' ? [] : projects;
     const cardSections =
-      shownCards === null
+      cards === null
         ? []
         : search === ''
-          ? groupedCardSections(shownCards)
-          : matchingCardSections(shownCards, search);
+          ? groupedCardSections(cards)
+          : matchingCardSections(cards, search);
     const matchingCommands =
       search === ''
         ? commands
@@ -250,22 +243,22 @@ export function CardPicker({
     ].filter((section) => section.rows.length > 0);
   };
 
-  const sectionsOfProjectsStep = (): readonly PickerSection[] => {
+  const sectionsOfSpacesStep = (): readonly PickerSection[] => {
     const choices: readonly PickerRow[] = [
-      { kind: 'project', projectId: null, name: 'All projects', current: projectId === null },
-      ...knownProjects.map((project) => ({
-        kind: 'project' as const,
-        projectId: project.id,
-        name: project.name,
-        current: project.id === projectId,
+      { kind: 'space', spaceId: null, name: allSpacesName, current: spaceId === null },
+      ...spaces.map((space) => ({
+        kind: 'space' as const,
+        spaceId: space.id,
+        name: space.name,
+        current: space.id === spaceId,
       })),
     ];
-    const rows = fuzzyRank(search, choices, (row) => (row.kind === 'project' ? row.name : ''));
-    return [{ key: 'projects', label: null, rows }];
+    const rows = fuzzyRank(search, choices, (row) => (row.kind === 'space' ? row.name : ''));
+    return [{ key: 'spaces', label: null, rows }];
   };
 
   const sections =
-    step === 'cards' ? sectionsOfCardsStep() : step === 'projects' ? sectionsOfProjectsStep() : [];
+    step === 'cards' ? sectionsOfCardsStep() : step === 'spaces' ? sectionsOfSpacesStep() : [];
   const rows = sections.flatMap((section) => section.rows);
   const activeIndex =
     rows.length === 0
@@ -294,8 +287,8 @@ export function CardPicker({
       case 'command':
         row.run();
         return;
-      case 'project':
-        onProjectChange(row.projectId);
+      case 'space':
+        onSpaceChange(row.spaceId);
         goTo('cards');
         return;
     }
@@ -323,15 +316,14 @@ export function CardPicker({
       return;
     }
     perform(async () => {
-      const project = await addProject(search);
-      onProjectChange(project.id);
+      await addProject(search);
       goTo('cards');
     });
   };
 
   const dialogNames: Readonly<Record<PickerStep, string>> = {
     cards: 'Open a card',
-    projects: 'Switch project',
+    spaces: 'Switch space',
     'add-project': 'Add project',
   };
 
@@ -366,8 +358,8 @@ export function CardPicker({
             ref={attachField}
             className="picker-input"
             role="combobox"
-            aria-label={step === 'cards' ? 'Find a card' : 'Find a project'}
-            placeholder={step === 'cards' ? 'Find a card or type a new title' : 'Switch to project'}
+            aria-label={step === 'cards' ? 'Find a card' : 'Find a space'}
+            placeholder={step === 'cards' ? 'Find a card or type a new title' : 'Switch to space'}
             aria-expanded="true"
             aria-controls={listId}
             aria-autocomplete="list"
@@ -386,7 +378,7 @@ export function CardPicker({
           </p>
         )}
         {step === 'cards' && cards === null && <p className="picker-note">Loading…</p>}
-        {step === 'cards' && shownCards?.length === 0 && search === '' && (
+        {step === 'cards' && cards?.length === 0 && search === '' && (
           <p className="picker-note">No cards</p>
         )}
         {step !== 'add-project' && (
@@ -394,7 +386,7 @@ export function CardPicker({
             className="picker-list"
             role="listbox"
             id={listId}
-            aria-label={step === 'cards' ? 'Cards' : 'Projects'}
+            aria-label={step === 'cards' ? 'Cards' : 'Spaces'}
           >
             {sections.map((section, sectionIndex) => {
               const firstIndex = sections
@@ -425,7 +417,7 @@ export function CardPicker({
                       if (event.key === 'Enter') run(row);
                     }}
                   >
-                    <RowContent row={row} title={search} showProjectNames={showProjectNames} />
+                    <RowContent row={row} title={search} />
                   </div>
                 );
               });

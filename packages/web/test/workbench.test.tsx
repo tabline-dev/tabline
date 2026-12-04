@@ -10,6 +10,7 @@ import { sessionSummaryOf } from './session-summaries.ts';
 const client = vi.hoisted(() => ({
   listCards: vi.fn(),
   listProjects: vi.fn(),
+  listSpaces: vi.fn(),
   addProject: vi.fn(),
   createCard: vi.fn(),
   listSessions: vi.fn(),
@@ -62,6 +63,11 @@ const projects = [
   { id: 2, name: 'beta', path: '/b' },
 ];
 
+const spaces = [
+  { id: 1, name: 'Work', folders: ['/a'], createdAt: '2026-12-01T10:00:00.000Z' },
+  { id: 2, name: 'Home', folders: ['/b'], createdAt: '2026-12-01T10:00:00.000Z' },
+];
+
 const cards = [
   summaryOf(1, {
     title: 'Alpha asking',
@@ -111,6 +117,7 @@ describe('Workbench', () => {
     for (const mock of Object.values(client)) mock.mockReset();
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
+    client.listSpaces.mockResolvedValue(spaces);
     client.listSessions.mockResolvedValue([]);
     localStorage.clear();
     window.history.replaceState(null, '', '/');
@@ -151,9 +158,28 @@ describe('Workbench', () => {
     expect(tabNames()).toEqual([]);
   });
 
-  it('opens tabs on the first visit only for the cards of the filtered project', async () => {
-    localStorage.setItem('tracker.project', '2');
+  it('opens tabs on the first visit only for the cards of the chosen space', async () => {
+    localStorage.setItem('tracker.space', '2');
     render(<Workbench />);
+    await waitFor(() => {
+      expect(tabNames()).toEqual(['Beta asking, needs you']);
+    });
+  });
+
+  it('waits for the spaces before opening tabs on the first visit', async () => {
+    localStorage.setItem('tracker.space', '2');
+    let answerSpaces: (value: typeof spaces) => void = () => undefined;
+    client.listSpaces.mockReturnValue(
+      new Promise((resolve) => {
+        answerSpaces = resolve;
+      }),
+    );
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '2 need you' });
+    expect(tabNames()).toEqual([]);
+    act(() => {
+      answerSpaces(spaces);
+    });
     await waitFor(() => {
       expect(tabNames()).toEqual(['Beta asking, needs you']);
     });
@@ -213,55 +239,107 @@ describe('Workbench', () => {
     });
   });
 
-  it('opens no tab for a session in another project than the filtered one', async () => {
+  it('opens no tab for a session in another space than the chosen one', async () => {
     startWithTabs([], null);
-    localStorage.setItem('tracker.project', '1');
+    localStorage.setItem('tracker.space', '1');
     render(<Workbench />);
-    await cardsLoaded();
+    await screen.findByRole('button', { name: '1 need you' });
     client.listCards.mockResolvedValue([
       ...cards,
       summaryOf(4, { title: 'Elsewhere', sessionState: 'working', projectId: 2 }),
     ]);
     refreshEverything();
-    await screen.findByText('2 working');
+    await waitFor(() => {
+      expect(client.listCards).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByText('1 working')).toBeDefined();
     expect(tabNames()).toEqual([]);
   });
 
-  it('filters the card picker by the chosen project and remembers the choice', async () => {
+  it('filters the card picker by the chosen space and remembers the choice', async () => {
     startWithTabs([], null);
     const { unmount } = render(<Workbench />);
     await cardsLoaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Project filter: All projects' }));
-    await userEvent.click(screen.getByRole('menuitemradio', { name: 'alpha' }));
-    expect(localStorage.getItem('tracker.project')).toBe('1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Space: All spaces' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Work' }));
+    expect(localStorage.getItem('tracker.space')).toBe('1');
     unmount();
     render(<Workbench />);
-    expect(await screen.findByRole('button', { name: 'Project filter: alpha' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Space: Work' })).toBeDefined();
     await openCardPicker();
     expect(within(picker()).getByRole('option', { name: /Alpha asking/ })).toBeDefined();
     expect(within(picker()).queryByRole('option', { name: /Beta asking/ })).toBeNull();
   });
 
-  it('switches the project filter from the card picker', async () => {
+  it('switches the space from the card picker', async () => {
     startWithTabs([], null);
     render(<Workbench />);
     await cardsLoaded();
+    await screen.findByRole('button', { name: 'Space: All spaces' });
     await openCardPicker();
-    await userEvent.click(within(picker()).getByRole('option', { name: 'Switch project…' }));
-    await userEvent.click(screen.getByRole('option', { name: 'beta' }));
-    expect(screen.getByRole('button', { name: 'Project filter: beta' })).toBeDefined();
-    expect(localStorage.getItem('tracker.project')).toBe('2');
+    await userEvent.click(within(picker()).getByRole('option', { name: 'Switch space…' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Home' }));
+    expect(screen.getByRole('button', { name: 'Space: Home' })).toBeDefined();
+    expect(localStorage.getItem('tracker.space')).toBe('2');
     expect(within(picker()).queryByRole('option', { name: /Alpha asking/ })).toBeNull();
   });
 
-  it('counts sessions that need you across all projects in the page title and status bar', async () => {
-    localStorage.setItem('tracker.project', '1');
+  it('counts only the sessions of the chosen space in the page title and status bar', async () => {
+    localStorage.setItem('tracker.space', '2');
+    client.listSessions.mockResolvedValue([looseWaiting]);
     render(<Workbench />);
     await waitFor(() => {
-      expect(document.title).toBe('(2) tracker');
+      expect(document.title).toBe('(1) tracker');
     });
-    expect(screen.getByRole('button', { name: '2 need you' })).toBeDefined();
+    expect(screen.getByRole('button', { name: '1 need you' })).toBeDefined();
+    expect(screen.getByText('0 working')).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Space: Home' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'All spaces' }));
+    expect(screen.getByRole('button', { name: '3 need you' })).toBeDefined();
     expect(screen.getByText('1 working')).toBeDefined();
+  });
+
+  it('keeps the tabs of another space open but dimmed', async () => {
+    startWithTabs([1, 2], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(await screen.findByRole('button', { name: 'Space: All spaces' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Work' }));
+    expect(tabNames()).toEqual([
+      'Alpha asking, needs you',
+      'Beta asking, needs you, not in this space',
+    ]);
+    const beta = within(editor()).getByRole('tab', { name: /^Beta asking/ });
+    expect(beta.closest('.editor-tab')?.classList.contains('editor-tab-outside-space')).toBe(true);
+  });
+
+  it('lists on + only the sessions of the chosen space and starts a new one in its first folder', async () => {
+    startWithTabs([], null);
+    localStorage.setItem('tracker.space', '1');
+    client.listSessions.mockResolvedValue([
+      sessionSummaryOf('alpha-session', {
+        cardId: 3,
+        cardTitle: 'Alpha working',
+        projectPath: '/a',
+      }),
+      sessionSummaryOf('beta-session', { cardId: 2, cardTitle: 'Beta asking', projectPath: '/b' }),
+    ]);
+    render(<Workbench />);
+    await screen.findByRole('button', { name: 'Space: Work' });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    expect(
+      within(sessionList())
+        .getAllByRole('treeitem')
+        .filter((row) => !row.hasAttribute('aria-expanded'))
+        .map((row) => row.getAttribute('aria-label')),
+    ).toEqual([expect.stringContaining('Alpha working')]);
+    await userEvent.click(within(sessionList()).getByRole('button', { name: 'New session' }));
+    expect(
+      within(sessionList()).getByRole<HTMLInputElement>('combobox', { name: 'Folder' }).value,
+    ).toBe('/a');
   });
 
   it('opens a card from the picker in a tab, handing it focus, and closes the tab again', async () => {
@@ -458,12 +536,12 @@ describe('Workbench', () => {
     expect(within(editor()).queryByRole('button', { name: 'Open next that needs you' })).toBeNull();
   });
 
-  it('opens a card created from the picker in a tab, in the filtered project', async () => {
+  it('opens a card created from the picker in a tab, in the project of the chosen space', async () => {
     startWithTabs([], null);
-    localStorage.setItem('tracker.project', '2');
+    localStorage.setItem('tracker.space', '2');
     client.createCard.mockResolvedValue({ card: { id: 7 } });
     render(<Workbench />);
-    await cardsLoaded();
+    await screen.findByRole('button', { name: 'Space: Home' });
     await openCardPicker();
     await userEvent.type(pickerField(), 'Fresh{Enter}');
     expect(await within(editor()).findByText('editing card 7')).toBeDefined();
@@ -501,12 +579,10 @@ describe('Workbench', () => {
     expect(await screen.findByRole('status')).toBeDefined();
   });
 
-  it('shows all projects when the remembered project no longer exists', async () => {
-    localStorage.setItem('tracker.project', '9');
+  it('shows all spaces when the remembered space no longer exists', async () => {
+    localStorage.setItem('tracker.space', '9');
     render(<Workbench />);
-    expect(
-      await screen.findByRole('button', { name: 'Project filter: All projects' }),
-    ).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Space: All spaces' })).toBeDefined();
   });
 
   it('opens the first card that needs you from the status bar', async () => {
@@ -723,6 +799,7 @@ describe('Workbench views', () => {
     for (const mock of Object.values(client)) mock.mockReset();
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
+    client.listSpaces.mockResolvedValue(spaces);
     client.listSessions.mockResolvedValue([]);
     localStorage.clear();
     window.history.replaceState(null, '', '/');
@@ -802,15 +879,19 @@ describe('Workbench views', () => {
     expect(window.location.hash).toBe('#card/2');
   });
 
-  it('shows the sessions of a project from its dashboard tile', async () => {
+  it('shows on the Dashboard only the cards and projects of the chosen space', async () => {
     startWithTabs([], null);
+    localStorage.setItem('tracker.space', '1');
     window.history.replaceState(null, '', '/#dashboard');
     render(<Workbench />);
-    const projectsSection = await screen.findByRole('region', { name: 'Projects' });
-    await userEvent.click(within(projectsSection).getByRole('button', { name: /^beta/ }));
-    expect(currentView()).toMatch(/^Sessions/);
-    expect(screen.getByRole('button', { name: 'Project filter: beta' })).toBeDefined();
-    expect(localStorage.getItem('tracker.project')).toBe('2');
+    await screen.findByRole('button', { name: 'Space: Work' });
+    const needsYou = screen.getByRole('region', { name: 'Needs you' });
+    expect(within(needsYou).getByText('Alpha asking')).toBeDefined();
+    expect(within(needsYou).queryByText('Beta asking')).toBeNull();
+    const projectsSection = screen.getByRole('region', { name: 'Projects' });
+    expect(
+      [...projectsSection.querySelectorAll('.project-tile-name')].map((name) => name.textContent),
+    ).toEqual(['alpha']);
   });
 
   it('opens a card picked on another view on the sessions view', async () => {
@@ -950,6 +1031,7 @@ describe('Workbench on a phone', () => {
     for (const mock of Object.values(client)) mock.mockReset();
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
+    client.listSpaces.mockResolvedValue(spaces);
     client.listSessions.mockResolvedValue([]);
     localStorage.clear();
     window.history.replaceState(null, '', '/');

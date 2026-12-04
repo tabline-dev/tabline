@@ -86,13 +86,7 @@ const usage = {
   observedAt: '2026-12-02T11:58:00.000Z',
 };
 
-function renderDashboard(
-  overrides: {
-    onOpenCard?: () => void;
-    onShowProject?: () => void;
-    usage?: typeof usage | null;
-  } = {},
-) {
+function renderDashboard(overrides: { onOpenCard?: () => void; usage?: typeof usage | null } = {}) {
   render(
     <DashboardView
       usage={overrides.usage === undefined ? usage : overrides.usage}
@@ -100,7 +94,6 @@ function renderDashboard(
       sessions={sessions}
       projects={projects}
       onOpenCard={overrides.onOpenCard ?? vi.fn()}
-      onShowProject={overrides.onShowProject ?? vi.fn()}
     />,
   );
 }
@@ -255,7 +248,7 @@ describe('DashboardView', () => {
 
   it('shows a tile per project with its counts per group, waiting sessions without a card and its plan progress', () => {
     renderDashboard();
-    const tiles = within(section('Projects')).getAllByRole('button');
+    const tiles = [...section('Projects').querySelectorAll('.project-tile')];
     expect(tiles.map((tile) => tile.querySelector('.project-tile-name')?.textContent)).toEqual([
       'alpha',
       'beta',
@@ -281,18 +274,10 @@ describe('DashboardView', () => {
         sessions={[]}
         projects={projects}
         onOpenCard={vi.fn()}
-        onShowProject={vi.fn()}
       />,
     );
-    const gamma = within(section('Projects')).getAllByRole('button')[2];
+    const gamma = [...section('Projects').querySelectorAll('.project-tile')][2];
     expect(gamma?.textContent).toContain('No cards');
-  });
-
-  it('shows the sessions of a project when its tile is clicked', async () => {
-    const onShowProject = vi.fn();
-    renderDashboard({ onShowProject });
-    await userEvent.click(within(section('Projects')).getByRole('button', { name: /^beta/ }));
-    expect(onShowProject).toHaveBeenCalledWith(2);
   });
 
   it('lists the last five done cards, newest first', () => {
@@ -306,14 +291,7 @@ describe('DashboardView', () => {
 
   it('says so calmly when nothing needs you, works or is done', () => {
     render(
-      <DashboardView
-        usage={null}
-        cards={[]}
-        sessions={[]}
-        projects={[]}
-        onOpenCard={vi.fn()}
-        onShowProject={vi.fn()}
-      />,
+      <DashboardView usage={null} cards={[]} sessions={[]} projects={[]} onOpenCard={vi.fn()} />,
     );
     expect(within(section('Needs you')).getByText('Nothing needs you.')).toBeDefined();
     expect(within(section('Working now')).getByText('No session is working.')).toBeDefined();
@@ -330,7 +308,6 @@ describe('DashboardView', () => {
         sessions={null}
         projects={null}
         onOpenCard={vi.fn()}
-        onShowProject={vi.fn()}
       />,
     );
     expect(screen.getByRole('status').textContent).toBe('Loading…');
@@ -344,7 +321,6 @@ describe('DashboardView', () => {
         sessions={[]}
         projects={null}
         onOpenCard={vi.fn()}
-        onShowProject={vi.fn()}
       />,
     );
     expect(within(section('Projects')).getByRole('status').textContent).toBe('Loading…');
