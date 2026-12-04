@@ -138,6 +138,14 @@ function positiveIntegerQuery(query: URLSearchParams, name: string): number | un
   return Number(raw);
 }
 
+export function requiredQueryText(query: URLSearchParams, name: string): string {
+  const value = query.get(name);
+  if (value === null || value.trim() === '') {
+    throw new HttpError(400, `${name} must be a non-empty string`);
+  }
+  return value;
+}
+
 export function projectFilterOf(query: URLSearchParams): { projectId?: number } {
   const projectId = positiveIntegerQuery(query, 'projectId');
   return projectId === undefined ? {} : { projectId };

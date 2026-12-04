@@ -4,8 +4,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { addProject, createSpace, updateSpace, deleteSpace } = vi.hoisted(() => ({
+const { addProject, checkSpaceFolder, createSpace, updateSpace, deleteSpace } = vi.hoisted(() => ({
   addProject: vi.fn(),
+  checkSpaceFolder: vi.fn(),
   createSpace: vi.fn(),
   updateSpace: vi.fn(),
   deleteSpace: vi.fn(),
@@ -14,7 +15,13 @@ const systemTerminal: { state: SystemTerminalThemeState } = vi.hoisted(() => ({
   state: { status: 'loading' },
 }));
 
-vi.mock('../src/api/client.ts', () => ({ addProject, createSpace, updateSpace, deleteSpace }));
+vi.mock('../src/api/client.ts', () => ({
+  addProject,
+  checkSpaceFolder,
+  createSpace,
+  updateSpace,
+  deleteSpace,
+}));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
   useSystemTerminalTheme: () => systemTerminal.state,
 }));
@@ -42,6 +49,10 @@ describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
     addProject.mockReset();
+    checkSpaceFolder.mockReset();
+    checkSpaceFolder.mockImplementation((path: string) =>
+      Promise.resolve({ path, exists: !path.includes('fresh') }),
+    );
     for (const mock of [createSpace, updateSpace, deleteSpace]) {
       mock.mockReset();
       mock.mockResolvedValue(undefined);
@@ -311,6 +322,32 @@ describe('SettingsView', () => {
       await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '/nowhere');
       await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
       expect((await within(form).findByRole('alert')).textContent).toBe('/nowhere does not exist');
+    });
+
+    it('notes under a typed folder that does not exist yet that it will be created', async () => {
+      render(<SettingsView projects={projects} spaces={[]} notifications={idleNotifications} />);
+      await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
+      const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '/srv');
+      await userEvent.click(within(form).getByRole('button', { name: 'Add another folder' }));
+      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 2' }), '~/fresh');
+      expect(await within(form).findByText('Will be created')).toBeDefined();
+      expect(within(form).getAllByText('Will be created')).toHaveLength(1);
+      expect(checkSpaceFolder).toHaveBeenCalledWith('/srv');
+      expect(checkSpaceFolder).toHaveBeenCalledWith('~/fresh');
+    });
+
+    it('notes that a folder added to a space will be created', async () => {
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const work = entryOf('Work');
+      const field = within(work).getByRole('textbox', { name: 'Add a folder to Work' });
+      await userEvent.type(field, '/opt');
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(within(work).queryByText('Will be created')).toBeNull();
+      await userEvent.type(field, '/fresh');
+      expect(await within(work).findByText('Will be created')).toBeDefined();
     });
 
     it('renames a space', async () => {

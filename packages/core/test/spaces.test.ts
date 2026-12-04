@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -14,6 +23,7 @@ import {
 import { ensureProject } from '../src/projects.ts';
 import { attachSessionToCard, listLiveSessions, recordSession } from '../src/sessions.ts';
 import {
+  checkSpaceFolder,
   createSpace,
   deleteSpace,
   findSpaceByName,
@@ -22,7 +32,6 @@ import {
   pathIsInSpace,
   pathIsInsideFolder,
   realPathOf,
-  resolveSpaceFolder,
   resolveSpaceFolders,
   updateSpace,
 } from '../src/spaces.ts';
@@ -212,7 +221,7 @@ describe('listing by space', () => {
     symlinkSync(real, join(root, 'link'));
     const space = createSpace(db, {
       name: 'Work',
-      folders: resolveSpaceFolders([join(root, 'link')], root),
+      ...resolveSpaceFolders([join(root, 'link')], root),
     });
     cardIn(db, join(real, 'app'), 'Behind the link');
     expect(space.folders).toEqual([real]);
@@ -222,40 +231,119 @@ describe('listing by space', () => {
   });
 });
 
-describe('resolveSpaceFolder', () => {
+describe('checkSpaceFolder', () => {
   it('expands ~ to the home folder and drops a trailing slash', () => {
     const home = tempFolder();
     mkdirSync(join(home, 'code'));
-    expect(resolveSpaceFolder('~', home)).toBe(home);
-    expect(resolveSpaceFolder(' ~/code/ ', home)).toBe(join(home, 'code'));
+    expect(checkSpaceFolder('~', home)).toEqual({ path: home, exists: true });
+    expect(checkSpaceFolder(' ~/code/ ', home)).toEqual({ path: join(home, 'code'), exists: true });
   });
 
-  it('refuses a relative path, a missing folder and a file', () => {
+  it('refuses a relative path and a file', () => {
     const home = tempFolder();
     writeFileSync(join(home, 'notes.txt'), '');
-    expect(() => resolveSpaceFolder('code', home)).toThrow(SpaceFolderInvalid);
-    expect(() => resolveSpaceFolder(join(home, 'missing'), home)).toThrow(/does not exist/);
-    expect(() => resolveSpaceFolder(join(home, 'notes.txt'), home)).toThrow(/is not a folder/);
+    expect(() => checkSpaceFolder('code', home)).toThrow(SpaceFolderInvalid);
+    expect(() => checkSpaceFolder(join(home, 'notes.txt'), home)).toThrow(/is not a folder/);
+  });
+
+  it('accepts a missing folder whose nearest existing ancestor is a writable folder', () => {
+    const home = tempFolder();
+    expect(checkSpaceFolder('~/new/deeper', home)).toEqual({
+      path: join(home, 'new', 'deeper'),
+      exists: false,
+    });
+    expect(existsSync(join(home, 'new'))).toBe(false);
+  });
+
+  it('refuses a missing folder below a file', () => {
+    const home = tempFolder();
+    writeFileSync(join(home, 'notes.txt'), '');
+    expect(() => checkSpaceFolder(join(home, 'notes.txt', 'inner'), home)).toThrow(
+      `${join(home, 'notes.txt', 'inner')} cannot be created: ${join(home, 'notes.txt')} is not a folder`,
+    );
+  });
+
+  it.skipIf(process.getuid?.() === 0)(
+    'refuses a missing folder whose nearest existing ancestor is not writable',
+    () => {
+      const home = tempFolder();
+      const locked = join(home, 'locked');
+      mkdirSync(locked);
+      chmodSync(locked, 0o555);
+      onTestFinished(() => {
+        chmodSync(locked, 0o755);
+      });
+      expect(() => checkSpaceFolder(join(locked, 'a', 'b'), home)).toThrow(
+        `cannot be created: ${locked} is not writable by the board's user`,
+      );
+    },
+  );
+
+  it('plans a missing folder by the real path of its existing ancestor', () => {
+    const home = tempFolder();
+    mkdirSync(join(home, 'data'));
+    symlinkSync(join(home, 'data'), join(home, 'work'));
+    expect(checkSpaceFolder('~/work/next', home).path).toBe(join(home, 'data', 'next'));
   });
 
   it('stores a folder typed through a symlink by its real path', () => {
     const home = tempFolder();
     mkdirSync(join(home, 'data'));
     symlinkSync(join(home, 'data'), join(home, 'work'));
-    expect(resolveSpaceFolder('~/work', home)).toBe(join(home, 'data'));
+    expect(checkSpaceFolder('~/work', home).path).toBe(join(home, 'data'));
   });
+});
 
+describe('resolveSpaceFolders', () => {
   it('keeps an already stored folder that is gone and checks only the new ones', () => {
     const home = tempFolder();
     mkdirSync(join(home, 'new'));
+    writeFileSync(join(home, 'notes.txt'), '');
     const gone = join(home, 'gone');
-    expect(resolveSpaceFolders([gone, join(home, 'new')], home, [gone])).toEqual([
-      gone,
-      join(home, 'new'),
-    ]);
-    expect(() => resolveSpaceFolders([gone, join(home, 'missing')], home, [gone])).toThrow(
-      /missing does not exist/,
+    expect(resolveSpaceFolders([gone, join(home, 'new')], home, [gone])).toEqual({
+      folders: [gone, join(home, 'new')],
+      foldersToCreate: [],
+    });
+    expect(() => resolveSpaceFolders([gone, join(home, 'notes.txt')], home, [gone])).toThrow(
+      /notes.txt is not a folder/,
     );
+  });
+
+  it('lists the folders that do not exist yet as folders to create', () => {
+    const home = tempFolder();
+    expect(resolveSpaceFolders([home, '~/fresh'], home)).toEqual({
+      folders: [home, join(home, 'fresh')],
+      foldersToCreate: [join(home, 'fresh')],
+    });
+  });
+});
+
+describe('creating the missing folders of a space', () => {
+  it('creates the missing folders when the space is created', () => {
+    const db = tempDatabase();
+    const home = tempFolder();
+    const space = createSpace(db, { name: 'Work', ...resolveSpaceFolders(['~/a/b'], home) });
+    expect(space.folders).toEqual([join(home, 'a', 'b')]);
+    expect(existsSync(join(home, 'a', 'b'))).toBe(true);
+  });
+
+  it('creates no folder when the name is already taken', () => {
+    const db = tempDatabase();
+    const home = tempFolder();
+    createSpace(db, { name: 'Work', folders: [home] });
+    expect(() =>
+      createSpace(db, { name: 'Work', ...resolveSpaceFolders(['~/never'], home) }),
+    ).toThrow(SpaceNameTaken);
+    expect(existsSync(join(home, 'never'))).toBe(false);
+  });
+
+  it('creates a missing folder added when the space is edited', () => {
+    const db = tempDatabase();
+    const home = tempFolder();
+    const space = createSpace(db, { name: 'Work', folders: [home] });
+    const resolved = resolveSpaceFolders([home, '~/added'], home, space.folders);
+    expect(updateSpace(db, space.id, resolved).folders).toEqual([home, join(home, 'added')]);
+    expect(existsSync(join(home, 'added'))).toBe(true);
   });
 });
 

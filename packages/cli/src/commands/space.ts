@@ -52,7 +52,7 @@ function addSpace(args: readonly string[], context: Context): number {
   const home = context.io.env['HOME'] ?? homedir();
   const space = createSpace(context.db, {
     name,
-    folders: resolveSpaceFolders(typedFolders, home),
+    ...resolveSpaceFolders(typedFolders, home),
   });
   context.io.out(`Added space ${space.name} with ${folderCountText(space.folders.length)}`);
   return 0;

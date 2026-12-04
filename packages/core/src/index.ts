@@ -111,6 +111,7 @@ export {
   usagePausesDue,
 } from './sessions.ts';
 export {
+  checkSpaceFolder,
   createSpace,
   deleteSpace,
   findSpaceByName,
@@ -118,8 +119,8 @@ export {
   listSpaces,
   pathIsInSpace,
   pathIsInsideFolder,
+  type ResolvedSpaceFolders,
   realPathOf,
-  resolveSpaceFolder,
   resolveSpaceFolders,
   type SpaceChanges,
   type SpaceInput,

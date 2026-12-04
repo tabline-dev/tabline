@@ -6,12 +6,13 @@ import type { Live } from '../src/api/use-live.ts';
 import type { NotificationsControl } from '../src/components/StatusBar.tsx';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const { addProject, createSpace } = vi.hoisted(() => ({
+const { addProject, checkSpaceFolder, createSpace } = vi.hoisted(() => ({
   addProject: vi.fn(),
+  checkSpaceFolder: vi.fn((path: string) => Promise.resolve({ path, exists: true })),
   createSpace: vi.fn(),
 }));
 
-vi.mock('../src/api/client.ts', () => ({ addProject, createSpace }));
+vi.mock('../src/api/client.ts', () => ({ addProject, checkSpaceFolder, createSpace }));
 
 const { StatusBar } = await import('../src/components/StatusBar.tsx');
 const { clockTime } = await import('../src/time.ts');

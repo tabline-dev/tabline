@@ -9,6 +9,7 @@ import type {
   Session,
   SessionSummary,
   Space,
+  SpaceFolderCheck,
   UsageSnapshot,
 } from '@tracker/core/types';
 import { currentToken, rejectToken } from './token.ts';
@@ -122,6 +123,13 @@ export function createSpace(name: string, folders: readonly string[]): Promise<S
 
 export function updateSpace(spaceId: number, changes: SpaceChanges): Promise<Space> {
   return request('PATCH', spacePath(spaceId), changes) as Promise<Space>;
+}
+
+export function checkSpaceFolder(path: string): Promise<SpaceFolderCheck> {
+  return request(
+    'GET',
+    `/api/space-folder?path=${encodeURIComponent(path)}`,
+  ) as Promise<SpaceFolderCheck>;
 }
 
 export async function deleteSpace(spaceId: number): Promise<void> {

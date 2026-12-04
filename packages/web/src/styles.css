@@ -481,12 +481,24 @@ button.dashboard-card-title:hover {
 
 .space-form-folder {
   display: flex;
+  flex-direction: column;
   align-self: stretch;
+  gap: 2px;
+}
+
+.space-form-folder-row {
+  display: flex;
   gap: 6px;
 }
 
-.space-form-folder input {
+.space-form-folder-row input {
   flex: 1;
+}
+
+.folder-creation-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
 }
 
 .space-form-actions {

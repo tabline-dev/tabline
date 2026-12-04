@@ -1,4 +1,5 @@
 import {
+  checkSpaceFolder,
   createSpace,
   deleteSpace,
   getSpace,
@@ -11,6 +12,7 @@ import {
   optionalNonEmptyText,
   optionalTextList,
   requiredFolderList,
+  requiredQueryText,
   requiredText,
   requireSomeChange,
   spaceFilterOf,
@@ -28,6 +30,13 @@ export function requireKnownSpace(context: RouteContext): { spaceId?: number } {
 export const spaceRoutes: readonly Route[] = [
   {
     method: 'GET',
+    pattern: /^\/api\/space-folder$/,
+    changesData: false,
+    handle: ({ query, userHome }) =>
+      ok(checkSpaceFolder(requiredQueryText(query, 'path'), userHome)),
+  },
+  {
+    method: 'GET',
     pattern: /^\/api\/spaces$/,
     changesData: false,
     handle: ({ db }) => ok(listSpaces(db)),
@@ -40,7 +49,7 @@ export const spaceRoutes: readonly Route[] = [
       created(
         createSpace(db, {
           name: requiredText(body, 'name'),
-          folders: resolveSpaceFolders(requiredFolderList(body, 'folders'), userHome),
+          ...resolveSpaceFolders(requiredFolderList(body, 'folders'), userHome),
         }),
       ),
   },
@@ -55,14 +64,9 @@ export const spaceRoutes: readonly Route[] = [
       const spaceId = numberParam(params, 0);
       const folders =
         typedFolders === undefined
-          ? undefined
+          ? {}
           : resolveSpaceFolders(typedFolders, userHome, getSpace(db, spaceId).folders);
-      return ok(
-        updateSpace(db, spaceId, {
-          ...(name === undefined ? {} : { name }),
-          ...(folders === undefined ? {} : { folders }),
-        }),
-      );
+      return ok(updateSpace(db, spaceId, { ...(name === undefined ? {} : { name }), ...folders }));
     },
   },
   {

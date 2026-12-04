@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deleteSpace, updateSpace } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { EditableText } from './EditableText.tsx';
-import { folderPlaceholder, SpaceForm } from './SpaceForm.tsx';
+import { FolderCreationNote, folderPlaceholder, SpaceForm } from './SpaceForm.tsx';
 
 function SpaceEntry({ space }: { readonly space: Space }) {
   const { error, pending, perform } = useAction();
@@ -68,6 +68,7 @@ function SpaceEntry({ space }: { readonly space: Space }) {
           Add folder
         </button>
       </form>
+      <FolderCreationNote path={folder} />
       {confirmingDelete ? (
         <div className="settings-space-delete">
           <span>{`Delete ${space.name}? Its cards and sessions stay.`}</span>

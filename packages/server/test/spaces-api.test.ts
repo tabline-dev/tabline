@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createCard, ensureProject, listCardSummaries, recordSession } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
@@ -46,15 +46,15 @@ describe('spaces API', () => {
     expect(listed).toMatchObject({ status: 200, body: [{ id: space.id, name: 'Work' }] });
   });
 
-  it('refuses a space without folders, with a relative or missing folder, or a file', async () => {
+  it('refuses a space without folders, with a relative folder, a file or a folder below a file', async () => {
     const server = await startTestServer();
     const root = tempFolder('trk-space-');
     writeFileSync(join(root, 'notes.txt'), '');
     const attempts = [
       { name: 'Work', folders: [] },
       { name: 'Work', folders: ['relative/path'] },
-      { name: 'Work', folders: [join(root, 'missing')] },
       { name: 'Work', folders: [join(root, 'notes.txt')] },
+      { name: 'Work', folders: [join(root, 'notes.txt', 'inner')] },
       { name: 'Work' },
       { name: '', folders: [root] },
     ];
@@ -96,6 +96,7 @@ describe('spaces API', () => {
     const gone = folderIn(root, 'gone');
     const kept = folderIn(root, 'kept');
     const added = folderIn(root, 'added');
+    writeFileSync(join(root, 'notes.txt'), '');
     const space = await createdSpace(server, 'Work', [gone, kept]);
     rmSync(gone, { recursive: true });
     const path = `/api/spaces/${String(space.id)}`;
@@ -108,8 +109,55 @@ describe('spaces API', () => {
       body: { folders: [gone, added] },
     });
     expect(
-      await server.api('PATCH', path, { folders: [gone, join(root, 'missing')] }),
+      await server.api('PATCH', path, { folders: [gone, join(root, 'notes.txt')] }),
     ).toMatchObject({ status: 400 });
+    expect(existsSync(gone)).toBe(false);
+  });
+
+  it('creates a missing folder when a space is created or edited', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-space-');
+    const fresh = join(root, 'fresh', 'deeper');
+    const space = await createdSpace(server, 'Work', [fresh]);
+    expect(space.folders).toEqual([fresh]);
+    expect(existsSync(fresh)).toBe(true);
+    const later = join(root, 'later');
+    const edited = await server.api('PATCH', `/api/spaces/${String(space.id)}`, {
+      folders: [fresh, later],
+    });
+    expect(edited).toMatchObject({ status: 200, body: { folders: [fresh, later] } });
+    expect(existsSync(later)).toBe(true);
+  });
+
+  it('refuses a missing folder below a file with the reason', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-space-');
+    writeFileSync(join(root, 'notes.txt'), '');
+    const response = await server.api('POST', '/api/spaces', {
+      name: 'Work',
+      folders: [join(root, 'notes.txt', 'inner')],
+    });
+    expect(response).toMatchObject({
+      status: 400,
+      body: {
+        error: `${join(root, 'notes.txt', 'inner')} cannot be created: ${join(root, 'notes.txt')} is not a folder`,
+      },
+    });
+  });
+
+  it('tells whether a typed folder exists or will be created without creating it', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-space-');
+    const check = (path: string) =>
+      server.api('GET', `/api/space-folder?path=${encodeURIComponent(path)}`);
+    expect(await check(root)).toMatchObject({ status: 200, body: { path: root, exists: true } });
+    expect(await check(join(root, 'new'))).toMatchObject({
+      status: 200,
+      body: { path: join(root, 'new'), exists: false },
+    });
+    expect(existsSync(join(root, 'new'))).toBe(false);
+    expect((await check('relative')).status).toBe(400);
+    expect((await server.api('GET', '/api/space-folder')).status).toBe(400);
   });
 
   it('stores a folder typed through a symlink by its real path', async () => {

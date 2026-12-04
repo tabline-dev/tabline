@@ -1,5 +1,5 @@
-import { realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { accessSync, constants, mkdirSync, realpathSync, type Stats, statSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
 import {
@@ -10,16 +10,18 @@ import {
   SpaceNotFound,
 } from './errors.ts';
 import { inTransaction } from './transaction.ts';
-import type { Space } from './types.ts';
+import type { Space, SpaceFolderCheck } from './types.ts';
 
 export interface SpaceInput {
   readonly name: string;
   readonly folders: readonly string[];
+  readonly foldersToCreate?: readonly string[];
 }
 
 export interface SpaceChanges {
   readonly name?: string;
   readonly folders?: readonly string[];
+  readonly foldersToCreate?: readonly string[];
 }
 
 export function pathIsInsideFolder(path: string, folder: string): boolean {
@@ -46,25 +48,100 @@ function expandedHome(folder: string, home: string): string {
   return folder;
 }
 
-export function resolveSpaceFolder(raw: string, home: string): string {
+export interface ResolvedSpaceFolders {
+  readonly folders: string[];
+  readonly foldersToCreate: string[];
+}
+
+function statOrNothing(path: string): Stats | undefined {
+  try {
+    return statSync(path);
+  } catch (error) {
+    if (isMissingPathError(error)) return undefined;
+    throw error;
+  }
+}
+
+function isMissingPathError(error: unknown): boolean {
+  return (
+    error instanceof Error && 'code' in error && ['ENOENT', 'ENOTDIR'].includes(String(error.code))
+  );
+}
+
+function nearestExistingAncestor(folder: string): { path: string; facts: Stats } {
+  let path = dirname(folder);
+  for (;;) {
+    const facts = statOrNothing(path);
+    if (facts !== undefined) return { path, facts };
+    path = dirname(path);
+  }
+}
+
+function canWriteInto(folder: string): boolean {
+  try {
+    accessSync(folder, constants.W_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function missingFolderCheck(folder: string): SpaceFolderCheck {
+  const ancestor = nearestExistingAncestor(folder);
+  if (!ancestor.facts.isDirectory()) {
+    throw new SpaceFolderInvalid(folder, `cannot be created: ${ancestor.path} is not a folder`);
+  }
+  if (!canWriteInto(ancestor.path)) {
+    throw new SpaceFolderInvalid(
+      folder,
+      `cannot be created: ${ancestor.path} is not writable by the board's user`,
+    );
+  }
+  return {
+    path: join(realpathSync(ancestor.path), relative(ancestor.path, folder)),
+    exists: false,
+  };
+}
+
+export function checkSpaceFolder(raw: string, home: string): SpaceFolderCheck {
   const typed = raw.trim();
   const expanded = expandedHome(typed, home);
   if (!isAbsolute(expanded)) throw new SpaceFolderInvalid(typed, 'is not an absolute path');
   const folder = resolve(expanded);
-  const facts = statSync(folder, { throwIfNoEntry: false });
-  if (facts === undefined) throw new SpaceFolderInvalid(folder, 'does not exist');
+  const facts = statOrNothing(folder);
+  if (facts === undefined) return missingFolderCheck(folder);
   if (!facts.isDirectory()) throw new SpaceFolderInvalid(folder, 'is not a folder');
-  return realpathSync(folder);
+  return { path: realpathSync(folder), exists: true };
 }
 
 export function resolveSpaceFolders(
   raw: readonly string[],
   home: string,
   storedFolders: readonly string[] = [],
-): string[] {
-  return raw.map((folder) =>
-    storedFolders.includes(folder.trim()) ? folder.trim() : resolveSpaceFolder(folder, home),
-  );
+): ResolvedSpaceFolders {
+  const folders: string[] = [];
+  const foldersToCreate: string[] = [];
+  for (const typed of raw) {
+    if (storedFolders.includes(typed.trim())) {
+      folders.push(typed.trim());
+      continue;
+    }
+    const check = checkSpaceFolder(typed, home);
+    folders.push(check.path);
+    if (!check.exists) foldersToCreate.push(check.path);
+  }
+  return { folders, foldersToCreate };
+}
+
+function createFolders(folders: readonly string[]): void {
+  for (const folder of folders) {
+    try {
+      mkdirSync(folder, { recursive: true });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new SpaceFolderInvalid(folder, `could not be created: ${reason}`);
+    }
+  }
 }
 
 export function realPathOf(path: string): string {
@@ -103,6 +180,7 @@ export function createSpace(db: DatabaseSync, input: SpaceInput): Space {
   const folders = distinctFolders(input.folders);
   return inTransaction(db, () => {
     requireFreeName(db, name, null);
+    createFolders(input.foldersToCreate ?? []);
     const row = db.prepare('INSERT INTO space (name) VALUES (?) RETURNING id').get(name);
     const spaceId = column.integer(
       column.requireRow(row, () => new TypeError(`No space row for ${name}`)),
@@ -122,7 +200,10 @@ export function updateSpace(db: DatabaseSync, spaceId: number, changes: SpaceCha
       requireFreeName(db, name, spaceId);
       db.prepare('UPDATE space SET name = ? WHERE id = ?').run(name, spaceId);
     }
-    if (folders !== undefined) writeFolders(db, spaceId, folders);
+    if (folders !== undefined) {
+      createFolders(changes.foldersToCreate ?? []);
+      writeFolders(db, spaceId, folders);
+    }
     return getSpace(db, spaceId);
   });
 }

@@ -2,6 +2,7 @@ import type { Space } from '@tracker/core/types';
 import { useCallback, useRef, useState } from 'react';
 import { createSpace } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { useFolderWillBeCreated } from '../workbench/use-folder-creation.ts';
 
 export interface SpaceFormProps {
   readonly onCreated: (space: Space) => void;
@@ -15,6 +16,11 @@ interface FolderRow {
 }
 
 export const folderPlaceholder = '/absolute/path or ~/path';
+
+export function FolderCreationNote({ path }: { readonly path: string }) {
+  const willBeCreated = useFolderWillBeCreated(path);
+  return willBeCreated ? <p className="folder-creation-note">Will be created</p> : null;
+}
 
 function problemOf(name: string, folders: readonly string[]): string | null {
   if (name.trim() === '') return 'Name the space.';
@@ -74,26 +80,29 @@ export function SpaceForm({ onCreated, onCancel, className }: SpaceFormProps) {
         <legend>Folders</legend>
         {folders.map((folder, index) => (
           <div key={folder.key} className="space-form-folder">
-            <input
-              aria-label={`Folder ${String(index + 1)}`}
-              placeholder={folderPlaceholder}
-              spellCheck={false}
-              value={folder.path}
-              onChange={(event) => {
-                setFolderPath(folder.key, event.target.value);
-              }}
-            />
-            {folders.length > 1 && (
-              <button
-                type="button"
-                aria-label={`Remove folder ${String(index + 1)}`}
-                onClick={() => {
-                  setFolders(folders.filter((other) => other.key !== folder.key));
+            <div className="space-form-folder-row">
+              <input
+                aria-label={`Folder ${String(index + 1)}`}
+                placeholder={folderPlaceholder}
+                spellCheck={false}
+                value={folder.path}
+                onChange={(event) => {
+                  setFolderPath(folder.key, event.target.value);
                 }}
-              >
-                ×
-              </button>
-            )}
+              />
+              {folders.length > 1 && (
+                <button
+                  type="button"
+                  aria-label={`Remove folder ${String(index + 1)}`}
+                  onClick={() => {
+                    setFolders(folders.filter((other) => other.key !== folder.key));
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+            <FolderCreationNote path={folder.path} />
           </div>
         ))}
         <button

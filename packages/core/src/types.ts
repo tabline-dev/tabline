@@ -63,6 +63,11 @@ export interface Space {
   readonly createdAt: string;
 }
 
+export interface SpaceFolderCheck {
+  readonly path: string;
+  readonly exists: boolean;
+}
+
 export interface Card {
   readonly id: number;
   readonly projectId: number;

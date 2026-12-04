@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { databasePath, listCardSummaries, openDatabase } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
@@ -31,18 +31,31 @@ describe('trk space', () => {
     expect(sandbox.run(['space', 'list']).stdout).toBe(`Code\n  ${join(home, 'code')}\n`);
   });
 
-  it('refuses a space without folders, with a relative folder or a missing one', () => {
+  it('refuses a space without folders, with a relative folder or one below a file', () => {
     const sandbox = createSandbox();
+    const notes = join(sandbox.root, 'notes.txt');
+    writeFileSync(notes, '');
     expect(sandbox.run(['space', 'add', 'Work'])).toMatchObject({ status: 1 });
     expect(sandbox.run(['space', 'add', 'Work', 'relative'])).toMatchObject({
       status: 1,
       stderr: 'trk: relative is not an absolute path\n',
     });
-    expect(sandbox.run(['space', 'add', 'Work', join(sandbox.root, 'missing')])).toMatchObject({
+    expect(sandbox.run(['space', 'add', 'Work', join(notes, 'inner')])).toMatchObject({
       status: 1,
-      stderr: `trk: ${join(sandbox.root, 'missing')} does not exist\n`,
+      stderr: `trk: ${join(notes, 'inner')} cannot be created: ${notes} is not a folder\n`,
     });
     expect(sandbox.run(['space', 'list']).stdout).toBe('No spaces\n');
+  });
+
+  it('creates a missing folder of a new space', () => {
+    const sandbox = createSandbox();
+    const home = join(sandbox.root, 'user');
+    mkdirSync(home);
+    expect(
+      sandbox.run(['space', 'add', 'Next', '~/next/app'], { env: { HOME: home } }),
+    ).toMatchObject({ status: 0, stdout: 'Added space Next with 1 folder\n' });
+    expect(existsSync(join(home, 'next', 'app'))).toBe(true);
+    expect(sandbox.run(['space', 'list']).stdout).toBe(`Next\n  ${join(home, 'next', 'app')}\n`);
   });
 
   it('refuses a name that another space has', () => {
