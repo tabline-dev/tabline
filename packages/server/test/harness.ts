@@ -4,6 +4,7 @@ import { databasePath, openDatabase } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
+import type { TelegramConnector } from '../src/telegram/telegram-connection.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
 import { noProcesses } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
@@ -37,7 +38,11 @@ export interface TestServerOptions {
   readonly resumeCheckMs?: number;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
+  readonly telegramConnector?: TelegramConnector;
 }
+
+const telegramOutOfReach: TelegramConnector = () =>
+  Promise.reject(new Error('Tests never reach Telegram'));
 
 function isolatedEnv(): NodeJS.ProcessEnv {
   return {
@@ -76,6 +81,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.machineScanWaitMs === undefined
       ? {}
       : { machineScanWaitMs: options.machineScanWaitMs }),
+    telegramConnector: options.telegramConnector ?? telegramOutOfReach,
   });
   const seed = openDatabase(databasePath(home));
   let closing: Promise<void> | null = null;

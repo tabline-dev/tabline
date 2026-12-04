@@ -10,6 +10,14 @@ export function requiredText(body: JsonObject, field: string): string {
   return value.trim();
 }
 
+export function requiredSecret(body: JsonObject, field: string): string {
+  const value = body[field];
+  if (typeof value !== 'string' || value === '') {
+    throw new HttpError(400, `${field} must be a non-empty string`);
+  }
+  return value;
+}
+
 export function optionalText(body: JsonObject, field: string): string | undefined {
   const value = body[field];
   if (value === undefined) return undefined;

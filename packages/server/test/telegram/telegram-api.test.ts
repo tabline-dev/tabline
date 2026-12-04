@@ -1,0 +1,164 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { telegramAccountPath } from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { startTestServer, type TestServer } from '../harness.ts';
+import { tempFolder } from '../temp-folder.ts';
+import { type FakeTelegram, fakeTelegram } from './fake-telegram.ts';
+
+interface Board {
+  readonly server: TestServer;
+  readonly telegram: FakeTelegram;
+  readonly userHome: string;
+}
+
+async function startBoard(telegram: FakeTelegram = fakeTelegram()): Promise<Board> {
+  const userHome = tempFolder('trk-user-home-');
+  const server = await startTestServer({
+    env: {
+      HOME: userHome,
+      PATH: '',
+      TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
+      TRK_CLAUDE: '/nonexistent/claude',
+    },
+    telegramConnector: telegram.connect,
+  });
+  return { server, telegram, userHome };
+}
+
+const signInBody = { apiId: 12345, apiHash: 'abc123hash', phone: '+15550001111' };
+
+describe('Telegram API', () => {
+  it('reports a signed-out account and the missing prerequisites', async () => {
+    const { server } = await startBoard();
+    expect(await server.api('GET', '/api/telegram')).toEqual({
+      status: 200,
+      body: { state: 'signed-out', account: null, prerequisites: { plugin: false, bun: false } },
+    });
+  });
+
+  it('reports prerequisites found in the user home', async () => {
+    const { server, userHome } = await startBoard();
+    mkdirSync(join(userHome, '.claude', 'plugins'), { recursive: true });
+    writeFileSync(
+      join(userHome, '.claude', 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ version: 2, plugins: { 'telegram@claude-plugins-official': [{}] } }),
+    );
+    const response = await server.api('GET', '/api/telegram');
+    expect(response.body).toMatchObject({ prerequisites: { plugin: true, bun: false } });
+  });
+
+  it('signs in through the code and the two-step password and then disconnects', async () => {
+    const { server, telegram } = await startBoard(fakeTelegram({ password: 'pass word ' }));
+    expect(await server.api('POST', '/api/telegram/sign-in', signInBody)).toMatchObject({
+      status: 200,
+      body: { state: 'awaiting-code', account: null },
+    });
+    expect(await server.api('POST', '/api/telegram/code', { code: '24680' })).toMatchObject({
+      status: 200,
+      body: { state: 'awaiting-password' },
+    });
+    expect(
+      await server.api('POST', '/api/telegram/password', { password: 'pass word ' }),
+    ).toMatchObject({
+      status: 200,
+      body: {
+        state: 'signed-in',
+        account: { userId: '777000123', username: 'ada', phone: '15550001111' },
+      },
+    });
+    expect(existsSync(telegramAccountPath(server.home))).toBe(true);
+    expect(await server.api('DELETE', '/api/telegram')).toMatchObject({
+      status: 200,
+      body: { state: 'signed-out', account: null },
+    });
+    expect(telegram.world.loggedOutSessions).toHaveLength(1);
+    expect(existsSync(telegramAccountPath(server.home))).toBe(false);
+  });
+
+  it('answers a wrong code with 400 in plain words, without echoing the code, and lets the user retry', async () => {
+    const { server } = await startBoard();
+    await server.api('POST', '/api/telegram/sign-in', signInBody);
+    const refused = await server.api('POST', '/api/telegram/code', { code: '13579' });
+    expect(refused).toEqual({
+      status: 400,
+      body: { error: 'The code is wrong. Check it and try again.' },
+    });
+    expect(JSON.stringify(refused.body)).not.toContain('13579');
+    expect((await server.api('GET', '/api/telegram')).body).toMatchObject({
+      state: 'awaiting-code',
+    });
+    expect(await server.api('POST', '/api/telegram/code', { code: '24680' })).toMatchObject({
+      status: 200,
+      body: { state: 'signed-in' },
+    });
+  });
+
+  it('answers a wrong api id with 400 and stays signed out', async () => {
+    const { server } = await startBoard();
+    const refused = await server.api('POST', '/api/telegram/sign-in', { ...signInBody, apiId: 1 });
+    expect(refused.status).toBe(400);
+    expect(refused.body).toMatchObject({ error: expect.stringContaining('api_id') as string });
+    expect((await server.api('GET', '/api/telegram')).body).toMatchObject({ state: 'signed-out' });
+  });
+
+  it('refuses malformed sign-in requests', async () => {
+    const { server } = await startBoard();
+    const attempts = [
+      { ...signInBody, apiId: '12345' },
+      { ...signInBody, apiId: 0 },
+      { ...signInBody, apiHash: '' },
+      { apiId: 12345, apiHash: 'abc123hash' },
+    ];
+    for (const attempt of attempts) {
+      expect((await server.api('POST', '/api/telegram/sign-in', attempt)).status).toBe(400);
+    }
+    expect((await server.api('POST', '/api/telegram/code', {})).status).toBe(400);
+    expect((await server.api('POST', '/api/telegram/password', { password: '' })).status).toBe(400);
+  });
+
+  it('answers a code with 409 when no sign-in waits for one', async () => {
+    const { server } = await startBoard();
+    expect((await server.api('POST', '/api/telegram/code', { code: '24680' })).status).toBe(409);
+  });
+
+  it('forgets a login in progress when the board restarts', async () => {
+    const telegram = fakeTelegram();
+    const first = await startBoard(telegram);
+    await first.server.api('POST', '/api/telegram/sign-in', signInBody);
+    await first.server.close();
+    const restarted = await startTestServer({
+      home: first.server.home,
+      env: { HOME: first.userHome, PATH: '' },
+      telegramConnector: telegram.connect,
+    });
+    expect((await restarted.api('GET', '/api/telegram')).body).toMatchObject({
+      state: 'signed-out',
+    });
+    expect(telegram.world.openConnections).toBe(0);
+  });
+
+  it('shows an expired session found when the board starts', async () => {
+    const telegram = fakeTelegram();
+    const first = await startBoard(telegram);
+    await first.server.api('POST', '/api/telegram/sign-in', signInBody);
+    await first.server.api('POST', '/api/telegram/code', { code: '24680' });
+    await first.server.close();
+    telegram.world.revokedSessions.add('fake-session-1');
+    const restarted = await startTestServer({
+      home: first.server.home,
+      env: { HOME: first.userHome, PATH: '' },
+      telegramConnector: telegram.connect,
+    });
+    expect((await restarted.api('GET', '/api/telegram')).body).toMatchObject({
+      state: 'session-expired',
+      account: { username: 'ada' },
+    });
+  });
+
+  it('requires the board token', async () => {
+    const { server } = await startBoard();
+    const response = await fetch(`${server.url}/api/telegram`);
+    expect(response.status).toBe(401);
+  });
+});

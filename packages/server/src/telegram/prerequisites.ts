@@ -35,7 +35,10 @@ function telegramPluginInstalled(env: NodeJS.ProcessEnv, userHome: string): bool
 
 function bunCandidates(env: NodeJS.ProcessEnv, userHome: string): string[] {
   const pathFolders = (env['PATH'] ?? '').split(delimiter).filter((folder) => folder !== '');
-  return [...pathFolders.map((folder) => join(folder, 'bun')), join(userHome, '.bun', 'bin', 'bun')];
+  return [
+    ...pathFolders.map((folder) => join(folder, 'bun')),
+    join(userHome, '.bun', 'bin', 'bun'),
+  ];
 }
 
 function isExecutableFile(path: string): boolean {

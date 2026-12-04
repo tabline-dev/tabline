@@ -1,0 +1,60 @@
+import { requiredPositiveInteger, requiredSecret, requiredText } from '../fields.ts';
+import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
+import { telegramPrerequisites } from './prerequisites.ts';
+
+async function telegramStatus(context: RouteContext): Promise<RouteResult> {
+  return ok({
+    ...(await context.telegram.status()),
+    prerequisites: telegramPrerequisites(context.env, context.userHome),
+  });
+}
+
+export const telegramRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/telegram$/,
+    changesData: false,
+    handle: telegramStatus,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/telegram\/sign-in$/,
+    changesData: false,
+    handle: async (context) => {
+      const { body } = context;
+      await context.telegram.startSignIn({
+        apiId: requiredPositiveInteger(body, 'apiId'),
+        apiHash: requiredText(body, 'apiHash'),
+        phone: requiredText(body, 'phone'),
+      });
+      return telegramStatus(context);
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/telegram\/code$/,
+    changesData: false,
+    handle: async (context) => {
+      await context.telegram.submitCode(requiredText(context.body, 'code'));
+      return telegramStatus(context);
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/telegram\/password$/,
+    changesData: false,
+    handle: async (context) => {
+      await context.telegram.submitPassword(requiredSecret(context.body, 'password'));
+      return telegramStatus(context);
+    },
+  },
+  {
+    method: 'DELETE',
+    pattern: /^\/api\/telegram$/,
+    changesData: false,
+    handle: async (context) => {
+      await context.telegram.disconnect();
+      return telegramStatus(context);
+    },
+  },
+];

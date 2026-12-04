@@ -26,6 +26,7 @@ import {
   SpaceNeedsFolder,
   SpaceNotFound,
   stopBoardHeartbeat,
+  TelegramSignInRefused,
   TrackerError,
 } from '@tracker/core';
 import { apiRoutes } from './api.ts';
@@ -47,6 +48,12 @@ import { findRoute } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { serveStatic } from './static-files.ts';
+import {
+  createTelegramAccount,
+  defaultSessionCheckWaitMs,
+  type TelegramAccount,
+} from './telegram/telegram-account.ts';
+import type { TelegramConnector } from './telegram/telegram-connection.ts';
 import { createTerminals, type Terminals } from './terminal.ts';
 import {
   createSystemAccess,
@@ -79,6 +86,8 @@ export interface ServerOptions {
   readonly resumeCheckMs?: number;
   readonly claudeProjectsFolder?: string;
   readonly machineScanWaitMs?: number;
+  readonly telegramConnector?: TelegramConnector;
+  readonly telegramCheckWaitMs?: number;
 }
 
 export interface RunningServer {
@@ -106,6 +115,7 @@ interface Setup {
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
   readonly userHome: string;
+  readonly telegram: TelegramAccount;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -171,6 +181,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const url = `http://${loopback}:${String(port)}`;
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const userHome = env['HOME'] ?? homedir();
+  const telegram = createTelegramAccount({
+    home: options.home,
+    connect: options.telegramConnector ?? connectThroughGramJs,
+    checkWaitMs: options.telegramCheckWaitMs ?? defaultSessionCheckWaitMs,
+  });
+  void telegram.checkStoredSession();
   const setup: Setup = {
     home: options.home,
     db,
@@ -191,6 +207,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ),
     machineScanWaitMs: options.machineScanWaitMs ?? defaultMachineScanWaitMs,
     userHome,
+    telegram,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -212,6 +229,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       stopReconciling();
       changes.stop();
       terminals.stop();
+      await telegram.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => {
         server.close(() => {
@@ -222,6 +240,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     },
   };
 }
+
+const connectThroughGramJs: TelegramConnector = async (credentials, session) => {
+  const { connectGramJs } = await import('./telegram/gramjs-connection.ts');
+  return connectGramJs(credentials, session);
+};
 
 function startBoardHeartbeat(home: string): () => void {
   const beat = () => {
@@ -351,6 +374,7 @@ async function dispatch(
     machineSessions: setup.machineSessions,
     machineScanWaitMs: setup.machineScanWaitMs,
     userHome: setup.userHome,
+    telegram: setup.telegram,
   });
   sendJson(response, result.status, result.body);
   if (match.route.changesData) setup.announceChange();
@@ -384,6 +408,7 @@ function statusOf(error: unknown): number {
     error instanceof SpaceFolderInvalid ||
     error instanceof SpaceNameMissing ||
     error instanceof SpaceNeedsFolder ||
+    error instanceof TelegramSignInRefused ||
     error instanceof QuestionAnswersInvalid
   ) {
     return 400;

@@ -66,6 +66,7 @@ import { continueSessionProcess, reportSessionProcess } from './session-process.
 import { requireKnownSpace, spaceRoutes } from './space-api.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
 import { askAboutStep } from './step-question.ts';
+import { telegramRoutes } from './telegram/telegram-api.ts';
 
 const id = '([1-9][0-9]{0,14})';
 
@@ -76,6 +77,7 @@ function cardRoute(suffix: string): RegExp {
 export const apiRoutes: readonly Route[] = [
   ...spaceRoutes,
   ...questionRoutes,
+  ...telegramRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,

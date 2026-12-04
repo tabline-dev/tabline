@@ -257,6 +257,8 @@ const plainReasons: Readonly<Record<string, string>> = {
   PHONE_CODE_EMPTY: 'The code is wrong. Check it and try again.',
   PHONE_CODE_EXPIRED: 'The code has expired. Start signing in again to get a new one.',
   PASSWORD_HASH_INVALID: 'The password is wrong. Try again.',
+  PHONE_NUMBER_UNOCCUPIED: 'This phone number has no Telegram account.',
+  UNREACHABLE: 'Could not reach Telegram. Check the internet connection and try again.',
 };
 
 function plainReasonOf(error: TelegramRequestFailed): string {
