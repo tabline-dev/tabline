@@ -8,7 +8,6 @@ function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
   const props: SessionSettingsProps = {
     cardTitle: 'Fix login',
     autoSend: false,
-    error: null,
     pauseAtPercent: null,
     pausable: true,
     onAutoSendChange: vi.fn(),
@@ -48,7 +47,6 @@ describe('SessionSettings', () => {
         <SessionSettings
           cardTitle="Fix login"
           autoSend={false}
-          error={null}
           pauseAtPercent={null}
           pausable
           onAutoSendChange={vi.fn()}
@@ -66,12 +64,6 @@ describe('SessionSettings', () => {
     const dialog = screen.getByRole('dialog', { name: 'Session settings' });
     expect(dialog.style.top).toBe('40px');
     expect(dialog.style.left).toBe('120px');
-  });
-
-  it('shows a failed action inside the dialog', async () => {
-    renderSettings({ error: 'The server answered 500' });
-    await userEvent.click(gear());
-    expect(screen.getByRole('alert').textContent).toBe('The server answered 500');
   });
 
   it('turns Auto-send on from its switch', async () => {

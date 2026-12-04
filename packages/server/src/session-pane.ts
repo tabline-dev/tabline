@@ -1,9 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import {
-  pidRecordedByAnotherSession,
-  pidSightedLaterByAnotherSession,
-  type Session,
-} from '@tracker/core';
+import { pidSightedLaterByAnotherSession, type Session } from '@tracker/core';
 import { isClaudeOfUser, type ProcessTable } from './claude-process.ts';
 import { findSessionCopies, paneHolding } from './session-copies.ts';
 import {
@@ -72,7 +68,7 @@ function claudeHeldByPane(
   if (claudePid !== null && paneHolding(processes, claudePid, [pane]) !== null) return claudePid;
   const copy = findSessionCopies(processes, [pane], session.id, null).find(
     (candidate) =>
-      candidate.pane !== null && !pidRecordedByAnotherSession(db, session.id, candidate.pid),
+      candidate.pane !== null && !pidSightedLaterByAnotherSession(db, session.id, candidate.pid),
   );
   return copy?.pid ?? null;
 }

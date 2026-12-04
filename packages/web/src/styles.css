@@ -1002,6 +1002,22 @@ button.status-item:hover {
   background: none;
 }
 
+.step-grip-space {
+  width: 0;
+}
+
+.step-question {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  margin-left: 24px;
+}
+
+.step-question-field {
+  flex: 1;
+  min-width: 0;
+}
+
 .notes {
   list-style: none;
   padding: 0;
@@ -1985,6 +2001,33 @@ button.status-item:hover {
   text-transform: none;
   cursor: default;
   user-select: text;
+}
+
+.refusal-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 48px;
+  z-index: 30;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(32rem, calc(100vw - 32px));
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  white-space: normal;
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.refusal-toast-dismiss {
+  flex: none;
+  padding: 2px 8px;
+  border: none;
+  background: none;
+  color: var(--muted);
 }
 
 .session-settings-heading {

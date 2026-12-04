@@ -145,7 +145,22 @@ describe('session settings on an editor tab', () => {
     expect(screen.getByRole('button', { name: 'Pause now' })).toHaveProperty('disabled', true);
   });
 
-  it('shows a failed change inside the dialog', async () => {
+  it('shows why the board refused to pause the session', async () => {
+    client.pauseSession.mockRejectedValueOnce(
+      new Error('The session pane runs another program, so the board left it alone'),
+    );
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause now' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The session pane runs another program, so the board left it alone',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a failed change of the settings in the same toast', async () => {
     client.updateCard.mockRejectedValueOnce(new Error('offline'));
     renderTabs();
     await userEvent.click(gearOf('Rate limiter'));

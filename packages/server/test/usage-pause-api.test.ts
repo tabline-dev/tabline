@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import {
   errorLogPath,
+  getCard,
   getSession,
   pauseSession,
+  recordSession,
   recordUsage,
   schemaVersion,
   setSessionState,
@@ -11,14 +13,15 @@ import {
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer } from './harness.ts';
-import { noProcesses } from './process-harness.ts';
+import { noProcesses, testProcesses } from './process-harness.ts';
 import { boardWithSessionInTmux, sessionId } from './session-in-tmux.ts';
-import { waitFor } from './tmux-harness.ts';
+import { recordingProgram, waitFor } from './tmux-harness.ts';
 
 const resetMessage = 'The usage limit has reset. Continue where you left off.';
 const continueMessage = 'Continue where you left off.';
 const sessionPath = `/api/sessions/${sessionId}`;
 const longAgo = '2026-01-01T00:00:00.000Z';
+const olderSessionId = '5e5e5e5e-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
 function hoursFromNow(hours: number): string {
   return new Date(Date.now() + hours * 3_600_000).toISOString();
@@ -166,6 +169,33 @@ describe.skipIf(!tmuxAvailable())('pausing and resuming a session by hand', () =
       status: 200,
       body: { state: 'paused', pauseReason: 'manual' },
     });
+    await waitFor(() => recorder.received() === '\u001b');
+  });
+
+  it('pauses a session resumed by hand into a board pane whose process id an older session once had', async () => {
+    const recorder = recordingProgram({ keepsShell: true });
+    const { server, cardId } = await boardWithSessionInTmux({
+      recorder,
+      state: 'working',
+      programArgs: ['--resume', sessionId],
+      claudePidOf: () => null,
+      claudeProcesses: testProcesses({ stubs: [recorder.program] }),
+    });
+    recordSession(server.seed, {
+      id: olderSessionId,
+      projectId: getCard(server.seed, cardId).projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+      claudePid: recorder.pid(),
+    });
+    setSessionState(server.seed, olderSessionId, 'ended');
+    server.seed
+      .prepare('UPDATE session SET last_activity_at = ? WHERE id = ?')
+      .run(longAgo, olderSessionId);
+    const response = await server.api('POST', `${sessionPath}/pause`, {});
+    expect(response).toMatchObject({ status: 200, body: { state: 'paused' } });
     await waitFor(() => recorder.received() === '\u001b');
   });
 

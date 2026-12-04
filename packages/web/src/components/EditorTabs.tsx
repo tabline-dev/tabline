@@ -155,7 +155,7 @@ export function EditorTabs({
                     if (event.button !== primaryButton) return;
                     if (
                       event.target instanceof Element &&
-                      event.target.closest('.editor-tab-close, .session-settings')
+                      event.target.closest('.editor-tab-close, .session-settings, .refusal-toast')
                     ) {
                       return;
                     }

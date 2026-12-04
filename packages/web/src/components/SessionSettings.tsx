@@ -14,7 +14,6 @@ const popupGap = 4;
 export interface SessionSettingsProps {
   readonly cardTitle: string;
   readonly autoSend: boolean;
-  readonly error: string | null;
   readonly pauseAtPercent: number | null;
   readonly pausable: boolean;
   readonly onAutoSendChange: (autoSend: boolean) => void;
@@ -61,7 +60,6 @@ function placeUnderAnchor(popup: HTMLElement, toggle: HTMLElement): void {
 export function SessionSettings({
   cardTitle,
   autoSend,
-  error,
   pauseAtPercent,
   pausable,
   onAutoSendChange,
@@ -151,11 +149,6 @@ export function SessionSettings({
             <SheetBar title="Session settings" onClose={closeAndRefocus} />
           ) : (
             <p className="session-settings-heading">Session settings</p>
-          )}
-          {error !== null && (
-            <p role="alert" className="error">
-              {error}
-            </p>
           )}
           <Switch
             label="Auto-send"
