@@ -316,7 +316,7 @@ describe('the relay deploy scripts', () => {
       });
     });
     const health = await fetch(`${url}/_relay/health`);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, version: '0.1.0' });
   });
 
   it('refuses a domain or host that is not a plain name, before packing or connecting', () => {

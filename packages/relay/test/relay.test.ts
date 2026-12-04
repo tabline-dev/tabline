@@ -277,9 +277,23 @@ describe('the board tunnel', () => {
     const relay = await startTestRelay();
     const health = await fetch(`${relay.url}/_relay/health`);
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, version: null });
     const { relay: withBoard } = await enrolledRelay();
     expect((await fetch(`${withBoard.url}/_relay/health`)).status).toBe(200);
+  });
+
+  it('tells its version in the health check when it knows it', async () => {
+    const relay = await startRelay({
+      host: '127.0.0.1',
+      port: 0,
+      stateDir: stateFolder(),
+      enrollSecret: secret,
+      publicHost,
+      version: '0.1.0+abc123',
+    });
+    onTestFinished(() => relay.close());
+    const health = await fetch(`${relay.url}/_relay/health`);
+    expect(await health.json()).toEqual({ ok: true, version: '0.1.0+abc123' });
   });
 
   it('tells the host it serves along with the challenge', async () => {

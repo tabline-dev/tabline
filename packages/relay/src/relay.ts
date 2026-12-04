@@ -75,6 +75,7 @@ export interface RelayOptions {
   readonly enrollSecret: string;
   readonly publicHost: string;
   readonly limits?: Partial<RelayLimits>;
+  readonly version?: string;
 }
 
 export interface RunningRelay {
@@ -583,7 +584,7 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     }
     if (path === healthPath) {
       request.resume();
-      sendJson(response, 200, { ok: true });
+      sendJson(response, 200, { ok: true, version: options.version ?? null });
       return;
     }
     if (path.startsWith('/_relay/')) {
