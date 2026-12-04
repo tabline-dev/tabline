@@ -1,7 +1,8 @@
-import type { RemoteStatus, TunnelState } from '@tracker/core/types';
+import type { RemoteView, TunnelState } from '@tracker/core/types';
 import { useEffect, useState } from 'react';
 import { getRemoteStatus, setRemoteEnabled } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { RemoteDevices } from './RemoteDevices.tsx';
 import { Switch } from './Switch.tsx';
 
 export const remotePollMs = 3000;
@@ -14,7 +15,7 @@ const tunnelLabels: Readonly<Record<TunnelState, string>> = {
 };
 
 function useRemoteStatus() {
-  const [status, setStatus] = useState<RemoteStatus | null>(null);
+  const [status, setStatus] = useState<RemoteView | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
@@ -44,6 +45,11 @@ export function RemoteAccessSetting() {
   const { status, setStatus, loadError } = useRemoteStatus();
   const { error, perform } = useAction();
   if (status === null) return <p className="muted">{loadError ?? 'Loading…'}</p>;
+  if (status.viewer === 'remote') {
+    return (
+      <p className="muted">Remote access and its devices are managed on the board's own machine.</p>
+    );
+  }
   if (!status.configured) {
     return (
       <>
@@ -82,6 +88,7 @@ export function RemoteAccessSetting() {
           {error}
         </p>
       )}
+      <RemoteDevices />
     </>
   );
 }
