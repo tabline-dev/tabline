@@ -10,6 +10,7 @@ export interface FakeReply {
   readonly code?: number;
   readonly once?: boolean;
   readonly holdUntil?: string;
+  readonly ignoreTerm?: boolean;
 }
 
 export interface FakeCall {
@@ -35,10 +36,6 @@ const tool = process.env.FAKE_SSH_TOOL;
 const folder = process.env.FAKE_SSH_FOLDER;
 const args = process.argv.slice(2);
 const stdin = fs.readFileSync(0);
-fs.appendFileSync(
-  path.join(folder, 'calls.jsonl'),
-  JSON.stringify({ tool, args, stdin: stdin.toString('base64'), env: { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK ?? null } }) + '\\n',
-);
 const repliesFile = path.join(folder, 'replies.json');
 const replies = fs.existsSync(repliesFile) ? JSON.parse(fs.readFileSync(repliesFile, 'utf8')) : [];
 const joined = args.join(' ') + '\\n' + stdin.toString('utf8');
@@ -48,6 +45,11 @@ if (index !== -1 && reply.once) {
   replies.splice(index, 1);
   fs.writeFileSync(repliesFile, JSON.stringify(replies));
 }
+if (reply.ignoreTerm) process.on('SIGTERM', () => undefined);
+fs.appendFileSync(
+  path.join(folder, 'calls.jsonl'),
+  JSON.stringify({ tool, args, stdin: stdin.toString('base64'), env: { SSH_AUTH_SOCK: process.env.SSH_AUTH_SOCK ?? null } }) + '\\n',
+);
 process.stdout.write(reply.stdout ?? '');
 process.stderr.write(reply.stderr ?? '');
 const finish = () => process.exit(reply.code ?? 0);

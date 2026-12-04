@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 
 export const sshConnectTimeoutSeconds = 15;
 
@@ -148,25 +148,38 @@ function hostKeyRefused(stderr: string): boolean {
   );
 }
 
+export const killAfterStopMs = 5000;
+
 export function runTool(
   command: string,
   args: readonly string[],
   run: ToolRun,
 ): Promise<ToolResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      env: run.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-      ...(run.signal === undefined ? {} : { signal: run.signal }),
-    });
+    const signal = run.signal;
+    const input = run.input;
+    if (signal?.aborted === true) {
+      if (input instanceof Readable) input.destroy();
+      reject(abortReasonOf(signal));
+      return;
+    }
+    const child = spawn(command, args, { env: run.env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    const timer =
-      run.timeoutMs === undefined
-        ? undefined
-        : setTimeout(() => {
-            child.kill('SIGTERM');
-          }, run.timeoutMs);
+    let killer: NodeJS.Timeout | undefined;
+    const stop = () => {
+      child.kill('SIGTERM');
+      killer = setTimeout(() => {
+        child.kill('SIGKILL');
+      }, killAfterStopMs);
+    };
+    const timer = run.timeoutMs === undefined ? undefined : setTimeout(stop, run.timeoutMs);
+    signal?.addEventListener('abort', stop, { once: true });
+    const settle = () => {
+      clearTimeout(timer);
+      clearTimeout(killer);
+      signal?.removeEventListener('abort', stop);
+    };
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (text: string) => {
@@ -179,16 +192,26 @@ export function runTool(
     });
     child.stdin.on('error', () => undefined);
     child.once('error', (error) => {
-      clearTimeout(timer);
+      settle();
       reject(error);
     });
     child.once('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code, stdout, stderr });
+      settle();
+      if (signal?.aborted === true) reject(abortReasonOf(signal));
+      else resolve({ code, stdout, stderr });
     });
-    const input = run.input;
     if (input === undefined) child.stdin.end();
     else if (typeof input === 'string' || Buffer.isBuffer(input)) child.stdin.end(input);
-    else input.pipe(child.stdin);
+    else {
+      input.once('error', () => {
+        child.stdin.destroy();
+      });
+      input.pipe(child.stdin);
+    }
   });
+}
+
+function abortReasonOf(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return reason instanceof Error ? reason : new Error('Cancelled');
 }

@@ -1,6 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { readRemoteConfig, writeRemoteConfig } from '@tracker/core';
 import type {
@@ -788,10 +790,101 @@ describe('cancelling a job', () => {
     expect(cancelled).toMatchObject({ status: 200, body: { state: 'failed', error: 'Cancelled' } });
     expect((cancelled.body as RelayJob).steps[1]?.state).toBe('failed');
     expect(await finishedJob(setup.board)).toMatchObject({ state: 'failed', error: 'Cancelled' });
-    expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
-      status: 200,
+    await vi.waitFor(async () => {
+      expect((await setup.board.api('POST', '/api/remote/server/deploy')).status).toBe(200);
     });
     expect(await finishedJob(setup.board)).toMatchObject({ state: 'done', error: null });
+  });
+
+  it('starts no new job until the cancelled one has stopped', async () => {
+    const setup = await boardWithFakeSsh();
+    await confirmedServer(setup);
+    setup.ssh.reply({
+      tool: 'ssh',
+      when: 'node_version=',
+      stdout: '::step Upload\n',
+      code: 1,
+      once: true,
+      holdUntil: 'stopped',
+      ignoreTerm: true,
+    });
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    await vi.waitFor(() => {
+      expect(setup.ssh.calls().some((call) => call.stdin.includes('node_version='))).toBe(true);
+    });
+    await setup.board.api('POST', '/api/remote/server/job/cancel');
+    expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
+      status: 409,
+      body: { error: expect.stringMatching(/still stopping/) as unknown },
+    });
+    expect(
+      await setup.board.api('PUT', '/api/remote/server', { host: '203.0.113.20', domain }),
+    ).toMatchObject({ status: 409 });
+    setup.ssh.release('stopped');
+    replyToDeploy(setup.ssh);
+    await vi.waitFor(async () => {
+      expect((await setup.board.api('POST', '/api/remote/server/deploy')).status).toBe(200);
+    });
+    await finishedJob(setup.board);
+  });
+
+  it('abandons the enrollment request when the job is cancelled', async () => {
+    let requestClosed = false;
+    const hanging = createServer((request) => {
+      request.resume();
+      request.socket.on('close', () => {
+        requestClosed = true;
+      });
+    });
+    await new Promise<void>((resolve) => {
+      hanging.listen(0, '127.0.0.1', resolve);
+    });
+    onTestFinished(() => {
+      hanging.closeAllConnections();
+      hanging.close();
+    });
+    const { port } = hanging.address() as AddressInfo;
+    const setup = await boardWithFakeSsh({ relayUrlOf: () => `http://127.0.0.1:${String(port)}` });
+    await confirmedServer(setup);
+    replyToDeploy(setup.ssh);
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    await vi.waitFor(async () => {
+      const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
+      expect(job.steps.at(-1)?.state).toBe('running');
+    });
+    await setup.board.api('POST', '/api/remote/server/job/cancel');
+    await vi.waitFor(() => {
+      expect(requestClosed).toBe(true);
+    });
+    expect(readRemoteConfig(setup.board.home)).toBeNull();
+    await vi.waitFor(async () => {
+      expect((await setup.board.api('POST', '/api/remote/server/deploy')).status).toBe(200);
+    });
+  });
+
+  it('waits for a running job when the board shuts down', async () => {
+    const setup = await boardWithFakeSsh();
+    await confirmedServer(setup);
+    setup.ssh.reply({
+      tool: 'ssh',
+      when: 'node_version=',
+      stdout: '::step Upload\n',
+      holdUntil: 'stopped',
+      ignoreTerm: true,
+    });
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    await vi.waitFor(() => {
+      expect(setup.ssh.calls().some((call) => call.stdin.includes('node_version='))).toBe(true);
+    });
+    let closed = false;
+    const closing = setup.board.close().then(() => {
+      closed = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(closed).toBe(false);
+    setup.ssh.release('stopped');
+    await closing;
+    expect(closed).toBe(true);
   });
 
   it('answers a cancel with no job as nothing', async () => {

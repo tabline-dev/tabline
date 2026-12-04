@@ -24,6 +24,7 @@ export const requiredPrograms = [
   'systemctl',
   'nginx',
   'certbot',
+  'flock',
 ] as const;
 
 export const uploadCommand =

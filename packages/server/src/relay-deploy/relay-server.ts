@@ -86,6 +86,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
   const aborts = new AbortController();
   let record: JobRecord | null = null;
   let jobAborts: AbortController | null = null;
+  let settled = true;
   let running: Promise<void> = Promise.resolve();
 
   const stored = () => readServerSettings(options.home);
@@ -99,6 +100,9 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
   const refuseWhileBusy = () => {
     if (record?.isRunning() === true) {
       throw new HttpError(409, 'The server is busy with another deploy or removal');
+    }
+    if (!settled) {
+      throw new HttpError(409, 'The cancelled job is still stopping; try again in a moment');
     }
   };
 
@@ -156,11 +160,14 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     const ownAborts = new AbortController();
     record = job;
     jobAborts = ownAborts;
-    running = work(job, AbortSignal.any([aborts.signal, ownAborts.signal])).catch(
-      (error: unknown) => {
+    settled = false;
+    running = work(job, AbortSignal.any([aborts.signal, ownAborts.signal]))
+      .catch((error: unknown) => {
         job.fail(messageOf(error));
-      },
-    );
+      })
+      .finally(() => {
+        settled = true;
+      });
     return job.view();
   };
 
@@ -177,9 +184,12 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     try {
       const tarball = join(folder, 'relay.tgz');
       const { sha256 } = await packRelay(tarball);
+      signal.throwIfAborted();
+      const packed = createReadStream(tarball);
+      packed.on('error', () => undefined);
       const upload = await runSsh(target, uploadCommand, {
         ...sshRun,
-        input: createReadStream(tarball),
+        input: packed,
         onOutput: job.write,
       });
       job.flush();
@@ -218,7 +228,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     const existing = readRemoteConfig(options.home);
     if (
       existing?.relayUrl === relayUrl &&
-      (await boardKeyStanding(relayUrl, existing.privateKey)) !== 'unknown'
+      (await boardKeyStanding(relayUrl, existing.privateKey, signal)) !== 'unknown'
     ) {
       signal.throwIfAborted();
       if (!existing.enabled) writeRemoteConfig(options.home, { ...existing, enabled: true });
@@ -234,7 +244,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     if (read.code !== 0 || secret === '') {
       throw new Error('Could not read the enrollment secret on the server');
     }
-    const { config } = await enrollBoard(relayUrl, secret);
+    const { config } = await enrollBoard(relayUrl, secret, signal);
     signal.throwIfAborted();
     writeRemoteConfig(options.home, config);
   };

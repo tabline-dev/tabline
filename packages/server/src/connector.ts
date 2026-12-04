@@ -319,9 +319,11 @@ export async function proveToRelay(
   relayUrl: string,
   relayHost: string,
   privateKey: KeyObject,
+  signal?: AbortSignal,
 ): Promise<{ nonce: string; signature: string }> {
+  const timeout = AbortSignal.timeout(challengeTimeoutMs);
   const response = await fetch(new URL(challengePath, relayUrl), {
-    signal: AbortSignal.timeout(challengeTimeoutMs),
+    signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
   });
   const body: unknown = await response.json().catch(() => null);
   const nonce =

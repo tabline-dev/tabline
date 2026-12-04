@@ -16,6 +16,9 @@ fail() {
 trap 'echo "::fail $current_step the command on line $LINENO failed"' ERR
 
 step Upload
+command -v flock >/dev/null || fail "flock is missing on the server"
+exec 9>/run/tracker-relay.lock
+flock -n 9 || fail "Another install is still running on the server; wait a minute and deploy again"
 [ "$(id -u)" = 0 ] || fail "the install needs root; log in as root"
 for tool in __PROGRAMS__; do
   command -v "$tool" >/dev/null || fail "$tool is missing on the server"

@@ -9,6 +9,11 @@ step() {
 
 trap 'echo "::fail $current_step the command on line $LINENO failed"' ERR
 
+if ! command -v flock >/dev/null || ! { exec 9>/run/tracker-relay.lock && flock -n 9; }; then
+  echo "::fail $current_step Another install is still running on the server; wait a minute and remove again"
+  exit 1
+fi
+
 domain=
 if [ -f /etc/tracker-relay/env ]; then
   domain=$(sed -n 's/^RELAY_PUBLIC_HOST=//p' /etc/tracker-relay/env)

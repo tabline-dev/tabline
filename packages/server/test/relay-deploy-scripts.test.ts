@@ -48,6 +48,7 @@ const ownPaths = [
   '/etc/nginx/sites-enabled/tracker-relay.conf',
   '/var/log/nginx/tracker-relay.',
   '/var/www/tracker-relay-acme',
+  '/run/tracker-relay.lock',
   '/dev/null',
 ];
 const ownPathVariables = new Set([
@@ -562,6 +563,36 @@ describe('uninstalling a relay', () => {
 });
 
 describe('the scripts the board runs on the server', () => {
+  it('take the server lock before anything else, so a second install fails fast', () => {
+    for (const script of [boardInstallScript(), uninstallScript({ purge: false })]) {
+      const lockAt = script.indexOf('exec 9>/run/tracker-relay.lock');
+      expect(lockAt).toBeGreaterThan(-1);
+      expect(script).toContain('flock -n 9');
+      expect(script).toContain('Another install is still running on the server');
+      for (const first of ['nginx', 'useradd', 'install -d', 'systemctl', 'rm -']) {
+        const at = script.indexOf(first, script.indexOf('::step'));
+        if (at !== -1) expect(at, first).toBeGreaterThan(lockAt);
+      }
+    }
+    expect(boardInstallScript()).toMatch(/for tool in [^;]*\bflock\b/);
+  });
+
+  it('two installs on one server cannot hold the lock together', () => {
+    const folder = tempFolder();
+    const lock = join(folder, 'lock');
+    const holder = spawn('flock', ['-n', lock, 'sleep', '5']);
+    onTestFinished(() => {
+      holder.kill();
+    });
+    return new Promise<void>((resolve) => {
+      setTimeout(() => {
+        const second = spawnSync('sh', ['-c', `exec 9>"${lock}"; flock -n 9 || exit 7`]);
+        expect(second.status).toBe(7);
+        resolve();
+      }, 200);
+    });
+  });
+
   it('mark every install step in order and finish with done', () => {
     const script = boardInstallScript();
     expect(bashAccepts(script)).toBe(true);
