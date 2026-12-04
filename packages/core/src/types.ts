@@ -196,3 +196,14 @@ export interface MachineSessionList {
   readonly complete: boolean;
   readonly home: string;
 }
+
+export const tunnelStates = ['off', 'connecting', 'connected', 'reconnecting'] as const;
+export type TunnelState = (typeof tunnelStates)[number];
+
+export interface RemoteStatus {
+  readonly configured: boolean;
+  readonly enabled: boolean;
+  readonly relayUrl: string | null;
+  readonly tunnel: TunnelState;
+  readonly lastError: string | null;
+}

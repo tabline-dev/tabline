@@ -192,3 +192,12 @@ export class SessionQuestionClosed extends TrackerError {
 }
 
 export class QuestionAnswersInvalid extends TrackerError {}
+
+export class RemoteConfigInvalid extends TrackerError {
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`${path} is not valid remote access settings; run trk remote connect <relay-url> again`);
+    this.path = path;
+  }
+}

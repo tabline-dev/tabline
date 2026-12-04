@@ -25,6 +25,7 @@ export {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  RemoteConfigInvalid,
   SessionAlreadyHasCard,
   SessionNotFound,
   SessionNotOnCard,
@@ -60,6 +61,13 @@ export {
 } from './plan.ts';
 export { findProjectRoot, projectRootOf } from './project-root.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
+export {
+  forgetRemoteConfig,
+  type RemoteConfig,
+  readRemoteConfig,
+  remoteConfigPath,
+  writeRemoteConfig,
+} from './remote-config.ts';
 export {
   answerSessionQuestion,
   askedQuestionsOf,
