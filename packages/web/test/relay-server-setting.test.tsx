@@ -13,6 +13,7 @@ const client = vi.hoisted(() => ({
   deployRelay: vi.fn(),
   removeRelay: vi.fn(),
   getRelayJob: vi.fn(),
+  cancelRelayJob: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -35,7 +36,13 @@ const empty: RelayServerView = {
 
 const saved: RelayServerView = {
   ...empty,
-  settings: { host: '203.0.113.10', user: 'root', domain: 'relay.example.com', keyPath: null },
+  settings: {
+    host: '203.0.113.10',
+    port: 22,
+    user: 'root',
+    domain: 'relay.example.com',
+    keyPath: null,
+  },
   relayUrl: 'https://relay.example.com',
 };
 
@@ -92,6 +99,7 @@ describe('RelayServerSetting', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(client.saveRelayServer).toHaveBeenCalledWith({
       host: '203.0.113.10',
+      port: 22,
       user: 'root',
       domain: 'relay.example.com',
       keyPath: '/home/me/.ssh/id_ed25519',
@@ -253,5 +261,52 @@ describe('RelayServerSetting', () => {
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(client.removeRelay).toHaveBeenCalledWith(true);
     expect(await screen.findByText('The relay was removed from the server.')).toBeDefined();
+  });
+
+  it('saves another SSH port and refuses one that is not a number before asking the board', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    client.saveRelayServer.mockResolvedValue(saved);
+    renderSetting();
+    const user = userEvent.setup();
+    const port = await screen.findByLabelText('SSH port');
+    await user.clear(port);
+    await user.type(port, '22a');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The SSH port must be a whole number from 1 to 65535',
+    );
+    expect(client.saveRelayServer).not.toHaveBeenCalled();
+    await user.clear(port);
+    await user.type(port, '2222');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(client.saveRelayServer).toHaveBeenCalledWith(expect.objectContaining({ port: 2222 }));
+  });
+
+  it('cancels a running job', async () => {
+    client.getRelayServer.mockResolvedValue({ ...confirmed, job: deployJob(['running']) });
+    client.getRelayJob.mockReturnValue(new Promise(() => undefined));
+    client.cancelRelayJob.mockResolvedValue(
+      deployJob(['failed'], { state: 'failed', error: 'Cancelled' }),
+    );
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(client.cancelRelayJob).toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toBe('Cancelled');
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Deploy again' })).toBeDefined();
+  });
+
+  it('names the host key file of the offered key type', async () => {
+    client.getRelayServer.mockResolvedValue(saved);
+    client.fetchHostKey.mockResolvedValue({
+      type: 'ecdsa-sha2-nistp256',
+      fingerprint: 'SHA256:ecdsa',
+      previous: null,
+    });
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Fetch host key' }));
+    expect(await screen.findByText('ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub')).toBeDefined();
   });
 });

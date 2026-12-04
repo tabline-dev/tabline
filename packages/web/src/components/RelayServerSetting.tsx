@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react';
 import {
+  cancelRelayJob,
   checkRelayServer,
   confirmHostKey,
   deployRelay,
@@ -40,18 +41,34 @@ const jobTitles = { deploy: 'Deploy steps', remove: 'Removal steps' } as const;
 
 interface ServerForm {
   readonly host: string;
+  readonly port: string;
   readonly user: string;
   readonly domain: string;
   readonly keyPath: string;
 }
 
-const emptyForm: ServerForm = { host: '', user: 'root', domain: '', keyPath: '' };
+const emptyForm: ServerForm = { host: '', port: '22', user: 'root', domain: '', keyPath: '' };
+
+const portProblem = 'The SSH port must be a whole number from 1 to 65535';
+
+const hostKeyFiles: Readonly<Record<string, string>> = {
+  'ssh-ed25519': 'ssh_host_ed25519_key.pub',
+  'ssh-rsa': 'ssh_host_rsa_key.pub',
+};
+
+function hostKeyFileOf(type: string): string {
+  return (
+    hostKeyFiles[type] ??
+    (type.startsWith('ecdsa-') ? 'ssh_host_ecdsa_key.pub' : 'ssh_host_*_key.pub')
+  );
+}
 
 function formOf(view: RelayServerView): ServerForm {
   const settings = view.settings;
   if (settings === null) return emptyForm;
   return {
     host: settings.host,
+    port: String(settings.port),
     user: settings.user,
     domain: settings.domain,
     keyPath: settings.keyPath ?? '',
@@ -143,8 +160,11 @@ export function RelayServerSetting({
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
     perform(async () => {
+      const port = form.port.trim();
+      if (!/^\d{1,5}$/.test(port)) throw new Error(portProblem);
       const saved = await saveRelayServer({
         host: form.host.trim(),
+        port: Number(port),
         user: form.user.trim(),
         domain: form.domain.trim(),
         keyPath: form.keyPath === '' ? null : form.keyPath,
@@ -168,6 +188,7 @@ export function RelayServerSetting({
       <StatusLine view={view} tunnel={tunnel} />
       <form className="server-form" aria-label="Server settings" onSubmit={save}>
         <TextField label="Server address" value={form.host} onChange={field('host')} />
+        <TextField label="SSH port" value={form.port} onChange={field('port')} />
         <TextField label="SSH user" value={form.user} onChange={field('user')} />
         <TextField label="Domain" value={form.domain} onChange={field('domain')} />
         <label className="server-field">
@@ -258,6 +279,21 @@ export function RelayServerSetting({
       )}
       {checks !== null && <CheckList checks={checks} />}
       {job !== null && <JobSteps job={job} />}
+      {running && (
+        <div className="server-actions">
+          <button
+            type="button"
+            onClick={() => {
+              perform(async () => {
+                const cancelled = await cancelRelayJob();
+                if (cancelled !== null) setJob(cancelled);
+              });
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
       {error !== null && (
         <p role="alert" className="error">
           {error}
@@ -351,8 +387,8 @@ function HostKeyDialog({
       )}
       <p className="muted">
         Compare it with the server's own fingerprint, for example the output of{' '}
-        <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> on its console, before you
-        trust it.
+        <code>{`ssh-keygen -lf /etc/ssh/${hostKeyFileOf(offer.type)}`}</code> on its console, before
+        you trust it.
       </p>
       <div className="server-actions">
         <button ref={cancel} type="button" onClick={onCancel}>

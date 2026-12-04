@@ -589,6 +589,10 @@ export function removeRelay(purgeCertificate: boolean): Promise<RelayJob> {
   return request('POST', '/api/remote/server/remove', { purgeCertificate }) as Promise<RelayJob>;
 }
 
+export function cancelRelayJob(): Promise<RelayJob | null> {
+  return request('POST', '/api/remote/server/job/cancel', {}) as Promise<RelayJob | null>;
+}
+
 export function getRelayJob(): Promise<RelayJob | null> {
   return request('GET', '/api/remote/server/job') as Promise<RelayJob | null>;
 }
