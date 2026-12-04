@@ -41,6 +41,7 @@ export {
   SpaceNotFound,
   TelegramAlreadySignedIn,
   TelegramRequestFailed,
+  TelegramSignedOut,
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
   TrackerError,

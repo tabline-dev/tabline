@@ -250,3 +250,9 @@ export class BotFatherSilent extends TrackerError {
     this.waitedMs = waitedMs;
   }
 }
+
+export class TelegramSignedOut extends TrackerError {
+  constructor() {
+    super('The Telegram account is signed out');
+  }
+}
