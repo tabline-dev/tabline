@@ -3,11 +3,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
   addNote,
+  answerQuestion,
   askAboutStep,
   deleteItem,
   deleteNote,
   getCard,
   moveItem,
+  releaseQuestion,
   restoreItem,
   restoreNote,
   type SessionNotice,
@@ -27,6 +29,7 @@ import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
+import { SessionQuestionForm } from './SessionQuestionForm.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
@@ -192,7 +195,7 @@ export function CardEditor({
       </div>
     );
   }
-  const { card, project, items, notes, sessions } = view.value;
+  const { card, project, items, notes, sessions, question } = view.value;
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionPaused = currentSession?.state === 'paused';
   const sessionLive = terminalActionOf(sessions).kind === 'open';
@@ -215,6 +218,19 @@ export function CardEditor({
     });
   };
   const hasOpenSteps = items.some((item) => !item.done);
+  const questionForm =
+    question === null ? null : (
+      <SessionQuestionForm
+        key={question.id}
+        question={question}
+        onAnswer={(answers) =>
+          performAndWait(() => answerQuestion(question.sessionId, question.id, answers))
+        }
+        onRelease={() => {
+          perform(() => releaseQuestion(question.sessionId, question.id));
+        }}
+      />
+    );
   return (
     <div className="card-editor">
       <header className="card-editor-header">
@@ -290,6 +306,7 @@ export function CardEditor({
               unsendableReason={unsendableReason}
               sessionPaused={sessionPaused}
               order={stepOrder}
+              question={questionForm}
               onSend={send}
               onAsk={ask}
               onToggle={(itemId, done) => {

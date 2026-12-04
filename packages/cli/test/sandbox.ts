@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +24,7 @@ export interface Sandbox {
   readonly home: string;
   readonly project: string;
   readonly run: (args: readonly string[], options?: RunOptions) => TrkResult;
+  readonly start: (args: readonly string[], options?: RunOptions) => Promise<TrkResult>;
 }
 
 export function createGitRepo(path: string): string {
@@ -52,5 +53,25 @@ export function createSandbox(): Sandbox {
       });
       return { status: result.status, stdout: result.stdout, stderr: result.stderr };
     },
+    start: (args, options = {}) =>
+      new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [mainPath, ...args], {
+          cwd: options.cwd ?? project,
+          env: { PATH: process.env['PATH'], TRK_HOME: home, ...options.env },
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+          stdout += chunk;
+        });
+        child.stderr.setEncoding('utf8').on('data', (chunk: string) => {
+          stderr += chunk;
+        });
+        child.on('error', reject);
+        child.on('close', (status) => {
+          resolve({ status, stdout, stderr });
+        });
+        child.stdin.end(options.stdin ?? '');
+      }),
   };
 }

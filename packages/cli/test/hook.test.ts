@@ -49,7 +49,13 @@ describe('the plugin hooks', () => {
   ])('runs trk on every %s', (hookEventName, command) => {
     const config: unknown = JSON.parse(readFileSync(pluginHooks, 'utf8'));
     expect(config).toMatchObject({
-      hooks: { [hookEventName]: [{ hooks: [{ type: 'command', command }] }] },
+      hooks: {
+        [hookEventName]: expect.arrayContaining([
+          expect.objectContaining({
+            hooks: [expect.objectContaining({ type: 'command', command })],
+          }),
+        ]) as unknown,
+      },
     });
   });
 });

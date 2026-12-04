@@ -5,6 +5,7 @@ import type {
   ItemPlacement,
   MachineSessionList,
   Project,
+  QuestionAnswers,
   Session,
   SessionSummary,
   Space,
@@ -341,4 +342,19 @@ export async function createCardForSession(sessionId: string): Promise<CardView>
 
 function isCardView(payload: unknown): payload is CardView {
   return typeof payload === 'object' && payload !== null && 'card' in payload;
+}
+
+const questionPath = (sessionId: string, questionId: number) =>
+  `${sessionPath(sessionId)}/questions/${String(questionId)}`;
+
+export async function answerQuestion(
+  sessionId: string,
+  questionId: number,
+  answers: QuestionAnswers,
+): Promise<void> {
+  await request('POST', `${questionPath(sessionId, questionId)}/answer`, { answers });
+}
+
+export async function releaseQuestion(sessionId: string, questionId: number): Promise<void> {
+  await request('POST', `${questionPath(sessionId, questionId)}/release`, {});
 }

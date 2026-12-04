@@ -9,6 +9,9 @@ export interface HookInput {
   readonly agentId: string | null;
   readonly lastAssistantMessage: string | null;
   readonly stopHookActive: boolean;
+  readonly toolName: string | null;
+  readonly toolUseId: string | null;
+  readonly toolInput: unknown;
 }
 
 export function parseHookInput(raw: string): HookInput {
@@ -25,6 +28,9 @@ export function parseHookInput(raw: string): HookInput {
     agentId: optionalString(data, 'agent_id'),
     lastAssistantMessage: optionalString(data, 'last_assistant_message'),
     stopHookActive: data['stop_hook_active'] === true,
+    toolName: optionalString(data, 'tool_name'),
+    toolUseId: optionalString(data, 'tool_use_id'),
+    toolInput: data['tool_input'] ?? null,
   };
 }
 

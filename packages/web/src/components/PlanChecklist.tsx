@@ -1,5 +1,12 @@
 import type { ItemPlacement, PlanItem } from '@tracker/core/types';
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
@@ -53,7 +60,7 @@ function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement 
 function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('input, textarea, .step-tools, .step-question') !== null
+    target.closest('input, textarea, .step-tools, .step-question, .session-question') !== null
   );
 }
 
@@ -112,6 +119,7 @@ export interface PlanChecklistProps {
   readonly unsendableReason?: string;
   readonly sessionPaused?: boolean;
   readonly order?: StepOrder;
+  readonly question?: ReactNode;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
@@ -127,6 +135,7 @@ export function PlanChecklist({
   unsendableReason = noLiveSessionReason,
   sessionPaused = false,
   order = 'added',
+  question = null,
   onSend,
   onAsk,
   onToggle,
@@ -137,6 +146,7 @@ export function PlanChecklist({
 }: PlanChecklistProps) {
   const reorderable = order === 'added';
   const shown = stepsInOrder(items, order, sessionPaused);
+  const stepInProgress = shown.find((item) => item.startedAt !== null && !item.done);
   const press = useRef<StepPress | null>(null);
   const [drag, setDrag] = useState<StepDrag | null>(null);
   const endDrag = () => {
@@ -205,6 +215,7 @@ export function PlanChecklist({
   };
   return (
     <div className="checklist">
+      {stepInProgress === undefined && question}
       <form
         className="compose"
         onSubmit={(event) => {
@@ -374,6 +385,7 @@ export function PlanChecklist({
                   }}
                 />
               )}
+              {stepInProgress?.id === item.id && question}
             </li>
           );
         })}

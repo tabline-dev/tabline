@@ -19,6 +19,8 @@ const client = vi.hoisted(() => ({
   continueSession: vi.fn(),
   sendSteps: vi.fn(),
   askAboutStep: vi.fn(),
+  answerQuestion: vi.fn(),
+  releaseQuestion: vi.fn(),
   pauseSession: vi.fn(),
   unpauseSession: vi.fn(),
   endSession: vi.fn(),
@@ -41,6 +43,7 @@ const view = {
   items: [],
   notes: [],
   sessions: [] as unknown[],
+  question: null as unknown,
 };
 
 const runningSession = {

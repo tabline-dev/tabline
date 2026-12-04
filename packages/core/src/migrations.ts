@@ -197,6 +197,19 @@ const migrations: readonly string[] = [
     UNIQUE (space_id, path)
   );
   `,
+  `
+  CREATE TABLE session_question (
+    id INTEGER PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    tool_use_id TEXT NOT NULL UNIQUE,
+    questions TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (${nowSql}),
+    answers TEXT,
+    released_at TEXT,
+    settled_at TEXT
+  );
+  CREATE INDEX session_question_by_session ON session_question (session_id);
+  `,
 ];
 
 export const schemaVersion = migrations.length;

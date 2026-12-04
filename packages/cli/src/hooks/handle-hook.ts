@@ -28,6 +28,8 @@ import {
   type Session,
   SessionNotFound,
   setSessionState,
+  settleQuestionOfToolUse,
+  settleQuestionsOfSession,
   takeHandoff,
   trackerHome,
   usageLimitOf,
@@ -47,6 +49,7 @@ import {
 } from '../statusline/usage-text.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
+import { askOnTheCard, askUserQuestionTool } from './question-on-card.ts';
 
 export const contextLimit = 10_000;
 
@@ -121,13 +124,13 @@ function ioOwnedBy(input: HookInput, db: DatabaseSync, io: Io): Io {
   return { ...io, env };
 }
 
-export function handleHook(
+export async function handleHook(
   event: string,
   input: HookInput,
   db: DatabaseSync,
   receivedIo: Io,
   processes: ProcessTable = processTableOfThisSystem(),
-): void {
+): Promise<void> {
   const io = ioOwnedBy(input, db, receivedIo);
   const stalePid = staleCopyPid(input.sessionId, db, io.env, processes);
   if (stalePid !== undefined) {
@@ -139,6 +142,10 @@ export function handleHook(
       startSession(input, db, io);
       return;
     case 'pre-tool-use':
+      if (input.toolName === askUserQuestionTool) {
+        await askOnTheCard(input, db, io);
+        return;
+      }
       if (!deniedWhilePaused(input, db, io)) {
         recordToolActivity(db, input.sessionId, { endsAsking: false });
       }
@@ -146,6 +153,7 @@ export function handleHook(
     case 'post-tool-use':
     case 'post-tool-use-failure':
     case 'permission-denied':
+      if (input.toolUseId !== null) settleQuestionOfToolUse(db, input.toolUseId);
       recordToolActivity(db, input.sessionId, { endsAsking: input.agentId === null });
       return;
     case 'subagent-stop':
@@ -158,6 +166,7 @@ export function handleHook(
       recordNotification(input, db, io);
       return;
     case 'stop':
+      settleQuestionsOfSession(db, input.sessionId);
       if (!input.stopHookActive) {
         const message =
           input.lastAssistantMessage === null
@@ -167,6 +176,7 @@ export function handleHook(
       }
       return;
     case 'interrupt':
+      settleQuestionsOfSession(db, input.sessionId);
       setSessionState(db, sight(input, db, io).id, 'done');
       return;
     case 'session-end':
@@ -275,6 +285,7 @@ function handoffKeyOf(env: NodeJS.ProcessEnv): HandoffKey {
 }
 
 function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
+  settleQuestionsOfSession(db, input.sessionId);
   const session = sight(input, db, io);
   setSessionState(db, session.id, 'ended');
   if (input.reason === 'clear' && session.cardId !== null && !isDone(db, session.cardId)) {

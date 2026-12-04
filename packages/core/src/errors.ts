@@ -170,3 +170,25 @@ export class SpaceFolderInvalid extends TrackerError {
     this.folder = folder;
   }
 }
+
+export class SessionQuestionNotFound extends TrackerError {
+  readonly sessionId: string;
+  readonly questionId: number;
+
+  constructor(sessionId: string, questionId: number) {
+    super(`Session ${sessionId} has no question ${String(questionId)}`);
+    this.sessionId = sessionId;
+    this.questionId = questionId;
+  }
+}
+
+export class SessionQuestionClosed extends TrackerError {
+  readonly questionId: number;
+
+  constructor(questionId: number) {
+    super(`Question ${String(questionId)} is no longer waiting for an answer`);
+    this.questionId = questionId;
+  }
+}
+
+export class QuestionAnswersInvalid extends TrackerError {}

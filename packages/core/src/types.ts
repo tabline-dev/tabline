@@ -120,12 +120,37 @@ export interface Session {
   readonly claudeArgs: readonly string[] | null;
 }
 
+export interface QuestionOption {
+  readonly label: string;
+  readonly description: string;
+}
+
+export interface AskedQuestion {
+  readonly question: string;
+  readonly header: string;
+  readonly multiSelect: boolean;
+  readonly options: readonly QuestionOption[];
+}
+
+export type QuestionAnswers = Readonly<Record<string, string>>;
+
+export interface SessionQuestion {
+  readonly id: number;
+  readonly sessionId: string;
+  readonly toolUseId: string;
+  readonly questions: readonly AskedQuestion[];
+  readonly createdAt: string;
+}
+
+export const multiSelectSeparator = ', ';
+
 export interface CardView {
   readonly card: Card;
   readonly project: Project;
   readonly items: readonly PlanItem[];
   readonly notes: readonly Note[];
   readonly sessions: readonly Session[];
+  readonly question: SessionQuestion | null;
 }
 
 export interface CardSummary {

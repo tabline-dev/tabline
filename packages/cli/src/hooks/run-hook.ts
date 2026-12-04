@@ -10,7 +10,7 @@ export async function runHook(args: readonly string[], io: Io): Promise<number> 
     const input = parseHookInput(await io.readStdin());
     const db = openDatabase(databasePath(trackerHome(io.env)));
     try {
-      handleHook(event, input, db, io);
+      await handleHook(event, input, db, io);
     } finally {
       db.close();
     }

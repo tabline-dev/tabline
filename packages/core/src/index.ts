@@ -1,3 +1,11 @@
+export {
+  beatBoardHeartbeat,
+  boardHeartbeatMs,
+  boardHeartbeatPath,
+  boardHeartbeatStaleMs,
+  boardIsRunning,
+  stopBoardHeartbeat,
+} from './board-heartbeat.ts';
 export { type CardFilter, getCardView, listCardSummaries } from './card-view.ts';
 export {
   cardExists,
@@ -16,9 +24,12 @@ export {
   PlanItemAlreadyDone,
   PlanItemNotFound,
   ProjectNotFound,
+  QuestionAnswersInvalid,
   SessionAlreadyHasCard,
   SessionNotFound,
   SessionNotOnCard,
+  SessionQuestionClosed,
+  SessionQuestionNotFound,
   SpaceFolderInvalid,
   SpaceNameMissing,
   SpaceNameTaken,
@@ -49,6 +60,20 @@ export {
 } from './plan.ts';
 export { findProjectRoot, projectRootOf } from './project-root.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
+export {
+  answerSessionQuestion,
+  askedQuestionsOf,
+  maxQuestionsPerCall,
+  openQuestionOfCard,
+  openSessionQuestion,
+  type QuestionAsked,
+  type QuestionReply,
+  questionReplyOf,
+  releaseSessionQuestion,
+  settleQuestionOfToolUse,
+  settleQuestionsOfSession,
+  settleSessionQuestion,
+} from './session-questions.ts';
 export {
   adoptMachineSession,
   attachSessionToCard,

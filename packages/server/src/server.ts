@@ -6,6 +6,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import {
+  beatBoardHeartbeat,
+  boardHeartbeatMs,
   CardNotFound,
   claudeProjectsFolder,
   DatabaseNewerThanThisTrk,
@@ -16,11 +18,14 @@ import {
   openDatabase,
   PlanItemNotFound,
   ProjectNotFound,
+  QuestionAnswersInvalid,
   SessionNotFound,
+  SessionQuestionNotFound,
   SpaceFolderInvalid,
   SpaceNameMissing,
   SpaceNeedsFolder,
   SpaceNotFound,
+  stopBoardHeartbeat,
   TrackerError,
 } from '@tracker/core';
 import { apiRoutes } from './api.ts';
@@ -162,6 +167,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     },
     options.maxTerminals,
   );
+  const stopBeating = startBoardHeartbeat(options.home);
   const url = `http://${loopback}:${String(port)}`;
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const userHome = env['HOME'] ?? homedir();
@@ -200,6 +206,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     loginUrl: `${url}/#token=${token}`,
     token,
     close: async () => {
+      stopBeating();
       autoSender.stop();
       stopResuming();
       stopReconciling();
@@ -213,6 +220,23 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       });
       db.close();
     },
+  };
+}
+
+function startBoardHeartbeat(home: string): () => void {
+  const beat = () => {
+    try {
+      beatBoardHeartbeat(home);
+    } catch (error) {
+      logFailure(home, error);
+    }
+  };
+  beat();
+  const timer = setInterval(beat, boardHeartbeatMs);
+  timer.unref();
+  return () => {
+    clearInterval(timer);
+    stopBoardHeartbeat(home);
   };
 }
 
@@ -351,6 +375,7 @@ function statusOf(error: unknown): number {
     error instanceof NoteNotFound ||
     error instanceof ProjectNotFound ||
     error instanceof SessionNotFound ||
+    error instanceof SessionQuestionNotFound ||
     error instanceof SpaceNotFound
   ) {
     return 404;
@@ -358,7 +383,8 @@ function statusOf(error: unknown): number {
   if (
     error instanceof SpaceFolderInvalid ||
     error instanceof SpaceNameMissing ||
-    error instanceof SpaceNeedsFolder
+    error instanceof SpaceNeedsFolder ||
+    error instanceof QuestionAnswersInvalid
   ) {
     return 400;
   }
