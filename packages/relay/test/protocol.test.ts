@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import {
+  challengeMessage,
   createStreamTable,
   decodeFrame,
   encodeFrame,
   type Frame,
   forwardableHeaders,
+  isOriginFormTarget,
   isSendableCloseCode,
   maxStreamId,
   TunnelProtocolError,
+  whenDrained,
 } from '../src/protocol.ts';
+
+function failedStreamOf(bytes: Buffer): number | null | 'decoded' {
+  try {
+    decodeFrame(bytes);
+    return 'decoded';
+  } catch (error) {
+    return error instanceof TunnelProtocolError ? error.streamId : null;
+  }
+}
 
 function roundTrip(frame: Frame): Frame {
   return decodeFrame(encodeFrame(frame));
@@ -99,6 +111,20 @@ describe('tunnel frames', () => {
 
   it('refuses an unknown kind', () => {
     expect(() => decodeFrame(Buffer.from([0, 0, 0, 1, 99]))).toThrow(TunnelProtocolError);
+  });
+
+  it('names the stream of an open frame whose target is not an origin-form path', () => {
+    for (const path of ['*', 'http://x/', '//[', '/a b']) {
+      const payload = Buffer.from(
+        JSON.stringify({ method: 'GET', path, headers: [], isWebSocket: false }),
+      );
+      const bytes = Buffer.concat([Buffer.from([0, 0, 0, 9, 1]), payload]);
+      expect(failedStreamOf(bytes)).toBe(9);
+    }
+  });
+
+  it('names the stream of a frame of unknown kind', () => {
+    expect(failedStreamOf(Buffer.from([0, 0, 0, 4, 99]))).toBe(4);
   });
 
   it('refuses an open frame whose payload is not a request description', () => {
@@ -217,5 +243,45 @@ describe('WebSocket close codes', () => {
   it('passes on codes an endpoint may send and not the reserved ones', () => {
     expect([1000, 1001, 1008, 1011, 3000, 4999].every(isSendableCloseCode)).toBe(true);
     expect([999, 1004, 1005, 1006, 1015, 2000, 5000].some(isSendableCloseCode)).toBe(false);
+  });
+});
+
+describe('request targets', () => {
+  it('accepts origin-form paths with a query', () => {
+    expect(['/', '/api/cards?x=1', '/events?token=abc'].every(isOriginFormTarget)).toBe(true);
+  });
+
+  it('refuses asterisk, absolute-form, scheme-relative and unparsable targets', () => {
+    expect(
+      ['*', 'http://x/', '//evil/', '//[', 'api', '', '/a b', '/a\u0000'].some(isOriginFormTarget),
+    ).toBe(false);
+  });
+});
+
+describe('the challenge', () => {
+  it('binds the signed message to the relay host name and the nonce', () => {
+    expect(challengeMessage('tracker.example', 'abc').toString()).toBe(
+      'tracker-relay-agent-v2\ntracker.example\nabc',
+    );
+  });
+});
+
+describe('waiting for a buffer to drain', () => {
+  it('runs at once when already drained and later once drained', async () => {
+    let buffered = 10;
+    const runs: string[] = [];
+    whenDrained(
+      () => true,
+      () => runs.push('now'),
+    );
+    whenDrained(
+      () => buffered === 0,
+      () => runs.push('later'),
+      1,
+    );
+    expect(runs).toEqual(['now']);
+    buffered = 0;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(runs).toEqual(['now', 'later']);
   });
 });

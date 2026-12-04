@@ -2,10 +2,13 @@ import { generateKeyPairSync, type KeyObject, sign } from 'node:crypto';
 import { WebSocket } from 'ws';
 import {
   agentPath,
-  challengeContext,
+  challengeMessage,
+  challengePath,
   decodeFrame,
   encodeFrame,
   type Frame,
+  nonceHeader,
+  signatureHeader,
 } from '../src/protocol.ts';
 
 export interface BoardKeys {
@@ -25,17 +28,43 @@ export interface FakeAgent {
   readonly socket: WebSocket;
   readonly frames: Frame[];
   readonly send: (frame: Frame) => void;
+  readonly sendRaw: (bytes: Buffer) => void;
   readonly nextFrame: (matches: (frame: Frame) => boolean) => Promise<Frame>;
   readonly closed: Promise<{ code: number; reason: string }>;
 }
 
 export type AgentOutcome =
   | { readonly kind: 'ready'; readonly agent: FakeAgent }
-  | { readonly kind: 'closed'; readonly code: number; readonly reason: string }
-  | { readonly kind: 'refused'; readonly status: number };
+  | { readonly kind: 'refused'; readonly status: number; readonly body: string };
 
-export function connectFakeAgent(relayUrl: string, privateKey: KeyObject): Promise<AgentOutcome> {
-  const socket = new WebSocket(`${relayUrl.replace(/^http/, 'ws')}${agentPath}`);
+export interface AgentProof {
+  readonly nonce: string;
+  readonly signature: string;
+}
+
+export async function proveTo(
+  relayUrl: string,
+  privateKey: KeyObject,
+  host: string,
+): Promise<AgentProof> {
+  const response = await fetch(`${relayUrl}${challengePath}`);
+  const { nonce } = (await response.json()) as { nonce: string };
+  return {
+    nonce,
+    signature: sign(null, challengeMessage(host, nonce), privateKey).toString('base64'),
+  };
+}
+
+export async function connectFakeAgent(
+  relayUrl: string,
+  privateKey: KeyObject,
+  host = 'relay.test',
+  proof?: AgentProof,
+): Promise<AgentOutcome> {
+  const { nonce, signature } = proof ?? (await proveTo(relayUrl, privateKey, host));
+  const socket = new WebSocket(`${relayUrl.replace(/^http/, 'ws')}${agentPath}`, {
+    headers: { [nonceHeader]: nonce, [signatureHeader]: signature },
+  });
   const frames: Frame[] = [];
   const waiters: { matches: (frame: Frame) => boolean; resolve: (frame: Frame) => void }[] = [];
   const closed = new Promise<{ code: number; reason: string }>((resolve) => {
@@ -49,6 +78,9 @@ export function connectFakeAgent(relayUrl: string, privateKey: KeyObject): Promi
     send: (frame) => {
       socket.send(encodeFrame(frame));
     },
+    sendRaw: (bytes) => {
+      socket.send(bytes);
+    },
     nextFrame: (matches) => {
       const seen = frames.find(matches);
       if (seen !== undefined) {
@@ -59,38 +91,31 @@ export function connectFakeAgent(relayUrl: string, privateKey: KeyObject): Promi
     },
     closed,
   };
+  socket.on('message', (data: Buffer) => {
+    const frame = decodeFrame(data);
+    const waiter = waiters.find((candidate) => candidate.matches(frame));
+    if (waiter === undefined) {
+      frames.push(frame);
+      return;
+    }
+    waiters.splice(waiters.indexOf(waiter), 1);
+    waiter.resolve(frame);
+  });
   return new Promise((resolve) => {
     socket.on('unexpected-response', (_request, response) => {
-      resolve({ kind: 'refused', status: response.statusCode ?? 0 });
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => {
+        body += chunk;
+      });
+      response.on('end', () => {
+        resolve({ kind: 'refused', status: response.statusCode ?? 0, body });
+        socket.terminate();
+      });
     });
-    socket.on('error', () => {
-      socket.terminate();
-    });
-    void closed.then(({ code, reason }) => {
-      resolve({ kind: 'closed', code, reason });
-    });
-    socket.on('message', (data: Buffer, isBinary) => {
-      if (!isBinary) {
-        const message = JSON.parse(data.toString()) as { type: string; nonce?: string };
-        if (message.type === 'challenge') {
-          const signature = sign(
-            null,
-            Buffer.from(`${challengeContext}${message.nonce ?? ''}`),
-            privateKey,
-          );
-          socket.send(JSON.stringify({ type: 'proof', signature: signature.toString('base64') }));
-        }
-        if (message.type === 'ready') resolve({ kind: 'ready', agent });
-        return;
-      }
-      const frame = decodeFrame(data);
-      const waiter = waiters.find((candidate) => candidate.matches(frame));
-      if (waiter === undefined) {
-        frames.push(frame);
-        return;
-      }
-      waiters.splice(waiters.indexOf(waiter), 1);
-      waiter.resolve(frame);
+    socket.on('error', () => undefined);
+    socket.on('open', () => {
+      resolve({ kind: 'ready', agent });
     });
   });
 }

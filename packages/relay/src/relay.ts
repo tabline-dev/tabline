@@ -17,11 +17,13 @@ import type { AddressInfo } from 'node:net';
 import type { Duplex } from 'node:stream';
 import { type RawData, WebSocket, WebSocketServer } from 'ws';
 import { createBoardStore } from './boards.ts';
+import { createEnrollThrottle } from './enroll-throttle.ts';
 import { offlinePage } from './offline-page.ts';
 import {
   agentPath,
   bufferOf,
-  challengeContext,
+  challengeMessage,
+  challengePath,
   createStreamTable,
   decodeFrame,
   encodeFrame,
@@ -29,16 +31,31 @@ import {
   type Frame,
   forwardableHeaders,
   type HeaderList,
+  isOriginFormTarget,
   isSendableCloseCode,
+  maxFramePayload,
+  maxTunnelMessage,
+  nonceHeader,
   type StreamTable,
+  signatureHeader,
+  TunnelProtocolError,
+  whenDrained,
 } from './protocol.ts';
+import { RelaySettingInvalid, requireStrongSecret } from './relay-options.ts';
 
 export interface RelayLimits {
   readonly bodyBytes: number;
   readonly streams: number;
   readonly idleMs: number;
   readonly pingMs: number;
-  readonly handshakeMs: number;
+  readonly challengeMs: number;
+  readonly pendingChallenges: number;
+  readonly streamBufferBytes: number;
+  readonly tunnelHighWaterBytes: number;
+  readonly tunnelBufferBytes: number;
+  readonly enrollAttemptsPerAddress: number;
+  readonly enrollAttemptsTotal: number;
+  readonly enrollWindowMs: number;
 }
 
 export const defaultRelayLimits: RelayLimits = {
@@ -46,7 +63,14 @@ export const defaultRelayLimits: RelayLimits = {
   streams: 64,
   idleMs: 120_000,
   pingMs: 25_000,
-  handshakeMs: 10_000,
+  challengeMs: 10_000,
+  pendingChallenges: 32,
+  streamBufferBytes: 4 * 1024 * 1024,
+  tunnelHighWaterBytes: 1024 * 1024,
+  tunnelBufferBytes: 16 * 1024 * 1024,
+  enrollAttemptsPerAddress: 5,
+  enrollAttemptsTotal: 30,
+  enrollWindowMs: 15 * 60_000,
 };
 
 export interface RelayOptions {
@@ -71,30 +95,44 @@ interface RelayStream {
 interface Tunnel {
   readonly socket: WebSocket;
   readonly streams: StreamTable<RelayStream>;
-  readonly send: (frame: Frame) => void;
+  readonly send: (frame: Frame) => boolean;
+  readonly congested: () => boolean;
 }
-
-const enrollBodyLimit = 64 * 1024;
 
 export const closeCodes = {
   replaced: 4000,
   reenrolled: 4001,
-  badSignature: 4003,
-  noProof: 4008,
 } as const;
+
+const smallBodyLimit = 64 * 1024;
+const forwardingHeaders: ReadonlySet<string> = new Set([
+  'forwarded',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-forwarded-port',
+  'x-real-ip',
+]);
+const loopbackAddresses: ReadonlySet<string> = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const noWait = (): void => undefined;
 
 export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
   const limits: RelayLimits = { ...defaultRelayLimits, ...options.limits };
+  requireStrongSecret(options.enrollSecret);
   const boards = createBoardStore(options.stateDir);
+  try {
+    boards.check();
+  } catch (error) {
+    throw new RelaySettingInvalid(error instanceof Error ? error.message : String(error));
+  }
+  const throttle = createEnrollThrottle(limits);
   const allowedOrigin = `https://${options.publicHost}`;
   const chosenProtocols = new WeakMap<IncomingMessage, string | false>();
-  const agents = new WebSocketServer({
-    noServer: true,
-    maxPayload: limits.bodyBytes + enrollBodyLimit,
-  });
+  const challenges = new Map<string, number>();
+  const agents = new WebSocketServer({ noServer: true, maxPayload: maxTunnelMessage });
   const browsers = new WebSocketServer({
     noServer: true,
-    maxPayload: limits.bodyBytes,
+    maxPayload: maxFramePayload,
     handleProtocols: (_protocols, request) => chosenProtocols.get(request) ?? false,
   });
   const alive = new WeakSet<WebSocket>();
@@ -124,74 +162,130 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     return origin !== undefined && origin !== allowedOrigin;
   };
 
+  const clientAddressOf = (request: IncomingMessage): string => {
+    const remote = request.socket.remoteAddress ?? 'unknown';
+    const realIp = request.headers['x-real-ip'];
+    return loopbackAddresses.has(remote) && typeof realIp === 'string' && realIp !== ''
+      ? realIp
+      : remote;
+  };
+
+  const relayedHeaders = (request: IncomingMessage): HeaderList => [
+    ...forwardableHeaders(request.rawHeaders).filter(
+      ([name]) => !forwardingHeaders.has(name.toLowerCase()),
+    ),
+    ['x-forwarded-for', clientAddressOf(request)],
+    ['x-forwarded-proto', 'https'],
+    ['x-forwarded-host', options.publicHost],
+  ];
+
   const becomeTunnel = (agent: WebSocket) => {
+    keepAlive(agent);
+    agent.on('error', () => {
+      agent.terminate();
+    });
     const current: Tunnel = {
       socket: agent,
       streams: createStreamTable<RelayStream>(limits.streams),
       send: (frame) => {
-        if (agent.readyState === WebSocket.OPEN) agent.send(encodeFrame(frame));
+        if (agent.readyState !== WebSocket.OPEN) return false;
+        const carriesPayload = frame.kind === 'data' || frame.kind === 'ws-message';
+        if (carriesPayload && agent.bufferedAmount > limits.tunnelBufferBytes) return false;
+        agent.send(encodeFrame(frame));
+        return true;
       },
+      congested: () => agent.bufferedAmount > limits.tunnelHighWaterBytes,
     };
     const previous = tunnel;
     tunnel = current;
     previous?.socket.close(closeCodes.replaced, 'Replaced by a newer tunnel');
     agent.on('message', (data: RawData, isBinary) => {
-      let frame: Frame;
-      try {
-        if (!isBinary) throw new Error('Text after the handshake');
-        frame = decodeFrame(bufferOf(data));
-      } catch {
-        agent.close(1002, 'Malformed frame');
+      if (!isBinary) {
+        agent.close(1003, 'Frames are binary');
         return;
       }
-      current.streams.get(frame.streamId)?.receive(frame);
+      let frame: Frame;
+      try {
+        frame = decodeFrame(bufferOf(data));
+      } catch (error) {
+        const streamId = error instanceof TunnelProtocolError ? error.streamId : null;
+        if (streamId === null) {
+          agent.close(1002, 'Malformed frame');
+          return;
+        }
+        current.streams.drop(streamId)?.abandon();
+        current.send({ kind: 'reset', streamId, reason: 'Malformed frame' });
+        return;
+      }
+      try {
+        current.streams.get(frame.streamId)?.receive(frame);
+      } catch {
+        current.streams.drop(frame.streamId)?.abandon();
+        current.send({ kind: 'reset', streamId: frame.streamId, reason: 'The stream failed' });
+      }
     });
     agent.on('close', () => {
       if (tunnel === current) tunnel = null;
       lastSeen = new Date();
       for (const stream of current.streams.dropAll()) stream.abandon();
     });
-    agent.send(JSON.stringify({ type: 'ready' }));
   };
 
-  const authenticate = (agent: WebSocket, publicKey: KeyObject) => {
-    keepAlive(agent);
-    agent.on('error', () => {
-      agent.terminate();
-    });
-    const nonce = randomBytes(32).toString('base64');
-    const timer = setTimeout(() => {
-      agent.close(closeCodes.noProof, 'No proof in time');
-    }, limits.handshakeMs);
-    agent.on('close', () => {
-      clearTimeout(timer);
-    });
-    agent.once('message', (data: RawData, isBinary) => {
-      clearTimeout(timer);
-      if (isBinary || !proofMatches(bufferOf(data), nonce, publicKey)) {
-        agent.close(closeCodes.badSignature, 'Signature does not match the enrolled board key');
-        return;
-      }
-      becomeTunnel(agent);
-    });
-    agent.send(JSON.stringify({ type: 'challenge', nonce }));
+  const issueChallenge = (response: ServerResponse) => {
+    const now = Date.now();
+    for (const [nonce, expiresAt] of challenges) {
+      if (expiresAt <= now) challenges.delete(nonce);
+    }
+    while (challenges.size >= limits.pendingChallenges) {
+      const oldest = challenges.keys().next().value;
+      if (oldest === undefined) break;
+      challenges.delete(oldest);
+    }
+    const nonce = randomBytes(32).toString('base64url');
+    challenges.set(nonce, now + limits.challengeMs);
+    sendJson(response, 200, { nonce });
+  };
+
+  const takeChallenge = (nonce: string): boolean => {
+    const expiresAt = challenges.get(nonce);
+    challenges.delete(nonce);
+    return expiresAt !== undefined && expiresAt > Date.now();
   };
 
   const acceptAgent = (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const enrolledKey = boards.publicKeyOf(options.publicHost);
-    if (enrolledKey === null) {
-      rejectUpgrade(socket, 403);
+    let enrolledKey: string | null;
+    try {
+      enrolledKey = boards.publicKeyOf(options.publicHost);
+    } catch {
+      refuse(socket, 503, 'The board list is unreadable');
       return;
     }
-    const publicKey = createPublicKey(enrolledKey);
-    agents.handleUpgrade(request, socket, head, (agent) => {
-      authenticate(agent, publicKey);
-    });
+    if (enrolledKey === null) {
+      refuse(socket, 403, 'No board is enrolled');
+      return;
+    }
+    const nonce = request.headers[nonceHeader];
+    const signature = request.headers[signatureHeader];
+    if (typeof nonce !== 'string' || typeof signature !== 'string' || !takeChallenge(nonce)) {
+      refuse(socket, 401, `Ask ${challengePath} for a fresh challenge first`);
+      return;
+    }
+    if (!signatureMatches(options.publicHost, nonce, signature, enrolledKey)) {
+      refuse(socket, 403, 'Signature does not match the enrolled board key');
+      return;
+    }
+    agents.handleUpgrade(request, socket, head, becomeTunnel);
   };
 
   const enrollBoard = async (request: IncomingMessage, response: ServerResponse) => {
     if (request.method !== 'POST') {
+      request.resume();
       sendJson(response, 405, { error: 'Enroll with POST' });
+      return;
+    }
+    if (!throttle.admits(clientAddressOf(request))) {
+      request.resume();
+      sendJson(response, 429, { error: 'Too many enrollment attempts; try again later' });
       return;
     }
     const body = await readSmallJson(request);
@@ -219,6 +313,8 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     }
     let streamId = 0;
     let settled = false;
+    let answered = false;
+    let stopWaiting = noWait;
     const idle = setTimeout(() => {
       stop(504, 'Idle stream');
     }, limits.idleMs);
@@ -226,24 +322,16 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
       if (settled) return;
       settled = true;
       clearTimeout(idle);
+      stopWaiting();
       current.streams.drop(streamId);
       if (resetReason !== null) current.send({ kind: 'reset', streamId, reason: resetReason });
       request.resume();
       if (response.headersSent) response.destroy();
       else sendText(response, status, STATUS_CODES[status] ?? 'Error');
     };
-    const answered = () => {
-      settled = true;
-      clearTimeout(idle);
-      if (!current.streams.finish(streamId, 'received')) {
-        current.streams.drop(streamId);
-        current.send({ kind: 'reset', streamId, reason: 'Answered before the body ended' });
-        request.resume();
-      }
-    };
     const stream: RelayStream = {
       receive: (frame) => {
-        if (settled) return;
+        if (settled || answered) return;
         idle.refresh();
         if (frame.kind === 'response-head' && !response.headersSent) {
           try {
@@ -255,11 +343,15 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
         }
         if (frame.kind === 'data' && response.headersSent) {
           response.write(frame.chunk);
+          if (response.writableLength > limits.streamBufferBytes) {
+            stop(502, 'The browser is not reading');
+          }
           return;
         }
         if (frame.kind === 'end' && response.headersSent) {
+          answered = true;
+          clearTimeout(idle);
           response.end();
-          answered();
           return;
         }
         stop(502, frame.kind === 'reset' ? null : `Unexpected ${frame.kind} frame`);
@@ -282,7 +374,7 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
       open: {
         method: request.method ?? 'GET',
         path: request.url ?? '/',
-        headers: forwardableHeaders(request.rawHeaders),
+        headers: relayedHeaders(request),
         isWebSocket: false,
       },
     });
@@ -295,15 +387,36 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
         return;
       }
       idle.refresh();
-      current.send({ kind: 'data', streamId, chunk });
+      if (!current.send({ kind: 'data', streamId, chunk })) {
+        stop(503, 'The tunnel is overloaded');
+        return;
+      }
+      if (current.congested()) {
+        request.pause();
+        stopWaiting = whenDrained(
+          () => !current.congested(),
+          () => {
+            if (!settled) request.resume();
+          },
+        );
+      }
     });
     request.on('end', () => {
       if (settled) return;
       current.send({ kind: 'end', streamId });
-      current.streams.finish(streamId, 'sent');
+      if (current.streams.finish(streamId, 'sent')) settled = true;
     });
     response.on('close', () => {
-      if (!response.writableFinished) stop(499, 'The browser went away');
+      if (!response.writableFinished) {
+        stop(499, 'The browser went away');
+        return;
+      }
+      if (settled) return;
+      settled = true;
+      if (current.streams.finish(streamId, 'received')) return;
+      current.streams.drop(streamId);
+      current.send({ kind: 'reset', streamId, reason: 'Answered before the body ended' });
+      request.resume();
     });
   };
 
@@ -316,13 +429,16 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     let streamId = 0;
     let settled = false;
     let browser: WebSocket | null = null;
-    let refusal: { status: number; headers: HeaderList; chunks: Buffer[] } | null = null;
+    let refusal: { status: number; headers: HeaderList; chunks: Buffer[]; size: number } | null =
+      null;
+    let stopWaiting = noWait;
     const waiting = setTimeout(() => {
       fail(504, 'No answer to the WebSocket');
     }, limits.idleMs);
     const settle = () => {
       settled = true;
       clearTimeout(waiting);
+      stopWaiting();
       current.streams.drop(streamId);
     };
     const fail = (status: number, resetReason: string | null) => {
@@ -342,8 +458,20 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
           client.terminate();
         });
         client.on('message', (data: RawData, isBinary) => {
-          if (!settled) {
-            current.send({ kind: 'ws-message', streamId, isBinary, payload: bufferOf(data) });
+          if (settled) return;
+          const payload = bufferOf(data);
+          if (!current.send({ kind: 'ws-message', streamId, isBinary, payload })) {
+            fail(503, 'The tunnel is overloaded');
+            return;
+          }
+          if (current.congested()) {
+            client.pause();
+            stopWaiting = whenDrained(
+              () => !current.congested(),
+              () => {
+                if (!settled) client.resume();
+              },
+            );
           }
         });
         client.on('close', (code, reason) => {
@@ -359,6 +487,9 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
         if (browser !== null) {
           if (frame.kind === 'ws-message') {
             browser.send(frame.payload, { binary: frame.isBinary });
+            if (browser.bufferedAmount > limits.streamBufferBytes) {
+              fail(502, 'The browser is not reading');
+            }
             return;
           }
           if (frame.kind === 'close') {
@@ -368,10 +499,18 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
           }
         } else if (frame.kind === 'response-head' && refusal === null) {
           if (frame.head.status === 101) accept(protocolOf(frame.head.headers));
-          else refusal = { status: frame.head.status, headers: frame.head.headers, chunks: [] };
+          else
+            refusal = {
+              status: frame.head.status,
+              headers: frame.head.headers,
+              chunks: [],
+              size: 0,
+            };
           return;
         } else if (frame.kind === 'data' && refusal !== null) {
           refusal.chunks.push(frame.chunk);
+          refusal.size += frame.chunk.length;
+          if (refusal.size > smallBodyLimit) fail(502, 'Refusal body is too large');
           return;
         } else if (frame.kind === 'end' && refusal !== null) {
           settle();
@@ -400,24 +539,35 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
       open: {
         method: request.method ?? 'GET',
         path: request.url ?? '/',
-        headers: forwardableHeaders(request.rawHeaders),
+        headers: relayedHeaders(request),
         isWebSocket: true,
       },
     });
   };
 
   const server = createServer((request, response) => {
-    const path = pathOf(request);
+    const target = request.url ?? '';
     if (refusesOrigin(request)) {
       request.resume();
       sendText(response, 403, 'Forbidden origin');
       return;
     }
+    if (!isOriginFormTarget(target)) {
+      request.resume();
+      sendText(response, 400, 'Bad request target');
+      return;
+    }
+    const path = pathOf(target);
     if (path === enrollPath) {
       enrollBoard(request, response).catch(() => {
         if (response.headersSent) response.destroy();
         else sendJson(response, 400, { error: 'Bad enrollment request' });
       });
+      return;
+    }
+    if (path === challengePath) {
+      request.resume();
+      issueChallenge(response);
       return;
     }
     if (path.startsWith('/_relay/')) {
@@ -440,11 +590,16 @@ export async function startRelay(options: RelayOptions): Promise<RunningRelay> {
     socket.on('error', () => {
       socket.destroy();
     });
-    const path = pathOf(request);
+    const target = request.url ?? '';
     if (refusesOrigin(request)) {
       rejectUpgrade(socket, 403);
       return;
     }
+    if (!isOriginFormTarget(target)) {
+      rejectUpgrade(socket, 400);
+      return;
+    }
+    const path = pathOf(target);
     if (path === agentPath) {
       acceptAgent(request, socket, head);
       return;
@@ -484,20 +639,21 @@ function listen(server: Server, host: string, port: number): Promise<number> {
   });
 }
 
-function pathOf(request: IncomingMessage): string {
-  return (request.url ?? '/').split('?')[0] ?? '/';
+function pathOf(target: string): string {
+  return target.split('?')[0] ?? '/';
 }
 
-function proofMatches(message: Buffer, nonce: string, publicKey: KeyObject): boolean {
+function signatureMatches(
+  host: string,
+  nonce: string,
+  signature: string,
+  publicKeyPem: string,
+): boolean {
   try {
-    const proof: unknown = JSON.parse(message.toString('utf8'));
-    if (typeof proof !== 'object' || proof === null || !('signature' in proof)) return false;
-    const { signature } = proof;
-    if (typeof signature !== 'string') return false;
     return verify(
       null,
-      Buffer.from(`${challengeContext}${nonce}`),
-      publicKey,
+      challengeMessage(host, nonce),
+      createPublicKey(publicKeyPem),
       Buffer.from(signature, 'base64'),
     );
   } catch {
@@ -527,7 +683,7 @@ function readSmallJson(
     let size = 0;
     request.on('data', (chunk: Buffer) => {
       size += chunk.length;
-      if (size > enrollBodyLimit) {
+      if (size > smallBodyLimit) {
         request.destroy();
         reject(new Error('Enrollment body is too large'));
         return;
@@ -579,6 +735,15 @@ function sendText(response: ServerResponse, status: number, body: string): void 
 
 function rejectUpgrade(socket: Duplex, status: number): void {
   writeRefusal(socket, status, [], Buffer.alloc(0));
+}
+
+function refuse(socket: Duplex, status: number, message: string): void {
+  writeRefusal(
+    socket,
+    status,
+    [['content-type', 'text/plain; charset=utf-8']],
+    Buffer.from(message),
+  );
 }
 
 const unsafeHeader = /[\r\n]/;

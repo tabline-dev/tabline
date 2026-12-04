@@ -7,12 +7,24 @@ export class RelaySettingInvalid extends Error {
   }
 }
 
+export const minimumSecretLength = 32;
+
+export function requireStrongSecret(secret: string): void {
+  if (secret.length < minimumSecretLength) {
+    throw new RelaySettingInvalid(
+      `RELAY_ENROLL_SECRET must be at least ${String(minimumSecretLength)} characters`,
+    );
+  }
+}
+
 export function relayOptionsOf(env: NodeJS.ProcessEnv): RelayOptions {
+  const enrollSecret = requiredText(env, 'RELAY_ENROLL_SECRET');
+  requireStrongSecret(enrollSecret);
   return {
     host: textOf(env, 'RELAY_HOST') ?? '127.0.0.1',
     port: portOf(textOf(env, 'RELAY_PORT')),
     stateDir: textOf(env, 'RELAY_STATE_DIR') ?? '/var/lib/tracker-relay',
-    enrollSecret: requiredText(env, 'RELAY_ENROLL_SECRET'),
+    enrollSecret,
     publicHost: requiredText(env, 'RELAY_PUBLIC_HOST'),
   };
 }

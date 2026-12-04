@@ -36,19 +36,42 @@ export type FrameKind = Frame['kind'];
 export const maxStreamId = 0xffff_ffff;
 
 export const agentPath = '/_relay/agent';
+export const challengePath = '/_relay/challenge';
 export const enrollPath = '/_relay/enroll';
 
-export const challengeContext = 'tracker-relay-agent-v1\n';
+export const nonceHeader = 'x-relay-nonce';
+export const signatureHeader = 'x-relay-signature';
 
-export type AgentHandshake =
-  | { readonly type: 'challenge'; readonly nonce: string }
-  | { readonly type: 'proof'; readonly signature: string }
-  | { readonly type: 'ready' };
+export const maxFramePayload = 1024 * 1024;
+export const maxTunnelMessage = maxFramePayload + 64 * 1024;
+
+const challengeContext = 'tracker-relay-agent-v2';
+
+export function challengeMessage(host: string, nonce: string): Buffer {
+  return Buffer.from(`${challengeContext}\n${host}\n${nonce}`);
+}
 
 export class TunnelProtocolError extends Error {
-  constructor(message: string) {
+  readonly streamId: number | null;
+
+  constructor(message: string, streamId: number | null = null) {
     super(message);
     this.name = new.target.name;
+    this.streamId = streamId;
+  }
+}
+
+export function isOriginFormTarget(target: string): boolean {
+  if (!target.startsWith('/') || target.startsWith('//')) return false;
+  for (const character of target) {
+    const code = character.charCodeAt(0);
+    if (code <= 0x20 || code === 0x7f) return false;
+  }
+  try {
+    new URL(target, 'http://relay.invalid');
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -102,8 +125,17 @@ export function decodeFrame(bytes: Buffer): Frame {
   if (bytes.length < headerSize) throw new TunnelProtocolError('Frame is shorter than its header');
   const streamId = bytes.readUInt32BE(0);
   const kind = kindsByCode.get(bytes.readUInt8(4));
-  if (kind === undefined) throw new TunnelProtocolError('Frame kind is unknown');
-  const payload = bytes.subarray(headerSize);
+  if (kind === undefined) throw new TunnelProtocolError('Frame kind is unknown', streamId);
+  try {
+    return decodePayload(kind, streamId, bytes.subarray(headerSize));
+  } catch (error) {
+    if (error instanceof TunnelProtocolError)
+      throw new TunnelProtocolError(error.message, streamId);
+    throw error;
+  }
+}
+
+function decodePayload(kind: FrameKind, streamId: number, payload: Buffer): Frame {
   switch (kind) {
     case 'open':
       return { kind, streamId, open: streamOpenOf(parseJson(payload)) };
@@ -168,7 +200,7 @@ function streamOpenOf(value: unknown): StreamOpen {
     !isRecord(value) ||
     typeof value['method'] !== 'string' ||
     typeof value['path'] !== 'string' ||
-    !value['path'].startsWith('/') ||
+    !isOriginFormTarget(value['path']) ||
     typeof value['isWebSocket'] !== 'boolean'
   ) {
     throw new TunnelProtocolError('Open frame does not describe a request');
@@ -295,4 +327,24 @@ export function bufferOf(data: Buffer | ArrayBuffer | readonly Buffer[]): Buffer
   if (Buffer.isBuffer(data)) return data;
   if (Array.isArray(data)) return Buffer.concat(data);
   return Buffer.from(data as ArrayBuffer);
+}
+
+export function whenDrained(
+  isDrained: () => boolean,
+  then: () => void,
+  intervalMs = 10,
+): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const check = () => {
+    if (isDrained()) {
+      timer = null;
+      then();
+      return;
+    }
+    timer = setTimeout(check, intervalMs);
+  };
+  check();
+  return () => {
+    if (timer !== null) clearTimeout(timer);
+  };
 }
