@@ -13,6 +13,8 @@ function step(position: number, state: 'open' | 'started' | 'done'): PlanItem {
     doneBy: state === 'done' ? 'user' : null,
     startedAt: state === 'open' ? null : '2026-12-03T09:00:00.000Z',
     addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
   };
 }
 

@@ -13,6 +13,8 @@ function step(position: number, text: string): PlanItem {
     doneBy: null,
     startedAt: null,
     addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
   };
 }
 

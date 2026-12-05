@@ -45,7 +45,9 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutDevices = 'DROP TABLE device;';
+const withoutStepEdits =
+  'ALTER TABLE plan_item DROP COLUMN edited_at; ALTER TABLE plan_item DROP COLUMN edited_by;';
+const withoutDevices = `${withoutStepEdits} DROP TABLE device;`;
 const withoutTelegramBots = `${withoutDevices} DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions; ALTER TABLE session DROP COLUMN telegram_declined;`;
 const withoutSessionQuestions = `${withoutTelegramBots} DROP TABLE session_question;`;
 const withoutSpaces = `${withoutSessionQuestions} DROP TABLE space_folder; DROP TABLE space;`;
@@ -141,7 +143,7 @@ describe('upgrading a database from before tmux sockets were recorded', () => {
     });
     setSessionState(before, 's1', 'working');
     before.exec(
-      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; ${withoutSpaces} PRAGMA user_version = 1;`,
+      `${withoutSpaces} ${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ALTER TABLE session DROP COLUMN tmux_socket; PRAGMA user_version = 1;`,
     );
     before.close();
     const after = openClosingDatabase(path);
@@ -169,7 +171,7 @@ describe('upgrading a database from before tmux server pids were recorded', () =
       cardIdHint: null,
     });
     before.exec(
-      `${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; ${withoutSpaces} PRAGMA user_version = 2;`,
+      `${withoutSpaces} ${withoutSessionTitles} DROP TABLE session_handoff; ALTER TABLE session DROP COLUMN tmux_server_pid; PRAGMA user_version = 2;`,
     );
     before.close();
     expect(getSession(openClosingDatabase(path), 's1')).toMatchObject({
@@ -187,7 +189,7 @@ describe('upgrading a database from before session handoffs existed', () => {
     const project = ensureProject(before, '/work/app');
     createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
     before.exec(
-      `${withoutSessionTitles} DROP TABLE session_handoff; ${withoutSpaces} PRAGMA user_version = 3;`,
+      `${withoutSpaces} ${withoutSessionTitles} DROP TABLE session_handoff; PRAGMA user_version = 3;`,
     );
     before.close();
     const after = openClosingDatabase(path);
@@ -210,7 +212,7 @@ describe('upgrading a database from before session titles and process ids existe
       tmuxServerPid: null,
       cardIdHint: null,
     });
-    before.exec(`${withoutSessionTitles} ${withoutSpaces} PRAGMA user_version = 4;`);
+    before.exec(`${withoutSpaces} ${withoutSessionTitles} PRAGMA user_version = 4;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -235,7 +237,7 @@ describe('upgrading a database from before the card context was tracked', () => 
       tmuxServerPid: null,
       cardIdHint: null,
     });
-    before.exec(`${withoutCardContext} ${withoutSpaces} PRAGMA user_version = 5;`);
+    before.exec(`${withoutSpaces} ${withoutCardContext} PRAGMA user_version = 5;`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -253,10 +255,11 @@ describe('upgrading a database from before steps and notes could be deleted', ()
       createdBy: 'user',
     });
     before.exec(`
+      ${withoutSpaces}
       ${withoutDeletion}
       INSERT INTO plan_item (card_id, position, text, done) VALUES (${String(card.id)}, 1, 'Reproduce', 1), (${String(card.id)}, 2, 'Patch', 0);
       INSERT INTO note (card_id, author, body) VALUES (${String(card.id)}, 'user', 'kept');
-      ${withoutSpaces} PRAGMA user_version = 6;
+      PRAGMA user_version = 6;
     `);
     before.close();
     const after = openClosingDatabase(path);
@@ -531,7 +534,7 @@ describe('upgrading a database from before spaces', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -559,7 +562,7 @@ describe('upgrading a database from before session questions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -591,7 +594,7 @@ describe('upgrading a database from before Telegram bots', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot', 'device') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot', 'device', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -635,7 +638,9 @@ describe('upgrading a database from before paired devices', () => {
     before.exec(`${withoutDevices} PRAGMA user_version = 16;`);
     const schemaOf = (db: DatabaseSync) =>
       db
-        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'device' ORDER BY name")
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('device', 'plan_item') ORDER BY name",
+        )
         .all();
     const otherTables = schemaOf(before);
     before.close();
@@ -650,5 +655,32 @@ describe('upgrading a database from before paired devices', () => {
         .map((row) => row['name']),
     ).toEqual(['id', 'name', 'token_hash', 'created_at', 'last_seen_at', 'revoked_at']);
     expect(getCard(after, 1).title).toBe('Fix login');
+  });
+});
+
+describe('upgrading a database from before step rewording was recorded', () => {
+  it('keeps every step with no rewording recorded and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const card = createCard(before, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['Reproduce'],
+    });
+    before.exec(`${withoutStepEdits} PRAGMA user_version = 17;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'plan_item' ORDER BY name")
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(listPlanItems(after, card.id)).toMatchObject([
+      { text: 'Reproduce', editedAt: null, editedBy: null },
+    ]);
   });
 });

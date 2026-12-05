@@ -157,14 +157,15 @@ export function editPlanItem(
   cardId: number,
   position: number,
   itemText: string,
+  by: string,
 ): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = db
       .prepare(
-        'UPDATE plan_item SET text = ? WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *',
+        `UPDATE plan_item SET text = ?, edited_at = ${nowSql}, edited_by = ? WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
-      .get(itemText, cardId, position);
+      .get(itemText, by, cardId, position);
     return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
   });
 }
@@ -256,5 +257,7 @@ function toPlanItem(row: column.Row): PlanItem {
     doneBy: column.nullableText(row, 'done_by'),
     startedAt: column.nullableText(row, 'started_at'),
     addedBy: column.text(row, 'added_by'),
+    editedAt: column.nullableText(row, 'edited_at'),
+    editedBy: column.nullableText(row, 'edited_by'),
   };
 }

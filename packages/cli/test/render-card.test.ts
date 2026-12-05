@@ -14,6 +14,8 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   doneBy: done ? 'user' : null,
   startedAt: null,
   addedBy: 'user',
+  editedAt: null,
+  editedBy: null,
 });
 
 const note = (id: number, author: string, body: string): Note => ({

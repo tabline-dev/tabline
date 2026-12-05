@@ -221,6 +221,12 @@ describe('inside a session', () => {
     expect(readCard(sandbox, (db) => listPlanItems(db, 1))[2]?.addedBy).toBe('s1');
   });
 
+  it('records the session as the one who reworded a step', () => {
+    const sandbox = sandboxWithAttachedSession();
+    sandbox.run(['plan', 'edit', '2', 'Patch the cookie path'], { env });
+    expect(readCard(sandbox, (db) => listPlanItems(db, 1))[1]?.editedBy).toBe('s1');
+  });
+
   it('signs a note written inside a session with the session', () => {
     const sandbox = sandboxWithAttachedSession();
     sandbox.run(['note', 'Patched the cookie'], { env });

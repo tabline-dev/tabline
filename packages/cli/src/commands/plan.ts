@@ -104,7 +104,9 @@ function editItem(args: readonly string[], context: Context): number {
   const itemText = positionals.slice(1).join(' ').trim();
   if (itemText === '') throw new UsageError(`A plan item needs text\nUsage: ${usage.edit}`);
   const cardId = resolveCardId(context, values.card, usage.edit);
-  context.io.out(formatPlanItem(editPlanItem(context.db, cardId, position, itemText)));
+  context.io.out(
+    formatPlanItem(editPlanItem(context.db, cardId, position, itemText, authorOf(context))),
+  );
   return 0;
 }
 

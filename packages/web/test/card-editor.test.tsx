@@ -515,6 +515,8 @@ describe('CardEditor references', () => {
     doneBy: null,
     startedAt: null,
     addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
   });
   const note = (id: number, body: string) => ({
     id,

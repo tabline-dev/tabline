@@ -176,7 +176,7 @@ export const apiRoutes: readonly Route[] = [
       requireSomeChange({ text, done });
       inTransaction(db, () => {
         const position = positionOfItem(db, cardId, itemId);
-        if (text !== undefined) editPlanItem(db, cardId, position, text);
+        if (text !== undefined) editPlanItem(db, cardId, position, text, userAuthor);
         if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor);
       });
       return ok(getCardView(db, cardId));

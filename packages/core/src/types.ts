@@ -104,6 +104,8 @@ export interface PlanItem {
   readonly doneBy: string | null;
   readonly startedAt: string | null;
   readonly addedBy: string;
+  readonly editedAt: string | null;
+  readonly editedBy: string | null;
 }
 
 export interface Note {

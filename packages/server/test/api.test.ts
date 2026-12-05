@@ -215,7 +215,12 @@ describe('plan', () => {
         done: false,
       }),
     );
-    expect(view.items[0]).toMatchObject({ text: 'Reproduce on Safari', done: false, doneBy: null });
+    expect(view.items[0]).toMatchObject({
+      text: 'Reproduce on Safari',
+      done: false,
+      doneBy: null,
+      editedBy: 'user',
+    });
   });
 
   it('moves a step', async () => {

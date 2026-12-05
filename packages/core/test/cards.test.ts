@@ -96,9 +96,20 @@ describe('plan items', () => {
 
   it('renames an item in place', () => {
     const { db, card } = cardWithPlan();
-    expect(editPlanItem(db, card.id, 2, 'Patch the cookie path')).toMatchObject({
+    expect(editPlanItem(db, card.id, 2, 'Patch the cookie path', 'user')).toMatchObject({
       position: 2,
       text: 'Patch the cookie path',
+    });
+  });
+
+  it('records who last reworded an item and when', () => {
+    const { db, card } = cardWithPlan();
+    expect(listPlanItems(db, card.id)[1]).toMatchObject({ editedAt: null, editedBy: null });
+    const reworded = editPlanItem(db, card.id, 2, 'Patch the cookie path', 'session-a');
+    expect(reworded.editedBy).toBe('session-a');
+    expect(reworded.editedAt).not.toBeNull();
+    expect(editPlanItem(db, card.id, 2, 'Patch the session cookie', 'user')).toMatchObject({
+      editedBy: 'user',
     });
   });
 

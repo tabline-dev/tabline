@@ -245,6 +245,10 @@ const migrations: readonly string[] = [
     revoked_at TEXT
   );
   `,
+  `
+  ALTER TABLE plan_item ADD COLUMN edited_at TEXT;
+  ALTER TABLE plan_item ADD COLUMN edited_by TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;
