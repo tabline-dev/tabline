@@ -287,15 +287,15 @@ describe('the relay deploy templates', () => {
 });
 
 describe('the relay deploy scripts', () => {
-  it('keep the compiled code of the helper they call many times, so later calls skip compiling it', () => {
-    const temp = tempFolder();
+  it('keep the compiled code of the helper they call many times in the user cache folder', () => {
+    const cacheHome = tempFolder();
     const helper = fileURLToPath(new URL('../src/relay-deploy/main.ts', import.meta.url));
     const result = spawnSync(process.execPath, [helper, 'run-command'], {
       encoding: 'utf8',
-      env: { PATH: process.env['PATH'], TMPDIR: temp },
+      env: { PATH: process.env['PATH'], XDG_CACHE_HOME: cacheHome },
     });
     expect(result.stdout).toBe(`${runCommand}\n`);
-    const cache = join(temp, 'node-compile-cache');
+    const cache = join(cacheHome, 'tracker', 'node-compile-cache');
     expect(readdirSync(cache, { recursive: true }).length).toBeGreaterThan(0);
   });
 

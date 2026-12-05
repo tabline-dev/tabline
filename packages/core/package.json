@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./types": "./src/types.ts",
     "./paths": "./src/paths.ts",
-    "./account": "./src/account-file.ts"
+    "./account": "./src/account-file.ts",
+    "./compile-cache": "./src/compile-cache.ts"
   },
   "dependencies": {
     "@tracker/cloud": "0.1.0"

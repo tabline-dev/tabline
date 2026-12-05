@@ -1,4 +1,4 @@
-import { enableCompileCache } from 'node:module';
+import { enableUserCompileCache } from '@tracker/core/compile-cache';
 
-enableCompileCache();
+enableUserCompileCache();
 await import('./commands.ts');

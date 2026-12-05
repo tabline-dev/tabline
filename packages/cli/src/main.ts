@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { enableCompileCache } from 'node:module';
+import { enableUserCompileCache } from '@tracker/core/compile-cache';
 
-enableCompileCache();
+enableUserCompileCache();
 const { processIo } = await import('./io.ts');
 const { run } = await import('./run.ts');
 
