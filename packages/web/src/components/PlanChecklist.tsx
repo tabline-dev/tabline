@@ -446,7 +446,6 @@ export function PlanChecklist({
                 }}
               />
               <SessionRewordMark item={item} />
-              <AttachmentList attachments={item.attachments} className="step-attachments" />
               {!touch && tools}
               {touch && revealedStepId === item.id && (
                 <span className="step-overlay">
@@ -454,6 +453,7 @@ export function PlanChecklist({
                   {tools}
                 </span>
               )}
+              <AttachmentList attachments={item.attachments} className="step-attachments" />
               {askedStepId === item.id && !item.done && (
                 <StepQuestion
                   stepText={item.text}
