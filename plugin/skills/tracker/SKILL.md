@@ -26,6 +26,7 @@ All commands act on this session's card unless you pass `--card <id>`.
 - The plan changed: `trk plan add "<text>"`, `trk plan edit <n> "<text>"` or `trk plan remove <n>`. Keep the card's plan equal to the plan you actually follow.
 - The scope of one of your steps changed during the work: reword that step with `trk plan edit <n> "<text>"` instead of adding a new one. The board marks it as reworded by the session.
 - The plan's order is the order you work in: take the first open step next. The user may reorder steps on the board, and that order is binding. Going to do a step out of turn: `trk plan move <n> <to>` first, so the plan shows what comes next.
+- Need a decision or an answer from the user: ask it with the AskUserQuestion tool, never only as text in a reply, and run `trk plan start <n>` for the step it is about first. The board shows the question on that step, and the user may answer it there.
 - Learned something the user should know (a blocker, a decision, a surprise): `trk note "<text>"`. One or two sentences.
 - `trk card show` prints the card if you lost track of it.
 - A step or note with `attachment: <path>` lines carries files from the user (screenshots, photos, documents). Read them with the Read tool, images too, when they matter for the step.
