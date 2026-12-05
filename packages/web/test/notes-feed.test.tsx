@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { dateTime } from '../src/time.ts';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
-import { emulateTouchScreen } from './screen-width.ts';
+import { emulateScreenWidth, emulateTouchScreen } from './screen-width.ts';
 
 function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
   const returnFocus: unknown = onDelete.mock.calls[call]?.[1];
@@ -195,6 +195,24 @@ describe('NotesFeed on a touch screen', () => {
     await userEvent.click(noteRow('Seen on iOS'));
     await userEvent.click(document.body);
     expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
+  });
+
+  it('shows the delete button of a tapped note without waiting for a hover', async () => {
+    emulateTouchScreen(true);
+    render(<NotesFeed notes={twoNotes} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(noteRow('Seen on iOS'));
+    expect(noteRow('Seen on iOS').classList.contains('note-revealed')).toBe(true);
+    expect(noteRow('Fixed it').classList.contains('note-revealed')).toBe(false);
+  });
+
+  it('keeps the delete button behind a tap on a phone-width screen even without a touch screen', async () => {
+    emulateTouchScreen(false);
+    emulateScreenWidth(390);
+    render(<NotesFeed notes={twoNotes} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
+    await userEvent.click(noteRow('Fixed it'));
+    expect(within(noteRow('Fixed it')).getByRole('button', { name: 'Delete note' })).toBeDefined();
+    emulateScreenWidth(1200);
   });
 
   it('keeps every delete button in place for a mouse, and notes out of focus', () => {

@@ -8,8 +8,8 @@ import {
   type ReferenceHighlight,
   useReferenceHighlight,
 } from '../workbench/use-reference-highlight.ts';
-import { useRevealedRow } from '../workbench/use-revealed-row.ts';
-import { useCoarsePointer } from '../workbench/use-screen.ts';
+import { tapKeepsRowHidden, useRevealedRow } from '../workbench/use-revealed-row.ts';
+import { useTouchLayout } from '../workbench/use-screen.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
@@ -33,7 +33,7 @@ export function NotesFeed({
 }: NotesFeedProps) {
   const list = useRef<HTMLUListElement>(null);
   const noteField = useRef<HTMLTextAreaElement>(null);
-  const touch = useCoarsePointer();
+  const touch = useTouchLayout();
   const { revealedId, reveal } = useRevealedRow('data-note-id');
   const numbered = numberNotes(notes);
   const idOfNumber = (number: number) => numbered.find((entry) => entry.number === number)?.note.id;
@@ -69,9 +69,12 @@ export function NotesFeed({
             <li
               key={note.id}
               data-note-id={note.id}
-              className="note"
-              onClickCapture={() => {
-                if (touch) reveal(note.id);
+              className={touch && revealedId === note.id ? 'note note-revealed' : 'note'}
+              onClickCapture={(event) => {
+                if (touch && !tapKeepsRowHidden(event.target)) reveal(note.id);
+              }}
+              onKeyUp={(event) => {
+                if (touch && event.key === 'Tab') reveal(note.id);
               }}
             >
               <div className="note-header">

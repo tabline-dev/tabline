@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
 
+const ownTapTargets = 'input, textarea, a, .reference-link, .attachments, .step-check';
+
+export function tapKeepsRowHidden(target: EventTarget): boolean {
+  return target instanceof Element && target.closest(ownTapTargets) !== null;
+}
+
 export interface RevealedRow {
   readonly revealedId: number | null;
   readonly reveal: (id: number) => void;

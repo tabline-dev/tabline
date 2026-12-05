@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { clockTime, dateTime } from '../src/time.ts';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
-import { emulateTouchScreen } from './screen-width.ts';
+import { emulateScreenWidth, emulateTouchScreen } from './screen-width.ts';
 
 function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
   return {
@@ -752,6 +752,52 @@ describe('PlanChecklist on a touch screen', () => {
     await userEvent.click(stepRow('Test'));
     expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Delete step Test' })).toBeDefined();
+  });
+
+  it('keeps the actions behind a tap on a phone-width screen even without a touch screen', async () => {
+    emulateTouchScreen(false);
+    emulateScreenWidth(390);
+    renderChecklist();
+    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    await userEvent.click(stepRow('Patch'));
+    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    emulateScreenWidth(1200);
+  });
+
+  it('ticks a step on a tap of its checkbox without revealing its actions', async () => {
+    emulateTouchScreen(true);
+    const handlers = renderChecklist();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Patch' }));
+    expect(handlers.onToggle).toHaveBeenCalledWith(20, true);
+    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+  });
+
+  it('follows a link in a step on a tap without revealing its actions', async () => {
+    emulateTouchScreen(true);
+    const follow = vi.fn();
+    render(
+      <PlanChecklist
+        items={[item(1, 'Reproduce'), item(2, 'Patch what step 1 found')]}
+        {...noHandlers}
+        links={{ exists: () => true, follow }}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Go to step 1' }));
+    expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 1 });
+    expect(screen.queryByRole('button', { name: /^Delete step Patch/ })).toBeNull();
+  });
+
+  it('reveals the actions of a step reached with Tab, so a keyboard can use them', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    const patchCheckbox = screen.getByRole('checkbox', { name: 'Done: Patch' });
+    screen.getByRole('checkbox', { name: 'Done: Reproduce' }).focus();
+    for (let press = 0; press < 5 && document.activeElement !== patchCheckbox; press += 1) {
+      await userEvent.tab();
+    }
+    expect(document.activeElement).toBe(patchCheckbox);
+    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Delete step Reproduce' })).toBeNull();
   });
 
   it('keeps the actions shown while one of them is used', async () => {

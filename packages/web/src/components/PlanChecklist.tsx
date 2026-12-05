@@ -18,8 +18,8 @@ import {
   type ReferenceHighlight,
   useReferenceHighlight,
 } from '../workbench/use-reference-highlight.ts';
-import { useRevealedRow } from '../workbench/use-revealed-row.ts';
-import { useCoarsePointer } from '../workbench/use-screen.ts';
+import { tapKeepsRowHidden, useRevealedRow } from '../workbench/use-revealed-row.ts';
+import { useTouchLayout } from '../workbench/use-screen.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
@@ -230,7 +230,7 @@ export function PlanChecklist({
     setAnnouncement(`Step moved to ${String(neighbour.position)} of ${String(items.length)}`);
   };
   const markedGap = movesStep(drag) ? drag.gap : null;
-  const touch = useCoarsePointer();
+  const touch = useTouchLayout();
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -350,6 +350,7 @@ export function PlanChecklist({
               onLostPointerCapture={endDrag}
               onClickCapture={(event) => {
                 if (!touch || revealedStepId === item.id) return;
+                if (tapKeepsRowHidden(event.target)) return;
                 revealStep(item.id);
                 if (event.target instanceof Element && event.target.closest('.editable') !== null) {
                   event.stopPropagation();
@@ -358,6 +359,9 @@ export function PlanChecklist({
               aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
               onKeyDown={(event) => {
                 moveByKey(event, item, index);
+              }}
+              onKeyUp={(event) => {
+                if (touch && event.key === 'Tab' && revealedStepId !== item.id) revealStep(item.id);
               }}
             >
               {!touch && grip}

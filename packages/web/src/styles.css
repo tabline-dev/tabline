@@ -2528,7 +2528,8 @@ button.status-item:hover {
 }
 
 .note:hover .note-delete,
-.note:focus-within .note-delete {
+.note:focus-within .note-delete,
+.note-revealed .note-delete {
   opacity: 1;
 }
 
@@ -3510,6 +3511,17 @@ button.status-item:hover {
   .tab-bar-open {
     min-width: 44px;
     min-height: 44px;
+  }
+
+  .step-tools button,
+  .note-delete,
+  .step-check {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .step-touch {
+    align-items: center;
   }
 
   .card-editor-header {

@@ -27,6 +27,7 @@ function mediaStoreOf(query: string): MediaStore {
 const narrowScreen = mediaStoreOf('(max-width: 899px)');
 const phoneScreen = mediaStoreOf('(max-width: 599px)');
 const coarsePointer = mediaStoreOf('(pointer: coarse)');
+const noHover = mediaStoreOf('(hover: none)');
 
 export function useNarrowScreen(): boolean {
   return useSyncExternalStore(narrowScreen.subscribe, narrowScreen.matches);
@@ -38,4 +39,11 @@ export function usePhoneScreen(): boolean {
 
 export function useCoarsePointer(): boolean {
   return useSyncExternalStore(coarsePointer.subscribe, coarsePointer.matches);
+}
+
+export function useTouchLayout(): boolean {
+  const coarse = useCoarsePointer();
+  const hoverless = useSyncExternalStore(noHover.subscribe, noHover.matches);
+  const phone = usePhoneScreen();
+  return coarse || hoverless || phone;
 }
