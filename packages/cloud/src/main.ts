@@ -1,6 +1,7 @@
 import { startCloud } from './cloud.ts';
 import { CloudSettingInvalid, cloudOptionsOf, readSigningKey } from './cloud-options.ts';
 import { createSmtpMailer } from './smtp-mailer.ts';
+import { createYooKassaClient } from './yookassa.ts';
 
 try {
   const options = cloudOptionsOf(process.env);
@@ -15,6 +16,10 @@ try {
     trialDays: options.trialDays,
     signingKey,
     mailer,
+    publicUrl: options.publicUrl,
+    plans: options.plans,
+    yookassa: options.yookassa === null ? null : createYooKassaClient(options.yookassa),
+    yookassaTest: options.yookassaTest,
   });
   process.stdout.write(`tracker-cloud: ${options.publicUrl} on ${cloud.url}\n`);
   const stop = () => {

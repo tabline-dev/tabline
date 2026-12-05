@@ -58,6 +58,63 @@ const migrations: readonly string[] = [
     used_at INTEGER NOT NULL
   );
   `,
+  `
+  CREATE TABLE orders (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES account (id),
+    plan_id TEXT NOT NULL,
+    months INTEGER NOT NULL CHECK (months > 0),
+    amount TEXT NOT NULL,
+    payment_id TEXT UNIQUE,
+    status TEXT NOT NULL DEFAULT 'pending'
+      CHECK (status IN ('pending', 'succeeded', 'canceled', 'refunded')),
+    confirmation_url TEXT,
+    created_at INTEGER NOT NULL,
+    paid_at INTEGER,
+    pro_from INTEGER,
+    pro_to INTEGER,
+    refunded_kopecks INTEGER NOT NULL DEFAULT 0,
+    receipt_uuid TEXT,
+    receipt_url TEXT,
+    receipt_state TEXT NOT NULL DEFAULT 'none'
+      CHECK (receipt_state IN (
+        'none', 'pending', 'issued', 'cancel_pending', 'canceled', 'skipped', 'failed', 'cancel_failed'
+      )),
+    receipt_kopecks INTEGER,
+    receipt_attempts INTEGER NOT NULL DEFAULT 0,
+    receipt_next_try_at INTEGER,
+    receipt_since INTEGER,
+    receipt_warned INTEGER NOT NULL DEFAULT 0,
+    receipt_error TEXT
+  );
+  CREATE INDEX orders_by_account ON orders (account_id, created_at);
+  CREATE INDEX orders_by_status ON orders (status, created_at);
+  CREATE INDEX orders_by_receipt ON orders (receipt_state, receipt_next_try_at);
+
+  CREATE TABLE refund (
+    refund_id TEXT PRIMARY KEY,
+    order_id INTEGER NOT NULL REFERENCES orders (id),
+    kopecks INTEGER NOT NULL,
+    shortened_days INTEGER NOT NULL,
+    applied_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE npd_auth (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    inn TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    enabled_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE reminder_sent (
+    account_id INTEGER NOT NULL REFERENCES account (id),
+    kind TEXT NOT NULL CHECK (kind IN ('ends_soon', 'ended')),
+    pro_until INTEGER NOT NULL,
+    sent_at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, kind, pro_until)
+  );
+  `,
 ];
 
 export class CloudDatabaseNewer extends Error {

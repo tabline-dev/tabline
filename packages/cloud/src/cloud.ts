@@ -10,6 +10,7 @@ import {
   signInAccount,
 } from './accounts.ts';
 import { rateLimitBucketOf } from './address-buckets.ts';
+import type { Plan } from './cloud-options.ts';
 import { openCloudDatabase } from './database.ts';
 import {
   createDeviceSession,
@@ -19,7 +20,11 @@ import {
 } from './device-sessions.ts';
 import { signEntitlement } from './entitlement-signing.ts';
 import { type Mailer, signInCodeMessage } from './mailer.ts';
+import { createPayments, isTransient } from './payments.ts';
+import { Refusal } from './refusal.ts';
 import { codeHasherOf, issueSignInCode, redeemSignInCode } from './sign-in-codes.ts';
+import { type YooKassa, yookassaIdPattern } from './yookassa.ts';
+import { isYooKassaAddress } from './yookassa-addresses.ts';
 
 export interface CloudServerOptions {
   readonly host: string;
@@ -30,21 +35,17 @@ export interface CloudServerOptions {
   readonly mailer: Mailer;
   readonly now?: () => Date;
   readonly log?: (line: string) => void;
+  readonly publicUrl: string;
+  readonly plans: readonly Plan[];
+  readonly yookassa?: YooKassa | null;
+  readonly yookassaTest?: boolean;
+  readonly scheduleTicks?: boolean;
 }
 
 export interface RunningCloud {
   readonly url: string;
+  readonly reconcilePayments: () => Promise<void>;
   readonly close: () => Promise<void>;
-}
-
-class Refusal extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.name = new.target.name;
-    this.status = status;
-  }
 }
 
 type JsonObject = Readonly<Record<string, unknown>>;
@@ -62,6 +63,17 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   const publicKeyPem = createPublicKey(options.signingKey)
     .export({ type: 'spki', format: 'pem' })
     .toString();
+  const payments = createPayments({
+    db,
+    kassa: options.yookassa ?? null,
+    yookassaTest: options.yookassaTest ?? false,
+    receiptsEnabled: false,
+    plans: options.plans,
+    publicUrl: options.publicUrl,
+    mailer: options.mailer,
+    now,
+    log,
+  });
 
   const requestCode = async (request: IncomingMessage): Promise<JsonObject> => {
     const body = await jsonBodyOf(request);
@@ -96,7 +108,8 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       email: account.email,
       plan: planOf(account, at),
       proUntil: account.proUntil === null ? null : new Date(account.proUntil).toISOString(),
-      payments: [],
+      payments: payments.paymentsOf(account.id),
+      plans: options.plans.map(({ id, months, price }) => ({ id, months, price })),
       sessions: sessionsOfAccount(db, account.id).map((session) => ({
         id: session.id,
         name: session.name,
@@ -117,6 +130,36 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     return { revoked: true };
   };
 
+  const startPayment = async (request: IncomingMessage): Promise<JsonObject> => {
+    const body = await jsonBodyOf(request);
+    const caller = callerOf(db, request, now());
+    return { confirmationUrl: await payments.startPayment(caller.accountId, body['planId']) };
+  };
+
+  const yookassaNotification = async (request: IncomingMessage): Promise<JsonObject> => {
+    if (!isYooKassaAddress(clientAddressOf(request))) {
+      request.resume();
+      throw new Refusal(403, 'Forbidden');
+    }
+    const body = await jsonBodyOf(request);
+    const event = body['event'];
+    const subject = body['object'];
+    const id =
+      typeof subject === 'object' && subject !== null && 'id' in subject ? subject.id : undefined;
+    if (typeof event !== 'string' || typeof id !== 'string' || !yookassaIdPattern.test(id)) {
+      throw new Refusal(400, 'Not a YooKassa notification');
+    }
+    try {
+      if (event === 'refund.succeeded') await payments.refundChanged(id);
+      else if (event.startsWith('payment.')) await payments.paymentChanged(id);
+    } catch (error) {
+      if (!isTransient(error)) throw error;
+      log(`tracker-cloud: notification for ${id} must be retried: ${messageOf(error)}`);
+      throw new Refusal(503, 'Try again later');
+    }
+    return {};
+  };
+
   const signOut = (request: IncomingMessage): JsonObject => {
     const at = now();
     const caller = callerOf(db, request, at);
@@ -133,6 +176,8 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       '/v1/me': { GET: () => Promise.resolve(describeAccount(request)) },
       '/v1/sign-out': { POST: () => Promise.resolve(signOut(request)) },
       '/v1/public-key': { GET: () => Promise.resolve({ publicKey: publicKeyPem }) },
+      '/v1/payments': { POST: () => startPayment(request) },
+      '/v1/yookassa/notifications': { POST: () => yookassaNotification(request) },
     };
     const sessionId = sessionPath.exec(path)?.[1];
     const handlers =
@@ -146,6 +191,11 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   };
 
   const server = createServer((request, response) => {
+    if (pathOf(request.url ?? '/') === '/paid' && request.method === 'GET') {
+      request.resume();
+      sendPaidPage(response);
+      return;
+    }
     answer(request).then(
       (body) => {
         sendJson(response, 200, body);
@@ -173,10 +223,14 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('The cloud has no port');
   const shownHost = address.family === 'IPv6' ? `[${address.address}]` : address.address;
+  const ticks =
+    options.scheduleTicks === false ? [] : [every(5 * 60 * 1000, payments.reconcile, log)];
   return {
     url: `http://${shownHost}:${String(address.port)}`,
+    reconcilePayments: payments.reconcile,
     close: () =>
       new Promise<void>((resolve) => {
+        for (const tick of ticks) clearInterval(tick);
         server.close(() => {
           db.close();
           resolve();
@@ -216,14 +270,64 @@ function deviceNameOf(body: JsonObject): string {
 
 const loopbackAddresses = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 
-function clientIpOf(request: IncomingMessage): string {
+function clientAddressOf(request: IncomingMessage): string {
   const peer = request.socket.remoteAddress ?? '';
   const forwarded = request.headers['x-real-ip'];
   if (loopbackAddresses.has(peer) && typeof forwarded === 'string') {
     const given = forwarded.trim();
-    if (isIP(given) !== 0) return rateLimitBucketOf(given);
+    if (isIP(given) !== 0) return given;
   }
-  return rateLimitBucketOf(peer);
+  return peer;
+}
+
+function clientIpOf(request: IncomingMessage): string {
+  return rateLimitBucketOf(clientAddressOf(request));
+}
+
+function every(
+  intervalMs: number,
+  work: () => Promise<void>,
+  log: (line: string) => void,
+): NodeJS.Timeout {
+  let running = false;
+  const timer = setInterval(() => {
+    if (running) return;
+    running = true;
+    work()
+      .catch((error: unknown) => {
+        log(`tracker-cloud: a scheduled task failed: ${messageOf(error)}`);
+      })
+      .finally(() => {
+        running = false;
+      });
+  }, intervalMs);
+  timer.unref();
+  return timer;
+}
+
+const paidPage = `<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker</title>
+<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1rem;text-align:center}</style>
+</head>
+<body>
+<h1>Оплата принята, вернитесь в Tracker</h1>
+<p>Срок Pro обновится в Tracker в течение нескольких минут.</p>
+</body>
+</html>
+`;
+
+function sendPaidPage(response: ServerResponse): void {
+  response.writeHead(200, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'x-content-type-options': 'nosniff',
+  });
+  response.end(paidPage);
 }
 
 async function jsonBodyOf(request: IncomingMessage): Promise<JsonObject> {

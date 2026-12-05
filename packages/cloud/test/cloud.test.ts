@@ -1,146 +1,19 @@
-import { generateKeyPairSync, type KeyObject } from 'node:crypto';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { extendPro } from '../src/accounts.ts';
-import { type RunningCloud, startCloud } from '../src/cloud.ts';
 import { openCloudDatabase } from '../src/database.ts';
 import { verifyEntitlement } from '../src/entitlement.ts';
-import type { Mailer, MailMessage } from '../src/mailer.ts';
-
-const minute = 60 * 1000;
-const day = 24 * 60 * minute;
-const start = new Date('2027-01-10T12:00:00.000Z');
-
-interface FakeMailer extends Mailer {
-  readonly sent: MailMessage[];
-  failing: boolean;
-}
-
-function fakeMailer(): FakeMailer {
-  const mailer: FakeMailer = {
-    sent: [],
-    failing: false,
-    send: (message) => {
-      if (mailer.failing) return Promise.reject(new Error('SMTP is down'));
-      mailer.sent.push(message);
-      return Promise.resolve();
-    },
-  };
-  return mailer;
-}
-
-interface TestCloud {
-  readonly cloud: RunningCloud;
-  readonly mailer: FakeMailer;
-  readonly stateDir: string;
-  readonly signingKey: KeyObject;
-  readonly logged: string[];
-  readonly advance: (milliseconds: number) => void;
-  readonly now: () => Date;
-}
-
-async function startTestCloud(): Promise<TestCloud> {
-  const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-')));
-  onTestFinished(() => {
-    rmSync(stateDir, { recursive: true, force: true });
-  });
-  let time = start.getTime();
-  const mailer = fakeMailer();
-  const logged: string[] = [];
-  const signingKey = generateKeyPairSync('ed25519').privateKey;
-  const cloud = await startCloud({
-    host: '127.0.0.1',
-    port: 0,
-    stateDir,
-    trialDays: 14,
-    signingKey,
-    mailer,
-    now: () => new Date(time),
-    log: (line) => logged.push(line),
-  });
-  onTestFinished(() => cloud.close());
-  return {
-    cloud,
-    mailer,
-    stateDir,
-    signingKey,
-    logged,
-    advance: (milliseconds) => {
-      time += milliseconds;
-    },
-    now: () => new Date(time),
-  };
-}
-
-interface Answer {
-  readonly status: number;
-  readonly body: Record<string, unknown>;
-}
-
-async function call(
-  test: TestCloud,
-  method: string,
-  path: string,
-  options: { body?: unknown; token?: string; realIp?: string; raw?: string } = {},
-): Promise<Answer> {
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (options.token !== undefined) headers['authorization'] = `Bearer ${options.token}`;
-  if (options.realIp !== undefined) headers['x-real-ip'] = options.realIp;
-  const body =
-    options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
-  const response = await fetch(`${test.cloud.url}${path}`, {
-    method,
-    headers,
-    ...(body === undefined ? {} : { body }),
-  });
-  expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
-  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
-}
-
-function requestCode(test: TestCloud, email: string, realIp?: string): Promise<Answer> {
-  return call(test, 'POST', '/v1/sign-in', {
-    body: { email },
-    ...(realIp === undefined ? {} : { realIp }),
-  });
-}
-
-function lastCodeTo(test: TestCloud, email: string): string {
-  const message = test.mailer.sent.filter((sent) => sent.to === email).at(-1);
-  const code = /\b(\d{6})\b/.exec(message?.text ?? '')?.[1];
-  if (code === undefined) throw new Error(`No code was sent to ${email}`);
-  return code;
-}
-
-function verify(
-  test: TestCloud,
-  email: string,
-  code: string,
-  deviceName = 'tracker board on laptop',
-  realIp?: string,
-) {
-  return call(test, 'POST', '/v1/sign-in/verify', {
-    body: { email, code, deviceName },
-    ...(realIp === undefined ? {} : { realIp }),
-  });
-}
-
-async function signedIn(
-  test: TestCloud,
-  email = 'ann@example.com',
-  deviceName = 'tracker board on laptop',
-): Promise<string> {
-  await requestCode(test, email);
-  const { status, body } = await verify(test, email, lastCodeTo(test, email), deviceName);
-  expect(status).toBe(200);
-  if (typeof body['token'] !== 'string') throw new Error('No token in the answer');
-  return body['token'];
-}
-
-function wrongCodeFor(code: string): string {
-  return code === '000000' ? '000001' : '000000';
-}
+import {
+  call,
+  day,
+  lastCodeTo,
+  minute,
+  requestCode,
+  signedIn,
+  start,
+  startTestCloud,
+  verify,
+  wrongCodeFor,
+} from './cloud-harness.ts';
 
 describe('asking for a sign-in code', () => {
   it('emails a six-digit code and says it was sent', async () => {
