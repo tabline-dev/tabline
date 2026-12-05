@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { Viewer } from '@tracker/core/types';
+import type { AccountService } from './account.ts';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { DeviceAccess } from './device-access.ts';
 import type { JsonObject } from './http-json.ts';
@@ -40,6 +41,7 @@ export interface RouteContext {
   readonly devices: DeviceAccess;
   readonly relayServer: RelayServer;
   readonly viewer: Viewer;
+  readonly account: AccountService;
 }
 
 export interface RouteResult {

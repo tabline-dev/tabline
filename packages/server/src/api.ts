@@ -30,6 +30,7 @@ import {
   updateCard,
   userAuthor,
 } from '@tracker/core';
+import { accountRoutes } from './account-api.ts';
 import {
   absolutePath,
   itemPlacementOf,
@@ -85,6 +86,7 @@ export const apiRoutes: readonly Route[] = [
   ...sessionTelegramRoutes,
   ...botProfileRoutes,
   ...remoteRoutes,
+  ...accountRoutes,
   ...relayServerRoutes,
   {
     method: 'GET',

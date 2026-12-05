@@ -1,7 +1,7 @@
 import { appendFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
@@ -33,6 +33,7 @@ import {
   TelegramSignInRefused,
   TrackerError,
 } from '@tracker/core';
+import { type AccountService, createAccountService } from './account.ts';
 import { apiRoutes } from './api.ts';
 import { autoSendBatchMs, createAutoSender } from './auto-send.ts';
 import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
@@ -153,6 +154,7 @@ interface Setup {
   readonly remote: RemoteAccess;
   readonly devices: DeviceAccess;
   readonly relayServer: RelayServer;
+  readonly account: AccountService;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -278,6 +280,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ...(options.resolveDomain === undefined ? {} : { resolveDomain: options.resolveDomain }),
     ...(options.relayUrlOf === undefined ? {} : { relayUrlOf: options.relayUrlOf }),
   });
+  const account = createAccountService({ home: options.home, env, hostname: hostname() });
   const setup: Setup = {
     home: options.home,
     db,
@@ -311,6 +314,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     remote,
     devices,
     relayServer,
+    account,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -327,6 +331,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     token,
     close: async () => {
       stopBeating();
+      account.stop();
       await relayServer.stop();
       await remote.stop();
       autoSender.stop();
@@ -519,6 +524,7 @@ async function dispatch(
     devices: setup.devices,
     relayServer: setup.relayServer,
     viewer: requester.kind === 'remote' ? 'remote' : 'local',
+    account: setup.account,
   });
   if (result.file === undefined) sendJson(response, result.status, result.body);
   else sendFile(response, result.status, result.file);

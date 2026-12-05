@@ -56,12 +56,13 @@ const telegramOutOfReach: TelegramConnector = () =>
     }),
   );
 
-function isolatedEnv(): NodeJS.ProcessEnv {
+export function isolatedEnv(): NodeJS.ProcessEnv {
   return {
     ...process.env,
     TMUX: undefined,
     TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
     TRK_CLAUDE: '/nonexistent/claude',
+    TRK_CLOUD_URL: 'http://127.0.0.1:9',
   };
 }
 
