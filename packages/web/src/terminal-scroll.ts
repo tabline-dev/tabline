@@ -19,8 +19,17 @@ export interface TerminalScroller {
   readonly swipe: (deltaY: number, point: ScrollPoint) => void;
 }
 
-function swipeInput(deltaY: number): WheelInput {
-  return { deltaY, deltaMode: 0, shiftKey: false, altKey: false, ctrlKey: false };
+const lineDeltaMode = 1;
+const fallbackRowPixels = 20;
+
+function swipeInput(deltaY: number, rowPixels: number): WheelInput {
+  return {
+    deltaY: deltaY / rowPixels,
+    deltaMode: lineDeltaMode,
+    shiftKey: false,
+    altKey: false,
+    ctrlKey: false,
+  };
 }
 
 function cursorKeyOf(direction: WheelDirection, applicationCursor: boolean): string {
@@ -35,6 +44,10 @@ export function createTerminalScroller(
 ): TerminalScroller {
   let state = initialWheelState;
   const appTracksMouse = () => terminal.modes.mouseTrackingMode !== 'none';
+  const rowPixels = () => {
+    const pixels = screenBox().height / terminal.rows;
+    return Number.isFinite(pixels) && pixels > 0 ? pixels : fallbackRowPixels;
+  };
   const reportToApp = (input: WheelInput, point: ScrollPoint) => {
     const size = { cols: terminal.cols, rows: terminal.rows };
     const result = wheelReports(
@@ -66,8 +79,9 @@ export function createTerminalScroller(
       return false;
     },
     swipe: (deltaY, point) => {
-      if (appTracksMouse()) reportToApp(swipeInput(deltaY), point);
-      else scrollWithoutMouse(swipeInput(deltaY));
+      const input = swipeInput(deltaY, rowPixels());
+      if (appTracksMouse()) reportToApp(input, point);
+      else scrollWithoutMouse(input);
     },
   };
 }

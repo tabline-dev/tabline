@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
-import { emulateTouchScreen } from './screen-width.ts';
+import { emulateReducedMotion, emulateTouchScreen } from './screen-width.ts';
 
 interface TerminalOptions {
   fontSize?: number;
@@ -609,9 +609,20 @@ describe('TerminalView touch scrolling', () => {
     FakeSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeSocket);
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.useFakeTimers({
+      toFake: [
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'performance',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
   });
 
   afterEach(() => {
+    emulateReducedMotion(false);
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -641,31 +652,105 @@ describe('TerminalView touch scrolling', () => {
     return { moves, end };
   };
 
+  const flick = (host: HTMLElement, fromY: number, ...throughY: readonly number[]) => {
+    fireEvent.touchStart(host, { touches: point(fromY), changedTouches: point(fromY) });
+    for (const clientY of throughY) {
+      vi.advanceTimersByTime(16);
+      fireEvent.touchMove(host, { touches: point(clientY), changedTouches: point(clientY) });
+    }
+    const last = throughY.at(-1) ?? fromY;
+    fireEvent.touchEnd(host, { touches: [], changedTouches: point(last) });
+  };
+
+  const linesScrolled = () => scrolledLines.reduce((sum, lines) => sum + lines, 0);
+
   const sentInput = () =>
     FakeSocket.instances[0]?.sent
       .map((frame) => JSON.parse(frame) as { type: string; data?: string })
       .filter((frame) => frame.type === 'input')
       .map((frame) => frame.data);
 
-  it('sends a wheel report per 60 pixels of swipe at the touched cell while the app tracks the mouse', () => {
+  it('sends a wheel report per row of swipe at the touched cell while the app tracks the mouse', () => {
     const host = connectedHost();
     mouseTracking.mode = 'vt200';
-    swipe(host, 300, 290, 170);
-    expect(sentInput()).toEqual(['\x1b[<65;2;9M\x1b[<65;2;9M']);
+    swipe(host, 300, 290, 260);
+    expect(sentInput()).toEqual(['\x1b[<65;2;14M\x1b[<65;2;14M']);
   });
 
   it('sends wheel-up reports when the finger moves down', () => {
     const host = connectedHost();
     mouseTracking.mode = 'any';
-    swipe(host, 100, 110, 230);
-    expect(sentInput()).toEqual(['\x1b[<64;2;12M\x1b[<64;2;12M']);
+    swipe(host, 100, 110, 140);
+    expect(sentInput()).toEqual(['\x1b[<64;2;8M\x1b[<64;2;8M']);
   });
 
-  it('scrolls the scrollback while the app does not track the mouse', () => {
+  it('scrolls the scrollback a line per row of swipe while the app does not track the mouse', () => {
     const host = connectedHost();
-    swipe(host, 400, 390, 270, 210);
-    expect(scrolledLines.reduce((sum, lines) => sum + lines, 0)).toBe(3);
+    swipe(host, 400, 390, 370, 340);
+    expect(linesScrolled()).toBe(3);
     expect(sentInput()).toEqual([]);
+  });
+
+  it('keeps scrolling after a flick, slowing down until it stops', () => {
+    const host = connectedHost();
+    flick(host, 400, 380, 340, 300);
+    const underTheFinger = linesScrolled();
+    vi.advanceTimersByTime(16);
+    const afterOneFrame = linesScrolled();
+    vi.advanceTimersByTime(3000);
+    const afterAll = linesScrolled();
+    vi.advanceTimersByTime(3000);
+    expect(underTheFinger).toBe(5);
+    expect(afterOneFrame).toBeGreaterThan(underTheFinger);
+    expect(afterAll).toBeGreaterThan(afterOneFrame + 10);
+    expect(linesScrolled()).toBe(afterAll);
+  });
+
+  it('keeps sending wheel reports after a flick while the app tracks the mouse', () => {
+    const host = connectedHost();
+    mouseTracking.mode = 'vt200';
+    flick(host, 400, 380, 340, 300);
+    const underTheFinger = sentInput()?.join('').length ?? 0;
+    vi.advanceTimersByTime(1000);
+    expect(sentInput()?.join('').length ?? 0).toBeGreaterThan(underTheFinger);
+  });
+
+  it('stops the momentum at once when the finger touches again', () => {
+    const host = connectedHost();
+    flick(host, 400, 380, 340, 300);
+    vi.advanceTimersByTime(32);
+    fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
+    const caught = linesScrolled();
+    vi.advanceTimersByTime(1000);
+    expect(linesScrolled()).toBe(caught);
+  });
+
+  it('stops after the finger lifts when the user prefers reduced motion', () => {
+    emulateReducedMotion(true);
+    const host = connectedHost();
+    flick(host, 400, 380, 340, 300);
+    vi.advanceTimersByTime(1000);
+    expect(linesScrolled()).toBe(5);
+  });
+
+  it('does not keep scrolling when the finger rested before lifting', () => {
+    const host = connectedHost();
+    fireEvent.touchStart(host, { touches: point(400), changedTouches: point(400) });
+    vi.advanceTimersByTime(16);
+    fireEvent.touchMove(host, { touches: point(300), changedTouches: point(300) });
+    vi.advanceTimersByTime(300);
+    fireEvent.touchEnd(host, { touches: [], changedTouches: point(300) });
+    vi.advanceTimersByTime(1000);
+    expect(linesScrolled()).toBe(5);
+  });
+
+  it('stops the momentum when the terminal goes away', () => {
+    const host = connectedHost();
+    flick(host, 400, 380, 340, 300);
+    cleanup();
+    const atUnmount = linesScrolled();
+    vi.advanceTimersByTime(1000);
+    expect(linesScrolled()).toBe(atUnmount);
   });
 
   it('lets the end of a swipe reach xterm so its own touch tracking closes', () => {

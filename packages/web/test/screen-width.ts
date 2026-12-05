@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-const screen = { width: 1200, touch: false };
+const screen = { width: 1200, touch: false, reducedMotion: false };
 const changeListeners = new Set<() => void>();
 
 function matchesQuery(query: string): boolean {
@@ -8,6 +8,7 @@ function matchesQuery(query: string): boolean {
   if (widthLimit !== null) return screen.width <= Number(widthLimit[1]);
   if (query.includes('pointer: coarse')) return screen.touch;
   if (query.includes('hover: none')) return screen.touch;
+  if (query.includes('prefers-reduced-motion: reduce')) return screen.reducedMotion;
   return false;
 }
 
@@ -38,5 +39,10 @@ export function emulateScreenWidth(width: number): void {
 
 export function emulateTouchScreen(touch: boolean): void {
   screen.touch = touch;
+  announceChange();
+}
+
+export function emulateReducedMotion(reduced: boolean): void {
+  screen.reducedMotion = reduced;
   announceChange();
 }

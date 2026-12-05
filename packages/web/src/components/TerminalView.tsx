@@ -13,6 +13,7 @@ import {
   keyRowInput,
 } from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
+import { createMomentum, type FrameClock } from '../terminal-momentum.ts';
 import { createReferenceLinkProvider } from '../terminal-references.ts';
 import { createTerminalScroller, type ScrollPoint } from '../terminal-scroll.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
@@ -84,27 +85,52 @@ function screenElementOf(terminal: Terminal, host: HTMLElement): Element {
   return terminal.element?.querySelector('.xterm-screen') ?? host;
 }
 
+const animationFrames: FrameClock = {
+  request: (callback) => requestAnimationFrame(callback),
+  cancel: (id) => {
+    cancelAnimationFrame(id);
+  },
+};
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function scrollOnSwipe(
   host: HTMLElement,
   onSwipe: (deltaY: number, point: ScrollPoint) => void,
 ): () => void {
   const swipe = createTouchSwipe();
+  let lastPoint: ScrollPoint = { x: 0, y: 0 };
+  const momentum = createMomentum(animationFrames, (distance) => {
+    onSwipe(distance, lastPoint);
+  });
   const start = (event: TouchEvent) => {
+    momentum.stop();
     const touch = event.touches[0];
-    if (event.touches.length === 1 && touch !== undefined) swipe.start(touch.clientY);
-    else swipe.cancel();
+    if (event.touches.length === 1 && touch !== undefined) {
+      swipe.start(touch.clientY, performance.now());
+    } else swipe.cancel();
   };
   const move = (event: TouchEvent) => {
     const touch = event.touches[0];
     if (event.touches.length !== 1 || touch === undefined) return;
-    const deltaY = swipe.move(touch.clientY);
+    const deltaY = swipe.move(touch.clientY, performance.now());
     if (deltaY === null) return;
     event.preventDefault();
     event.stopPropagation();
-    onSwipe(deltaY, { x: touch.clientX, y: touch.clientY });
+    lastPoint = { x: touch.clientX, y: touch.clientY };
+    onSwipe(deltaY, lastPoint);
   };
   const end = (event: TouchEvent) => {
-    if (swipe.end()) event.preventDefault();
+    const now = performance.now();
+    const releaseVelocity = swipe.end(now);
+    if (releaseVelocity === null) return;
+    event.preventDefault();
+    if (!prefersReducedMotion()) momentum.fling(releaseVelocity, now);
   };
   const cancel = () => {
     swipe.cancel();
@@ -115,6 +141,7 @@ function scrollOnSwipe(
   host.addEventListener('touchend', end, options);
   host.addEventListener('touchcancel', cancel, options);
   return () => {
+    momentum.stop();
     host.removeEventListener('touchstart', start, options);
     host.removeEventListener('touchmove', move, options);
     host.removeEventListener('touchend', end, options);
