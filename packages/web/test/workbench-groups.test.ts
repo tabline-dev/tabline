@@ -1,6 +1,6 @@
 import type { CardStatus, CardSummary, SessionState } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
-import { groupCards, groupOf, groupOrder, groupTitles } from '../src/workbench/groups.ts';
+import { groupCards, groupOf, groupTitles } from '../src/workbench/groups.ts';
 
 function summary(
   id: number,
@@ -97,18 +97,18 @@ describe('groupOf', () => {
   });
 });
 
-describe('groupOrder and groupTitles', () => {
+describe('groupCards and groupTitles', () => {
   it('lists the groups from most to least urgent with a title each', () => {
-    expect(groupOrder).toEqual([
-      'needs-you',
-      'working',
-      'paused',
-      'ready',
-      'idle',
-      'backlog',
-      'done',
+    const groups = groupCards([
+      summary(7, 'done'),
+      summary(6, 'backlog'),
+      summary(5, 'in_progress'),
+      summary(4, 'in_progress', 'done'),
+      summary(3, 'in_progress', 'paused'),
+      summary(2, 'in_progress', 'working'),
+      summary(1, 'in_progress', 'asking'),
     ]);
-    expect(groupOrder.map((name) => groupTitles[name])).toEqual([
+    expect(groups.map((group) => groupTitles[group.name])).toEqual([
       'Needs you',
       'Working',
       'Paused',

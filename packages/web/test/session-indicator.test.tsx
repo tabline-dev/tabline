@@ -1,7 +1,17 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { SessionIndicator } from '../src/components/SessionIndicator.tsx';
-import { type GroupName, groupOrder } from '../src/workbench/groups.ts';
+import type { GroupName } from '../src/workbench/groups.ts';
+
+const everyGroup: readonly GroupName[] = [
+  'needs-you',
+  'working',
+  'paused',
+  'ready',
+  'idle',
+  'backlog',
+  'done',
+];
 
 function indicatorOf(group: GroupName): HTMLElement {
   const { container } = render(<SessionIndicator group={group} />);
@@ -29,7 +39,7 @@ describe('SessionIndicator', () => {
   });
 
   it('draws a different mark for each group except idle and backlog', () => {
-    const marks = groupOrder
+    const marks = everyGroup
       .filter((group) => group !== 'backlog')
       .map((group) => indicatorOf(group).className);
     expect(new Set(marks).size).toBe(marks.length);
@@ -45,7 +55,7 @@ describe('SessionIndicator', () => {
   });
 
   it('hides itself from assistive technology', () => {
-    for (const group of groupOrder) {
+    for (const group of everyGroup) {
       expect(indicatorOf(group).getAttribute('aria-hidden')).toBe('true');
     }
   });

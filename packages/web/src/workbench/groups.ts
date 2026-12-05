@@ -2,7 +2,7 @@ import type { CardSummary } from '@tracker/core/types';
 
 export type GroupName = 'needs-you' | 'working' | 'paused' | 'ready' | 'idle' | 'backlog' | 'done';
 
-export const groupOrder: readonly GroupName[] = [
+const groupOrder: readonly GroupName[] = [
   'needs-you',
   'working',
   'paused',

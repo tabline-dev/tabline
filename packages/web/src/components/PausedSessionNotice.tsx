@@ -3,7 +3,7 @@ import { unpauseSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { clockTime } from '../time.ts';
 
-export function pausedTextOf(session: Session): string {
+function pausedTextOf(session: Session): string {
   if (session.pauseReason === 'manual') return 'Paused by you';
   if (session.pausedUntil === null) return 'Paused (usage)';
   return `Paused until ${clockTime(session.pausedUntil)} (usage)`;

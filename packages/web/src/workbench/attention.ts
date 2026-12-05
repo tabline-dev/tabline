@@ -40,14 +40,6 @@ export function waitingSessionsWithoutCard(
   );
 }
 
-export function readySessionsWithoutCard(
-  sessions: readonly SessionSummary[],
-): readonly SessionSummary[] {
-  return sessions.filter(
-    (summary) => summary.session.cardId === null && summary.session.state === 'done',
-  );
-}
-
 export function questionOf(session: Session): string | null {
   return session.askingMessage ?? session.lastMessage;
 }
