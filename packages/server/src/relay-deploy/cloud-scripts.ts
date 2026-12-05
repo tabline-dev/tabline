@@ -61,8 +61,29 @@ export function cloudInstallScript(options: {
   );
 }
 
-export function cloudUninstallScript(options: { readonly purge: boolean }): string {
-  return `set -Eeuo pipefail\npurge=${String(options.purge)}\n${template('cloud-uninstall.sh')}`;
+export const cloudBackupPattern = /^\/root\/tracker-cloud-backup-\d{14}\.tar\.gz$/;
+
+export const cloudDomainCommand =
+  "sed -n 's|^CLOUD_PUBLIC_URL=https://||p' /etc/tracker-cloud/env 2>/dev/null || true";
+
+export function cloudUninstallScript(options: {
+  readonly purge: boolean;
+  readonly backup?: string | null;
+}): string {
+  const backup = options.backup ?? null;
+  if (backup !== null && !cloudBackupPattern.test(backup)) {
+    throw new Error(`${backup} is not a cloud backup path`);
+  }
+  return `set -Eeuo pipefail\npurge=${String(options.purge)}\nbackup=${backup ?? 'none'}\n${template('cloud-uninstall.sh')}`;
+}
+
+export function cloudBackupScript(): string {
+  return `set -Eeuo pipefail\n${template('cloud-backup.sh')}`;
+}
+
+export function cloudFetchBackupCommand(backup: string): string {
+  if (!cloudBackupPattern.test(backup)) throw new Error(`${backup} is not a cloud backup path`);
+  return `cat -- ${backup}`;
 }
 
 export class CloudAnswerInvalid extends Error {

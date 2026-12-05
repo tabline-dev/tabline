@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,7 +19,9 @@ import {
 } from '../../cloud/src/operator-commands.ts';
 import {
   CloudAnswerInvalid,
+  cloudBackupScript,
   cloudDeploySteps,
+  cloudDomainCommand,
   cloudInstallScript,
   cloudSettingsCheckCommand,
   cloudSettingsFile,
@@ -36,6 +39,7 @@ const templateFolder = fileURLToPath(new URL('../src/relay-deploy/templates/', i
 const domain = 'cloud.example.com';
 const host = '203.0.113.10';
 const release = '20261205120000-0123456789ab';
+const backupPath = '/root/tracker-cloud-backup-20261205120000.tar.gz';
 
 const answers = [
   'smtp.example.com',
@@ -63,6 +67,7 @@ const ownPaths = [
   '/var/log/nginx/tracker-cloud.',
   '/var/www/tracker-cloud-acme',
   '/run/tracker-cloud.lock',
+  '/root/tracker-cloud-backup-',
   '/dev/null',
 ];
 const ownPathVariables = new Set([
@@ -80,6 +85,9 @@ const ownPathVariables = new Set([
   'release',
   'current_step',
   'page',
+  'archive',
+  'contents',
+  'backup',
 ]);
 const mutatingCommand =
   /^\s*(?:if\s+!?\s*)?(rm|mv|ln|install|chown|chmod|cp|mkdir|tar|userdel|useradd|openssl genpkey)\b/;
@@ -111,7 +119,13 @@ interface Run {
 function runScript(
   name: string,
   args: string[],
-  options: { settingsState?: string; input?: string } = {},
+  options: {
+    settingsState?: string;
+    input?: string;
+    archive?: string;
+    backupFails?: boolean;
+    cwd?: string;
+  } = {},
 ): Run {
   const folder = tempFolder();
   const bin = join(folder, 'bin');
@@ -127,12 +141,22 @@ printf '%s\\n' "$@" > "${record}/$call.args"
 cat > "${record}/$call.stdin"
 case "\${@: -1}" in
   *'echo present'*) echo "${options.settingsState ?? 'absent'}" ;;
+  *CLOUD_PUBLIC_URL*) echo "${domain}" ;;
+  'cat -- '*) cat "${options.archive ?? '/dev/null'}" ;;
 esac
+if grep -q '^step Backup$' "${record}/$call.stdin"; then
+  if [ "${String(options.backupFails ?? false)}" = true ]; then
+    echo "::fail Backup tar failed"
+    exit 1
+  fi
+  echo "::backup ${backupPath}"
+fi
 `,
   );
   chmodSync(join(bin, 'ssh'), 0o755);
   const result = spawnSync('bash', [join(deployFolder, name), ...args], {
     encoding: 'utf8',
+    cwd: options.cwd ?? folder,
     input: options.input ?? '',
     env: { ...process.env, PATH: `${bin}:${process.env['PATH'] ?? ''}` },
   });
@@ -494,15 +518,123 @@ describe('uninstalling the cloud', () => {
     expect(run.calls.at(-1)?.stdin).toBe(script);
   });
 
-  it('removes everything, its certificate included, only with --purge', () => {
-    const run = runScript('uninstall.sh', ['--purge', '--port', '2222', host]);
-    expect(run.calls.at(-1)?.args).toEqual(['-p', '2222', `root@${host}`, runRemoteScriptCommand]);
-    const script = run.calls.at(-1)?.stdin ?? '';
-    expect(script).toContain('purge=true');
+  it('gives the kept state to root before deleting the user, so no later user inherits it', () => {
+    const script = cloudUninstallScript({ purge: false });
+    const chown = script.indexOf('chown -R root:root /var/lib/tracker-cloud');
+    expect(chown).toBeGreaterThan(-1);
+    expect(chown).toBeLessThan(script.indexOf('userdel tracker-cloud'));
+  });
+
+  it('purges only after the owner typed the domain and a checked copy of the backup is here', () => {
+    const cwd = tempFolder();
+    const archive = join(tempFolder(), 'backup.tar.gz');
+    spawnSync('tar', ['-czf', archive, '-C', templateFolder, 'cloud-backup.sh']);
+    const run = runScript('uninstall.sh', ['--purge', '--port', '2222', host], {
+      input: `${domain}\n`,
+      archive,
+      cwd,
+    });
+    expect(run.status).toBe(0);
+    const target = ['-p', '2222', `root@${host}`];
+    expect(run.calls.map((call) => call.args)).toEqual([
+      [...target, cloudDomainCommand],
+      [...target, runRemoteScriptCommand],
+      [...target, `cat -- ${backupPath}`],
+      [...target, runRemoteScriptCommand],
+    ]);
+    expect(run.calls[1]?.stdin).toBe(cloudBackupScript());
+    const script = run.calls[3]?.stdin ?? '';
+    expect(script).toBe(cloudUninstallScript({ purge: true, backup: backupPath }));
     expect(script).toContain(
       'rm -rf /var/lib/tracker-cloud /etc/tracker-cloud /var/www/tracker-cloud-acme',
     );
     expect(script).toContain('certbot delete --cert-name "$domain" --non-interactive');
+    const copy = join(cwd, 'tracker-cloud-backup-20261205120000.tar.gz');
+    expect(statSync(copy).mode & 0o777).toBe(0o600);
+    expect(run.stdout).toContain(`Backup: ${backupPath} on the server, and ${copy} here.`);
+  });
+
+  it('removes nothing when the typed domain differs', () => {
+    const run = runScript('uninstall.sh', ['--purge', host], { input: 'other.example.com\n' });
+    expect(run.status).toBe(1);
+    expect(run.calls.map((call) => call.args.at(-1))).toEqual([cloudDomainCommand]);
+    expect(run.stderr).toContain('nothing was removed');
+  });
+
+  it('removes nothing when the backup fails on the server', () => {
+    const run = runScript('uninstall.sh', ['--purge', host], {
+      input: `${domain}\n`,
+      backupFails: true,
+    });
+    expect(run.status).toBe(1);
+    expect(run.calls).toHaveLength(2);
+    expect(run.stderr).toContain('the backup failed; nothing was removed');
+  });
+
+  it('removes nothing when the copy here is not a readable archive', () => {
+    const garbage = join(tempFolder(), 'garbage');
+    writeFileSync(garbage, 'not an archive');
+    const run = runScript('uninstall.sh', ['--purge', host], {
+      input: `${domain}\n`,
+      archive: garbage,
+    });
+    expect(run.status).toBe(1);
+    expect(run.calls).toHaveLength(3);
+    expect(run.stderr).toContain(`It is still on the server in ${backupPath}`);
+  });
+
+  it('purges without a backup only when told so with --no-backup', () => {
+    const run = runScript('uninstall.sh', ['--purge', '--no-backup', host], {
+      input: `${domain}\n`,
+    });
+    expect(run.status).toBe(0);
+    expect(run.calls.map((call) => call.args.at(-1))).toEqual([
+      cloudDomainCommand,
+      runRemoteScriptCommand,
+    ]);
+    expect(run.calls[1]?.stdin).toBe(cloudUninstallScript({ purge: true, backup: null }));
+    expect(runScript('uninstall.sh', ['--no-backup', host]).status).toBe(2);
+  });
+
+  it('checks the backup on the server before removing anything', () => {
+    const script = cloudUninstallScript({ purge: true, backup: backupPath });
+    expect(script).toContain(`backup=${backupPath}`);
+    const check = script.indexOf('[ ! -s "$backup" ]');
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(script.search(/^\s*(rm|systemctl disable)/m));
+    expect(() =>
+      cloudUninstallScript({ purge: true, backup: '/var/lib/tracker-cloud/x' }),
+    ).toThrow();
+  });
+
+  it('backs up the stopped cloud outside every purged path, private to root, and reads it back', () => {
+    const script = cloudBackupScript();
+    expect(bashAccepts(script)).toBe(true);
+    expect(pathsOutsideOwnFiles(script)).toEqual([]);
+    const stop = script.indexOf('systemctl stop tracker-cloud.service');
+    const pack = script.indexOf('tar -czf "$archive.partial" -C /');
+    const check = script.indexOf('tar -tzf "$archive.partial"');
+    const announce = script.indexOf('echo "::backup $archive"');
+    expect(stop).toBeGreaterThan(-1);
+    expect(stop).toBeLessThan(pack);
+    expect(pack).toBeLessThan(check);
+    expect(check).toBeLessThan(announce);
+    expect(script).toContain('umask 077');
+    expect(script).toContain('chmod 0600 "$archive.partial"');
+    expect(script).toContain('archive=/root/tracker-cloud-backup-$(date -u +%Y%m%d%H%M%S).tar.gz');
+    expect(script).toContain('contents=(var/lib/tracker-cloud)');
+    expect(script).toContain('contents+=(etc/tracker-cloud/pages)');
+    expect(script).not.toContain('/etc/tracker-cloud/env');
+    expect(script).not.toMatch(/^\s*rm -rf/m);
+  });
+
+  it('describes the backup in a dry run of a purge', () => {
+    const run = runScript('uninstall.sh', ['--purge', '--dry-run', host]);
+    expect(run.status).toBe(0);
+    expect(run.calls).toEqual([]);
+    expect(run.stdout).toContain('type that domain to confirm');
+    expect(run.stdout).toContain('/root/tracker-cloud-backup-<UTC time>.tar.gz');
+    expect(run.stdout).toContain('step Backup');
   });
 
   it('prints the removal in a dry run and sends nothing', () => {

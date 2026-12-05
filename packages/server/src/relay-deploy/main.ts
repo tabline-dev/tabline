@@ -1,5 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+  cloudBackupPattern,
+  cloudBackupScript,
+  cloudDomainCommand,
+  cloudFetchBackupCommand,
   cloudInstallScript,
   cloudQuestions,
   cloudSettingsCheckCommand,
@@ -25,7 +29,8 @@ const usage = [
   '       main.ts uninstall true|false SCRIPT',
   '       main.ts upload-command | run-command',
   '       main.ts cloud-install DOMAIN TARBALL SCRIPT',
-  '       main.ts cloud-uninstall true|false SCRIPT',
+  '       main.ts cloud-uninstall true|false BACKUP|none SCRIPT',
+  '       main.ts cloud-backup SCRIPT | cloud-fetch-backup-command BACKUP | cloud-domain-command',
   '       main.ts cloud-settings DOMAIN < answers',
   '       main.ts cloud-questions | cloud-upload-command | cloud-check-command',
   '       main.ts cloud-settings-command | npd-login-command',
@@ -60,10 +65,21 @@ if (command === 'install' && args.length === 3) {
   writeFileSync(script, cloudInstallScript({ domain, release }));
 } else if (
   command === 'cloud-uninstall' &&
-  args.length === 2 &&
-  /^(true|false)$/.test(args[0] ?? '')
+  args.length === 3 &&
+  /^(true|false)$/.test(args[0] ?? '') &&
+  (args[1] === 'none' || cloudBackupPattern.test(args[1] ?? ''))
 ) {
-  writeFileSync(args[1] ?? '', cloudUninstallScript({ purge: args[0] === 'true' }));
+  const backup = args[1] === 'none' ? null : (args[1] ?? null);
+  writeFileSync(args[2] ?? '', cloudUninstallScript({ purge: args[0] === 'true', backup }));
+} else if (command === 'cloud-backup' && args.length === 1) {
+  writeFileSync(args[0] ?? '', cloudBackupScript());
+} else if (command === 'cloud-fetch-backup-command' && args.length === 1) {
+  if (!cloudBackupPattern.test(args[0] ?? '')) {
+    refuse(`uninstall.sh: ${args[0] ?? ''} is not a backup path`);
+  }
+  process.stdout.write(`${cloudFetchBackupCommand(args[0] ?? '')}\n`);
+} else if (command === 'cloud-domain-command' && args.length === 0) {
+  process.stdout.write(`${cloudDomainCommand}\n`);
 } else if (command === 'cloud-settings' && args.length === 1) {
   const answers = readFileSync(0, 'utf8').split('\n');
   try {

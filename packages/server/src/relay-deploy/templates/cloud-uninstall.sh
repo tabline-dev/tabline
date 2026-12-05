@@ -14,6 +14,11 @@ if ! command -v flock >/dev/null || ! { exec 9>/run/tracker-cloud.lock && flock 
   exit 1
 fi
 
+if [ "$purge" = true ] && [ "$backup" != none ] && [ ! -s "$backup" ]; then
+  echo "::fail $current_step the backup $backup is missing on the server, so nothing was removed"
+  exit 1
+fi
+
 domain=
 if [ -f /etc/tracker-cloud/env ]; then
   domain=$(sed -n "s|^CLOUD_PUBLIC_URL=https://||p" /etc/tracker-cloud/env)
@@ -39,6 +44,9 @@ fi
 step Files
 rm -rf /opt/tracker-cloud
 
+if [ -d /var/lib/tracker-cloud ]; then
+  chown -R root:root /var/lib/tracker-cloud
+fi
 if id -u tracker-cloud >/dev/null 2>&1; then
   userdel tracker-cloud
 fi
@@ -49,8 +57,12 @@ if [ "$purge" = true ]; then
   if [ -n "$domain" ] && [ -d "/etc/letsencrypt/live/$domain" ]; then
     certbot delete --cert-name "$domain" --non-interactive
   fi
-  echo "tracker-cloud: removed, with its database, signing key, settings, pages, logs and certificate"
+  if [ "$backup" = none ]; then
+    echo "tracker-cloud: removed, with its database, signing key, settings, pages, logs and certificate, without a backup"
+  else
+    echo "tracker-cloud: removed, with its database, signing key, settings, pages, logs and certificate; the backup stays in $backup"
+  fi
 else
-  echo "tracker-cloud: removed; kept /var/lib/tracker-cloud (database and signing key), /etc/tracker-cloud, /var/www/tracker-cloud-acme and the certificate"
+  echo "tracker-cloud: removed; kept /var/lib/tracker-cloud (database and signing key, now owned by root), /etc/tracker-cloud, /var/www/tracker-cloud-acme and the certificate"
 fi
 echo "::done"
