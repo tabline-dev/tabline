@@ -54,37 +54,50 @@ function cardSummaryRows(db: DatabaseSync, filter: CardFilter): column.Row[] {
 
 const recentDoneDays = 8;
 
-function recentDoneStepsOf(db: DatabaseSync, cardId: number): DoneStep[] {
-  return db
+function recentDoneStepsByCard(db: DatabaseSync): Map<number, DoneStep[]> {
+  const rows = db
     .prepare(
-      `SELECT id, text, done_at FROM plan_item
-       WHERE card_id = ? AND done = 1 AND deleted_at IS NULL
+      `SELECT card_id, id, text, done_at FROM plan_item
+       WHERE done = 1 AND deleted_at IS NULL
          AND done_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
-       ORDER BY position`,
+       ORDER BY card_id, position`,
     )
-    .all(cardId, `-${String(recentDoneDays)} days`)
-    .map((row) => ({
+    .all(`-${String(recentDoneDays)} days`);
+  const steps = new Map<number, DoneStep[]>();
+  for (const row of rows) {
+    const cardId = column.integer(row, 'card_id');
+    const step = {
       id: column.integer(row, 'id'),
       text: column.text(row, 'text'),
       doneAt: column.text(row, 'done_at'),
-    }));
+    };
+    steps.set(cardId, [...(steps.get(cardId) ?? []), step]);
+  }
+  return steps;
 }
 
-function nextStepOf(db: DatabaseSync, cardId: number): OpenStep | null {
-  const row = db
+function nextStepByCard(db: DatabaseSync): Map<number, OpenStep> {
+  const rows = db
     .prepare(
-      `SELECT id, text FROM plan_item
-       WHERE card_id = ? AND done = 0 AND deleted_at IS NULL
-       ORDER BY position LIMIT 1`,
+      `SELECT card_id, id, text FROM plan_item AS item
+       WHERE done = 0 AND deleted_at IS NULL
+         AND position = (SELECT min(position) FROM plan_item AS open
+                         WHERE open.card_id = item.card_id AND open.done = 0
+                           AND open.deleted_at IS NULL)`,
     )
-    .get(cardId);
-  return row === undefined
-    ? null
-    : { id: column.integer(row, 'id'), text: column.text(row, 'text') };
+    .all();
+  return new Map(
+    rows.map((row) => [
+      column.integer(row, 'card_id'),
+      { id: column.integer(row, 'id'), text: column.text(row, 'text') },
+    ]),
+  );
 }
 
 export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): CardSummary[] {
   const rows = cardSummaryRows(db, filter);
+  const recentDoneSteps = recentDoneStepsByCard(db);
+  const nextSteps = nextStepByCard(db);
   return rows.map((row) => {
     const latestSessionId = column.nullableText(row, 'latest_session_id');
     const currentSessionId = column.nullableText(row, 'current_session_id');
@@ -96,8 +109,8 @@ export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): Ca
       itemCount: column.integer(row, 'item_count'),
       latestSession: latestSessionId === null ? null : getSession(db, latestSessionId),
       currentSession: currentSessionId === null ? null : getSession(db, currentSessionId),
-      recentDoneSteps: recentDoneStepsOf(db, card.id),
-      nextStep: nextStepOf(db, card.id),
+      recentDoneSteps: recentDoneSteps.get(card.id) ?? [],
+      nextStep: nextSteps.get(card.id) ?? null,
     };
   });
 }

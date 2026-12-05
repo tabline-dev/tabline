@@ -137,4 +137,28 @@ describe('listCardSummaries', () => {
     setPlanItemDone(db, card.id, 2, true, 'user');
     expect(listCardSummaries(db)[0]?.nextStep).toBeNull();
   });
+
+  it("keeps each card's done and next steps to that card", () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const first = createCard(db, {
+      projectId: project.id,
+      title: 'First',
+      createdBy: 'user',
+      items: ['A1', 'A2'],
+    });
+    const second = createCard(db, {
+      projectId: project.id,
+      title: 'Second',
+      createdBy: 'user',
+      items: ['B1', 'B2'],
+    });
+    setPlanItemDone(db, first.id, 1, true, 'user');
+    setPlanItemDone(db, second.id, 2, true, 'user');
+    const byTitle = new Map(listCardSummaries(db).map((summary) => [summary.card.title, summary]));
+    expect(byTitle.get('First')?.recentDoneSteps.map((step) => step.text)).toEqual(['A1']);
+    expect(byTitle.get('First')?.nextStep?.text).toBe('A2');
+    expect(byTitle.get('Second')?.recentDoneSteps.map((step) => step.text)).toEqual(['B2']);
+    expect(byTitle.get('Second')?.nextStep?.text).toBe('B1');
+  });
 });
