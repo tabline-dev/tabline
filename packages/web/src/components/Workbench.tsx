@@ -29,7 +29,7 @@ import { spaceKeyOf } from '../workbench/tabs.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
-import { useTabs } from '../workbench/use-tabs.ts';
+import { cardIdFromHash, useTabs } from '../workbench/use-tabs.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
 import { useView } from '../workbench/use-view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
@@ -120,17 +120,36 @@ export function Workbench() {
   const knownProjects = projects ?? [];
   const summaryOfCard = (cardId: number) =>
     allCards.find((candidate) => candidate.card.id === cardId);
-  const tabIsInChosenSpace = (cardId: number): boolean => {
-    if (spaceId === null) return true;
-    if (spaces === null || projects === null || loadedCards === null) return false;
-    const summary = summaryOfCard(cardId);
-    return summary === undefined || cardIsInSpace(summary, projects, space);
-  };
-  const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } = useTabs(
-    view,
-    spaceKeyOf(spaceId),
-    tabIsInChosenSpace,
+  const tabIsInChosenSpace = useCallback(
+    (cardId: number): boolean => {
+      if (spaceId === null) return true;
+      if (spaces === null || projects === null || loadedCards === null) return false;
+      const summary = loadedCards.find((candidate) => candidate.card.id === cardId);
+      return summary === undefined || cardIsInSpace(summary, projects, space);
+    },
+    [spaceId, spaces, projects, loadedCards, space],
   );
+  const [addressedCardId, setAddressedCardId] = useState(() =>
+    cardIdFromHash(window.location.hash),
+  );
+  const {
+    tabs,
+    openCardIds,
+    hadStoredTabs,
+    openedByUser,
+    openCard,
+    addCard,
+    closeCard,
+    moveCard,
+    keepSpaces,
+  } = useTabs(view, {
+    spaceKey: spaceKeyOf(spaceId),
+    isShown: tabIsInChosenSpace,
+    onAddressed: setAddressedCardId,
+  });
+  useEffect(() => {
+    if (spaces !== null) keepSpaces(spaces.map((known) => spaceKeyOf(known.id)));
+  }, [spaces, keepSpaces]);
   const spaceCards = cardsInSpace(allCards, knownProjects, space);
   const loadedSpaceCards = loadedCards === null ? null : spaceCards;
   const spaceSessions = loadedSessions === null ? null : sessionsInSpace(loadedSessions, space);
@@ -199,6 +218,16 @@ export function Workbench() {
     }
     openCard(cardId, spaceKeyOf(shownInSpace));
   };
+  const placeIsKnown =
+    loadedCards !== null && (spaceId === null || (spaces !== null && projects !== null));
+  const openAddressedCard = useEffectEvent((cardId: number) => {
+    openInEditor(cardId);
+  });
+  useEffect(() => {
+    if (addressedCardId === null || !placeIsKnown) return;
+    setAddressedCardId(null);
+    openAddressedCard(addressedCardId);
+  }, [addressedCardId, placeIsKnown]);
   const openSessionList = (highlightedSessionId: string | null) => {
     setPickerOpen(false);
     setSessionListRequest({ highlightedSessionId });
@@ -347,7 +376,7 @@ export function Workbench() {
       {sessionListRequest !== null && (
         <SessionPicker
           sessions={spaceSessions}
-          openCardIds={tabs.open}
+          openCardIds={openCardIds}
           highlightedSessionId={sessionListRequest.highlightedSessionId}
           failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
           projects={projects}

@@ -130,6 +130,24 @@ const looseWaiting = sessionSummaryOf('0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', {
 const pickerField = () => within(picker()).getByRole('combobox', { name: 'Find a card' });
 const cardsLoaded = () => screen.findByRole('button', { name: '2 need you' });
 
+const stubGrantedNotifications = () => {
+  const shown: { title: string; onclick: (() => void) | null }[] = [];
+  class StubNotification {
+    static permission: NotificationPermission = 'granted';
+    static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
+    title: string;
+    onclick: (() => void) | null = null;
+    constructor(title: string) {
+      this.title = title;
+      shown.push(this);
+    }
+  }
+  vi.stubGlobal('Notification', StubNotification);
+  vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+  localStorage.setItem('tracker.notify', 'on');
+  return shown;
+};
+
 describe('Workbench', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
@@ -818,6 +836,63 @@ describe('Workbench', () => {
     });
   });
 
+  it('keeps the first tab of a space active when Alt+Shift and an arrow move it', async () => {
+    startWithTabs([2, 1, 3], null);
+    localStorage.setItem('tracker.space', '1');
+    render(<Workbench />);
+    await screen.findByRole('button', { name: 'Space: Work' });
+    await waitFor(() => {
+      expect(cardEditor().textContent).toContain('editing card 1');
+    });
+    press({ key: 'ArrowRight', code: 'ArrowRight', altKey: true, shiftKey: true });
+    expect(tabNames()).toEqual(['Alpha working, working', 'Alpha asking, needs you']);
+    expect(cardEditor().textContent).toContain('editing card 1');
+  });
+
+  it('switches to the space of a card put in the address', async () => {
+    startWithTabs([1], 1);
+    localStorage.setItem('tracker.space', '1');
+    render(<Workbench />);
+    await screen.findByRole('button', { name: 'Space: Work' });
+    await waitFor(() => {
+      expect(cardEditor().textContent).toContain('editing card 1');
+    });
+    act(() => {
+      window.history.pushState(null, '', '/#card/2');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(screen.getByRole('button', { name: 'Space: Home' })).toBeDefined();
+    expect(cardEditor().textContent).toContain('editing card 2');
+    expect(window.location.hash).toBe('#card/2');
+  });
+
+  it('switches to the space of a card named by the address on load', async () => {
+    startWithTabs([1], 1);
+    localStorage.setItem('tracker.space', '1');
+    window.history.replaceState(null, '', '/#card/2');
+    render(<Workbench />);
+    expect(await screen.findByRole('button', { name: 'Space: Home' })).toBeDefined();
+    await waitFor(() => {
+      expect(cardEditor().textContent).toContain('editing card 2');
+    });
+    expect(window.location.hash).toBe('#card/2');
+  });
+
+  it('forgets the active tab remembered for a space that is gone', async () => {
+    localStorage.setItem(
+      'tracker.tabs',
+      JSON.stringify({ open: [1, 2], activeBySpace: { all: 1, 1: 1, 9: 2 } }),
+    );
+    render(<Workbench />);
+    await cardsLoaded();
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('tracker.tabs') ?? 'null')).toEqual({
+        open: [1, 2],
+        activeBySpace: { all: 1, 1: 1 },
+      });
+    });
+  });
+
   it('leaves Alt+Shift and an arrow to the page when the active tab is already at that end', async () => {
     startWithTabs([1, 3], 3);
     render(<Workbench />);
@@ -1125,20 +1200,7 @@ describe('Workbench views', () => {
   });
 
   it('switches to the space of a card opened from its notification', async () => {
-    const shown: { title: string; onclick: (() => void) | null }[] = [];
-    class StubNotification {
-      static permission: NotificationPermission = 'granted';
-      static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
-      title: string;
-      onclick: (() => void) | null = null;
-      constructor(title: string) {
-        this.title = title;
-        shown.push(this);
-      }
-    }
-    vi.stubGlobal('Notification', StubNotification);
-    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
-    localStorage.setItem('tracker.notify', 'on');
+    const shown = stubGrantedNotifications();
     localStorage.setItem('tracker.space', '1');
     startWithTabs([1], 1);
     render(<Workbench />);
@@ -1164,20 +1226,7 @@ describe('Workbench views', () => {
   });
 
   it('switches to all spaces to open a card that no space holds', async () => {
-    const shown: { title: string; onclick: (() => void) | null }[] = [];
-    class StubNotification {
-      static permission: NotificationPermission = 'granted';
-      static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
-      title: string;
-      onclick: (() => void) | null = null;
-      constructor(title: string) {
-        this.title = title;
-        shown.push(this);
-      }
-    }
-    vi.stubGlobal('Notification', StubNotification);
-    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
-    localStorage.setItem('tracker.notify', 'on');
+    const shown = stubGrantedNotifications();
     localStorage.setItem('tracker.space', '1');
     startWithTabs([], null);
     client.listProjects.mockResolvedValue([...projects, { id: 3, name: 'loose', path: '/c' }]);
@@ -1202,20 +1251,7 @@ describe('Workbench views', () => {
   });
 
   it('notifies when a session without a card starts waiting and opens the session list on it', async () => {
-    const shown: { title: string; onclick: (() => void) | null }[] = [];
-    class StubNotification {
-      static permission: NotificationPermission = 'granted';
-      static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
-      title: string;
-      onclick: (() => void) | null = null;
-      constructor(title: string) {
-        this.title = title;
-        shown.push(this);
-      }
-    }
-    vi.stubGlobal('Notification', StubNotification);
-    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
-    localStorage.setItem('tracker.notify', 'on');
+    const shown = stubGrantedNotifications();
     startWithTabs([], null);
     client.listSessions.mockResolvedValue([
       sessionSummaryOf('quiet', { lastActivityAt: '2026-12-01T13:00:00.000Z' }),
