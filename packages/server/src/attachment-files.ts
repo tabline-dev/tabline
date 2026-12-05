@@ -25,12 +25,12 @@ export function safeFileName(name: string): string {
   return `${replaced.slice(0, storedNameLength - extension.length)}${extension}`;
 }
 
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
+const unshownCharacters = /[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
 export function displayFileName(name: string | null): string {
   const lastPart = (name ?? '').split(/[/\\]/).at(-1) ?? '';
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
-  const shown = lastPart
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
-    .trim();
+  const shown = lastPart.replace(unshownCharacters, '').trim();
   return shown === '' || shown === '.' || shown === '..'
     ? unnamed
     : Array.from(new Intl.Segmenter().segment(shown), ({ segment }) => segment)
