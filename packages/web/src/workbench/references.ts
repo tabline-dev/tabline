@@ -1,0 +1,118 @@
+export type ReferenceKind = 'step' | 'note';
+
+export interface Reference {
+  readonly kind: ReferenceKind;
+  readonly number: number;
+}
+
+export interface TextSegment {
+  readonly text: string;
+  readonly reference: Reference | null;
+}
+
+export type ReferenceExists = (reference: Reference) => boolean;
+
+const longestRange = 50;
+const russianEndings = '(?:а|у|ом|е|ы|и|ов|ам|ами|ах)?';
+const stepWords = `steps?|items?|пункт${russianEndings}|шаг${russianEndings}`;
+const noteWords = 'notes?|заметк(?:а|и|е|у|ой|ою|ам|ами|ах)|заметок';
+const space = '[\\p{Zs}\\t]';
+const numberAtEnd = `(\\p{N}+)(?![\\p{L}\\p{N}_]|\\.\\p{N})`;
+
+const referenceStart = new RegExp(
+  `(?<![\\p{L}\\p{N}_])(?:(${stepWords})|(${noteWords}))${space}+#?${numberAtEnd}`,
+  'giu',
+);
+const rangeEnd = new RegExp(`${space}*[-–]${space}*${numberAtEnd}`, 'uy');
+const nextInList = new RegExp(
+  `(?:${space}*,${space}*(?:(?:and|и)${space}+)?|${space}+(?:and|и)${space}+)#?${numberAtEnd}`,
+  'iuy',
+);
+
+interface NumberMatch {
+  readonly start: number;
+  readonly end: number;
+  readonly value: number;
+}
+
+function numberMatchOf(match: RegExpExecArray): NumberMatch | null {
+  const digits = match[match.length - 1];
+  if (digits === undefined) return null;
+  const end = match.index + match[0].length;
+  return { start: end - digits.length, end, value: Number(digits) };
+}
+
+function matchAt(pattern: RegExp, text: string, index: number): NumberMatch | null {
+  pattern.lastIndex = index;
+  const match = pattern.exec(text);
+  return match === null ? null : numberMatchOf(match);
+}
+
+function rangeAfter(text: string, first: NumberMatch): NumberMatch | null {
+  const last = matchAt(rangeEnd, text, first.end);
+  if (last === null) return null;
+  const span = last.value - first.value + 1;
+  return span >= 2 && span <= longestRange ? last : null;
+}
+
+interface FoundReference {
+  readonly start: number;
+  readonly end: number;
+  readonly reference: Reference;
+}
+
+function referencesFrom(
+  text: string,
+  match: RegExpExecArray,
+  kind: ReferenceKind,
+): { readonly found: FoundReference[]; readonly end: number } {
+  const first = numberMatchOf(match);
+  if (first === null) return { found: [], end: match.index + match[0].length };
+  const found: FoundReference[] = [];
+  const add = (start: number, number: NumberMatch) => {
+    found.push({ start, end: number.end, reference: { kind, number: number.value } });
+  };
+  const addWithRange = (start: number, number: NumberMatch): number => {
+    add(start, number);
+    const last = rangeAfter(text, number);
+    if (last === null) return number.end;
+    add(last.start, last);
+    return last.end;
+  };
+  let end = addWithRange(match.index, first);
+  for (let next = matchAt(nextInList, text, end); next !== null; ) {
+    end = addWithRange(next.start, next);
+    next = matchAt(nextInList, text, end);
+  }
+  return { found, end };
+}
+
+function foundReferences(text: string): FoundReference[] {
+  const found: FoundReference[] = [];
+  referenceStart.lastIndex = 0;
+  for (let match = referenceStart.exec(text); match !== null; ) {
+    const kind: ReferenceKind = match[1] === undefined ? 'note' : 'step';
+    const { found: listed, end } = referencesFrom(text, match, kind);
+    found.push(...listed);
+    referenceStart.lastIndex = end;
+    match = referenceStart.exec(text);
+  }
+  return found;
+}
+
+export function referenceSegments(text: string, exists: ReferenceExists): TextSegment[] {
+  const segments: TextSegment[] = [];
+  let plainStart = 0;
+  for (const { start, end, reference } of foundReferences(text)) {
+    if (!exists(reference)) continue;
+    if (start > plainStart) segments.push({ text: text.slice(plainStart, start), reference: null });
+    segments.push({ text: text.slice(start, end), reference });
+    plainStart = end;
+  }
+  if (plainStart < text.length) segments.push({ text: text.slice(plainStart), reference: null });
+  return segments;
+}
+
+export function referenceLabel(reference: Reference): string {
+  return `Go to ${reference.kind} ${String(reference.number)}`;
+}

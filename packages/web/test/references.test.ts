@@ -1,0 +1,231 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type Reference,
+  referenceLabel,
+  referenceSegments,
+  type TextSegment,
+} from '../src/workbench/references.ts';
+
+const upTo =
+  (steps: number, notes: number) =>
+  ({ kind, number }: Reference) =>
+    number >= 1 && number <= (kind === 'step' ? steps : notes);
+
+const anything = upTo(1000, 1000);
+
+function linksOf(segments: readonly TextSegment[]): string[] {
+  return segments.flatMap(({ text, reference }) =>
+    reference === null ? [] : [`${reference.kind} ${String(reference.number)}: ${text}`],
+  );
+}
+
+function joined(segments: readonly TextSegment[]): string {
+  return segments.map(({ text }) => text).join('');
+}
+
+describe('referenceSegments', () => {
+  it('turns a step reference into a link that covers the word and the number', () => {
+    expect(referenceSegments('Done with step 57, moving on', anything)).toEqual([
+      { text: 'Done with ', reference: null },
+      { text: 'step 57', reference: { kind: 'step', number: 57 } },
+      { text: ', moving on', reference: null },
+    ]);
+  });
+
+  it('returns the whole text as one plain segment when nothing refers to a step or a note', () => {
+    expect(referenceSegments('Nothing to see here', anything)).toEqual([
+      { text: 'Nothing to see here', reference: null },
+    ]);
+  });
+
+  it('returns no segments for an empty text', () => {
+    expect(referenceSegments('', anything)).toEqual([]);
+  });
+
+  it('keeps the text unchanged when the segments are joined back', () => {
+    const text = 'See steps 26, 45 and 47, пункты 62–65 и заметку 3; card #6 stays.';
+    expect(joined(referenceSegments(text, anything))).toBe(text);
+  });
+
+  it('recognises step, item, пункт and шаг in any letter case', () => {
+    expect(linksOf(referenceSegments('Step 1, ITEM 2, Пункт 3, шаг 4', anything))).toEqual([
+      'step 1: Step 1',
+      'step 2: ITEM 2',
+      'step 3: Пункт 3',
+      'step 4: шаг 4',
+    ]);
+  });
+
+  it('recognises the Russian words with their grammatical endings', () => {
+    const text = [
+      'пункта 1',
+      'пункте 2',
+      'пунктом 3',
+      'пункту 4',
+      'шага 5',
+      'шаге 6',
+      'шагом 7',
+      'шагу 8',
+      'заметке 9',
+      'заметку 10',
+      'заметкой 11',
+      'заметки 12',
+      'заметка 13',
+    ].join('; ');
+    expect(linksOf(referenceSegments(text, anything))).toEqual([
+      'step 1: пункта 1',
+      'step 2: пункте 2',
+      'step 3: пунктом 3',
+      'step 4: пункту 4',
+      'step 5: шага 5',
+      'step 6: шаге 6',
+      'step 7: шагом 7',
+      'step 8: шагу 8',
+      'note 9: заметке 9',
+      'note 10: заметку 10',
+      'note 11: заметкой 11',
+      'note 12: заметки 12',
+      'note 13: заметка 13',
+    ]);
+  });
+
+  it('turns note and заметка into note references', () => {
+    expect(linksOf(referenceSegments('As note 3 says, see Заметка 2', anything))).toEqual([
+      'note 3: note 3',
+      'note 2: Заметка 2',
+    ]);
+  });
+
+  it('makes every number in a comma and "and" list its own link', () => {
+    expect(linksOf(referenceSegments('steps 26, 45 and 47', anything))).toEqual([
+      'step 26: steps 26',
+      'step 45: 45',
+      'step 47: 47',
+    ]);
+  });
+
+  it('makes every number in a Russian list with и its own link', () => {
+    expect(linksOf(referenceSegments('пунктам 26, 45 и 47', anything))).toEqual([
+      'step 26: пунктам 26',
+      'step 45: 45',
+      'step 47: 47',
+    ]);
+  });
+
+  it('accepts a comma before the last "and" and a list written without spaces', () => {
+    expect(linksOf(referenceSegments('items 1, 2, and 3; steps 4,5', anything))).toEqual([
+      'step 1: items 1',
+      'step 2: 2',
+      'step 3: 3',
+      'step 4: steps 4',
+      'step 5: 5',
+    ]);
+  });
+
+  it('recognises the plural forms of the step words', () => {
+    expect(
+      linksOf(
+        referenceSegments('steps 1, items 2, пункты 3, пунктов 4, шаги 5, шагов 6', anything),
+      ),
+    ).toEqual([
+      'step 1: steps 1',
+      'step 2: items 2',
+      'step 3: пункты 3',
+      'step 4: пунктов 4',
+      'step 5: шаги 5',
+      'step 6: шагов 6',
+    ]);
+  });
+
+  it('links both ends of a range written with a hyphen or an en dash', () => {
+    expect(referenceSegments('пункты 62–65', anything)).toEqual([
+      { text: 'пункты 62', reference: { kind: 'step', number: 62 } },
+      { text: '–', reference: null },
+      { text: '65', reference: { kind: 'step', number: 65 } },
+    ]);
+    expect(linksOf(referenceSegments('items 3-5', anything))).toEqual([
+      'step 3: items 3',
+      'step 5: 5',
+    ]);
+  });
+
+  it('links ranges inside a list', () => {
+    expect(linksOf(referenceSegments('steps 1-3, 7 and 9–10', anything))).toEqual([
+      'step 1: steps 1',
+      'step 3: 3',
+      'step 7: 7',
+      'step 9: 9',
+      'step 10: 10',
+    ]);
+  });
+
+  it('does not read a range that spans more than 50 numbers or runs backwards as a range', () => {
+    expect(linksOf(referenceSegments('steps 1-51', anything))).toEqual(['step 1: steps 1']);
+    expect(linksOf(referenceSegments('steps 1-50', anything))).toEqual([
+      'step 1: steps 1',
+      'step 50: 50',
+    ]);
+    expect(linksOf(referenceSegments('steps 5-3', anything))).toEqual(['step 5: steps 5']);
+  });
+
+  it('leaves a number with no such step or note on the card as plain text', () => {
+    const segments = referenceSegments('step 9 and note 4, steps 2, 7 and 3', upTo(3, 3));
+    expect(linksOf(segments)).toEqual(['step 2: steps 2', 'step 3: 3']);
+    expect(joined(segments)).toBe('step 9 and note 4, steps 2, 7 and 3');
+  });
+
+  it('links the later numbers of a list even when the first one does not exist', () => {
+    expect(linksOf(referenceSegments('steps 9, 2 and 3', upTo(3, 0)))).toEqual([
+      'step 2: 2',
+      'step 3: 3',
+    ]);
+  });
+
+  it('never links a number after other words such as card', () => {
+    expect(linksOf(referenceSegments('card #6, version 2, page 3, row 4', anything))).toEqual([]);
+  });
+
+  it('only matches whole words', () => {
+    expect(
+      linksOf(referenceSegments('items5, substep 3, footnote 2, steps3, подпункт 4', anything)),
+    ).toEqual([]);
+  });
+
+  it('needs the number to stand on its own', () => {
+    expect(
+      linksOf(referenceSegments('step 3rd, item 2a, step 1.5, note 4_2, step x', anything)),
+    ).toEqual([]);
+  });
+
+  it('accepts punctuation around the number', () => {
+    expect(
+      linksOf(referenceSegments('(step 3), "note 2". step 4: done; item 5!', anything)),
+    ).toEqual(['step 3: step 3', 'note 2: note 2', 'step 4: step 4', 'step 5: item 5']);
+  });
+
+  it('accepts a number sign and several spaces between the word and the number', () => {
+    expect(linksOf(referenceSegments('step #4 and note  2', anything))).toEqual([
+      'step 4: step #4',
+      'note 2: note  2',
+    ]);
+  });
+
+  it('does not continue a list across a line break into unrelated numbers', () => {
+    expect(linksOf(referenceSegments('step 3 and\n4 apples', anything))).toEqual([
+      'step 3: step 3',
+    ]);
+  });
+
+  it('finds every reference in a longer text', () => {
+    expect(
+      linksOf(referenceSegments('Started step 2. Wrote note 1. Next, пункт 3 и шаг 4.', anything)),
+    ).toEqual(['step 2: step 2', 'note 1: note 1', 'step 3: пункт 3', 'step 4: шаг 4']);
+  });
+});
+
+describe('referenceLabel', () => {
+  it('names where the link goes', () => {
+    expect(referenceLabel({ kind: 'step', number: 57 })).toBe('Go to step 57');
+    expect(referenceLabel({ kind: 'note', number: 3 })).toBe('Go to note 3');
+  });
+});
