@@ -27,7 +27,7 @@ import {
   withoutOuterSession,
 } from '../src/tmux.ts';
 import { tempFolder } from './temp-folder.ts';
-import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
+import { fakeClaude, privateTmux, startDeadSession, waitFor } from './tmux-harness.ts';
 
 describe('withoutOuterSession', () => {
   it('leaves out the tmux pane, Claude session and tracker card of the shell the board runs in', () => {
@@ -541,11 +541,7 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
 
 describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
   async function deadSession(tmux: Tmux, name: string): Promise<void> {
-    tmux.run(['new-session', '-d', '-s', name, '--', 'sleep', '0.2']);
-    tmux.run(['set-option', '-w', '-t', `=${name}:`, 'remain-on-exit', 'on']);
-    await waitFor(
-      () => tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_dead}']).trim() === '1',
-    );
+    await startDeadSession(tmux, name);
   }
 
   function sessionNames(tmux: Tmux): string[] {

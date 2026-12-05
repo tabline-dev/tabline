@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { startReconciling } from '../src/reconcile.ts';
 import { type Tmux, tmuxAvailable } from '../src/tmux.ts';
 import { openTemporaryDatabase } from './reconcile-harness.ts';
-import { privateTmux, stopTmuxServer, waitFor } from './tmux-harness.ts';
+import { privateTmux, startDeadSession, stopTmuxServer, waitFor } from './tmux-harness.ts';
 
 const noTmuxEnv: NodeJS.ProcessEnv = { PATH: '/nonexistent' };
 
@@ -172,11 +172,7 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
 
 describe.skipIf(!tmuxAvailable())('startReconciling and dead board panes', () => {
   async function deadBoardSession(tmux: Tmux, name: string): Promise<string> {
-    tmux.run(['new-session', '-d', '-s', name, '--', 'sleep', '0.2']);
-    tmux.run(['set-option', '-w', '-t', `=${name}:`, 'remain-on-exit', 'on']);
-    await waitFor(
-      () => tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_dead}']).trim() === '1',
-    );
+    await startDeadSession(tmux, name);
     return paneOf(tmux, name);
   }
 

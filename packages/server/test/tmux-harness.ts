@@ -67,6 +67,35 @@ export function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
   });
 }
 
+function processIdOf(text: string | undefined): number {
+  const pid = Number(text);
+  if (!Number.isInteger(pid) || pid <= 1)
+    throw new Error(`tmux gave no process id: ${String(text)}`);
+  return pid;
+}
+
+export async function startDeadSession(tmux: Tmux, sessionName: string): Promise<void> {
+  const target = `=${sessionName}:`;
+  tmux.run(['new-session', '-d', '-s', sessionName, '--', 'sleep', '600']);
+  tmux.run(['set-option', '-w', '-t', target, 'remain-on-exit', 'on']);
+  const [panePid, serverPid] = tmux
+    .run(['display-message', '-p', '-t', target, '#{pane_pid} #{pid}'])
+    .trim()
+    .split(' ')
+    .map(processIdOf);
+  process.kill(panePid ?? processIdOf(undefined));
+  await waitFor(() => {
+    const [dead, deadTime] = tmux
+      .run(['display-message', '-p', '-t', target, '#{pane_dead} #{pane_dead_time}'])
+      .trim()
+      .split(' ');
+    if (dead !== '1') return false;
+    if (deadTime !== undefined && /^[0-9]+$/.test(deadTime)) return true;
+    process.kill(serverPid ?? processIdOf(undefined), 'SIGCHLD');
+    return false;
+  });
+}
+
 export interface RecordingProgram {
   readonly program: string;
   readonly received: () => string;
