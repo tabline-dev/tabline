@@ -2699,7 +2699,7 @@ button.status-item:hover {
 .phone-usage-line {
   display: block;
   width: 100%;
-  min-height: 36px;
+  min-height: 44px;
   padding: 0 12px;
   border: none;
   background: none;
