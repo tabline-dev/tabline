@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { singleLine } from '../single-line.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 
@@ -8,6 +8,7 @@ export interface EditableTextProps {
   readonly onSave: (value: string) => void;
   readonly wraps?: boolean;
   readonly className?: string;
+  readonly linkedValue?: ReactNode;
 }
 
 export function EditableText({
@@ -16,6 +17,7 @@ export function EditableText({
   onSave,
   wraps = false,
   className = '',
+  linkedValue,
 }: EditableTextProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const endedByKeyboard = useRef(false);
@@ -28,16 +30,31 @@ export function EditableText({
     }
   }, [editing]);
   if (draft === null) {
+    const startEditing = () => {
+      endedByKeyboard.current = false;
+      setDraft(value);
+    };
+    if (linkedValue !== undefined) {
+      return (
+        <span className={`editable-linked ${className}`}>
+          <button
+            ref={button}
+            type="button"
+            className="editable editable-behind"
+            aria-label={`Edit ${label}`}
+            onClick={startEditing}
+          />
+          <span className="editable-linked-text">{linkedValue}</span>
+        </span>
+      );
+    }
     return (
       <button
         ref={button}
         type="button"
         className={`editable ${className}`}
         aria-label={`Edit ${label}`}
-        onClick={() => {
-          endedByKeyboard.current = false;
-          setDraft(value);
-        }}
+        onClick={startEditing}
       >
         {value}
       </button>

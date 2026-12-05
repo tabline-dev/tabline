@@ -10,12 +10,18 @@ import {
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
+import { type ReferenceLinks, referenceSegments } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
+import {
+  type ReferenceHighlight,
+  useReferenceHighlight,
+} from '../workbench/use-reference-highlight.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
+import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
 
@@ -60,7 +66,9 @@ function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement 
 function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
-    target.closest('input, textarea, .step-tools, .step-question, .session-question') !== null
+    target.closest(
+      'input, textarea, .step-tools, .step-question, .session-question, .reference-link',
+    ) !== null
   );
 }
 
@@ -127,6 +135,15 @@ export interface PlanChecklistProps {
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
+  readonly links?: ReferenceLinks;
+  readonly highlight?: ReferenceHighlight | null;
+}
+
+function linkedTextOf(text: string, links: ReferenceLinks | undefined): ReactNode {
+  if (links === undefined) return undefined;
+  const segments = referenceSegments(text, links.exists);
+  if (segments.every(({ reference }) => reference === null)) return undefined;
+  return <ReferenceText segments={segments} onFollow={links.follow} />;
 }
 
 export function PlanChecklist({
@@ -143,6 +160,8 @@ export function PlanChecklist({
   onRename,
   onMove,
   onDelete,
+  links,
+  highlight = null,
 }: PlanChecklistProps) {
   const shown = stepsInOrder(items, order, sessionPaused);
   const groupOf = (item: PlanItem) => stepGroupOf(item, order, sessionPaused);
@@ -208,6 +227,12 @@ export function PlanChecklist({
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const newStepField = useRef<HTMLTextAreaElement>(null);
+  const flash = useReferenceHighlight(highlight, (number) => {
+    const target = items.find((candidate) => candidate.position === number);
+    return target === undefined
+      ? null
+      : list.current?.querySelector(`[data-step-id="${String(target.id)}"]`);
+  });
   const focusAfterDeleting = (nextId: number | undefined) => () => {
     const nextDelete =
       nextId === undefined
@@ -378,6 +403,7 @@ export function PlanChecklist({
               <EditableText
                 wraps
                 value={item.text}
+                linkedValue={linkedTextOf(item.text, links)}
                 label={`step ${String(item.position)}`}
                 onSave={(text) => {
                   onRename(item.id, text);
@@ -400,6 +426,7 @@ export function PlanChecklist({
                 />
               )}
               {stepInProgress?.id === item.id && question}
+              {flash?.number === item.position && <ReferenceFlash key={flash.key} />}
             </li>
           );
         })}

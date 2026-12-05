@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem } from '@tracker/core/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -714,5 +714,89 @@ describe('PlanChecklist on a touch screen', () => {
     await userEvent.click(stepRow('Patch'));
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
     expect(handlers.onDelete).toHaveBeenCalledOnce();
+  });
+});
+
+describe('PlanChecklist references', () => {
+  const linked = [
+    item(1, 'Reproduce', { done: true, doneAt: '2026-11-27T12:21:00.000Z', doneBy: 'user' }),
+    item(2, 'Patch what step 1 found, see note 2 and step 7'),
+    item(3, 'Test', { startedAt: '2026-11-27T12:30:00.000Z' }),
+  ];
+  const exists = ({ kind, number }: { kind: string; number: number }) =>
+    kind === 'step' ? number <= 3 : number <= 2;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('turns references in a step into links that follow them without editing the step', async () => {
+    const follow = vi.fn();
+    render(<PlanChecklist items={linked} {...noHandlers} links={{ exists, follow }} />);
+    const toStep = screen.getByRole('button', { name: 'Go to step 1' });
+    expect(toStep.textContent).toBe('step 1');
+    expect(screen.getByRole('button', { name: 'Go to note 2' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Go to step 7' })).toBeNull();
+    await userEvent.click(toStep);
+    expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 1 });
+    expect(screen.queryByRole('textbox', { name: 'step 2' })).toBeNull();
+  });
+
+  it('still edits a step with links, showing its plain text while it is edited', async () => {
+    render(<PlanChecklist items={linked} {...noHandlers} links={{ exists, follow: vi.fn() }} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+    const field = screen.getByRole('textbox', { name: 'step 2' });
+    expect((field as HTMLTextAreaElement).value).toBe(
+      'Patch what step 1 found, see note 2 and step 7',
+    );
+    expect(screen.queryByRole('button', { name: 'Go to step 1' })).toBeNull();
+  });
+
+  it('keeps the text of a step without references inside its edit button', () => {
+    render(<PlanChecklist items={linked} {...noHandlers} links={{ exists, follow: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: 'Edit step 3' }).textContent).toBe('Test');
+  });
+
+  it('starts no drag when a reference link is pressed', () => {
+    const onMove = vi.fn();
+    render(
+      <PlanChecklist
+        items={linked}
+        {...noHandlers}
+        onMove={onMove}
+        links={{ exists, follow: vi.fn() }}
+      />,
+    );
+    const toStep = screen.getByRole('button', { name: 'Go to step 1' });
+    fireEvent.pointerDown(toStep, { button: 0, clientX: 0, clientY: 0 });
+    fireEvent.pointerMove(toStep, { clientX: 0, clientY: 200 });
+    fireEvent.pointerUp(toStep, { clientX: 0, clientY: 200 });
+    expect(onMove).not.toHaveBeenCalled();
+  });
+
+  it('finds the highlighted step by its number when the steps are ordered by state', () => {
+    vi.useFakeTimers();
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      scrolled.push(this);
+    });
+    const { container } = render(
+      <PlanChecklist
+        items={linked}
+        {...noHandlers}
+        order="state"
+        highlight={{ number: 1, key: 1 }}
+      />,
+    );
+    const first = container.querySelector('[data-step-id="10"]');
+    expect(screen.getAllByRole('listitem').indexOf(first as HTMLElement)).toBe(2);
+    expect(scrolled).toEqual([first]);
+    expect(first?.querySelector('.reference-flash')).not.toBeNull();
+    expect(container.querySelectorAll('.reference-flash')).toHaveLength(1);
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(container.querySelector('.reference-flash')).toBeNull();
   });
 });
