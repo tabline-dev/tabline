@@ -1,0 +1,159 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { cloudOptionsOf, defaultPlans, readSigningKey } from '../src/cloud-options.ts';
+
+const required = {
+  CLOUD_PUBLIC_URL: 'https://cloud.example',
+  CLOUD_SIGNING_KEY: '/etc/tracker-cloud/signing.pem',
+  SMTP_HOST: 'smtp.example',
+  SMTP_FROM: 'Tracker <noreply@cloud.example>',
+};
+
+function folder(): string {
+  const path = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-options-')));
+  onTestFinished(() => {
+    rmSync(path, { recursive: true, force: true });
+  });
+  return path;
+}
+
+describe('cloud settings from the environment', () => {
+  it('uses the defaults for port, address, state folder, trial, plans and SMTP port', () => {
+    expect(cloudOptionsOf(required)).toEqual({
+      host: '127.0.0.1',
+      port: 4700,
+      stateDir: '/var/lib/tracker-cloud',
+      publicUrl: 'https://cloud.example',
+      signingKeyPath: '/etc/tracker-cloud/signing.pem',
+      trialDays: 14,
+      plans: defaultPlans,
+      smtp: {
+        host: 'smtp.example',
+        port: 587,
+        security: 'starttls',
+        from: 'Tracker <noreply@cloud.example>',
+      },
+    });
+  });
+
+  it('offers one, three and twelve months for 290, 790 and 2900 by default', () => {
+    expect(defaultPlans).toEqual([
+      { id: 'pro-1m', months: 1, price: '290.00' },
+      { id: 'pro-3m', months: 3, price: '790.00' },
+      { id: 'pro-12m', months: 12, price: '2900.00' },
+    ]);
+  });
+
+  it('takes every setting from the environment', () => {
+    expect(
+      cloudOptionsOf({
+        ...required,
+        CLOUD_PORT: '4800',
+        CLOUD_HOST: '0.0.0.0',
+        CLOUD_STATE_DIR: '/tmp/cloud',
+        CLOUD_TRIAL_DAYS: '30',
+        CLOUD_PLANS: '[{"id":"pro-6m","months":6,"price":"1500.00"}]',
+        SMTP_PORT: '465',
+        SMTP_USER: 'mailer',
+        SMTP_PASSWORD: 'secret',
+      }),
+    ).toEqual({
+      host: '0.0.0.0',
+      port: 4800,
+      stateDir: '/tmp/cloud',
+      publicUrl: 'https://cloud.example',
+      signingKeyPath: '/etc/tracker-cloud/signing.pem',
+      trialDays: 30,
+      plans: [{ id: 'pro-6m', months: 6, price: '1500.00' }],
+      smtp: {
+        host: 'smtp.example',
+        port: 465,
+        security: 'implicit',
+        from: 'Tracker <noreply@cloud.example>',
+        user: 'mailer',
+        password: 'secret',
+      },
+    });
+  });
+
+  it('refuses to start without a public URL, signing key, SMTP host or sender', () => {
+    for (const name of Object.keys(required)) {
+      const env: Record<string, string> = { ...required };
+      delete env[name];
+      expect(() => cloudOptionsOf(env)).toThrow(new RegExp(name));
+    }
+  });
+
+  it('refuses a public URL that is not http or https', () => {
+    for (const value of ['cloud.example', 'ftp://cloud.example', 'https://cloud.example/path']) {
+      expect(() => cloudOptionsOf({ ...required, CLOUD_PUBLIC_URL: value })).toThrow(
+        /CLOUD_PUBLIC_URL/,
+      );
+    }
+  });
+
+  it('refuses ports that are not port numbers', () => {
+    expect(() => cloudOptionsOf({ ...required, CLOUD_PORT: 'http' })).toThrow(/CLOUD_PORT/);
+    expect(() => cloudOptionsOf({ ...required, SMTP_PORT: '70000' })).toThrow(/SMTP_PORT/);
+  });
+
+  it('refuses a trial that is not a whole number of days up to a year', () => {
+    for (const value of ['-1', '1.5', 'two', '366']) {
+      expect(() => cloudOptionsOf({ ...required, CLOUD_TRIAL_DAYS: value })).toThrow(
+        /CLOUD_TRIAL_DAYS/,
+      );
+    }
+  });
+
+  it('refuses an SMTP user without a password and a password without a user', () => {
+    expect(() => cloudOptionsOf({ ...required, SMTP_USER: 'mailer' })).toThrow(/SMTP_PASSWORD/);
+    expect(() => cloudOptionsOf({ ...required, SMTP_PASSWORD: 'secret' })).toThrow(/SMTP_USER/);
+  });
+
+  it('refuses a sender that is not an email address', () => {
+    for (const value of ['nobody', 'Tracker <nobody>', 'a@b.example\r\nBcc: x@y.example']) {
+      expect(() => cloudOptionsOf({ ...required, SMTP_FROM: value })).toThrow(/SMTP_FROM/);
+    }
+  });
+
+  it('refuses plans that are not a list of distinct plans with months and a price', () => {
+    for (const value of [
+      'not json',
+      '{}',
+      '[]',
+      '[{"id":"pro-1m","months":1}]',
+      '[{"id":"pro-1m","months":0,"price":"290.00"}]',
+      '[{"id":"pro-1m","months":1.5,"price":"290.00"}]',
+      '[{"id":"pro-1m","months":1,"price":"290"}]',
+      '[{"id":"Pro 1m","months":1,"price":"290.00"}]',
+      '[{"id":"pro-1m","months":1,"price":"290.00"},{"id":"pro-1m","months":2,"price":"500.00"}]',
+    ]) {
+      expect(() => cloudOptionsOf({ ...required, CLOUD_PLANS: value })).toThrow(/CLOUD_PLANS/);
+    }
+  });
+});
+
+describe('the entitlement signing key', () => {
+  it('reads an Ed25519 private key in PEM', () => {
+    const path = join(folder(), 'signing.pem');
+    const { privateKey } = generateKeyPairSync('ed25519');
+    writeFileSync(path, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    expect(readSigningKey(path).asymmetricKeyType).toBe('ed25519');
+  });
+
+  it('refuses to start when the key file is missing', () => {
+    expect(() => readSigningKey(join(folder(), 'missing.pem'))).toThrow(/CLOUD_SIGNING_KEY/);
+  });
+
+  it('refuses a key that is not an Ed25519 private key', () => {
+    const path = join(folder(), 'signing.pem');
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    writeFileSync(path, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    expect(() => readSigningKey(path)).toThrow(/Ed25519/);
+    writeFileSync(path, 'not a key');
+    expect(() => readSigningKey(path)).toThrow(/CLOUD_SIGNING_KEY/);
+  });
+});

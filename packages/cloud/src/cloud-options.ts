@@ -1,0 +1,180 @@
+import { createPrivateKey, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+export class CloudSettingInvalid extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+export interface Plan {
+  readonly id: string;
+  readonly months: number;
+  readonly price: string;
+}
+
+export type SmtpSecurity = 'implicit' | 'starttls' | 'none';
+
+export interface SmtpSettings {
+  readonly host: string;
+  readonly port: number;
+  readonly security: SmtpSecurity;
+  readonly from: string;
+  readonly user?: string;
+  readonly password?: string;
+}
+
+export interface CloudOptions {
+  readonly host: string;
+  readonly port: number;
+  readonly stateDir: string;
+  readonly publicUrl: string;
+  readonly signingKeyPath: string;
+  readonly trialDays: number;
+  readonly plans: readonly Plan[];
+  readonly smtp: SmtpSettings;
+}
+
+export const defaultPlans: readonly Plan[] = [
+  { id: 'pro-1m', months: 1, price: '290.00' },
+  { id: 'pro-3m', months: 3, price: '790.00' },
+  { id: 'pro-12m', months: 12, price: '2900.00' },
+];
+
+const implicitTlsPort = 465;
+const longestTrialDays = 365;
+const longestPlanMonths = 120;
+
+export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
+  return {
+    host: textOf(env, 'CLOUD_HOST') ?? '127.0.0.1',
+    port: portOf(env, 'CLOUD_PORT', 4700),
+    stateDir: textOf(env, 'CLOUD_STATE_DIR') ?? '/var/lib/tracker-cloud',
+    publicUrl: publicUrlOf(requiredText(env, 'CLOUD_PUBLIC_URL')),
+    signingKeyPath: requiredText(env, 'CLOUD_SIGNING_KEY'),
+    trialDays: trialDaysOf(textOf(env, 'CLOUD_TRIAL_DAYS')),
+    plans: plansOf(textOf(env, 'CLOUD_PLANS')),
+    smtp: smtpOf(env),
+  };
+}
+
+export function readSigningKey(path: string): KeyObject {
+  let key: KeyObject;
+  try {
+    key = createPrivateKey(readFileSync(path));
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new CloudSettingInvalid(`CLOUD_SIGNING_KEY ${path} could not be read: ${reason}`);
+  }
+  if (key.asymmetricKeyType !== 'ed25519') {
+    throw new CloudSettingInvalid(`CLOUD_SIGNING_KEY ${path} must be an Ed25519 private key`);
+  }
+  return key;
+}
+
+const bareAddress = /^[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+$/;
+const namedAddress = /^[^\r\n<>"]*<([^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+)>$/;
+
+function smtpOf(env: NodeJS.ProcessEnv): SmtpSettings {
+  const port = portOf(env, 'SMTP_PORT', 587);
+  const from = requiredText(env, 'SMTP_FROM');
+  if (!bareAddress.test(from) && !namedAddress.test(from)) {
+    throw new CloudSettingInvalid(
+      `SMTP_FROM must be an address like noreply@example.com or Tracker <noreply@example.com>`,
+    );
+  }
+  const user = textOf(env, 'SMTP_USER');
+  const password = textOf(env, 'SMTP_PASSWORD');
+  if (user !== undefined && password === undefined) {
+    throw new CloudSettingInvalid('SMTP_PASSWORD must be set when SMTP_USER is');
+  }
+  if (password !== undefined && user === undefined) {
+    throw new CloudSettingInvalid('SMTP_USER must be set when SMTP_PASSWORD is');
+  }
+  return {
+    host: requiredText(env, 'SMTP_HOST'),
+    port,
+    security: port === implicitTlsPort ? 'implicit' : 'starttls',
+    from,
+    ...(user === undefined || password === undefined ? {} : { user, password }),
+  };
+}
+
+function publicUrlOf(raw: string): string {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new CloudSettingInvalid(`CLOUD_PUBLIC_URL must be a URL like https://cloud.example`);
+  }
+  const isWeb = url.protocol === 'https:' || url.protocol === 'http:';
+  if (!isWeb || url.pathname !== '/' || url.search !== '' || url.hash !== '') {
+    throw new CloudSettingInvalid(
+      `CLOUD_PUBLIC_URL must be an http or https origin without a path, got ${raw}`,
+    );
+  }
+  return url.origin;
+}
+
+function trialDaysOf(raw: string | undefined): number {
+  if (raw === undefined) return 14;
+  const days = /^\d{1,3}$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!(days >= 0 && days <= longestTrialDays)) {
+    throw new CloudSettingInvalid(`CLOUD_TRIAL_DAYS must be a number of days from 0 to 365`);
+  }
+  return days;
+}
+
+function plansOf(raw: string | undefined): readonly Plan[] {
+  if (raw === undefined) return defaultPlans;
+  const invalid = () =>
+    new CloudSettingInvalid(
+      'CLOUD_PLANS must be a JSON list like [{"id":"pro-1m","months":1,"price":"290.00"}] with distinct ids',
+    );
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw invalid();
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) throw invalid();
+  const plans = parsed.map((entry: unknown) => {
+    const plan = planOf(entry);
+    if (plan === null) throw invalid();
+    return plan;
+  });
+  if (new Set(plans.map((plan) => plan.id)).size !== plans.length) throw invalid();
+  return plans;
+}
+
+function planOf(entry: unknown): Plan | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  if (!('id' in entry) || !('months' in entry) || !('price' in entry)) return null;
+  const { id, months, price } = entry;
+  if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id)) return null;
+  if (typeof months !== 'number' || !Number.isInteger(months)) return null;
+  if (months < 1 || months > longestPlanMonths) return null;
+  if (typeof price !== 'string' || !/^\d{1,7}\.\d{2}$/.test(price)) return null;
+  return { id, months, price };
+}
+
+function textOf(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  const value = env[name]?.trim();
+  return value === undefined || value === '' ? undefined : value;
+}
+
+function requiredText(env: NodeJS.ProcessEnv, name: string): string {
+  const value = textOf(env, name);
+  if (value === undefined) throw new CloudSettingInvalid(`${name} must be set`);
+  return value;
+}
+
+function portOf(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = textOf(env, name);
+  if (raw === undefined) return fallback;
+  if (!/^\d{1,5}$/.test(raw) || Number(raw) < 1 || Number(raw) > 65535) {
+    throw new CloudSettingInvalid(`${name} must be a port number, got ${raw}`);
+  }
+  return Number(raw);
+}
