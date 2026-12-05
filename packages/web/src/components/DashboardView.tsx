@@ -1,31 +1,118 @@
 import type { CardSummary, SessionSummary } from '@tracker/core/types';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useAction } from '../api/use-action.ts';
 import { singleLine } from '../single-line.ts';
-import { questionOf, waitingCards, waitingSessionsWithoutCard } from '../workbench/attention.ts';
+import { questionOf, waitingSessionsWithoutCard } from '../workbench/attention.ts';
 import {
   type DoneCard,
   type DoneRange,
+  dashboardSectionsOf,
   daySummaryOf,
   doneInRange,
   doneRangeLabels,
   doneRanges,
   needsYouCountOf,
   nothingDoneTexts,
-  upNextOf,
+  type StepProgress,
+  stepLineOf,
+  stepProgressOf,
 } from '../workbench/dashboard.ts';
+import { type GroupName, groupOf, groupTitles } from '../workbench/groups.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { EmptyLine, Page, Panel } from './Page.tsx';
-import { SessionIndicator } from './SessionIndicator.tsx';
+import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
 const shownStepLimit = 3;
 
-interface WaitingItem {
+interface WorkItem {
   readonly key: string;
   readonly title: string;
-  readonly reason: string | null;
+  readonly context: string;
+  readonly group: GroupName;
+  readonly progress: StepProgress | null;
+  readonly stepLine: string | null;
+  readonly message: string | null;
   readonly open: () => void;
+}
+
+function StatePill({ group }: { readonly group: GroupName }) {
+  return (
+    <span className={`state-pill state-pill-${group}`}>
+      <SessionIndicator group={group} />
+      {groupTitles[group]}
+    </span>
+  );
+}
+
+function ProgressLine({ progress }: { readonly progress: StepProgress }) {
+  return (
+    <span className="work-card-progress">
+      <span className="work-card-bar" aria-hidden="true">
+        <span className="work-card-bar-fill" style={{ width: `${String(progress.percent)}%` }} />
+      </span>
+      <span className="work-card-count">{progress.text}</span>
+    </span>
+  );
+}
+
+function WorkCard({ item, disabled }: { readonly item: WorkItem; readonly disabled: boolean }) {
+  const detailsId = useId();
+  const waits = item.group === 'needs-you';
+  return (
+    <li className={`work-card work-card-${item.group}`}>
+      <button
+        type="button"
+        className="work-card-button"
+        aria-label={`${item.title}, ${groupStateNames[item.group]}`}
+        aria-describedby={detailsId}
+        disabled={disabled}
+        onClick={item.open}
+      >
+        <span className="work-card-head">
+          <span className="work-card-context">{item.context}</span>
+          <StatePill group={item.group} />
+        </span>
+        <span className="work-card-title">{item.title}</span>
+        <span id={detailsId} className="work-card-details">
+          {item.message !== null && (
+            <span className="work-card-message">{singleLine(item.message)}</span>
+          )}
+          {item.stepLine !== null && <span className="work-card-step">{item.stepLine}</span>}
+          {(item.progress !== null || waits) && (
+            <span className="work-card-foot">
+              {item.progress === null ? (
+                <span className="work-card-progress" />
+              ) : (
+                <ProgressLine progress={item.progress} />
+              )}
+              {waits && (
+                <span className="work-card-open" aria-hidden="true">
+                  Open
+                </span>
+              )}
+            </span>
+          )}
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function WorkGrid({
+  items,
+  disabled = false,
+}: {
+  readonly items: readonly WorkItem[];
+  readonly disabled?: boolean;
+}) {
+  return (
+    <ul className="work-grid">
+      {items.map((item) => (
+        <WorkCard key={item.key} item={item} disabled={disabled} />
+      ))}
+    </ul>
+  );
 }
 
 function NeedsYouPanel({
@@ -33,34 +120,13 @@ function NeedsYouPanel({
   pending,
   error,
 }: {
-  readonly items: readonly WaitingItem[];
+  readonly items: readonly WorkItem[];
   readonly pending: boolean;
   readonly error: string | null;
 }) {
   return (
     <Panel id="dashboard-needs-you" title="Needs you">
-      <ul className="dashboard-list">
-        {items.map((item) => (
-          <li key={item.key} className="dashboard-item">
-            <SessionIndicator group="needs-you" />
-            <div className="dashboard-item-text">
-              <span className="dashboard-item-title">{item.title}</span>
-              {item.reason !== null && (
-                <span className="dashboard-item-reason">{singleLine(item.reason)}</span>
-              )}
-            </div>
-            <button
-              type="button"
-              className="dashboard-open"
-              aria-label={`Open ${item.title}`}
-              disabled={pending}
-              onClick={item.open}
-            >
-              Open
-            </button>
-          </li>
-        ))}
-      </ul>
+      <WorkGrid items={items} disabled={pending} />
       {error !== null && (
         <p role="alert" className="error">
           {error}
@@ -169,7 +235,7 @@ function DonePanel({
       {doneCards.length === 0 ? (
         <EmptyLine>{nothingDoneTexts[range]}</EmptyLine>
       ) : (
-        <ul className="dashboard-list">
+        <ul className="dashboard-done-grid">
           {doneCards.map((done) => (
             <DoneCardItem
               key={`${range}-${String(done.summary.card.id)}`}
@@ -183,36 +249,29 @@ function DonePanel({
   );
 }
 
-function UpNextPanel({
-  cards,
-  onOpenCard,
-}: {
-  readonly cards: readonly CardSummary[];
-  readonly onOpenCard: (cardId: number) => void;
-}) {
-  const upNext = upNextOf(cards);
+function workItemOfCard(summary: CardSummary, open: (cardId: number) => void): WorkItem {
+  const group = groupOf(summary);
+  return {
+    key: `card-${String(summary.card.id)}`,
+    title: summary.card.title,
+    context: summary.projectName,
+    group,
+    progress: stepProgressOf(summary),
+    stepLine: stepLineOf(summary.nextStep),
+    message:
+      group === 'needs-you' && summary.latestSession !== null
+        ? questionOf(summary.latestSession)
+        : null,
+    open: () => {
+      open(summary.card.id);
+    },
+  };
+}
+
+function UpNextPanel({ items }: { readonly items: readonly WorkItem[] }) {
   return (
     <Panel id="dashboard-up-next" title="Up next">
-      {upNext.length === 0 ? (
-        <EmptyLine>No open steps.</EmptyLine>
-      ) : (
-        <ul className="dashboard-list">
-          {upNext.map(({ summary, step }) => (
-            <li key={summary.card.id}>
-              <button
-                type="button"
-                className="dashboard-next"
-                onClick={() => {
-                  onOpenCard(summary.card.id);
-                }}
-              >
-                <span className="dashboard-next-card">{summary.card.title}</span>
-                <span className="dashboard-next-step">{step.text}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {items.length === 0 ? <EmptyLine>No active cards.</EmptyLine> : <WorkGrid items={items} />}
     </Panel>
   );
 }
@@ -228,7 +287,7 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
   const openingSession = useAction();
   if (cards === null) {
     return (
-      <Page title="Dashboard" className="dashboard">
+      <Page title="Dashboard" className="dashboard" width="full">
         <p role="status" className="page-subtitle">
           Loading…
         </p>
@@ -236,19 +295,17 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
     );
   }
   const knownSessions = sessions ?? [];
-  const waitingItems: readonly WaitingItem[] = [
-    ...waitingCards(cards).map((summary) => ({
-      key: `card-${String(summary.card.id)}`,
-      title: summary.card.title,
-      reason: summary.latestSession === null ? null : questionOf(summary.latestSession),
-      open: () => {
-        onOpenCard(summary.card.id);
-      },
-    })),
+  const sections = dashboardSectionsOf(cards);
+  const waitingItems: readonly WorkItem[] = [
+    ...sections.needsYou.map((summary) => workItemOfCard(summary, onOpenCard)),
     ...waitingSessionsWithoutCard(knownSessions).map((summary) => ({
       key: `session-${summary.session.id}`,
       title: sessionTitleOf(summary),
-      reason: questionOf(summary.session),
+      context: summary.projectName,
+      group: 'needs-you' as const,
+      progress: null,
+      stepLine: null,
+      message: questionOf(summary.session),
       open: () => {
         openingSession.perform(async () => {
           onOpenCard(await ensureCardOfSession(summary));
@@ -256,12 +313,13 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
       },
     })),
   ];
+  const upNextItems = sections.upNext.map((summary) => workItemOfCard(summary, onOpenCard));
   const subtitle = daySummaryOf(
     doneInRange(cards, 'today', now),
     needsYouCountOf(cards, knownSessions),
   );
   return (
-    <Page title="Dashboard" subtitle={subtitle} className="dashboard">
+    <Page title="Dashboard" subtitle={subtitle} className="dashboard" width="full">
       {waitingItems.length > 0 && (
         <NeedsYouPanel
           items={waitingItems}
@@ -270,7 +328,7 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
         />
       )}
       <DonePanel cards={cards} now={now} onOpenCard={onOpenCard} />
-      <UpNextPanel cards={cards} onOpenCard={onOpenCard} />
+      <UpNextPanel items={upNextItems} />
     </Page>
   );
 }

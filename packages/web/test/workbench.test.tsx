@@ -1093,7 +1093,7 @@ describe('Workbench views', () => {
     startWithTabs([], null);
     window.history.replaceState(null, '', '/#dashboard');
     render(<Workbench />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Beta asking' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Beta asking, needs you' }));
     expect(currentView()).toMatch(/^Sessions/);
     expect(within(editor()).getByRole('tab', { name: 'Beta asking, needs you' })).toBeDefined();
     expect(within(editor()).getByText('editing card 2')).toBeDefined();
@@ -1147,7 +1147,7 @@ describe('Workbench views', () => {
     startWithTabs([1], 1);
     window.history.replaceState(null, '', '/#dashboard');
     render(<Workbench />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Alpha asking' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Alpha asking, needs you' }));
     expect(currentView()).toMatch(/^Sessions/);
     expect(document.activeElement).toBe(
       within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' }),
@@ -1347,7 +1347,7 @@ describe('Workbench on a phone', () => {
     render(<Workbench />);
     await cardsLoaded();
     await userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Open Beta asking' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Beta asking, needs you' }));
     expect(rememberedPane(2)).toBe('terminal');
   });
 

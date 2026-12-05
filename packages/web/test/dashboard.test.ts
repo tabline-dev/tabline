@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dashboardSectionsOf,
   daySummaryOf,
   doneInRange,
   needsYouCountOf,
   rangeBoundsOf,
-  upNextOf,
+  stepLineOf,
+  stepProgressOf,
 } from '../src/workbench/dashboard.ts';
 import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
@@ -106,50 +108,67 @@ describe('doneInRange', () => {
   });
 });
 
-describe('upNextOf', () => {
-  it('gives the next open step of each active card and skips done, backlog and finished plans', () => {
-    const next = { id: 9, text: 'Write the migration', started: false };
+describe('dashboardSectionsOf', () => {
+  const idsOf = (cards: Parameters<typeof dashboardSectionsOf>[0]) => {
+    const sections = dashboardSectionsOf(cards);
+    return {
+      needsYou: sections.needsYou.map((summary) => summary.card.id),
+      upNext: sections.upNext.map((summary) => summary.card.id),
+    };
+  };
+
+  it('gives every active card, with or without an open step, and skips done and backlog cards', () => {
     const cards = [
-      summaryOf(1, { nextStep: next }),
-      summaryOf(2, { status: 'done', nextStep: next }),
-      summaryOf(3, { status: 'backlog', nextStep: next }),
+      summaryOf(1, { nextStep: { id: 9, text: 'Write the migration', started: false } }),
+      summaryOf(2, { status: 'done' }),
+      summaryOf(3, { status: 'backlog' }),
       summaryOf(4),
     ];
-    expect(upNextOf(cards)).toEqual([{ summary: cards[0], step: next }]);
+    expect(idsOf(cards)).toEqual({ needsYou: [], upNext: [4, 1] });
   });
 
-  it('puts cards that need you first, then working ones, then the rest by last activity', () => {
-    const next = { id: 1, text: 'next', started: false };
+  it('puts the cards that need you apart, then working ones, then the rest by last activity', () => {
     const cards = [
-      summaryOf(1, {
-        nextStep: next,
-        sessionState: 'done',
-        lastActivityAt: '2026-12-05T07:00:00Z',
-      }),
-      summaryOf(2, {
-        nextStep: next,
-        sessionState: 'working',
-        lastActivityAt: '2026-12-01T07:00:00Z',
-      }),
-      summaryOf(3, {
-        nextStep: next,
-        lastActivityAt: '2026-12-05T09:00:00Z',
-        sessionState: 'ended',
-      }),
-      summaryOf(4, {
-        nextStep: next,
-        sessionState: 'asking',
-        lastActivityAt: '2026-12-01T07:00:00Z',
-      }),
+      summaryOf(1, { sessionState: 'done', lastActivityAt: '2026-12-05T07:00:00Z' }),
+      summaryOf(2, { sessionState: 'working', lastActivityAt: '2026-12-01T07:00:00Z' }),
+      summaryOf(3, { sessionState: 'ended', lastActivityAt: '2026-12-05T09:00:00Z' }),
+      summaryOf(4, { sessionState: 'asking', lastActivityAt: '2026-12-01T07:00:00Z' }),
+      summaryOf(5, { sessionState: 'asking', lastActivityAt: '2026-12-02T07:00:00Z' }),
+      summaryOf(6, { sessionState: 'paused', lastActivityAt: '2026-12-04T07:00:00Z' }),
     ];
-    expect(upNextOf(cards).map((entry) => entry.summary.card.id)).toEqual([4, 2, 3, 1]);
+    expect(idsOf(cards)).toEqual({ needsYou: [5, 4], upNext: [2, 3, 1, 6] });
   });
 
-  it('shows at most five cards', () => {
-    const cards = [1, 2, 3, 4, 5, 6, 7].map((id) =>
-      summaryOf(id, { nextStep: { id, text: 'next', started: false } }),
-    );
-    expect(upNextOf(cards)).toHaveLength(5);
+  it('shows every active card however many there are', () => {
+    const cards = [1, 2, 3, 4, 5, 6, 7].map((id) => summaryOf(id));
+    expect(dashboardSectionsOf(cards).upNext).toHaveLength(7);
+  });
+});
+
+describe('stepProgressOf', () => {
+  it('counts the done steps against all the steps of the plan', () => {
+    expect(stepProgressOf(summaryOf(1, { doneCount: 7, itemCount: 12 }))).toEqual({
+      doneCount: 7,
+      totalCount: 12,
+      percent: 58,
+      text: '7 / 12 steps',
+    });
+  });
+
+  it('speaks of a one-step plan in the singular', () => {
+    expect(stepProgressOf(summaryOf(1, { doneCount: 0, itemCount: 1 }))?.text).toBe('0 / 1 step');
+  });
+
+  it('gives no progress to a card without a plan', () => {
+    expect(stepProgressOf(summaryOf(1))).toBeNull();
+  });
+});
+
+describe('stepLineOf', () => {
+  it('names the started step as the one in progress and any other open step as next', () => {
+    expect(stepLineOf({ id: 1, text: 'Wire it', started: true })).toBe('Now: Wire it');
+    expect(stepLineOf({ id: 1, text: 'Wire it', started: false })).toBe('Next: Wire it');
+    expect(stepLineOf(null)).toBeNull();
   });
 });
 

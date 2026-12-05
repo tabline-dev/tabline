@@ -79,13 +79,6 @@ export function doneInRange(
     .sort((left, right) => right.latestDoneAt - left.latestDoneAt);
 }
 
-export interface UpNext {
-  readonly summary: CardSummary;
-  readonly step: OpenStep;
-}
-
-export const upNextLimit = 5;
-
 const inactiveGroups: ReadonlySet<GroupName> = new Set(['done', 'backlog']);
 
 function urgencyOf(summary: CardSummary): number {
@@ -95,14 +88,44 @@ function urgencyOf(summary: CardSummary): number {
   return 2;
 }
 
-export function upNextOf(summaries: readonly CardSummary[]): readonly UpNext[] {
-  return summaries
+export interface DashboardSections {
+  readonly needsYou: readonly CardSummary[];
+  readonly upNext: readonly CardSummary[];
+}
+
+export function dashboardSectionsOf(summaries: readonly CardSummary[]): DashboardSections {
+  const active = summaries
     .filter((summary) => !inactiveGroups.has(groupOf(summary)))
     .toSorted(
       (left, right) => urgencyOf(left) - urgencyOf(right) || compareNewestFirst(left, right),
-    )
-    .flatMap((summary) => (summary.nextStep === null ? [] : [{ summary, step: summary.nextStep }]))
-    .slice(0, upNextLimit);
+    );
+  return {
+    needsYou: active.filter((summary) => groupOf(summary) === 'needs-you'),
+    upNext: active.filter((summary) => groupOf(summary) !== 'needs-you'),
+  };
+}
+
+export interface StepProgress {
+  readonly doneCount: number;
+  readonly totalCount: number;
+  readonly percent: number;
+  readonly text: string;
+}
+
+export function stepProgressOf(summary: CardSummary): StepProgress | null {
+  const { doneCount, itemCount } = summary;
+  if (itemCount === 0) return null;
+  return {
+    doneCount,
+    totalCount: itemCount,
+    percent: Math.round((doneCount / itemCount) * 100),
+    text: `${String(doneCount)} / ${String(itemCount)} ${itemCount === 1 ? 'step' : 'steps'}`,
+  };
+}
+
+export function stepLineOf(step: OpenStep | null): string | null {
+  if (step === null) return null;
+  return `${step.started ? 'Now' : 'Next'}: ${step.text}`;
 }
 
 export function needsYouCountOf(

@@ -35,7 +35,9 @@ const cards: CardSummary[] = [
       ...doneSteps(['Write the token bucket', 'Test the burst'], todayAt('09:00'), 10),
       ...doneSteps(['Sketch the limits'], yesterdayAt('15:00'), 20),
     ],
-    nextStep: { id: 30, text: 'Wire it into the router', started: false },
+    nextStep: { id: 30, text: 'Wire it into the router', started: true },
+    doneCount: 7,
+    itemCount: 12,
     lastActivityAt: todayAt('09:30'),
   }),
   summaryOf(3, {
@@ -116,18 +118,21 @@ describe('DashboardView', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('lists each card and card-less session that waits for you with its question on one line', () => {
+  it('shows each card and card-less session that waits for you as a tile with its question', () => {
     renderDashboard();
-    const rows = within(panel('Needs you')).getAllByRole('listitem');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]?.querySelector('.dashboard-item-title')?.textContent).toBe('Pick a cache');
-    expect(rows[0]?.querySelector('.dashboard-item-reason')?.textContent).toBe(
-      'Redis or memcached?',
-    );
-    expect(rows[0]?.querySelector('.indicator-asking')).not.toBeNull();
-    expect(rows[1]?.querySelector('.dashboard-item-reason')?.textContent).toBe(
+    const tiles = within(panel('Needs you')).getAllByRole('button');
+    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
+      'Pick a cache, needs you',
+      'May I delete the cache?, needs you',
+    ]);
+    expect(tiles[0]?.querySelector('.work-card-message')?.textContent).toBe('Redis or memcached?');
+    expect(tiles[0]?.querySelector('.state-pill .indicator-asking')).not.toBeNull();
+    expect(tiles[0]?.querySelector('.state-pill')?.textContent).toBe('Needs you');
+    expect(tiles[0]?.querySelector('.work-card-open')?.textContent).toBe('Open');
+    expect(tiles[1]?.querySelector('.work-card-message')?.textContent).toBe(
       'Claude needs your permission to use Bash',
     );
+    expect(tiles[1]?.querySelector('.work-card-context')?.textContent).toBe('infra');
   });
 
   it('keeps a multi-line question to one line', () => {
@@ -138,21 +143,32 @@ describe('DashboardView', () => {
     expect(within(panel('Needs you')).getByText('Which one? A or B')).toBeDefined();
   });
 
-  it('opens a card that needs you from its Open button', async () => {
+  it('uses the full width of the view', () => {
+    renderDashboard();
+    expect(
+      screen
+        .getByRole('heading', { level: 1, name: 'Dashboard' })
+        .parentElement?.classList.contains('page-wide'),
+    ).toBe(true);
+  });
+
+  it('opens a card that needs you from its tile', async () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
     await userEvent.click(
-      within(panel('Needs you')).getByRole('button', { name: 'Open Pick a cache' }),
+      within(panel('Needs you')).getByRole('button', { name: 'Pick a cache, needs you' }),
     );
     expect(onOpenCard).toHaveBeenCalledWith(1);
   });
 
-  it('makes a card for a waiting session without one and opens it from its Open button', async () => {
+  it('makes a card for a waiting session without one and opens it from its tile', async () => {
     client.createCardForSession.mockResolvedValue({ card: { id: 12 } });
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
     await userEvent.click(
-      within(panel('Needs you')).getByRole('button', { name: 'Open May I delete the cache?' }),
+      within(panel('Needs you')).getByRole('button', {
+        name: 'May I delete the cache?, needs you',
+      }),
     );
     expect(client.createCardForSession).toHaveBeenCalledWith('loose');
     await waitFor(() => {
@@ -228,31 +244,53 @@ describe('DashboardView', () => {
     expect(within(done).getByText('Nothing finished in the last 7 days.')).toBeDefined();
   });
 
-  it('lists the next open step of each active card, the one that needs you first', () => {
+  it('shows every other active card as a tile with its state, project and step in progress', () => {
     renderDashboard();
-    const rows = within(panel('Up next')).getAllByRole('button');
-    expect(rows.map((row) => row.querySelector('.dashboard-next-card')?.textContent)).toEqual([
-      'Pick a cache',
-      'Rate limiter',
-    ]);
-    expect(rows.map((row) => row.querySelector('.dashboard-next-step')?.textContent)).toEqual([
-      'Choose the cache',
-      'Wire it into the router',
-    ]);
+    const tiles = within(panel('Up next')).getAllByRole('button');
+    expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual(['Rate limiter, working']);
+    const [tile] = tiles;
+    expect(tile?.querySelector('.work-card-title')?.textContent).toBe('Rate limiter');
+    expect(tile?.querySelector('.work-card-context')?.textContent).toBe('alpha');
+    expect(tile?.querySelector('.state-pill')?.textContent).toBe('Working');
+    expect(tile?.querySelector('.state-pill .indicator-spinner')).not.toBeNull();
+    expect(tile?.querySelector('.work-card-step')?.textContent).toBe(
+      'Now: Wire it into the router',
+    );
   });
 
-  it('opens a card from its next step', async () => {
+  it('shows the progress of the plan as a bar and a count of done steps', () => {
+    renderDashboard();
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });
+    expect(tile.querySelector('.work-card-count')?.textContent).toBe('7 / 12 steps');
+    expect(tile.querySelector<HTMLElement>('.work-card-bar-fill')?.style.width).toBe('58%');
+    expect(tile.getAttribute('aria-describedby')).not.toBeNull();
+    const details = document.getElementById(tile.getAttribute('aria-describedby') ?? '');
+    expect(details?.textContent).toContain('7 / 12 steps');
+    expect(details?.textContent).toContain('Now: Wire it into the router');
+  });
+
+  it('leaves the progress out of a card without a plan', () => {
+    renderDashboard({
+      cards: [summaryOf(7, { title: 'Bare', sessionState: 'paused' })],
+      sessions: [],
+    });
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Bare, paused' });
+    expect(tile.querySelector('.work-card-bar')).toBeNull();
+    expect(tile.querySelector('.work-card-step')).toBeNull();
+    expect(tile.querySelector('.state-pill .indicator-paused')).not.toBeNull();
+  });
+
+  it('opens a card from its tile with Enter', async () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
-    await userEvent.click(
-      within(panel('Up next')).getByRole('button', { name: /Wire it into the router/ }),
-    );
+    within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' }).focus();
+    await userEvent.keyboard('{Enter}');
     expect(onOpenCard).toHaveBeenCalledWith(2);
   });
 
-  it('says so when no active card has an open step', () => {
+  it('says so when no card is active', () => {
     renderDashboard({ cards: [], sessions: [] });
-    expect(within(panel('Up next')).getByText('No open steps.')).toBeDefined();
+    expect(within(panel('Up next')).getByText('No active cards.')).toBeDefined();
   });
 
   it('leaves session management and usage to the other views', () => {
