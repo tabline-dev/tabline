@@ -274,11 +274,11 @@ export function PlanChecklist({
   const dictation = useDictation(newStep, setNewStep);
   const dictated = dictatedField(dictation, newStep);
   const toolCount = Number(attachable) + Number(dictation.available);
-  const offersAdd = newStep.trim() !== '' || files.uploads.length > 0;
+  const offersAdd = dictated.value.trim() !== '' || files.uploads.length > 0;
   const addNewStep = () => {
-    const text = singleLine(newStep);
+    const text = singleLine(dictated.value);
     if (!files.canSave(text)) return;
-    dictation.interrupt();
+    dictation.commitInterim();
     onAdd(text, files.attachmentIds).then(
       () => {
         setNewStep('');
@@ -316,7 +316,7 @@ export function PlanChecklist({
             <button
               type="submit"
               className="compose-button"
-              disabled={!files.canSave(singleLine(newStep))}
+              disabled={!files.canSave(singleLine(dictated.value))}
               title={files.blockedReason ?? undefined}
             >
               Add step
@@ -327,7 +327,7 @@ export function PlanChecklist({
             {attachable && <AttachButton onFiles={files.add} />}
           </span>
         </div>
-        <DictationNotice dictation={dictation} />
+        {dictation.available && <DictationNotice dictation={dictation} />}
         <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
       </form>
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>

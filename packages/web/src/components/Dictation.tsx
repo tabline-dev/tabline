@@ -60,7 +60,6 @@ export function DictateButton({ dictation }: { readonly dictation: Dictation }) 
 }
 
 export function DictationNotice({ dictation }: { readonly dictation: Dictation }) {
-  if (dictation.message === null) return null;
   return (
     <p className="dictation-notice" role="status">
       {dictation.message}

@@ -368,4 +368,46 @@ describe('NotesFeed dictation', () => {
     expect(latestRecognition().aborted).toBe(true);
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeDefined();
   });
+
+  it('saves the interim words shown in the field when Enter is pressed', async () => {
+    offerSpeechRecognition();
+    const onAdd = vi.fn(() => Promise.resolve());
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New note' });
+    await userEvent.type(field, 'Seen on iOS');
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'and Android', isFinal: false }]);
+    });
+    await userEvent.type(field, '{Enter}');
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS and Android', []);
+  });
+
+  it('offers Add note while only interim words are shown', async () => {
+    offerSpeechRecognition();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'Retest', isFinal: false }]);
+    });
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Add note' });
+    expect(add.disabled).toBe(false);
+  });
+
+  it('does not repeat saved words when a late final result arrives after saving', async () => {
+    offerSpeechRecognition();
+    const onAdd = vi.fn(() => new Promise<void>(() => undefined));
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New note' });
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    const recognition = latestRecognition();
+    act(() => {
+      recognition.hear([{ transcript: 'Retest', isFinal: false }]);
+    });
+    await userEvent.type(field, '{Enter}');
+    act(() => {
+      recognition.hear([{ transcript: 'Retest', isFinal: true }]);
+    });
+    expect(field.value).toBe('Retest');
+  });
 });

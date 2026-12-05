@@ -70,7 +70,7 @@ export function NotesFeed({
   const dictation = useDictation(body, setBody);
   const dictated = dictatedField(dictation, body);
   const toolCount = Number(attachable) + Number(dictation.available);
-  const offersAdd = body.trim() !== '' || files.uploads.length > 0;
+  const offersAdd = dictated.value.trim() !== '' || files.uploads.length > 0;
   const list = useRef<HTMLUListElement>(null);
   const noteField = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
@@ -92,9 +92,9 @@ export function NotesFeed({
     (nextDelete ?? noteField.current)?.focus();
   };
   const addNote = () => {
-    const trimmed = body.trim();
+    const trimmed = dictated.value.trim();
     if (!files.canSave(trimmed)) return;
-    dictation.interrupt();
+    dictation.commitInterim();
     onAdd(trimmed, files.attachmentIds).then(
       () => {
         setBody('');
@@ -131,7 +131,7 @@ export function NotesFeed({
             <button
               type="submit"
               className="compose-button"
-              disabled={!files.canSave(body)}
+              disabled={!files.canSave(dictated.value)}
               title={files.blockedReason ?? undefined}
             >
               Add note
@@ -142,7 +142,7 @@ export function NotesFeed({
             {attachable && <AttachButton onFiles={files.add} />}
           </span>
         </div>
-        <DictationNotice dictation={dictation} />
+        {dictation.available && <DictationNotice dictation={dictation} />}
         <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
       </form>
       {notes.length === 0 ? (

@@ -856,4 +856,44 @@ describe('PlanChecklist dictation', () => {
     renderChecklist();
     expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
   });
+
+  it('saves the interim words shown in the field when Enter is pressed', async () => {
+    offerSpeechRecognition();
+    const handlers = renderChecklist();
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New step' });
+    await userEvent.type(field, 'Check');
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'the logs', isFinal: false }]);
+    });
+    await userEvent.type(field, '{Enter}');
+    expect(handlers.onAdd).toHaveBeenCalledWith('Check the logs', []);
+  });
+
+  it('offers Add step while only interim words are shown', async () => {
+    offerSpeechRecognition();
+    renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'Check the logs', isFinal: false }]);
+    });
+    const add = screen.getByRole<HTMLButtonElement>('button', { name: 'Add step' });
+    expect(add.disabled).toBe(false);
+  });
+
+  it('does not repeat saved words when a late final result arrives after saving', async () => {
+    offerSpeechRecognition();
+    renderChecklist();
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New step' });
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    const recognition = latestRecognition();
+    act(() => {
+      recognition.hear([{ transcript: 'Check the logs', isFinal: false }]);
+    });
+    await userEvent.type(field, '{Enter}');
+    act(() => {
+      recognition.hear([{ transcript: 'Check the logs', isFinal: true }]);
+    });
+    expect(field.value).toBe('');
+  });
 });

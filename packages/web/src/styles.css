@@ -2355,6 +2355,10 @@ button.status-item:hover {
   font-size: 0.8125rem;
 }
 
+.dictation-notice:empty {
+  margin: 0;
+}
+
 .attach-menu {
   position: absolute;
   right: 0;
