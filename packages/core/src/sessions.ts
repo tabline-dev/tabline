@@ -313,7 +313,15 @@ export function attachSessionToCard(db: DatabaseSync, sessionId: string, cardId:
   return inTransaction(db, () => {
     setCardStatus(db, cardId, 'in_progress');
     const row = db
-      .prepare('UPDATE session SET card_id = ? WHERE id = ? RETURNING *')
+      .prepare(
+        `UPDATE session SET
+           icon = CASE WHEN card_id IS ?1 THEN icon ELSE coalesce(icon, (
+             SELECT earlier.icon FROM session AS earlier
+             WHERE earlier.card_id = ?1 AND earlier.id != session.id
+             ORDER BY earlier.started_at DESC, earlier.rowid DESC LIMIT 1)) END,
+           card_id = ?1
+         WHERE id = ?2 RETURNING *`,
+      )
       .get(cardId, sessionId);
     return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
   });

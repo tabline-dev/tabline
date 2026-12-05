@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { createCard } from '../src/cards.ts';
 import { InvalidSessionIcon, SessionNotFound } from '../src/errors.ts';
 import { ensureProject } from '../src/projects.ts';
-import { getSession, recordSession, setSessionIcon } from '../src/sessions.ts';
+import {
+  attachSessionToCard,
+  getSession,
+  recordSession,
+  setSessionIcon,
+  setSessionState,
+} from '../src/sessions.ts';
 import { isSessionIcon, sessionIconLengthLimit } from '../src/types.ts';
 import { tempDatabase } from './temp-database.ts';
 
@@ -71,5 +78,64 @@ describe('setSessionIcon', () => {
     expect(() => setSessionIcon(sessionInFreshDatabase(), 'missing', '🧪')).toThrow(
       SessionNotFound,
     );
+  });
+});
+
+describe('the icon of a card that moves to a new session', () => {
+  function cardWithEndedSession(icon: string | null) {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    recordSession(db, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: card.id,
+    });
+    setSessionIcon(db, 's1', icon);
+    setSessionState(db, 's1', 'ended');
+    const startNext = (id: string, cardIdHint: number | null = card.id) =>
+      recordSession(db, {
+        id,
+        projectId: project.id,
+        tmuxTarget: null,
+        tmuxSocket: null,
+        tmuxServerPid: null,
+        cardIdHint,
+      });
+    return { db, card, startNext };
+  }
+
+  it('gives a session that joins the card the icon of its newest earlier session', () => {
+    const { startNext } = cardWithEndedSession('🧪');
+    expect(startNext('s2').icon).toBe('🧪');
+  });
+
+  it('takes the icon of the newest earlier session when several worked on the card', () => {
+    const { db, startNext } = cardWithEndedSession('🧪');
+    startNext('s2');
+    setSessionIcon(db, 's2', '🦄');
+    expect(startNext('s3').icon).toBe('🦄');
+  });
+
+  it('keeps the icon a joining session already has', () => {
+    const { db, card, startNext } = cardWithEndedSession('🧪');
+    startNext('s2', null);
+    setSessionIcon(db, 's2', '🦄');
+    expect(attachSessionToCard(db, 's2', card.id).icon).toBe('🦄');
+  });
+
+  it('leaves a joining session without an icon when the card never had one', () => {
+    const { startNext } = cardWithEndedSession(null);
+    expect(startNext('s2').icon).toBeNull();
+  });
+
+  it('keeps a removed icon removed when the session is attached to its card again', () => {
+    const { db, card, startNext } = cardWithEndedSession('🧪');
+    startNext('s2');
+    setSessionIcon(db, 's2', null);
+    expect(attachSessionToCard(db, 's2', card.id).icon).toBeNull();
   });
 });

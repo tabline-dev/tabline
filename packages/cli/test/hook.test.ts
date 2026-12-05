@@ -267,6 +267,17 @@ describe('carrying the card over /clear', () => {
     expect(sessionIn(sandbox, 's2').cardId).toBe(1);
   });
 
+  it('gives the new session the icon of the old one, and lets it drop the icon later', () => {
+    const sandbox = createSandbox();
+    takeCardOnS1(sandbox, claude);
+    sandbox.run(['session', 'icon', '🧪'], { env: { TRK_SESSION_ID: 's1' } });
+    clearInto(sandbox, claude);
+    expect(sessionIn(sandbox, 's2').icon).toBe('🧪');
+    sandbox.run(['session', 'icon', 'none'], { env: { TRK_SESSION_ID: 's2' } });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: claude });
+    expect(sessionIn(sandbox, 's2').icon).toBeNull();
+  });
+
   it('attaches by the tmux pane when the Claude process is unknown', () => {
     const sandbox = createSandbox();
     takeCardOnS1(sandbox, pane);
