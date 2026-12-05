@@ -2258,41 +2258,101 @@ button.status-item:hover {
 
 .compose-input {
   position: relative;
+  --compose-tool-size: 1.75rem;
+  --compose-tools: 0;
 }
 
-.compose-field-attachable {
-  padding-right: 2.25rem;
+.compose-input[data-tools="1"] {
+  --compose-tools: 1;
 }
 
-.compose-field-attachable.compose-field-with-button {
-  padding-right: 8.75rem;
+.compose-input[data-tools="2"] {
+  --compose-tools: 2;
 }
 
-.compose-field-attachable ~ .compose-button {
-  right: 2.1rem;
+.compose-input:is([data-tools="1"], [data-tools="2"]) .compose-field {
+  padding-right: calc(0.5rem + var(--compose-tools) * var(--compose-tool-size));
 }
 
-.attach {
+.compose-input:is([data-tools="1"], [data-tools="2"]) .compose-field-with-button {
+  padding-right: calc(7rem + var(--compose-tools) * var(--compose-tool-size));
+}
+
+.compose-input .compose-button {
+  right: calc(5px + var(--compose-tools) * var(--compose-tool-size));
+}
+
+.compose-field-interim {
+  color: var(--muted);
+}
+
+.compose-tools {
   position: absolute;
   right: 4px;
   bottom: 4px;
+  display: flex;
 }
 
-.attach-button {
+.attach {
+  position: relative;
+}
+
+.compose-tool {
   display: grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
+  width: var(--compose-tool-size);
+  height: var(--compose-tool-size);
   padding: 0;
   border-color: transparent;
   background: transparent;
   color: var(--muted);
 }
 
-.attach-button:hover,
+.compose-tool:hover,
 .attach-button[aria-expanded="true"] {
   color: var(--text);
   background: var(--surface-sunk);
+}
+
+.dictate-button-listening,
+.dictate-button-listening:hover {
+  color: var(--danger);
+  animation: dictate-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dictate-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--danger) 45%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--danger) 0%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dictate-button-listening,
+  .dictate-button-listening:hover {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--danger);
+  }
+}
+
+@media (pointer: coarse) {
+  .compose-input {
+    --compose-tool-size: 44px;
+  }
+
+  .compose-input:is([data-tools="1"], [data-tools="2"]) .compose-field {
+    min-height: calc(var(--compose-tool-size) + 8px);
+  }
+}
+
+.dictation-notice {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: 0.8125rem;
 }
 
 .attach-menu {

@@ -13,6 +13,7 @@ import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
 import { type ReferenceLinks, referenceSegments } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
+import { useDictation } from '../workbench/use-dictation.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import {
   type ReferenceHighlight,
@@ -27,6 +28,12 @@ import {
   PendingUploadList,
 } from './Attachments.tsx';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
+import {
+  DictateButton,
+  DictationNotice,
+  dictatedField,
+  stopDictationOnEscape,
+} from './Dictation.tsx';
 import { EditableText } from './EditableText.tsx';
 import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
 
@@ -264,10 +271,14 @@ export function PlanChecklist({
   };
   const files = usePendingUploads(onUpload);
   const attachable = onUpload !== undefined;
+  const dictation = useDictation(newStep, setNewStep);
+  const dictated = dictatedField(dictation, newStep);
+  const toolCount = Number(attachable) + Number(dictation.available);
   const offersAdd = newStep.trim() !== '' || files.uploads.length > 0;
   const addNewStep = () => {
     const text = singleLine(newStep);
     if (!files.canSave(text)) return;
+    dictation.interrupt();
     onAdd(text, files.attachmentIds).then(
       () => {
         setNewStep('');
@@ -286,17 +297,19 @@ export function PlanChecklist({
           addNewStep();
         }}
       >
-        <div className="compose-input">
+        <div className="compose-input" data-tools={toolCount}>
           <AutoGrowTextArea
             ref={newStepField}
             aria-label="New step"
             placeholder="Add a step"
-            className={`compose-field${offersAdd ? ' compose-field-with-button' : ''}${attachable ? ' compose-field-attachable' : ''}`}
-            value={newStep}
+            className={`compose-field${offersAdd ? ' compose-field-with-button' : ''}${dictated.className}`}
+            value={dictated.value}
             onEnter={addNewStep}
             onChange={(event) => {
+              dictation.interrupt();
               setNewStep(event.target.value);
             }}
+            onKeyDown={stopDictationOnEscape(dictation)}
             {...(attachable ? attachableFieldProps(files.add) : {})}
           />
           {offersAdd && (
@@ -309,8 +322,12 @@ export function PlanChecklist({
               Add step
             </button>
           )}
-          {attachable && <AttachButton onFiles={files.add} />}
+          <span className="compose-tools">
+            {dictation.available && <DictateButton dictation={dictation} />}
+            {attachable && <AttachButton onFiles={files.add} />}
+          </span>
         </div>
+        <DictationNotice dictation={dictation} />
         <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
       </form>
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>

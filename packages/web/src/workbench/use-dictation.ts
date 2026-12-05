@@ -18,10 +18,10 @@ export interface Dictation {
   readonly message: string | null;
   readonly toggle: () => void;
   readonly stop: () => void;
-  readonly yieldToTyping: () => void;
+  readonly interrupt: () => void;
 }
 
-function silence(recognition: Recognition): void {
+function detachHandlers(recognition: Recognition): void {
   recognition.onresult = null;
   recognition.onerror = null;
   recognition.onend = null;
@@ -47,7 +47,7 @@ export function useDictation(text: string, onText: (text: string) => void): Dict
       const recognition = active.current;
       active.current = null;
       if (recognition === null) return;
-      silence(recognition);
+      detachHandlers(recognition);
       recognition.abort();
     },
     [],
@@ -103,12 +103,12 @@ export function useDictation(text: string, onText: (text: string) => void): Dict
     setListening(true);
     listenForSilence();
   };
-  const yieldToTyping = () => {
+  const interrupt = () => {
     setMessage(null);
     const recognition = active.current;
     if (recognition === null) return;
     settle();
-    silence(recognition);
+    detachHandlers(recognition);
     recognition.abort();
   };
   return {
@@ -121,6 +121,6 @@ export function useDictation(text: string, onText: (text: string) => void): Dict
       else stop();
     },
     stop,
-    yieldToTyping,
+    interrupt,
   };
 }

@@ -1,55 +1,8 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  Recognition,
-  RecognitionErrorEvent,
-  RecognitionResultEvent,
-} from '../src/workbench/dictation.ts';
 import { dictationLanguageSetting } from '../src/workbench/settings.ts';
 import { useDictation } from '../src/workbench/use-dictation.ts';
-
-class FakeRecognition implements Recognition {
-  static created: FakeRecognition[] = [];
-  lang = '';
-  continuous = false;
-  interimResults = false;
-  onresult: ((event: RecognitionResultEvent) => void) | null = null;
-  onerror: ((event: RecognitionErrorEvent) => void) | null = null;
-  onend: (() => void) | null = null;
-  started = false;
-  stopped = false;
-  aborted = false;
-  constructor() {
-    FakeRecognition.created.push(this);
-  }
-  start(): void {
-    this.started = true;
-  }
-  stop(): void {
-    this.stopped = true;
-    this.onend?.();
-  }
-  abort(): void {
-    this.aborted = true;
-    this.onend?.();
-  }
-  hear(phrases: readonly { readonly transcript: string; readonly isFinal: boolean }[], from = 0) {
-    const results = phrases.map(({ transcript, isFinal }) =>
-      Object.assign([{ transcript }], { isFinal }),
-    );
-    this.onresult?.({ resultIndex: from, results });
-  }
-  fail(error: string): void {
-    this.onerror?.({ error });
-    this.onend?.();
-  }
-}
-
-function latestRecognition(): FakeRecognition {
-  const recognition = FakeRecognition.created.at(-1);
-  if (recognition === undefined) throw new Error('no recognition was created');
-  return recognition;
-}
+import { FakeRecognition, latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 
 function renderDictation(initial = '') {
   let text = initial;
@@ -68,9 +21,7 @@ function renderDictation(initial = '') {
 }
 
 beforeEach(() => {
-  FakeRecognition.created = [];
-  vi.stubGlobal('isSecureContext', true);
-  vi.stubGlobal('webkitSpeechRecognition', FakeRecognition);
+  offerSpeechRecognition();
   localStorage.clear();
 });
 
@@ -260,7 +211,7 @@ describe('useDictation', () => {
       latestRecognition().fail('network');
     });
     act(() => {
-      hook.result.current.yieldToTyping();
+      hook.result.current.interrupt();
     });
     expect(hook.result.current.message).toBeNull();
   });
@@ -271,7 +222,7 @@ describe('useDictation', () => {
       hook.result.current.toggle();
     });
     act(() => {
-      hook.result.current.yieldToTyping();
+      hook.result.current.interrupt();
     });
     expect(latestRecognition().aborted).toBe(true);
     expect(hook.result.current.listening).toBe(false);

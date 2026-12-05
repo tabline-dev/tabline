@@ -4,6 +4,7 @@ import type { PlanItem } from '@tracker/core/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { clockTime } from '../src/time.ts';
+import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateTouchScreen } from './screen-width.ts';
 
 function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
@@ -827,5 +828,32 @@ describe('PlanChecklist references', () => {
       vi.advanceTimersByTime(1500);
     });
     expect(container.querySelector('.reference-flash')).toBeNull();
+  });
+});
+
+describe('PlanChecklist dictation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('dictates a new step into the field and leaves adding it to the user', async () => {
+    offerSpeechRecognition();
+    const handlers = renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'Check the logs', isFinal: true }]);
+    });
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New step' });
+    expect(field.value).toBe('Check the logs');
+    expect(handlers.onAdd).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Stop dictation' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
+    expect(handlers.onAdd).toHaveBeenCalledWith('Check the logs', []);
+  });
+
+  it('has no microphone where the browser cannot recognise speech', () => {
+    vi.stubGlobal('webkitSpeechRecognition', undefined);
+    renderChecklist();
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
   });
 });

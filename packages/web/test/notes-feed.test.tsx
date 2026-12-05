@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { dateTime } from '../src/time.ts';
+import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateTouchScreen } from './screen-width.ts';
 
 function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
@@ -291,5 +292,80 @@ describe('NotesFeed references', () => {
       vi.advanceTimersByTime(1500);
     });
     expect(container.querySelector('.reference-flash')).toBeNull();
+  });
+});
+
+describe('NotesFeed dictation', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('has no microphone where the browser cannot recognise speech', () => {
+    vi.stubGlobal('webkitSpeechRecognition', undefined);
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
+  });
+
+  it('has no microphone on an insecure page', () => {
+    offerSpeechRecognition();
+    vi.stubGlobal('isSecureContext', false);
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Dictate' })).toBeNull();
+  });
+
+  it('shows interim words muted in the field and appends final words without adding the note', async () => {
+    offerSpeechRecognition();
+    const onAdd = vi.fn(() => Promise.resolve());
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'New note' });
+    await userEvent.type(field, 'Seen on iOS');
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    expect(screen.getByRole('button', { name: 'Stop dictation' })).toBeDefined();
+    act(() => {
+      latestRecognition().hear([{ transcript: 'and on', isFinal: false }]);
+    });
+    expect(field.value).toBe('Seen on iOS and on');
+    expect(field.classList.contains('compose-field-interim')).toBe(true);
+    act(() => {
+      latestRecognition().hear([{ transcript: 'and on Android', isFinal: true }]);
+    });
+    expect(field.value).toBe('Seen on iOS and on Android');
+    expect(field.classList.contains('compose-field-interim')).toBe(false);
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('stops dictation on Escape', async () => {
+    offerSpeechRecognition();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    await userEvent.keyboard('{Escape}');
+    expect(latestRecognition().stopped).toBe(true);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeDefined();
+  });
+
+  it('explains a blocked microphone under the field until the next input', async () => {
+    offerSpeechRecognition();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().fail('not-allowed');
+    });
+    expect(screen.getByText('Microphone access is blocked for this page.')).toBeDefined();
+    await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), 'x');
+    expect(screen.queryByText('Microphone access is blocked for this page.')).toBeNull();
+  });
+
+  it('stops listening once the note is added, so late words do not start the next note', async () => {
+    offerSpeechRecognition();
+    const onAdd = vi.fn(() => Promise.resolve());
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'Retest', isFinal: true }]);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(onAdd).toHaveBeenCalledWith('Retest', []);
+    expect(latestRecognition().aborted).toBe(true);
+    expect(screen.getByRole('button', { name: 'Dictate' })).toBeDefined();
   });
 });
