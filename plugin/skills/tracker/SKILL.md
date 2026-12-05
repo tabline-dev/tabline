@@ -27,6 +27,7 @@ All commands act on this session's card unless you pass `--card <id>`.
 - The plan's order is the order you work in: take the first open step next. The user may reorder steps on the board, and that order is binding. Going to do a step out of turn: `trk plan move <n> <to>` first, so the plan shows what comes next.
 - Learned something the user should know (a blocker, a decision, a surprise): `trk note "<text>"`. One or two sentences.
 - `trk card show` prints the card if you lost track of it.
+- Mentioning a step or a note of the card in a reply: write `step N` or `note N` (in Russian, `пункт N` or `заметка N`), with N its number on the card, so the board turns it into a link.
 
 ## Before you stop
 
