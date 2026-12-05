@@ -42,6 +42,12 @@ export const allSessionsSetting = createStoredSetting(
   (enabled) => (enabled ? 'on' : 'off'),
 );
 
+export const terminalKeysSetting = createStoredSetting(
+  'tracker.terminalKeys',
+  (raw) => raw === 'shown',
+  (shown) => (shown ? 'shown' : 'hidden'),
+);
+
 export const phonePanesSetting = createStoredSetting(
   'tracker.phonePanes',
   parsePhonePanes,

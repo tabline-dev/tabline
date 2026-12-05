@@ -804,6 +804,7 @@ describe('TerminalView touch scrolling', () => {
 
 describe('TerminalView key row', () => {
   beforeEach(() => {
+    localStorage.clear();
     dataHandler.current = null;
     cursorKeys.application = false;
     FakeSocket.instances = [];
@@ -817,7 +818,10 @@ describe('TerminalView key row', () => {
     vi.unstubAllGlobals();
   });
 
-  function touchTerminal() {
+  const keysToggle = () => screen.getByRole('button', { name: /terminal keys$/ });
+
+  function touchTerminal({ keysShown = true } = {}) {
+    if (keysShown) localStorage.setItem('tracker.terminalKeys', 'shown');
     emulateTouchScreen(true);
     const { container } = render(
       <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
@@ -848,10 +852,54 @@ describe('TerminalView key row', () => {
     return { type, sentInput, key };
   }
 
-  it('shows no key row without a touch screen', () => {
+  it('shows no key row and no toggle for it without a touch screen', () => {
+    localStorage.setItem('tracker.terminalKeys', 'shown');
     emulateTouchScreen(false);
     render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
     expect(screen.queryByRole('group', { name: 'Terminal keys' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /terminal keys$/ })).toBeNull();
+  });
+
+  it('keeps the key row hidden behind a toggle until it is asked for', () => {
+    touchTerminal({ keysShown: false });
+    expect(screen.queryByRole('group', { name: 'Terminal keys' })).toBeNull();
+    expect(keysToggle().getAttribute('aria-label')).toBe('Show terminal keys');
+    expect(keysToggle().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('shows the key row on a tap of the toggle and hides it on the next', () => {
+    touchTerminal({ keysShown: false });
+    fireEvent.click(keysToggle());
+    expect(screen.getByRole('group', { name: 'Terminal keys' })).toBeDefined();
+    expect(keysToggle().getAttribute('aria-label')).toBe('Hide terminal keys');
+    expect(keysToggle().getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(keysToggle());
+    expect(screen.queryByRole('group', { name: 'Terminal keys' })).toBeNull();
+  });
+
+  it('remembers in the browser whether the key row is shown', () => {
+    touchTerminal({ keysShown: false });
+    fireEvent.click(keysToggle());
+    expect(localStorage.getItem('tracker.terminalKeys')).toBe('shown');
+    fireEvent.click(keysToggle());
+    expect(localStorage.getItem('tracker.terminalKeys')).toBe('hidden');
+  });
+
+  it('keeps the focus in the terminal when the toggle is tapped', () => {
+    touchTerminal({ keysShown: false });
+    const tap = fireEvent.pointerDown(keysToggle());
+    expect(tap).toBe(false);
+  });
+
+  it('keeps a latched Ctrl for the next key after the key row is hidden, and shows it on the toggle', () => {
+    const { type, sentInput, key } = touchTerminal();
+    fireEvent.click(key('Ctrl'));
+    fireEvent.click(keysToggle());
+    expect(keysToggle().classList.contains('terminal-keys-toggle-latched')).toBe(true);
+    type('c');
+    type('c');
+    expect(sentInput()).toBe('\u0003c');
+    expect(keysToggle().classList.contains('terminal-keys-toggle-latched')).toBe(false);
   });
 
   it('sends Escape, Tab and the arrows from the on-screen keys', () => {

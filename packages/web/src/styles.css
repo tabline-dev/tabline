@@ -2627,6 +2627,58 @@ button.status-item:hover {
   touch-action: pinch-zoom;
 }
 
+.terminal-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.terminal-keys-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.terminal-keys-toggle svg {
+  box-sizing: content-box;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.terminal-keys-toggle[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.terminal-keys-toggle-latched svg {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.terminal-keys-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
 .terminal-note {
   position: absolute;
   right: 12px;

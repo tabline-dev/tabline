@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
@@ -21,10 +21,11 @@ import type { TerminalSource } from '../terminal-state.ts';
 import { createTouchSwipe } from '../terminal-touch.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
-import { scrollSpeedSetting } from '../workbench/settings.ts';
+import { scrollSpeedSetting, terminalKeysSetting } from '../workbench/settings.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useArmedControl } from '../workbench/use-armed-control.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
-import { TerminalKeyRow } from './TerminalKeyRow.tsx';
+import { TerminalKeyRow, TerminalKeysToggle } from './TerminalKeyRow.tsx';
 
 export type { TerminalSource } from '../terminal-state.ts';
 
@@ -170,6 +171,8 @@ export function TerminalView({
   const focusRequest = useRef({ focusOnMount, onFocused });
   const [note, setNote] = useState<TerminalNote | null>(null);
   const touch = useCoarsePointer();
+  const keysShown = useStoredSetting(terminalKeysSetting);
+  const keyRowId = useId();
   const control = useArmedControl();
   const { isArmed: controlArmed, release: releaseControl } = control;
   const pressKeyRowKey = useRef<((key: KeyRowKey) => void) | null>(null);
@@ -325,14 +328,27 @@ export function TerminalView({
   }, [appearance]);
   return (
     <>
-      <section
-        className="terminal"
-        ref={container}
-        aria-label="Terminal"
-        style={backgroundStyleOf(appearance)}
-      />
-      {touch && (
+      <div className="terminal-stage">
+        <section
+          className="terminal"
+          ref={container}
+          aria-label="Terminal"
+          style={backgroundStyleOf(appearance)}
+        />
+        {touch && (
+          <TerminalKeysToggle
+            shown={keysShown}
+            controlLatched={control.armed && !keysShown}
+            controls={keyRowId}
+            onToggle={() => {
+              terminalKeysSetting.write(!keysShown);
+            }}
+          />
+        )}
+      </div>
+      {touch && keysShown && (
         <TerminalKeyRow
+          id={keyRowId}
           control={control.armed}
           onKey={(key) => {
             pressKeyRowKey.current?.(key);
