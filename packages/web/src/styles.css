@@ -2676,7 +2676,7 @@ button.status-item:hover {
   bottom: calc(100% + 4px);
   left: 0;
   z-index: 3;
-  width: 22rem;
+  width: min(22rem, calc(100vw - 16px));
   padding: 14px 16px;
   background: var(--surface);
   border: 1px solid var(--line);

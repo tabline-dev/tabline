@@ -94,7 +94,7 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
           onKeyDown={closeOnEscape}
           onBlur={(event) => {
             const next = event.relatedTarget;
-            if (next instanceof Node && root.current?.contains(next) !== true) setOpen(false);
+            if (!(next instanceof Node && root.current?.contains(next) === true)) setOpen(false);
           }}
         >
           <UsageBars usage={usage} now={now} />

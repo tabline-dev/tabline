@@ -124,6 +124,13 @@ describe('StatusBar usage and pauses', () => {
     expect(screen.queryByRole('dialog', { name: 'Claude usage' })).toBeNull();
   });
 
+  it('closes the usage popover when focus leaves the page', async () => {
+    renderStatusBar({ usage: usageSeen(1) });
+    await userEvent.click(screen.getByRole('button', { name: /^Claude usage/ }));
+    fireEvent.blur(screen.getByRole('dialog', { name: 'Claude usage' }), { relatedTarget: null });
+    expect(screen.queryByRole('dialog', { name: 'Claude usage' })).toBeNull();
+  });
+
   it('keeps the usage popover open on a click inside it', async () => {
     renderStatusBar({ usage: usageSeen(1) });
     await userEvent.click(screen.getByRole('button', { name: /^Claude usage/ }));
