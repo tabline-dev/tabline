@@ -48,7 +48,6 @@ export function RemoteAccessSetting({ status, onStatus, onDeviceCount }: RemoteA
         <Switch
           label="Remote access"
           labelShown={false}
-          description="Keep a tunnel to the relay open while the board runs"
           checked={status.enabled}
           onChange={(enabled) => {
             perform(async () => {

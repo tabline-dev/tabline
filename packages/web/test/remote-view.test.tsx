@@ -92,6 +92,16 @@ describe('the Remote access panel', () => {
     );
   });
 
+  it('explains the switch once, in its hint and not again as a tooltip', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab focusRequest={null} />);
+    const toggle = await screen.findByRole('switch', { name: 'Remote access' });
+    expect(
+      screen.getAllByText('Keep a tunnel to the relay open while the board runs'),
+    ).toHaveLength(1);
+    expect(toggle.hasAttribute('title')).toBe(false);
+  });
+
   it('shows why the tunnel keeps reconnecting', async () => {
     getRemoteStatus.mockResolvedValue({
       ...connected,
@@ -318,7 +328,7 @@ describe('RemoteView', () => {
     await screen.findByRole('switch');
   });
 
-  it('keeps relay management and the Telegram sign-in on the board own machine', async () => {
+  it("keeps relay management and the Telegram sign-in on the board's own machine", async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, viewer: 'remote' });
     getTelegramStatus.mockResolvedValue({ ...signedOut, viewer: 'remote' });
     render(<RemoteTab focusRequest={null} />);

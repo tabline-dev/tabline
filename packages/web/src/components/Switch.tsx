@@ -1,6 +1,6 @@
 export interface SwitchProps {
   readonly label: string;
-  readonly description: string;
+  readonly description?: string;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
   readonly labelShown?: boolean;
@@ -14,7 +14,7 @@ export function Switch({ label, description, checked, onChange, labelShown = tru
       className="pane-switch"
       aria-checked={checked}
       {...(labelShown ? {} : { 'aria-label': label })}
-      title={description}
+      {...(description === undefined ? {} : { title: description })}
       onClick={() => {
         onChange(!checked);
       }}
