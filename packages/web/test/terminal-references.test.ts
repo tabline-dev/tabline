@@ -25,12 +25,16 @@ function lineOf(cells: readonly FakeCell[]): CellLine {
 
 function narrowLine(text: string, padding = 0): CellLine {
   return lineOf([
-    ...[...text].map((chars) => ({ chars, width: 1 })),
+    ...cellsOf(text),
     ...Array.from({ length: padding }, () => ({ chars: '', width: 1 })),
   ]);
 }
 
 const anything = () => true;
+
+function cellsOf(text: string): FakeCell[] {
+  return Array.from(text, (chars) => ({ chars, width: 1 }));
+}
 
 describe('referenceLinksOn', () => {
   it('places a reference on the cells it covers, counting from 1 with an inclusive end', () => {
@@ -63,7 +67,7 @@ describe('referenceLinksOn', () => {
       { chars: '漢', width: 2 },
       { chars: '', width: 0 },
       { chars: ' ', width: 1 },
-      ...[...'note 1'].map((chars) => ({ chars, width: 1 })),
+      ...cellsOf('note 1'),
     ]);
     expect(referenceLinksOn(line, 2, anything)).toEqual([
       {
@@ -75,11 +79,7 @@ describe('referenceLinksOn', () => {
   });
 
   it('reads empty cells as spaces', () => {
-    const line = lineOf([
-      ...[...'step'].map((chars) => ({ chars, width: 1 })),
-      { chars: '', width: 1 },
-      { chars: '4', width: 1 },
-    ]);
+    const line = lineOf([...cellsOf('step'), { chars: '', width: 1 }, { chars: '4', width: 1 }]);
     expect(referenceLinksOn(line, 1, anything).map(({ text }) => text)).toEqual(['step 4']);
   });
 });
