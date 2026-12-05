@@ -58,3 +58,9 @@ export function hashAfterChange(event: HashChangeEvent): string {
   const at = event.newURL.indexOf('#');
   return at === -1 ? window.location.hash : event.newURL.slice(at);
 }
+
+export function replaceAddressHash(hash: string): void {
+  const { pathname, search, hash: currentHash, href } = window.location;
+  if (currentHash === hash && !href.endsWith('#')) return;
+  window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`);
+}

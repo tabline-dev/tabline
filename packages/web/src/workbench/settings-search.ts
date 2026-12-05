@@ -26,6 +26,7 @@ export interface SettingsGroup {
 }
 
 export interface TextPart {
+  readonly start: number;
   readonly text: string;
   readonly matched: boolean;
 }
@@ -82,8 +83,8 @@ export function highlightedParts(text: string, query: string): readonly TextPart
   let start = 0;
   for (let index = 1; index <= text.length; index += 1) {
     if (index < text.length && flags[index] === flags[start]) continue;
-    parts.push({ text: text.slice(start, index), matched: flags[start] ?? false });
+    parts.push({ start, text: text.slice(start, index), matched: flags[start] ?? false });
     start = index;
   }
-  return parts.length === 0 ? [{ text, matched: false }] : parts;
+  return parts.length === 0 ? [{ start: 0, text, matched: false }] : parts;
 }

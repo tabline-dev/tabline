@@ -484,6 +484,162 @@ body {
   font-size: 0.8125rem;
 }
 
+.settings-editor {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+
+.settings-nav {
+  min-height: 0;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.settings-title {
+  margin: 0;
+  padding: 10px 14px 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.settings-tree {
+  padding: 2px 0 8px;
+}
+
+.settings-tree-item {
+  padding: 4px 14px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.settings-tree-item:hover {
+  background: var(--row-hover);
+}
+
+.settings-tree-item-selected,
+.settings-tree-item-selected:hover {
+  background: var(--row-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.settings-tree-item-unmatched {
+  color: var(--muted);
+}
+
+.settings-tree-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.settings-search {
+  padding: 10px 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-search input {
+  width: 100%;
+  max-width: 44rem;
+}
+
+.settings-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 28px 48px;
+}
+
+.settings-section + .settings-section {
+  margin-top: 18px;
+}
+
+.settings-section-title {
+  margin: 14px 0 6px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.setting {
+  max-width: 46rem;
+  margin: 0 -10px;
+  padding: 10px;
+  border-radius: 4px;
+}
+
+.setting:hover,
+.setting:focus-within {
+  background: var(--row-hover);
+}
+
+.setting-label {
+  font-weight: 400;
+}
+
+.setting-description {
+  margin: 2px 0 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.setting-label + .setting-control {
+  margin-top: 6px;
+}
+
+.setting-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.setting-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.setting-check {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.setting-check input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+
+.setting-check:has(input:disabled) {
+  cursor: default;
+}
+
+.settings-editor mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: inherit;
+}
+
 .settings-check {
   display: inline-flex;
   align-items: center;
@@ -1272,11 +1428,11 @@ body {
   margin: 0;
 }
 
-.settings .shortcut-list {
+.settings-editor .shortcut-list {
   justify-content: start;
 }
 
-.settings .shortcut-list dt {
+.settings-editor .shortcut-list dt {
   text-align: left;
 }
 
@@ -3618,6 +3774,71 @@ button.status-item:hover {
 
   .page {
     padding: 20px 14px 40px;
+  }
+
+  .settings-editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+    overflow: visible;
+  }
+
+  .settings-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .settings-tree {
+    display: flex;
+    gap: 6px;
+    padding: 8px 16px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .settings-tree-item {
+    flex: none;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+  }
+
+  .settings-tree-item-selected,
+  .settings-tree-item-selected:hover {
+    border-color: var(--accent);
+    background: var(--accent);
+    box-shadow: none;
+    color: var(--on-accent);
+  }
+
+  .settings-search {
+    padding: 8px 16px;
+  }
+
+  .settings-list {
+    padding: 4px 16px 32px;
+  }
+
+  .setting {
+    margin: 0;
+    padding: 10px 0;
+  }
+
+  .setting:hover,
+  .setting:focus-within {
+    background: none;
   }
 
   .panel {

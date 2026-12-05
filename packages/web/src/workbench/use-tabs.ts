@@ -9,7 +9,7 @@ import {
   type TabsState,
   tabsReducer,
 } from './tabs.ts';
-import { hashAfterChange, hashOfView, type ViewName } from './view.ts';
+import { hashAfterChange, hashOfView, replaceAddressHash, type ViewName } from './view.ts';
 
 const tabsKey = 'tracker.tabs';
 
@@ -28,12 +28,6 @@ function initialTabs(spaceKey: SpaceKey): TabsState {
 
 function everyTab(): boolean {
   return true;
-}
-
-function mirrorIntoAddress(hash: string): void {
-  const { pathname, search, hash: currentHash, href } = window.location;
-  if (currentHash === hash && !href.endsWith('#')) return;
-  window.history.replaceState(window.history.state, '', `${pathname}${search}${hash}`);
 }
 
 export interface Tabs {
@@ -63,7 +57,7 @@ export function useTabs(view: ViewName = 'sessions', place: TabsPlace = {}): Tab
     writeStored(tabsKey, JSON.stringify(state));
   }, [state]);
   useEffect(() => {
-    mirrorIntoAddress(hashOfView(view, tabs.active, window.location.hash));
+    replaceAddressHash(hashOfView(view, tabs.active, window.location.hash));
   }, [view, tabs.active]);
   const openAddressed = useEffectEvent((cardId: number) => {
     dispatch({ type: 'open', cardId, spaceKey });

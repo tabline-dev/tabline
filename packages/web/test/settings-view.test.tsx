@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
@@ -55,6 +55,7 @@ vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
 
 const { SettingsView } = await import('../src/components/SettingsView.tsx');
 const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
+const { settingsHashOf } = await import('../src/workbench/view.ts');
 
 const projects = [
   { id: 1, name: 'alpha', path: '/work/alpha' },
@@ -72,9 +73,22 @@ const storedLayout = (): unknown =>
 
 const idleNotifications = { enabled: false, onToggle: vi.fn(), unavailableReason: null };
 
+type Category = Parameters<typeof settingsHashOf>[0];
+
+function openCategory(category: Category) {
+  window.history.replaceState(null, '', settingsHashOf(category));
+}
+
+const tree = () => screen.getByRole('tree', { name: 'Settings categories' });
+const category = (name: string) => within(tree()).getByRole('treeitem', { name });
+const search = () => screen.getByRole('searchbox', { name: 'Search settings' });
+const sectionTitles = () =>
+  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+
 describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.history.replaceState(null, '', '/');
     addProject.mockReset();
     checkSpaceFolder.mockReset();
     checkSpaceFolder.mockImplementation((path: string) =>
@@ -93,11 +107,13 @@ describe('SettingsView', () => {
     getTelegramStatus.mockReturnValue(new Promise(() => undefined));
   });
 
-  it('shows its groups in order under one heading', () => {
+  it('lists the categories in a tree under the Settings title and shows Appearance first', () => {
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
     expect(
-      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+      within(tree())
+        .getAllByRole('treeitem')
+        .map((item) => item.textContent),
     ).toEqual([
       'Appearance',
       'Notifications',
@@ -107,21 +123,59 @@ describe('SettingsView', () => {
       'Layout',
       'Keyboard shortcuts',
     ]);
+    expect(category('Appearance').getAttribute('aria-selected')).toBe('true');
+    expect(category('Projects').getAttribute('aria-selected')).toBe('false');
+    expect(sectionTitles()).toEqual(['Appearance']);
   });
 
-  it('leaves remote access and Telegram to the Remote view', () => {
+  it('shows the category the address names', () => {
+    openCategory('projects');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
-    expect(screen.queryByRole('region', { name: 'Telegram' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Remote access' })).toBeNull();
-    expect(getTelegramStatus).not.toHaveBeenCalled();
+    expect(category('Projects').getAttribute('aria-selected')).toBe('true');
+    expect(sectionTitles()).toEqual(['Projects']);
   });
 
-  it('shows each group as a panel and each simple setting as a row', () => {
+  it('shows a chosen category and keeps it in the address', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.click(category('Layout'));
+    expect(sectionTitles()).toEqual(['Layout']);
+    expect(category('Layout').getAttribute('aria-selected')).toBe('true');
+    expect(window.location.hash).toBe('#settings/layout');
+  });
+
+  it('follows the address when a link names another category', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    act(() => {
+      window.history.replaceState(null, '', '#settings/shortcuts');
+      window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: window.location.href }));
+    });
+    expect(sectionTitles()).toEqual(['Keyboard shortcuts']);
+  });
+
+  it('moves through the categories with the arrow keys, Home and End', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    expect(category('Appearance').tabIndex).toBe(0);
+    expect(category('Spaces').tabIndex).toBe(-1);
+    category('Appearance').focus();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(category('Appearance'));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(category('Notifications'));
+    expect(sectionTitles()).toEqual(['Notifications']);
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement).toBe(category('Keyboard shortcuts'));
+    await userEvent.keyboard('{ArrowUp}');
+    expect(sectionTitles()).toEqual(['Layout']);
+    await userEvent.keyboard('{Home}');
+    expect(document.activeElement).toBe(category('Appearance'));
+    expect(window.location.hash).toBe('#settings/appearance');
+  });
+
+  it('describes each setting under its label in the order of its category', () => {
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const appearance = group('Appearance');
-    expect(appearance.classList.contains('panel')).toBe(true);
     expect(
-      [...appearance.querySelectorAll('.row-label')].map((label) => label.textContent),
+      [...appearance.querySelectorAll('.setting-label')].map((label) => label.textContent),
     ).toEqual([
       'Theme',
       'Text size',
@@ -129,11 +183,57 @@ describe('SettingsView', () => {
       'Terminal scroll speed',
       'Dictation language',
     ]);
-    expect(group('Notifications').querySelector('.row')).not.toBeNull();
-    expect(group('Layout').querySelector('.row')).not.toBeNull();
+    expect(within(appearance).getByText('Size of the text across the board.')).toBeDefined();
+  });
+
+  it('finds settings across categories and shows them under their category', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'notification');
+    expect(sectionTitles()).toEqual(['Notifications', 'Session states']);
+    expect(
+      within(group('Notifications')).getByRole('checkbox', { name: 'Desktop notifications' }),
+    ).toBeDefined();
+    expect(
+      [...group('Notifications').querySelectorAll('mark')].map((mark) => mark.textContent),
+    ).toContain('notification');
+  });
+
+  it('narrows a category to the settings that match', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'scroll');
+    expect(sectionTitles()).toEqual(['Appearance']);
+    expect(
+      [...group('Appearance').querySelectorAll('.setting-label')].map((label) => label.textContent),
+    ).toEqual(['Terminal scroll speed']);
+  });
+
+  it('says when no setting matches', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'zebra');
+    expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
+    expect(screen.getByText('No settings match “zebra”.')).toBeDefined();
+  });
+
+  it('clears the search with Escape and shows the chosen category again', async () => {
+    openCategory('layout');
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'theme');
+    expect(sectionTitles()).toEqual(['Appearance']);
+    await userEvent.keyboard('{Escape}');
+    expect(search()).toHaveProperty('value', '');
+    expect(sectionTitles()).toEqual(['Layout']);
+  });
+
+  it('leaves the search for the category chosen in the tree', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'theme');
+    await userEvent.click(category('Projects'));
+    expect(search()).toHaveProperty('value', '');
+    expect(sectionTitles()).toEqual(['Projects']);
   });
 
   it('explains each session state next to its indicator', () => {
+    openCategory('states');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const terms = within(group('Session states')).getAllByRole('term');
     expect(terms.map((term) => term.textContent)).toEqual([
@@ -265,6 +365,7 @@ describe('SettingsView', () => {
   });
 
   it('disables the notifications toggle and says why when they are unavailable', () => {
+    openCategory('notifications');
     render(
       <SettingsView
         projects={projects}
@@ -281,6 +382,7 @@ describe('SettingsView', () => {
 
   it('toggles desktop notifications when they are available', async () => {
     const onToggle = vi.fn();
+    openCategory('notifications');
     render(
       <SettingsView
         projects={projects}
@@ -296,7 +398,26 @@ describe('SettingsView', () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
+  it('puts the description of the notifications checkbox beside it, toggling it on a click', async () => {
+    const onToggle = vi.fn();
+    openCategory('notifications');
+    render(
+      <SettingsView
+        projects={projects}
+        spaces={spaces}
+        notifications={{ enabled: false, onToggle, unavailableReason: null }}
+      />,
+    );
+    const description = within(group('Notifications')).getByText(
+      'Show a desktop notification when a session needs you.',
+    );
+    expect(description.closest('label')?.querySelector('input[type="checkbox"]')).not.toBeNull();
+    await userEvent.click(description);
+    expect(onToggle).toHaveBeenCalledOnce();
+  });
+
   it('lists the projects with their paths', () => {
+    openCategory('projects');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const rows = within(group('Projects')).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual(['alpha/work/alpha', 'beta/work/beta']);
@@ -304,6 +425,7 @@ describe('SettingsView', () => {
 
   it('adds a project by its path', async () => {
     addProject.mockResolvedValue({ id: 3, name: 'gamma', path: '/work/gamma' });
+    openCategory('projects');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(within(group('Projects')).getByRole('button', { name: 'Add project' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '/work/gamma');
@@ -327,6 +449,7 @@ describe('SettingsView', () => {
         maximized: 'card',
       }),
     );
+    openCategory('layout');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
     expect(storedLayout()).toEqual(defaultPaneLayout);
@@ -334,12 +457,14 @@ describe('SettingsView', () => {
   });
 
   it('lists the keyboard shortcuts', () => {
+    openCategory('shortcuts');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     expect(within(group('Keyboard shortcuts')).getByText('Ctrl+K')).toBeDefined();
     expect(within(group('Keyboard shortcuts')).getByText('Close tab')).toBeDefined();
   });
 
   it('announces every reset of the pane layout anew', async () => {
+    openCategory('layout');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const reset = screen.getByRole('button', { name: 'Reset pane layout' });
     await userEvent.click(reset);
@@ -350,6 +475,10 @@ describe('SettingsView', () => {
   });
 
   describe('Spaces', () => {
+    beforeEach(() => {
+      openCategory('spaces');
+    });
+
     const entryOf = (name: string) =>
       within(group('Spaces'))
         .getAllByRole('listitem')

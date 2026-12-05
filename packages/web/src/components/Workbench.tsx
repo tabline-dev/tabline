@@ -358,7 +358,7 @@ export function Workbench() {
         </main>
       )}
       {view === 'settings' && (
-        <main className="view view-scroll">
+        <main className="view">
           <SettingsView
             projects={projects}
             spaces={spaces}

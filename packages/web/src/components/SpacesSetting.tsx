@@ -122,9 +122,6 @@ export function SpacesSetting({ spaces }: { readonly spaces: readonly Space[] | 
   };
   return (
     <>
-      <p className="muted">
-        A space groups the cards and sessions of its folders and of every folder inside them.
-      </p>
       {spaces !== null && spaces.length > 0 ? (
         <ul className="settings-spaces">
           {spaces.map((space) => (

@@ -80,23 +80,23 @@ describe('matchingSettings', () => {
 describe('highlightedParts', () => {
   it('marks every place a word of the query appears, whatever the case', () => {
     expect(highlightedParts('Text size', 'T')).toEqual([
-      { text: 'T', matched: true },
-      { text: 'ex', matched: false },
-      { text: 't', matched: true },
-      { text: ' size', matched: false },
+      { start: 0, text: 'T', matched: true },
+      { start: 1, text: 'ex', matched: false },
+      { start: 3, text: 't', matched: true },
+      { start: 4, text: ' size', matched: false },
     ]);
   });
 
   it('joins overlapping matches of several words into one mark', () => {
     expect(highlightedParts('Desktop notifications', 'desk top')).toEqual([
-      { text: 'Desktop', matched: true },
-      { text: ' notifications', matched: false },
+      { start: 0, text: 'Desktop', matched: true },
+      { start: 7, text: ' notifications', matched: false },
     ]);
   });
 
   it('leaves the text whole when nothing matches or the query is blank', () => {
-    expect(highlightedParts('Theme', 'zzz')).toEqual([{ text: 'Theme', matched: false }]);
-    expect(highlightedParts('Theme', ' ')).toEqual([{ text: 'Theme', matched: false }]);
+    expect(highlightedParts('Theme', 'zzz')).toEqual([{ start: 0, text: 'Theme', matched: false }]);
+    expect(highlightedParts('Theme', ' ')).toEqual([{ start: 0, text: 'Theme', matched: false }]);
   });
 });
 
