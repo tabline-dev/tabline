@@ -49,6 +49,7 @@ import {
   requireSomeChange,
   sessionIdParam,
 } from './fields.ts';
+import { folderRoutes } from './folder-api.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { questionRoutes } from './question-api.ts';
@@ -81,6 +82,7 @@ function cardRoute(suffix: string): RegExp {
 
 export const apiRoutes: readonly Route[] = [
   ...spaceRoutes,
+  ...folderRoutes,
   ...questionRoutes,
   ...telegramRoutes,
   ...sessionTelegramRoutes,

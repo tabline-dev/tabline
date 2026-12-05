@@ -68,6 +68,19 @@ export interface SpaceFolderCheck {
   readonly exists: boolean;
 }
 
+export interface FolderEntry {
+  readonly name: string;
+  readonly path: string;
+  readonly hidden: boolean;
+}
+
+export interface FolderListing {
+  readonly path: string;
+  readonly parent: string | null;
+  readonly truncated: boolean;
+  readonly folders: readonly FolderEntry[];
+}
+
 export interface Card {
   readonly id: number;
   readonly projectId: number;

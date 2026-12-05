@@ -42,7 +42,7 @@ export function spaceMembershipSql(pathExpression: string, spaceIdParameter: str
   )`;
 }
 
-function expandedHome(folder: string, home: string): string {
+export function expandedHome(folder: string, home: string): string {
   if (folder === '~') return home;
   if (folder.startsWith('~/')) return join(home, folder.slice(2));
   return folder;

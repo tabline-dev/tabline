@@ -494,6 +494,18 @@ export function undoMachineAdoption(db: DatabaseSync, made: MadeByAdoption): voi
   });
 }
 
+export function listSessionFoldersByRecency(db: DatabaseSync): string[] {
+  return db
+    .prepare(
+      `SELECT coalesce(session.cwd, project.path) AS folder, max(session.last_activity_at) AS last_at
+       FROM session JOIN project ON project.id = session.project_id
+       GROUP BY folder
+       ORDER BY last_at DESC, folder`,
+    )
+    .all()
+    .map((row) => column.text(row, 'folder'));
+}
+
 export function listTrackedSessions(db: DatabaseSync): TrackedSession[] {
   return db
     .prepare(
