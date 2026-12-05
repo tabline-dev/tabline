@@ -2719,6 +2719,11 @@ button.status-item:hover {
   font-size: 0.8125rem;
 }
 
+.phone-usage .usage-bar {
+  grid-template-columns: 6.5rem 1fr 3rem;
+  font-size: 0.8125rem;
+}
+
 .session-settings {
   display: flex;
 }
