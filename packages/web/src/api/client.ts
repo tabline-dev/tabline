@@ -6,6 +6,7 @@ import type {
   CardSummary,
   CardView,
   Device,
+  FolderListing,
   HostKeyOffer,
   HostKeyView,
   ItemPlacement,
@@ -79,7 +80,10 @@ interface Answer {
 }
 
 async function request(method: string, path: string, body?: unknown): Promise<unknown> {
-  const { status, payload } = await send(method, path, body);
+  return payloadOf(await send(method, path, body));
+}
+
+function payloadOf({ status, payload }: Answer): unknown {
   if (status < 200 || status > 299) {
     throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
   }
@@ -147,6 +151,16 @@ export function checkSpaceFolder(path: string): Promise<SpaceFolderCheck> {
     'GET',
     `/api/space-folder?path=${encodeURIComponent(path)}`,
   ) as Promise<SpaceFolderCheck>;
+}
+
+export async function listFolders(path: string): Promise<FolderListing | null> {
+  const answer = await send('GET', `/api/folders?path=${encodeURIComponent(path)}`);
+  if (answer.status === 404) return null;
+  return payloadOf(answer) as FolderListing;
+}
+
+export function listRecentFolders(): Promise<readonly string[]> {
+  return request('GET', '/api/recent-folders') as Promise<readonly string[]>;
 }
 
 export async function deleteSpace(spaceId: number): Promise<void> {

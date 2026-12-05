@@ -18,6 +18,7 @@ const {
   getSessionProcess,
   getTerminalTheme,
   listCards,
+  listFolders,
   listSessions,
   connectSessionTelegram,
   moveSession,
@@ -57,6 +58,17 @@ describe('client requests', () => {
       headers: { authorization: 'Bearer secret' },
       body: null,
     });
+  });
+
+  it('lists the folders at a path, answering nothing for a path that does not exist', async () => {
+    const listing = { path: '/srv', parent: '/', truncated: false, folders: [] };
+    answer(200, listing);
+    expect(await listFolders('~/a b')).toEqual(listing);
+    expect(fetchMock).toHaveBeenCalledWith('/api/folders?path=~%2Fa%20b', expect.anything());
+    answer(404, { error: '/nowhere does not exist' });
+    expect(await listFolders('/nowhere')).toBeNull();
+    answer(403, { error: "/root cannot be read by the board's user" });
+    await expect(listFolders('/root')).rejects.toThrow("/root cannot be read by the board's user");
   });
 
   it('sends no authorization header when there is no token', async () => {
