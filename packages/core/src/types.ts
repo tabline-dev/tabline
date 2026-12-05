@@ -363,3 +363,53 @@ export interface RelayServerView {
   readonly boardRelayVersion: string;
   readonly job: RelayJob | null;
 }
+
+export type AccountPlan = 'free' | 'trial' | 'pro';
+
+export interface CloudPlan {
+  readonly id: string;
+  readonly months: number;
+  readonly price: string;
+}
+
+export interface CloudPayment {
+  readonly id: number;
+  readonly createdAt: string;
+  readonly planId: string;
+  readonly months: number;
+  readonly amount: string;
+  readonly status: string;
+  readonly receiptUrl: string | null;
+}
+
+export interface CloudSession {
+  readonly id: number;
+  readonly name: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly current: boolean;
+}
+
+export interface CloudAccount {
+  readonly email: string;
+  readonly plan: AccountPlan;
+  readonly proUntil: string | null;
+  readonly payments: readonly CloudPayment[];
+  readonly plans: readonly CloudPlan[];
+  readonly sessions: readonly CloudSession[];
+}
+
+export interface AccountView {
+  readonly signedIn: boolean;
+  readonly email: string | null;
+  readonly plan: AccountPlan;
+  readonly proUntil: string | null;
+  readonly payments?: readonly CloudPayment[];
+  readonly plans: readonly CloudPlan[];
+  readonly sessions?: readonly CloudSession[];
+  readonly cloudUrl: string;
+  readonly cloudKey: string | null;
+  readonly offline: boolean;
+  readonly pendingEmail: string | null;
+  readonly viewer: Viewer;
+}

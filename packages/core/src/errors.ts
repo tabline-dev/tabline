@@ -282,3 +282,12 @@ export class DeviceNotFound extends TrackerError {
 }
 
 export class RelayEnrollmentFailed extends TrackerError {}
+
+export class AccountFileInvalid extends TrackerError {
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`${path} is not a valid account file; remove it and sign in again in Profile`);
+    this.path = path;
+  }
+}
