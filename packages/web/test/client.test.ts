@@ -13,6 +13,7 @@ const {
   claimDevice,
   continueSession,
   endSession,
+  setSessionIcon,
   createCard,
   createCardForSession,
   getSessionProcess,
@@ -190,6 +191,16 @@ describe('client requests', () => {
       method: 'POST',
       headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
       body: '{}',
+    });
+  });
+
+  it('asks the server to set or remove the icon of a session', async () => {
+    answer(200, { id: 's1', icon: '🧪' });
+    expect(await setSessionIcon('s1', '🧪')).toEqual({ id: 's1', icon: '🧪' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/icon', {
+      method: 'PUT',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: '{"icon":"🧪"}',
     });
   });
 

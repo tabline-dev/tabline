@@ -19,6 +19,7 @@ export interface SummaryOptions {
   readonly sessionId?: string;
   readonly pausedUntil?: string | null;
   readonly askingMessage?: string | null;
+  readonly icon?: string | null;
   readonly recentDoneSteps?: readonly DoneStep[];
   readonly nextStep?: OpenStep | null;
 }
@@ -69,7 +70,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             lastMessage: options.lastMessage ?? null,
             askingMessage: options.askingMessage ?? null,
             claudeArgs: null,
-            icon: null,
+            icon: options.icon ?? null,
           },
   };
   const { latestSession } = summary;

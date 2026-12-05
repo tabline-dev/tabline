@@ -3533,6 +3533,78 @@ button.status-item:hover {
   flex-basis: 100%;
 }
 
+.session-icon-picker {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.session-icon-picker legend {
+  padding: 0 4px;
+}
+
+.session-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.session-icon-option {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.session-icon-option:hover {
+  background: var(--row-hover);
+}
+
+.session-icon-option[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--row-active);
+}
+
+.session-icon-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-icon-custom label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.session-icon-custom input {
+  flex: 1;
+  min-width: 0;
+  width: 4rem;
+}
+
+.session-icon {
+  flex: none;
+  margin-right: 0.35em;
+  font-style: normal;
+  line-height: 1;
+}
+
 .session-telegram {
   display: flex;
   flex-direction: column;

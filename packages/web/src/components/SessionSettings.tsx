@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
+import { SessionIconPicker } from './SessionIconPicker.tsx';
 import { SheetBar } from './SheetBar.tsx';
 import { Switch } from './Switch.tsx';
 
@@ -29,6 +30,8 @@ export interface SessionSettingsProps {
   readonly onPauseNow: () => void;
   readonly endable: boolean;
   readonly onEndSession: () => void;
+  readonly icon: string | null;
+  readonly onIconChange: ((icon: string | null) => void) | null;
   readonly children?: ReactNode;
 }
 
@@ -76,6 +79,8 @@ export function SessionSettings({
   onPauseNow,
   endable,
   onEndSession,
+  icon,
+  onIconChange,
   children,
 }: SessionSettingsProps) {
   const phone = usePhoneScreen();
@@ -275,6 +280,7 @@ export function SessionSettings({
               </button>
             </fieldset>
           )}
+          {onIconChange !== null && <SessionIconPicker icon={icon} onChange={onIconChange} />}
           {children}
         </div>
       )}

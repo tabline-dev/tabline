@@ -1,5 +1,5 @@
 import type { CardSummary } from '@tracker/core/types';
-import { endSession, pauseSession, updateCard } from '../api/client.ts';
+import { endSession, pauseSession, setSessionIcon, updateCard } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { SessionSettings } from './SessionSettings.tsx';
@@ -12,7 +12,7 @@ export interface TabSessionSettingsProps {
 
 export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsProps) {
   const { card, currentSession, latestSession } = summary;
-  const telegramSession = currentSession ?? latestSession;
+  const namedSession = currentSession ?? latestSession;
   const sessionLive =
     terminalActionOf(currentSession === null ? [] : [currentSession]).kind === 'open';
   const sessionPaused = currentSession?.state === 'paused';
@@ -40,8 +40,16 @@ export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsPro
       onEndSession={() => {
         if (currentSession !== null) perform(() => endSession(currentSession.id));
       }}
+      icon={namedSession?.icon ?? null}
+      onIconChange={
+        namedSession === null
+          ? null
+          : (icon) => {
+              perform(() => setSessionIcon(namedSession.id, icon));
+            }
+      }
     >
-      {telegramSession !== null && <SessionTelegramSection sessionId={telegramSession.id} />}
+      {namedSession !== null && <SessionTelegramSection sessionId={namedSession.id} />}
     </SessionSettings>
   );
 }

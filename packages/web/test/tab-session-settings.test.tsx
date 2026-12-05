@@ -7,6 +7,7 @@ const client = vi.hoisted(() => ({
   updateCard: vi.fn(() => Promise.resolve({})),
   pauseSession: vi.fn(() => Promise.resolve({})),
   endSession: vi.fn(() => Promise.resolve({})),
+  setSessionIcon: vi.fn(() => Promise.resolve({})),
   getTelegramStatus: vi.fn(() => new Promise(() => undefined)),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
 }));
@@ -34,6 +35,7 @@ const runningSession = {
   pauseReason: null,
   contextPercent: null,
   costUsd: null,
+  icon: null,
 } as unknown as Session;
 
 function summaryOf(
@@ -203,5 +205,26 @@ describe('session settings on an editor tab', () => {
     await waitFor(() => {
       expect(onSessionRefusal).toHaveBeenCalledWith('offline');
     });
+  });
+
+  it('gives the session of the card the picked icon', async () => {
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Icon 2 🧪' }));
+    expect(client.setSessionIcon).toHaveBeenCalledWith('s1', '🧪');
+  });
+
+  it('sets the icon of the last session when the card has none running', async () => {
+    const ended = { ...runningSession, state: 'ended' } as Session;
+    renderTabs(summaryOf(1, 'Rate limiter', ended, null));
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Icon 1 🚀' }));
+    expect(client.setSessionIcon).toHaveBeenCalledWith('s1', '🚀');
+  });
+
+  it('offers no icon on a card that never had a session', async () => {
+    renderTabs(summaryOf(1, 'Rate limiter', null));
+    await userEvent.click(gearOf('Rate limiter'));
+    expect(screen.queryByRole('group', { name: 'Ready icons' })).toBeNull();
   });
 });

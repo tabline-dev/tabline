@@ -575,6 +575,10 @@ export function endSession(sessionId: string): Promise<Session> {
   return request('POST', `${sessionPath(sessionId)}/end`, {}) as Promise<Session>;
 }
 
+export function setSessionIcon(sessionId: string, icon: string | null): Promise<Session> {
+  return request('PUT', `${sessionPath(sessionId)}/icon`, { icon }) as Promise<Session>;
+}
+
 export function pauseSession(sessionId: string): Promise<Session> {
   return request('POST', `${sessionPath(sessionId)}/pause`, {}) as Promise<Session>;
 }

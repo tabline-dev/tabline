@@ -15,6 +15,8 @@ function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
     onPauseNow: vi.fn(),
     endable: true,
     onEndSession: vi.fn(),
+    icon: null,
+    onIconChange: vi.fn(),
     ...overrides,
   };
   render(<SessionSettings {...props} />);
@@ -54,6 +56,8 @@ describe('SessionSettings', () => {
           onPauseNow={vi.fn()}
           endable
           onEndSession={vi.fn()}
+          icon={null}
+          onIconChange={null}
         />
       </div>,
     );
@@ -190,6 +194,28 @@ describe('SessionSettings', () => {
     expect(end).toHaveProperty('disabled', true);
     const reason = screen.getByText('End session needs a running session.');
     expect(end.getAttribute('aria-describedby')).toBe(reason.id);
+  });
+});
+
+describe('the icon in SessionSettings', () => {
+  it('passes a picked icon on and shows the one the session has', async () => {
+    const props = renderSettings({ icon: '🦄' });
+    await userEvent.click(gear());
+    expect(screen.getByText('Current icon: 🦄')).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove icon' }));
+    expect(props.onIconChange).toHaveBeenCalledWith(null);
+  });
+
+  it('offers no icon without a session to hold it', async () => {
+    renderSettings({ onIconChange: null });
+    await userEvent.click(gear());
+    expect(screen.queryByRole('group', { name: 'Ready icons' })).toBeNull();
+  });
+
+  it('keeps focus on Auto-send when the dialog opens', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    expect(document.activeElement).toBe(screen.getByRole('switch', { name: 'Auto-send' }));
   });
 });
 
