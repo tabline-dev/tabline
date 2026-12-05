@@ -29,6 +29,17 @@ describe('Page', () => {
     );
     expect(container.firstElementChild?.className).toBe('page settings');
   });
+
+  it('keeps a readable width unless asked to use the full width of the view', () => {
+    const { container, rerender } = render(<Page title="Profile">body</Page>);
+    expect(container.firstElementChild?.classList.contains('page-wide')).toBe(false);
+    rerender(
+      <Page title="Remote" width="full" className="remote">
+        body
+      </Page>,
+    );
+    expect(container.firstElementChild?.className).toBe('page page-wide remote');
+  });
 });
 
 describe('Panel', () => {

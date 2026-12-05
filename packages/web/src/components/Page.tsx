@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react';
 
+export type PageWidth = 'readable' | 'full';
+
 export interface PageProps {
   readonly title: string;
   readonly subtitle?: ReactNode;
   readonly className?: string;
+  readonly width?: PageWidth;
   readonly children: ReactNode;
 }
 
-export function Page({ title, subtitle, className, children }: PageProps) {
+export function Page({ title, subtitle, className, width = 'readable', children }: PageProps) {
+  const classes = ['page', width === 'full' ? 'page-wide' : '', className ?? ''];
   return (
-    <div className={className === undefined ? 'page' : `page ${className}`}>
+    <div className={classes.filter((name) => name !== '').join(' ')}>
       <h1 className="page-title">{title}</h1>
       {subtitle !== undefined && subtitle !== null && <p className="page-subtitle">{subtitle}</p>}
       {children}

@@ -297,6 +297,17 @@ describe('RemoteView', () => {
     ).toBeDefined();
   });
 
+  it('spreads its panels over a grid that uses the full width of the view', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab focusRequest={null} />);
+    const access = screen.getByRole('region', { name: 'Remote access' });
+    expect(access.closest('.page')?.classList.contains('page-wide')).toBe(true);
+    const grid = access.parentElement;
+    expect(grid?.classList.contains('page-grid')).toBe(true);
+    expect(grid?.children).toHaveLength(3);
+    await within(access).findByRole('switch');
+  });
+
   it('says at a glance that nothing is set up yet', async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
     render(<RemoteTab focusRequest={null} />);

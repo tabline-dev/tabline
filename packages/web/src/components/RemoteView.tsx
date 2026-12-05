@@ -68,45 +68,48 @@ export function RemoteView({ focusRequest }: { readonly focusRequest: RemoteFocu
       title="Remote"
       subtitle={remoteSummaryOf({ remote: status, deviceCount, telegram })}
       className="remote"
+      width="full"
     >
-      <Panel
-        id={remotePanelIds.access}
-        focusable
-        title="Remote access"
-        description="Open this board from your phone through a relay."
-      >
-        {status === null ? (
-          loading
-        ) : (
-          <RemoteAccessSetting
-            status={status}
-            onStatus={setStatus}
-            onDeviceCount={setDeviceCount}
-          />
-        )}
-      </Panel>
-      <Panel
-        id={remotePanelIds.server}
-        focusable
-        title="Your own server"
-        description="Run the relay on a server you own."
-      >
-        {status === null ? (
-          loading
-        ) : status.viewer === 'remote' ? (
-          <RelayServerReadOnly />
-        ) : (
-          <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />
-        )}
-      </Panel>
-      <Panel
-        id={remotePanelIds.telegram}
-        focusable
-        title="Telegram"
-        description="Give every session its own Telegram bot."
-      >
-        <TelegramSetting onStatus={followTelegram} />
-      </Panel>
+      <div className="page-grid">
+        <Panel
+          id={remotePanelIds.access}
+          focusable
+          title="Remote access"
+          description="Open this board from your phone through a relay."
+        >
+          {status === null ? (
+            loading
+          ) : (
+            <RemoteAccessSetting
+              status={status}
+              onStatus={setStatus}
+              onDeviceCount={setDeviceCount}
+            />
+          )}
+        </Panel>
+        <Panel
+          id={remotePanelIds.server}
+          focusable
+          title="Your own server"
+          description="Run the relay on a server you own."
+        >
+          {status === null ? (
+            loading
+          ) : status.viewer === 'remote' ? (
+            <RelayServerReadOnly />
+          ) : (
+            <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />
+          )}
+        </Panel>
+        <Panel
+          id={remotePanelIds.telegram}
+          focusable
+          title="Telegram"
+          description="Give every session its own Telegram bot."
+        >
+          <TelegramSetting onStatus={followTelegram} />
+        </Panel>
+      </div>
     </Page>
   );
 }
