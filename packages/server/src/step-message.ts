@@ -53,3 +53,7 @@ export function stepCancelledMessage(cardId: number, step: PlanItem): string {
 export function stepQuestionMessage(cardId: number, step: PlanItem, question: string): string {
   return `Question about step ${String(step.position)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; do not start work on the step.`;
 }
+
+export function planRefreshMessage(cardId: number): string {
+  return `Review our conversation so far against the plan of card #${String(cardId)} (\`trk card show\`). Update the plan with trk so it matches what we have agreed and done: add missing steps (\`trk plan add\`), reword steps whose scope changed (\`trk plan edit\`), check finished ones (\`trk plan check\`), remove steps that were dropped (\`trk plan remove\`), keep the order as the order of work (\`trk plan move\`). Do not start new work; reply with one short line saying what you changed.`;
+}

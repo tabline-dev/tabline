@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  getCard,
   listPlanItems,
   markStepsSent,
   type PlanItem,
@@ -11,7 +12,7 @@ import type { ProcessTable } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { type StepsChoice, stepsMessage } from './step-message.ts';
+import { planRefreshMessage, type StepsChoice, stepsMessage } from './step-message.ts';
 import { pasteIntoPane } from './tmux.ts';
 
 export interface SentSteps {
@@ -44,6 +45,18 @@ export function refuseUnverifiable(reason: string): never {
   );
 }
 
+async function deliverMessage(
+  sender: StepSender,
+  session: Session,
+  message: string,
+): Promise<Delivery> {
+  const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
+  if (pane.kind === 'unverifiable') return { unverifiable: pane.reason };
+  if (pane.kind !== 'session-pane') return pane.kind;
+  const pasted = await pasteIntoPane(pane.tmux, pane.paneId, message);
+  return pasted === 'submitted' ? 'sent' : 'pasted-without-enter';
+}
+
 export async function deliverSteps(
   sender: StepSender,
   session: Session,
@@ -51,11 +64,24 @@ export async function deliverSteps(
   steps: readonly PlanItem[],
   choice: StepsChoice,
 ): Promise<Delivery> {
-  const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
-  if (pane.kind === 'unverifiable') return { unverifiable: pane.reason };
-  if (pane.kind !== 'session-pane') return pane.kind;
-  const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepsMessage(cardId, steps, choice));
-  return pasted === 'submitted' ? 'sent' : 'pasted-without-enter';
+  return await deliverMessage(sender, session, stepsMessage(cardId, steps, choice));
+}
+
+function refuseUndelivered(
+  session: Session | undefined,
+  delivery: Delivery,
+): asserts session is Session {
+  if (typeof delivery === 'object') refuseUnverifiable(delivery.unverifiable);
+  if (delivery === 'other-program') {
+    throw new HttpError(
+      409,
+      'The session pane runs another program, so nothing was sent',
+      'pane-not-session',
+    );
+  }
+  if (session === undefined || delivery === 'no-pane') {
+    throw new HttpError(409, 'Start or open the session first', 'no-live-session');
+  }
 }
 
 function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[]): PlanItem[] {
@@ -80,17 +106,7 @@ async function sendChosenSteps(
   const choice: StepsChoice = itemIds.length === 0 ? 'open-steps' : 'chosen-steps';
   const delivery =
     session === undefined ? 'no-pane' : await deliverSteps(sender, session, cardId, steps, choice);
-  if (typeof delivery === 'object') refuseUnverifiable(delivery.unverifiable);
-  if (delivery === 'other-program') {
-    throw new HttpError(
-      409,
-      'The session pane runs another program, so nothing was sent',
-      'pane-not-session',
-    );
-  }
-  if (session === undefined || delivery === 'no-pane') {
-    throw new HttpError(409, 'Start or open the session first', 'no-live-session');
-  }
+  refuseUndelivered(session, delivery);
   markStepsSent(
     sender.db,
     cardId,
@@ -109,4 +125,24 @@ export async function sendStepsToSession(
   return await sender.sends.hold(session.id, () =>
     sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds),
   );
+}
+
+async function sendPlanRefresh(sender: StepSender, cardId: number): Promise<SentSteps> {
+  const session = currentSessionOfCard(sender.db, cardId);
+  const delivery =
+    session === undefined
+      ? 'no-pane'
+      : await deliverMessage(sender, session, planRefreshMessage(cardId));
+  refuseUndelivered(session, delivery);
+  return { queued: session.state === 'working' };
+}
+
+export async function askSessionToRefreshPlan(
+  sender: StepSender,
+  cardId: number,
+): Promise<SentSteps> {
+  getCard(sender.db, cardId);
+  const session = currentSessionOfCard(sender.db, cardId);
+  if (session === undefined) return await sendPlanRefresh(sender, cardId);
+  return await sender.sends.hold(session.id, () => sendPlanRefresh(sender, cardId));
 }

@@ -1,6 +1,6 @@
 import type { PlanItem } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { stepQuestionMessage, stepsMessage } from '../src/step-message.ts';
+import { planRefreshMessage, stepQuestionMessage, stepsMessage } from '../src/step-message.ts';
 
 function step(position: number, text: string): PlanItem {
   return {
@@ -76,5 +76,13 @@ describe('stepQuestionMessage', () => {
         'Question about step 2 "Patch" on card #6: Which file. Answer it; do not start work on the step.',
       );
     }
+  });
+});
+
+describe('planRefreshMessage', () => {
+  it('asks the session to bring the plan of the card up to date with the conversation and start nothing new', () => {
+    expect(planRefreshMessage(6)).toBe(
+      'Review our conversation so far against the plan of card #6 (`trk card show`). Update the plan with trk so it matches what we have agreed and done: add missing steps (`trk plan add`), reword steps whose scope changed (`trk plan edit`), check finished ones (`trk plan check`), remove steps that were dropped (`trk plan remove`), keep the order as the order of work (`trk plan move`). Do not start new work; reply with one short line saying what you changed.',
+    );
   });
 });

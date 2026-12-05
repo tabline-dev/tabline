@@ -56,7 +56,7 @@ import { questionRoutes } from './question-api.ts';
 import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
 import { remoteRoutes } from './remote-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
-import { sendStepsToSession } from './send-steps.ts';
+import { askSessionToRefreshPlan, sendStepsToSession } from './send-steps.ts';
 import { endSessionFromBoard } from './session-end.ts';
 import {
   keepShownCopy,
@@ -247,6 +247,13 @@ export const apiRoutes: readonly Route[] = [
           optionalIdList(body, 'itemIds') ?? [],
         ),
       ),
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/refresh-plan'),
+    changesData: false,
+    handle: async ({ db, env, processes, sends, params }) =>
+      ok(await askSessionToRefreshPlan({ db, env, processes, sends }, numberParam(params, 0))),
   },
   {
     method: 'POST',
