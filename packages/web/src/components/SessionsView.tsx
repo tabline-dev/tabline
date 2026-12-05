@@ -1,6 +1,6 @@
 import type { UsageSnapshot } from '@tracker/core/types';
 import { type Ref, useEffect, useId, useRef, useState } from 'react';
-import type { TabsState } from '../workbench/tabs.ts';
+import type { ShownTabs } from '../workbench/tabs.ts';
 import { usageIsStale, usageLineOf, usageText } from '../workbench/usage.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
@@ -41,7 +41,7 @@ function focusActiveTabOrEditor(tabStrip: HTMLElement | null, emptyEditor: HTMLE
 
 export interface SessionsViewProps {
   readonly hidden: boolean;
-  readonly tabs: TabsState;
+  readonly tabs: ShownTabs;
   readonly openedByUser: ReadonlySet<number>;
   readonly editorTabOf: (cardId: number) => EditorTab;
   readonly editorTakesFocus: boolean;

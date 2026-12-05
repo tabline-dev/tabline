@@ -1,43 +1,120 @@
+export type SpaceKey = string;
+
+export const everySpaceKey: SpaceKey = 'all';
+
+export function spaceKeyOf(spaceId: number | null): SpaceKey {
+  return spaceId === null ? everySpaceKey : String(spaceId);
+}
+
 export interface TabsState {
+  readonly open: readonly number[];
+  readonly activeBySpace: Readonly<Record<SpaceKey, number>>;
+}
+
+export interface ShownTabs {
   readonly open: readonly number[];
   readonly active: number | null;
 }
 
 export type TabsEvent =
-  | { readonly type: 'open'; readonly cardId: number }
+  | { readonly type: 'open'; readonly cardId: number; readonly spaceKey: SpaceKey }
   | { readonly type: 'add'; readonly cardId: number }
-  | { readonly type: 'close'; readonly cardId: number }
-  | { readonly type: 'move'; readonly cardId: number; readonly toIndex: number };
+  | {
+      readonly type: 'close';
+      readonly cardId: number;
+      readonly spaceKey: SpaceKey;
+      readonly shown: readonly number[];
+    }
+  | {
+      readonly type: 'move';
+      readonly cardId: number;
+      readonly toIndex: number;
+      readonly shown: readonly number[];
+    };
 
-export const emptyTabs: TabsState = { open: [], active: null };
+export const emptyTabs: TabsState = { open: [], activeBySpace: {} };
+
+function shownActiveOf(remembered: number | undefined, shown: readonly number[]): number | null {
+  if (remembered !== undefined && shown.includes(remembered)) return remembered;
+  return shown[0] ?? null;
+}
+
+export function shownTabsOf(
+  state: TabsState,
+  spaceKey: SpaceKey,
+  isShown: (cardId: number) => boolean,
+): ShownTabs {
+  const open = state.open.filter(isShown);
+  return { open, active: shownActiveOf(state.activeBySpace[spaceKey], open) };
+}
+
+function withoutCard(
+  activeBySpace: Readonly<Record<SpaceKey, number>>,
+  cardId: number,
+): Record<SpaceKey, number> {
+  return Object.fromEntries(
+    Object.entries(activeBySpace).filter(([, remembered]) => remembered !== cardId),
+  );
+}
+
+function closeTab(state: TabsState, event: Extract<TabsEvent, { type: 'close' }>): TabsState {
+  if (!state.open.includes(event.cardId)) return state;
+  const open = state.open.filter((cardId) => cardId !== event.cardId);
+  const activeBySpace = withoutCard(state.activeBySpace, event.cardId);
+  const shownActive = shownActiveOf(state.activeBySpace[event.spaceKey], event.shown);
+  if (shownActive !== event.cardId) return { open, activeBySpace };
+  const index = event.shown.indexOf(event.cardId);
+  const shownLeft = event.shown.filter((cardId) => cardId !== event.cardId);
+  const neighbour = shownLeft[index] ?? shownLeft[index - 1];
+  if (neighbour !== undefined) activeBySpace[event.spaceKey] = neighbour;
+  return { open, activeBySpace };
+}
+
+function insertionIndexOf(
+  rest: readonly number[],
+  shownBefore: number | undefined,
+  shownAfter: number | undefined,
+): number | null {
+  if (shownBefore !== undefined) return rest.indexOf(shownBefore) + 1;
+  if (shownAfter !== undefined) return rest.indexOf(shownAfter);
+  return null;
+}
+
+function moveTab(state: TabsState, event: Extract<TabsEvent, { type: 'move' }>): TabsState {
+  if (!state.open.includes(event.cardId)) return state;
+  const others = event.shown.filter((cardId) => cardId !== event.cardId);
+  const toIndex = Math.min(Math.max(event.toIndex, 0), others.length);
+  if (event.shown.indexOf(event.cardId) === toIndex) return state;
+  const rest = state.open.filter((cardId) => cardId !== event.cardId);
+  const insertAt = insertionIndexOf(rest, others[toIndex - 1], others[toIndex]);
+  if (insertAt === null) return state;
+  return {
+    open: [...rest.slice(0, insertAt), event.cardId, ...rest.slice(insertAt)],
+    activeBySpace: state.activeBySpace,
+  };
+}
 
 export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
   switch (event.type) {
     case 'open':
-      if (state.active === event.cardId) return state;
+      if (state.open.includes(event.cardId)) {
+        if (state.activeBySpace[event.spaceKey] === event.cardId) return state;
+        return {
+          open: state.open,
+          activeBySpace: { ...state.activeBySpace, [event.spaceKey]: event.cardId },
+        };
+      }
       return {
-        open: state.open.includes(event.cardId) ? state.open : [...state.open, event.cardId],
-        active: event.cardId,
+        open: [...state.open, event.cardId],
+        activeBySpace: { ...state.activeBySpace, [event.spaceKey]: event.cardId },
       };
     case 'add':
       if (state.open.includes(event.cardId)) return state;
-      return { open: [...state.open, event.cardId], active: state.active ?? event.cardId };
-    case 'close': {
-      const index = state.open.indexOf(event.cardId);
-      if (index === -1) return state;
-      const open = state.open.filter((cardId) => cardId !== event.cardId);
-      if (state.active !== event.cardId) return { open, active: state.active };
-      return { open, active: open[index] ?? open[index - 1] ?? null };
-    }
-    case 'move': {
-      const fromIndex = state.open.indexOf(event.cardId);
-      if (fromIndex === -1) return state;
-      const toIndex = Math.min(Math.max(event.toIndex, 0), state.open.length - 1);
-      if (toIndex === fromIndex) return state;
-      const open = state.open.filter((cardId) => cardId !== event.cardId);
-      open.splice(toIndex, 0, event.cardId);
-      return { open, active: state.active };
-    }
+      return { open: [...state.open, event.cardId], activeBySpace: state.activeBySpace };
+    case 'close':
+      return closeTab(state, event);
+    case 'move':
+      return moveTab(state, event);
   }
 }
 
@@ -53,14 +130,30 @@ function parseJson(raw: string): unknown {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseActiveBySpace(
+  stored: Record<string, unknown>,
+  open: readonly number[],
+): Record<SpaceKey, number> {
+  const { activeBySpace, active } = stored;
+  const entries = isRecord(activeBySpace)
+    ? Object.entries(activeBySpace)
+    : [[everySpaceKey, active] as const];
+  return Object.fromEntries(
+    entries.filter(
+      (entry): entry is [string, number] => isCardId(entry[1]) && open.includes(entry[1]),
+    ),
+  );
+}
+
 export function parseStoredTabs(raw: string | null): TabsState {
   if (raw === null) return emptyTabs;
   const parsed = parseJson(raw);
-  if (typeof parsed !== 'object' || parsed === null) return emptyTabs;
-  const { open: storedOpen, active: storedActive } = parsed as Record<string, unknown>;
-  if (!Array.isArray(storedOpen)) return emptyTabs;
-  const open = [...new Set(storedOpen.filter(isCardId))];
-  const active =
-    isCardId(storedActive) && open.includes(storedActive) ? storedActive : (open.at(-1) ?? null);
-  return { open, active };
+  if (!isRecord(parsed)) return emptyTabs;
+  if (!Array.isArray(parsed['open'])) return emptyTabs;
+  const open = [...new Set(parsed['open'].filter(isCardId))];
+  return { open, activeBySpace: parseActiveBySpace(parsed, open) };
 }

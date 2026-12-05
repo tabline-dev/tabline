@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useState } from 'react';
 import { readStored, writeStored } from './stored.ts';
-import { parseStoredTabs, type TabsState, tabsReducer } from './tabs.ts';
+import {
+  everySpaceKey,
+  parseStoredTabs,
+  type ShownTabs,
+  type SpaceKey,
+  shownTabsOf,
+  type TabsState,
+  tabsReducer,
+} from './tabs.ts';
 import { hashAfterChange, hashOfView, type ViewName } from './view.ts';
 
 const tabsKey = 'tracker.tabs';
@@ -10,10 +18,16 @@ export function cardIdFromHash(hash: string): number | null {
   return match?.[1] === undefined ? null : Number(match[1]);
 }
 
-function initialTabs(): TabsState {
+function initialTabs(spaceKey: SpaceKey): TabsState {
   const stored = parseStoredTabs(readStored(tabsKey));
   const addressed = cardIdFromHash(window.location.hash);
-  return addressed === null ? stored : tabsReducer(stored, { type: 'open', cardId: addressed });
+  return addressed === null
+    ? stored
+    : tabsReducer(stored, { type: 'open', cardId: addressed, spaceKey });
+}
+
+function everyTab(): boolean {
+  return true;
 }
 
 function mirrorIntoAddress(hash: string): void {
@@ -23,28 +37,36 @@ function mirrorIntoAddress(hash: string): void {
 }
 
 export interface Tabs {
-  readonly tabs: TabsState;
+  readonly tabs: ShownTabs;
   readonly hadStoredTabs: boolean;
   readonly openedByUser: ReadonlySet<number>;
-  readonly openCard: (cardId: number) => void;
+  readonly openCard: (cardId: number, inSpace?: SpaceKey) => void;
   readonly addCard: (cardId: number) => void;
   readonly closeCard: (cardId: number) => void;
   readonly moveCard: (cardId: number, toIndex: number) => void;
 }
 
-export function useTabs(view: ViewName = 'sessions'): Tabs {
+export function useTabs(
+  view: ViewName = 'sessions',
+  spaceKey: SpaceKey = everySpaceKey,
+  isShown: (cardId: number) => boolean = everyTab,
+): Tabs {
   const [hadStoredTabs] = useState(() => readStored(tabsKey) !== null);
-  const [tabs, dispatch] = useReducer(tabsReducer, undefined, initialTabs);
+  const [state, dispatch] = useReducer(tabsReducer, spaceKey, initialTabs);
+  const tabs = useMemo(() => shownTabsOf(state, spaceKey, isShown), [state, spaceKey, isShown]);
   useEffect(() => {
-    writeStored(tabsKey, JSON.stringify(tabs));
-  }, [tabs]);
+    writeStored(tabsKey, JSON.stringify(state));
+  }, [state]);
   useEffect(() => {
     mirrorIntoAddress(hashOfView(view, tabs.active));
   }, [view, tabs.active]);
+  const openAddressed = useEffectEvent((cardId: number) => {
+    dispatch({ type: 'open', cardId, spaceKey });
+  });
   useEffect(() => {
     const follow = (event: HashChangeEvent) => {
       const cardId = cardIdFromHash(hashAfterChange(event));
-      if (cardId !== null) dispatch({ type: 'open', cardId });
+      if (cardId !== null) openAddressed(cardId);
     };
     window.addEventListener('hashchange', follow);
     return () => {
@@ -52,24 +74,24 @@ export function useTabs(view: ViewName = 'sessions'): Tabs {
     };
   }, []);
   const [openedByUser, setOpenedByUser] = useState<ReadonlySet<number>>(() => new Set());
-  const openCard = useCallback((cardId: number) => {
+  const openCard = (cardId: number, inSpace: SpaceKey = spaceKey) => {
     setOpenedByUser((opened) => (opened.has(cardId) ? opened : new Set(opened).add(cardId)));
-    dispatch({ type: 'open', cardId });
-  }, []);
+    dispatch({ type: 'open', cardId, spaceKey: inSpace });
+  };
   const addCard = useCallback((cardId: number) => {
     dispatch({ type: 'add', cardId });
   }, []);
-  const closeCard = useCallback((cardId: number) => {
+  const closeCard = (cardId: number) => {
     setOpenedByUser((opened) => {
       if (!opened.has(cardId)) return opened;
       const remaining = new Set(opened);
       remaining.delete(cardId);
       return remaining;
     });
-    dispatch({ type: 'close', cardId });
-  }, []);
-  const moveCard = useCallback((cardId: number, toIndex: number) => {
-    dispatch({ type: 'move', cardId, toIndex });
-  }, []);
+    dispatch({ type: 'close', cardId, spaceKey, shown: tabs.open });
+  };
+  const moveCard = (cardId: number, toIndex: number) => {
+    dispatch({ type: 'move', cardId, toIndex, shown: tabs.open });
+  };
   return { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard };
 }

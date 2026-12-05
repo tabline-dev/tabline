@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { spaceKeyOf } from '../src/workbench/tabs.ts';
 import { cardIdFromHash, useTabs } from '../src/workbench/use-tabs.ts';
 import type { ViewName } from '../src/workbench/view.ts';
 
@@ -44,15 +45,15 @@ describe('useTabs', () => {
     act(() => {
       result.current.openCard(7);
     });
-    expect(storedTabs()).toEqual({ open: [7], active: 7 });
+    expect(storedTabs()).toEqual({ open: [7], activeBySpace: { all: 7 } });
     act(() => {
       result.current.openCard(8);
     });
-    expect(storedTabs()).toEqual({ open: [7, 8], active: 8 });
+    expect(storedTabs()).toEqual({ open: [7, 8], activeBySpace: { all: 8 } });
     act(() => {
       result.current.closeCard(7);
     });
-    expect(storedTabs()).toEqual({ open: [8], active: 8 });
+    expect(storedTabs()).toEqual({ open: [8], activeBySpace: { all: 8 } });
   });
 
   it('marks only the cards the user opened, not restored or added ones', () => {
@@ -131,6 +132,80 @@ describe('useTabs', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(result.current.tabs).toEqual({ open: [7], active: 7 });
+  });
+});
+
+describe('useTabs in a space', () => {
+  const inSpace =
+    (...cardIds: number[]) =>
+    (cardId: number) =>
+      cardIds.includes(cardId);
+  const workTabs = inSpace(1, 3);
+  const homeTabs = inSpace(2, 4);
+
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState(null, '', '/board');
+  });
+
+  it('shows only the tabs of the space, keeping the others open for when it is left', () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 2, 3, 4], active: 2 }));
+    const { result, rerender } = renderHook(
+      ({ spaceKey, isShown }) => useTabs('sessions', spaceKey, isShown),
+      {
+        initialProps: { spaceKey: spaceKeyOf(1), isShown: workTabs },
+      },
+    );
+    expect(result.current.tabs).toEqual({ open: [1, 3], active: 1 });
+    rerender({ spaceKey: spaceKeyOf(null), isShown: () => true });
+    expect(result.current.tabs).toEqual({ open: [1, 2, 3, 4], active: 2 });
+  });
+
+  it('remembers the active tab of each space and stores it', () => {
+    localStorage.setItem('tracker.tabs', JSON.stringify({ open: [1, 2, 3, 4], active: 2 }));
+    const { result, rerender } = renderHook(
+      ({ spaceKey, isShown }) => useTabs('sessions', spaceKey, isShown),
+      {
+        initialProps: { spaceKey: spaceKeyOf(1), isShown: workTabs },
+      },
+    );
+    act(() => {
+      result.current.openCard(3);
+    });
+    rerender({ spaceKey: spaceKeyOf(2), isShown: homeTabs });
+    act(() => {
+      result.current.openCard(4);
+    });
+    expect(window.location.hash).toBe('#card/4');
+    rerender({ spaceKey: spaceKeyOf(1), isShown: workTabs });
+    expect(result.current.tabs).toEqual({ open: [1, 3], active: 3 });
+    expect(window.location.hash).toBe('#card/3');
+    expect(storedTabs()).toEqual({ open: [1, 2, 3, 4], activeBySpace: { all: 2, 1: 3, 2: 4 } });
+  });
+
+  it('opens a card in the space it is named for', () => {
+    const { result } = renderHook(() => useTabs('sessions', spaceKeyOf(1), workTabs));
+    act(() => {
+      result.current.openCard(2, spaceKeyOf(2));
+    });
+    expect(result.current.tabs).toEqual({ open: [], active: null });
+    expect(storedTabs()).toEqual({ open: [2], activeBySpace: { 2: 2 } });
+  });
+
+  it('closes and moves tabs among the shown ones', () => {
+    localStorage.setItem(
+      'tracker.tabs',
+      JSON.stringify({ open: [1, 2, 3, 4], activeBySpace: { 1: 1 } }),
+    );
+    const { result } = renderHook(() => useTabs('sessions', spaceKeyOf(1), workTabs));
+    act(() => {
+      result.current.moveCard(3, 0);
+    });
+    expect(storedTabs()).toEqual({ open: [3, 1, 2, 4], activeBySpace: { 1: 1 } });
+    act(() => {
+      result.current.closeCard(1);
+    });
+    expect(result.current.tabs).toEqual({ open: [3], active: 3 });
   });
 });
 

@@ -763,7 +763,7 @@ describe('Workbench', () => {
     press({ key: 'ArrowLeft', code: 'ArrowLeft', altKey: true, shiftKey: true });
     expect(JSON.parse(localStorage.getItem('tracker.tabs') ?? 'null')).toEqual({
       open: [2, 1, 3],
-      active: 2,
+      activeBySpace: { all: 2 },
     });
   });
 
