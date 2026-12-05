@@ -135,6 +135,14 @@ describe('SettingsView', () => {
     expect(sectionTitles()).toEqual(['Projects']);
   });
 
+  it('writes the category it opens on into the address without a new history entry', () => {
+    window.history.replaceState(null, '', '#settings');
+    const historyLength = window.history.length;
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    expect(window.location.hash).toBe('#settings/appearance');
+    expect(window.history.length).toBe(historyLength);
+  });
+
   it('shows a chosen category and keeps it in the address', async () => {
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     await userEvent.click(category('Layout'));

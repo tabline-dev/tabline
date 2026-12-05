@@ -1011,7 +1011,7 @@ describe('Workbench views', () => {
     expect(screen.getByRole('region', { name: 'Card editor', hidden: true })).toBeDefined();
     await userEvent.click(view('Settings'));
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
-    expect(window.location.hash).toBe('#settings');
+    expect(window.location.hash).toBe('#settings/appearance');
     await userEvent.click(view('Sessions'));
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
     expect(window.location.hash).toBe('#card/1');
