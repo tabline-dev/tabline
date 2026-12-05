@@ -326,6 +326,15 @@ function BuyPro({
           </button>
         ))}
       </div>
+      <p className="profile-legal muted">
+        <a href={`${account.cloudUrl}/offer`} target="_blank" rel="noreferrer">
+          Public offer
+        </a>
+        {' · '}
+        <a href={`${account.cloudUrl}/privacy`} target="_blank" rel="noreferrer">
+          Privacy policy
+        </a>
+      </p>
       {fallbackUrl !== null && (
         <p>
           <a href={fallbackUrl} target="_blank" rel="noreferrer">

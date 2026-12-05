@@ -218,6 +218,17 @@ describe('ProfileView', () => {
     ).toBeDefined();
   });
 
+  it('links the offer and the privacy policy of the cloud under the buy buttons', async () => {
+    getAccount.mockResolvedValue(signedIn);
+    render(<ProfileView />);
+    const offer = await screen.findByRole('link', { name: 'Public offer' });
+    expect(offer.getAttribute('href')).toBe('https://cloud.liubimba.ru/offer');
+    expect(offer.getAttribute('target')).toBe('_blank');
+    expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
+      'https://cloud.liubimba.ru/privacy',
+    );
+  });
+
   it('shows a trial and the free plan', async () => {
     getAccount.mockResolvedValue({
       ...signedIn,
