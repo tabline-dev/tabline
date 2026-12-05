@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createSandbox } from './sandbox.ts';
@@ -25,5 +25,12 @@ describe('starting trk', () => {
     writeFileSync(blocker, 'a file where the cache folder should be');
     const result = sandbox.run(['card', 'list'], { env: { XDG_CACHE_HOME: blocker } });
     expect(result).toMatchObject({ status: 0, stderr: '' });
+  });
+
+  it('runs without the cache and writes nothing in the current folder when HOME is empty', () => {
+    const sandbox = createSandbox();
+    const result = sandbox.run(['card', 'list'], { env: { HOME: '' } });
+    expect(result).toMatchObject({ status: 0, stderr: '' });
+    expect(existsSync(join(sandbox.project, '.cache'))).toBe(false);
   });
 });
