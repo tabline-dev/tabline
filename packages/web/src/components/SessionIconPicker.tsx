@@ -17,7 +17,7 @@ function indexAfterKey(index: number, key: string): number | null {
     case 'ArrowLeft':
       return Math.max(index - 1, 0);
     case 'ArrowDown':
-      return Math.min(index + readySessionIconColumns, last);
+      return index + readySessionIconColumns > last ? index : index + readySessionIconColumns;
     case 'ArrowUp':
       return index - readySessionIconColumns < 0 ? index : index - readySessionIconColumns;
     case 'Home':

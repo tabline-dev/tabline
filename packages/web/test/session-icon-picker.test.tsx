@@ -58,6 +58,15 @@ describe('SessionIconPicker', () => {
     expect(onChange).toHaveBeenCalledWith(readySessionIcons[0]);
   });
 
+  it('stays put on ArrowDown in the last row and on ArrowUp in the first row', async () => {
+    renderPicker();
+    await userEvent.tab();
+    await userEvent.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(option(1));
+    await userEvent.keyboard('{End}{ArrowLeft}{ArrowDown}');
+    expect(document.activeElement).toBe(option(readySessionIcons.length - 1));
+  });
+
   it('keeps one ready emoji in the tab order, the current one when the session has it', async () => {
     renderPicker(readySessionIcons[4]);
     await userEvent.tab();
