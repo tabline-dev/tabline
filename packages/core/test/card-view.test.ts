@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCardView, listCardSummaries } from '../src/card-view.ts';
 import { createCard } from '../src/cards.ts';
 import { addNote } from '../src/notes.ts';
-import { setPlanItemDone } from '../src/plan.ts';
+import { deletePlanItem, listPlanItems, setPlanItemDone } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { recordSession, setSessionState } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -55,6 +55,8 @@ describe('listCardSummaries', () => {
         itemCount: 2,
         latestSession: null,
         currentSession: null,
+        recentDoneSteps: [expect.objectContaining({ text: 'A' }) as unknown],
+        nextStep: expect.objectContaining({ text: 'B' }) as unknown,
       },
     ]);
     expect(listCardSummaries(db)).toHaveLength(2);
@@ -98,5 +100,41 @@ describe('listCardSummaries', () => {
       first.id,
       first.id + 1,
     ]);
+  });
+
+  it('gives the steps done in the last eight days in plan order with when each was done', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['Old', 'Recent', 'Deleted', 'Open'],
+    });
+    for (const position of [1, 2, 3]) setPlanItemDone(db, card.id, position, true, 'user');
+    db.prepare(
+      "UPDATE plan_item SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-9 days') WHERE text = 'Old'",
+    ).run();
+    const deleted = listPlanItems(db, card.id).find((item) => item.text === 'Deleted');
+    deletePlanItem(db, card.id, deleted?.id ?? 0);
+    const [summary] = listCardSummaries(db);
+    expect(summary?.recentDoneSteps.map((step) => step.text)).toEqual(['Recent']);
+    expect(summary?.recentDoneSteps[0]?.doneAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('gives as next step the first open step in plan order, or none when all are done', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['A', 'B', 'C'],
+    });
+    setPlanItemDone(db, card.id, 1, true, 'user');
+    setPlanItemDone(db, card.id, 3, true, 'user');
+    expect(listCardSummaries(db)[0]?.nextStep?.text).toBe('B');
+    setPlanItemDone(db, card.id, 2, true, 'user');
+    expect(listCardSummaries(db)[0]?.nextStep).toBeNull();
   });
 });

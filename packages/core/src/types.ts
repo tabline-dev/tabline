@@ -171,6 +171,17 @@ export interface CardView {
   readonly question: SessionQuestion | null;
 }
 
+export interface DoneStep {
+  readonly id: number;
+  readonly text: string;
+  readonly doneAt: string;
+}
+
+export interface OpenStep {
+  readonly id: number;
+  readonly text: string;
+}
+
 export interface CardSummary {
   readonly card: Card;
   readonly projectName: string;
@@ -178,6 +189,8 @@ export interface CardSummary {
   readonly itemCount: number;
   readonly latestSession: Session | null;
   readonly currentSession: Session | null;
+  readonly recentDoneSteps: readonly DoneStep[];
+  readonly nextStep: OpenStep | null;
 }
 
 export interface SessionSummary {

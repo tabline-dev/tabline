@@ -7,7 +7,7 @@ import { getProject } from './projects.ts';
 import { openQuestionOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
 import { spaceMembershipSql } from './spaces.ts';
-import type { CardSummary, CardView } from './types.ts';
+import type { CardSummary, CardView, DoneStep, OpenStep } from './types.ts';
 
 const summarySql = `
   SELECT card.*,
@@ -52,18 +52,52 @@ function cardSummaryRows(db: DatabaseSync, filter: CardFilter): column.Row[] {
   return db.prepare(`${summarySql}${where} ORDER BY card.updated_at DESC, card.id`).all(...values);
 }
 
+const recentDoneDays = 8;
+
+function recentDoneStepsOf(db: DatabaseSync, cardId: number): DoneStep[] {
+  return db
+    .prepare(
+      `SELECT id, text, done_at FROM plan_item
+       WHERE card_id = ? AND done = 1 AND deleted_at IS NULL
+         AND done_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
+       ORDER BY position`,
+    )
+    .all(cardId, `-${String(recentDoneDays)} days`)
+    .map((row) => ({
+      id: column.integer(row, 'id'),
+      text: column.text(row, 'text'),
+      doneAt: column.text(row, 'done_at'),
+    }));
+}
+
+function nextStepOf(db: DatabaseSync, cardId: number): OpenStep | null {
+  const row = db
+    .prepare(
+      `SELECT id, text FROM plan_item
+       WHERE card_id = ? AND done = 0 AND deleted_at IS NULL
+       ORDER BY position LIMIT 1`,
+    )
+    .get(cardId);
+  return row === undefined
+    ? null
+    : { id: column.integer(row, 'id'), text: column.text(row, 'text') };
+}
+
 export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): CardSummary[] {
   const rows = cardSummaryRows(db, filter);
   return rows.map((row) => {
     const latestSessionId = column.nullableText(row, 'latest_session_id');
     const currentSessionId = column.nullableText(row, 'current_session_id');
+    const card = toCard(row);
     return {
-      card: toCard(row),
+      card,
       projectName: column.text(row, 'project_name'),
       doneCount: column.integer(row, 'done_count'),
       itemCount: column.integer(row, 'item_count'),
       latestSession: latestSessionId === null ? null : getSession(db, latestSessionId),
       currentSession: currentSessionId === null ? null : getSession(db, currentSessionId),
+      recentDoneSteps: recentDoneStepsOf(db, card.id),
+      nextStep: nextStepOf(db, card.id),
     };
   });
 }
