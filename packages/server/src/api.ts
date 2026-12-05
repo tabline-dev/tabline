@@ -31,6 +31,7 @@ import {
   userAuthor,
 } from '@tracker/core';
 import { accountRoutes } from './account-api.ts';
+import { attachmentIdsOf, attachmentRoutes, noteBodyOf, stepTextOf } from './attachment-api.ts';
 import {
   absolutePath,
   itemPlacementOf,
@@ -90,6 +91,7 @@ export const apiRoutes: readonly Route[] = [
   ...remoteRoutes,
   ...accountRoutes,
   ...relayServerRoutes,
+  ...attachmentRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,
@@ -160,7 +162,11 @@ export const apiRoutes: readonly Route[] = [
     changesData: true,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
-      addPlanItem(db, cardId, requiredText(body, 'text'));
+      const attachmentIds = attachmentIdsOf(body);
+      inTransaction(db, () => {
+        const text = stepTextOf(db, cardId, body, attachmentIds);
+        addPlanItem(db, cardId, text, userAuthor, attachmentIds);
+      });
       return created(getCardView(db, cardId));
     },
   },
@@ -261,7 +267,8 @@ export const apiRoutes: readonly Route[] = [
     changesData: true,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
-      addNote(db, cardId, userAuthor, requiredText(body, 'body'));
+      const attachmentIds = attachmentIdsOf(body);
+      addNote(db, cardId, userAuthor, noteBodyOf(body, attachmentIds), attachmentIds);
       return created(getCardView(db, cardId));
     },
   },

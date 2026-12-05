@@ -79,6 +79,24 @@ export function removeStalePendingAttachments(db: DatabaseSync): string[] {
     .map((row) => column.text(row, 'stored_path'));
 }
 
+export function pendingAttachmentsOf(
+  db: DatabaseSync,
+  cardId: number,
+  attachmentIds: readonly number[],
+): Attachment[] {
+  const pending = db.prepare(
+    'SELECT * FROM attachment WHERE id = ? AND card_id = ? AND note_id IS NULL AND plan_item_id IS NULL',
+  );
+  return attachmentIds.map((attachmentId) =>
+    toAttachment(
+      column.requireRow(
+        pending.get(attachmentId, cardId),
+        () => new AttachmentNotPending(cardId, attachmentId),
+      ),
+    ),
+  );
+}
+
 function toAttachment(row: column.Row): Attachment {
   return {
     id: column.integer(row, 'id'),

@@ -1,0 +1,369 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { dirname, join } from 'node:path';
+import {
+  type Attachment,
+  attachmentSizeLimit,
+  type CardView,
+  recordPendingAttachment,
+} from '@tracker/core';
+import { describe, expect, it } from 'vitest';
+import { startTestServer, type TestServer, tempHome } from './harness.ts';
+
+const png = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from('rest of a png'),
+]);
+
+async function boardWithCard(server?: TestServer) {
+  const board = server ?? (await startTestServer());
+  const project = await board.api('POST', '/api/projects', { path: '/work/app' });
+  const projectId = (project.body as { id: number }).id;
+  const created = await board.api('POST', '/api/cards', { projectId, title: 'Fix login' });
+  return { board, cardId: (created.body as CardView).card.id };
+}
+
+function uploadPath(cardId: number, name: string, type = 'application/octet-stream'): string {
+  const query = new URLSearchParams({ name, type });
+  return `/api/cards/${String(cardId)}/attachments?${query.toString()}`;
+}
+
+async function upload(
+  board: TestServer,
+  cardId: number,
+  name: string,
+  data: Buffer,
+  type = 'application/octet-stream',
+): Promise<{ status: number; body: unknown }> {
+  const response = await fetch(`${board.url}${uploadPath(cardId, name, type)}`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${board.token}`,
+      'content-type': 'application/octet-stream',
+    },
+    body: data,
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+async function uploaded(board: TestServer, cardId: number, name: string, data: Buffer) {
+  const response = await upload(board, cardId, name, data);
+  expect(response.status).toBe(201);
+  return response.body as Attachment;
+}
+
+function cardFolder(board: TestServer, cardId: number): string {
+  return join(board.home, 'attachments', String(cardId));
+}
+
+function streamWithoutLength(board: TestServer, path: string, totalBytes: number): Promise<number> {
+  const target = new URL(board.url);
+  return new Promise((resolve, reject) => {
+    const outgoing = httpRequest(
+      {
+        host: target.hostname,
+        port: target.port,
+        method: 'POST',
+        path,
+        headers: {
+          authorization: `Bearer ${board.token}`,
+          'content-type': 'application/octet-stream',
+        },
+      },
+      (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      },
+    );
+    outgoing.on('error', (error) => {
+      reject(error);
+    });
+    const chunk = Buffer.alloc(1024 * 1024, 7);
+    let sent = 0;
+    const pump = () => {
+      while (sent < totalBytes) {
+        sent += chunk.length;
+        if (!outgoing.write(chunk)) {
+          outgoing.once('drain', pump);
+          return;
+        }
+      }
+      outgoing.end();
+    };
+    pump();
+  });
+}
+
+async function served(board: TestServer, attachmentId: number) {
+  const response = await fetch(`${board.url}/api/attachments/${String(attachmentId)}`, {
+    headers: { authorization: `Bearer ${board.token}` },
+  });
+  return { response, data: Buffer.from(await response.arrayBuffer()) };
+}
+
+describe('uploading an attachment', () => {
+  it('keeps the file private on disk and answers a pending record', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await upload(board, cardId, 'screen shot.png', png, 'image/png');
+    expect(response).toMatchObject({
+      status: 201,
+      body: {
+        cardId,
+        noteId: null,
+        planItemId: null,
+        name: 'screen shot.png',
+        mime: 'image/png',
+        size: png.length,
+        createdBy: 'user',
+      },
+    });
+    const { storedPath } = response.body as Attachment;
+    expect(dirname(storedPath)).toBe(cardFolder(board, cardId));
+    expect(storedPath).toMatch(/\/[0-9a-f]{16}-screen_shot\.png$/);
+    expect(readFileSync(storedPath)).toEqual(png);
+    expect(statSync(storedPath).mode & 0o777).toBe(0o600);
+    expect(statSync(cardFolder(board, cardId)).mode & 0o777).toBe(0o700);
+    expect(statSync(join(board.home, 'attachments')).mode & 0o777).toBe(0o700);
+  });
+
+  it('keeps a name that climbs out of the folder inside the card folder', async () => {
+    const { board, cardId } = await boardWithCard();
+    const attachment = await uploaded(board, cardId, '../../../etc/pass wd', png);
+    expect(attachment.name).toBe('pass wd');
+    expect(dirname(attachment.storedPath)).toBe(cardFolder(board, cardId));
+    expect(readdirSync(join(board.home, 'attachments'))).toEqual([String(cardId)]);
+    const backslashed = await uploaded(board, cardId, '..\\..\\evil.png', png);
+    expect(backslashed.name).toBe('evil.png');
+    expect(dirname(backslashed.storedPath)).toBe(cardFolder(board, cardId));
+  });
+
+  it('shortens a long stored name to 80 characters and keeps its extension', async () => {
+    const { board, cardId } = await boardWithCard();
+    const attachment = await uploaded(board, cardId, `${'ж'.repeat(120)}.tar.gz`, png);
+    const storedName = attachment.storedPath.split('/').at(-1) ?? '';
+    const safeName = storedName.slice(17);
+    expect(safeName).toHaveLength(80);
+    expect(safeName).toMatch(/^_+\.gz$/);
+  });
+
+  it('records an unusable browser type as a plain byte stream', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await upload(board, cardId, 'notes.txt', Buffer.from('hi'), 'text/plain\n(x)');
+    expect(response.body).toMatchObject({ mime: 'application/octet-stream' });
+  });
+
+  it('stops an upload that grows past 25 MB and removes the partial file', async () => {
+    const { board, cardId } = await boardWithCard();
+    const status = await streamWithoutLength(
+      board,
+      uploadPath(cardId, 'huge.bin'),
+      attachmentSizeLimit + 2 * 1024 * 1024,
+    );
+    expect(status).toBe(413);
+    expect(readdirSync(cardFolder(board, cardId))).toEqual([]);
+    expect(board.seed.prepare('SELECT * FROM attachment').all()).toEqual([]);
+  });
+
+  it('refuses a declared length over 25 MB before writing anything', async () => {
+    const { board, cardId } = await boardWithCard();
+    const target = new URL(board.url);
+    const status = await new Promise<number>((resolve, reject) => {
+      const outgoing = httpRequest(
+        {
+          host: target.hostname,
+          port: target.port,
+          method: 'POST',
+          path: uploadPath(cardId, 'huge.bin'),
+          headers: {
+            authorization: `Bearer ${board.token}`,
+            'content-length': String(attachmentSizeLimit + 1),
+          },
+        },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode ?? 0);
+        },
+      );
+      outgoing.on('error', reject);
+      outgoing.write('x');
+    });
+    expect(status).toBe(413);
+    expect(existsSync(cardFolder(board, cardId))).toBe(false);
+  });
+
+  it('refuses an upload to a card that does not exist', async () => {
+    const board = await startTestServer();
+    expect((await upload(board, 42, 'a.png', png)).status).toBe(404);
+  });
+
+  it('refuses an upload without the token', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await fetch(`${board.url}${uploadPath(cardId, 'a.png')}`, {
+      method: 'POST',
+      body: png,
+    });
+    expect(response.status).toBe(401);
+    expect(existsSync(cardFolder(board, cardId))).toBe(false);
+  });
+});
+
+describe('attaching uploads', () => {
+  it('shows the uploads on the note written with them', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'log.txt', Buffer.from('trace'));
+    const response = await board.api('POST', `/api/cards/${String(cardId)}/notes`, {
+      body: 'See the log',
+      attachmentIds: [file.id],
+    });
+    expect(response.status).toBe(201);
+    expect((response.body as CardView).notes).toMatchObject([
+      { body: 'See the log', attachments: [{ id: file.id, name: 'log.txt' }] },
+    ]);
+  });
+
+  it('writes a note that is only a photo', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'photo.jpg', png);
+    const response = await board.api('POST', `/api/cards/${String(cardId)}/notes`, {
+      body: '  ',
+      attachmentIds: [file.id],
+    });
+    expect((response.body as CardView).notes).toMatchObject([
+      { body: '', attachments: [{ id: file.id }] },
+    ]);
+  });
+
+  it('still refuses an empty note without files', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await board.api('POST', `/api/cards/${String(cardId)}/notes`, { body: '' });
+    expect(response.status).toBe(400);
+  });
+
+  it('adds a step with an upload and names a step without text after its files', async () => {
+    const { board, cardId } = await boardWithCard();
+    const mockup = await uploaded(board, cardId, 'mockup.png', png);
+    const spec = await uploaded(board, cardId, 'spec.pdf', Buffer.from('%PDF'));
+    const response = await board.api('POST', `/api/cards/${String(cardId)}/items`, {
+      text: '',
+      attachmentIds: [mockup.id, spec.id],
+    });
+    expect((response.body as CardView).items).toMatchObject([
+      { text: 'mockup.png, spec.pdf', attachments: [{ id: mockup.id }, { id: spec.id }] },
+    ]);
+  });
+
+  it('refuses an upload of another card and writes no note', async () => {
+    const { board, cardId } = await boardWithCard();
+    const other = await boardWithCard(board);
+    const file = await uploaded(board, other.cardId, 'secret.png', png);
+    const response = await board.api('POST', `/api/cards/${String(cardId)}/notes`, {
+      body: 'Mine now',
+      attachmentIds: [file.id],
+    });
+    expect(response.status).toBe(400);
+    const view = await board.api('GET', `/api/cards/${String(cardId)}`);
+    expect((view.body as CardView).notes).toEqual([]);
+  });
+
+  it('refuses more than ten files on one step', async () => {
+    const { board, cardId } = await boardWithCard();
+    const ids: number[] = [];
+    for (let index = 0; index < 11; index += 1) {
+      ids.push((await uploaded(board, cardId, `${String(index)}.png`, png)).id);
+    }
+    const response = await board.api('POST', `/api/cards/${String(cardId)}/items`, {
+      text: 'Too many',
+      attachmentIds: ids,
+    });
+    expect(response.status).toBe(400);
+  });
+});
+
+describe('serving an attachment', () => {
+  it('shows an image inline by its bytes, with nosniff and a policy that runs no script', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'shot.bin', png);
+    const { response, data } = await served(board, file.id);
+    expect(response.status).toBe(200);
+    expect(data).toEqual(png);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(response.headers.get('content-disposition')).toMatch(/^inline; /);
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+    );
+  });
+
+  it.each([
+    ['page.html', 'text/html', '<html><script>alert(1)</script></html>'],
+    ['fake.png', 'image/png', '<html><script>alert(1)</script></html>'],
+    [
+      'drawing.svg',
+      'image/svg+xml',
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+    ],
+  ])('serves %s recorded as %s only as a download', async (name, type, content) => {
+    const { board, cardId } = await boardWithCard();
+    const response = await upload(board, cardId, name, Buffer.from(content), type);
+    const { response: answer, data } = await served(board, (response.body as Attachment).id);
+    expect(answer.status).toBe(200);
+    expect(data.toString()).toBe(content);
+    expect(answer.headers.get('content-type')).toBe('application/octet-stream');
+    expect(answer.headers.get('content-disposition')).toMatch(/^attachment; /);
+    expect(answer.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(answer.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+    );
+  });
+
+  it('names the download after the original file', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'отчёт "v2".pdf', Buffer.from('%PDF'));
+    const { response } = await served(board, file.id);
+    expect(response.headers.get('content-disposition')).toBe(
+      `attachment; filename="_______v2_.pdf"; filename*=UTF-8''${encodeURIComponent('отчёт "v2".pdf')}`,
+    );
+  });
+
+  it('refuses without the token and answers 404 for an unknown attachment', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'shot.png', png);
+    expect((await fetch(`${board.url}/api/attachments/${String(file.id)}`)).status).toBe(401);
+    expect((await served(board, file.id + 1)).response.status).toBe(404);
+  });
+});
+
+describe('starting the board', () => {
+  it('removes pending uploads older than a day with their files and keeps the rest', async () => {
+    const home = tempHome();
+    const first = await boardWithCard(await startTestServer({ home }));
+    const stale = await uploaded(first.board, first.cardId, 'stale.png', png);
+    const kept = await uploaded(first.board, first.cardId, 'kept.png', png);
+    await first.board.api('POST', `/api/cards/${String(first.cardId)}/notes`, {
+      body: 'Kept',
+      attachmentIds: [kept.id],
+    });
+    const fresh = recordPendingAttachment(first.board.seed, {
+      cardId: first.cardId,
+      name: 'fresh.png',
+      mime: 'image/png',
+      size: 1,
+      storedPath: join(home, 'attachments', String(first.cardId), 'fresh.png'),
+      createdBy: 'user',
+    });
+    first.board.seed
+      .prepare(
+        "UPDATE attachment SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') WHERE id IN (?, ?)",
+      )
+      .run(stale.id, kept.id);
+    await first.board.close();
+    const second = await startTestServer({ home });
+    const ids = second.seed
+      .prepare('SELECT id FROM attachment ORDER BY id')
+      .all()
+      .map((row) => row['id']);
+    expect(ids).toEqual([kept.id, fresh.id]);
+    expect(existsSync(stale.storedPath)).toBe(false);
+    expect(existsSync(kept.storedPath)).toBe(true);
+  });
+});

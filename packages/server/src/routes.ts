@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Viewer } from '@tracker/core/types';
 import type { AccountService } from './account.ts';
@@ -36,6 +37,7 @@ export interface RouteContext {
   readonly bots: BotPool;
   readonly profileUpdater: ProfileUpdater;
   readonly rawBody: Buffer | null;
+  readonly request: IncomingMessage;
   readonly contentType: string | null;
   readonly remote: RemoteAccess;
   readonly devices: DeviceAccess;
@@ -44,10 +46,17 @@ export interface RouteContext {
   readonly account: AccountService;
 }
 
+export interface ServedFile {
+  readonly path: string;
+  readonly size: number;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
 export interface RouteResult {
   readonly status: number;
   readonly body: unknown;
   readonly file?: { readonly contentType: string; readonly data: Buffer };
+  readonly servedFile?: ServedFile;
 }
 
 export type RouteAccess = 'signed-in' | 'anyone' | 'board-machine';
@@ -57,6 +66,7 @@ export interface Route {
   readonly pattern: RegExp;
   readonly changesData: boolean;
   readonly rawBodyLimit?: number;
+  readonly streamsBody?: boolean;
   readonly access?: RouteAccess;
   readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }

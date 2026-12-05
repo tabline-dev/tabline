@@ -3,6 +3,7 @@ export {
   attachmentsOf,
   getAttachment,
   type PendingAttachmentInput,
+  pendingAttachmentsOf,
   recordPendingAttachment,
   removeStalePendingAttachments,
 } from './attachments.ts';
@@ -83,6 +84,8 @@ export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
 export { schemaVersion } from './migrations.ts';
 export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
 export {
+  attachmentsFolder,
+  cardAttachmentsFolder,
   databasePath,
   errorLogPath,
   telegramAccountPath,

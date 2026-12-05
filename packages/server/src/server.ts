@@ -1,12 +1,16 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, createReadStream, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
-import { basename } from 'node:path';
+import { basename, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import {
+  AttachmentNotFound,
+  AttachmentNotPending,
+  attachmentsFolder,
   beatBoardHeartbeat,
   boardHeartbeatMs,
   CardNotFound,
@@ -23,6 +27,7 @@ import {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  removeStalePendingAttachments,
   SessionNotFound,
   SessionQuestionNotFound,
   SpaceFolderInvalid,
@@ -31,6 +36,7 @@ import {
   SpaceNotFound,
   stopBoardHeartbeat,
   TelegramSignInRefused,
+  TooManyAttachments,
   TrackerError,
 } from '@tracker/core';
 import { type AccountService, createAccountService } from './account.ts';
@@ -64,7 +70,7 @@ import {
   type RemoteAdmission,
 } from './remote-admission.ts';
 import { onlyOnBoardMachine } from './remote-api.ts';
-import { findRoute, type RouteAccess } from './routes.ts';
+import { findRoute, type RouteAccess, type ServedFile } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
@@ -160,6 +166,7 @@ interface Setup {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const token = ensureToken(options.home);
   const db = openDatabase(databasePath(options.home));
+  removeStaleUploads(options.home, db);
   const env = options.env ?? process.env;
   const server = createServer();
   let port: number;
@@ -367,6 +374,22 @@ function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {
   }
 }
 
+function removeStaleUploads(home: string, db: DatabaseSync): void {
+  const folder = `${attachmentsFolder(home)}${sep}`;
+  for (const path of removeStalePendingAttachments(db)) {
+    if (path.startsWith(folder)) rmSync(path, { force: true });
+  }
+}
+
+async function streamFile(
+  response: ServerResponse,
+  status: number,
+  file: ServedFile,
+): Promise<void> {
+  response.writeHead(status, { ...file.headers, 'content-length': String(file.size) });
+  await pipeline(createReadStream(file.path), response);
+}
+
 function startBoardHeartbeat(home: string): () => void {
   const beat = () => {
     try {
@@ -446,6 +469,7 @@ async function handleRequest(
       response.destroy();
       return;
     }
+    if (!request.complete) response.setHeader('connection', 'close');
     sendJson(response, status, {
       error: status === 500 || !(error instanceof Error) ? 'Internal error' : error.message,
       ...(error instanceof HttpError && error.reason !== null ? { reason: error.reason } : {}),
@@ -491,12 +515,15 @@ async function dispatch(
   refuseNewerDatabase(setup.db);
   if (match === null) throw new HttpError(404, 'No such endpoint');
   const rawBodyLimit = match.route.rawBodyLimit;
+  const streamsBody = match.route.streamsBody === true;
   const rawBody =
     rawBodyLimit === undefined || request.method === 'GET'
       ? null
       : await readRawBody(request, rawBodyLimit);
   const body =
-    request.method === 'GET' || rawBodyLimit !== undefined ? {} : await readJsonObject(request);
+    request.method === 'GET' || rawBodyLimit !== undefined || streamsBody
+      ? {}
+      : await readJsonObject(request);
   const result = await match.route.handle({
     db: setup.db,
     params: match.params,
@@ -519,6 +546,7 @@ async function dispatch(
     bots: setup.bots,
     profileUpdater: setup.profileUpdater,
     rawBody,
+    request,
     contentType: request.headers['content-type'] ?? null,
     remote: setup.remote,
     devices: setup.devices,
@@ -526,7 +554,8 @@ async function dispatch(
     viewer: requester.kind === 'remote' ? 'remote' : 'local',
     account: setup.account,
   });
-  if (result.file === undefined) sendJson(response, result.status, result.body);
+  if (result.servedFile !== undefined) await streamFile(response, result.status, result.servedFile);
+  else if (result.file === undefined) sendJson(response, result.status, result.body);
   else sendFile(response, result.status, result.file);
   if (match.route.changesData) setup.announceChange();
 }
@@ -579,6 +608,7 @@ function refuseNewerDatabase(db: DatabaseSync): void {
 function statusOf(error: unknown): number {
   if (error instanceof HttpError) return error.status;
   if (
+    error instanceof AttachmentNotFound ||
     error instanceof CardNotFound ||
     error instanceof PlanItemNotFound ||
     error instanceof NoteNotFound ||
@@ -591,6 +621,8 @@ function statusOf(error: unknown): number {
     return 404;
   }
   if (
+    error instanceof AttachmentNotPending ||
+    error instanceof TooManyAttachments ||
     error instanceof SpaceFolderInvalid ||
     error instanceof SpaceNameMissing ||
     error instanceof SpaceNeedsFolder ||

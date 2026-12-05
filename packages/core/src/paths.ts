@@ -41,3 +41,11 @@ export function telegramBotIdOfFolder(home: string, folder: string): string | nu
   const telegramBotId = basename(resolved);
   return /^[0-9]+$/.test(telegramBotId) ? telegramBotId : null;
 }
+
+export function attachmentsFolder(home: string): string {
+  return join(home, 'attachments');
+}
+
+export function cardAttachmentsFolder(home: string, cardId: number): string {
+  return join(attachmentsFolder(home), String(cardId));
+}
