@@ -245,6 +245,7 @@ function usePaymentWatch(onChange: (account: AccountView) => void) {
     readonly from: string | null;
   } | null>(null);
   const [paidUntil, setPaidUntil] = useState<string | null>(null);
+  const polling = useRef(false);
   useEffect(() => {
     if (watching === null) return;
     const timer = window.setInterval(() => {
@@ -252,16 +253,22 @@ function usePaymentWatch(onChange: (account: AccountView) => void) {
         setWatching(null);
         return;
       }
-      getAccount(true).then(
-        (account) => {
-          onChange(account);
-          if (account.proUntil !== watching.from && account.proUntil !== null) {
-            setPaidUntil(account.proUntil);
-            setWatching(null);
-          }
-        },
-        () => undefined,
-      );
+      if (polling.current) return;
+      polling.current = true;
+      getAccount(true)
+        .then(
+          (account) => {
+            onChange(account);
+            if (account.proUntil !== watching.from && account.proUntil !== null) {
+              setPaidUntil(account.proUntil);
+              setWatching(null);
+            }
+          },
+          () => undefined,
+        )
+        .finally(() => {
+          polling.current = false;
+        });
     }, paymentPollMs);
     return () => {
       window.clearInterval(timer);

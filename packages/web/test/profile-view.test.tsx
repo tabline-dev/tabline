@@ -278,6 +278,23 @@ describe('ProfileView', () => {
     expect(screen.queryByText(/Waiting for the payment/)).toBeNull();
   });
 
+  it('does not ask again while the last check is still waiting for the cloud', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.stubGlobal(
+      'open',
+      vi.fn(() => ({ opener: {}, location: { href: '' }, close: vi.fn() })),
+    );
+    getAccount.mockResolvedValueOnce(signedIn).mockReturnValue(new Promise(() => undefined));
+    buyPro.mockResolvedValue({ confirmationUrl: 'https://yoomoney.ru/checkout/x' });
+    render(<ProfileView />);
+    await userEvent.click(await screen.findByRole('button', { name: '1 месяц 290 ₽' }));
+    await screen.findByText(/Waiting for the payment/);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3 * paymentPollMs);
+    });
+    expect(getAccount.mock.calls.filter(([refresh]) => refresh === true)).toHaveLength(1);
+  });
+
   it('gives a link when the browser blocks the new tab, and closes the tab when buying fails', async () => {
     vi.stubGlobal(
       'open',
