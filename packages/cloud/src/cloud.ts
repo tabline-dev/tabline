@@ -22,6 +22,7 @@ import { signEntitlement } from './entitlement-signing.ts';
 import { type Mailer, signInCodeMessage } from './mailer.ts';
 import type { Npd } from './npd.ts';
 import { createOrderLocks } from './order-locks.ts';
+import { createOwnerAlerts } from './owner-alerts.ts';
 import { createPayments, isTransient } from './payments.ts';
 import { createReceipts } from './receipts.ts';
 import { Refusal } from './refusal.ts';
@@ -51,6 +52,7 @@ export interface CloudServerOptions {
   readonly yookassa?: YooKassa | null;
   readonly yookassaTest?: boolean;
   readonly npd?: Npd | null;
+  readonly ownerEmail?: string | null;
   readonly scheduleTicks?: boolean;
 }
 
@@ -59,6 +61,7 @@ export interface RunningCloud {
   readonly reconcilePayments: () => Promise<void>;
   readonly issueReceipts: () => Promise<void>;
   readonly sendReminders: () => Promise<void>;
+  readonly alertOwner: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -85,6 +88,14 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       ? () => Promise.resolve()
       : createReceipts({ db, npd, mailer: options.mailer, now, log, locks });
   const sendReminders = createReminders({ db, mailer: options.mailer, now, log });
+  const alertOwner = createOwnerAlerts({
+    db,
+    mailer: options.mailer,
+    ownerEmail: options.ownerEmail ?? null,
+    receiptsEnabled,
+    now,
+    log,
+  });
   const payments = createPayments({
     db,
     kassa: options.yookassa ?? null,
@@ -267,12 +278,14 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
           every(5 * 60 * 1000, payments.reconcile, log),
           every(60 * 1000, issueReceipts, log),
           every(60 * 60 * 1000, sendReminders, log),
+          every(60 * 60 * 1000, alertOwner, log),
         ];
   return {
     url: `http://${shownHost}:${String(address.port)}`,
     reconcilePayments: payments.reconcile,
     issueReceipts,
     sendReminders,
+    alertOwner,
     close: () =>
       new Promise<void>((resolve) => {
         for (const tick of ticks) clearInterval(tick);

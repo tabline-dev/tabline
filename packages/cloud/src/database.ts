@@ -123,6 +123,12 @@ const migrations: readonly string[] = [
   ALTER TABLE failed_verification ADD COLUMN wide_ip TEXT NOT NULL DEFAULT '';
   CREATE INDEX failed_verification_by_wide_ip ON failed_verification (wide_ip, failed_at);
   `,
+  `
+  CREATE TABLE owner_alert_sent (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sent_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export class CloudDatabaseNewer extends Error {

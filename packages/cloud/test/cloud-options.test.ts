@@ -40,6 +40,7 @@ describe('cloud settings from the environment', () => {
       yookassa: null,
       yookassaTest: false,
       npdEnabled: false,
+      ownerEmail: null,
     });
   });
 
@@ -85,6 +86,7 @@ describe('cloud settings from the environment', () => {
       yookassa: null,
       yookassaTest: false,
       npdEnabled: false,
+      ownerEmail: null,
     });
   });
 
@@ -114,6 +116,21 @@ describe('cloud settings from the environment', () => {
     expect(() => cloudOptionsOf({ ...required, YOOKASSA_SECRET_KEY: 'secret' })).toThrow(
       /YOOKASSA_SHOP_ID/,
     );
+  });
+
+  it('takes the owner email and refuses one that is not an address', () => {
+    expect(
+      cloudOptionsOf({ ...required, CLOUD_OWNER_EMAIL: 'owner@cloud.example' }).ownerEmail,
+    ).toBe('owner@cloud.example');
+    for (const value of [
+      'owner',
+      'Owner <owner@cloud.example>',
+      'a@b.example\r\nBcc: x@y.example',
+    ]) {
+      expect(() => cloudOptionsOf({ ...required, CLOUD_OWNER_EMAIL: value })).toThrow(
+        /CLOUD_OWNER_EMAIL/,
+      );
+    }
   });
 
   it('refuses switches that are not true or false', () => {

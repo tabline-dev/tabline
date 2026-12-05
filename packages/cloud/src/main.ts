@@ -23,6 +23,7 @@ try {
     yookassa: options.yookassa === null ? null : createYooKassaClient(options.yookassa),
     yookassaTest: options.yookassaTest,
     npd: options.npdEnabled ? createNpdClient() : null,
+    ownerEmail: options.ownerEmail,
   });
   process.stdout.write(`tracker-cloud: ${options.publicUrl} on ${cloud.url}\n`);
   const stop = () => {

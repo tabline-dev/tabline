@@ -256,7 +256,7 @@ export class ReceiptResolveRefused extends Error {
   }
 }
 
-export function resolveUnknownReceipt(
+export function resolveReceipt(
   db: DatabaseSync,
   paymentId: string,
   answer: string,
@@ -265,11 +265,22 @@ export function resolveUnknownReceipt(
   return inTransaction(db, () => {
     const order = orderByPaymentId(db, paymentId);
     if (order === null) throw new ReceiptResolveRefused(`No order has payment ${paymentId}`);
-    if (order.receiptState !== 'unknown') {
-      throw new ReceiptResolveRefused(`The receipt of payment ${paymentId} is not in doubt`);
-    }
     const at = now.getTime();
     const left = kopecksOf(order.amount) - order.refundedKopecks;
+    if (order.receiptState === 'cancel_failed' && answer === 'cancelled') {
+      db.prepare(
+        `UPDATE orders SET receipt_state = ?, receipt_kopecks = ?, receipt_uuid = NULL,
+           receipt_url = NULL, receipt_attempts = 0, receipt_warned = 0, receipt_next_try_at = ?,
+           receipt_since = ?, receipt_error = NULL
+         WHERE id = ?`,
+      ).run(left > 0 ? 'pending' : 'canceled', left, at, at, order.id);
+      return left > 0
+        ? 'the receipt is cancelled and one for the rest will be issued'
+        : 'the receipt is cancelled';
+    }
+    if (order.receiptState !== 'unknown' && order.receiptState !== 'failed') {
+      throw new ReceiptResolveRefused(`The receipt of payment ${paymentId} is not in doubt`);
+    }
     if (answer === 'retry') {
       db.prepare(
         `UPDATE orders SET receipt_state = ?, receipt_kopecks = ?, receipt_attempts = 0,

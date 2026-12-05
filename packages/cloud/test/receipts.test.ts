@@ -3,7 +3,7 @@ import type { CloudServerOptions } from '../src/cloud.ts';
 import { openCloudDatabase } from '../src/database.ts';
 import { createNpdClient, moscowTimeOf } from '../src/npd.ts';
 import { finishNpdLogin, russianPhoneOf, startNpdLogin } from '../src/npd-login.ts';
-import { resolveUnknownReceipt } from '../src/receipts.ts';
+import { resolveReceipt } from '../src/receipts.ts';
 import { minute, start } from './cloud-harness.ts';
 import { type FakeNpd, startFakeNpd } from './fake-npd.ts';
 import {
@@ -291,7 +291,7 @@ describe('a receipt Мой налог may or may not have made', () => {
     await cloud.test.cloud.issueReceipts();
     const uuid = cloud.npd.receipts[0] ?? '';
     const db = openCloudDatabase(cloud.test.stateDir);
-    expect(resolveUnknownReceipt(db, paymentId, uuid, start)).toBe('the receipt is kept');
+    expect(resolveReceipt(db, paymentId, uuid, start)).toBe('the receipt is kept');
     db.close();
     expect((await account(cloud))['payments']).toMatchObject([
       { receiptUrl: `https://lknpd.nalog.ru/api/v1/receipt/${cloud.npd.inn}/${uuid}/print` },
@@ -306,16 +306,112 @@ describe('a receipt Мой налог may or may not have made', () => {
     cloud.npd.swallowedIncomes = 1;
     await cloud.test.cloud.issueReceipts();
     const db = openCloudDatabase(cloud.test.stateDir);
-    expect(resolveUnknownReceipt(db, paymentId, 'retry', cloud.test.now())).toBe(
+    expect(resolveReceipt(db, paymentId, 'retry', cloud.test.now())).toBe(
       'the receipt will be issued again',
     );
-    expect(() => resolveUnknownReceipt(db, paymentId, 'retry', cloud.test.now())).toThrow(
-      /not in doubt/,
-    );
+    expect(() => resolveReceipt(db, paymentId, 'retry', cloud.test.now())).toThrow(/not in doubt/);
     db.close();
     await cloud.test.cloud.issueReceipts();
     expect(incomes(cloud.npd)).toHaveLength(2);
     expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'issued' });
+  });
+});
+
+function ownerMails(cloud: ReceiptCloud) {
+  return cloud.test.mailer.sent.filter((message) => message.to === 'owner@cloud.example');
+}
+
+describe('emails to the owner', () => {
+  it('list a doubtful receipt once a day until it is resolved, without customer emails', async () => {
+    const cloud = await receiptCloud({ ownerEmail: 'owner@cloud.example' });
+    const paymentId = await boughtAndPaid(cloud);
+    cloud.npd.swallowedIncomes = 1;
+    await cloud.test.cloud.issueReceipts();
+    await cloud.test.cloud.alertOwner();
+    await cloud.test.cloud.alertOwner();
+    const [alert] = ownerMails(cloud);
+    expect(ownerMails(cloud)).toHaveLength(1);
+    expect(alert?.subject).toBe('Tracker cloud: receipts need you');
+    expect(alert?.text).toContain(`Order 1 (payment ${paymentId})`);
+    expect(alert?.text).toContain(
+      `npm run receipt-resolve -w @tracker/cloud -- ${paymentId} retry`,
+    );
+    expect(alert?.text).not.toContain('ann@example.com');
+    cloud.test.advance(24 * 60 * minute);
+    await cloud.test.cloud.alertOwner();
+    expect(ownerMails(cloud)).toHaveLength(2);
+    const db = openCloudDatabase(cloud.test.stateDir);
+    resolveReceipt(db, paymentId, 'retry', cloud.test.now());
+    db.close();
+    await cloud.test.cloud.issueReceipts();
+    cloud.test.advance(24 * 60 * minute);
+    await cloud.test.cloud.alertOwner();
+    expect(ownerMails(cloud)).toHaveLength(2);
+  });
+
+  it('list a receipt that failed for good with what to issue by hand', async () => {
+    const cloud = await receiptCloud({ ownerEmail: 'owner@cloud.example' });
+    const paymentId = await boughtAndPaid(cloud);
+    cloud.npd.failures = 1000;
+    for (let hour = 0; hour <= 49; hour += 1) {
+      await cloud.test.cloud.issueReceipts();
+      cloud.test.advance(60 * minute);
+    }
+    await cloud.test.cloud.alertOwner();
+    expect(ownerMails(cloud)[0]?.text).toContain(
+      `Order 1 (payment ${paymentId}): the receipt could not be made for two days. Issue it by hand in Мой налог (income from an individual, "Tracker Pro, 1 мес.", 290.00 RUB)`,
+    );
+    const db = openCloudDatabase(cloud.test.stateDir);
+    expect(resolveReceipt(db, paymentId, 'abcdef1234', cloud.test.now())).toBe(
+      'the receipt is kept',
+    );
+    db.close();
+    expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'issued' });
+  });
+
+  it('list a receipt that could not be cancelled, resolved once cancelled by hand', async () => {
+    const cloud = await receiptCloud({ ownerEmail: 'owner@cloud.example' });
+    const paymentId = await boughtAndPaid(cloud);
+    await cloud.test.cloud.issueReceipts();
+    await notify(cloud, 'refund.succeeded', cloud.kassa.refund(paymentId, '290.00').id);
+    cloud.npd.failures = 1000;
+    for (let hour = 0; hour <= 49; hour += 1) {
+      await cloud.test.cloud.issueReceipts();
+      cloud.test.advance(60 * minute);
+    }
+    await cloud.test.cloud.alertOwner();
+    expect(ownerMails(cloud)[0]?.text).toContain(`${paymentId} cancelled`);
+    const db = openCloudDatabase(cloud.test.stateDir);
+    expect(resolveReceipt(db, paymentId, 'cancelled', cloud.test.now())).toBe(
+      'the receipt is cancelled',
+    );
+    db.close();
+    expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'canceled' });
+  });
+
+  it('say when Мой налог is not signed in while receipts are on', async () => {
+    const cloud = await receiptCloud({ ownerEmail: 'owner@cloud.example' }, false);
+    await cloud.test.cloud.alertOwner();
+    expect(ownerMails(cloud)[0]?.text).toContain('Мой налог is not signed in');
+  });
+
+  it('are not sent for a YooKassa test shop, without problems or without an owner address', async () => {
+    const testShop = await receiptCloud(
+      { ownerEmail: 'owner@cloud.example', yookassaTest: true },
+      false,
+    );
+    await testShop.test.cloud.alertOwner();
+    expect(ownerMails(testShop)).toEqual([]);
+    const healthy = await receiptCloud({ ownerEmail: 'owner@cloud.example' });
+    await boughtAndPaid(healthy);
+    await healthy.test.cloud.issueReceipts();
+    await healthy.test.cloud.alertOwner();
+    expect(ownerMails(healthy)).toEqual([]);
+    const ownerless = await receiptCloud({}, false);
+    await ownerless.test.cloud.alertOwner();
+    expect(
+      ownerless.test.mailer.sent.filter((message) => message.subject.includes('need you')),
+    ).toEqual([]);
   });
 });
 

@@ -38,6 +38,7 @@ export interface CloudOptions {
   readonly yookassa: YooKassaShop | null;
   readonly yookassaTest: boolean;
   readonly npdEnabled: boolean;
+  readonly ownerEmail: string | null;
 }
 
 export interface YooKassaShop {
@@ -69,6 +70,7 @@ export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
     yookassa: yookassaShopOf(env),
     yookassaTest: switchOf(env, 'YOOKASSA_TEST'),
     npdEnabled: switchOf(env, 'NPD_ENABLED'),
+    ownerEmail: ownerEmailOf(textOf(env, 'CLOUD_OWNER_EMAIL')),
   };
 }
 
@@ -222,4 +224,12 @@ function countOf(env: NodeJS.ProcessEnv, name: string, fallback: number, largest
     );
   }
   return count;
+}
+
+function ownerEmailOf(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  if (!bareAddress.test(raw)) {
+    throw new CloudSettingInvalid(`CLOUD_OWNER_EMAIL must be one address like owner@example.com`);
+  }
+  return raw;
 }
