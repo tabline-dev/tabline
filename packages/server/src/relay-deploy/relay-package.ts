@@ -21,6 +21,16 @@ export const relayPackageFolder = fileURLToPath(
   new URL('../', import.meta.resolve('@tracker/relay/protocol')),
 );
 
+export const cloudPackageFolder = fileURLToPath(new URL('../../../cloud/', import.meta.url));
+
+interface PackedWorkspace {
+  readonly folder: string;
+  readonly contents: readonly string[];
+}
+
+const relayWorkspace: PackedWorkspace = { folder: relayPackageFolder, contents: ['src'] };
+const cloudWorkspace: PackedWorkspace = { folder: cloudPackageFolder, contents: ['src', 'pages'] };
+
 interface Manifest {
   readonly version: string;
   readonly dependencies: Readonly<Record<string, string>>;
@@ -35,12 +45,23 @@ interface RelayFile {
 let cachedVersion: string | null = null;
 
 export function relayBuildVersion(): string {
-  cachedVersion ??= versionOf(relayFiles());
+  cachedVersion ??= versionOf(relayWorkspace, workspaceFiles(relayWorkspace));
   return cachedVersion;
 }
 
-export async function packRelay(output: string): Promise<{ readonly sha256: string }> {
-  const files = relayFiles();
+export function packRelay(output: string): Promise<{ readonly sha256: string }> {
+  return packWorkspace(relayWorkspace, output);
+}
+
+export function packCloud(output: string): Promise<{ readonly sha256: string }> {
+  return packWorkspace(cloudWorkspace, output);
+}
+
+async function packWorkspace(
+  workspace: PackedWorkspace,
+  output: string,
+): Promise<{ readonly sha256: string }> {
+  const files = workspaceFiles(workspace);
   const stage = mkdtempSync(join(tmpdir(), 'trk-relay-pack-'));
   try {
     for (const file of files) {
@@ -48,10 +69,10 @@ export async function packRelay(output: string): Promise<{ readonly sha256: stri
       mkdirSync(dirname(target), { recursive: true });
       cpSync(file.source, target);
     }
-    const manifest = manifestOf(join(relayPackageFolder, 'package.json'));
+    const manifest = manifestOf(join(workspace.folder, 'package.json'));
     writeFileSync(
       join(stage, 'package.json'),
-      `${JSON.stringify({ ...manifest.raw, version: versionOf(files) }, null, 2)}\n`,
+      `${JSON.stringify({ ...manifest.raw, version: versionOf(workspace, files) }, null, 2)}\n`,
     );
     await runFile('tar', ['-czf', output, '-C', stage, '.']);
   } finally {
@@ -60,13 +81,15 @@ export async function packRelay(output: string): Promise<{ readonly sha256: stri
   return { sha256: createHash('sha256').update(readFileSync(output)).digest('hex') };
 }
 
-function relayFiles(): RelayFile[] {
-  const manifest = manifestOf(join(relayPackageFolder, 'package.json'));
-  const own = filesUnder(relayPackageFolder, 'src').map((path) => ({
-    path,
-    source: join(relayPackageFolder, path),
-  }));
-  const resolve = createRequire(join(relayPackageFolder, 'package.json'));
+function workspaceFiles(workspace: PackedWorkspace): RelayFile[] {
+  const manifest = manifestOf(join(workspace.folder, 'package.json'));
+  const own = workspace.contents.flatMap((folder) =>
+    filesUnder(workspace.folder, folder).map((path) => ({
+      path,
+      source: join(workspace.folder, path),
+    })),
+  );
+  const resolve = createRequire(join(workspace.folder, 'package.json'));
   const dependencies = Object.keys(manifest.dependencies).flatMap((name) => {
     const manifestPath = resolve.resolve(`${name}/package.json`);
     const folder = dirname(manifestPath);
@@ -79,13 +102,13 @@ function relayFiles(): RelayFile[] {
     }));
   });
   return [
-    { path: 'package.json', source: join(relayPackageFolder, 'package.json') },
+    { path: 'package.json', source: join(workspace.folder, 'package.json') },
     ...own,
     ...dependencies,
   ].sort((left, right) => left.path.localeCompare(right.path));
 }
 
-function versionOf(files: readonly RelayFile[]): string {
+function versionOf(workspace: PackedWorkspace, files: readonly RelayFile[]): string {
   const hash = createHash('sha256');
   for (const file of files) {
     hash.update(file.path);
@@ -93,7 +116,7 @@ function versionOf(files: readonly RelayFile[]): string {
     hash.update(readFileSync(file.source));
     hash.update('\0');
   }
-  const { version } = manifestOf(join(relayPackageFolder, 'package.json'));
+  const { version } = manifestOf(join(workspace.folder, 'package.json'));
   return `${version}+${hash.digest('hex').slice(0, 12)}`;
 }
 

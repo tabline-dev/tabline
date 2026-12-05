@@ -1,0 +1,28 @@
+[Unit]
+Description=tracker cloud
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tracker-cloud
+Group=tracker-cloud
+EnvironmentFile=/etc/tracker-cloud/env
+WorkingDirectory=/opt/tracker-cloud/app
+ExecStart=/opt/tracker-cloud/node/bin/node /opt/tracker-cloud/app/src/main.ts
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/tracker-cloud
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

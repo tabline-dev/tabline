@@ -91,20 +91,20 @@ const secretNotice = [
   'echo "Next, on your machine: trk remote connect https://$domain"',
 ].join('\n');
 
-function requireDomain(domain: string): string {
+export function requireDomain(domain: string): string {
   if (!isDomainName(domain)) throw new Error(`${domain} is not a domain name`);
   return domain;
 }
 
-function template(name: string): string {
+export function template(name: string): string {
   return readFileSync(new URL(`./templates/${name}`, import.meta.url), 'utf8');
 }
 
-function withDomain(name: string, domain: string): string {
+export function withDomain(name: string, domain: string): string {
   return template(name).replaceAll('__DOMAIN__', () => domain);
 }
 
-function fill(text: string, values: Readonly<Record<string, string>>): string {
+export function fill(text: string, values: Readonly<Record<string, string>>): string {
   return Object.entries(values).reduce(
     (filled, [placeholder, value]) => filled.replaceAll(placeholder, () => value),
     text,
