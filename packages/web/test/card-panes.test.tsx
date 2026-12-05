@@ -432,6 +432,17 @@ describe('CardPanes', () => {
       expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
     });
 
+    it('switches panes with icon buttons named by their title, as the activity bar does', () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      for (const name of ['Card', 'Notes', 'Terminal']) {
+        const button = paneSwitch(name);
+        expect(button.getAttribute('title')).toBe(name);
+        expect(button.textContent).toBe('');
+        expect(button.querySelector('svg.activity-icon')).not.toBeNull();
+      }
+    });
+
     it('offers no maximize and no pane menu, since one pane always fills the screen', () => {
       emulateScreenWidth(390);
       renderPanes();

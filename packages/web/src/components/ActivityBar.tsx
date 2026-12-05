@@ -1,55 +1,37 @@
 import type { ReactNode } from 'react';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import type { ViewName } from '../workbench/view.ts';
-
-function ViewIcon({ children }: { readonly children: ReactNode }) {
-  return (
-    <svg
-      className="activity-icon"
-      width="22"
-      height="22"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
+import { ActivityIcon } from './ActivityIcon.tsx';
 
 const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
   dashboard: (
-    <ViewIcon>
+    <ActivityIcon>
       <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
       <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
       <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
       <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-    </ViewIcon>
+    </ActivityIcon>
   ),
   sessions: (
-    <ViewIcon>
+    <ActivityIcon>
       <rect x="2.5" y="4" width="19" height="16" rx="2" />
       <path d="M6.5 9.5l3 2.5-3 2.5" />
       <path d="M12 15h5" />
-    </ViewIcon>
+    </ActivityIcon>
   ),
   settings: (
-    <ViewIcon>
+    <ActivityIcon>
       <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
       <circle cx="15" cy="6" r="2" />
       <circle cx="9" cy="12" r="2" />
       <circle cx="17" cy="18" r="2" />
-    </ViewIcon>
+    </ActivityIcon>
   ),
   profile: (
-    <ViewIcon>
+    <ActivityIcon>
       <circle cx="12" cy="8.5" r="3.5" />
       <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
-    </ViewIcon>
+    </ActivityIcon>
   ),
 };
 
@@ -110,10 +92,10 @@ export function ActivityBar({ view, waitingCount, onSelect, onOpenPicker }: Acti
           aria-label="Open a card"
           onClick={onOpenPicker}
         >
-          <ViewIcon>
+          <ActivityIcon>
             <circle cx="10.5" cy="10.5" r="6" />
             <path d="M15 15l5.5 5.5" />
-          </ViewIcon>
+          </ActivityIcon>
           <span className="activity-label" aria-hidden="true">
             Open a card
           </span>

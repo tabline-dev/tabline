@@ -2643,14 +2643,14 @@ button.status-item:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 6px 8px 6px 12px;
+  padding: 0 8px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-sunk);
 }
 
 .pane-chooser {
-  flex: 1;
   display: flex;
+  gap: 2px;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -2658,35 +2658,29 @@ button.status-item:hover {
 }
 
 .pane-chooser-option {
-  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 48px;
   min-height: 44px;
+  padding: 0;
+  border: none;
   border-radius: 0;
-  background: var(--surface);
+  background: none;
   color: var(--muted);
 }
 
-.pane-chooser-option:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.pane-chooser-option:not(:first-child) {
-  border-left: none;
-}
-
-.pane-chooser-option:last-child {
-  border-radius: 0 6px 6px 0;
+.pane-chooser-option:hover {
+  color: var(--text);
 }
 
 .pane-chooser-option[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .pane-chooser-option:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -4px;
 }
 
 .terminal-pane {

@@ -28,6 +28,7 @@ import { paneLayoutSetting, phonePanesSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
+import { ActivityIcon } from './ActivityIcon.tsx';
 import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
 import { Splitter } from './Splitter.tsx';
 
@@ -35,6 +36,31 @@ const paneTitles: Readonly<Record<PaneName, string>> = {
   card: 'Card',
   notes: 'Notes',
   terminal: 'Terminal',
+};
+
+const paneIcons: Readonly<Record<PaneName, ReactNode>> = {
+  card: (
+    <ActivityIcon>
+      <path d="M10 6.5h10M10 12h10M10 17.5h10" />
+      <path d="M3.5 6.5l1.5 1.5 2.5-3" />
+      <path d="M3.5 12l1.5 1.5 2.5-3" />
+      <rect x="3.5" y="15.5" width="4" height="4" rx="1" />
+    </ActivityIcon>
+  ),
+  notes: (
+    <ActivityIcon>
+      <path d="M5 3.5h10l4 4v13H5z" />
+      <path d="M15 3.5v4h4" />
+      <path d="M8.5 12h7M8.5 16h5" />
+    </ActivityIcon>
+  ),
+  terminal: (
+    <ActivityIcon>
+      <rect x="2.5" y="4" width="19" height="16" rx="2" />
+      <path d="M6.5 9.5l3 2.5-3 2.5" />
+      <path d="M12 15h5" />
+    </ActivityIcon>
+  ),
 };
 
 const fullRegion: Region = { left: 0, top: 0, width: 100, height: 100 };
@@ -111,12 +137,14 @@ function PaneSwitch({ shown, onShow }: PaneSwitchProps) {
           key={pane}
           type="button"
           className="pane-chooser-option"
+          title={paneTitles[pane]}
+          aria-label={paneTitles[pane]}
           aria-pressed={shown === pane}
           onClick={() => {
             onShow(pane);
           }}
         >
-          {paneTitles[pane]}
+          {paneIcons[pane]}
         </button>
       ))}
     </fieldset>
