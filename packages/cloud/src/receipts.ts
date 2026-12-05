@@ -12,6 +12,7 @@ import {
   receiptUrlOf,
   refundComment,
 } from './npd.ts';
+import { npdLoginCommand, receiptResolveCommand } from './operator-commands.ts';
 import type { OrderLocks } from './order-locks.ts';
 import {
   kopecksOf,
@@ -174,7 +175,7 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
       `tracker-cloud: OWNER ACTION Мой налог did not answer whether it made the receipt for payment ${payment} ` +
         `(income from an individual, "${serviceNameOf(order.months)}", ${rublesOf(kopecks)} RUB, ` +
         `${moscowTimeOf(operationTimeOf(order, now()))}). Look for it in Мой налог, then run ` +
-        `"npm run receipt-resolve -w @tracker/cloud -- ${payment} <receipt uuid>" to keep it, ` +
+        `"${receiptResolveCommand} ${payment} <receipt uuid>" to keep it, ` +
         `or "... ${payment} retry" if there is none`,
     );
   };
@@ -219,7 +220,9 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
     const auth = storedNpdAuth(db);
     if (auth === null) {
       if (!toldNotSignedIn) {
-        log('tracker-cloud: receipts are on but Мой налог is not signed in; run npd-login');
+        log(
+          `tracker-cloud: OWNER ACTION receipts are on but Мой налог is not signed in; on the server run: ${npdLoginCommand}`,
+        );
         toldNotSignedIn = true;
       }
       return;

@@ -13,6 +13,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
+  npdLoginCommand as cloudNpdLoginCommand,
+  receiptResolveCommand as cloudReceiptResolveCommand,
+} from '../../cloud/src/operator-commands.ts';
+import {
   CloudAnswerInvalid,
   cloudDeploySteps,
   cloudInstallScript,
@@ -22,6 +26,7 @@ import {
   cloudUninstallScript,
   cloudUploadCommand,
   npdLoginCommand,
+  receiptResolveCommand,
 } from '../src/relay-deploy/cloud-scripts.ts';
 import { packCloud } from '../src/relay-deploy/relay-package.ts';
 import { installScript, runRemoteScriptCommand } from '../src/relay-deploy/remote-scripts.ts';
@@ -461,6 +466,16 @@ describe('the cloud next to a relay on one server', () => {
     expect(cloud).toContain('relay_node=/opt/tracker-relay/node-$node_version-linux-x64');
     expect(cloud).toMatch(
       /if \[ -x "\$relay_node\/bin\/node" \]; then\s+cp -a "\$relay_node" "\$download\/node-\$node_version-linux-x64"\s+else\s+curl /,
+    );
+  });
+});
+
+describe('the commands the owner runs on the server', () => {
+  it('are the same in the deploy and in the cloud messages, and use the installed Node and app', () => {
+    expect(npdLoginCommand).toBe(cloudNpdLoginCommand);
+    expect(receiptResolveCommand).toBe(cloudReceiptResolveCommand);
+    expect(npdLoginCommand).toBe(
+      'runuser -u tracker-cloud -- /opt/tracker-cloud/node/bin/node /opt/tracker-cloud/app/src/npd-login-cli.ts',
     );
   });
 });

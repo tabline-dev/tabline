@@ -3,6 +3,7 @@ import { serviceNameOf } from './account-emails.ts';
 import { integer, nullableText, text } from './columns.ts';
 import type { Mailer } from './mailer.ts';
 import { refundComment } from './npd.ts';
+import { npdLoginCommand, receiptResolveCommand } from './operator-commands.ts';
 import { kopecksOf, rublesOf } from './orders.ts';
 import { storedNpdAuth } from './receipts.ts';
 
@@ -16,13 +17,13 @@ export interface OwnerAlertsOptions {
 }
 
 const alertIntervalMs = 24 * 60 * 60 * 1000;
-const resolve = 'npm run receipt-resolve -w @tracker/cloud --';
+const resolve = receiptResolveCommand;
 
 export function ownerProblemsOf(db: DatabaseSync, receiptsEnabled: boolean): string[] {
   const problems: string[] = [];
   if (receiptsEnabled && storedNpdAuth(db) === null) {
     problems.push(
-      'Мой налог is not signed in, so no receipts are made. On the server run: sudo -u tracker-cloud npm run npd-login -w @tracker/cloud',
+      `Мой налог is not signed in, so no receipts are made. On the server run: ${npdLoginCommand}`,
     );
   }
   const rows = db

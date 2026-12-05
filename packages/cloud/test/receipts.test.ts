@@ -3,6 +3,7 @@ import type { CloudServerOptions } from '../src/cloud.ts';
 import { openCloudDatabase } from '../src/database.ts';
 import { createNpdClient, moscowTimeOf } from '../src/npd.ts';
 import { finishNpdLogin, russianPhoneOf, startNpdLogin } from '../src/npd-login.ts';
+import { receiptResolveCommand } from '../src/operator-commands.ts';
 import { resolveReceipt } from '../src/receipts.ts';
 import { minute, start } from './cloud-harness.ts';
 import { type FakeNpd, startFakeNpd } from './fake-npd.ts';
@@ -281,7 +282,7 @@ describe('a receipt Мой налог may or may not have made', () => {
     expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'unknown' });
     const owner = cloud.test.logged.filter((line) => line.includes('OWNER ACTION'));
     expect(owner).toHaveLength(1);
-    expect(owner[0]).toContain(`receipt-resolve -w @tracker/cloud -- ${paymentId}`);
+    expect(owner[0]).toContain(`${receiptResolveCommand} ${paymentId}`);
   });
 
   it('is kept when the owner gives its uuid', async () => {
@@ -333,9 +334,7 @@ describe('emails to the owner', () => {
     expect(ownerMails(cloud)).toHaveLength(1);
     expect(alert?.subject).toBe('Tracker cloud: receipts need you');
     expect(alert?.text).toContain(`Order 1 (payment ${paymentId})`);
-    expect(alert?.text).toContain(
-      `npm run receipt-resolve -w @tracker/cloud -- ${paymentId} retry`,
-    );
+    expect(alert?.text).toContain(`${receiptResolveCommand} ${paymentId} retry`);
     expect(alert?.text).not.toContain('ann@example.com');
     cloud.test.advance(24 * 60 * minute);
     await cloud.test.cloud.alertOwner();
