@@ -24,6 +24,7 @@ import type { Npd } from './npd.ts';
 import { createPayments, isTransient } from './payments.ts';
 import { createReceipts } from './receipts.ts';
 import { Refusal } from './refusal.ts';
+import { createReminders } from './reminders.ts';
 import { codeHasherOf, issueSignInCode, redeemSignInCode } from './sign-in-codes.ts';
 import { type YooKassa, yookassaIdPattern } from './yookassa.ts';
 import { isYooKassaAddress } from './yookassa-addresses.ts';
@@ -49,6 +50,7 @@ export interface RunningCloud {
   readonly url: string;
   readonly reconcilePayments: () => Promise<void>;
   readonly issueReceipts: () => Promise<void>;
+  readonly sendReminders: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -73,6 +75,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     npd === null || !receiptsEnabled
       ? () => Promise.resolve()
       : createReceipts({ db, npd, mailer: options.mailer, now, log });
+  const sendReminders = createReminders({ db, mailer: options.mailer, now, log });
   const payments = createPayments({
     db,
     kassa: options.yookassa ?? null,
@@ -236,11 +239,16 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   const ticks =
     options.scheduleTicks === false
       ? []
-      : [every(5 * 60 * 1000, payments.reconcile, log), every(60 * 1000, issueReceipts, log)];
+      : [
+          every(5 * 60 * 1000, payments.reconcile, log),
+          every(60 * 1000, issueReceipts, log),
+          every(24 * 60 * 60 * 1000, sendReminders, log),
+        ];
   return {
     url: `http://${shownHost}:${String(address.port)}`,
     reconcilePayments: payments.reconcile,
     issueReceipts,
+    sendReminders,
     close: () =>
       new Promise<void>((resolve) => {
         for (const tick of ticks) clearInterval(tick);

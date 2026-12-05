@@ -105,7 +105,7 @@ describe('a payment notification from YooKassa', () => {
     const [mail] = mailsWith(paying, 'Оплата Tracker Pro получена');
     expect(mail?.to).toBe('ann@example.com');
     expect(mail?.text).toBe(
-      'Оплата получена: Tracker Pro, 3 мес.\nPro действует до 10 апреля 2027 г.',
+      'Оплата получена: Tracker Pro, 3 мес.\nPro действует до 10 апреля 2027.',
     );
   });
 

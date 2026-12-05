@@ -8,7 +8,7 @@ const russianDate = new Intl.DateTimeFormat('ru-RU', {
 });
 
 export function russianDateOf(time: number): string {
-  return russianDate.format(new Date(time));
+  return russianDate.format(new Date(time)).replace(/\s*г\.$/u, '');
 }
 
 export function serviceNameOf(months: number): string {
@@ -23,7 +23,7 @@ export function paymentReceivedMessage(
 ): MailMessage {
   const lines = [
     `Оплата получена: ${serviceNameOf(months)}`,
-    `Pro действует до ${russianDateOf(proUntil)}`,
+    `Pro действует до ${russianDateOf(proUntil)}.`,
     ...(receiptComing ? ['Чек придёт отдельным письмом.'] : []),
   ];
   return { to, subject: 'Оплата Tracker Pro получена', text: lines.join('\n') };
