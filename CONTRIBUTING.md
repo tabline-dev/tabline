@@ -18,6 +18,7 @@ Node 24 or newer is required. The TypeScript in `core`, `server` and `cli` runs 
 - `packages/relay`: the relay server that forwards browser traffic to a board through the tunnel the board opens, and `protocol.ts`, the tunnel's frame format shared with the board.
 - `packages/cloud`: the account server (sign-in by email code, board sessions, the Pro plan and its Ed25519-signed entitlement), and `entitlement.ts`, the entitlement check a board may import on its own.
 - `deploy/relay`: `install.sh` and `uninstall.sh`, thin wrappers that install or remove a relay over SSH with the same remote scripts the board uses. Those scripts, the systemd and nginx templates and the relay package builder live in `packages/server/src/relay-deploy`; `packages/server/test/relay-deploy-scripts.test.ts` checks them against a fake `ssh`.
+- `deploy/cloud`: the owner's `install.sh` and `uninstall.sh` for the cloud, on the same module (`cloud-scripts.ts` and the `cloud-*` templates); `packages/server/test/cloud-deploy-scripts.test.ts` checks them against a fake `ssh`.
 - `plugin`: the Claude Code plugin (hooks and the `tracker` skill).
 
 Dependencies point down only: `cli` uses `server` and `core`, `server` uses `core` and only `protocol.ts` from `relay`, `relay` and `cloud` use nothing in the repo, the board may take only `entitlement.ts` from `cloud` (through `@tracker/core/account`, which `trk` hooks never load; ESLint allows the import only in `packages/core/src/account-file.ts`), `web` uses neither at runtime. `trk` loads the server lazily, so hooks never pay for it.
