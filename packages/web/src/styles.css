@@ -385,31 +385,32 @@ button.dashboard-card-title:hover {
   min-width: 0;
 }
 
+.panel-subheading {
+  margin: 16px 0 4px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.row-checkbox {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.profile-buy {
+  margin-top: 8px;
+}
+
+.profile-cloud {
+  margin-top: 24px;
+  font-size: 0.8125rem;
+}
+
 .empty-line {
   margin: 12px 0;
   color: var(--muted);
   font-size: 0.875rem;
   text-align: center;
-}
-
-.settings {
-  max-width: 640px;
-}
-
-.settings-group {
-  padding-bottom: 4px;
-}
-
-.settings-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-  margin: 10px 0;
-}
-
-.settings-label {
-  min-width: 6rem;
 }
 
 .segmented {
@@ -492,11 +493,6 @@ button.dashboard-card-title:hover {
   padding: 0;
   list-style: none;
   border-top: 1px solid var(--line);
-}
-
-.settings-devices h3 {
-  margin: 16px 0 4px;
-  font-size: 1rem;
 }
 
 .settings-device-list {
@@ -589,11 +585,6 @@ button.dashboard-card-title:hover {
   font-size: 0.875rem;
   overflow-wrap: anywhere;
   user-select: all;
-}
-
-.settings-server h3 {
-  margin: 20px 0 4px;
-  font-size: 1rem;
 }
 
 .server-status {

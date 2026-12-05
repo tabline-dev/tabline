@@ -149,7 +149,7 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
   };
   return (
     <section aria-label="Devices" className="settings-devices">
-      <h3>Devices</h3>
+      <h3 className="panel-subheading">Devices</h3>
       {devices === null ? (
         <p className="muted">{loadError ?? 'Loading…'}</p>
       ) : devices.length === 0 ? (
