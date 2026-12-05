@@ -383,6 +383,10 @@ export function sendSteps(cardId: number, itemIds: readonly number[]): Promise<S
   return request('POST', `${cardPath(cardId)}/send`, { itemIds }) as Promise<SentSteps>;
 }
 
+export function refreshPlan(cardId: number): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/refresh-plan`, {}) as Promise<SentSteps>;
+}
+
 export type SessionNotice = 'told' | 'interrupted' | 'not-told' | 'none';
 
 export interface DeletedStep extends CardView {

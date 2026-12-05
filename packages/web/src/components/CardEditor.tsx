@@ -9,6 +9,7 @@ import {
   deleteNote,
   getCard,
   moveItem,
+  refreshPlan,
   releaseQuestion,
   restoreItem,
   restoreNote,
@@ -108,6 +109,40 @@ function SendOpenStepsButton({ sendable, unsendableReason, onSend }: SendOpenSte
           fill="none"
           stroke="currentColor"
           strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+interface RefreshStepsButtonProps {
+  readonly refreshable: boolean;
+  readonly unrefreshableReason: string;
+  readonly onRefresh: () => void;
+}
+
+function RefreshStepsButton({
+  refreshable,
+  unrefreshableReason,
+  onRefresh,
+}: RefreshStepsButtonProps) {
+  return (
+    <button
+      type="button"
+      className="pane-button refresh-steps-button"
+      aria-label="Refresh steps from the session"
+      aria-disabled={!refreshable}
+      title={refreshable ? 'Ask the session to bring the steps up to date' : unrefreshableReason}
+      onClick={onRefresh}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          d="M13 6.5A5 5 0 0 0 3.6 5M3 9.5A5 5 0 0 0 12.4 11M3.4 2.5v2.8h2.8M12.6 13.5v-2.8H9.8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
           strokeLinejoin="round"
         />
       </svg>
@@ -267,6 +302,15 @@ export function CardEditor({
       showSendStatus(queued ? 'Queued for the session' : 'Sent to the session');
     });
   };
+  const refresh = () => {
+    if (!sendable) return;
+    perform(async () => {
+      const { queued } = await refreshPlan(cardId);
+      showSendStatus(
+        queued ? 'Refresh queued for the session' : 'Asked the session to refresh the steps',
+      );
+    });
+  };
   const hasOpenSteps = items.some((item) => !item.done);
   const links: ReferenceLinks = {
     exists: ({ kind, number }) =>
@@ -329,6 +373,11 @@ export function CardEditor({
         planTools={
           <>
             <StepOrderToggle />
+            <RefreshStepsButton
+              refreshable={sendable}
+              unrefreshableReason={unsendableReason}
+              onRefresh={refresh}
+            />
             {hasOpenSteps && (
               <SendOpenStepsButton
                 sendable={sendable}

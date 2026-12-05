@@ -19,6 +19,7 @@ const client = vi.hoisted(() => ({
   getSessionProcess: vi.fn(() => Promise.resolve({ state: 'running' })),
   continueSession: vi.fn(),
   sendSteps: vi.fn(),
+  refreshPlan: vi.fn(),
   askAboutStep: vi.fn(),
   answerQuestion: vi.fn(),
   releaseQuestion: vi.fn(),
@@ -383,6 +384,45 @@ describe('CardEditor', () => {
     expect(send.title).toBe('Start or open the session first');
     await userEvent.click(send);
     expect(client.sendSteps).not.toHaveBeenCalled();
+  });
+
+  it('puts Refresh steps from the session as an icon in the Plan title bar, even with no steps', async () => {
+    renderEditor({ sessions: [runningSession] });
+    await heading();
+    const bar = screen.getByRole('region', { name: 'Plan pane' }).querySelector('.pane-title-bar');
+    if (!(bar instanceof HTMLElement)) throw new Error('missing title bar');
+    const refresh = within(bar).getByRole('button', { name: 'Refresh steps from the session' });
+    expect(refresh.textContent).toBe('');
+    expect(refresh.getAttribute('aria-disabled')).toBe('false');
+    expect(refresh.title).toBe('Ask the session to bring the steps up to date');
+  });
+
+  it('asks a working session to refresh the steps and says the request was queued', async () => {
+    client.refreshPlan.mockResolvedValue({ queued: true });
+    renderEditor({ sessions: [runningSession] });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh steps from the session' }));
+    expect(client.refreshPlan).toHaveBeenCalledWith(1);
+    const status = await screen.findByText('Refresh queued for the session');
+    expect(status.closest('.pane-title-group')).not.toBeNull();
+  });
+
+  it('says the session was asked to refresh the steps when it was idle', async () => {
+    client.refreshPlan.mockResolvedValue({ queued: false });
+    renderEditor({ sessions: [{ ...runningSession, state: 'idle' }] });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh steps from the session' }));
+    expect(await screen.findByText('Asked the session to refresh the steps')).toBeDefined();
+  });
+
+  it('keeps Refresh steps from the session unavailable until a session is live', async () => {
+    renderEditor();
+    await heading();
+    const refresh = screen.getByRole('button', { name: 'Refresh steps from the session' });
+    expect(refresh.getAttribute('aria-disabled')).toBe('true');
+    expect(refresh.title).toBe('Start or open the session first');
+    await userEvent.click(refresh);
+    expect(client.refreshPlan).not.toHaveBeenCalled();
   });
 
   it('shows the alert when saving the status fails', async () => {

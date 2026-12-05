@@ -2149,12 +2149,14 @@ button.status-item:hover {
 
 .step-tools .send-button:not([aria-disabled="true"]):hover,
 .step-tools .send-button:not([aria-disabled="true"]):focus-visible,
-.send-all-button:not([aria-disabled="true"]):hover {
+.send-all-button:not([aria-disabled="true"]):hover,
+.refresh-steps-button:not([aria-disabled="true"]):hover {
   color: var(--accent);
 }
 
 [aria-disabled="true"].send-button,
-[aria-disabled="true"].send-all-button {
+[aria-disabled="true"].send-all-button,
+[aria-disabled="true"].refresh-steps-button {
   opacity: 0.5;
   cursor: not-allowed;
 }
