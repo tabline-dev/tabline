@@ -5,11 +5,14 @@ import { fileURLToPath } from 'node:url';
 import {
   addNote,
   attachSessionToCard,
+  createCard,
   databasePath,
   deleteNote,
+  ensureProject,
   openDatabase,
   pauseSession,
   SessionNotFound,
+  setCardStatus,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
@@ -212,17 +215,23 @@ describe('trk hook session-start after /clear', () => {
 
   it('stays within the context limit with many in-progress cards', () => {
     const sandbox = createSandbox();
-    for (let number = 1; number <= 25; number += 1) {
-      sandbox.run(['card', 'new', `Card ${String(number)} ${'x'.repeat(500)}`]);
-      sendHook(sandbox, 'session-start', 'session-start-startup', `s${String(number)}`, {
-        env: { TRK_CARD_ID: String(number) },
-      });
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      const projectId = ensureProject(db, sandbox.project).id;
+      for (let number = 1; number <= 25; number += 1) {
+        const title = `Card ${String(number)} ${'x'.repeat(500)}`;
+        const card = createCard(db, { projectId, title, createdBy: 'user' });
+        setCardStatus(db, card.id, 'in_progress');
+      }
+    } finally {
+      db.close();
     }
     const context = contextOf(
       sendHook(sandbox, 'session-start', 'session-start-clear', 'fresh').stdout,
     );
+    expect(context).toContain('- #25 Card 25');
     expect(context.length).toBeLessThanOrEqual(contextLimit);
-  }, 60_000);
+  });
 
   it('ignores a TRK_CARD_ID that is not a plain positive integer', () => {
     const sandbox = createSandbox();
