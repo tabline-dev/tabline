@@ -39,6 +39,9 @@ export interface CloudOptions {
   readonly yookassaTest: boolean;
   readonly npdEnabled: boolean;
   readonly ownerEmail: string | null;
+  readonly ownerName: string | null;
+  readonly ownerInn: string | null;
+  readonly pagesDir: string;
 }
 
 export interface YooKassaShop {
@@ -71,6 +74,9 @@ export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
     yookassaTest: switchOf(env, 'YOOKASSA_TEST'),
     npdEnabled: switchOf(env, 'NPD_ENABLED'),
     ownerEmail: ownerEmailOf(textOf(env, 'CLOUD_OWNER_EMAIL')),
+    ownerName: ownerNameOf(textOf(env, 'CLOUD_OWNER_NAME')),
+    ownerInn: ownerInnOf(textOf(env, 'CLOUD_OWNER_INN')),
+    pagesDir: textOf(env, 'CLOUD_PAGES_DIR') ?? '/etc/tracker-cloud/pages',
   };
 }
 
@@ -230,6 +236,22 @@ function ownerEmailOf(raw: string | undefined): string | null {
   if (raw === undefined) return null;
   if (!bareAddress.test(raw)) {
     throw new CloudSettingInvalid(`CLOUD_OWNER_EMAIL must be one address like owner@example.com`);
+  }
+  return raw;
+}
+
+function ownerNameOf(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  if (raw.length > 200 || /\p{Cc}/u.test(raw)) {
+    throw new CloudSettingInvalid('CLOUD_OWNER_NAME must be one line of up to 200 characters');
+  }
+  return raw;
+}
+
+function ownerInnOf(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  if (!/^(\d{10}|\d{12})$/.test(raw)) {
+    throw new CloudSettingInvalid('CLOUD_OWNER_INN must be 10 or 12 digits');
   }
   return raw;
 }

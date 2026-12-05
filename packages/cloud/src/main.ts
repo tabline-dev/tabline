@@ -24,6 +24,9 @@ try {
     yookassaTest: options.yookassaTest,
     npd: options.npdEnabled ? createNpdClient() : null,
     ownerEmail: options.ownerEmail,
+    ownerName: options.ownerName,
+    ownerInn: options.ownerInn,
+    pagesDir: options.pagesDir,
   });
   process.stdout.write(`tracker-cloud: ${options.publicUrl} on ${cloud.url}\n`);
   const stop = () => {

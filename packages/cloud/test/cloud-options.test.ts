@@ -41,6 +41,9 @@ describe('cloud settings from the environment', () => {
       yookassaTest: false,
       npdEnabled: false,
       ownerEmail: null,
+      ownerName: null,
+      ownerInn: null,
+      pagesDir: '/etc/tracker-cloud/pages',
     });
   });
 
@@ -87,6 +90,9 @@ describe('cloud settings from the environment', () => {
       yookassaTest: false,
       npdEnabled: false,
       ownerEmail: null,
+      ownerName: null,
+      ownerInn: null,
+      pagesDir: '/etc/tracker-cloud/pages',
     });
   });
 
@@ -131,6 +137,27 @@ describe('cloud settings from the environment', () => {
         /CLOUD_OWNER_EMAIL/,
       );
     }
+  });
+
+  it('takes the owner name, INN and pages folder for the legal pages', () => {
+    expect(
+      cloudOptionsOf({
+        ...required,
+        CLOUD_OWNER_NAME: 'Иванов Иван Иванович',
+        CLOUD_OWNER_INN: '771234567890',
+        CLOUD_PAGES_DIR: '/srv/pages',
+      }),
+    ).toMatchObject({
+      ownerName: 'Иванов Иван Иванович',
+      ownerInn: '771234567890',
+      pagesDir: '/srv/pages',
+    });
+    expect(() => cloudOptionsOf({ ...required, CLOUD_OWNER_INN: '12345' })).toThrow(
+      /CLOUD_OWNER_INN/,
+    );
+    expect(() => cloudOptionsOf({ ...required, CLOUD_OWNER_NAME: 'a\u0007b' })).toThrow(
+      /CLOUD_OWNER_NAME/,
+    );
   });
 
   it('refuses switches that are not true or false', () => {

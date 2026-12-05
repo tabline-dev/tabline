@@ -1,6 +1,8 @@
 import { createPublicKey, type KeyObject } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { isIP } from 'node:net';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   accountById,
@@ -19,6 +21,7 @@ import {
   sessionsOfAccount,
 } from './device-sessions.ts';
 import { signEntitlement } from './entitlement-signing.ts';
+import { legalPageHtml, type PageValues } from './legal-pages.ts';
 import { type Mailer, signInCodeMessage } from './mailer.ts';
 import type { Npd } from './npd.ts';
 import { createOrderLocks } from './order-locks.ts';
@@ -53,6 +56,9 @@ export interface CloudServerOptions {
   readonly yookassaTest?: boolean;
   readonly npd?: Npd | null;
   readonly ownerEmail?: string | null;
+  readonly ownerName?: string | null;
+  readonly ownerInn?: string | null;
+  readonly pagesDir?: string;
   readonly scheduleTicks?: boolean;
 }
 
@@ -110,6 +116,25 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   });
 
   let cloudLimitToldUntil = 0;
+  const pageValues: PageValues = {
+    OWNER_NAME: options.ownerName ?? '',
+    OWNER_INN: options.ownerInn ?? '',
+    OWNER_EMAIL: options.ownerEmail ?? '',
+    SITE_URL: options.publicUrl,
+  };
+  const sendLegalPage = (response: ServerResponse, name: string): void => {
+    let markdown: string;
+    try {
+      markdown = readFileSync(
+        join(options.pagesDir ?? '/etc/tracker-cloud/pages', `${name}.md`),
+        'utf8',
+      );
+    } catch {
+      sendHtml(response, 404, legalPageHtml('# Страница ещё не опубликована', pageValues));
+      return;
+    }
+    sendHtml(response, 200, legalPageHtml(markdown, pageValues));
+  };
   const newAddressCodesPerHour = options.newAddressCodesPerHour ?? defaultNewAddressCodesPerHour;
 
   const requestCode = async (request: IncomingMessage): Promise<JsonObject> => {
@@ -242,6 +267,12 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     if (pathOf(request.url ?? '/') === '/paid' && request.method === 'GET') {
       request.resume();
       sendPaidPage(response);
+      return;
+    }
+    const legalPage = legalPages.get(pathOf(request.url ?? '/'));
+    if (legalPage !== undefined && request.method === 'GET') {
+      request.resume();
+      sendLegalPage(response, legalPage);
       return;
     }
     answer(request).then(
@@ -378,6 +409,21 @@ const paidPage = `<!DOCTYPE html>
 </body>
 </html>
 `;
+
+const legalPages = new Map([
+  ['/offer', 'offer'],
+  ['/privacy', 'privacy'],
+]);
+
+function sendHtml(response: ServerResponse, status: number, html: string): void {
+  response.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-cache',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
+    'x-content-type-options': 'nosniff',
+  });
+  response.end(html);
+}
 
 function sendPaidPage(response: ServerResponse): void {
   response.writeHead(200, {

@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { extendPro } from '../src/accounts.ts';
 import { openCloudDatabase } from '../src/database.ts';
 import { verifyEntitlement } from '../src/entitlement.ts';
@@ -336,6 +339,37 @@ describe('the cap on sign-in emails to new addresses', () => {
     await requestCode(test, 'ann@example.com', '10.1.0.1');
     expect(test.mailer.sent.at(-1)?.to).toBe('ann@example.com');
     expect(test.mailer.sent.length - sentBefore).toBe(4);
+  });
+});
+
+describe('the legal pages', () => {
+  it('serve the offer and the privacy policy from the pages folder with the owner filled in', async () => {
+    const pagesDir = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-pages-')));
+    onTestFinished(() => {
+      rmSync(pagesDir, { recursive: true, force: true });
+    });
+    writeFileSync(
+      join(pagesDir, 'offer.md'),
+      '# Оферта\n\nИсполнитель {{OWNER_NAME}}, ИНН {{OWNER_INN}}.',
+    );
+    const test = await startTestCloud({
+      pagesDir,
+      ownerName: 'Иванов <Иван>',
+      ownerInn: '771234567890',
+      ownerEmail: 'owner@cloud.example',
+    });
+    const offer = await fetch(`${test.cloud.url}/offer`);
+    expect(offer.status).toBe(200);
+    expect(offer.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    expect(offer.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(await offer.text()).toContain(
+      '<p>Исполнитель Иванов &lt;Иван&gt;, ИНН 771234567890.</p>',
+    );
+    writeFileSync(join(pagesDir, 'offer.md'), '# Оферта\n\nНовая редакция.');
+    expect(await (await fetch(`${test.cloud.url}/offer`)).text()).toContain('Новая редакция.');
+    const privacy = await fetch(`${test.cloud.url}/privacy`);
+    expect(privacy.status).toBe(404);
+    expect(await privacy.text()).toContain('Страница ещё не опубликована');
   });
 });
 
