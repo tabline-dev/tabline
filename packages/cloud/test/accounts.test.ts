@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -90,6 +90,24 @@ describe('the cloud database', () => {
     openCloudDatabase(folder).close();
     expect(statSync(folder).mode & 0o777).toBe(0o700);
     expect(statSync(join(folder, 'cloud.db')).isFile()).toBe(true);
+  });
+
+  it('keeps the database and its WAL files readable only by the cloud user, even if they were not', () => {
+    const folder = stateFolder();
+    const db = openCloudDatabase(folder);
+    signInAccount(db, 'ann@example.com', trialDays, start);
+    for (const name of ['cloud.db', 'cloud.db-wal', 'cloud.db-shm']) {
+      expect(statSync(join(folder, name)).mode & 0o777, name).toBe(0o600);
+    }
+    for (const name of ['cloud.db', 'cloud.db-wal', 'cloud.db-shm']) {
+      chmodSync(join(folder, name), 0o644);
+    }
+    const again = openCloudDatabase(folder);
+    for (const name of ['cloud.db', 'cloud.db-wal', 'cloud.db-shm']) {
+      expect(statSync(join(folder, name)).mode & 0o777, name).toBe(0o600);
+    }
+    again.close();
+    db.close();
   });
 
   it('opens again with the accounts it already holds', () => {

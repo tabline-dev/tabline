@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { integer } from './columns.ts';
@@ -146,17 +146,28 @@ export function openCloudDatabase(stateDir: string): DatabaseSync {
   mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   chmodSync(stateDir, 0o700);
   const path = cloudDatabasePath(stateDir);
+  closeSync(openSync(path, 'a', 0o600));
+  makePrivate(path);
   const db = new DatabaseSync(path);
   try {
     db.exec('PRAGMA busy_timeout = 2000');
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA foreign_keys = ON');
     migrate(db, path);
+    for (const companion of [`${path}-wal`, `${path}-shm`]) makePrivate(companion);
   } catch (error) {
     db.close();
     throw error;
   }
   return db;
+}
+
+function makePrivate(path: string): void {
+  try {
+    chmodSync(path, 0o600);
+  } catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
+  }
 }
 
 function migrate(db: DatabaseSync, path: string): void {
