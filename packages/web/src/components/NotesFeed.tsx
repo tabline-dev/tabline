@@ -2,22 +2,58 @@ import type { Note } from '@tracker/core/types';
 import { useRef, useState } from 'react';
 import { authorName } from '../authors.ts';
 import { dateTime } from '../time.ts';
+import { type ReferenceLinks, referenceSegments } from '../workbench/references.ts';
+import {
+  type ReferenceHighlight,
+  useReferenceHighlight,
+} from '../workbench/use-reference-highlight.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
+import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
 
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
   readonly onAdd: (body: string) => Promise<void>;
   readonly onDelete: (noteId: number, returnFocus: () => void) => void;
+  readonly links?: ReferenceLinks;
+  readonly highlight?: ReferenceHighlight | null;
 }
 
-export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
+export function noteNumbersOf(notes: readonly Note[]): ReadonlyMap<number, number> {
+  return new Map(
+    notes
+      .map((note) => note.id)
+      .toSorted((left, right) => left - right)
+      .map((id, index) => [id, index + 1]),
+  );
+}
+
+function NoteBody({
+  body,
+  links,
+}: {
+  readonly body: string;
+  readonly links: ReferenceLinks | undefined;
+}) {
+  const segments = links === undefined ? [] : referenceSegments(body, links.exists);
+  if (links === undefined || segments.every(({ reference }) => reference === null)) return body;
+  return <ReferenceText segments={segments} onFollow={links.follow} />;
+}
+
+export function NotesFeed({ notes, onAdd, onDelete, links, highlight = null }: NotesFeedProps) {
   const [body, setBody] = useState('');
   const list = useRef<HTMLUListElement>(null);
   const noteField = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
   const { revealedId, reveal } = useRevealedRow('data-note-id');
+  const numbers = noteNumbersOf(notes);
+  const idOfNumber = (number: number) =>
+    [...numbers].find(([, numbered]) => numbered === number)?.[0];
+  const flash = useReferenceHighlight(highlight, (number) => {
+    const id = idOfNumber(number);
+    return id === undefined ? null : list.current?.querySelector(`[data-note-id="${String(id)}"]`);
+  });
   const focusAfterDeleting = (nextId: number | undefined) => () => {
     const nextDelete =
       nextId === undefined
@@ -77,7 +113,10 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
               }}
             >
               <div className="note-header">
-                <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
+                <span>
+                  <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
+                  <span className="note-number">{`#${String(numbers.get(note.id) ?? index + 1)}`}</span>
+                </span>
                 {(!touch || revealedId === note.id) && (
                   <button
                     type="button"
@@ -91,7 +130,10 @@ export function NotesFeed({ notes, onAdd, onDelete }: NotesFeedProps) {
                   </button>
                 )}
               </div>
-              {note.body}
+              <NoteBody body={note.body} links={links} />
+              {flash !== null && numbers.get(note.id) === flash.number && (
+                <ReferenceFlash key={flash.key} />
+              )}
             </li>
           ))}
         </ul>

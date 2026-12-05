@@ -1557,10 +1557,61 @@ button.status-item:hover {
 }
 
 .note {
+  position: relative;
   background: var(--surface-sunk);
   border-radius: 6px;
   padding: 8px 10px;
   white-space: pre-wrap;
+}
+
+.note-number {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.reference-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.reference-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.reference-flash {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  outline: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  pointer-events: none;
+  animation: reference-fade 1.5s ease-out forwards;
+}
+
+@keyframes reference-fade {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reference-flash {
+    animation: none;
+  }
 }
 
 .note-meta,

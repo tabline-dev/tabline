@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
@@ -188,5 +188,94 @@ describe('NotesFeed on a touch screen', () => {
     render(<NotesFeed notes={twoNotes} onAdd={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getAllByRole('button', { name: 'Delete note' })).toHaveLength(2);
     expect(noteRow('Seen on iOS').hasAttribute('tabindex')).toBe(false);
+  });
+});
+
+describe('NotesFeed references', () => {
+  const noteWith = (id: number, body: string) => ({
+    id,
+    cardId: 1,
+    author: 'user',
+    body,
+    createdAt: `2026-11-27T1${String(id)}:00:00.000Z`,
+  });
+  const notes = [
+    noteWith(4, 'First thoughts'),
+    noteWith(7, 'Done with step 2, see note 1 and step 9'),
+  ];
+  const stepsUpTo3 = { exists: ({ number }: { number: number }) => number <= 3 };
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('numbers each note beside its date, counting from 1 for the oldest', () => {
+    render(<NotesFeed notes={notes} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    const rows = screen.getAllByRole('listitem');
+    expect(within(rows[0] as HTMLElement).getByText('#1')).toBeDefined();
+    expect(within(rows[1] as HTMLElement).getByText('#2')).toBeDefined();
+  });
+
+  it('turns references to existing steps and notes into links and leaves the rest as text', async () => {
+    const follow = vi.fn();
+    render(
+      <NotesFeed
+        notes={notes}
+        onAdd={vi.fn()}
+        onDelete={vi.fn()}
+        links={{ ...stepsUpTo3, follow }}
+      />,
+    );
+    const toStep = screen.getByRole('button', { name: 'Go to step 2' });
+    expect(toStep.textContent).toBe('step 2');
+    expect(screen.getByRole('button', { name: 'Go to note 1' }).textContent).toBe('note 1');
+    expect(screen.queryByRole('button', { name: 'Go to step 9' })).toBeNull();
+    expect(screen.getByText(/and step 9/)).toBeDefined();
+    await userEvent.click(toStep);
+    expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 2 });
+  });
+
+  it('reaches a reference link from the keyboard', async () => {
+    const follow = vi.fn();
+    render(
+      <NotesFeed
+        notes={[noteWith(1, 'see note 1')]}
+        onAdd={vi.fn()}
+        onDelete={vi.fn()}
+        links={{ exists: () => true, follow }}
+      />,
+    );
+    screen.getByRole('button', { name: 'Go to note 1' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(follow).toHaveBeenCalledWith({ kind: 'note', number: 1 });
+  });
+
+  it('scrolls the highlighted note to the centre and marks it for a moment', () => {
+    vi.useFakeTimers();
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+      options?: boolean | ScrollIntoViewOptions,
+    ) {
+      scrolled.push(this);
+      expect(options).toEqual({ block: 'center', behavior: 'smooth' });
+    });
+    const { container } = render(
+      <NotesFeed
+        notes={notes}
+        onAdd={vi.fn()}
+        onDelete={vi.fn()}
+        highlight={{ number: 2, key: 1 }}
+      />,
+    );
+    const second = container.querySelector('[data-note-id="7"]');
+    expect(scrolled).toEqual([second]);
+    expect(second?.querySelector('.reference-flash')).not.toBeNull();
+    expect(container.querySelector('[data-note-id="4"] .reference-flash')).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(1500);
+    });
+    expect(container.querySelector('.reference-flash')).toBeNull();
   });
 });
