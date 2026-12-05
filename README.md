@@ -148,6 +148,10 @@ The same install is available as scripts, run from the repository root after `np
 
 To update a relay, run `install.sh` again: it installs the new release, keeps the settings, the secret and the enrolled board, and restarts the service. `deploy/relay/uninstall.sh HOST` removes the service, the nginx site, `/opt/tracker-relay` and the relay user. It keeps `/var/lib/tracker-relay`, `/etc/tracker-relay`, the ACME webroot `/var/www/tracker-relay-acme` and the certificate, so the certificate keeps renewing. With `--purge` it removes those too, along with the relay's nginx logs.
 
+## Accounts (work in progress)
+
+`packages/cloud` is the server that will hold accounts and the Pro plan. It signs a board in by a six-digit code sent by email, keeps one revocable session per board, and answers `GET /v1/me` with the plan and an entitlement signed with its Ed25519 key, which a board checks with `@tracker/cloud/entitlement` alone. It runs as `node packages/cloud/src/main.ts` and reads its settings from the environment: `CLOUD_PUBLIC_URL`, `CLOUD_SIGNING_KEY` (the path of an Ed25519 private key in PEM, made with `openssl genpkey -algorithm ed25519`), `SMTP_HOST` and `SMTP_FROM` are required; `CLOUD_PORT` (4700), `CLOUD_HOST` (127.0.0.1), `CLOUD_STATE_DIR` (`/var/lib/tracker-cloud`), `CLOUD_TRIAL_DAYS` (14), `CLOUD_PLANS` (a JSON list such as `[{"id":"pro-1m","months":1,"price":"290.00"}]`; by default 1, 3 and 12 months for 290, 790 and 2900 ₽), `SMTP_PORT` (587 with STARTTLS; 465 means TLS from the start), `SMTP_USER` and `SMTP_PASSWORD` are optional. Payments, the board's Profile tab and the deploy come later.
+
 ## Troubleshooting
 
 An unexpected failure prints `trk: <first line>` and exits with 2; run with `TRK_DEBUG=1` to print the stack. Domain and usage errors, such as an unknown card, print `trk: <message>` and exit with 1.

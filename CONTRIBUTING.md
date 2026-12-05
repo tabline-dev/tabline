@@ -16,10 +16,11 @@ Node 24 or newer is required. The TypeScript in `core`, `server` and `cli` runs 
 - `packages/server`: the board's HTTP API, the `/events` WebSocket, tmux launching and reconciliation, and the `/term` WebSocket that attaches a browser terminal through `node-pty`, on top of `core`.
 - `packages/web`: the board, React and Vite. It talks to the server over HTTP and WebSocket only; from `core` it imports only `@tracker/core/types`.
 - `packages/relay`: the relay server that forwards browser traffic to a board through the tunnel the board opens, and `protocol.ts`, the tunnel's frame format shared with the board.
+- `packages/cloud`: the account server (sign-in by email code, board sessions, the Pro plan and its Ed25519-signed entitlement), and `entitlement.ts`, the entitlement check a board may import on its own.
 - `deploy/relay`: `install.sh` and `uninstall.sh`, thin wrappers that install or remove a relay over SSH with the same remote scripts the board uses. Those scripts, the systemd and nginx templates and the relay package builder live in `packages/server/src/relay-deploy`; `packages/server/test/relay-deploy-scripts.test.ts` checks them against a fake `ssh`.
 - `plugin`: the Claude Code plugin (hooks and the `tracker` skill).
 
-Dependencies point down only: `cli` uses `server` and `core`, `server` uses `core` and only `protocol.ts` from `relay`, `relay` uses nothing in the repo, `web` uses neither at runtime. `trk` loads the server lazily, so hooks never pay for it.
+Dependencies point down only: `cli` uses `server` and `core`, `server` uses `core` and only `protocol.ts` from `relay`, `relay` and `cloud` use nothing in the repo, the board may take only `entitlement.ts` from `cloud`, `web` uses neither at runtime. `trk` loads the server lazily, so hooks never pay for it.
 
 ## tmux and install scripts
 
