@@ -1,0 +1,135 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import {
+  getAttachment,
+  recordPendingAttachment,
+  removeStalePendingAttachments,
+} from '../src/attachments.ts';
+import { createCard } from '../src/cards.ts';
+import { AttachmentNotFound, AttachmentNotPending, TooManyAttachments } from '../src/errors.ts';
+import { addNote, deleteNote, listNotes } from '../src/notes.ts';
+import { addPlanItem, listPlanItems } from '../src/plan.ts';
+import { ensureProject } from '../src/projects.ts';
+import { fileSizeText } from '../src/types.ts';
+import { tempDatabase } from './temp-database.ts';
+
+function cardIn(db: DatabaseSync, title = 'Fix login'): number {
+  return createCard(db, {
+    projectId: ensureProject(db, '/work/app').id,
+    title,
+    createdBy: 'user',
+  }).id;
+}
+
+function upload(db: DatabaseSync, cardId: number, name = 'screenshot.png') {
+  return recordPendingAttachment(db, {
+    cardId,
+    name,
+    mime: 'image/png',
+    size: 2048,
+    storedPath: `/home/u/.tracker/attachments/${String(cardId)}/ab12-${name}`,
+    createdBy: 'user',
+  });
+}
+
+describe('attachments', () => {
+  it('records an upload as pending on its card, owned by no note or step', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const pending = upload(db, cardId);
+    expect(getAttachment(db, pending.id)).toMatchObject({
+      cardId,
+      noteId: null,
+      planItemId: null,
+      name: 'screenshot.png',
+      mime: 'image/png',
+      size: 2048,
+      createdBy: 'user',
+    });
+  });
+
+  it('shows uploads on the note written with them, in upload order', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const first = upload(db, cardId, 'one.png');
+    const second = upload(db, cardId, 'two.pdf');
+    const note = addNote(db, cardId, 'user', 'See these', [first.id, second.id]);
+    expect(note.attachments.map((attachment) => attachment.name)).toEqual(['one.png', 'two.pdf']);
+    expect(listNotes(db, cardId)[0]?.attachments.map((attachment) => attachment.noteId)).toEqual([
+      note.id,
+      note.id,
+    ]);
+  });
+
+  it('shows uploads on the step added with them and none on other steps', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    addPlanItem(db, cardId, 'Plain step');
+    const file = upload(db, cardId);
+    const step = addPlanItem(db, cardId, 'Match the mockup', 'user', [file.id]);
+    expect(step.attachments).toMatchObject([{ id: file.id, planItemId: step.id }]);
+    expect(listPlanItems(db, cardId).map((item) => item.attachments.length)).toEqual([0, 1]);
+  });
+
+  it('refuses an upload of another card and writes no note', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const other = upload(db, cardIn(db, 'Other'));
+    expect(() => addNote(db, cardId, 'user', 'Stolen', [other.id])).toThrow(AttachmentNotPending);
+    expect(listNotes(db, cardId)).toEqual([]);
+    expect(getAttachment(db, other.id).noteId).toBeNull();
+  });
+
+  it('refuses an upload already attached to a note', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const file = upload(db, cardId);
+    addNote(db, cardId, 'user', 'First', [file.id]);
+    expect(() => addPlanItem(db, cardId, 'Again', 'user', [file.id])).toThrow(AttachmentNotPending);
+    expect(listPlanItems(db, cardId)).toEqual([]);
+  });
+
+  it('refuses more than ten files on one note', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const ids = Array.from(
+      { length: 11 },
+      (_, index) => upload(db, cardId, `${String(index)}.png`).id,
+    );
+    expect(() => addNote(db, cardId, 'user', 'Too many', ids)).toThrow(TooManyAttachments);
+    expect(listNotes(db, cardId)).toEqual([]);
+  });
+
+  it('keeps the attachments of a deleted note', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const file = upload(db, cardId);
+    const note = addNote(db, cardId, 'user', 'Gone soon', [file.id]);
+    deleteNote(db, cardId, note.id);
+    expect(getAttachment(db, file.id).noteId).toBe(note.id);
+  });
+
+  it('removes pending uploads older than a day and gives back their files', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const stale = upload(db, cardId, 'stale.png');
+    const fresh = upload(db, cardId, 'fresh.png');
+    const attachedLongAgo = upload(db, cardId, 'kept.png');
+    addNote(db, cardId, 'user', 'Kept', [attachedLongAgo.id]);
+    db.prepare(
+      "UPDATE attachment SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-25 hours') WHERE id IN (?, ?)",
+    ).run(stale.id, attachedLongAgo.id);
+    expect(removeStalePendingAttachments(db)).toEqual([stale.storedPath]);
+    expect(() => getAttachment(db, stale.id)).toThrow(AttachmentNotFound);
+    expect(getAttachment(db, fresh.id).id).toBe(fresh.id);
+    expect(getAttachment(db, attachedLongAgo.id).id).toBe(attachedLongAgo.id);
+  });
+});
+
+describe('fileSizeText', () => {
+  it('says bytes, kilobytes or megabytes', () => {
+    expect(fileSizeText(900)).toBe('900 B');
+    expect(fileSizeText(240 * 1024)).toBe('240 KB');
+    expect(fileSizeText(Math.round(2.5 * 1024 * 1024))).toBe('2.5 MB');
+  });
+});

@@ -45,8 +45,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutStepEdits =
-  'ALTER TABLE plan_item DROP COLUMN edited_at; ALTER TABLE plan_item DROP COLUMN edited_by;';
+const withoutAttachments = 'DROP TABLE attachment;';
+const withoutStepEdits = `${withoutAttachments} ALTER TABLE plan_item DROP COLUMN edited_at; ALTER TABLE plan_item DROP COLUMN edited_by;`;
 const withoutDevices = `${withoutStepEdits} DROP TABLE device;`;
 const withoutTelegramBots = `${withoutDevices} DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions; ALTER TABLE session DROP COLUMN telegram_declined;`;
 const withoutSessionQuestions = `${withoutTelegramBots} DROP TABLE session_question;`;
@@ -88,6 +88,10 @@ const withoutDeletion = `
 const withoutCardContext = `${withoutDeletion} ALTER TABLE session DROP COLUMN context_card_id;`;
 const withoutSessionTitles = `${withoutCardContext} ALTER TABLE session DROP COLUMN title; ALTER TABLE session DROP COLUMN title_kind; ALTER TABLE session DROP COLUMN claude_pid;`;
 
+function columnsOf(db: DatabaseSync, table: string): unknown[] {
+  return db.prepare('SELECT * FROM pragma_table_info(?) ORDER BY cid').all(table);
+}
+
 function projectCount(db: DatabaseSync): unknown {
   return db.prepare('SELECT count(*) AS n FROM project').get()?.['n'];
 }
@@ -100,6 +104,7 @@ describe('openDatabase', () => {
       .all()
       .map((row) => row['name']);
     expect(tables).toEqual([
+      'attachment',
       'card',
       'device',
       'note',
@@ -534,7 +539,7 @@ describe('upgrading a database from before spaces', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -562,7 +567,7 @@ describe('upgrading a database from before session questions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -594,7 +599,7 @@ describe('upgrading a database from before Telegram bots', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot', 'device', 'plan_item') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -639,7 +644,7 @@ describe('upgrading a database from before paired devices', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('device', 'plan_item') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'device', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -672,15 +677,47 @@ describe('upgrading a database from before step rewording was recorded', () => {
     before.exec(`${withoutStepEdits} PRAGMA user_version = 17;`);
     const schemaOf = (db: DatabaseSync) =>
       db
-        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'plan_item' ORDER BY name")
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'plan_item') ORDER BY name",
+        )
         .all();
     const otherTables = schemaOf(before);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     expect(schemaOf(after)).toEqual(otherTables);
+    expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(tempDatabase(), 'plan_item'));
     expect(listPlanItems(after, card.id)).toMatchObject([
       { text: 'Reproduce', editedAt: null, editedBy: null },
     ]);
+  });
+});
+
+describe('upgrading a database from before attachments', () => {
+  it('adds an empty attachment table like a fresh one and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const card = createCard(before, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['Reproduce'],
+    });
+    before.exec(`${withoutAttachments} PRAGMA user_version = 18;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'attachment' ORDER BY name")
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    const fresh = tempDatabase();
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(columnsOf(after, 'attachment')).toEqual(columnsOf(fresh, 'attachment'));
+    expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(fresh, 'plan_item'));
+    expect(after.prepare('SELECT * FROM attachment').all()).toEqual([]);
+    expect(listPlanItems(after, card.id)).toMatchObject([{ text: 'Reproduce', attachments: [] }]);
   });
 });

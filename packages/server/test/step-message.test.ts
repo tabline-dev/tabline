@@ -15,6 +15,7 @@ function step(position: number, text: string): PlanItem {
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    attachments: [],
   };
 }
 

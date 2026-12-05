@@ -64,6 +64,37 @@ export class NoteNotFound extends TrackerError {
   }
 }
 
+export class AttachmentNotFound extends TrackerError {
+  readonly attachmentId: number;
+
+  constructor(attachmentId: number) {
+    super(`Attachment ${String(attachmentId)} does not exist`);
+    this.attachmentId = attachmentId;
+  }
+}
+
+export class AttachmentNotPending extends TrackerError {
+  readonly cardId: number;
+  readonly attachmentId: number;
+
+  constructor(cardId: number, attachmentId: number) {
+    super(
+      `Attachment ${String(attachmentId)} is not a file uploaded to card #${String(cardId)} and waiting to be attached`,
+    );
+    this.cardId = cardId;
+    this.attachmentId = attachmentId;
+  }
+}
+
+export class TooManyAttachments extends TrackerError {
+  readonly limit: number;
+
+  constructor(limit: number) {
+    super(`A note or step holds at most ${String(limit)} files`);
+    this.limit = limit;
+  }
+}
+
 export class ProjectNotFound extends TrackerError {
   readonly projectId: number;
 

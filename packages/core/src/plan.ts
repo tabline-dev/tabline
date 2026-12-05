@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { attachmentsOf, attachPendingFiles } from './attachments.ts';
 import { getCard, touchCard } from './cards.ts';
 import * as column from './columns.ts';
 import { PlanItemAlreadyDone, PlanItemNotFound } from './errors.ts';
@@ -11,7 +12,7 @@ export function listPlanItems(db: DatabaseSync, cardId: number): PlanItem[] {
   return db
     .prepare('SELECT * FROM plan_item WHERE card_id = ? AND deleted_at IS NULL ORDER BY position')
     .all(cardId)
-    .map(toPlanItem);
+    .map((row) => toPlanItem(db, row));
 }
 
 export function positionOfItem(db: DatabaseSync, cardId: number, itemId: number): number {
@@ -43,6 +44,7 @@ export function addPlanItem(
   cardId: number,
   itemText: string,
   addedBy: string = userAuthor,
+  attachmentIds: readonly number[] = [],
 ): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
@@ -58,9 +60,14 @@ export function addPlanItem(
          RETURNING *`,
       )
       .get(cardId, itemText, addedBy);
-    return toPlanItem(
-      column.requireRow(row, () => new TypeError('Plan item insert returned no row')),
+    const added = column.requireRow(row, () => new TypeError('Plan item insert returned no row'));
+    attachPendingFiles(
+      db,
+      cardId,
+      { kind: 'plan-item', id: column.integer(added, 'id') },
+      attachmentIds,
     );
+    return toPlanItem(db, added);
   });
 }
 
@@ -84,7 +91,10 @@ export function setPlanItemDone(
             'UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *',
           )
           .get(cardId, position);
-    return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
+    return toPlanItem(
+      db,
+      column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
+    );
   });
 }
 
@@ -112,7 +122,10 @@ export function startPlanItem(
         `UPDATE plan_item SET started_at = ${nowSql} WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(cardId, position);
-    return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
+    return toPlanItem(
+      db,
+      column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
+    );
   });
 }
 
@@ -140,7 +153,7 @@ export function stepsAwaitingSend(db: DatabaseSync, cardId: number): PlanItem[] 
        AND deleted_at IS NULL ORDER BY position`,
     )
     .all(cardId)
-    .map(toPlanItem);
+    .map((row) => toPlanItem(db, row));
 }
 
 export function markStepsSent(db: DatabaseSync, cardId: number, itemIds: readonly number[]): void {
@@ -166,7 +179,10 @@ export function editPlanItem(
         `UPDATE plan_item SET text = ?, edited_at = ${nowSql}, edited_by = ? WHERE card_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(itemText, by, cardId, position);
-    return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, position)));
+    return toPlanItem(
+      db,
+      column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
+    );
   });
 }
 
@@ -207,7 +223,10 @@ export function deletePlanItem(db: DatabaseSync, cardId: number, itemId: number)
       .prepare(`UPDATE plan_item SET deleted_at = ${nowSql} WHERE id = ? RETURNING *`)
       .get(itemId);
     shiftShownItems(db, cardId, -1, position + 1, Number.MAX_SAFE_INTEGER);
-    return toPlanItem(column.requireRow(row, () => new PlanItemNotFound(cardId, itemId, 'id')));
+    return toPlanItem(
+      db,
+      column.requireRow(row, () => new PlanItemNotFound(cardId, itemId, 'id')),
+    );
   });
 }
 
@@ -218,7 +237,7 @@ export function restorePlanItem(db: DatabaseSync, cardId: number, itemId: number
       db.prepare('SELECT * FROM plan_item WHERE card_id = ? AND id = ?').get(cardId, itemId),
       () => new PlanItemNotFound(cardId, itemId, 'id'),
     );
-    if (column.nullableText(row, 'deleted_at') === null) return toPlanItem(row);
+    if (column.nullableText(row, 'deleted_at') === null) return toPlanItem(db, row);
     const shownCount = listPlanItems(db, cardId).length;
     const position = Math.min(column.integer(row, 'position'), shownCount + 1);
     shiftShownItems(db, cardId, 1, position, Number.MAX_SAFE_INTEGER);
@@ -226,6 +245,7 @@ export function restorePlanItem(db: DatabaseSync, cardId: number, itemId: number
       .prepare('UPDATE plan_item SET deleted_at = NULL, position = ? WHERE id = ? RETURNING *')
       .get(position, itemId);
     return toPlanItem(
+      db,
       column.requireRow(restored, () => new PlanItemNotFound(cardId, itemId, 'id')),
     );
   });
@@ -246,9 +266,10 @@ function shiftShownItems(
   ).run(cardId);
 }
 
-function toPlanItem(row: column.Row): PlanItem {
+function toPlanItem(db: DatabaseSync, row: column.Row): PlanItem {
+  const id = column.integer(row, 'id');
   return {
-    id: column.integer(row, 'id'),
+    id,
     cardId: column.integer(row, 'card_id'),
     position: column.integer(row, 'position'),
     text: column.text(row, 'text'),
@@ -259,5 +280,6 @@ function toPlanItem(row: column.Row): PlanItem {
     addedBy: column.text(row, 'added_by'),
     editedAt: column.nullableText(row, 'edited_at'),
     editedBy: column.nullableText(row, 'edited_by'),
+    attachments: attachmentsOf(db, { kind: 'plan-item', id }),
   };
 }

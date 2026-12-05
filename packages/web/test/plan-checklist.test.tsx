@@ -19,6 +19,7 @@ function item(position: number, text: string, overrides: Partial<PlanItem> = {})
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    attachments: [],
     ...overrides,
   };
 }
@@ -110,6 +111,7 @@ describe('PlanChecklist', () => {
           item(1, 'Patch the cookie path', {
             editedAt,
             editedBy: 'd0dc0497-3a45-4f31-894c-3240e2de2244',
+            attachments: [],
           }),
           item(2, 'Ship it', { editedAt, editedBy: 'user' }),
           item(3, 'Test'),

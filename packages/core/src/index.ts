@@ -1,4 +1,12 @@
 export {
+  type AttachmentOwner,
+  attachmentsOf,
+  getAttachment,
+  type PendingAttachmentInput,
+  recordPendingAttachment,
+  removeStalePendingAttachments,
+} from './attachments.ts';
+export {
   beatBoardHeartbeat,
   boardHeartbeatMs,
   boardHeartbeatPath,
@@ -34,6 +42,8 @@ export {
   revokeDevice,
 } from './devices.ts';
 export {
+  AttachmentNotFound,
+  AttachmentNotPending,
   BotFatherBusy,
   BotFatherRefused,
   BotFatherSilent,
@@ -65,6 +75,7 @@ export {
   TelegramSignedOut,
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
+  TooManyAttachments,
   TrackerError,
   UsageStillAtLimit,
 } from './errors.ts';

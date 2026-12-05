@@ -20,6 +20,7 @@ describe('NotesFeed', () => {
         author: 'user',
         body: 'Seen on iOS',
         createdAt: '2026-11-27T10:00:00.000Z',
+        attachments: [],
       },
       {
         id: 2,
@@ -27,6 +28,7 @@ describe('NotesFeed', () => {
         author: 'abcdef12-3456',
         body: 'Fixed it',
         createdAt: '2026-11-27T11:00:00.000Z',
+        attachments: [],
       },
     ];
     render(<NotesFeed notes={notes} onAdd={vi.fn()} onDelete={vi.fn()} />);
@@ -47,6 +49,7 @@ describe('NotesFeed', () => {
         author: 'user',
         body: 'Seen on iOS',
         createdAt: '2026-11-27T10:00:00.000Z',
+        attachments: [],
       },
     ];
     render(<NotesFeed notes={notes} onAdd={vi.fn()} onDelete={vi.fn()} />);
@@ -88,6 +91,7 @@ describe('NotesFeed', () => {
       author: 'user',
       body: 'Old',
       createdAt: '2026-11-27T10:00:00.000Z',
+      attachments: [],
     };
     render(<NotesFeed notes={[note]} onAdd={vi.fn()} onDelete={onDelete} />);
     await userEvent.click(screen.getByRole('button', { name: 'Delete note' }));
@@ -102,6 +106,7 @@ describe('NotesFeed', () => {
       author: 'user',
       body,
       createdAt: '2026-11-27T10:00:00.000Z',
+      attachments: [],
     });
     render(
       <NotesFeed notes={[note(4, 'Old'), note(5, 'New')]} onAdd={vi.fn()} onDelete={onDelete} />,
@@ -153,8 +158,16 @@ describe('NotesFeed on a touch screen', () => {
       author: 'user',
       body: 'Seen on iOS',
       createdAt: '2026-11-27T10:00:00.000Z',
+      attachments: [],
     },
-    { id: 2, cardId: 1, author: 'user', body: 'Fixed it', createdAt: '2026-11-27T11:00:00.000Z' },
+    {
+      id: 2,
+      cardId: 1,
+      author: 'user',
+      body: 'Fixed it',
+      createdAt: '2026-11-27T11:00:00.000Z',
+      attachments: [],
+    },
   ];
   const noteRow = (text: string): HTMLElement => {
     const row = screen.getByText(text).closest('li');
@@ -198,6 +211,7 @@ describe('NotesFeed references', () => {
     author: 'user',
     body,
     createdAt: `2026-11-27T1${String(id)}:00:00.000Z`,
+    attachments: [],
   });
   const notes = [
     noteWith(4, 'First thoughts'),

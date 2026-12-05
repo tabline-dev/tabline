@@ -158,6 +158,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -189,6 +190,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -216,6 +218,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
           startedAt: '2026-11-27T10:01:00.000Z',
         },
       ] as never[],
@@ -243,6 +246,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
           startedAt: '2026-11-27T10:01:00.000Z',
         },
       ] as never[],
@@ -259,7 +263,14 @@ describe('CardEditor', () => {
     client.deleteNote.mockResolvedValue(view);
     renderEditor({
       notes: [
-        { id: 9, cardId: 1, author: 'user', body: 'Old', createdAt: '2026-11-27T10:00:00.000Z' },
+        {
+          id: 9,
+          cardId: 1,
+          author: 'user',
+          body: 'Old',
+          createdAt: '2026-11-27T10:00:00.000Z',
+          attachments: [],
+        },
       ] as never[],
     });
     await heading();
@@ -282,6 +293,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
         {
           id: 8,
@@ -293,6 +305,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -337,6 +350,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -353,7 +367,14 @@ describe('CardEditor', () => {
     client.restoreNote.mockResolvedValue(view);
     renderEditor({
       notes: [
-        { id: 9, cardId: 1, author: 'user', body: 'Old', createdAt: '2026-11-27T10:00:00.000Z' },
+        {
+          id: 9,
+          cardId: 1,
+          author: 'user',
+          body: 'Old',
+          createdAt: '2026-11-27T10:00:00.000Z',
+          attachments: [],
+        },
       ] as never[],
     });
     await heading();
@@ -378,6 +399,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -404,6 +426,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -431,6 +454,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -457,6 +481,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -479,6 +504,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          attachments: [],
         },
       ] as never[],
     });
@@ -661,6 +687,7 @@ describe('CardEditor references', () => {
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    attachments: [],
   });
   const note = (id: number, body: string) => ({
     id,
@@ -668,6 +695,7 @@ describe('CardEditor references', () => {
     author: 'user',
     body,
     createdAt: '2026-11-27T10:00:00.000Z',
+    attachments: [],
   });
   const linkedCard = {
     items: [step(70, 1, 'Reproduce'), step(80, 2, 'Patch as note 1 says')] as never[],

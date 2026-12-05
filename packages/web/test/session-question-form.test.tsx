@@ -136,6 +136,7 @@ function step(position: number, text: string, overrides: Partial<PlanItem> = {})
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    attachments: [],
     ...overrides,
   };
 }

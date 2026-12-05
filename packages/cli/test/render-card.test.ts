@@ -16,6 +16,7 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   addedBy: 'user',
   editedAt: null,
   editedBy: null,
+  attachments: [],
 });
 
 const note = (id: number, author: string, body: string): Note => ({
@@ -24,6 +25,7 @@ const note = (id: number, author: string, body: string): Note => ({
   author,
   body,
   createdAt: at,
+  attachments: [],
 });
 
 const view = (overrides: Partial<CardView> = {}): CardView => ({

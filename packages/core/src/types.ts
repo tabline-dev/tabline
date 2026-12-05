@@ -94,6 +94,31 @@ export interface Card {
   readonly pauseAtPercent: number | null;
 }
 
+export const attachmentSizeLimit = 25 * 1024 * 1024;
+export const attachmentsPerEntryLimit = 10;
+
+export interface Attachment {
+  readonly id: number;
+  readonly cardId: number;
+  readonly noteId: number | null;
+  readonly planItemId: number | null;
+  readonly name: string;
+  readonly mime: string;
+  readonly size: number;
+  readonly storedPath: string;
+  readonly createdAt: string;
+  readonly createdBy: string;
+}
+
+const kilobyte = 1024;
+const megabyte = 1024 * kilobyte;
+
+export function fileSizeText(bytes: number): string {
+  if (bytes < kilobyte) return `${String(bytes)} B`;
+  if (bytes < megabyte) return `${String(Math.round(bytes / kilobyte))} KB`;
+  return `${(bytes / megabyte).toFixed(1)} MB`;
+}
+
 export interface PlanItem {
   readonly id: number;
   readonly cardId: number;
@@ -106,6 +131,7 @@ export interface PlanItem {
   readonly addedBy: string;
   readonly editedAt: string | null;
   readonly editedBy: string | null;
+  readonly attachments: readonly Attachment[];
 }
 
 export interface Note {
@@ -114,6 +140,7 @@ export interface Note {
   readonly author: string;
   readonly body: string;
   readonly createdAt: string;
+  readonly attachments: readonly Attachment[];
 }
 
 export interface Session {
