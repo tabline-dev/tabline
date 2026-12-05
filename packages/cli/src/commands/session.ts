@@ -4,19 +4,24 @@ import {
   liftPause,
   type Session,
   sessionsOfCard,
+  setSessionIcon,
   UsageStillAtLimit,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { type Context, requireSessionId } from '../context.ts';
 import { UsageError } from '../errors.ts';
 
-const usage = { resume: 'trk session resume [--card <id>] [--force]' } as const;
+const usage = {
+  resume: 'trk session resume [--card <id>] [--force]',
+  icon: 'trk session icon <emoji|none>',
+} as const;
 
 export const sessionUsage = Object.values(usage).join('\n');
 
 export function runSessionCommand(args: readonly string[], context: Context): number {
   const [subcommand, ...rest] = args;
   if (subcommand === 'resume') return resumeSession(rest, context);
+  if (subcommand === 'icon') return setIcon(rest, context);
   throw new UsageError(`Usage:\n${sessionUsage}`);
 }
 
@@ -57,5 +62,21 @@ function resumeSession(args: readonly string[], context: Context): number {
     throw error;
   }
   context.io.out(`Resumed session ${session.id}${card}`);
+  return 0;
+}
+
+function setIcon(args: readonly string[], context: Context): number {
+  const [icon, ...extra] = args;
+  if (icon === undefined || extra.length > 0) throw new UsageError(`Usage: ${usage.icon}`);
+  const session = setSessionIcon(
+    context.db,
+    requireSessionId(context),
+    icon === 'none' ? null : icon,
+  );
+  context.io.out(
+    session.icon === null
+      ? `Session ${session.id} has no icon`
+      : `Session ${session.id} icon: ${session.icon}`,
+  );
   return 0;
 }
