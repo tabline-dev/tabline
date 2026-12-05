@@ -270,7 +270,7 @@ describe('Workbench', () => {
     });
   });
 
-  it('opens no tab for a session in another space than the chosen one', async () => {
+  it('opens the tab of a session in another space hidden, shown once that space is chosen', async () => {
     startWithTabs([], null);
     localStorage.setItem('tracker.space', '1');
     render(<Workbench />);
@@ -288,6 +288,9 @@ describe('Workbench', () => {
     });
     expect(screen.getByText('1 working')).toBeDefined();
     expect(tabNames()).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Space: Work' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'Home' }));
+    expect(tabNames()).toEqual(['Elsewhere, working']);
   });
 
   it('filters the card picker by the chosen space and remembers the choice', async () => {
@@ -333,18 +336,66 @@ describe('Workbench', () => {
     expect(screen.getByText('1 working')).toBeDefined();
   });
 
-  it('keeps the tabs of another space open but dimmed', async () => {
-    startWithTabs([1, 2], 1);
+  it('hides the tabs of another space and shows them again in their order on return', async () => {
+    startWithTabs([1, 2, 3], 1);
     render(<Workbench />);
     await cardsLoaded();
     await userEvent.click(await screen.findByRole('button', { name: 'Space: All spaces' }));
     await userEvent.click(screen.getByRole('menuitemradio', { name: 'Work' }));
+    expect(tabNames()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+    await userEvent.click(screen.getByRole('button', { name: 'Space: Work' }));
+    await userEvent.click(screen.getByRole('menuitemradio', { name: 'All spaces' }));
     expect(tabNames()).toEqual([
       'Alpha asking, needs you',
-      'Beta asking, needs you, not in this space',
+      'Beta asking, needs you',
+      'Alpha working, working',
     ]);
-    const beta = within(editor()).getByRole('tab', { name: /^Beta asking/ });
-    expect(beta.closest('.editor-tab')?.classList.contains('editor-tab-outside-space')).toBe(true);
+  });
+
+  it('activates the tab last active in a space when switching back to it', async () => {
+    startWithTabs([1, 2, 3], 2);
+    render(<Workbench />);
+    await cardsLoaded();
+    const chooseSpace = async (from: string, to: string) => {
+      await userEvent.click(screen.getByRole('button', { name: `Space: ${from}` }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: to }));
+    };
+    await screen.findByRole('button', { name: 'Space: All spaces' });
+    await chooseSpace('All spaces', 'Work');
+    expect(cardEditor().textContent).toContain('editing card 1');
+    await userEvent.click(within(editor()).getByRole('tab', { name: 'Alpha working, working' }));
+    await chooseSpace('Work', 'All spaces');
+    expect(cardEditor().textContent).toContain('editing card 2');
+    await chooseSpace('All spaces', 'Work');
+    expect(cardEditor().textContent).toContain('editing card 3');
+    expect(
+      within(editor()).getByRole('tab', { name: 'Alpha working, working', selected: true }),
+    ).toBeDefined();
+  });
+
+  it('shows the empty editor in a space with no open tabs', async () => {
+    startWithTabs([1], 1);
+    localStorage.setItem('tracker.space', '2');
+    render(<Workbench />);
+    await screen.findByRole('button', { name: 'Space: Home' });
+    await waitFor(() => {
+      expect(within(editor()).getByRole('region', { name: 'No card open' })).toBeDefined();
+    });
+    expect(tabNames()).toEqual([]);
+  });
+
+  it('jumps and closes among the tabs of the chosen space only', async () => {
+    startWithTabs([2, 1, 3], 1);
+    localStorage.setItem('tracker.space', '1');
+    render(<Workbench />);
+    await screen.findByRole('button', { name: 'Space: Work' });
+    await waitFor(() => {
+      expect(tabNames()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+    });
+    press({ key: '2', code: 'Digit2', altKey: true });
+    expect(cardEditor().textContent).toContain('editing card 3');
+    await userEvent.click(within(editor()).getByRole('button', { name: 'Close Alpha working' }));
+    expect(cardEditor().textContent).toContain('editing card 1');
   });
 
   it('lists on + only the sessions of the chosen space and starts a new one in its first folder', async () => {
@@ -1073,6 +1124,83 @@ describe('Workbench views', () => {
     vi.unstubAllGlobals();
   });
 
+  it('switches to the space of a card opened from its notification', async () => {
+    const shown: { title: string; onclick: (() => void) | null }[] = [];
+    class StubNotification {
+      static permission: NotificationPermission = 'granted';
+      static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
+      title: string;
+      onclick: (() => void) | null = null;
+      constructor(title: string) {
+        this.title = title;
+        shown.push(this);
+      }
+    }
+    vi.stubGlobal('Notification', StubNotification);
+    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+    localStorage.setItem('tracker.notify', 'on');
+    localStorage.setItem('tracker.space', '1');
+    startWithTabs([1], 1);
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '1 need you' });
+    client.listCards.mockResolvedValue([
+      ...cards,
+      summaryOf(4, { title: 'Fresh', sessionState: 'asking', projectId: 2 }),
+    ]);
+    refreshEverything();
+    await waitFor(() => {
+      expect(shown.map((entry) => entry.title)).toEqual(['Fresh needs you']);
+    });
+    expect(tabNames()).toEqual(['Alpha asking, needs you']);
+    act(() => {
+      shown[0]?.onclick?.();
+    });
+    expect(screen.getByRole('button', { name: 'Space: Home' })).toBeDefined();
+    expect(
+      within(editor()).getByRole('tab', { name: 'Fresh, needs you', selected: true }),
+    ).toBeDefined();
+    expect(tabNames()).toEqual(['Fresh, needs you']);
+    vi.unstubAllGlobals();
+  });
+
+  it('switches to all spaces to open a card that no space holds', async () => {
+    const shown: { title: string; onclick: (() => void) | null }[] = [];
+    class StubNotification {
+      static permission: NotificationPermission = 'granted';
+      static requestPermission = () => Promise.resolve<NotificationPermission>('granted');
+      title: string;
+      onclick: (() => void) | null = null;
+      constructor(title: string) {
+        this.title = title;
+        shown.push(this);
+      }
+    }
+    vi.stubGlobal('Notification', StubNotification);
+    vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+    localStorage.setItem('tracker.notify', 'on');
+    localStorage.setItem('tracker.space', '1');
+    startWithTabs([], null);
+    client.listProjects.mockResolvedValue([...projects, { id: 3, name: 'loose', path: '/c' }]);
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '1 need you' });
+    client.listCards.mockResolvedValue([
+      ...cards,
+      summaryOf(4, { title: 'Loose', sessionState: 'asking', projectId: 3 }),
+    ]);
+    refreshEverything();
+    await waitFor(() => {
+      expect(shown.map((entry) => entry.title)).toEqual(['Loose needs you']);
+    });
+    act(() => {
+      shown[0]?.onclick?.();
+    });
+    expect(screen.getByRole('button', { name: 'Space: All spaces' })).toBeDefined();
+    expect(
+      within(editor()).getByRole('tab', { name: 'Loose, needs you', selected: true }),
+    ).toBeDefined();
+    vi.unstubAllGlobals();
+  });
+
   it('notifies when a session without a card starts waiting and opens the session list on it', async () => {
     const shown: { title: string; onclick: (() => void) | null }[] = [];
     class StubNotification {
@@ -1150,6 +1278,17 @@ describe('Workbench on a phone', () => {
       }),
     );
     expect(picker()).toBeDefined();
+  });
+
+  it('shows only the tabs of the chosen space on a phone', async () => {
+    startWithTabs([1, 2, 3], 2);
+    localStorage.setItem('tracker.space', '1');
+    render(<Workbench />);
+    await screen.findByRole('button', { name: '1 need you' });
+    await waitFor(() => {
+      expect(tabNames()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+    });
+    expect(cardEditor().textContent).toContain('editing card 1');
   });
 
   it('shows the card first for a card opened from the picker', async () => {

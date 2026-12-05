@@ -77,7 +77,6 @@ function renderTabs(summary: CardSummary = summaryOf(1, 'Rate limiter', runningS
           projectName: 'api',
           group: 'working',
           summary,
-          outsideSpace: false,
         },
         {
           cardId: 2,
@@ -85,7 +84,6 @@ function renderTabs(summary: CardSummary = summaryOf(1, 'Rate limiter', runningS
           projectName: 'api',
           group: null,
           summary: summaryOf(2, 'Dark theme', null),
-          outsideSpace: false,
         },
       ]}
       activeCardId={1}

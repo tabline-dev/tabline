@@ -19,10 +19,7 @@ export interface EditorTab {
   readonly projectName: string | null;
   readonly group: GroupName | null;
   readonly summary: CardSummary | null;
-  readonly outsideSpace: boolean;
 }
-
-export const outsideSpaceText = 'not in this space';
 
 export interface EditorTabsProps {
   readonly tabs: readonly EditorTab[];
@@ -68,11 +65,6 @@ function indexAfterDrop(drag: TabDrag): number {
 
 function movesTab(drag: TabDrag | null): drag is TabDrag {
   return drag !== null && indexAfterDrop(drag) !== drag.fromIndex;
-}
-
-function tabTooltipOf(tab: EditorTab): string | undefined {
-  if (!tab.outsideSpace) return tab.projectName ?? undefined;
-  return tab.projectName === null ? outsideSpaceText : `${tab.projectName}, ${outsideSpaceText}`;
 }
 
 export function editorTabId(cardId: number): string {
@@ -160,7 +152,7 @@ export function EditorTabs({
                 {markedGap === index && insertionMarker}
                 <span
                   role="presentation"
-                  className={`editor-tab${active ? ' editor-tab-active' : ''}${drag?.cardId === tab.cardId ? ' editor-tab-dragged' : ''}${tab.outsideSpace ? ' editor-tab-outside-space' : ''}`}
+                  className={`editor-tab${active ? ' editor-tab-active' : ''}${drag?.cardId === tab.cardId ? ' editor-tab-dragged' : ''}`}
                   onPointerDown={(event) => {
                     if (event.button !== primaryButton) return;
                     if (
@@ -199,7 +191,7 @@ export function EditorTabs({
                     aria-controls={active ? panelId : undefined}
                     aria-label={tab.title === null ? name : undefined}
                     tabIndex={active ? 0 : -1}
-                    title={tabTooltipOf(tab)}
+                    title={tab.projectName ?? undefined}
                     onClick={() => {
                       onActivate(tab.cardId);
                     }}
@@ -217,9 +209,6 @@ export function EditorTabs({
                     <span className="editor-tab-label">{tab.title ?? '…'}</span>
                     {tab.group !== null && tab.title !== null && (
                       <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
-                    )}
-                    {tab.outsideSpace && (
-                      <span className="visually-hidden">{`, ${outsideSpaceText}`}</span>
                     )}
                   </button>
                   {tab.summary !== null && (

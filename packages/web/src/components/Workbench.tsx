@@ -22,8 +22,10 @@ import {
   projectsInSpace,
   sessionsInSpace,
   spaceSetting,
+  spaceShowingCard,
 } from '../workbench/spaces.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { spaceKeyOf } from '../workbench/tabs.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
@@ -82,21 +84,14 @@ function useLastReady<T>(live: Live<T>): T | null {
 
 function useTabsFollowingSessions(
   allCards: readonly CardSummary[] | null,
-  isShown: (summary: CardSummary) => boolean,
   hadStoredTabs: boolean,
   openTabs: (cardIds: readonly number[]) => void,
 ): void {
   const previousCards = useRef<readonly CardSummary[] | null>(null);
   const openTabsOnce = useEffectEvent(openTabs);
-  const isShownNow = useEffectEvent(isShown);
   useEffect(() => {
     if (allCards === null || allCards === previousCards.current) return;
-    const cardIds = cardsToAutoOpen(
-      previousCards.current,
-      allCards,
-      (summary) => isShownNow(summary),
-      hadStoredTabs,
-    );
+    const cardIds = cardsToAutoOpen(previousCards.current, allCards, hadStoredTabs);
     previousCards.current = allCards;
     if (cardIds.length > 0) openTabsOnce(cardIds);
   }, [allCards, hadStoredTabs]);
@@ -107,8 +102,6 @@ export function Workbench() {
   const spaceId = useStoredSetting(spaceSetting);
   const [view, setView, remoteFocus] = useView();
   const phone = usePhoneScreen();
-  const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } =
-    useTabs(view);
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
@@ -125,7 +118,19 @@ export function Workbench() {
     if (chosenSpaceIsGone) spaceSetting.write(null);
   }, [chosenSpaceIsGone]);
   const knownProjects = projects ?? [];
-  const isInSpace = (summary: CardSummary) => cardIsInSpace(summary, knownProjects, space);
+  const summaryOfCard = (cardId: number) =>
+    allCards.find((candidate) => candidate.card.id === cardId);
+  const tabIsInChosenSpace = (cardId: number): boolean => {
+    if (spaceId === null) return true;
+    if (spaces === null || projects === null || loadedCards === null) return false;
+    const summary = summaryOfCard(cardId);
+    return summary === undefined || cardIsInSpace(summary, projects, space);
+  };
+  const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } = useTabs(
+    view,
+    spaceKeyOf(spaceId),
+    tabIsInChosenSpace,
+  );
   const spaceCards = cardsInSpace(allCards, knownProjects, space);
   const loadedSpaceCards = loadedCards === null ? null : spaceCards;
   const spaceSessions = loadedSessions === null ? null : sessionsInSpace(loadedSessions, space);
@@ -144,14 +149,12 @@ export function Workbench() {
   }, []);
   useEffect(() => listenToLaunchNotices(setSessionRefusal), []);
   const { active } = tabs;
-  const spaceIsKnown = spaceId === null || (spaces !== null && projects !== null);
-  const cardsWithKnownSpace = spaceIsKnown ? loadedCards : null;
-  useTabsFollowingSessions(cardsWithKnownSpace, isInSpace, hadStoredTabs, (cardIds) => {
+  useTabsFollowingSessions(loadedCards, hadStoredTabs, (cardIds) => {
     if (active === null) setEditorTakesFocus(false);
     for (const cardId of cardIds) addCard(cardId);
   });
   const editorTabOf = (cardId: number): EditorTab => {
-    const summary = allCards.find((candidate) => candidate.card.id === cardId);
+    const summary = summaryOfCard(cardId);
     if (summary === undefined) {
       return {
         cardId,
@@ -159,7 +162,6 @@ export function Workbench() {
         projectName: null,
         group: null,
         summary: null,
-        outsideSpace: false,
       };
     }
     return {
@@ -168,7 +170,6 @@ export function Workbench() {
       projectName: summary.projectName,
       group: groupOf(summary),
       summary,
-      outsideSpace: !isInSpace(summary),
     };
   };
   useEffect(() => {
@@ -178,7 +179,14 @@ export function Workbench() {
     spaceSetting.write(next);
   };
   const firstWaitingCardId = waiting[0]?.card.id ?? null;
+  const spaceToShowCard = (cardId: number): number | null => {
+    const summary = summaryOfCard(cardId);
+    if (spaces === null || projects === null || summary === undefined) return spaceId;
+    return spaceShowingCard(summary, projects, spaces, space);
+  };
   const openInEditor = (cardId: number, firstPaneOnPhone: PaneName | null = null) => {
+    const shownInSpace = spaceToShowCard(cardId);
+    if (shownInSpace !== spaceId) chooseSpace(shownInSpace);
     if (view !== 'sessions' && cardId === active) {
       setTabFocusRequest((request) => request + 1);
     }
@@ -189,7 +197,7 @@ export function Workbench() {
     if (phone && firstPaneOnPhone !== null) {
       phonePanesSetting.write(withEntryPane(phonePanesSetting.read(), cardId, firstPaneOnPhone));
     }
-    openCard(cardId);
+    openCard(cardId, spaceKeyOf(shownInSpace));
   };
   const openSessionList = (highlightedSessionId: string | null) => {
     setPickerOpen(false);

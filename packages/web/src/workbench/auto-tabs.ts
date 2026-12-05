@@ -27,10 +27,9 @@ function enteredFollowedGroup(before: CardSummary | undefined, after: CardSummar
 export function cardsToAutoOpen(
   previous: readonly CardSummary[] | null,
   next: readonly CardSummary[],
-  isShown: (summary: CardSummary) => boolean,
   hasStoredTabs: boolean,
 ): readonly number[] {
-  const ordered = groupCards(next.filter(isShown)).flatMap((group) => group.cards);
+  const ordered = groupCards(next).flatMap((group) => group.cards);
   if (previous === null) {
     if (hasStoredTabs) return [];
     return ordered

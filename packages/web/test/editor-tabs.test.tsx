@@ -11,7 +11,6 @@ const tabs: readonly EditorTab[] = [
     projectName: 'api',
     group: 'needs-you',
     summary: null,
-    outsideSpace: false,
   },
   {
     cardId: 2,
@@ -19,9 +18,8 @@ const tabs: readonly EditorTab[] = [
     projectName: 'web',
     group: 'working',
     summary: null,
-    outsideSpace: false,
   },
-  { cardId: 3, title: '#3', projectName: null, group: null, summary: null, outsideSpace: false },
+  { cardId: 3, title: '#3', projectName: null, group: null, summary: null },
 ];
 
 function renderTabs(activeCardId: number | null = 2) {
@@ -57,26 +55,12 @@ describe('EditorTabs', () => {
     scrollIntoView.mockRestore();
   });
 
-  it('dims a tab whose card is outside the chosen space and says so', () => {
+  it('names the project of a tab in its tooltip', () => {
     render(
       <EditorTabs
         tabs={[
-          {
-            cardId: 5,
-            title: 'Elsewhere',
-            projectName: 'site',
-            group: null,
-            summary: null,
-            outsideSpace: true,
-          },
-          {
-            cardId: 6,
-            title: 'Here',
-            projectName: 'api',
-            group: null,
-            summary: null,
-            outsideSpace: false,
-          },
+          { cardId: 5, title: 'Site work', projectName: 'site', group: null, summary: null },
+          { cardId: 6, title: 'Loose', projectName: null, group: null, summary: null },
         ]}
         activeCardId={6}
         panelId="card-editor"
@@ -87,13 +71,8 @@ describe('EditorTabs', () => {
         onSessionRefusal={vi.fn()}
       />,
     );
-    const elsewhere = screen.getByRole('tab', { name: 'Elsewhere, not in this space' });
-    expect(elsewhere.closest('.editor-tab')?.classList.contains('editor-tab-outside-space')).toBe(
-      true,
-    );
-    expect(elsewhere.title).toBe('site, not in this space');
-    const here = screen.getByRole('tab', { name: 'Here' });
-    expect(here.closest('.editor-tab')?.classList.contains('editor-tab-outside-space')).toBe(false);
+    expect(screen.getByRole('tab', { name: 'Site work' }).title).toBe('site');
+    expect(screen.getByRole('tab', { name: 'Loose' }).hasAttribute('title')).toBe(false);
   });
 
   it('lists one tab per open card with the active one selected', () => {
@@ -209,7 +188,6 @@ describe('EditorTabs', () => {
             projectName: null,
             group: null,
             summary: null,
-            outsideSpace: false,
           },
         ]}
         activeCardId={4}

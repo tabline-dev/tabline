@@ -1113,15 +1113,6 @@ body {
   color: var(--muted);
 }
 
-.editor-tab-outside-space {
-  opacity: 0.5;
-}
-
-.editor-tab-outside-space:hover,
-.editor-tab-outside-space.editor-tab-active {
-  opacity: 0.75;
-}
-
 .editor-tab-active {
   background: var(--surface);
   color: var(--text);
