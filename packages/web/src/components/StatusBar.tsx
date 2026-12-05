@@ -1,8 +1,7 @@
 import type { Space, UsageSnapshot } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Live } from '../api/use-live.ts';
-import { clockTime } from '../time.ts';
-import { usageIsStale, usageResetsText, usageText } from '../workbench/usage.ts';
+import { usageIsStale, usageLineOf, usageResetsText, usageText } from '../workbench/usage.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { LiveStatus } from './LiveStatus.tsx';
@@ -80,7 +79,7 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
         }}
       >
         <span className="visually-hidden">Claude usage: </span>
-        <span>{stale ? `${text} · as of ${clockTime(usage.observedAt)}` : text}</span>
+        <span>{usageLineOf(usage, now)}</span>
         <span className="visually-hidden">{`. ${resets.replaceAll('\n', '. ')}`}</span>
       </button>
       {open && (

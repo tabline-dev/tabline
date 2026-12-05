@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import type { UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clockTime } from '../src/time.ts';
 import { phonePaneOf, withEntryPane, withPhonePane } from '../src/workbench/pane-layout.ts';
 import { phonePanesSetting } from '../src/workbench/settings.ts';
 import { summaryOf } from './card-summaries.ts';
@@ -1193,18 +1194,46 @@ describe('Workbench on a phone', () => {
     expect(rememberedPane(1)).toBe('card');
   });
 
-  it('shows Claude usage at the top of the Sessions view on a phone', async () => {
+  it('shows Claude usage as one line at the top of the Sessions view on a phone', async () => {
     emulateScreenWidth(390);
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
     await cardsLoaded();
-    const usage = await screen.findByRole('region', { name: 'Claude usage' });
-    expect(within(usage).getByRole('meter', { name: '5-hour window' })).toBeDefined();
-    const tabBar = usage.closest('main')?.querySelector('.tab-bar');
-    expect(tabBar?.compareDocumentPosition(usage)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    const line = await screen.findByRole('button', { name: /^Claude usage/ });
+    expect(line.textContent).toContain('5h 40% · 7d 20%');
+    expect(line.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('meter')).toBeNull();
+    const tabBar = line.closest('main')?.querySelector('.tab-bar');
+    expect(tabBar?.compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 
-  it('shows no usage panel on a phone until usage is reported', async () => {
+  it('expands the usage bars in place on a tap and collapses them on the next', async () => {
+    emulateScreenWidth(390);
+    client.getUsage.mockResolvedValue(phoneUsage);
+    render(<Workbench />);
+    const line = await screen.findByRole('button', { name: /^Claude usage/ });
+    await userEvent.click(line);
+    expect(line.getAttribute('aria-expanded')).toBe('true');
+    const bars = document.getElementById(line.getAttribute('aria-controls') ?? '');
+    expect(
+      within(bars ?? document.body).getByRole('meter', { name: '5-hour window' }),
+    ).toBeDefined();
+    await userEvent.click(line);
+    expect(line.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('meter')).toBeNull();
+  });
+
+  it('marks phone usage older than ten minutes with when it was seen', async () => {
+    emulateScreenWidth(390);
+    const observedAt = new Date(Date.now() - 15 * 60_000).toISOString();
+    client.getUsage.mockResolvedValue({ ...phoneUsage, observedAt });
+    render(<Workbench />);
+    const line = await screen.findByRole('button', { name: /^Claude usage/ });
+    expect(line.textContent).toContain(`5h 40% · 7d 20% · as of ${clockTime(observedAt)}`);
+    expect(line.classList.contains('usage-stale')).toBe(true);
+  });
+
+  it('shows no usage line on a phone until usage is reported', async () => {
     emulateScreenWidth(390);
     client.getUsage.mockResolvedValue(null);
     render(<Workbench />);
@@ -1212,15 +1241,16 @@ describe('Workbench on a phone', () => {
     await waitFor(() => {
       expect(client.getUsage).toHaveBeenCalled();
     });
-    expect(screen.queryByRole('region', { name: 'Claude usage' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
   });
 
   it('keeps usage in the status bar alone while the screen is wider than a phone', async () => {
     emulateScreenWidth(1200);
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
-    await screen.findByRole('button', { name: /^Claude usage/ });
-    expect(screen.queryByRole('region', { name: 'Claude usage' })).toBeNull();
+    const usage = await screen.findByRole('button', { name: /^Claude usage/ });
+    expect(usage.closest('.status-bar')).not.toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Claude usage/ })).toHaveLength(1);
   });
 
   it('remembers no pane while the screen is wider than a phone', async () => {

@@ -1,11 +1,11 @@
 import type { UsageSnapshot } from '@tracker/core/types';
-import { type Ref, useEffect, useRef } from 'react';
+import { type Ref, useEffect, useId, useRef, useState } from 'react';
 import type { TabsState } from '../workbench/tabs.ts';
+import { usageIsStale, usageLineOf, usageText } from '../workbench/usage.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
-import { Panel } from './Page.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { UsageBars } from './UsageBars.tsx';
 
@@ -57,15 +57,30 @@ export interface SessionsViewProps {
   readonly usage: UsageSnapshot | null;
 }
 
-function PhoneUsagePanel({ usage }: { readonly usage: UsageSnapshot | null }) {
+function PhoneUsageLine({ usage }: { readonly usage: UsageSnapshot | null }) {
   const phone = usePhoneScreen();
   const now = useMinuteClock();
-  if (!phone || usage === null) return null;
+  const [expanded, setExpanded] = useState(false);
+  const barsId = useId();
+  if (!phone || usage === null || usageText(usage) === '') return null;
+  const stale = usageIsStale(usage, now);
   return (
     <div className="phone-usage">
-      <Panel id="phone-usage" title="Claude usage">
-        <UsageBars usage={usage} now={now} />
-      </Panel>
+      <button
+        type="button"
+        className={`phone-usage-line${stale ? ' usage-stale' : ''}`}
+        aria-expanded={expanded}
+        aria-controls={barsId}
+        onClick={() => {
+          setExpanded(!expanded);
+        }}
+      >
+        <span className="visually-hidden">Claude usage: </span>
+        {usageLineOf(usage, now)}
+      </button>
+      <div id={barsId} hidden={!expanded} className="phone-usage-bars">
+        {expanded && <UsageBars usage={usage} now={now} />}
+      </div>
     </div>
   );
 }
@@ -97,7 +112,7 @@ export function SessionsView({
   return (
     <main className="editor view" hidden={hidden}>
       <h1 className="visually-hidden">tracker</h1>
-      <PhoneUsagePanel usage={usage} />
+      <PhoneUsageLine usage={usage} />
       <EditorTabs
         ref={tabStrip}
         tabs={tabs.open.map(editorTabOf)}

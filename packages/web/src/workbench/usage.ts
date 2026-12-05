@@ -28,3 +28,8 @@ export function usageResetsText(usage: UsageWindows): string {
 export function usageIsStale(usage: UsageSnapshot, now: number): boolean {
   return now - Date.parse(usage.observedAt) > staleAfterMs;
 }
+
+export function usageLineOf(usage: UsageSnapshot, now: number): string {
+  const text = usageText(usage);
+  return usageIsStale(usage, now) ? `${text} · as of ${clockTime(usage.observedAt)}` : text;
+}
