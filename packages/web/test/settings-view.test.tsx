@@ -122,7 +122,13 @@ describe('SettingsView', () => {
     expect(appearance.classList.contains('panel')).toBe(true);
     expect(
       [...appearance.querySelectorAll('.row-label')].map((label) => label.textContent),
-    ).toEqual(['Theme', 'Text size', 'Terminal colors', 'Terminal scroll speed']);
+    ).toEqual([
+      'Theme',
+      'Text size',
+      'Terminal colors',
+      'Terminal scroll speed',
+      'Dictation language',
+    ]);
     expect(group('Notifications').querySelector('.row')).not.toBeNull();
     expect(group('Layout').querySelector('.row')).not.toBeNull();
   });
@@ -231,6 +237,31 @@ describe('SettingsView', () => {
     await userEvent.click(radio('Fast'));
     expect(localStorage.getItem('tracker.scrollSpeed')).toBe('fast');
     expect(radio('Fast').checked).toBe(true);
+  });
+
+  it('dictates in the browser language by default and remembers the chosen language', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const language = within(group('Appearance')).getByRole<HTMLSelectElement>('combobox', {
+      name: 'Dictation language',
+    });
+    expect(
+      within(language)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Same as the browser', 'Русский', 'English']);
+    expect(language.value).toBe('browser');
+    await userEvent.selectOptions(language, 'Русский');
+    expect(localStorage.getItem('tracker.dictationLanguage')).toBe('ru-RU');
+    expect(language.value).toBe('ru-RU');
+  });
+
+  it('says where the dictated audio goes', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    expect(
+      within(group('Appearance')).getByText(
+        'Chrome and Edge send the audio to their speech service; Safari may recognise on the device.',
+      ),
+    ).toBeDefined();
   });
 
   it('disables the notifications toggle and says why when they are unavailable', () => {

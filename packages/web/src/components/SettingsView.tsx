@@ -10,8 +10,14 @@ import {
   textSizes,
   themes,
 } from '../workbench/appearance.ts';
+import {
+  type DictationLanguage,
+  dictationLanguages,
+  parseDictationLanguage,
+} from '../workbench/dictation.ts';
 import { defaultPaneLayout } from '../workbench/pane-layout.ts';
 import {
+  dictationLanguageSetting,
   paneLayoutSetting,
   scrollSpeedSetting,
   terminalLookSetting,
@@ -125,6 +131,41 @@ function TerminalColorsSetting() {
       }
       note={systemTerminalTheme.status === 'failed' ? systemTerminalUnreadable : null}
     />
+  );
+}
+
+const dictationLanguageLabels: Readonly<Record<DictationLanguage, string>> = {
+  browser: 'Same as the browser',
+  'ru-RU': 'Русский',
+  'en-US': 'English',
+};
+
+const dictationPrivacy =
+  'Chrome and Edge send the audio to their speech service; Safari may recognise on the device.';
+
+function DictationLanguageSetting() {
+  const chosen = useStoredSetting(dictationLanguageSetting);
+  const selectId = useId();
+  return (
+    <Row label="Dictation language" labelFor={selectId} hint={dictationPrivacy}>
+      <select
+        id={selectId}
+        value={chosen}
+        onChange={(event) => {
+          dictationLanguageSetting.write(parseDictationLanguage(event.target.value));
+        }}
+      >
+        {dictationLanguages.map((language) => (
+          <option
+            key={language}
+            value={language}
+            lang={language === 'browser' ? undefined : language}
+          >
+            {dictationLanguageLabels[language]}
+          </option>
+        ))}
+      </select>
+    </Row>
   );
 }
 
@@ -254,6 +295,7 @@ export function SettingsView({ projects, spaces, notifications }: SettingsViewPr
           labels={scrollSpeedLabels}
           setting={scrollSpeedSetting}
         />
+        <DictationLanguageSetting />
       </Panel>
       <Panel id="settings-notifications" title="Notifications">
         <NotificationsSetting notifications={notifications} />
