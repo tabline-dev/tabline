@@ -48,15 +48,35 @@ describe('Panel', () => {
     expect(within(panel).getByText('inside')).toBeDefined();
   });
 
-  it('can be focused, so a link can bring it into view', () => {
+  it('can be focused when a link targets it, so the link can bring it into view', () => {
     render(
-      <Panel id="remote" title="Remote access">
+      <Panel id="remote" title="Remote access" focusable>
         body
       </Panel>,
     );
     const panel = screen.getByRole('region', { name: 'Remote access' });
     panel.focus();
     expect(document.activeElement).toBe(panel);
+  });
+
+  it('is not focusable unless a link targets it, so a click on blank space does not focus it', () => {
+    render(
+      <Panel id="appearance" title="Appearance">
+        body
+      </Panel>,
+    );
+    expect(screen.getByRole('region', { name: 'Appearance' }).hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('shows its actions beside its heading', () => {
+    render(
+      <Panel id="done" title="Done" actions={<button type="button">Today</button>}>
+        body
+      </Panel>,
+    );
+    const heading = screen.getByRole('heading', { level: 2, name: 'Done' });
+    expect(heading.parentElement?.className).toBe('panel-header');
+    expect(heading.nextElementSibling?.textContent).toBe('Today');
   });
 
   it('has no heading and no name when it has no title', () => {

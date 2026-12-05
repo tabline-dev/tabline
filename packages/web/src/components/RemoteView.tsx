@@ -71,6 +71,7 @@ export function RemoteView({ focusRequest }: { readonly focusRequest: RemoteFocu
     >
       <Panel
         id={remotePanelIds.access}
+        focusable
         title="Remote access"
         description="Open this board from your phone through a relay."
       >
@@ -86,6 +87,7 @@ export function RemoteView({ focusRequest }: { readonly focusRequest: RemoteFocu
       </Panel>
       <Panel
         id={remotePanelIds.server}
+        focusable
         title="Your own server"
         description="Run the relay on a server you own."
       >
@@ -99,6 +101,7 @@ export function RemoteView({ focusRequest }: { readonly focusRequest: RemoteFocu
       </Panel>
       <Panel
         id={remotePanelIds.telegram}
+        focusable
         title="Telegram"
         description="Give every session its own Telegram bot."
       >

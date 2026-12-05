@@ -21,22 +21,39 @@ export interface PanelProps {
   readonly id: string;
   readonly title?: string;
   readonly description?: string;
+  readonly actions?: ReactNode;
+  readonly focusable?: boolean;
   readonly children: ReactNode;
 }
 
-export function Panel({ id, title, description, children }: PanelProps) {
+export function Panel({
+  id,
+  title,
+  description,
+  actions,
+  focusable = false,
+  children,
+}: PanelProps) {
   const headingId = `${id}-heading`;
+  const heading = title !== undefined && (
+    <h2 id={headingId} className="panel-title">
+      {title}
+    </h2>
+  );
   return (
     <section
       id={id}
       className="panel"
-      tabIndex={-1}
+      {...(focusable ? { tabIndex: -1 } : {})}
       {...(title === undefined ? {} : { 'aria-labelledby': headingId })}
     >
-      {title !== undefined && (
-        <h2 id={headingId} className="panel-title">
-          {title}
-        </h2>
+      {actions === undefined ? (
+        heading
+      ) : (
+        <div className="panel-header">
+          {heading}
+          {actions}
+        </div>
       )}
       {description !== undefined && <p className="panel-description">{description}</p>}
       {children}
