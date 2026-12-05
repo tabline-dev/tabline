@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   accountFilePath,
   isPro,
+  isSafeCloudUrl,
   readAccountFile,
   type StoredAccount,
   signedOutAccount,
@@ -145,5 +146,34 @@ describe('isPro', () => {
     expect(isPro(now, home, {})).toBe(false);
     writeFileSync(accountFilePath(home), 'not json');
     expect(isPro(now, home, {})).toBe(false);
+  });
+
+  it('is false when TRK_CLOUD_URL names another cloud than the one that signed the board in', () => {
+    const home = tempHome();
+    const { privateKey, publicKey } = cloudKeys();
+    writeAccountFile(home, signedInAccount(publicKey, entitlementOf(privateKey)));
+    expect(isPro(now, home, { TRK_CLOUD_URL: 'https://other.example' })).toBe(false);
+    expect(isPro(now, home, { TRK_CLOUD_URL: 'https://cloud.example/' })).toBe(true);
+  });
+
+  it('is false for a signed-out account that still holds an entitlement', () => {
+    const home = tempHome();
+    const { privateKey, publicKey } = cloudKeys();
+    writeAccountFile(home, {
+      ...signedInAccount(publicKey, entitlementOf(privateKey)),
+      token: null,
+    });
+    expect(isPro(now, home, {})).toBe(false);
+  });
+});
+
+describe('cloud addresses', () => {
+  it('must use https, except on the loopback', () => {
+    expect(isSafeCloudUrl('https://cloud.example')).toBe(true);
+    expect(isSafeCloudUrl('http://127.0.0.1:4700')).toBe(true);
+    expect(isSafeCloudUrl('http://localhost:4700')).toBe(true);
+    expect(isSafeCloudUrl('http://cloud.example')).toBe(false);
+    expect(isSafeCloudUrl('ftp://cloud.example')).toBe(false);
+    expect(isSafeCloudUrl('not a url')).toBe(false);
   });
 });

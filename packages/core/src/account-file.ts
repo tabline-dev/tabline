@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { type SignedEntitlement, verifyEntitlement } from '@tracker/cloud/entitlement';
 import { AccountFileInvalid } from './errors.ts';
@@ -53,7 +61,45 @@ export function writeAccountFile(home: string, account: StoredAccount): void {
   mkdirSync(home, { recursive: true });
   const pending = join(home, `account.${randomBytes(6).toString('hex')}.tmp`);
   writeFileSync(pending, `${JSON.stringify(account, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-  renameSync(pending, accountFilePath(home));
+  try {
+    renameSync(pending, accountFilePath(home));
+  } catch (error) {
+    rmSync(pending, { force: true });
+    throw error;
+  }
+}
+
+export const defaultCloudUrl = 'https://cloud.liubimba.ru';
+
+function normalisedUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+export function cloudUrlOf(env: NodeJS.ProcessEnv, account: StoredAccount | null): string {
+  const chosen = env['TRK_CLOUD_URL']?.trim() || account?.cloudUrl || defaultCloudUrl;
+  return normalisedUrl(chosen);
+}
+
+export function isSafeCloudUrl(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === 'https:') return true;
+  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname);
+  return parsed.protocol === 'http:' && loopback;
+}
+
+export function accountForCloud(
+  account: StoredAccount | null,
+  env: NodeJS.ProcessEnv,
+): StoredAccount {
+  const cloudUrl = cloudUrlOf(env, account);
+  if (account === null) return { ...signedOutAccount, cloudUrl };
+  const sameCloud = account.cloudUrl !== null && normalisedUrl(account.cloudUrl) === cloudUrl;
+  return sameCloud ? account : { ...signedOutAccount, cloudUrl };
 }
 
 export function isPro(
@@ -61,14 +107,15 @@ export function isPro(
   home: string = trackerHome(),
   env: NodeJS.ProcessEnv = process.env,
 ): boolean {
-  let account: StoredAccount | null;
+  let stored: StoredAccount | null;
   try {
-    account = readAccountFile(home);
+    stored = readAccountFile(home);
   } catch {
     return false;
   }
-  const publicKey = env['TRK_CLOUD_PUBLIC_KEY']?.trim() || account?.publicKey;
-  if (account?.entitlement == null || publicKey === undefined || publicKey === null) return false;
+  const account = accountForCloud(stored, env);
+  const publicKey = env['TRK_CLOUD_PUBLIC_KEY']?.trim() || account.publicKey;
+  if (account.token === null || account.entitlement === null || !publicKey) return false;
   const payload = verifyEntitlement(publicKey, account.entitlement, now);
   return payload !== null && payload.plan !== 'free';
 }
