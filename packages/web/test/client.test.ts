@@ -349,6 +349,18 @@ describe('uploading an attachment', () => {
     await expect(running.done).rejects.toThrow('A file can be at most 25 MB');
   });
 
+  it('says the relay refused a file it answered too large without a JSON body', async () => {
+    const running = uploadAttachment(2, new File(['x'], 'a.bin'), () => undefined);
+    const upload = FakeUpload.last;
+    if (upload === null) throw new Error('no upload started');
+    upload.status = 413;
+    upload.responseText = 'Request body is too large';
+    upload.dispatchEvent(new Event('load'));
+    await expect(running.done).rejects.toThrow(
+      'The relay refused a file this large; update the relay server',
+    );
+  });
+
   it('stops the request when cancelled', async () => {
     const running = uploadAttachment(2, new File(['x'], 'a.bin'), () => undefined);
     running.abort();

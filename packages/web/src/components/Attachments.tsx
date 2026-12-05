@@ -309,7 +309,8 @@ function FileChip({ attachment }: { readonly attachment: Attachment }) {
 
 function Thumbnail({ attachment }: { readonly attachment: Attachment }) {
   const { url, failed } = useAttachmentUrl(attachment.id);
-  if (failed) return <FileChip attachment={attachment} />;
+  const [undecodable, setUndecodable] = useState(false);
+  if (failed || undecodable) return <FileChip attachment={attachment} />;
   if (url === null) {
     return (
       <span className="attachment-thumbnail attachment-thumbnail-loading" aria-hidden="true" />
@@ -323,7 +324,13 @@ function Thumbnail({ attachment }: { readonly attachment: Attachment }) {
       rel="noopener noreferrer"
       title={attachment.name}
     >
-      <img src={url} alt={attachment.name} />
+      <img
+        src={url}
+        alt={attachment.name}
+        onError={() => {
+          setUndecodable(true);
+        }}
+      />
     </a>
   );
 }

@@ -154,6 +154,7 @@ describe('attaching files to a new note', () => {
     chooseFiles([fileNamed('photo.jpg', 'image/jpeg')]);
     const add = screen.getByRole('button', { name: 'Add note' });
     expect(add.hasAttribute('disabled')).toBe(true);
+    expect(add.getAttribute('title')).toBe('Wait for the files to upload');
     await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), '{Enter}');
     expect(onAdd).not.toHaveBeenCalled();
     await act(async () => {
@@ -186,7 +187,9 @@ describe('attaching files to a new note', () => {
       await Promise.resolve();
     });
     expect(screen.getByText('A file can be at most 25 MB')).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Add note' }).hasAttribute('disabled')).toBe(true);
+    const add = screen.getByRole('button', { name: 'Add note' });
+    expect(add.hasAttribute('disabled')).toBe(true);
+    expect(add.getAttribute('title')).toBe('Remove the files that failed');
   });
 
   it('does not upload a file over 25 MB', () => {
@@ -270,6 +273,19 @@ describe('showing attachments', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/attachments/5', {
       headers: { authorization: 'Bearer secret' },
     });
+  });
+
+  it('shows an image the browser cannot decode as a file to download', async () => {
+    render(
+      <NotesFeed
+        notes={[note([attachment(5, 'broken.png', 'image/png', 4096)])]}
+        onAdd={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.error(await screen.findByRole('img', { name: 'broken.png' }));
+    expect(screen.getByRole('button', { name: 'Download broken.png' })).toBeDefined();
+    expect(screen.queryByRole('img', { name: 'broken.png' })).toBeNull();
   });
 
   it('shows another file of a step by name and size and downloads it on click', async () => {

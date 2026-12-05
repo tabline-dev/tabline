@@ -22,6 +22,7 @@ export interface PendingUploads {
   readonly notice: string | null;
   readonly attachmentIds: readonly number[];
   readonly canSave: (text: string) => boolean;
+  readonly blockedReason: string | null;
   readonly add: (files: readonly File[]) => void;
   readonly remove: (key: number) => void;
   readonly clear: () => void;
@@ -97,6 +98,11 @@ export function usePendingUploads(upload: UploadFile | undefined): PendingUpload
     change(() => []);
   };
   const allUploaded = uploads.every((entry) => entry.attachment !== null);
+  const blockedReason = uploads.some((entry) => entry.error !== null)
+    ? 'Remove the files that failed'
+    : allUploaded
+      ? null
+      : 'Wait for the files to upload';
   return {
     uploads,
     notice,
@@ -104,6 +110,7 @@ export function usePendingUploads(upload: UploadFile | undefined): PendingUpload
       entry.attachment === null ? [] : [entry.attachment.id],
     ),
     canSave: (text) => allUploaded && (text.trim() !== '' || uploads.length > 0),
+    blockedReason,
     add,
     remove,
     clear,

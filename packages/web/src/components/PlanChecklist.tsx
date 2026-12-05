@@ -304,9 +304,7 @@ export function PlanChecklist({
               type="submit"
               className="compose-button"
               disabled={!files.canSave(singleLine(newStep))}
-              title={
-                files.canSave(singleLine(newStep)) ? undefined : 'Wait for the files to upload'
-              }
+              title={files.blockedReason ?? undefined}
             >
               Add step
             </button>

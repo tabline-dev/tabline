@@ -472,6 +472,10 @@ export function uploadAttachment(
         payload = null;
       }
       if (upload.status === 401) rejectToken(token, errorReasonOf(payload));
+      if (upload.status === 413 && payload === null) {
+        reject(new ApiError(413, 'The relay refused a file this large; update the relay server'));
+        return;
+      }
       try {
         resolve(payloadOf({ status: upload.status, payload }) as Attachment);
       } catch (error) {

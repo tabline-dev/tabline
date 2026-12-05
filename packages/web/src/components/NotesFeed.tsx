@@ -119,7 +119,7 @@ export function NotesFeed({
               type="submit"
               className="compose-button"
               disabled={!files.canSave(body)}
-              title={files.canSave(body) ? undefined : 'Wait for the files to upload'}
+              title={files.blockedReason ?? undefined}
             >
               Add note
             </button>
