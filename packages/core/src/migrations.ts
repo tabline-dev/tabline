@@ -291,6 +291,9 @@ const migrations: readonly string[] = [
   CREATE INDEX attachment_by_note ON attachment (note_id) WHERE note_id IS NOT NULL;
   CREATE INDEX attachment_by_plan_item ON attachment (plan_item_id) WHERE plan_item_id IS NOT NULL;
   `,
+  `
+  ALTER TABLE session ADD COLUMN icon TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

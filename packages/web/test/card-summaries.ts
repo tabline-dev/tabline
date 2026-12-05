@@ -69,6 +69,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             lastMessage: options.lastMessage ?? null,
             askingMessage: options.askingMessage ?? null,
             claudeArgs: null,
+            icon: null,
           },
   };
   const { latestSession } = summary;

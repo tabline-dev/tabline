@@ -2,7 +2,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getCardView } from './card-view.ts';
 import { cardExists, createCard, getCard, setCardStatus } from './cards.ts';
 import * as column from './columns.ts';
-import { SessionAlreadyHasCard, SessionHasNoCard, SessionNotFound } from './errors.ts';
+import {
+  InvalidSessionIcon,
+  SessionAlreadyHasCard,
+  SessionHasNoCard,
+  SessionNotFound,
+} from './errors.ts';
 import { ensureProject, findProjectByPath, getProject } from './projects.ts';
 import { spaceMembershipSql } from './spaces.ts';
 import { nowSql } from './sql.ts';
@@ -10,6 +15,7 @@ import { inTransaction } from './transaction.ts';
 import {
   type Card,
   type CardView,
+  isSessionIcon,
   type PauseReason,
   pauseReasons,
   type Session,
@@ -148,6 +154,14 @@ export function pidRecordedByAnotherSession(
     .prepare('SELECT 1 FROM session WHERE id != ? AND claude_pid = ? LIMIT 1')
     .get(sessionId, claudePid);
   return row !== undefined;
+}
+
+export function setSessionIcon(db: DatabaseSync, sessionId: string, icon: string | null): Session {
+  if (icon !== null && !isSessionIcon(icon)) throw new InvalidSessionIcon();
+  const row = db
+    .prepare('UPDATE session SET icon = ? WHERE id = ? RETURNING *')
+    .get(icon, sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
 export function getSession(db: DatabaseSync, sessionId: string): Session {
@@ -545,6 +559,7 @@ export function toSession(row: column.Row): Session {
     cwd: column.nullableText(row, 'cwd'),
     askingMessage: column.nullableText(row, 'asking_message'),
     claudeArgs: column.nullableTextList(row, 'claude_args'),
+    icon: column.nullableText(row, 'icon'),
   };
 }
 

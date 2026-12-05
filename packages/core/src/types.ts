@@ -176,6 +176,17 @@ export interface Session {
   readonly cwd: string | null;
   readonly askingMessage: string | null;
   readonly claudeArgs: readonly string[] | null;
+  readonly icon: string | null;
+}
+
+export const sessionIconLengthLimit = 16;
+
+const emojiCharacter = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+
+export function isSessionIcon(text: string): boolean {
+  if (text.length === 0 || text.length > sessionIconLengthLimit) return false;
+  const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
+  return graphemes.length === 1 && emojiCharacter.test(text);
 }
 
 export interface QuestionOption {

@@ -49,6 +49,7 @@ const withWaitingForYouState = `
   CREATE INDEX session_by_card ON session (card_id);
 `;
 const attachmentTableOfVersion19 = `
+  ALTER TABLE session DROP COLUMN icon;
   DROP TABLE attachment;
   CREATE TABLE attachment (
     id INTEGER PRIMARY KEY,
@@ -67,7 +68,8 @@ const attachmentTableOfVersion19 = `
   CREATE INDEX attachment_by_note ON attachment (note_id) WHERE note_id IS NOT NULL;
   CREATE INDEX attachment_by_plan_item ON attachment (plan_item_id) WHERE plan_item_id IS NOT NULL;
 `;
-const withoutAttachments = 'DROP TABLE attachment;';
+const withoutSessionIcons = 'ALTER TABLE session DROP COLUMN icon;';
+const withoutAttachments = `${withoutSessionIcons} DROP TABLE attachment;`;
 const withoutStepEdits = `${withoutAttachments} ALTER TABLE plan_item DROP COLUMN edited_at; ALTER TABLE plan_item DROP COLUMN edited_by;`;
 const withoutDevices = `${withoutStepEdits} DROP TABLE device;`;
 const withoutTelegramBots = `${withoutDevices} DROP TABLE telegram_bot; DROP TABLE setting; ALTER TABLE session DROP COLUMN telegram_instructions; ALTER TABLE session DROP COLUMN telegram_declined;`;
@@ -667,7 +669,7 @@ describe('upgrading a database from before paired devices', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'device', 'plan_item') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'device', 'plan_item', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -701,7 +703,7 @@ describe('upgrading a database from before step rewording was recorded', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'plan_item') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'plan_item', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -730,7 +732,9 @@ describe('upgrading a database from before attachments', () => {
     before.exec(`${withoutAttachments} PRAGMA user_version = 18;`);
     const schemaOf = (db: DatabaseSync) =>
       db
-        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'attachment' ORDER BY name")
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'session') ORDER BY name",
+        )
         .all();
     const otherTables = schemaOf(before);
     before.close();
@@ -773,7 +777,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     const rowsBefore = before.prepare('SELECT * FROM attachment ORDER BY id').all();
     const otherTables = before
       .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'sqlite_sequence') ORDER BY name",
+        "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'session', 'sqlite_sequence') ORDER BY name",
       )
       .all();
     before.close();
@@ -791,7 +795,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     expect(
       after
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'sqlite_sequence') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'session', 'sqlite_sequence') ORDER BY name",
         )
         .all(),
     ).toEqual(otherTables);
@@ -811,5 +815,34 @@ describe('upgrading a database whose attachment ids could be reused', () => {
       createdBy: 'user',
     });
     expect(next.id).toBeGreaterThan(removed.id);
+  });
+});
+
+describe('upgrading a database from before session icons', () => {
+  it('keeps every session with no icon, matches a fresh session table and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    setSessionState(before, 's1', 'working');
+    before.exec(`${withoutSessionIcons} PRAGMA user_version = 20;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'session' ORDER BY name")
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
+    expect(getSession(after, 's1')).toMatchObject({ state: 'working', icon: null });
   });
 });

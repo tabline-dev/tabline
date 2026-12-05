@@ -47,6 +47,7 @@ function summary(
             cwd: null,
             askingMessage: null,
             claudeArgs: null,
+            icon: null,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',

@@ -312,6 +312,12 @@ export class DeviceNotFound extends TrackerError {
   }
 }
 
+export class InvalidSessionIcon extends TrackerError {
+  constructor() {
+    super('A session icon must be a single emoji');
+  }
+}
+
 export class RelayEnrollmentFailed extends TrackerError {}
 
 export class AccountFileInvalid extends TrackerError {

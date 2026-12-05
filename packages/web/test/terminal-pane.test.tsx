@@ -114,6 +114,7 @@ function session(overrides: Partial<Session> = {}): Session {
     cwd: null,
     askingMessage: null,
     claudeArgs: null,
+    icon: null,
     ...overrides,
   };
 }
