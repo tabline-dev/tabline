@@ -8,6 +8,7 @@ import {
   signedIn,
   startTestCloud,
   type TestCloud,
+  verify,
 } from './cloud-harness.ts';
 
 const endsSoon = 'Tracker Pro закончится через 3 дня';
@@ -103,5 +104,18 @@ describe('the daily clean-up', () => {
     const emails = db.prepare('SELECT email FROM sign_in_code').all();
     db.close();
     expect(emails).toEqual([{ email: 'bob@example.com' }]);
+  });
+
+  it('forgets wrong-code records older than a day', async () => {
+    const test = await startTestCloud();
+    await verify(test, 'ann@example.com', '123456', 'board', '203.0.113.7');
+    test.advance(23 * 60 * minute);
+    await verify(test, 'bob@example.com', '123456', 'board', '203.0.113.8');
+    test.advance(2 * 60 * minute);
+    await test.cloud.sendReminders();
+    const db = openCloudDatabase(test.stateDir);
+    const failures = db.prepare('SELECT ip FROM failed_verification').all();
+    db.close();
+    expect(failures).toEqual([{ ip: '203.0.113.8' }]);
   });
 });

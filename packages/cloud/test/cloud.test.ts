@@ -246,6 +246,83 @@ describe('guessing codes from one browser', () => {
   });
 });
 
+describe('limits for whole networks and the whole cloud', () => {
+  it('sends at most fifty codes an hour into one IPv6 /48, however many /64s ask', async () => {
+    const test = await startTestCloud();
+    for (let network = 1; network <= 7; network += 1) {
+      await requestCode(
+        test,
+        `probe${String(network)}@example.com`,
+        `2001:db8:5:${String(network)}::1`,
+      );
+    }
+    expect(test.mailer.sent).toHaveLength(7);
+    for (let network = 8; network <= 60; network += 1) {
+      await requestCode(
+        test,
+        `user${String(network)}@example.com`,
+        `2001:db8:5:${String(network)}::1`,
+      );
+    }
+    expect(test.mailer.sent).toHaveLength(50);
+    await requestCode(test, 'other@example.com', '2001:db8:6::1');
+    expect(test.mailer.sent).toHaveLength(51);
+  });
+
+  it('sends at most fifty codes an hour into one IPv4 /24', async () => {
+    const test = await startTestCloud();
+    for (let host = 1; host <= 60; host += 1) {
+      await requestCode(test, `user${String(host)}@example.com`, `203.0.113.${String(host)}`);
+    }
+    expect(test.mailer.sent).toHaveLength(50);
+    await requestCode(test, 'other@example.com', '203.0.114.1');
+    expect(test.mailer.sent).toHaveLength(51);
+  });
+
+  it('stops checking codes from one IPv6 /48 after two hundred wrong ones an hour', async () => {
+    const test = await startTestCloud();
+    for (let network = 1; network <= 10; network += 1) {
+      for (let index = 0; index < 20; index += 1) {
+        await verify(
+          test,
+          `user${String(index)}@example.com`,
+          '123456',
+          'board',
+          `2001:db8:5:${String(network)}::1`,
+        );
+      }
+    }
+    await requestCode(test, 'ann@example.com', '198.51.100.1');
+    const code = lastCodeTo(test, 'ann@example.com');
+    expect(await verify(test, 'ann@example.com', code, 'board', '2001:db8:5:99::1')).toEqual({
+      status: 400,
+      body: { error: 'The code is wrong or has expired' },
+    });
+    expect((await verify(test, 'ann@example.com', code, 'board', '2001:db8:6::1')).status).toBe(
+      200,
+    );
+  });
+
+  it('sends at most three hundred sign-in emails an hour in all and tells the owner once', async () => {
+    const test = await startTestCloud();
+    const browserOf = (index: number) => `10.${String(index >> 4)}.${String(index & 15)}.1`;
+    for (let index = 0; index < 300; index += 1) {
+      await requestCode(test, `user${String(index)}@example.com`, browserOf(index));
+    }
+    expect(test.mailer.sent).toHaveLength(300);
+    expect(await requestCode(test, 'late@example.com', '192.0.2.1')).toEqual({
+      status: 200,
+      body: { sent: true },
+    });
+    await requestCode(test, 'later@example.com', '192.0.2.2');
+    expect(test.mailer.sent).toHaveLength(300);
+    expect(test.logged.filter((line) => line.includes('OWNER ACTION'))).toHaveLength(1);
+    test.advance(60 * minute);
+    await requestCode(test, 'late@example.com', '192.0.2.1');
+    expect(test.mailer.sent).toHaveLength(301);
+  });
+});
+
 describe('stored credentials', () => {
   it('keeps neither the sign-in code nor the device token in the clear', async () => {
     const test = await startTestCloud();

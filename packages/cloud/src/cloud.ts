@@ -9,7 +9,7 @@ import {
   planOf,
   signInAccount,
 } from './accounts.ts';
-import { rateLimitBucketOf } from './address-buckets.ts';
+import { rateLimitBucketOf, wideBucketOf } from './address-buckets.ts';
 import type { Plan } from './cloud-options.ts';
 import { openCloudDatabase } from './database.ts';
 import {
@@ -25,7 +25,13 @@ import { createPayments, isTransient } from './payments.ts';
 import { createReceipts } from './receipts.ts';
 import { Refusal } from './refusal.ts';
 import { createReminders } from './reminders.ts';
-import { codeHasherOf, issueSignInCode, redeemSignInCode } from './sign-in-codes.ts';
+import {
+  type ClientBuckets,
+  cloudCodesPerHour,
+  codeHasherOf,
+  issueSignInCode,
+  redeemSignInCode,
+} from './sign-in-codes.ts';
 import { type YooKassa, yookassaIdPattern } from './yookassa.ts';
 import { isYooKassaAddress } from './yookassa-addresses.ts';
 
@@ -88,14 +94,22 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     log,
   });
 
+  let cloudLimitToldUntil = 0;
+
   const requestCode = async (request: IncomingMessage): Promise<JsonObject> => {
     const body = await jsonBodyOf(request);
     const email = emailOf(body);
-    const code = issueSignInCode(db, hashCode, { email, ip: clientIpOf(request), now: now() });
-    if (code !== null) {
-      options.mailer.send(signInCodeMessage(email, code)).catch((error: unknown) => {
+    const at = now();
+    const issued = issueSignInCode(db, hashCode, { email, ...clientBucketsOf(request), now: at });
+    if (issued.kind === 'issued') {
+      options.mailer.send(signInCodeMessage(email, issued.code)).catch((error: unknown) => {
         log(`tracker-cloud: a sign-in email was not sent: ${messageOf(error)}`);
       });
+    } else if (issued.kind === 'cloud_limited' && at.getTime() >= cloudLimitToldUntil) {
+      cloudLimitToldUntil = at.getTime() + 60 * 60 * 1000;
+      log(
+        `tracker-cloud: OWNER ACTION the cloud sent ${String(cloudCodesPerHour)} sign-in emails in the last hour and stopped sending more; check for abuse`,
+      );
     }
     return { sent: true };
   };
@@ -106,7 +120,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     const code = typeof body['code'] === 'string' ? body['code'].trim() : '';
     const deviceName = deviceNameOf(body);
     const at = now();
-    const attempt = { email, code, ip: clientIpOf(request), now: at };
+    const attempt = { email, code, ...clientBucketsOf(request), now: at };
     if (!redeemSignInCode(db, hashCode, attempt)) throw new Refusal(400, wrongCode);
     const account = signInAccount(db, email, options.trialDays, at);
     return { token: createDeviceSession(db, account.id, deviceName, at) };
@@ -301,8 +315,9 @@ function clientAddressOf(request: IncomingMessage): string {
   return peer;
 }
 
-function clientIpOf(request: IncomingMessage): string {
-  return rateLimitBucketOf(clientAddressOf(request));
+function clientBucketsOf(request: IncomingMessage): ClientBuckets {
+  const address = clientAddressOf(request);
+  return { ip: rateLimitBucketOf(address), wideIp: wideBucketOf(address) };
 }
 
 function every(

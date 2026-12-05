@@ -115,6 +115,13 @@ const migrations: readonly string[] = [
     PRIMARY KEY (account_id, kind, pro_until)
   );
   `,
+  `
+  ALTER TABLE sign_in_code ADD COLUMN wide_ip TEXT NOT NULL DEFAULT '';
+  CREATE INDEX sign_in_code_by_wide_ip ON sign_in_code (wide_ip, created_at);
+  CREATE INDEX sign_in_code_by_time ON sign_in_code (created_at);
+  ALTER TABLE failed_verification ADD COLUMN wide_ip TEXT NOT NULL DEFAULT '';
+  CREATE INDEX failed_verification_by_wide_ip ON failed_verification (wide_ip, failed_at);
+  `,
 ];
 
 export class CloudDatabaseNewer extends Error {
