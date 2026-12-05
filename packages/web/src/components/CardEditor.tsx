@@ -20,10 +20,11 @@ import {
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
+import type { Reference, ReferenceLinks } from '../workbench/references.ts';
 import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
 import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
-import { CardPanes } from './CardPanes.tsx';
+import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
@@ -116,6 +117,17 @@ function SendOpenStepsButton({ sendable, unsendableReason, onSend }: SendOpenSte
 
 type DeletionPane = 'card' | 'notes';
 
+interface FollowedReference {
+  readonly reference: Reference;
+  readonly key: number;
+}
+
+function highlightOf(followed: FollowedReference | null, kind: Reference['kind']) {
+  return followed?.reference.kind === kind
+    ? { number: followed.reference.number, key: followed.key }
+    : null;
+}
+
 interface Deletion {
   readonly key: number;
   readonly pane: DeletionPane;
@@ -157,6 +169,9 @@ export function CardEditor({
     return maximized === null || maximized === 'terminal';
   });
   const stepOrder = useStoredSetting(stepOrderSetting);
+  const panes = useRef<CardPanesHandle>(null);
+  const [followed, setFollowed] = useState<FollowedReference | null>(null);
+  const followCount = useRef(0);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
     readonly key: number;
@@ -253,6 +268,17 @@ export function CardEditor({
     });
   };
   const hasOpenSteps = items.some((item) => !item.done);
+  const links: ReferenceLinks = {
+    exists: ({ kind, number }) =>
+      kind === 'step'
+        ? items.some((item) => item.position === number)
+        : number >= 1 && number <= notes.length,
+    follow: (reference) => {
+      panes.current?.show(reference.kind === 'step' ? 'card' : 'notes');
+      followCount.current += 1;
+      setFollowed({ reference, key: followCount.current });
+    },
+  };
   const questionForm =
     question === null ? null : (
       <SessionQuestionForm
@@ -298,6 +324,7 @@ export function CardEditor({
         </select>
       </header>
       <CardPanes
+        ref={panes}
         cardId={card.id}
         planTools={
           <>
@@ -330,6 +357,8 @@ export function CardEditor({
               sessionPaused={sessionPaused}
               order={stepOrder}
               question={questionForm}
+              links={links}
+              highlight={highlightOf(followed, 'step')}
               onSend={send}
               onAsk={ask}
               onToggle={(itemId, done) => {
@@ -360,6 +389,8 @@ export function CardEditor({
           <div className="notes-pane">
             <NotesFeed
               notes={notes}
+              links={links}
+              highlight={highlightOf(followed, 'note')}
               onAdd={(body) => performAndWait(() => addNote(cardId, body))}
               onDelete={(noteId, returnFocus) => {
                 deleteThenOfferUndo(
@@ -381,6 +412,7 @@ export function CardEditor({
             takeFocus={focusOnLoad && terminalCanTakeFocus}
             visible={visible && shown}
             openedByUser={openedByUser}
+            references={links}
           />
         )}
       />

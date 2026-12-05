@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emulateScreenWidth } from './screen-width.ts';
 
 const client = vi.hoisted(() => ({
   getCard: vi.fn(),
@@ -28,10 +29,24 @@ const client = vi.hoisted(() => ({
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
 vi.mock('../src/api/client.ts', () => client);
+const terminalReferences = vi.hoisted(() => ({
+  current: null as {
+    exists: (reference: { kind: 'step' | 'note'; number: number }) => boolean;
+    follow: (reference: { kind: 'step' | 'note'; number: number }) => void;
+  } | null,
+}));
+
 vi.mock('../src/components/TerminalView.tsx', () => ({
-  TerminalView: ({ focusOnMount }: { focusOnMount: boolean }) => (
-    <div data-testid="terminal-view" data-focus-on-mount={String(focusOnMount)} />
-  ),
+  TerminalView: ({
+    focusOnMount,
+    references,
+  }: {
+    focusOnMount: boolean;
+    references?: typeof terminalReferences.current;
+  }) => {
+    terminalReferences.current = references ?? null;
+    return <div data-testid="terminal-view" data-focus-on-mount={String(focusOnMount)} />;
+  },
 }));
 
 const { CardEditor } = await import('../src/components/CardEditor.tsx');
@@ -486,5 +501,113 @@ describe('CardEditor', () => {
     render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={onMissing} />);
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
     expect(onMissing).not.toHaveBeenCalled();
+  });
+});
+
+describe('CardEditor references', () => {
+  const step = (id: number, position: number, text: string) => ({
+    id,
+    cardId: 1,
+    position,
+    text,
+    done: false,
+    doneAt: null,
+    doneBy: null,
+    startedAt: null,
+    addedBy: 'user',
+  });
+  const note = (id: number, body: string) => ({
+    id,
+    cardId: 1,
+    author: 'user',
+    body,
+    createdAt: '2026-11-27T10:00:00.000Z',
+  });
+  const linkedCard = {
+    items: [step(70, 1, 'Reproduce'), step(80, 2, 'Patch as note 1 says')] as never[],
+    notes: [note(5, 'Crashes on iOS, see step 2'), note(9, 'Plain note')] as never[],
+  };
+
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    client.listSessionCopies.mockResolvedValue({ copies: [] });
+    client.getSessionProcess.mockResolvedValue({ state: 'running' });
+    localStorage.clear();
+    terminalReferences.current = null;
+  });
+
+  afterEach(() => {
+    emulateScreenWidth(1200);
+  });
+
+  const paneElement = (name: string) => {
+    const pane = document.querySelector<HTMLElement>(`section.pane-${name}`);
+    if (pane === null) throw new Error(`no ${name} pane`);
+    return pane;
+  };
+  const planPane = () => paneElement('card');
+  const notesPane = () => paneElement('notes');
+  const stepRow = (id: number) => planPane().querySelector(`[data-step-id="${String(id)}"]`);
+  const noteRow = (id: number) => notesPane().querySelector(`[data-note-id="${String(id)}"]`);
+  const clientCallsBesidesLoading = () =>
+    Object.entries(client)
+      .filter(([name]) => !['getCard', 'listSessionCopies', 'getSessionProcess'].includes(name))
+      .flatMap(([, mock]) => mock.mock.calls);
+
+  it('highlights the step a note links to, changing nothing', async () => {
+    renderEditor(linkedCard);
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Go to step 2' }));
+    expect(stepRow(80)?.querySelector('.reference-flash')).not.toBeNull();
+    expect(stepRow(70)?.querySelector('.reference-flash')).toBeNull();
+    expect(clientCallsBesidesLoading()).toEqual([]);
+  });
+
+  it('highlights the note a step links to', async () => {
+    renderEditor(linkedCard);
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Go to note 1' }));
+    expect(noteRow(5)?.querySelector('.reference-flash')).not.toBeNull();
+    expect(noteRow(9)?.querySelector('.reference-flash')).toBeNull();
+  });
+
+  it('brings back the Plan pane when another pane is maximized over it', async () => {
+    localStorage.setItem(
+      'tracker.paneLayout',
+      JSON.stringify({ ...defaultPaneLayout, maximized: 'notes' }),
+    );
+    renderEditor(linkedCard);
+    await heading();
+    expect(planPane().hidden).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'Go to step 2' }));
+    expect(planPane().hidden).toBe(false);
+    expect(stepRow(80)?.querySelector('.reference-flash')).not.toBeNull();
+  });
+
+  it('switches the phone to the Plan pane to show a linked step', async () => {
+    emulateScreenWidth(390);
+    localStorage.setItem('tracker.phonePanes', JSON.stringify([[1, 'notes', 'user']]));
+    renderEditor(linkedCard);
+    await heading();
+    const shown = within(screen.getByRole('group', { name: 'Shown pane' }));
+    expect(shown.getByRole('button', { name: 'Notes' }).getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Go to step 2' }));
+    expect(shown.getByRole('button', { name: 'Plan' }).getAttribute('aria-pressed')).toBe('true');
+    expect(stepRow(80)?.querySelector('.reference-flash')).not.toBeNull();
+  });
+
+  it('lets the terminal link only the steps and notes of its own card', async () => {
+    renderEditor({ ...linkedCard, sessions: [runningSession] });
+    await screen.findByTestId('terminal-view');
+    const references = terminalReferences.current;
+    if (references === null) throw new Error('the terminal got no references');
+    expect(references.exists({ kind: 'step', number: 2 })).toBe(true);
+    expect(references.exists({ kind: 'step', number: 3 })).toBe(false);
+    expect(references.exists({ kind: 'note', number: 2 })).toBe(true);
+    expect(references.exists({ kind: 'note', number: 3 })).toBe(false);
+    act(() => {
+      references.follow({ kind: 'note', number: 2 });
+    });
+    expect(noteRow(9)?.querySelector('.reference-flash')).not.toBeNull();
   });
 });

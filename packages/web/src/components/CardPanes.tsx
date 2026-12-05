@@ -1,4 +1,11 @@
-import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from 'react';
 import {
   type DropSide,
   dropSideOf,
@@ -116,7 +123,12 @@ function pathKey(path: SplitPath): string {
   return path.length === 0 ? 'root' : path.join('-');
 }
 
+export interface CardPanesHandle {
+  readonly show: (pane: PaneName) => void;
+}
+
 export interface CardPanesProps {
+  readonly ref?: Ref<CardPanesHandle>;
   readonly cardId: number;
   readonly cardPane: ReactNode;
   readonly planTools?: ReactNode;
@@ -152,6 +164,7 @@ function PaneSwitch({ shown, onShow }: PaneSwitchProps) {
 }
 
 export function CardPanes({
+  ref,
   cardId,
   cardPane,
   planTools,
@@ -191,6 +204,17 @@ export function CardPanes({
     setDraftLayout(null);
     paneLayoutSetting.write(next);
   };
+  useImperativeHandle(ref, () => ({
+    show: (pane) => {
+      if (phone) {
+        if (phonePane !== pane) showOnPhone(pane);
+        return;
+      }
+      if (layout.maximized !== null && layout.maximized !== pane) {
+        changeLayout((current) => ({ ...current, maximized: null }));
+      }
+    },
+  }));
   const [drag, setDrag] = useState<PaneDrag | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const [paneElements] = useState(() => new Map<PaneName, HTMLElement | null>());
