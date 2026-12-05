@@ -1953,6 +1953,8 @@ button.status-item:hover {
   text-overflow: ellipsis;
   color: var(--muted);
   font-size: 0.8125rem;
+  text-transform: none;
+  letter-spacing: normal;
 }
 
 .pane-tools {
