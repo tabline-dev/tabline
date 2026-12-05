@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useContext } from 'react';
+import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityBar } from '../src/components/ActivityBar.tsx';
 import { CardPanes } from '../src/components/CardPanes.tsx';
@@ -11,6 +13,7 @@ import {
   withPhonePane,
 } from '../src/workbench/pane-layout.ts';
 import { paneLayoutSetting, phonePanesSetting } from '../src/workbench/settings.ts';
+import { TerminalToolsSlot } from '../src/workbench/terminal-tools-slot.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
 const planPane = () => screen.getByRole('region', { name: 'Plan pane', hidden: true });
@@ -48,6 +51,13 @@ function placeDefaultPanes() {
   placePane(terminalPane(), { left: 400, top: 0, width: 600, height: 600 });
 }
 
+function SlotWatcher() {
+  const slot = useContext(TerminalToolsSlot);
+  return slot === null ? null : createPortal(<span>terminal tool</span>, slot);
+}
+
+const terminalTool = () => screen.queryByText('terminal tool');
+
 function renderPanes() {
   render(
     <CardPanes
@@ -64,6 +74,7 @@ function renderPanes() {
       terminalPane={(shown) => (
         <div data-testid="terminal-body" data-shown={String(shown)}>
           <input aria-label="terminal input" />
+          <SlotWatcher />
         </div>
       )}
     />,
@@ -501,6 +512,17 @@ describe('CardPanes', () => {
       expect(within(detailsRow()).getByText('card details')).toBeDefined();
     });
 
+    it('offers the terminal a slot for its tools in the row under the pane icons', async () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      expect(terminalTool()).toBeNull();
+      await userEvent.click(paneSwitch('Terminal'));
+      const details = document.querySelector<HTMLElement>('.pane-details-row');
+      if (details === null) throw new Error('missing details row');
+      expect(within(details).getByText('terminal tool')).toBeDefined();
+      expect(within(details).getByText('card details')).toBeDefined();
+    });
+
     it('puts the heading before the pane icons on their line', () => {
       emulateScreenWidth(390);
       renderPanes();
@@ -524,6 +546,11 @@ describe('CardPanes', () => {
       expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
       expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
     });
+  });
+
+  it('offers the terminal no slot for its tools on a wide screen', () => {
+    renderPanes();
+    expect(terminalTool()).toBeNull();
   });
 
   it('puts the plan tools in the Plan title bar right after the title, before the pane buttons', () => {

@@ -2692,6 +2692,10 @@ button.status-item:hover {
   stroke-linecap: round;
 }
 
+.pane-details-row .terminal-keys-toggle {
+  position: static;
+}
+
 .terminal-keys-toggle[aria-expanded="true"] {
   color: var(--accent);
 }
