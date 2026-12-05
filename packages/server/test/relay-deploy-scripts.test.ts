@@ -304,6 +304,10 @@ describe('the relay deploy scripts', () => {
     expect(result.stdout).toBe('');
   });
 
+  it('leaves the release readable by the relay user and writable by root alone', () => {
+    expect(template('install.sh')).toContain('chmod -R u=rwX,go=rX "$release_dir.partial"');
+  });
+
   it('packs a relay that starts on its own and reports the version the board expects', async () => {
     const folder = tempFolder();
     const tarball = join(folder, 'relay.tgz');

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  chmodSync,
   cpSync,
   mkdirSync,
   mkdtempSync,
@@ -64,6 +65,7 @@ async function packWorkspace(
   const files = workspaceFiles(workspace);
   const stage = mkdtempSync(join(tmpdir(), 'trk-relay-pack-'));
   try {
+    chmodSync(stage, 0o755);
     for (const file of files) {
       const target = join(stage, file.path);
       mkdirSync(dirname(target), { recursive: true });

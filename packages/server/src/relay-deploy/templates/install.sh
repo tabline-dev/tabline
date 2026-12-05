@@ -59,7 +59,7 @@ rm -rf "$release_dir.partial"
 install -d -m 0755 "$release_dir.partial"
 tar --no-same-owner -xzf "$root/incoming/relay.tgz" -C "$release_dir.partial"
 chown -R root:root "$release_dir.partial"
-chmod -R go-w "$release_dir.partial"
+chmod -R u=rwX,go=rX "$release_dir.partial"
 rm -rf "$release_dir"
 mv "$release_dir.partial" "$release_dir"
 previous=$(readlink "$root/app" || true)

@@ -455,6 +455,15 @@ describe('installing the cloud', () => {
     }
     expect(listing).not.toContain('test/');
   });
+
+  it('packs the cloud under a root folder the cloud user can enter', async () => {
+    const folder = tempFolder();
+    const tarball = join(folder, 'cloud.tgz');
+    await packCloud(tarball);
+    const verbose = spawnSync('tar', ['-tvzf', tarball], { encoding: 'utf8' }).stdout;
+    const root = verbose.split('\n').find((line) => line.endsWith(' ./'));
+    expect(root?.startsWith('drwxr-xr-x')).toBe(true);
+  });
 });
 
 describe('the script the cloud install runs on the server', () => {
@@ -489,6 +498,10 @@ describe('the script the cloud install runs on the server', () => {
       /if \[ ! -f "\$signing_key" \]; then[\s\S]*openssl genpkey -algorithm ed25519 -out "\$signing_key\.next"[\s\S]*chown tracker-cloud:tracker-cloud "\$signing_key\.next"\s+chmod 0600 "\$signing_key\.next"\s+mv -f "\$signing_key\.next" "\$signing_key"\s+fi/,
     );
     expect(script).toContain('openssl pkey -in "$signing_key" -pubout');
+  });
+
+  it('leaves the release readable by the cloud user and writable by root alone', () => {
+    expect(installRemote()).toContain('chmod -R u=rwX,go=rX "$release_dir.partial"');
   });
 
   it('installs the page drafts only where the owner has no page yet', () => {
