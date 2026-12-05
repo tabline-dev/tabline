@@ -22,6 +22,7 @@ import {
 } from '../terminal-state.ts';
 import { claimMoveAttempt } from '../workbench/move-attempts.ts';
 import { forgetCardLaunch, pendingLaunchOf } from '../workbench/pending-launches.ts';
+import type { ReferenceLinks } from '../workbench/references.ts';
 import { terminalLookSetting, textSizeSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePageVisible } from '../workbench/use-page-visible.ts';
@@ -44,6 +45,7 @@ export interface TerminalPaneProps {
   readonly takeFocus: boolean;
   readonly visible: boolean;
   readonly openedByUser: boolean;
+  readonly references?: ReferenceLinks;
 }
 
 interface FailedMove {
@@ -78,6 +80,7 @@ export function TerminalPane({
   takeFocus,
   visible,
   openedByUser,
+  references,
 }: TerminalPaneProps) {
   const launch = useAction();
   const move = useAction();
@@ -260,6 +263,7 @@ export function TerminalPane({
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
           source={terminal.source}
           appearance={appearance}
+          {...(references === undefined ? {} : { references })}
           focusOnMount={terminal.focusPending && focusOnAttach}
           onFocused={() => {
             dispatchTerminal({ type: 'focused' });

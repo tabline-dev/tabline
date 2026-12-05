@@ -40,8 +40,14 @@ const {
   mouseTracking,
   cursorKeys,
   scrolledLines,
+  linkProviders,
+  bufferLines,
 } = vi.hoisted(() => ({
   scrolledLines: [] as number[],
+  linkProviders: [] as {
+    provideLinks: (y: number, callback: (links: unknown[] | undefined) => void) => void;
+  }[],
+  bufferLines: new Map<number, string>(),
   mouseTracking: { mode: 'none' },
   cursorKeys: { application: false },
   createdOptions: [] as TerminalOptions[],
@@ -87,8 +93,29 @@ vi.mock('@xterm/xterm', () => ({
     attachCustomWheelEventHandler(handler: (event: WheelEvent) => boolean) {
       wheelHandler.current = handler;
     }
+    registerLinkProvider(provider: (typeof linkProviders)[number]) {
+      linkProviders.push(provider);
+      return {
+        dispose() {
+          linkProviders.splice(linkProviders.indexOf(provider), 1);
+        },
+      };
+    }
     get buffer() {
-      return { active: { type: 'normal' } };
+      return {
+        active: {
+          type: 'normal',
+          getLine(y: number) {
+            const text = bufferLines.get(y);
+            return text === undefined
+              ? undefined
+              : {
+                  length: text.length,
+                  getCell: (x: number) => ({ getChars: () => text[x] ?? '', getWidth: () => 1 }),
+                };
+          },
+        },
+      };
     }
     get modes() {
       return {
@@ -840,5 +867,66 @@ describe('TerminalView key row', () => {
     const press = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
     key('Escape').dispatchEvent(press);
     expect(press.defaultPrevented).toBe(true);
+  });
+});
+
+describe('TerminalView references', () => {
+  beforeEach(() => {
+    linkProviders.length = 0;
+    bufferLines.clear();
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const linksOnLine = (y: number) => {
+    let provided: unknown[] | undefined;
+    linkProviders[0]?.provideLinks(y, (links) => {
+      provided = links;
+    });
+    return provided as
+      | { text: string; activate: (event: MouseEvent, text: string) => void }[]
+      | undefined;
+  };
+
+  it('follows a step or note the session mentions when its link is clicked, sending nothing', () => {
+    const follow = vi.fn();
+    const exists = ({ number }: { number: number }) => number <= 3;
+    render(
+      <TerminalView
+        source={{ target: 'trk-1' }}
+        appearance={trackerLook}
+        references={{ exists, follow }}
+      />,
+    );
+    bufferLines.set(4, 'Finished step 3, see note 9');
+    const links = linksOnLine(5);
+    expect(links?.map(({ text }) => text)).toEqual(['step 3']);
+    links?.[0]?.activate(new MouseEvent('click'), 'step 3');
+    expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 3 });
+    expect(FakeSocket.instances.flatMap((socket) => socket.sent)).toEqual([]);
+  });
+
+  it('underlines nothing in a terminal that has no card', () => {
+    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    bufferLines.set(0, 'Finished step 3');
+    expect(linksOnLine(1)).toBeUndefined();
+  });
+
+  it('stops offering links once the terminal is gone', () => {
+    const { unmount } = render(
+      <TerminalView
+        source={{ target: 'trk-1' }}
+        appearance={trackerLook}
+        references={{ exists: () => true, follow: vi.fn() }}
+      />,
+    );
+    expect(linkProviders).toHaveLength(1);
+    unmount();
+    expect(linkProviders).toHaveLength(0);
   });
 });

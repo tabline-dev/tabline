@@ -116,3 +116,8 @@ export function referenceSegments(text: string, exists: ReferenceExists): TextSe
 export function referenceLabel(reference: Reference): string {
   return `Go to ${reference.kind} ${String(reference.number)}`;
 }
+
+export interface ReferenceLinks {
+  readonly exists: ReferenceExists;
+  readonly follow: (reference: Reference) => void;
+}

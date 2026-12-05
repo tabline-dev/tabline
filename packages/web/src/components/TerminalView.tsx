@@ -13,11 +13,13 @@ import {
   keyRowInput,
 } from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
+import { createReferenceLinkProvider } from '../terminal-references.ts';
 import { createTerminalScroller, type ScrollPoint } from '../terminal-scroll.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { createTouchSwipe } from '../terminal-touch.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
+import type { ReferenceLinks } from '../workbench/references.ts';
 import { scrollSpeedSetting } from '../workbench/settings.ts';
 import { useArmedControl } from '../workbench/use-armed-control.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
@@ -65,6 +67,7 @@ export interface TerminalViewProps {
   readonly focusOnMount?: boolean;
   readonly onFocused?: () => void;
   readonly appearance: TerminalAppearance;
+  readonly references?: ReferenceLinks;
 }
 
 function terminalOptionsOf(appearance: TerminalAppearance) {
@@ -130,8 +133,10 @@ export function TerminalView({
   focusOnMount = false,
   onFocused,
   appearance,
+  references,
 }: TerminalViewProps) {
   const container = useRef<HTMLElement>(null);
+  const currentReferences = useRef(references ?? null);
   const initialAppearance = useRef(appearance);
   const changeAppearance = useRef<((next: TerminalAppearance) => void) | null>(null);
   const closedHandler = useRef(onClosed);
@@ -144,6 +149,7 @@ export function TerminalView({
   useEffect(() => {
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
+    currentReferences.current = references ?? null;
   });
   const { parameter, value } = attachmentOf(source);
   useEffect(() => {
@@ -164,6 +170,12 @@ export function TerminalView({
       return false;
     });
     terminal.open(host);
+    const referenceLinks = terminal.registerLinkProvider(
+      createReferenceLinkProvider(
+        (y) => terminal.buffer.active.getLine(y - 1),
+        () => currentReferences.current,
+      ),
+    );
     let socket: WebSocket | null = null;
     let sentSize: TerminalSize | null = null;
     const sendFrame = (frame: unknown) => {
@@ -265,6 +277,7 @@ export function TerminalView({
       pacer.stop();
       typing.dispose();
       binaryTyping.dispose();
+      referenceLinks.dispose();
       socket?.close();
       terminal.dispose();
     };
