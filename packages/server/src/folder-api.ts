@@ -7,6 +7,7 @@ import { HttpError } from './http-json.ts';
 import { ok, type Route } from './routes.ts';
 
 export const folderListingLimit = 1000;
+export const recentFolderLimit = 50;
 
 function errorCodeOf(error: unknown): string | null {
   return error instanceof Error && 'code' in error ? String(error.code) : null;
@@ -56,7 +57,7 @@ function byNameIgnoringCase(left: FolderEntry, right: FolderEntry): number {
   return left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
 }
 
-export function listFolder(typed: string, userHome: string): FolderListing {
+export function listFolder(typed: string, userHome: string, includeHidden: boolean): FolderListing {
   const expanded = expandedHome(typed.trim(), userHome);
   if (!isAbsolute(expanded)) throw new HttpError(400, `${typed.trim()} is not an absolute path`);
   const folder = resolve(expanded);
@@ -65,6 +66,7 @@ export function listFolder(typed: string, userHome: string): FolderListing {
     .map((entry) => ({ entry, path: join(folder, entry.name) }))
     .filter(({ entry, path }) => isFolderOrLinkToFolder(entry, path))
     .map(({ entry, path }) => ({ name: entry.name, path, hidden: entry.name.startsWith('.') }))
+    .filter((entry) => includeHidden || !entry.hidden)
     .sort(byNameIgnoringCase);
   return {
     path: folder,
@@ -82,17 +84,27 @@ function existsAsFolder(path: string): boolean {
   }
 }
 
+function existingFoldersOf(folders: readonly string[], limit: number): string[] {
+  const existing: string[] = [];
+  for (const folder of folders) {
+    if (existing.length === limit) break;
+    if (existsAsFolder(folder)) existing.push(folder);
+  }
+  return existing;
+}
+
 export const folderRoutes: readonly Route[] = [
   {
     method: 'GET',
     pattern: /^\/api\/folders$/,
     changesData: false,
-    handle: ({ query, userHome }) => ok(listFolder(requiredQueryText(query, 'path'), userHome)),
+    handle: ({ query, userHome }) =>
+      ok(listFolder(requiredQueryText(query, 'path'), userHome, query.get('hidden') === '1')),
   },
   {
     method: 'GET',
     pattern: /^\/api\/recent-folders$/,
     changesData: false,
-    handle: ({ db }) => ok(listSessionFoldersByRecency(db).filter(existsAsFolder)),
+    handle: ({ db }) => ok(existingFoldersOf(listSessionFoldersByRecency(db), recentFolderLimit)),
   },
 ];

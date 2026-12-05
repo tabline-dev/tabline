@@ -11,8 +11,9 @@ function folderIn(root: string, name: string): string {
   return folder;
 }
 
-function listing(server: TestServer, path: string) {
-  return server.api('GET', `/api/folders?path=${encodeURIComponent(path)}`);
+function listing(server: TestServer, path: string, includeHidden = false) {
+  const hidden = includeHidden ? '&hidden=1' : '';
+  return server.api('GET', `/api/folders?path=${encodeURIComponent(path)}${hidden}`);
 }
 
 async function serverWithHome(userHome: string): Promise<TestServer> {
@@ -35,12 +36,21 @@ function sessionIn(server: TestServer, id: string, folder: string, lastActivityA
 }
 
 describe('GET /api/folders', () => {
-  it('lists the sub-folders of a folder by name, ignoring case, and marks hidden ones', async () => {
+  it('lists the sub-folders of a folder by name, ignoring case, leaving out hidden ones', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-folders-');
+    for (const name of ['beta', '.git', 'Alpha']) folderIn(root, name);
+    expect((await listing(server, root)).body).toMatchObject({
+      folders: [{ name: 'Alpha' }, { name: 'beta' }],
+    });
+  });
+
+  it('lists hidden folders too when asked, marking them', async () => {
     const server = await startTestServer();
     const root = tempFolder('trk-folders-');
     for (const name of ['beta', 'Alpha', '.git', 'gamma']) folderIn(root, name);
     writeFileSync(join(root, 'notes.txt'), '');
-    const response = await listing(server, root);
+    const response = await listing(server, root, true);
     expect(response).toEqual({
       status: 200,
       body: {
@@ -142,6 +152,25 @@ describe('GET /api/folders', () => {
     expect(body.folders.at(-1)?.name).toBe('folder-0999');
   });
 
+  it('does not let hidden folders take places in the first 1000 unless they are shown', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-folders-');
+    for (let index = 0; index < 1000; index += 1) {
+      mkdirSync(join(root, `.hidden-${String(index).padStart(4, '0')}`));
+    }
+    mkdirSync(join(root, 'visible'));
+    expect((await listing(server, root)).body).toMatchObject({
+      truncated: false,
+      folders: [{ name: 'visible' }],
+    });
+    const withHidden = (await listing(server, root, true)).body as {
+      truncated: boolean;
+      folders: readonly { name: string }[];
+    };
+    expect(withHidden.truncated).toBe(true);
+    expect(withHidden.folders.some((entry) => entry.name === 'visible')).toBe(false);
+  });
+
   it('asks for the board token like every other API route', async () => {
     const server = await startTestServer();
     const response = await fetch(`${server.url}/api/folders?path=%2F`);
@@ -164,6 +193,23 @@ describe('GET /api/recent-folders', () => {
       status: 200,
       body: [alpha, beta, gamma],
     });
+  });
+
+  it('answers at most 50 recent folders', async () => {
+    const server = await startTestServer();
+    const root = tempFolder('trk-recent-');
+    for (let index = 0; index < 55; index += 1) {
+      const folder = folderIn(root, `project-${String(index)}`);
+      sessionIn(
+        server,
+        `session-${String(index)}`,
+        folder,
+        `2026-12-01T10:00:${String(index).padStart(2, '0')}.000Z`,
+      );
+    }
+    const body = (await server.api('GET', '/api/recent-folders')).body as readonly string[];
+    expect(body).toHaveLength(50);
+    expect(body[0]).toBe(join(root, 'project-54'));
   });
 
   it('leaves out folders that are gone from disk', async () => {
