@@ -805,6 +805,36 @@ describe('removing the relay from the server', () => {
     expect(readRemoteConfig(setup.board.home)).toBeNull();
   });
 
+  it.each([
+    ['keeps', false],
+    ['purges', true],
+  ])(
+    'leaves remote access as it was when a removal that %s the certificate reported a failed step and then said it is done',
+    async (_, purgeCertificate) => {
+      const setup = await boardWithFakeSsh();
+      await confirmedServer(setup);
+      const config = {
+        relayUrl: 'http://127.0.0.1:9',
+        privateKey: 'kept',
+        publicKey: 'kept',
+        enabled: true,
+      };
+      writeRemoteConfig(setup.board.home, config);
+      setup.ssh.reply({
+        tool: 'ssh',
+        when: 'purge=',
+        stdout: '::step Service\n::step Site\n::fail Site nginx would not reload\n::done\n',
+      });
+      await setup.board.api('POST', '/api/remote/server/remove', { purgeCertificate });
+      expect(await finishedJob(setup.board)).toMatchObject({
+        kind: 'remove',
+        state: 'failed',
+        error: 'Site: nginx would not reload',
+      });
+      expect(readRemoteConfig(setup.board.home)).toEqual(config);
+    },
+  );
+
   it('refuses a purge choice that is not true or false', async () => {
     const setup = await boardWithFakeSsh();
     await confirmedServer(setup);

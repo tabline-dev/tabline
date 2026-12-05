@@ -263,7 +263,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
       onOutput: job.write,
     });
     job.flush();
-    if (removal.code !== 0 || !job.sawDone()) {
+    if (removal.code !== 0 || !job.sawDone() || job.reportedFailure()) {
       job.fail(`the removal stopped (exit status ${String(removal.code)})`);
       return;
     }
