@@ -3605,6 +3605,21 @@ button.status-item:hover {
   line-height: 1;
 }
 
+.card-editor-heading:has(> .session-icon) {
+  display: flex;
+  align-items: center;
+}
+
+.card-editor-heading > .session-icon {
+  margin-right: 0;
+  padding-left: 6px;
+  font-size: 1.1875rem;
+}
+
+.card-editor-heading > .session-icon + * {
+  min-width: 0;
+}
+
 .session-telegram {
   display: flex;
   flex-direction: column;
@@ -3901,6 +3916,10 @@ button.status-item:hover {
   .step-tools button,
   .note-delete {
     min-width: 44px;
+    min-height: 44px;
+  }
+
+  .session-icon-option {
     min-height: 44px;
   }
 

@@ -1,10 +1,12 @@
 import { type CSSProperties, type KeyboardEvent, memo } from 'react';
 import { timeSince } from '../time.ts';
 import type { VisibleTreeRow } from '../workbench/session-tree.ts';
+import { SessionIcon } from './SessionIcon.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
 
 export interface SessionTreeEntry {
   readonly title: string;
+  readonly icon: string | null;
   readonly lastActivityAt: string;
   readonly paused: boolean;
   readonly running: boolean;
@@ -110,7 +112,10 @@ const SessionTreeRow = memo(function SessionTreeRow({
           ) : (
             <span className="tree-leaf-mark" aria-hidden="true" />
           )}
-          <span className="picker-title">{node.item.title}</span>
+          <span className="picker-title">
+            <SessionIcon icon={node.item.icon} />
+            {node.item.title}
+          </span>
           <span className="picker-aside picker-time" aria-hidden="true">
             {timeSince(node.item.lastActivityAt, now)}
           </span>

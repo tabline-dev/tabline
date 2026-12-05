@@ -258,6 +258,20 @@ describe('DashboardView', () => {
     );
   });
 
+  it('shows the icon of the session before the title of its tile, keeping the title as its name', () => {
+    renderDashboard({
+      cards: [summaryOf(8, { title: 'Iconic', sessionState: 'working', icon: '🧪' })],
+      sessions: [sessionSummaryOf('waiting', { state: 'asking', title: 'Loose', icon: '🦄' })],
+    });
+    const [card] = within(panel('Up next')).getAllByRole('button');
+    expect(card?.getAttribute('aria-label')).toBe('Iconic, working');
+    const icon = card?.querySelector('.work-card-title .session-icon');
+    expect(icon?.textContent).toBe('🧪');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    const [session] = within(panel('Needs you')).getAllByRole('button');
+    expect(session?.querySelector('.work-card-title .session-icon')?.textContent).toBe('🦄');
+  });
+
   it('shows the progress of the plan as a bar and a count of done steps', () => {
     renderDashboard();
     const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });

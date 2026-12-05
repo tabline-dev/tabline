@@ -193,6 +193,17 @@ describe('SessionPicker', () => {
     expect(row.getAttribute('aria-label')).toBe('Held, paused, 1 d ago');
   });
 
+  it('shows the icon of a session before its title, keeping the title as its name', () => {
+    renderPicker({
+      sessions: [sessionSummaryOf('iconic', { title: 'Iconic', projectPath: '/w', icon: '🧪' })],
+    });
+    const row = screen.getByRole('treeitem', { name: /Iconic/ });
+    const icon = row.querySelector('.picker-title > .session-icon:first-child');
+    expect(icon?.textContent).toBe('🧪');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(row.getAttribute('aria-label')).toBe('Iconic, 1 d ago');
+  });
+
   it('starts folders closed from 30 sessions on, keeping the way to the highlighted session open', () => {
     const many = Array.from({ length: 30 }, (_, index) =>
       sessionSummaryOf(`s${String(index)}`, {

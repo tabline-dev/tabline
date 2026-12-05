@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { moveFocusWithin } from '../menu-focus.ts';
 import type { DropSide, PaneName } from '../workbench/pane-layout.ts';
+import { SessionIcon } from './SessionIcon.tsx';
 
 const sideLabels: readonly (readonly [DropSide, string])[] = [
   ['left', 'Left'],
@@ -111,6 +112,7 @@ export interface PanePoint {
 export interface PaneFrameProps {
   readonly name: PaneName;
   readonly title: string;
+  readonly titleIcon?: string | null;
   readonly style: CSSProperties;
   readonly hidden: boolean;
   readonly maximized: boolean;
@@ -137,6 +139,7 @@ function pointOf(event: PointerEvent): PanePoint {
 export function PaneFrame({
   name,
   title,
+  titleIcon = null,
   style,
   hidden,
   maximized,
@@ -187,6 +190,7 @@ export function PaneFrame({
           }}
         >
           <div className="pane-title-group">
+            <SessionIcon icon={titleIcon} />
             <span className="pane-name">{title}</span>
             {tools}
           </div>

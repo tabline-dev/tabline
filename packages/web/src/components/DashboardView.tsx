@@ -18,9 +18,11 @@ import {
   stepProgressOf,
 } from '../workbench/dashboard.ts';
 import { type GroupName, groupOf, groupTitles } from '../workbench/groups.ts';
+import { iconOfSessions } from '../workbench/session-icon.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { EmptyLine, Page, Panel } from './Page.tsx';
+import { SessionIcon } from './SessionIcon.tsx';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
 const shownStepLimit = 3;
@@ -28,6 +30,7 @@ const shownStepLimit = 3;
 interface WorkItem {
   readonly key: string;
   readonly title: string;
+  readonly icon: string | null;
   readonly context: string;
   readonly group: GroupName;
   readonly progress: StepProgress | null;
@@ -77,7 +80,10 @@ function WorkCard({ item, disabled }: { readonly item: WorkItem; readonly disabl
           </span>
           <StatePill group={item.group} />
         </span>
-        <span className="work-card-title">{item.title}</span>
+        <span className="work-card-title">
+          <SessionIcon icon={item.icon} />
+          {item.title}
+        </span>
         <span id={detailsId} className="work-card-details">
           {item.message !== null && (
             <span className="work-card-message">{singleLine(item.message)}</span>
@@ -258,6 +264,7 @@ function workItemOfCard(summary: CardSummary, open: (cardId: number) => void): W
   return {
     key: `card-${String(summary.card.id)}`,
     title: summary.card.title,
+    icon: iconOfSessions(summary.currentSession, summary.latestSession),
     context: summary.projectName,
     group,
     progress: stepProgressOf(summary),
@@ -315,6 +322,7 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
     ...waitingSessionsWithoutCard(knownSessions).map((summary) => ({
       key: `session-${summary.session.id}`,
       title: sessionTitleOf(summary),
+      icon: summary.session.icon,
       context: summary.projectName,
       group: 'needs-you' as const,
       progress: null,

@@ -83,6 +83,7 @@ const runningSession = {
   pauseReason: null,
   contextPercent: null,
   costUsd: null,
+  icon: null as string | null,
 };
 
 function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) {
@@ -147,6 +148,16 @@ describe('CardEditor', () => {
       expect(screen.getByRole('img', { name: 'State: Needs you' })).toBeDefined();
     });
 
+    it('shows the icon of the session before the title on the title line', async () => {
+      emulateScreenWidth(390);
+      renderEditor({ sessions: [{ ...runningSession, icon: '🧪' }] });
+      const title = await heading();
+      expect(titleLine().contains(title)).toBe(true);
+      const icon = title.querySelector('.session-icon');
+      expect(icon?.textContent).toBe('🧪');
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    });
+
     it('says the card has no session in the state of a card without one', async () => {
       emulateScreenWidth(390);
       renderEditor();
@@ -189,6 +200,36 @@ describe('CardEditor', () => {
     expect(header?.contains(screen.getByRole('combobox', { name: 'Status' }))).toBe(true);
     expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
     expect(screen.queryByRole('img', { name: 'State: Working' })).toBeNull();
+  });
+
+  it('shows the icon of the session before the title and in the Terminal pane title', async () => {
+    renderEditor({ sessions: [{ ...runningSession, icon: '🧪' }] });
+    const title = await heading();
+    expect(title.querySelector('.session-icon')?.textContent).toBe('🧪');
+    const terminalBar = screen
+      .getByRole('region', { name: 'Terminal pane' })
+      .querySelector('.pane-title-bar');
+    const icon = terminalBar?.querySelector('.session-icon');
+    expect(icon?.textContent).toBe('🧪');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.nextElementSibling?.textContent).toBe('Terminal');
+  });
+
+  it('takes the icon of the running session over that of an ended newer one', async () => {
+    renderEditor({
+      sessions: [
+        { ...runningSession, id: 's2', state: 'ended', icon: '🦄' },
+        { ...runningSession, icon: '🧪' },
+      ],
+    });
+    const title = await heading();
+    expect(title.querySelector('.session-icon')?.textContent).toBe('🧪');
+  });
+
+  it('shows no icon for a session without one', async () => {
+    renderEditor({ sessions: [runningSession] });
+    await heading();
+    expect(document.querySelector('.session-icon')).toBeNull();
   });
 
   it('saves an edited title through updateCard', async () => {

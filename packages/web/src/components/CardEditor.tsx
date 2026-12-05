@@ -24,6 +24,7 @@ import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { cardGroupOf, groupTitles } from '../workbench/groups.ts';
 import type { Reference, ReferenceLinks } from '../workbench/references.ts';
+import { iconOfSessions } from '../workbench/session-icon.ts';
 import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
 import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
@@ -34,6 +35,7 @@ import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
+import { SessionIcon } from './SessionIcon.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
@@ -287,6 +289,7 @@ export function CardEditor({
   }
   const { card, project, items, notes, sessions, question } = view.value;
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
+  const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
   const sessionPaused = currentSession?.state === 'paused';
   const sessionLive = terminalActionOf(sessions).kind === 'open';
   const sendable = sessionLive && !sessionPaused;
@@ -348,6 +351,7 @@ export function CardEditor({
   );
   const titleHeading = (
     <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
+      <SessionIcon icon={sessionIcon} />
       <EditableText
         className="card-editor-title"
         label="title"
@@ -388,6 +392,7 @@ export function CardEditor({
       <CardPanes
         ref={panes}
         cardId={card.id}
+        sessionIcon={sessionIcon}
         phoneHeading={
           <>
             {titleHeading}

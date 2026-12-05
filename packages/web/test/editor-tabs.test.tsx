@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Profiler } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { type EditorTab, EditorTabs } from '../src/components/EditorTabs.tsx';
+import { summaryOf } from './card-summaries.ts';
 
 const tabs: readonly EditorTab[] = [
   {
@@ -96,6 +97,39 @@ describe('EditorTabs', () => {
   it('names the project of a tab in its tooltip', () => {
     renderTabs();
     expect(screen.getByRole('tab', { name: 'Rate limiter, needs you' }).title).toBe('api');
+  });
+
+  it('shows the icon of the session before the tab name and keeps the name as the tab name', () => {
+    render(
+      <EditorTabs
+        tabs={[
+          {
+            cardId: 1,
+            title: 'Rate limiter',
+            projectName: 'api',
+            group: 'working',
+            summary: summaryOf(1, { title: 'Rate limiter', sessionState: 'working', icon: '🧪' }),
+          },
+        ]}
+        activeCardId={1}
+        panelId="card-editor"
+        onActivate={vi.fn()}
+        onClose={vi.fn()}
+        onAddSession={vi.fn()}
+        onMove={vi.fn()}
+        onSessionRefusal={vi.fn()}
+      />,
+    );
+    const tab = screen.getByRole('tab', { name: 'Rate limiter, working' });
+    const icon = tab.querySelector('.session-icon');
+    expect(icon?.textContent).toBe('🧪');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.nextElementSibling?.className).toBe('editor-tab-label');
+  });
+
+  it('shows no icon on a tab whose session has none', () => {
+    renderTabs();
+    expect(document.querySelector('.session-icon')).toBeNull();
   });
 
   it('marks each tab with the session indicator of its group and names the state', () => {

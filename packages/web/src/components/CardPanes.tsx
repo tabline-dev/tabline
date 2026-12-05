@@ -137,6 +137,7 @@ export interface CardPanesProps {
   readonly phoneDetails?: ReactNode;
   readonly notesPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
+  readonly sessionIcon?: string | null;
 }
 
 interface PaneSwitchProps {
@@ -175,6 +176,7 @@ export function CardPanes({
   phoneDetails,
   notesPane,
   terminalPane,
+  sessionIcon = null,
 }: CardPanesProps) {
   const narrow = useNarrowScreen();
   const phone = usePhoneScreen();
@@ -261,6 +263,7 @@ export function CardPanes({
         }}
         name={pane}
         title={paneTitles[pane]}
+        titleIcon={pane === 'terminal' ? sessionIcon : null}
         style={regionStyle(region)}
         hidden={!shownPanes.includes(pane)}
         maximized={maximized === pane}

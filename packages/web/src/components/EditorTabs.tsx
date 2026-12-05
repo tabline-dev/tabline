@@ -9,7 +9,9 @@ import {
   useState,
 } from 'react';
 import type { GroupName } from '../workbench/groups.ts';
+import { iconOfSessions } from '../workbench/session-icon.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
+import { SessionIcon } from './SessionIcon.tsx';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { TabSessionSettings } from './TabSessionSettings.tsx';
 
@@ -206,6 +208,13 @@ export function EditorTabs({
                     }}
                   >
                     {tab.group !== null && <SessionIndicator group={tab.group} />}
+                    <SessionIcon
+                      icon={
+                        tab.summary === null
+                          ? null
+                          : iconOfSessions(tab.summary.currentSession, tab.summary.latestSession)
+                      }
+                    />
                     <span className="editor-tab-label">{tab.title ?? '…'}</span>
                     {tab.group !== null && tab.title !== null && (
                       <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>

@@ -170,6 +170,7 @@ function liveLeaf(summary: SessionSummary): TreeLeafInput<PickerLeaf> {
     item: {
       session: { kind: 'live', summary },
       title: sessionTitleOf(summary),
+      icon: summary.session.icon,
       lastActivityAt: summary.session.lastActivityAt,
       paused: summary.session.state === 'paused',
       running: true,
@@ -185,6 +186,7 @@ function historyLeaf(machine: MachineSession): TreeLeafInput<PickerLeaf> {
     item: {
       session: { kind: 'history', machine },
       title: machine.title,
+      icon: null,
       lastActivityAt: machine.lastActivityAt,
       paused: false,
       running: false,
