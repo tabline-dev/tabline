@@ -569,18 +569,26 @@ describe('uninstalling the cloud', () => {
     expect(run.status).toBe(1);
     expect(run.calls).toHaveLength(2);
     expect(run.stderr).toContain('the backup failed; nothing was removed');
+    expect(run.stderr).toContain('Start it again with:');
   });
 
   it('removes nothing when the copy here is not a readable archive', () => {
     const garbage = join(tempFolder(), 'garbage');
     writeFileSync(garbage, 'not an archive');
+    const cwdOfGarbage = tempFolder();
     const run = runScript('uninstall.sh', ['--purge', host], {
       input: `${domain}\n`,
       archive: garbage,
+      cwd: cwdOfGarbage,
     });
     expect(run.status).toBe(1);
     expect(run.calls).toHaveLength(3);
-    expect(run.stderr).toContain(`It is still on the server in ${backupPath}`);
+    expect(run.stderr).toContain('The cloud is stopped.');
+    expect(run.stderr).toContain(`The backup is on the server in ${backupPath}.`);
+    expect(run.stderr).toContain(
+      `Start the cloud again with: ssh root@${host} 'systemctl start tracker-cloud.service'`,
+    );
+    expect(readdirSync(cwdOfGarbage)).toEqual([]);
   });
 
   it('purges without a backup only when told so with --no-backup', () => {

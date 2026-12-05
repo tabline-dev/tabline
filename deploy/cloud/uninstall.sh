@@ -121,18 +121,23 @@ if [ "$purge" = true ]; then
     node "$deploy/main.ts" cloud-backup "$work/backup.sh"
     if ! backup_output=$("${ssh_command[@]}" "$run_command" < "$work/backup.sh"); then
       printf '%s\n' "$backup_output"
-      echo "uninstall.sh: the backup failed; nothing was removed" >&2
+      echo "uninstall.sh: the backup failed; nothing was removed." >&2
+      echo "The cloud may be stopped. Start it again with: ${ssh_command[*]} 'systemctl start tracker-cloud.service'" >&2
       exit 1
     fi
     printf '%s\n' "$backup_output"
     backup_path=$(printf '%s\n' "$backup_output" | sed -n 's/^::backup //p' | tail -n 1)
     if ! fetch_command=$(node "$deploy/main.ts" cloud-fetch-backup-command "$backup_path"); then
-      echo "uninstall.sh: the server did not name its backup; nothing was removed" >&2
+      echo "uninstall.sh: the server did not name its backup; nothing was removed." >&2
+      echo "The cloud is stopped. Start it again with: ${ssh_command[*]} 'systemctl start tracker-cloud.service'" >&2
       exit 1
     fi
     local_copy=$PWD/$(basename "$backup_path")
     if ! (umask 077 && "${ssh_command[@]}" "$fetch_command" < /dev/null > "$local_copy") || ! tar -tzf "$local_copy" >/dev/null 2>&1; then
-      echo "uninstall.sh: the backup could not be copied here; nothing was removed. It is still on the server in $backup_path" >&2
+      rm -f "$local_copy"
+      echo "uninstall.sh: the backup could not be copied here; nothing was removed." >&2
+      echo "The cloud is stopped. The backup is on the server in $backup_path." >&2
+      echo "Start the cloud again with: ${ssh_command[*]} 'systemctl start tracker-cloud.service'" >&2
       exit 1
     fi
     chmod 0600 "$local_copy"
