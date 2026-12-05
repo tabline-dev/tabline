@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { isSessionIcon } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
 import { SessionIconPicker } from '../src/components/SessionIconPicker.tsx';
 import { readySessionIcons } from '../src/workbench/session-icon.ts';
@@ -23,6 +24,10 @@ describe('SessionIconPicker', () => {
     expect(screen.getByRole('group', { name: 'Ready icons' })).toBeDefined();
     expect(option(1).textContent).toBe(readySessionIcons[0]);
     expect(option(30)).toBeDefined();
+  });
+
+  it('offers only ready emoji the board accepts as an icon', () => {
+    expect(readySessionIcons.filter((emoji) => !isSessionIcon(emoji))).toEqual([]);
   });
 
   it('picks a ready emoji on click', async () => {

@@ -181,12 +181,13 @@ export interface Session {
 
 export const sessionIconLengthLimit = 16;
 
-const emojiCharacter = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
+const emojiStart = /^\p{Emoji}/u;
+const emojiPresentation = /\p{Emoji_Presentation}|\uFE0F|\u20E3/u;
 
 export function isSessionIcon(text: string): boolean {
   if (text.length === 0 || text.length > sessionIconLengthLimit) return false;
   const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
-  return graphemes.length === 1 && emojiCharacter.test(text);
+  return graphemes.length === 1 && emojiStart.test(text) && emojiPresentation.test(text);
 }
 
 export interface QuestionOption {

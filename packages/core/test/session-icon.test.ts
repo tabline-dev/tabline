@@ -27,9 +27,12 @@ function sessionInFreshDatabase() {
 }
 
 describe('isSessionIcon', () => {
-  it.each(['🚀', '🛠️', '👩‍💻', '👍🏽', '🇫🇷', '❤️'])('accepts the single emoji %s', (icon) => {
-    expect(isSessionIcon(icon)).toBe(true);
-  });
+  it.each(['🚀', '🛠️', '👩‍💻', '👍🏽', '🇫🇷', '❤️', '#️⃣', '1️⃣'])(
+    'accepts the single emoji %s',
+    (icon) => {
+      expect(isSessionIcon(icon)).toBe(true);
+    },
+  );
 
   it.each([
     ['an empty text', ''],
@@ -39,6 +42,10 @@ describe('isSessionIcon', () => {
     ['an emoji with a letter', '🚀a'],
     ['an emoji with spaces around it', ' 🚀 '],
     ['punctuation', '#'],
+    ['the copyright sign', '©'],
+    ['the trade mark sign', '™'],
+    ['a double exclamation mark without emoji presentation', '‼'],
+    ['a letter with the emoji presentation selector', 'a\uFE0F'],
   ])('refuses %s', (_name, icon) => {
     expect(isSessionIcon(icon)).toBe(false);
   });
