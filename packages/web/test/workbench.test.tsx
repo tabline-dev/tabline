@@ -972,7 +972,7 @@ describe('Workbench views', () => {
     expect(window.location.hash).toBe('#card/2');
   });
 
-  it('shows on the Dashboard only the cards and projects of the chosen space', async () => {
+  it('shows on the Dashboard only the cards of the chosen space', async () => {
     startWithTabs([], null);
     localStorage.setItem('tracker.space', '1');
     window.history.replaceState(null, '', '/#dashboard');
@@ -981,10 +981,6 @@ describe('Workbench views', () => {
     const needsYou = screen.getByRole('region', { name: 'Needs you' });
     expect(within(needsYou).getByText('Alpha asking')).toBeDefined();
     expect(within(needsYou).queryByText('Beta asking')).toBeNull();
-    const projectsSection = screen.getByRole('region', { name: 'Projects' });
-    expect(
-      [...projectsSection.querySelectorAll('.project-tile-name')].map((name) => name.textContent),
-    ).toEqual(['alpha']);
   });
 
   it('opens a card picked on another view on the sessions view', async () => {

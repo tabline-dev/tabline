@@ -184,122 +184,6 @@ body {
   display: none;
 }
 
-.view-page {
-  padding: 24px 32px 48px;
-}
-
-.view-title {
-  margin: 0 0 8px;
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.view-heading {
-  margin: 28px 0 10px;
-  color: var(--muted);
-  font-size: 0.875rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.dashboard {
-  max-width: 1080px;
-}
-
-.dashboard-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-
-.dashboard-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 10px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
-}
-
-.dashboard-card-title {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-button.dashboard-card-title {
-  padding: 0;
-  border: none;
-  background: none;
-  text-align: left;
-}
-
-button.dashboard-card-title:hover {
-  color: var(--accent);
-}
-
-.dashboard-aside {
-  color: var(--muted);
-  font-size: 0.875rem;
-  white-space: nowrap;
-}
-
-.dashboard-time {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
-
-.dashboard-open {
-  margin-left: auto;
-  padding: 2px 12px;
-  font-size: 0.875rem;
-}
-
-.dashboard-message {
-  flex-basis: 100%;
-  margin: 2px 0 0 calc(0.75em + 10px);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.dashboard-nothing {
-  margin: 0;
-}
-
-.project-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 12px;
-}
-
-.project-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  text-align: left;
-}
-
-.project-tile-name {
-  font-weight: 600;
-}
-
-.project-tile-counts,
-.project-tile-progress {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
 .page {
   max-width: 760px;
   margin: 0 auto;
@@ -463,6 +347,140 @@ button.dashboard-card-title:hover {
 .segment input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: -4px;
+}
+
+.dashboard .panel {
+  margin-top: 20px;
+}
+
+.dashboard-range {
+  font-size: 0.8125rem;
+}
+
+.dashboard-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-list > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.dashboard-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+
+.dashboard-item-text,
+.dashboard-next {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dashboard-item-text {
+  flex: 1;
+}
+
+.dashboard-item-title,
+.dashboard-item-reason,
+.dashboard-step,
+.dashboard-next-card,
+.dashboard-next-step {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-item-reason,
+.dashboard-done-count,
+.dashboard-step,
+.dashboard-more,
+.dashboard-next-card {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.dashboard-open {
+  flex-shrink: 0;
+  padding: 4px 14px;
+  font-size: 0.875rem;
+}
+
+.dashboard-done {
+  padding: 14px 0;
+}
+
+.dashboard-done-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.dashboard-done-title,
+.dashboard-more,
+.dashboard-next {
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.dashboard-done-title {
+  min-width: 0;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.dashboard-done-title:hover {
+  color: var(--accent);
+}
+
+.dashboard-finished {
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.dashboard-steps {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-step {
+  padding: 2px 0;
+}
+
+.dashboard-more {
+  margin-top: 2px;
+}
+
+.dashboard-more:hover {
+  color: var(--text);
+}
+
+.dashboard-next {
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.dashboard-next:hover {
+  background: var(--row-hover);
+}
+
+.dashboard-next-card {
+  font-size: 0.8125rem;
 }
 
 .settings-check {
@@ -3147,10 +3165,6 @@ button.status-item:hover {
   .card-editor-heading {
     flex-basis: 100%;
     order: 1;
-  }
-
-  .view-page {
-    padding: 16px 16px 32px;
   }
 
   .page {

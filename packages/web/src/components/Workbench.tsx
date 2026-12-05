@@ -285,10 +285,8 @@ export function Workbench() {
       {view === 'dashboard' && (
         <main className="view view-scroll">
           <DashboardView
-            usage={usage}
             cards={loadedSpaceCards}
             sessions={spaceSessions}
-            projects={projects === null ? null : projectsInSpace(projects, space)}
             onOpenCard={(cardId) => {
               openInEditor(cardId, 'terminal');
             }}

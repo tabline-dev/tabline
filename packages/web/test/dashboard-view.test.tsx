@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { CardSummary, SessionSummary } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clockTime } from '../src/time.ts';
 import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 
@@ -9,180 +9,138 @@ const client = vi.hoisted(() => ({ createCardForSession: vi.fn() }));
 
 vi.mock('../src/api/client.ts', () => client);
 
-const projects = [
-  { id: 1, name: 'alpha', path: '/a' },
-  { id: 2, name: 'beta', path: '/b' },
-  { id: 3, name: 'gamma', path: '/c' },
-];
+const { DashboardView } = await import('../src/components/DashboardView.tsx');
 
-const cards = [
+const todayAt = (time: string) => `2026-12-05T${time}:00.000+01:00`;
+const yesterdayAt = (time: string) => `2026-12-04T${time}:00.000+01:00`;
+
+function doneSteps(texts: readonly string[], doneAt: string, firstId = 1) {
+  return texts.map((text, index) => ({ id: firstId + index, text, doneAt }));
+}
+
+const cards: CardSummary[] = [
   summaryOf(1, {
     title: 'Pick a cache',
     sessionState: 'asking',
     lastMessage: 'Benchmarks are in.',
     askingMessage: 'Redis or memcached?',
-    doneCount: 1,
-    itemCount: 4,
+    recentDoneSteps: doneSteps(['Measure the hit rate'], todayAt('08:00')),
+    nextStep: { id: 2, text: 'Choose the cache' },
+    lastActivityAt: todayAt('07:00'),
   }),
   summaryOf(2, {
     title: 'Rate limiter',
     sessionState: 'working',
-    projectId: 2,
-    projectName: 'beta',
-    lastActivityAt: '2026-12-02T11:55:00.000Z',
+    recentDoneSteps: [
+      ...doneSteps(['Write the token bucket', 'Test the burst'], todayAt('09:00'), 10),
+      ...doneSteps(['Sketch the limits'], yesterdayAt('15:00'), 20),
+    ],
+    nextStep: { id: 30, text: 'Wire it into the router' },
+    lastActivityAt: todayAt('09:30'),
+  }),
+  summaryOf(3, {
+    title: 'Ship the release',
+    status: 'done',
     doneCount: 2,
-    itemCount: 3,
+    itemCount: 2,
+    sessionState: 'ended',
+    recentDoneSteps: doneSteps(['Tag', 'Publish'], yesterdayAt('18:00'), 40),
   }),
-  summaryOf(3, { title: 'Idle one', status: 'in_progress' }),
-  summaryOf(12, {
-    title: 'Fix the flaky test',
-    sessionState: 'done',
-    lastMessage: 'The test passes 50 runs in a row.',
-    lastActivityAt: '2026-12-02T11:50:00.000Z',
-  }),
-  summaryOf(11, {
-    title: 'Held at the limit',
-    sessionState: 'paused',
-    projectId: 2,
-    projectName: 'beta',
-    pausedUntil: '2026-12-02T15:00:00.000Z',
-  }),
-  summaryOf(4, { title: 'Later', status: 'backlog' }),
-  ...[5, 6, 7, 8, 9, 10].map((id) =>
-    summaryOf(id, {
-      title: `Shipped ${String(id)}`,
-      status: 'done',
-      sessionState: 'ended',
-      lastActivityAt: `2026-12-01T1${String(id - 5)}:00:00.000Z`,
-    }),
-  ),
+  summaryOf(4, { title: 'Later', status: 'backlog', nextStep: { id: 50, text: 'Plan it' } }),
 ];
 
-const { DashboardView } = await import('../src/components/DashboardView.tsx');
-
-const sessions = [
+const sessions: SessionSummary[] = [
   sessionSummaryOf('loose', {
     state: 'asking',
-    projectId: 3,
     projectName: 'infra',
     lastMessage: 'May I delete the cache?\nIt is 2 GB',
     askingMessage: 'Claude needs your permission to use Bash',
   }),
   sessionSummaryOf('bound', { state: 'asking', cardId: 1, cardTitle: 'Pick a cache' }),
-  sessionSummaryOf('busy', { state: 'working', projectName: 'infra' }),
-  sessionSummaryOf('finished', {
-    state: 'done',
-    projectId: 3,
-    projectName: 'infra',
-    lastMessage: 'Cache cleared.',
-  }),
+  sessionSummaryOf('finished', { state: 'done', lastMessage: 'Cache cleared.' }),
 ];
 
-const section = (name: string) => screen.getByRole('region', { name });
+const panel = (name: string) => screen.getByRole('region', { name });
 
-const usage = {
-  fiveHour: { usedPercent: 82.4, resetsAt: '2026-12-02T15:00:00.000Z' },
-  sevenDay: { usedPercent: 41, resetsAt: '2026-12-07T09:00:00.000Z' },
-  observedAt: '2026-12-02T11:58:00.000Z',
-};
-
-function renderDashboard(overrides: { onOpenCard?: () => void; usage?: typeof usage | null } = {}) {
+function renderDashboard(
+  overrides: {
+    cards?: CardSummary[] | null;
+    sessions?: SessionSummary[];
+    onOpenCard?: (cardId: number) => void;
+  } = {},
+) {
   render(
     <DashboardView
-      usage={overrides.usage === undefined ? usage : overrides.usage}
-      cards={cards}
-      sessions={sessions}
-      projects={projects}
+      cards={overrides.cards === undefined ? cards : overrides.cards}
+      sessions={overrides.sessions ?? sessions}
       onOpenCard={overrides.onOpenCard ?? vi.fn()}
     />,
   );
+}
+
+function cardNamesIn(region: HTMLElement): (string | null)[] {
+  return [...region.querySelectorAll('.dashboard-done-title')].map((title) => title.textContent);
 }
 
 describe('DashboardView', () => {
   beforeEach(() => {
     client.createCardForSession.mockReset();
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-12-02T12:00:00.000Z'));
+    vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it('shows its sections in order under one heading', () => {
+  it('shows only Needs you, Done and Up next under the Dashboard title', () => {
     renderDashboard();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Needs you', 'Working now', 'Ready', 'Usage', 'Projects', 'Recently done']);
+    ).toEqual(['Needs you', 'Done', 'Up next']);
   });
 
-  it('shows both usage windows as bars with their reset times', () => {
+  it('sums up the day in one sentence under the title', () => {
     renderDashboard();
-    const bars = within(section('Usage')).getAllByRole('meter');
-    expect(bars.map((bar) => bar.getAttribute('aria-label'))).toEqual([
-      '5-hour window',
-      '7-day window',
-    ]);
-    expect(bars.map((bar) => bar.getAttribute('value'))).toEqual(['82.4', '41']);
-    expect(section('Usage').textContent).toContain('82%');
-    expect(section('Usage').textContent).toContain(
-      `resets at ${clockTime(usage.fiveHour.resetsAt)}`,
+    expect(screen.getByText('3 steps done on 2 cards today. 2 things need you.')).toBeDefined();
+  });
+
+  it('leaves Needs you out and says nothing needs you when nothing waits', () => {
+    renderDashboard({ cards: [], sessions: [] });
+    expect(screen.getByText('Nothing done yet today. Nothing needs you.')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+  });
+
+  it('lists each card and card-less session that waits for you with its question on one line', () => {
+    renderDashboard();
+    const rows = within(panel('Needs you')).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.querySelector('.dashboard-item-title')?.textContent).toBe('Pick a cache');
+    expect(rows[0]?.querySelector('.dashboard-item-reason')?.textContent).toBe(
+      'Redis or memcached?',
     );
-    expect(section('Usage').textContent).not.toContain('as of');
-  });
-
-  it('shows usage older than ten minutes muted with when it was seen', () => {
-    renderDashboard({ usage: { ...usage, observedAt: '2026-12-02T11:30:00.000Z' } });
-    expect(section('Usage').textContent).toContain(
-      `as of ${clockTime('2026-12-02T11:30:00.000Z')}`,
+    expect(rows[0]?.querySelector('.indicator-asking')).not.toBeNull();
+    expect(rows[1]?.querySelector('.dashboard-item-reason')?.textContent).toBe(
+      'Claude needs your permission to use Bash',
     );
-    expect(section('Usage').querySelector('.usage-stale')).not.toBeNull();
   });
 
-  it('says usage is unknown until a status line reports it', () => {
-    renderDashboard({ usage: null });
-    expect(section('Usage').textContent).toContain('No usage reported yet');
-  });
-
-  it('lists a paused card among the working ones with the pause icon and until when', () => {
-    renderDashboard();
-    const row = within(section('Working now'))
-      .getAllByRole('listitem')
-      .find((item) => item.textContent.includes('Held at the limit'));
-    expect(row?.querySelector('.indicator-paused')).not.toBeNull();
-    expect(row?.textContent).toContain(`Paused until ${clockTime('2026-12-02T15:00:00.000Z')}`);
-  });
-
-  it('lists each card that needs you with its project and last message', () => {
-    renderDashboard();
-    const [row] = within(section('Needs you')).getAllByRole('listitem');
-    if (row === undefined) throw new Error('No row in Needs you');
-    expect(row.textContent).toContain('Pick a cache');
-    expect(row.textContent).toContain('alpha');
-    expect(row.textContent).toContain('Redis or memcached?');
-    expect(row.textContent).not.toContain('Benchmarks are in.');
-    expect(row.querySelector('.indicator-asking')).not.toBeNull();
+  it('keeps a multi-line question to one line', () => {
+    renderDashboard({
+      cards: [summaryOf(1, { sessionState: 'asking', askingMessage: 'Which one?\nA or B' })],
+      sessions: [],
+    });
+    expect(within(panel('Needs you')).getByText('Which one? A or B')).toBeDefined();
   });
 
   it('opens a card that needs you from its Open button', async () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
     await userEvent.click(
-      within(section('Needs you')).getByRole('button', { name: 'Open Pick a cache' }),
+      within(panel('Needs you')).getByRole('button', { name: 'Open Pick a cache' }),
     );
     expect(onOpenCard).toHaveBeenCalledWith(1);
-  });
-
-  it('lists the waiting sessions without a card after the cards that need you', () => {
-    renderDashboard();
-    const rows = within(section('Needs you')).getAllByRole('listitem');
-    expect(rows).toHaveLength(2);
-    const row = rows[1];
-    expect(row?.textContent).toContain('May I delete the cache?');
-    expect(row?.textContent).toContain('infra');
-    expect(row?.textContent).toContain('Claude needs your permission to use Bash');
-    expect(row?.querySelector('.indicator-asking')).not.toBeNull();
   });
 
   it('makes a card for a waiting session without one and opens it from its Open button', async () => {
@@ -190,7 +148,7 @@ describe('DashboardView', () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
     await userEvent.click(
-      within(section('Needs you')).getByRole('button', { name: 'Open May I delete the cache?' }),
+      within(panel('Needs you')).getByRole('button', { name: 'Open May I delete the cache?' }),
     );
     expect(client.createCardForSession).toHaveBeenCalledWith('loose');
     await waitFor(() => {
@@ -198,132 +156,107 @@ describe('DashboardView', () => {
     });
   });
 
-  it('lists the cards whose session finished its turn under Ready with a check and the last message', () => {
+  it('shows the steps done today by card, newest card first, with their count', () => {
     renderDashboard();
-    const [row] = within(section('Ready')).getAllByRole('listitem');
-    if (row === undefined) throw new Error('No row in Ready');
-    expect(row.textContent).toContain('Fix the flaky test');
-    expect(row.textContent).toContain('alpha');
-    expect(row.textContent).toContain('10 min ago');
-    expect(row.textContent).toContain('The test passes 50 runs in a row.');
-    expect(row.querySelector('.indicator-ready')).not.toBeNull();
+    const done = panel('Done');
+    expect(within(done).getByRole('radio', { name: 'Today' })).toHaveProperty('checked', true);
+    expect(cardNamesIn(done)).toEqual(['Rate limiter', 'Pick a cache']);
+    expect(within(done).getByText('2 steps')).toBeDefined();
+    expect(within(done).getByText('1 step')).toBeDefined();
+    expect(within(done).getByText('Write the token bucket')).toBeDefined();
+    expect(within(done).queryByText('Sketch the limits')).toBeNull();
   });
 
-  it('lists a finished session without a card under Ready, not under Needs you', () => {
+  it('switches Done to yesterday and to the last seven days', async () => {
     renderDashboard();
-    const rows = within(section('Ready')).getAllByRole('listitem');
-    expect(rows).toHaveLength(2);
-    expect(rows[1]?.textContent).toContain('Cache cleared.');
-    expect(rows[1]?.querySelector('.indicator-ready')).not.toBeNull();
-    expect(section('Needs you').textContent).not.toContain('Cache cleared.');
+    const done = panel('Done');
+    await userEvent.click(within(done).getByRole('radio', { name: 'Yesterday' }));
+    expect(cardNamesIn(done)).toEqual(['Ship the release', 'Rate limiter']);
+    expect(within(done).getByText('Sketch the limits')).toBeDefined();
+    await userEvent.click(within(done).getByRole('radio', { name: '7 days' }));
+    expect(cardNamesIn(done)).toEqual(['Rate limiter', 'Pick a cache', 'Ship the release']);
   });
 
-  it('opens a ready card from its Open button', async () => {
-    const onOpenCard = vi.fn();
-    renderDashboard({ onOpenCard });
-    await userEvent.click(
-      within(section('Ready')).getByRole('button', { name: 'Open Fix the flaky test' }),
+  it('tags a card finished in the range', async () => {
+    renderDashboard();
+    const done = panel('Done');
+    expect(within(done).queryByText('Card finished')).toBeNull();
+    await userEvent.click(within(done).getByRole('radio', { name: 'Yesterday' }));
+    const tag = within(done).getByText('Card finished');
+    expect(tag.closest('li')?.querySelector('.dashboard-done-title')?.textContent).toBe(
+      'Ship the release',
     );
-    expect(onOpenCard).toHaveBeenCalledWith(12);
   });
 
-  it('lists each working card with its project and the time since its last activity', () => {
+  it('shows the first three steps of a card and the rest on request', async () => {
+    renderDashboard({
+      cards: [
+        summaryOf(1, {
+          title: 'Big day',
+          recentDoneSteps: doneSteps(['One', 'Two', 'Three', 'Four', 'Five'], todayAt('08:00')),
+        }),
+      ],
+      sessions: [],
+    });
+    const done = panel('Done');
+    expect(within(done).getByText('5 steps')).toBeDefined();
+    expect(within(done).getByText('Three')).toBeDefined();
+    expect(within(done).queryByText('Four')).toBeNull();
+    await userEvent.click(within(done).getByRole('button', { name: 'and 2 more' }));
+    expect(within(done).getByText('Five')).toBeDefined();
+    expect(within(done).queryByRole('button', { name: 'and 2 more' })).toBeNull();
+  });
+
+  it('opens a card from its title under Done', async () => {
+    const onOpenCard = vi.fn();
+    renderDashboard({ onOpenCard });
+    await userEvent.click(within(panel('Done')).getByRole('button', { name: 'Rate limiter' }));
+    expect(onOpenCard).toHaveBeenCalledWith(2);
+  });
+
+  it('says calmly when nothing was finished in the range', async () => {
+    renderDashboard({ cards: [], sessions: [] });
+    const done = panel('Done');
+    expect(within(done).getByText('Nothing finished today.')).toBeDefined();
+    await userEvent.click(within(done).getByRole('radio', { name: 'Yesterday' }));
+    expect(within(done).getByText('Nothing finished yesterday.')).toBeDefined();
+    await userEvent.click(within(done).getByRole('radio', { name: '7 days' }));
+    expect(within(done).getByText('Nothing finished in the last 7 days.')).toBeDefined();
+  });
+
+  it('lists the next open step of each active card, the one that needs you first', () => {
     renderDashboard();
-    const [row] = within(section('Working now')).getAllByRole('listitem');
-    if (row === undefined) throw new Error('No row in Working now');
-    expect(row.textContent).toContain('Rate limiter');
-    expect(row.textContent).toContain('beta');
-    expect(row.textContent).toContain('5 min ago');
-    expect(row.querySelector('.indicator-spinner')).not.toBeNull();
+    const rows = within(panel('Up next')).getAllByRole('button');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Pick a cacheChoose the cache',
+      'Rate limiterWire it into the router',
+    ]);
   });
 
-  it('opens a working card by its title', async () => {
+  it('opens a card from its next step', async () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
     await userEvent.click(
-      within(section('Working now')).getByRole('button', { name: 'Rate limiter' }),
+      within(panel('Up next')).getByRole('button', { name: /Wire it into the router/ }),
     );
     expect(onOpenCard).toHaveBeenCalledWith(2);
   });
 
-  it('shows a tile per project with its counts per group, waiting sessions without a card and its plan progress', () => {
+  it('says so when no active card has an open step', () => {
+    renderDashboard({ cards: [], sessions: [] });
+    expect(within(panel('Up next')).getByText('No open steps.')).toBeDefined();
+  });
+
+  it('leaves session management and usage to the other views', () => {
     renderDashboard();
-    const tiles = [...section('Projects').querySelectorAll('.project-tile')];
-    expect(tiles.map((tile) => tile.querySelector('.project-tile-name')?.textContent)).toEqual([
-      'alpha',
-      'beta',
-      'gamma',
-    ]);
-    const alpha = tiles[0]?.textContent ?? '';
-    expect(alpha).toContain('1 need you');
-    expect(alpha).toContain('1 ready');
-    expect(alpha).toContain('1 idle');
-    expect(alpha).toContain('1 backlog');
-    expect(alpha).toContain('6 done');
-    expect(alpha).toContain('1/4 steps');
-    expect(tiles[1]?.textContent).toContain('1 working');
-    expect(tiles[1]?.textContent).toContain('1 paused');
-    expect(tiles[2]?.textContent).toContain('1 need you');
-  });
-
-  it('says a project has no cards when it has none and no session waits in it', () => {
-    render(
-      <DashboardView
-        usage={null}
-        cards={cards}
-        sessions={[]}
-        projects={projects}
-        onOpenCard={vi.fn()}
-      />,
-    );
-    const gamma = [...section('Projects').querySelectorAll('.project-tile')][2];
-    expect(gamma?.textContent).toContain('No cards');
-  });
-
-  it('lists the last five done cards, newest first', () => {
-    renderDashboard();
-    expect(
-      within(section('Recently done'))
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Shipped 10', 'Shipped 9', 'Shipped 8', 'Shipped 7', 'Shipped 6']);
-  });
-
-  it('says so calmly when nothing needs you, works or is done', () => {
-    render(
-      <DashboardView usage={null} cards={[]} sessions={[]} projects={[]} onOpenCard={vi.fn()} />,
-    );
-    expect(within(section('Needs you')).getByText('Nothing needs you.')).toBeDefined();
-    expect(within(section('Working now')).getByText('No session is working.')).toBeDefined();
-    expect(within(section('Ready')).getByText('No session has finished a turn.')).toBeDefined();
-    expect(within(section('Projects')).getByText(/No projects yet/)).toBeDefined();
-    expect(within(section('Recently done')).getByText('Nothing done yet.')).toBeDefined();
+    for (const name of ['Working now', 'Ready', 'Projects', 'Usage']) {
+      expect(screen.queryByRole('region', { name })).toBeNull();
+    }
+    expect(screen.queryByText('Cache cleared.')).toBeNull();
   });
 
   it('says it is loading until the cards arrive', () => {
-    render(
-      <DashboardView
-        usage={null}
-        cards={null}
-        sessions={null}
-        projects={null}
-        onOpenCard={vi.fn()}
-      />,
-    );
+    renderDashboard({ cards: null });
     expect(screen.getByRole('status').textContent).toBe('Loading…');
-  });
-
-  it('says the projects are loading until they arrive', () => {
-    render(
-      <DashboardView
-        usage={null}
-        cards={cards}
-        sessions={[]}
-        projects={null}
-        onOpenCard={vi.fn()}
-      />,
-    );
-    expect(within(section('Projects')).getByRole('status').textContent).toBe('Loading…');
-    expect(within(section('Projects')).queryByText(/No projects yet/)).toBeNull();
   });
 });
