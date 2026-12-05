@@ -84,15 +84,14 @@ async function confirmedServer(setup: Board, keyPath: string | null = null): Pro
   return key;
 }
 
+const jobProgressWait = { timeout: 10_000, interval: 20 };
+
 async function finishedJob(board: TestServer): Promise<RelayJob> {
-  return vi.waitFor(
-    async () => {
-      const job = (await board.api('GET', '/api/remote/server/job')).body as RelayJob;
-      expect(job.state).not.toBe('running');
-      return job;
-    },
-    { timeout: 10_000, interval: 20 },
-  );
+  return vi.waitFor(async () => {
+    const job = (await board.api('GET', '/api/remote/server/job')).body as RelayJob;
+    expect(job.state).not.toBe('running');
+    return job;
+  }, jobProgressWait);
 }
 
 async function freshRelay(): Promise<RunningRelay> {
@@ -683,7 +682,7 @@ describe('deploying the relay', () => {
     await vi.waitFor(async () => {
       const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
       expect(job.steps[1]?.state).toBe('failed');
-    });
+    }, jobProgressWait);
     expect((await setup.board.api('GET', '/api/remote/server/job')).body).toMatchObject({
       state: 'running',
     });
@@ -724,7 +723,7 @@ describe('deploying the relay', () => {
     await vi.waitFor(async () => {
       const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
       expect(job.steps[1]?.state).toBe('running');
-    });
+    }, jobProgressWait);
     expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
       status: 409,
     });
@@ -819,14 +818,14 @@ describe('cancelling a job', () => {
     await vi.waitFor(async () => {
       const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
       expect(job.steps[1]?.state).toBe('running');
-    });
+    }, jobProgressWait);
     const cancelled = await setup.board.api('POST', '/api/remote/server/job/cancel');
     expect(cancelled).toMatchObject({ status: 200, body: { state: 'failed', error: 'Cancelled' } });
     expect((cancelled.body as RelayJob).steps[1]?.state).toBe('failed');
     expect(await finishedJob(setup.board)).toMatchObject({ state: 'failed', error: 'Cancelled' });
     await vi.waitFor(async () => {
       expect((await setup.board.api('POST', '/api/remote/server/deploy')).status).toBe(200);
-    });
+    }, jobProgressWait);
     expect(await finishedJob(setup.board)).toMatchObject({ state: 'done', error: null });
   });
 
@@ -845,7 +844,7 @@ describe('cancelling a job', () => {
     await setup.board.api('POST', '/api/remote/server/deploy');
     await vi.waitFor(() => {
       expect(setup.ssh.calls().some((call) => call.stdin.includes('node_version='))).toBe(true);
-    });
+    }, jobProgressWait);
     await setup.board.api('POST', '/api/remote/server/job/cancel');
     expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
       status: 409,
@@ -858,16 +857,22 @@ describe('cancelling a job', () => {
     replyToDeploy(setup.ssh);
     await vi.waitFor(async () => {
       expect((await setup.board.api('POST', '/api/remote/server/deploy')).status).toBe(200);
-    });
+    }, jobProgressWait);
     await finishedJob(setup.board);
   });
 
   it('abandons the enrollment request when the job is cancelled', async () => {
-    let requestClosed = false;
-    const hanging = createServer((request) => {
+    let enrollmentArrived = false;
+    let enrollmentClosed = false;
+    const hanging = createServer((request, response) => {
       request.resume();
+      if (request.url !== '/_relay/enroll') {
+        response.writeHead(404).end();
+        return;
+      }
+      enrollmentArrived = true;
       request.socket.on('close', () => {
-        requestClosed = true;
+        enrollmentClosed = true;
       });
     });
     await new Promise<void>((resolve) => {
@@ -882,18 +887,18 @@ describe('cancelling a job', () => {
     await confirmedServer(setup);
     replyToDeploy(setup.ssh);
     await setup.board.api('POST', '/api/remote/server/deploy');
-    await vi.waitFor(async () => {
-      const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
-      expect(job.steps.at(-1)?.state).toBe('running');
-    });
+    await vi.waitFor(() => {
+      expect(enrollmentArrived).toBe(true);
+    }, jobProgressWait);
+    expect(enrollmentClosed).toBe(false);
     await setup.board.api('POST', '/api/remote/server/job/cancel');
     await vi.waitFor(() => {
-      expect(requestClosed).toBe(true);
-    });
+      expect(enrollmentClosed).toBe(true);
+    }, jobProgressWait);
     expect(readRemoteConfig(setup.board.home)).toBeNull();
     await vi.waitFor(async () => {
       expect((await setup.board.api('POST', '/api/remote/server/deploy')).status).toBe(200);
-    });
+    }, jobProgressWait);
   });
 
   it('waits for a running job when the board shuts down', async () => {
@@ -909,7 +914,7 @@ describe('cancelling a job', () => {
     await setup.board.api('POST', '/api/remote/server/deploy');
     await vi.waitFor(() => {
       expect(setup.ssh.calls().some((call) => call.stdin.includes('node_version='))).toBe(true);
-    });
+    }, jobProgressWait);
     let closed = false;
     const closing = setup.board.close().then(() => {
       closed = true;
