@@ -270,6 +270,10 @@ body {
   .page-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .remote .page-grid > :nth-child(2) {
+    grid-row: span 2;
+  }
 }
 
 .row {

@@ -99,12 +99,12 @@ describe('DashboardView', () => {
     vi.useRealTimers();
   });
 
-  it('shows only Needs you, Done and Up next under the Dashboard title', () => {
+  it('shows only Needs you, Up next and Done under the Dashboard title', () => {
     renderDashboard();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Needs you', 'Done', 'Up next']);
+    ).toEqual(['Needs you', 'Up next', 'Done']);
   });
 
   it('sums up the day in one sentence under the title', () => {

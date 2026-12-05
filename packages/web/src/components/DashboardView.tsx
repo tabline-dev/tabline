@@ -327,8 +327,8 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
           error={openingSession.error}
         />
       )}
-      <DonePanel cards={cards} now={now} onOpenCard={onOpenCard} />
       <UpNextPanel items={upNextItems} />
+      <DonePanel cards={cards} now={now} onOpenCard={onOpenCard} />
     </Page>
   );
 }
