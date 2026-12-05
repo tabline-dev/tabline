@@ -53,29 +53,64 @@ function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
 }
 
-const stepOrderLabels: readonly (readonly [StepOrder, string])[] = [
-  ['added', 'As added'],
-  ['state', 'By state'],
-];
+const stepOrderTitles: Readonly<Record<StepOrder, string>> = {
+  added: 'Steps as added; order them by state',
+  state: 'Steps by state; show them as added',
+};
 
-function StepOrderSwitch() {
+function StepOrderToggle() {
   const order = useStoredSetting(stepOrderSetting);
   return (
-    <fieldset className="step-order" aria-label="Step order">
-      {stepOrderLabels.map(([choice, label]) => (
-        <button
-          key={choice}
-          type="button"
-          className="step-order-option"
-          aria-pressed={order === choice}
-          onClick={() => {
-            stepOrderSetting.write(choice);
-          }}
-        >
-          {label}
-        </button>
-      ))}
-    </fieldset>
+    <button
+      type="button"
+      className="pane-button"
+      aria-label="Order steps by state"
+      title={stepOrderTitles[order]}
+      aria-pressed={order === 'state'}
+      onClick={() => {
+        stepOrderSetting.write(order === 'state' ? 'added' : 'state');
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          d="M2 4h7M2 8h5M2 12h3M12 3v10M9.5 10.5l2.5 2.5 2.5-2.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
+interface SendOpenStepsButtonProps {
+  readonly sendable: boolean;
+  readonly unsendableReason: string;
+  readonly onSend: () => void;
+}
+
+function SendOpenStepsButton({ sendable, unsendableReason, onSend }: SendOpenStepsButtonProps) {
+  return (
+    <button
+      type="button"
+      className="pane-button send-all-button"
+      aria-label="Send open steps"
+      aria-disabled={!sendable}
+      title={sendable ? 'Send every open step to the session' : unsendableReason}
+      onClick={onSend}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          d="M2 2.5l12 5.5-12 5.5 2-5.5zM4 8h5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
   );
 }
 
@@ -264,6 +299,20 @@ export function CardEditor({
       </header>
       <CardPanes
         cardId={card.id}
+        planTools={
+          <>
+            <StepOrderToggle />
+            {hasOpenSteps && (
+              <SendOpenStepsButton
+                sendable={sendable}
+                unsendableReason={unsendableReason}
+                onSend={() => {
+                  send([]);
+                }}
+              />
+            )}
+          </>
+        }
         cardPane={
           <div className="card-pane">
             {error !== null && (
@@ -271,26 +320,9 @@ export function CardEditor({
                 {error}
               </p>
             )}
-            <div className="plan-heading">
-              <h3>Plan</h3>
-              <StepOrderSwitch />
-              {hasOpenSteps && (
-                <button
-                  type="button"
-                  className="send-all-button"
-                  aria-disabled={!sendable}
-                  title={sendable ? 'Send every open step to the session' : unsendableReason}
-                  onClick={() => {
-                    send([]);
-                  }}
-                >
-                  Send open steps
-                </button>
-              )}
-              <span role="status" className="send-status">
-                {sendStatus?.text ?? ''}
-              </span>
-            </div>
+            <p role="status" className="send-status">
+              {sendStatus?.text ?? ''}
+            </p>
             <PlanChecklist
               items={items}
               sendable={sendable}

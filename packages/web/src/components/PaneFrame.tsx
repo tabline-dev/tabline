@@ -119,6 +119,7 @@ export interface PaneFrameProps {
   readonly movable: boolean;
   readonly maximizable?: boolean;
   readonly titled?: boolean;
+  readonly tools?: ReactNode;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
   readonly onDragStart: () => void;
@@ -144,6 +145,7 @@ export function PaneFrame({
   movable,
   maximizable = true,
   titled = true,
+  tools,
   onMove,
   onToggleMaximize,
   onDragStart,
@@ -184,7 +186,10 @@ export function PaneFrame({
             if (dragging) onDragCancel();
           }}
         >
-          <span className="pane-name">{title}</span>
+          <div className="pane-title-group">
+            <span className="pane-name">{title}</span>
+            {tools}
+          </div>
           {movable && <PaneMenu paneTitle={title} onMove={onMove} />}
           {maximizable && (
             <button

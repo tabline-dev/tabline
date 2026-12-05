@@ -33,7 +33,7 @@ import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
 import { Splitter } from './Splitter.tsx';
 
 const paneTitles: Readonly<Record<PaneName, string>> = {
-  card: 'Card',
+  card: 'Plan',
   notes: 'Notes',
   terminal: 'Terminal',
 };
@@ -120,6 +120,7 @@ function pathKey(path: SplitPath): string {
 export interface CardPanesProps {
   readonly cardId: number;
   readonly cardPane: ReactNode;
+  readonly planTools?: ReactNode;
   readonly notesPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
 }
@@ -151,7 +152,13 @@ function PaneSwitch({ shown, onShow }: PaneSwitchProps) {
   );
 }
 
-export function CardPanes({ cardId, cardPane, notesPane, terminalPane }: CardPanesProps) {
+export function CardPanes({
+  cardId,
+  cardPane,
+  planTools,
+  notesPane,
+  terminalPane,
+}: CardPanesProps) {
   const narrow = useNarrowScreen();
   const phone = usePhoneScreen();
   const phonePane = phonePaneOf(useStoredSetting(phonePanesSetting), cardId);
@@ -233,6 +240,7 @@ export function CardPanes({ cardId, cardPane, notesPane, terminalPane }: CardPan
         movable={!narrow}
         maximizable={!phone}
         titled={!phone}
+        tools={pane === 'card' ? planTools : undefined}
         onMove={(side) => {
           changeLayout((current) => layoutAfterDock(current, pane, side));
         }}
@@ -268,6 +276,7 @@ export function CardPanes({ cardId, cardPane, notesPane, terminalPane }: CardPan
       {phone && (
         <div className="pane-chooser-row">
           <PaneSwitch shown={phonePane} onShow={showOnPhone} />
+          {phonePane === 'card' && <div className="pane-tools">{planTools}</div>}
         </div>
       )}
       <div ref={container} className={`card-panes${drag === null ? '' : ' card-panes-dragging'}`}>

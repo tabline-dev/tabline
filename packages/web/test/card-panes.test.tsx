@@ -12,13 +12,13 @@ import {
 import { paneLayoutSetting, phonePanesSetting } from '../src/workbench/settings.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const cardPane = () => screen.getByRole('region', { name: 'Card pane', hidden: true });
+const planPane = () => screen.getByRole('region', { name: 'Plan pane', hidden: true });
 const notesPane = () => screen.getByRole('region', { name: 'Notes pane', hidden: true });
 const terminalPane = () => screen.getByRole('region', { name: 'Terminal pane', hidden: true });
 const mainSplitter = () =>
-  screen.getByRole('separator', { name: 'Resize Card and Notes against Terminal' });
+  screen.getByRole('separator', { name: 'Resize Plan and Notes against Terminal' });
 const cardNotesSplitter = () =>
-  screen.getByRole('separator', { name: 'Resize Card against Notes' });
+  screen.getByRole('separator', { name: 'Resize Plan against Notes' });
 const storedLayout = (): unknown =>
   JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
 
@@ -42,7 +42,7 @@ function placePane(
 }
 
 function placeDefaultPanes() {
-  placePane(cardPane(), { left: 0, top: 0, width: 400, height: 420 });
+  placePane(planPane(), { left: 0, top: 0, width: 400, height: 420 });
   placePane(notesPane(), { left: 0, top: 420, width: 400, height: 180 });
   placePane(terminalPane(), { left: 400, top: 0, width: 600, height: 600 });
 }
@@ -52,6 +52,11 @@ function renderPanes() {
     <CardPanes
       cardId={7}
       cardPane={<p>card body</p>}
+      planTools={
+        <button type="button" aria-label="Plan tool">
+          tool
+        </button>
+      }
       notesPane={<p>notes body</p>}
       terminalPane={(shown) => (
         <div data-testid="terminal-body" data-shown={String(shown)}>
@@ -95,9 +100,9 @@ describe('CardPanes', () => {
 
   it('shows the card above the notes on the left and the terminal on the right by default', () => {
     renderPanes();
-    expect(within(cardPane()).getByText('card body')).toBeDefined();
+    expect(within(planPane()).getByText('card body')).toBeDefined();
     expect(within(notesPane()).getByText('notes body')).toBeDefined();
-    expect(regionOf(cardPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '70%' });
+    expect(regionOf(planPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '70%' });
     expect(regionOf(notesPane())).toEqual({ left: '0%', top: '70%', width: '40%', height: '30%' });
     expect(regionOf(terminalPane())).toEqual({
       left: '40%',
@@ -126,7 +131,7 @@ describe('CardPanes', () => {
 
   it('closes the pane menu with Escape and returns focus to its button', async () => {
     renderPanes();
-    const move = within(cardPane()).getByRole('button', { name: 'Card pane menu' });
+    const move = within(planPane()).getByRole('button', { name: 'Plan pane menu' });
     await userEvent.click(move);
     expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Left' }));
     await userEvent.keyboard('{ArrowDown}');
@@ -140,7 +145,7 @@ describe('CardPanes', () => {
     renderPanes();
     const bar = startDrag(notesPane(), { clientX: 980, clientY: 300 });
     expect(terminalPane().querySelector('[data-drop-side="right"]')).not.toBeNull();
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
     dropAt(bar, { clientX: 980, clientY: 300 });
     expect(terminalPane().querySelector('[data-drop-side]')).toBeNull();
     expect(storedLayout()).toEqual({
@@ -152,7 +157,7 @@ describe('CardPanes', () => {
       },
       maximized: null,
     });
-    expect(regionOf(cardPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '100%' });
+    expect(regionOf(planPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '100%' });
     expect(regionOf(notesPane())).toMatchObject({ left: '70%', width: '30%' });
   });
 
@@ -169,7 +174,7 @@ describe('CardPanes', () => {
     renderPanes();
     const bar = startDrag(terminalPane(), { clientX: 20, clientY: 300 });
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 1500, clientY: 300 });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
     dropAt(bar, { clientX: 1500, clientY: 300 });
     expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
   });
@@ -178,7 +183,7 @@ describe('CardPanes', () => {
     renderPanes();
     const bar = startDrag(terminalPane(), { clientX: 20, clientY: 300 });
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
     dropAt(bar, { clientX: 20, clientY: 300 });
     expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
   });
@@ -189,7 +194,7 @@ describe('CardPanes', () => {
     const maximize = within(terminalPane()).getByRole('button', { name: 'Maximize Terminal pane' });
     fireEvent.pointerDown(maximize, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
     fireEvent.pointerMove(titleBarOf(terminalPane()), { pointerId: 1, clientX: 20, clientY: 300 });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
   });
 
   it('tells the terminal pane whether it is shown', async () => {
@@ -205,10 +210,10 @@ describe('CardPanes', () => {
   it('maximizes the card to the whole area and keeps the terminal and notes mounted but hidden', async () => {
     renderPanes();
     const mounted = screen.getByTestId('terminal-body');
-    const maximize = within(cardPane()).getByRole('button', { name: 'Maximize Card pane' });
+    const maximize = within(planPane()).getByRole('button', { name: 'Maximize Plan pane' });
     await userEvent.click(maximize);
     expect(maximize.getAttribute('aria-pressed')).toBe('true');
-    expect(regionOf(cardPane())).toEqual({ left: '0%', top: '0%', width: '100%', height: '100%' });
+    expect(regionOf(planPane())).toEqual({ left: '0%', top: '0%', width: '100%', height: '100%' });
     expect(screen.queryByRole('separator')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Notes pane' })).toBeNull();
@@ -239,7 +244,7 @@ describe('CardPanes', () => {
     startDrag(terminalPane(), { clientX: 20, clientY: 300 });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(seen).not.toHaveBeenCalled();
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(seen).toHaveBeenCalledTimes(1);
   });
@@ -248,9 +253,9 @@ describe('CardPanes', () => {
     renderPanes();
     const bar = startDrag(terminalPane(), { clientX: 20, clientY: 300 });
     fireEvent.lostPointerCapture(bar, { pointerId: 1 });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
     fireEvent.pointerMove(bar, { pointerId: 1, clientX: 20, clientY: 300 });
-    expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+    expect(planPane().querySelector('[data-drop-side]')).toBeNull();
   });
 
   it('keeps the same terminal and notes nodes through moves, drops, maximize and restore', async () => {
@@ -283,7 +288,7 @@ describe('CardPanes', () => {
     });
     renderPanes();
     const outer = screen.getByRole('separator', {
-      name: 'Resize Terminal against Card and Notes',
+      name: 'Resize Terminal against Plan and Notes',
     });
     expect(outer.getAttribute('aria-orientation')).toBe('horizontal');
     expect(outer.getAttribute('aria-valuenow')).toBe('70');
@@ -371,9 +376,9 @@ describe('CardPanes', () => {
     it('offers no pane menu and no dragging by the title bar', () => {
       emulateScreenWidth(800);
       renderPanes();
-      expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
+      expect(within(planPane()).queryByRole('button', { name: 'Plan pane menu' })).toBeNull();
       startDrag(terminalPane(), { clientX: 200, clientY: 20 });
-      expect(cardPane().querySelector('[data-drop-side]')).toBeNull();
+      expect(planPane().querySelector('[data-drop-side]')).toBeNull();
     });
 
     it('resizes and maximizes the stacked panes without writing the stored layout', async () => {
@@ -381,7 +386,7 @@ describe('CardPanes', () => {
       renderPanes();
       fireEvent.keyDown(mainSplitter(), { key: 'ArrowDown' });
       expect(mainSplitter().getAttribute('aria-valuenow')).toBe('45');
-      await userEvent.click(within(cardPane()).getByRole('button', { name: 'Maximize Card pane' }));
+      await userEvent.click(within(planPane()).getByRole('button', { name: 'Maximize Plan pane' }));
       expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
       expect(localStorage.getItem('tracker.paneLayout')).toBeNull();
     });
@@ -406,13 +411,13 @@ describe('CardPanes', () => {
     const paneSwitch = (name: string) =>
       within(screen.getByRole('group', { name: 'Shown pane' })).getByRole('button', { name });
 
-    it('shows the card pane alone at first, with a Card, Notes and Terminal switch', () => {
+    it('shows the plan pane alone at first, with a Plan, Notes and Terminal switch', () => {
       emulateScreenWidth(390);
       renderPanes();
-      expect(paneSwitch('Card').getAttribute('aria-pressed')).toBe('true');
+      expect(paneSwitch('Plan').getAttribute('aria-pressed')).toBe('true');
       expect(paneSwitch('Notes').getAttribute('aria-pressed')).toBe('false');
       expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('false');
-      expect(cardPane().hidden).toBe(false);
+      expect(planPane().hidden).toBe(false);
       expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
       expect(screen.queryByRole('region', { name: 'Notes pane' })).toBeNull();
       expect(terminalShown()).toBe('false');
@@ -424,7 +429,7 @@ describe('CardPanes', () => {
       renderPanes();
       await userEvent.click(paneSwitch('Notes'));
       expect(screen.getByRole('region', { name: 'Notes pane' })).toBeDefined();
-      expect(screen.queryByRole('region', { name: 'Card pane' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Plan pane' })).toBeNull();
       expect(terminalShown()).toBe('false');
       await userEvent.click(paneSwitch('Terminal'));
       expect(terminalShown()).toBe('true');
@@ -435,7 +440,7 @@ describe('CardPanes', () => {
     it('switches panes with icon buttons named by their title, as the activity bar does', () => {
       emulateScreenWidth(390);
       renderPanes();
-      for (const name of ['Card', 'Notes', 'Terminal']) {
+      for (const name of ['Plan', 'Notes', 'Terminal']) {
         const button = paneSwitch(name);
         expect(button.getAttribute('title')).toBe(name);
         expect(button.textContent).toBe('');
@@ -446,8 +451,8 @@ describe('CardPanes', () => {
     it('offers no maximize and no pane menu, since one pane always fills the screen', () => {
       emulateScreenWidth(390);
       renderPanes();
-      expect(within(cardPane()).queryByRole('button', { name: 'Maximize Card pane' })).toBeNull();
-      expect(within(cardPane()).queryByRole('button', { name: 'Card pane menu' })).toBeNull();
+      expect(within(planPane()).queryByRole('button', { name: 'Maximize Plan pane' })).toBeNull();
+      expect(within(planPane()).queryByRole('button', { name: 'Plan pane menu' })).toBeNull();
     });
 
     it('shows the pane last chosen for this card first', () => {
@@ -466,6 +471,19 @@ describe('CardPanes', () => {
       expect(phonePaneOf(phonePanesSetting.read(), 8)).toBe('card');
     });
 
+    it('shows the plan tools beside the pane icons only while the Plan pane is shown', async () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      const chooserRow = () => {
+        const row = document.querySelector<HTMLElement>('.pane-chooser-row');
+        if (row === null) throw new Error('missing pane chooser row');
+        return row;
+      };
+      expect(within(chooserRow()).getByRole('button', { name: 'Plan tool' })).toBeDefined();
+      await userEvent.click(paneSwitch('Notes'));
+      expect(within(chooserRow()).queryByRole('button', { name: 'Plan tool' })).toBeNull();
+    });
+
     it('brings the split back when the screen widens', () => {
       emulateScreenWidth(390);
       renderPanes();
@@ -475,6 +493,20 @@ describe('CardPanes', () => {
       expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
       expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
     });
+  });
+
+  it('puts the plan tools in the Plan title bar right after the title, before the pane buttons', () => {
+    renderPanes();
+    const bar = titleBarOf(planPane());
+    const title = within(bar).getByText('Plan');
+    const tool = within(bar).getByRole('button', { name: 'Plan tool' });
+    expect(title.closest('.pane-title-group')?.contains(tool)).toBe(true);
+    expect(
+      within(bar)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Plan tool', 'Plan pane menu', 'Maximize Plan pane']);
+    expect(within(titleBarOf(notesPane())).queryByRole('button', { name: 'Plan tool' })).toBeNull();
   });
 
   it('takes up a layout reset written elsewhere without a reload', async () => {

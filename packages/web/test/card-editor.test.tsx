@@ -149,7 +149,7 @@ describe('CardEditor', () => {
     });
   });
 
-  it('moves focus to Undo inside the Card pane after a step is deleted', async () => {
+  it('moves focus to Undo inside the Plan pane after a step is deleted', async () => {
     client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'none' });
     renderEditor({
       items: [
@@ -162,7 +162,7 @@ describe('CardEditor', () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(undo);
     });
-    expect(screen.getByRole('region', { name: 'Card pane' }).contains(undo)).toBe(true);
+    expect(screen.getByRole('region', { name: 'Plan pane' }).contains(undo)).toBe(true);
   });
 
   it('says the session was not told when a step in progress is deleted and the pane check failed', async () => {
@@ -228,7 +228,7 @@ describe('CardEditor', () => {
     expect(screen.getByRole('region', { name: 'Notes pane' }).contains(undo)).toBe(true);
   });
 
-  it('orders the steps by state from the switch beside the plan heading and remembers it', async () => {
+  it('orders the steps by state from the order icon in the Plan title bar and remembers it', async () => {
     renderEditor({
       sessions: [runningSession],
       items: [
@@ -237,19 +237,45 @@ describe('CardEditor', () => {
       ] as never[],
     });
     await heading();
-    const order = screen.getByRole('group', { name: 'Step order' });
+    const titleBar = () => {
+      const bar = screen
+        .getByRole('region', { name: 'Plan pane' })
+        .querySelector('.pane-title-bar');
+      if (!(bar instanceof HTMLElement)) throw new Error('missing title bar');
+      return bar;
+    };
+    const order = () => within(titleBar()).getByRole('button', { name: 'Order steps by state' });
     const stepTexts = () =>
       screen
         .getAllByRole('listitem')
         .map((row) => row.querySelector('.editable')?.textContent)
         .filter((text) => text === 'Patch' || text === 'Ship');
-    expect(
-      within(order).getByRole('button', { name: 'As added' }).getAttribute('aria-pressed'),
-    ).toBe('true');
+    expect(order().getAttribute('aria-pressed')).toBe('false');
+    expect(order().title).toBe('Steps as added; order them by state');
     expect(stepTexts()).toEqual(['Patch', 'Ship']);
-    await userEvent.click(within(order).getByRole('button', { name: 'By state' }));
+    await userEvent.click(order());
     expect(stepTexts()).toEqual(['Ship', 'Patch']);
+    expect(order().getAttribute('aria-pressed')).toBe('true');
+    expect(order().title).toBe('Steps by state; show them as added');
     expect(localStorage.getItem('tracker.stepOrder')).toBe('state');
+    await userEvent.click(order());
+    expect(stepTexts()).toEqual(['Patch', 'Ship']);
+    expect(localStorage.getItem('tracker.stepOrder')).toBe('added');
+  });
+
+  it('puts Send open steps as an icon in the Plan title bar', async () => {
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+      ] as never[],
+    });
+    await heading();
+    const bar = screen.getByRole('region', { name: 'Plan pane' }).querySelector('.pane-title-bar');
+    if (!(bar instanceof HTMLElement)) throw new Error('missing title bar');
+    const send = within(bar).getByRole('button', { name: 'Send open steps' });
+    expect(send.textContent).toBe('');
+    expect(send.title).toBe('Send every open step to the session');
   });
 
   it('deletes a note and brings it back from the Undo toast', async () => {
@@ -267,7 +293,7 @@ describe('CardEditor', () => {
     expect(client.restoreNote).toHaveBeenCalledWith(1, 9);
   });
 
-  it('sends every open step from the Plan heading and says a working session queued them', async () => {
+  it('sends every open step from the Plan title bar and says a working session queued them', async () => {
     client.sendSteps.mockResolvedValue({ queued: true });
     renderEditor({
       sessions: [runningSession],
@@ -359,17 +385,14 @@ describe('CardEditor', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('offline');
   });
 
-  it('shows the card, the notes and the terminal in panes of their own', async () => {
+  it('shows the plan, the notes and the terminal in panes of their own', async () => {
     renderEditor();
     await heading();
-    const cardPane = screen.getByRole('region', { name: 'Card pane' });
+    const cardPane = screen.getByRole('region', { name: 'Plan pane' });
     const notesPane = screen.getByRole('region', { name: 'Notes pane' });
     const terminalPane = screen.getByRole('region', { name: 'Terminal pane' });
-    expect(
-      within(cardPane)
-        .getAllByRole('heading', { level: 3 })
-        .map((h) => h.textContent),
-    ).toEqual(['Plan']);
+    expect(within(cardPane).queryAllByRole('heading', { level: 3 })).toEqual([]);
+    expect(within(cardPane).getByRole('textbox', { name: 'New step' })).toBeDefined();
     expect(within(notesPane).getByRole('textbox', { name: 'New note' })).toBeDefined();
     expect(within(cardPane).queryByRole('textbox', { name: 'New note' })).toBeNull();
     expect(within(cardPane).getByText('Sessions (0)')).toBeDefined();

@@ -1656,9 +1656,18 @@ button.status-item:hover {
   cursor: grabbing;
 }
 
-.pane-name {
+.pane-title-group {
   flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
+}
+
+.pane-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 4px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -1892,7 +1901,6 @@ button.status-item:hover {
   padding: 12px 20px 32px;
 }
 
-.card-pane h3,
 .session-history summary {
   font-size: 0.875rem;
   font-weight: 600;
@@ -1904,11 +1912,6 @@ button.status-item:hover {
 
 .session-history summary {
   cursor: pointer;
-}
-
-.send-all-button {
-  padding: 1px 8px;
-  font-size: 0.8125rem;
 }
 
 .step-tools .send-button:not([aria-disabled="true"]):hover,
@@ -1942,60 +1945,27 @@ button.status-item:hover {
   pointer-events: none;
 }
 
-.plan-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  margin: 20px 0 8px;
-}
-
-.card-pane .plan-heading h3 {
-  margin: 0;
-}
-
-.step-order {
-  display: inline-flex;
-  margin: 0;
-  padding: 0;
-  border: none;
-  align-self: center;
-}
-
-.step-order-option {
-  padding: 2px 8px;
-  border-radius: 0;
-  background: var(--surface);
-  color: var(--muted);
-  font-size: 0.75rem;
-}
-
-.step-order-option:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.step-order-option:last-child {
-  border-left: none;
-  border-radius: 0 6px 6px 0;
-}
-
-.step-order-option[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-.step-order-option:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .notes-pane {
   padding: 12px 20px 32px;
 }
 
 .send-status {
+  margin: 0;
   color: var(--muted);
   font-size: 0.8125rem;
+}
+
+.pane-tools {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.pane-tools .pane-button {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+  align-items: center;
 }
 
 .step:hover .step-tools,
