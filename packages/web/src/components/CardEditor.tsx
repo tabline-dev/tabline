@@ -1,4 +1,4 @@
-import { type CardStatus, cardStatuses } from '@tracker/core/types';
+import { type CardStatus, cardStatuses, type Session } from '@tracker/core/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
@@ -22,16 +22,19 @@ import {
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
+import { cardGroupOf, groupTitles } from '../workbench/groups.ts';
 import type { Reference, ReferenceLinks } from '../workbench/references.ts';
 import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
 import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
+import { SessionIndicator } from './SessionIndicator.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
@@ -181,6 +184,14 @@ async function cardOrNull(cardId: number) {
   }
 }
 
+function latestSessionOf(sessions: readonly Session[]): Session | null {
+  return sessions.reduce<Session | null>(
+    (latest, session) =>
+      latest === null || session.startedAt > latest.startedAt ? session : latest,
+    null,
+  );
+}
+
 export interface CardEditorProps {
   readonly cardId: number;
   readonly focusOnLoad: boolean;
@@ -205,6 +216,7 @@ export function CardEditor({
     return maximized === null || maximized === 'terminal';
   });
   const stepOrder = useStoredSetting(stepOrderSetting);
+  const phone = usePhoneScreen();
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
   const followCount = useRef(0);
@@ -337,40 +349,72 @@ export function CardEditor({
         }}
       />
     );
+  const origin = (
+    <span className="card-editor-origin" title={project.path}>
+      {project.name}
+    </span>
+  );
+  const titleHeading = (
+    <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
+      <EditableText
+        className="card-editor-title"
+        label="title"
+        value={card.title}
+        onSave={(title) => {
+          perform(() => updateCard(cardId, { title }));
+        }}
+      />
+    </h2>
+  );
+  const statusChoice = (
+    <select
+      aria-label="Status"
+      value={card.status}
+      onChange={(event) => {
+        const status = cardStatuses.find((candidate) => candidate === event.target.value);
+        if (status !== undefined) perform(() => updateCard(cardId, { status }));
+      }}
+    >
+      {cardStatuses.map((status) => (
+        <option key={status} value={status}>
+          {statusLabels[status]}
+        </option>
+      ))}
+    </select>
+  );
+  const group = cardGroupOf(card, latestSessionOf(sessions));
+  const stateLabel = `State: ${groupTitles[group]}`;
   return (
     <div className="card-editor">
-      <header className="card-editor-header">
-        <span className="card-editor-origin" title={project.path}>
-          {project.name}
-        </span>
-        <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
-          <EditableText
-            className="card-editor-title"
-            label="title"
-            value={card.title}
-            onSave={(title) => {
-              perform(() => updateCard(cardId, { title }));
-            }}
-          />
-        </h2>
-        <select
-          aria-label="Status"
-          value={card.status}
-          onChange={(event) => {
-            const status = cardStatuses.find((candidate) => candidate === event.target.value);
-            if (status !== undefined) perform(() => updateCard(cardId, { status }));
-          }}
-        >
-          {cardStatuses.map((status) => (
-            <option key={status} value={status}>
-              {statusLabels[status]}
-            </option>
-          ))}
-        </select>
-      </header>
+      {!phone && (
+        <header className="card-editor-header">
+          {origin}
+          {titleHeading}
+          {statusChoice}
+        </header>
+      )}
       <CardPanes
         ref={panes}
         cardId={card.id}
+        phoneHeading={
+          <>
+            {titleHeading}
+            <span
+              className="card-editor-state"
+              role="img"
+              aria-label={stateLabel}
+              title={stateLabel}
+            >
+              <SessionIndicator group={group} />
+            </span>
+          </>
+        }
+        phoneDetails={
+          <>
+            {origin}
+            {statusChoice}
+          </>
+        }
         planTools={
           <>
             <StepOrderToggle />

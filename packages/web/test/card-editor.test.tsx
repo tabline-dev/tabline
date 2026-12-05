@@ -113,6 +113,72 @@ describe('CardEditor', () => {
     expect(screen.queryByText(/#1/)).toBeNull();
   });
 
+  describe('on a phone', () => {
+    afterEach(() => {
+      emulateScreenWidth(1200);
+    });
+
+    const titleLine = () => {
+      const line = document.querySelector<HTMLElement>('.pane-chooser-row');
+      if (line === null) throw new Error('no title line');
+      return line;
+    };
+
+    it('puts the title, then the session state, then the pane switch on one line', async () => {
+      emulateScreenWidth(390);
+      renderEditor({ sessions: [runningSession] });
+      const title = await heading();
+      const state = screen.getByRole('img', { name: 'State: Working' });
+      const paneSwitch = screen.getByRole('group', { name: 'Shown pane' });
+      for (const part of [title, state, paneSwitch]) expect(titleLine().contains(part)).toBe(true);
+      const parts = [...titleLine().querySelectorAll('h2, [role="img"], fieldset')];
+      expect(parts).toEqual([title, state, paneSwitch]);
+    });
+
+    it('says the card has no session in the state of a card without one', async () => {
+      emulateScreenWidth(390);
+      renderEditor();
+      await heading();
+      expect(screen.getByRole('img', { name: 'State: Backlog' })).toBeDefined();
+    });
+
+    it('keeps the project and the status under the title line, out of a header of their own', async () => {
+      emulateScreenWidth(390);
+      renderEditor();
+      await heading();
+      const details = document.querySelector<HTMLElement>('.pane-details-row');
+      if (details === null) throw new Error('no details row');
+      expect(within(details).getByText('proj')).toBeDefined();
+      expect(within(details).getByRole('combobox', { name: 'Status' })).toBeDefined();
+      expect(document.querySelector('.card-editor-header')).toBeNull();
+      expect(
+        titleLine().compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('still edits the title from the title line', async () => {
+      emulateScreenWidth(390);
+      client.updateCard.mockResolvedValue(view);
+      renderEditor();
+      await heading();
+      await userEvent.click(within(titleLine()).getByRole('button', { name: 'Edit title' }));
+      const field = screen.getByRole('textbox', { name: 'title' });
+      await userEvent.clear(field);
+      await userEvent.type(field, 'Renamed{Enter}');
+      expect(client.updateCard).toHaveBeenCalledWith(1, { title: 'Renamed' });
+    });
+  });
+
+  it('keeps the project, title and status in a header above the panes on a wide screen', async () => {
+    renderEditor({ sessions: [runningSession] });
+    const title = await heading();
+    const header = document.querySelector<HTMLElement>('.card-editor-header');
+    expect(header?.contains(title)).toBe(true);
+    expect(header?.contains(screen.getByRole('combobox', { name: 'Status' }))).toBe(true);
+    expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'State: Working' })).toBeNull();
+  });
+
   it('saves an edited title through updateCard', async () => {
     renderEditor();
     await heading();

@@ -3235,12 +3235,61 @@ button.status-item:hover {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
+  padding: 0 4px 0 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.pane-chooser-heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pane-chooser-heading .card-editor-heading {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.pane-chooser-heading .card-editor-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1.0625rem;
+}
+
+.card-editor-state {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+}
+
+.pane-details-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px 0 12px;
   border-bottom: 1px solid var(--line);
   background: var(--surface-sunk);
 }
 
+.pane-details-row .card-editor-origin {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pane-details-row select {
+  flex: none;
+  padding: 4px 6px;
+}
+
 .pane-chooser {
+  flex: none;
   display: flex;
   gap: 2px;
   min-width: 0;
@@ -3252,7 +3301,7 @@ button.status-item:hover {
 .pane-chooser-option {
   display: grid;
   place-items: center;
-  width: 48px;
+  width: 44px;
   min-height: 44px;
   padding: 0;
   border: none;
@@ -3522,17 +3571,6 @@ button.status-item:hover {
 
   .step-touch {
     align-items: center;
-  }
-
-  .card-editor-header {
-    flex-wrap: wrap;
-    gap: 4px 10px;
-    padding: 8px 12px;
-  }
-
-  .card-editor-heading {
-    flex-basis: 100%;
-    order: 1;
   }
 
   .page {

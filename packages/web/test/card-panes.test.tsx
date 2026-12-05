@@ -53,6 +53,8 @@ function renderPanes() {
     <CardPanes
       cardId={7}
       cardPane={<p>card body</p>}
+      phoneHeading={<span>card heading</span>}
+      phoneDetails={<span>card details</span>}
       planTools={
         <button type="button" aria-label="Plan tool">
           tool
@@ -484,17 +486,33 @@ describe('CardPanes', () => {
       expect(phonePaneOf(phonePanesSetting.read(), 8)).toBe('card');
     });
 
-    it('shows the plan tools beside the pane icons only while the Plan pane is shown', async () => {
+    it('shows the plan tools in the row under the pane icons only while the Plan pane is shown', async () => {
       emulateScreenWidth(390);
       renderPanes();
-      const chooserRow = () => {
-        const row = document.querySelector<HTMLElement>('.pane-chooser-row');
-        if (row === null) throw new Error('missing pane chooser row');
+      const detailsRow = () => {
+        const row = document.querySelector<HTMLElement>('.pane-details-row');
+        if (row === null) throw new Error('missing details row');
         return row;
       };
-      expect(within(chooserRow()).getByRole('button', { name: 'Plan tool' })).toBeDefined();
+      expect(within(detailsRow()).getByRole('button', { name: 'Plan tool' })).toBeDefined();
+      expect(within(detailsRow()).getByText('card details')).toBeDefined();
       await userEvent.click(paneSwitch('Notes'));
-      expect(within(chooserRow()).queryByRole('button', { name: 'Plan tool' })).toBeNull();
+      expect(within(detailsRow()).queryByRole('button', { name: 'Plan tool' })).toBeNull();
+      expect(within(detailsRow()).getByText('card details')).toBeDefined();
+    });
+
+    it('puts the heading before the pane icons on their line', () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      const row = document.querySelector<HTMLElement>('.pane-chooser-row');
+      expect(row?.firstElementChild?.textContent).toBe('card heading');
+      expect(row?.lastElementChild).toBe(screen.getByRole('group', { name: 'Shown pane' }));
+    });
+
+    it('shows neither the phone heading nor the details on a wide screen', () => {
+      renderPanes();
+      expect(screen.queryByText('card heading')).toBeNull();
+      expect(screen.queryByText('card details')).toBeNull();
     });
 
     it('brings the split back when the screen widens', () => {

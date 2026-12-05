@@ -132,6 +132,8 @@ export interface CardPanesProps {
   readonly cardId: number;
   readonly cardPane: ReactNode;
   readonly planTools?: ReactNode;
+  readonly phoneHeading?: ReactNode;
+  readonly phoneDetails?: ReactNode;
   readonly notesPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
 }
@@ -168,6 +170,8 @@ export function CardPanes({
   cardId,
   cardPane,
   planTools,
+  phoneHeading,
+  phoneDetails,
   notesPane,
   terminalPane,
 }: CardPanesProps) {
@@ -298,10 +302,17 @@ export function CardPanes({
     <>
       {phone && (
         <div className="pane-chooser-row">
+          {phoneHeading !== undefined && <div className="pane-chooser-heading">{phoneHeading}</div>}
           <PaneSwitch shown={phonePane} onShow={showOnPhone} />
-          {phonePane === 'card' && <div className="pane-tools">{planTools}</div>}
         </div>
       )}
+      {phone &&
+        (phoneDetails !== undefined || (phonePane === 'card' && planTools !== undefined)) && (
+          <div className="pane-details-row">
+            {phoneDetails}
+            {phonePane === 'card' && <div className="pane-tools">{planTools}</div>}
+          </div>
+        )}
       <div ref={container} className={`card-panes${drag === null ? '' : ' card-panes-dragging'}`}>
         {frameOf('card', shownPanes.includes('card') ? cardPane : null)}
         {frameOf('notes', notesPane)}
