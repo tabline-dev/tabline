@@ -57,7 +57,9 @@ function ProgressLine({ progress }: { readonly progress: StepProgress }) {
 }
 
 function WorkCard({ item, disabled }: { readonly item: WorkItem; readonly disabled: boolean }) {
-  const detailsId = useId();
+  const id = useId();
+  const contextId = `${id}-context`;
+  const detailsId = `${id}-details`;
   const waits = item.group === 'needs-you';
   return (
     <li className={`work-card work-card-${item.group}`}>
@@ -65,12 +67,14 @@ function WorkCard({ item, disabled }: { readonly item: WorkItem; readonly disabl
         type="button"
         className="work-card-button"
         aria-label={`${item.title}, ${groupStateNames[item.group]}`}
-        aria-describedby={detailsId}
+        aria-describedby={`${contextId} ${detailsId}`}
         disabled={disabled}
         onClick={item.open}
       >
         <span className="work-card-head">
-          <span className="work-card-context">{item.context}</span>
+          <span id={contextId} className="work-card-context">
+            {item.context}
+          </span>
           <StatePill group={item.group} />
         </span>
         <span className="work-card-title">{item.title}</span>
@@ -268,10 +272,20 @@ function workItemOfCard(summary: CardSummary, open: (cardId: number) => void): W
   };
 }
 
-function UpNextPanel({ items }: { readonly items: readonly WorkItem[] }) {
+function UpNextPanel({
+  items,
+  othersNeedYou,
+}: {
+  readonly items: readonly WorkItem[];
+  readonly othersNeedYou: boolean;
+}) {
   return (
     <Panel id="dashboard-up-next" title="Up next">
-      {items.length === 0 ? <EmptyLine>No active cards.</EmptyLine> : <WorkGrid items={items} />}
+      {items.length === 0 ? (
+        <EmptyLine>{othersNeedYou ? 'Nothing else is open.' : 'No active cards.'}</EmptyLine>
+      ) : (
+        <WorkGrid items={items} />
+      )}
     </Panel>
   );
 }
@@ -327,7 +341,7 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
           error={openingSession.error}
         />
       )}
-      <UpNextPanel items={upNextItems} />
+      <UpNextPanel items={upNextItems} othersNeedYou={waitingItems.length > 0} />
       <DonePanel cards={cards} now={now} onOpenCard={onOpenCard} />
     </Page>
   );

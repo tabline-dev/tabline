@@ -264,9 +264,12 @@ describe('DashboardView', () => {
     expect(tile.querySelector('.work-card-count')?.textContent).toBe('7 / 12 steps');
     expect(tile.querySelector<HTMLElement>('.work-card-bar-fill')?.style.width).toBe('58%');
     expect(tile.getAttribute('aria-describedby')).not.toBeNull();
-    const details = document.getElementById(tile.getAttribute('aria-describedby') ?? '');
-    expect(details?.textContent).toContain('7 / 12 steps');
-    expect(details?.textContent).toContain('Now: Wire it into the router');
+    const details = (tile.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ');
+    expect(details).toContain('7 / 12 steps');
+    expect(details).toContain('Now: Wire it into the router');
   });
 
   it('leaves the progress out of a card without a plan', () => {
@@ -286,6 +289,23 @@ describe('DashboardView', () => {
     within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' }).focus();
     await userEvent.keyboard('{Enter}');
     expect(onOpenCard).toHaveBeenCalledWith(2);
+  });
+
+  it('says calmly that nothing else is open when every active card needs you', () => {
+    renderDashboard({ cards: [cards[0] as CardSummary], sessions: [] });
+    expect(within(panel('Up next')).getByText('Nothing else is open.')).toBeDefined();
+    expect(within(panel('Up next')).queryByText('No active cards.')).toBeNull();
+  });
+
+  it('describes each tile with its project as well as its progress', () => {
+    renderDashboard();
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });
+    const description = (tile.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ');
+    expect(description).toContain('alpha');
+    expect(description).toContain('7 / 12 steps');
   });
 
   it('says so when no card is active', () => {
