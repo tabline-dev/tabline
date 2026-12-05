@@ -227,9 +227,13 @@ describe('DashboardView', () => {
   it('lists the next open step of each active card, the one that needs you first', () => {
     renderDashboard();
     const rows = within(panel('Up next')).getAllByRole('button');
-    expect(rows.map((row) => row.textContent)).toEqual([
-      'Pick a cacheChoose the cache',
-      'Rate limiterWire it into the router',
+    expect(rows.map((row) => row.querySelector('.dashboard-next-card')?.textContent)).toEqual([
+      'Pick a cache',
+      'Rate limiter',
+    ]);
+    expect(rows.map((row) => row.querySelector('.dashboard-next-step')?.textContent)).toEqual([
+      'Choose the cache',
+      'Wire it into the router',
     ]);
   });
 
