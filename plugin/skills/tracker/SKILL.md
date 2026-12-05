@@ -24,6 +24,7 @@ All commands act on this session's card unless you pass `--card <id>`.
 - Finished a step: `trk plan check <n>` right away, not at the end.
 - The command echoes the step it changed. If that is not the step you meant, the user reordered the plan on the board: run `trk card show` and use the new number. If you checked the wrong step, `trk plan uncheck <n>` it, then check the right one.
 - The plan changed: `trk plan add "<text>"`, `trk plan edit <n> "<text>"` or `trk plan remove <n>`. Keep the card's plan equal to the plan you actually follow.
+- The scope of one of your steps changed during the work: reword that step with `trk plan edit <n> "<text>"` instead of adding a new one. The board marks it as reworded by the session.
 - The plan's order is the order you work in: take the first open step next. The user may reorder steps on the board, and that order is binding. Going to do a step out of turn: `trk plan move <n> <to>` first, so the plan shows what comes next.
 - Learned something the user should know (a blocker, a decision, a surprise): `trk note "<text>"`. One or two sentences.
 - `trk card show` prints the card if you lost track of it.
