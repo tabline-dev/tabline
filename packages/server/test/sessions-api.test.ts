@@ -417,3 +417,66 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     expect(response.body).toEqual({ error: `${claude} exited as soon as it started` });
   });
 });
+
+describe('PUT /api/sessions/:id/icon', () => {
+  it('gives the session the emoji and shows it in the session list and on its card', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, {
+      icon: '🧪',
+    });
+    expect(response).toMatchObject({ status: 200, body: { id: sessionId, icon: '🧪' } });
+    expect((await setup.server.api('GET', '/api/sessions')).body).toMatchObject([
+      { session: { id: sessionId, icon: '🧪' } },
+    ]);
+    expect((await setup.server.api('GET', '/api/cards')).body).toMatchObject([
+      { latestSession: { icon: '🧪' } },
+    ]);
+  });
+
+  it('removes the icon when given null', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, { icon: '🧪' });
+    const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, {
+      icon: null,
+    });
+    expect(response).toMatchObject({ status: 200, body: { icon: null } });
+  });
+
+  it.each([
+    ['text that is not an emoji', 'ab'],
+    ['two emoji', '🚀🧪'],
+    ['an emoji longer than 16 UTF-16 units', '👩‍👩‍👧‍👦🏽🏽🏽'],
+  ])('refuses %s and keeps the icon', async (_name, icon) => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, { icon: '🧪' });
+    const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, { icon });
+    expect(response).toMatchObject({
+      status: 400,
+      body: { error: 'A session icon must be a single emoji' },
+    });
+    expect((await setup.server.api('GET', '/api/sessions')).body).toMatchObject([
+      { session: { icon: '🧪' } },
+    ]);
+  });
+
+  it('refuses an icon that is neither text nor null', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, {
+      icon: 7,
+    });
+    expect(response).toMatchObject({
+      status: 400,
+      body: { error: 'icon must be a string or null' },
+    });
+  });
+
+  it('answers 404 for a session that does not exist', async () => {
+    const { server } = await withProjectCard();
+    const response = await server.api('PUT', `/api/sessions/${sessionId}/icon`, { icon: '🧪' });
+    expect(response.status).toBe(404);
+  });
+});

@@ -27,6 +27,7 @@ import {
   SessionNotOnCard,
   sessionsOfCard,
   setPlanItemDone,
+  setSessionIcon,
   updateCard,
   userAuthor,
 } from '@tracker/core';
@@ -387,6 +388,13 @@ export const apiRoutes: readonly Route[] = [
       reportSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
+    method: 'PUT',
+    pattern: /^\/api\/sessions\/([^/]+)\/icon$/,
+    changesData: true,
+    handle: ({ db, params, body }) =>
+      ok(setSessionIcon(db, sessionIdParam(params, 0, 'session'), iconOf(body))),
+  },
+  {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/end$/,
     changesData: true,
@@ -410,6 +418,12 @@ function createSessionCard(db: DatabaseSync, sessionId: string): RouteResult {
     }
     throw error;
   }
+}
+
+function iconOf(body: JsonObject): string | null {
+  const icon = body['icon'];
+  if (icon === null || typeof icon === 'string') return icon;
+  throw new HttpError(400, 'icon must be a string or null');
 }
 
 function createUserCard(db: DatabaseSync, body: JsonObject): CardView {

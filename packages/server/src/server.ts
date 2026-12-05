@@ -21,6 +21,7 @@ import {
   errorLogPath,
   getProject,
   getSession,
+  InvalidSessionIcon,
   NoteNotFound,
   openDatabase,
   PlanItemNotFound,
@@ -625,7 +626,8 @@ function statusOf(error: unknown): number {
     error instanceof SpaceNameMissing ||
     error instanceof SpaceNeedsFolder ||
     error instanceof TelegramSignInRefused ||
-    error instanceof QuestionAnswersInvalid
+    error instanceof QuestionAnswersInvalid ||
+    error instanceof InvalidSessionIcon
   ) {
     return 400;
   }
