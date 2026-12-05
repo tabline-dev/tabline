@@ -3,6 +3,13 @@ import { integer, nullableInteger, type Row, text } from './columns.ts';
 import { inTransaction } from './database.ts';
 import type { AccountPlan, EntitlementPayload } from './entitlement.ts';
 
+export class PaymentConflict extends Error {
+  constructor(paymentId: string) {
+    super(`Payment ${paymentId} was already applied to another account or period`);
+    this.name = new.target.name;
+  }
+}
+
 export interface Account {
   readonly id: number;
   readonly email: string;
@@ -118,7 +125,10 @@ export function extendPro(
          VALUES (?, ?, ?, ?) ON CONFLICT (payment_id) DO NOTHING`,
       )
       .run(paymentId, accountId, months, now.getTime());
-    if (applied.changes === 0) return false;
+    if (applied.changes === 0) {
+      ensureSamePayment(db, accountId, months, paymentId);
+      return false;
+    }
     const account = requireAccount(db, accountId);
     const from = Math.max(now.getTime(), account.proUntil ?? 0);
     db.prepare('UPDATE account SET pro_until = ? WHERE id = ?').run(
@@ -127,6 +137,21 @@ export function extendPro(
     );
     return true;
   });
+}
+
+function ensureSamePayment(
+  db: DatabaseSync,
+  accountId: number,
+  months: number,
+  paymentId: string,
+): void {
+  const row = db
+    .prepare('SELECT account_id, months FROM pro_extension WHERE payment_id = ?')
+    .get(paymentId);
+  if (row === undefined) throw new Error(`Payment ${paymentId} is missing`);
+  if (integer(row, 'account_id') !== accountId || integer(row, 'months') !== months) {
+    throw new PaymentConflict(paymentId);
+  }
 }
 
 export function addMonths(time: number, months: number): number {

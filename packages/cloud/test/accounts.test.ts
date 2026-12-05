@@ -9,6 +9,7 @@ import {
   entitlementPayloadOf,
   extendPro,
   normaliseEmail,
+  PaymentConflict,
   planOf,
   signInAccount,
   trialKeyOf,
@@ -197,6 +198,17 @@ describe('extending Pro by a payment', () => {
     expect(extendPro(db, id, 1, 'payment-1', start)).toBe(true);
     expect(extendPro(db, id, 1, 'payment-1', later(1))).toBe(false);
     expect(accountById(db, id)?.proUntil).toBe(addMonths(start.getTime(), 1));
+  });
+
+  it('refuses a payment id already applied to another account or period', () => {
+    const db = database();
+    const ann = signInAccount(db, 'ann@example.com', 0, start);
+    const bob = signInAccount(db, 'bob@example.com', 0, start);
+    extendPro(db, ann.id, 1, 'payment-1', start);
+    expect(() => extendPro(db, bob.id, 1, 'payment-1', start)).toThrow(PaymentConflict);
+    expect(() => extendPro(db, ann.id, 3, 'payment-1', start)).toThrow(PaymentConflict);
+    expect(accountById(db, ann.id)?.proUntil).toBe(addMonths(start.getTime(), 1));
+    expect(accountById(db, bob.id)?.proUntil).toBeNull();
   });
 
   it('lets the plan fall back to free after paid Pro ends', () => {
