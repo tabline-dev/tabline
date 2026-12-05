@@ -502,6 +502,7 @@ function CheckList({ checks }: { readonly checks: readonly ServerCheck[] }) {
 }
 
 function JobSteps({ job }: { readonly job: RelayJob }) {
+  const failedStep = job.steps.find((step) => step.state === 'failed');
   return (
     <div className="server-job">
       <ol aria-label={jobTitles[job.kind]} className="server-steps">
@@ -515,6 +516,11 @@ function JobSteps({ job }: { readonly job: RelayJob }) {
           </li>
         ))}
       </ol>
+      {job.state === 'running' && failedStep !== undefined && (
+        <p role="status" className="muted">
+          {`${failedStep.name} failed; waiting for the server to stop.`}
+        </p>
+      )}
       {job.error !== null && (
         <p role="alert" className="error">
           {job.error}

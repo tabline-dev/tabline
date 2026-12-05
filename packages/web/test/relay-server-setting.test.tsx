@@ -282,6 +282,32 @@ describe('RelayServerSetting', () => {
     expect(client.saveRelayServer).toHaveBeenCalledWith(expect.objectContaining({ port: 2222 }));
   });
 
+  it('marks a step the server reported failed while the job is still ending, and keeps Cancel', async () => {
+    const ending = deployJob(['done', 'failed']);
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      job: {
+        ...ending,
+        steps: ending.steps.map((step) =>
+          step.name === 'Node' ? { ...step, output: 'curl: (6) Could not resolve host' } : step,
+        ),
+      },
+    });
+    client.getRelayJob.mockReturnValue(new Promise(() => undefined));
+    renderSetting();
+    const steps = await screen.findByRole('list', { name: 'Deploy steps' });
+    expect(within(steps).getAllByRole('listitem')[1]?.textContent).toBe(
+      'NodeFailedcurl: (6) Could not resolve host',
+    );
+    expect(screen.getByRole('status').textContent).toBe(
+      'Node failed; waiting for the server to stop.',
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Deploy again' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(/Add a device below/)).toBeNull();
+  });
+
   it('cancels a running job', async () => {
     client.getRelayServer.mockResolvedValue({ ...confirmed, job: deployJob(['running']) });
     client.getRelayJob.mockReturnValue(new Promise(() => undefined));
