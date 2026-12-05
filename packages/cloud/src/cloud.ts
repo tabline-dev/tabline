@@ -94,6 +94,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       ? () => Promise.resolve()
       : createReceipts({ db, npd, mailer: options.mailer, now, log, locks });
   const sendReminders = createReminders({ db, mailer: options.mailer, now, log });
+  let signInCapHitAt: number | null = null;
   const alertOwner = createOwnerAlerts({
     db,
     mailer: options.mailer,
@@ -101,6 +102,8 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     receiptsEnabled,
     now,
     log,
+    signInCapHitAt: () => signInCapHitAt,
+    newAddressCodesPerHour: options.newAddressCodesPerHour ?? defaultNewAddressCodesPerHour,
   });
   const payments = createPayments({
     db,
@@ -153,6 +156,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       });
     } else if (issued.kind === 'cloud_limited' && at.getTime() >= cloudLimitToldUntil) {
       cloudLimitToldUntil = at.getTime() + 60 * 60 * 1000;
+      signInCapHitAt = at.getTime();
       log(
         `tracker-cloud: OWNER ACTION the cloud sent ${String(newAddressCodesPerHour)} sign-in emails to new addresses in the last hour and stopped sending more to new addresses; check for abuse`,
       );

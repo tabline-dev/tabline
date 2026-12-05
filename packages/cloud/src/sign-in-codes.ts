@@ -1,4 +1,11 @@
-import { createHmac, hkdfSync, type KeyObject, randomInt, timingSafeEqual } from 'node:crypto';
+import {
+  createHmac,
+  hkdfSync,
+  type KeyObject,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { integer, nullableInteger, text } from './columns.ts';
 import { inTransaction } from './database.ts';
@@ -57,23 +64,21 @@ export function issueSignInCode(
     if (codesSince(db, 'wide_ip', request.wideIp, since) >= codesPerWideBucketHour) {
       return { kind: 'limited' };
     }
-    if (
+    const withheld =
       !hasAccount(db, request.email) &&
-      newAddressCodesSince(db, since) >= request.newAddressCodesPerHour
-    ) {
-      return { kind: 'cloud_limited' };
-    }
+      newAddressCodesSince(db, since) >= request.newAddressCodesPerHour;
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const codeHash = hashCode(request.email, code);
     db.prepare(
       'INSERT INTO sign_in_code (email, code_hash, created_at, ip, wide_ip) VALUES (?, ?, ?, ?, ?)',
     ).run(
       request.email,
-      hashCode(request.email, code),
+      withheld ? randomBytes(codeHash.length / 2).toString('hex') : codeHash,
       request.now.getTime(),
       request.ip,
       request.wideIp,
     );
-    return { kind: 'issued', code };
+    return withheld ? { kind: 'cloud_limited' } : { kind: 'issued', code };
   });
 }
 

@@ -14,6 +14,7 @@ import {
   signedIn,
   start,
   startTestCloud,
+  type TestCloud,
   verify,
   wrongCodeFor,
 } from './cloud-harness.ts';
@@ -370,6 +371,85 @@ describe('the legal pages', () => {
     const privacy = await fetch(`${test.cloud.url}/privacy`);
     expect(privacy.status).toBe(404);
     expect(await privacy.text()).toContain('Страница ещё не опубликована');
+  });
+});
+
+describe('a used-up cap on new addresses', () => {
+  async function accountFor(test: TestCloud, email: string, realIp: string): Promise<void> {
+    await requestCode(test, email, realIp);
+    expect((await verify(test, email, lastCodeTo(test, email), 'board', realIp)).status).toBe(200);
+  }
+
+  function limitStateOf(test: TestCloud, ip: string, wideIp: string, email: string) {
+    const db = openCloudDatabase(test.stateDir);
+    try {
+      const since = test.now().getTime() - 60 * minute;
+      const count = (column: string, value: string) =>
+        db
+          .prepare(`SELECT count(*) AS n FROM sign_in_code WHERE ${column} = ? AND created_at > ?`)
+          .get(value, since);
+      return {
+        ip: count('ip', ip),
+        wideIp: count('wide_ip', wideIp),
+        email: count('email', email),
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  it('costs an address without an account the same limits as one with an account', async () => {
+    const test = await startTestCloud({ newAddressCodesPerHour: 2 });
+    await accountFor(test, 'known@example.com', '10.1.0.1');
+    test.advance(60 * minute);
+    await requestCode(test, 'junk1@example.com', '10.2.0.1');
+    await requestCode(test, 'junk2@example.com', '10.3.0.1');
+    const sent = test.mailer.sent.length;
+    await requestCode(test, 'known@example.com', '203.0.113.1');
+    await requestCode(test, 'nobody@example.com', '198.51.100.1');
+    expect(test.mailer.sent.length - sent).toBe(1);
+    expect(limitStateOf(test, '198.51.100.1', '198.51.100.0/24', 'nobody@example.com')).toEqual(
+      limitStateOf(test, '203.0.113.1', '203.0.113.0/24', 'known@example.com'),
+    );
+    expect(await verify(test, 'nobody@example.com', '000000', 'board', '198.51.100.9')).toEqual({
+      status: 400,
+      body: { error: 'The code is wrong or has expired' },
+    });
+  });
+
+  it('lets no client tell from its own limits whether an address has an account', async () => {
+    const test = await startTestCloud({ newAddressCodesPerHour: 2 });
+    const own = ['own1', 'own2', 'own3', 'own4', 'own5'].map((name) => `${name}@example.com`);
+    await accountFor(test, 'victim@example.com', '10.1.0.1');
+    for (const [index, email] of own.entries()) {
+      await accountFor(test, email, `10.4.${String(index)}.1`);
+    }
+    test.advance(60 * minute);
+    await requestCode(test, 'junk1@example.com', '10.2.0.1');
+    await requestCode(test, 'junk2@example.com', '10.3.0.1');
+    const probe = async (target: string, ip: string) => {
+      const before = test.mailer.sent.length;
+      await requestCode(test, target, ip);
+      for (const email of own) await requestCode(test, email, ip);
+      return test.mailer.sent.slice(before).filter((message) => own.includes(message.to)).length;
+    };
+    expect(await probe('victim@example.com', '203.0.113.1')).toBe(4);
+    expect(await probe('nobody@example.com', '198.51.100.1')).toBe(4);
+  });
+
+  it('tells the owner in the daily email', async () => {
+    const test = await startTestCloud({
+      newAddressCodesPerHour: 1,
+      ownerEmail: 'owner@cloud.example',
+    });
+    await requestCode(test, 'first@example.com', '10.2.0.1');
+    await requestCode(test, 'second@example.com', '10.3.0.1');
+    await test.cloud.alertOwner();
+    const alert = test.mailer.sent.find((message) => message.to === 'owner@cloud.example');
+    expect(alert?.subject).toBe('Tracker cloud needs you');
+    expect(alert?.text).toContain('stopped sending sign-in emails to new addresses');
+    expect(alert?.text).toContain('CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR');
+    expect(alert?.text).not.toContain('second@example.com');
   });
 });
 

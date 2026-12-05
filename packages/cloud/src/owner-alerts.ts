@@ -14,13 +14,19 @@ export interface OwnerAlertsOptions {
   readonly receiptsEnabled: boolean;
   readonly now: () => Date;
   readonly log: (line: string) => void;
+  readonly signInCapHitAt?: () => number | null;
+  readonly newAddressCodesPerHour?: number;
 }
 
 const alertIntervalMs = 24 * 60 * 60 * 1000;
 const resolve = receiptResolveCommand;
 
-export function ownerProblemsOf(db: DatabaseSync, receiptsEnabled: boolean): string[] {
-  const problems: string[] = [];
+export function ownerProblemsOf(
+  db: DatabaseSync,
+  receiptsEnabled: boolean,
+  earlier: readonly string[] = [],
+): string[] {
+  const problems: string[] = [...earlier];
   if (receiptsEnabled && storedNpdAuth(db) === null) {
     problems.push(
       `Мой налог is not signed in, so no receipts are made. On the server run: ${npdLoginCommand}`,
@@ -64,7 +70,14 @@ export function createOwnerAlerts(options: OwnerAlertsOptions): () => Promise<vo
   return async () => {
     const ownerEmail = options.ownerEmail;
     if (ownerEmail === null) return;
-    const problems = ownerProblemsOf(db, options.receiptsEnabled);
+    const capHitAt = options.signInCapHitAt?.() ?? null;
+    const capProblems =
+      capHitAt !== null && now().getTime() - capHitAt < alertIntervalMs
+        ? [
+            `The cloud stopped sending sign-in emails to new addresses at ${new Date(capHitAt).toISOString()}: more than ${String(options.newAddressCodesPerHour ?? 0)} were asked for within an hour. Check the nginx access log for abuse; if this is real demand, raise CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR in /etc/tracker-cloud/env and restart tracker-cloud.`,
+          ]
+        : [];
+    const problems = ownerProblemsOf(db, options.receiptsEnabled, capProblems);
     if (problems.length === 0) return;
     const at = now().getTime();
     const last = db.prepare('SELECT sent_at FROM owner_alert_sent WHERE id = 1').get();
@@ -72,9 +85,9 @@ export function createOwnerAlerts(options: OwnerAlertsOptions): () => Promise<vo
     try {
       await options.mailer.send({
         to: ownerEmail,
-        subject: 'Tracker cloud: receipts need you',
+        subject: 'Tracker cloud needs you',
         text: [
-          'The Tracker cloud needs you to act in Мой налог:',
+          'The Tracker cloud needs you:',
           '',
           ...problems.map((problem) => `- ${problem}`),
           '',

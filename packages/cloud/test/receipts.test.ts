@@ -332,7 +332,7 @@ describe('emails to the owner', () => {
     await cloud.test.cloud.alertOwner();
     const [alert] = ownerMails(cloud);
     expect(ownerMails(cloud)).toHaveLength(1);
-    expect(alert?.subject).toBe('Tracker cloud: receipts need you');
+    expect(alert?.subject).toBe('Tracker cloud needs you');
     expect(alert?.text).toContain(`Order 1 (payment ${paymentId})`);
     expect(alert?.text).toContain(`${receiptResolveCommand} ${paymentId} retry`);
     expect(alert?.text).not.toContain('ann@example.com');
@@ -409,7 +409,7 @@ describe('emails to the owner', () => {
     const ownerless = await receiptCloud({}, false);
     await ownerless.test.cloud.alertOwner();
     expect(
-      ownerless.test.mailer.sent.filter((message) => message.subject.includes('need you')),
+      ownerless.test.mailer.sent.filter((message) => message.subject.includes('needs you')),
     ).toEqual([]);
   });
 });
