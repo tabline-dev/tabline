@@ -1,0 +1,110 @@
+import { chmodSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { integer } from './columns.ts';
+
+const migrations: readonly string[] = [
+  `
+  CREATE TABLE account (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    trial_used INTEGER NOT NULL DEFAULT 0 CHECK (trial_used IN (0, 1)),
+    pro_until INTEGER
+  );
+
+  CREATE TABLE sign_in_code (
+    id INTEGER PRIMARY KEY,
+    email TEXT NOT NULL,
+    code_hash TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    used_at INTEGER,
+    ip TEXT NOT NULL
+  );
+  CREATE INDEX sign_in_code_by_email ON sign_in_code (email, created_at);
+  CREATE INDEX sign_in_code_by_ip ON sign_in_code (ip, created_at);
+
+  CREATE TABLE device_session (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES account (id),
+    token_hash TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    revoked_at INTEGER
+  );
+  CREATE INDEX device_session_by_account ON device_session (account_id);
+
+  CREATE TABLE pro_extension (
+    payment_id TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES account (id),
+    months INTEGER NOT NULL CHECK (months > 0),
+    applied_at INTEGER NOT NULL
+  );
+  CREATE INDEX pro_extension_by_account ON pro_extension (account_id);
+  `,
+];
+
+export class CloudDatabaseNewer extends Error {
+  constructor(path: string) {
+    super(`${path} was written by a newer tracker cloud; update this one`);
+    this.name = new.target.name;
+  }
+}
+
+export function cloudDatabasePath(stateDir: string): string {
+  return join(stateDir, 'cloud.db');
+}
+
+export function openCloudDatabase(stateDir: string): DatabaseSync {
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  chmodSync(stateDir, 0o700);
+  const path = cloudDatabasePath(stateDir);
+  const db = new DatabaseSync(path);
+  try {
+    db.exec('PRAGMA busy_timeout = 2000');
+    db.exec('PRAGMA journal_mode = WAL');
+    db.exec('PRAGMA foreign_keys = ON');
+    migrate(db, path);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  return db;
+}
+
+function migrate(db: DatabaseSync, path: string): void {
+  const current = userVersion(db);
+  if (current > migrations.length) throw new CloudDatabaseNewer(path);
+  for (const [index, migration] of migrations.entries()) {
+    if (index < current) continue;
+    inTransaction(db, () => {
+      db.exec(migration);
+      db.exec(`PRAGMA user_version = ${String(index + 1)}`);
+    });
+  }
+}
+
+function userVersion(db: DatabaseSync): number {
+  const row = db.prepare('PRAGMA user_version').get();
+  if (row === undefined) return 0;
+  return integer(row, 'user_version');
+}
+
+function isInTransaction(db: DatabaseSync): boolean {
+  return db.isTransaction;
+}
+
+export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
+  if (isInTransaction(db)) return work();
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = work();
+    db.exec('COMMIT');
+    return result;
+  } catch (error) {
+    if (isInTransaction(db)) db.exec('ROLLBACK');
+    throw error;
+  }
+}
