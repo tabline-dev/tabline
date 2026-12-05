@@ -153,8 +153,12 @@ export function checkSpaceFolder(path: string): Promise<SpaceFolderCheck> {
   ) as Promise<SpaceFolderCheck>;
 }
 
-export async function listFolders(path: string): Promise<FolderListing | null> {
-  const answer = await send('GET', `/api/folders?path=${encodeURIComponent(path)}`);
+export async function listFolders(
+  path: string,
+  includeHidden: boolean,
+): Promise<FolderListing | null> {
+  const hidden = includeHidden ? '&hidden=1' : '';
+  const answer = await send('GET', `/api/folders?path=${encodeURIComponent(path)}${hidden}`);
   if (answer.status === 404) return null;
   return payloadOf(answer) as FolderListing;
 }

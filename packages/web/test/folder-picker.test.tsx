@@ -74,9 +74,14 @@ async function waitForListingOf(path: string) {
 describe('the folder picker of a space folder row', () => {
   beforeEach(() => {
     client.listFolders.mockReset();
-    client.listFolders.mockImplementation((path: string) =>
-      Promise.resolve(disk.get(expanded(path)) ?? null),
-    );
+    client.listFolders.mockImplementation((path: string, includeHidden: boolean) => {
+      const listing = disk.get(expanded(path));
+      if (listing === undefined) return Promise.resolve(null);
+      return Promise.resolve({
+        ...listing,
+        folders: listing.folders.filter((entry) => includeHidden || !entry.hidden),
+      });
+    });
     client.listRecentFolders.mockReset();
     client.listRecentFolders.mockResolvedValue([]);
     client.checkSpaceFolder.mockReset();
@@ -101,7 +106,7 @@ describe('the folder picker of a space folder row', () => {
   it('opens in the home folder and lists its sub-folders without hidden ones', async () => {
     renderForm();
     await openFolderRow(1);
-    expect(client.listFolders).toHaveBeenCalledWith('~');
+    expect(client.listFolders).toHaveBeenCalledWith('~', false);
     await waitForListingOf(userHome);
     const folders = within(dialog()).getByRole('group', { name: 'Folders' });
     expect(
@@ -115,8 +120,23 @@ describe('the folder picker of a space folder row', () => {
     renderForm();
     await openFolderRow(1);
     await waitForListingOf(userHome);
+    expect(client.listFolders).toHaveBeenLastCalledWith('~', false);
     await userEvent.click(within(dialog()).getByRole('checkbox', { name: 'Show hidden' }));
-    expect(option('.config')).toBeDefined();
+    expect(await within(dialog()).findByRole('option', { name: '.config' })).toBeDefined();
+    expect(client.listFolders).toHaveBeenLastCalledWith(userHome, true);
+  });
+
+  it('does not submit the surrounding form when Enter is pressed on Show hidden', async () => {
+    const onSubmit = vi.fn();
+    renderForm();
+    form().addEventListener('submit', onSubmit);
+    await userEvent.type(within(form()).getByRole('textbox', { name: 'Name' }), 'Work');
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    within(dialog()).getByRole('checkbox', { name: 'Show hidden' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(client.createSpace).not.toHaveBeenCalled();
   });
 
   it('opens a folder on click and walks back through the breadcrumb', async () => {
@@ -184,15 +204,54 @@ describe('the folder picker of a space folder row', () => {
     await openFolderRow(1);
     await waitForListingOf(userHome);
     expect(document.activeElement).toBe(pathField());
-    expect(option('/srv').getAttribute('aria-selected')).toBe('true');
-    await userEvent.keyboard('{ArrowDown}');
+    expect(within(dialog()).queryByRole('option', { selected: true })).toBeNull();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
     expect(option('code').getAttribute('aria-selected')).toBe('true');
     await userEvent.keyboard('{Enter}');
     await waitForListingOf(`${userHome}/code`);
-    expect(option('/srv').getAttribute('aria-selected')).toBe('true');
+    expect(within(dialog()).queryByRole('option', { selected: true })).toBeNull();
     await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{ArrowUp}{Enter}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(form()).getByRole('button', { name: /^Folder 1:/ }).textContent).toBe('/srv');
+  });
+
+  it('picks a typed folder with a second Enter, even with recent folders listed', async () => {
+    client.listRecentFolders.mockResolvedValue(['/srv']);
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.clear(pathField());
+    await userEvent.type(pathField(), '~/code{Enter}');
+    await waitForListingOf(`${userHome}/code`);
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(form()).getByRole('button', { name: /^Folder 1:/ }).textContent).toBe(
+      `${userHome}/code`,
+    );
+  });
+
+  it('picks a typed missing folder with a second Enter, even with recent folders listed', async () => {
+    client.listRecentFolders.mockResolvedValue(['/srv']);
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.clear(pathField());
+    await userEvent.type(pathField(), '~/fresh{Enter}');
+    expect(await within(dialog()).findByText('~/fresh does not exist yet.')).toBeDefined();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(form()).getByRole('button', { name: /^Folder 1:/ }).textContent).toBe('~/fresh');
+  });
+
+  it('keeps notes about the folder outside the list of choices', async () => {
+    renderForm();
+    await openFolderRow(1);
+    await userEvent.click(option('code'));
+    await waitForListingOf(`${userHome}/code`);
+    await userEvent.click(option('tracker'));
+    await waitForListingOf(`${userHome}/code/tracker`);
+    const note = within(dialog()).getByText('No folders inside.');
+    expect(note.closest('[role="listbox"]')).toBeNull();
   });
 
   it('closes on Escape without changing the row or closing the form', async () => {
@@ -234,7 +293,7 @@ describe('the folder picker of a space folder row', () => {
     await waitForListingOf(`${userHome}/code/tracker`);
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Choose this folder' }));
     await openFolderRow(1);
-    expect(client.listFolders).toHaveBeenLastCalledWith(`${userHome}/code`);
+    expect(client.listFolders).toHaveBeenLastCalledWith(`${userHome}/code`, false);
     await waitForListingOf(`${userHome}/code`);
     expect(option('tracker').getAttribute('aria-selected')).toBe('true');
   });

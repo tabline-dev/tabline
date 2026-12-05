@@ -49,9 +49,9 @@ type Lookup =
   | { readonly kind: 'missing'; readonly path: string }
   | { readonly kind: 'failed'; readonly message: string };
 
-async function lookUpFolder(target: string): Promise<Lookup> {
+async function lookUpFolder(target: string, includeHidden: boolean): Promise<Lookup> {
   try {
-    const listing = await listFolders(target);
+    const listing = await listFolders(target, includeHidden);
     return listing === null
       ? { kind: 'missing', path: target.trim() }
       : { kind: 'listed', listing };
@@ -60,10 +60,10 @@ async function lookUpFolder(target: string): Promise<Lookup> {
   }
 }
 
-async function lookUpFirst(targets: readonly string[]): Promise<Lookup> {
+async function lookUpFirst(targets: readonly string[], includeHidden: boolean): Promise<Lookup> {
   let found: Lookup = { kind: 'failed', message: 'No folder to open' };
   for (const target of targets) {
-    found = await lookUpFolder(target);
+    found = await lookUpFolder(target, includeHidden);
     if (found.kind === 'listed') return found;
   }
   return found;
@@ -79,8 +79,6 @@ function nextIndex(key: string, activeIndex: number, rowCount: number): number |
   if (rowCount === 0) return null;
   if (key === 'ArrowDown') return Math.min(activeIndex + 1, rowCount - 1);
   if (key === 'ArrowUp') return Math.max(activeIndex - 1, 0);
-  if (key === 'Home') return 0;
-  if (key === 'End') return rowCount - 1;
   return null;
 }
 
@@ -113,10 +111,10 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
   }, []);
 
   const lookUpLatest = useCallback(
-    (targets: readonly string[], focusedName: string | null) => {
+    (targets: readonly string[], focusedName: string | null, includeHidden: boolean) => {
       latestRequest.current += 1;
       const request = latestRequest.current;
-      void lookUpFirst(targets).then((found) => {
+      void lookUpFirst(targets, includeHidden).then((found) => {
         if (request === latestRequest.current) show(found, focusedName);
       });
     },
@@ -126,7 +124,7 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
   useEffect(() => {
     const start = startingPointOf(initialPath);
     const fallback = start.folder === homeFolder ? [] : [homeFolder];
-    lookUpLatest([start.folder, ...fallback], start.focusedName);
+    lookUpLatest([start.folder, ...fallback], start.focusedName, false);
     let cancelled = false;
     listRecentFolders().then(
       (folders) => {
@@ -140,18 +138,15 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
     };
   }, [initialPath, lookUpLatest]);
 
-  const open = (target: string) => {
-    lookUpLatest([target], null);
+  const open = (target: string, includeHidden = showHidden) => {
+    lookUpLatest([target], null, includeHidden);
   };
 
   const listing = shown.kind === 'listed' ? shown.listing : null;
   const recentRows = recentChoicesOf(recent, chosenElsewhere).map(recentRowOf);
-  const folderRows = (listing?.folders ?? [])
-    .filter((entry) => showHidden || !entry.hidden)
-    .map(folderRowOf);
+  const folderRows = (listing?.folders ?? []).map(folderRowOf);
   const rows = [...recentRows, ...folderRows];
-  const keyedIndex = rows.findIndex((row) => row.key === activeKey);
-  const activeIndex = rows.length === 0 ? -1 : Math.max(keyedIndex, 0);
+  const activeIndex = rows.findIndex((row) => row.key === activeKey);
   const optionId = (index: number) => `${listId}-option-${String(index)}`;
   const currentPath = shownPathOf(shown);
 
@@ -177,6 +172,7 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
       }
       const row = rows[activeIndex];
       if (row !== undefined) run(row);
+      else if (currentPath !== null) onPick(currentPath);
       return;
     }
     if (event.key === 'Home' || event.key === 'End') return;
@@ -221,6 +217,9 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
     <dialog
       {...dialogProps}
       onKeyDown={(event) => {
+        if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement)) {
+          event.preventDefault();
+        }
         if (event.key !== 'Escape') return;
         event.stopPropagation();
         dialogProps.onKeyDown(event);
@@ -274,6 +273,7 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
             checked={showHidden}
             onChange={(event) => {
               setShowHidden(event.target.checked);
+              if (listing !== null) open(listing.path, event.target.checked);
             }}
           />
           Show hidden
@@ -300,17 +300,16 @@ export function FolderPicker({ initialPath, chosenElsewhere, onPick, onClose }: 
               {optionsOf(recentRows, 0)}
             </fieldset>
           )}
-          {listing !== null && (
+          {folderRows.length > 0 && (
             <fieldset className="picker-section">
               <legend className="picker-heading">Folders</legend>
-              {folderRows.length === 0 ? (
-                <p className="picker-note">No folders inside.</p>
-              ) : (
-                optionsOf(folderRows, recentRows.length)
-              )}
+              {optionsOf(folderRows, recentRows.length)}
             </fieldset>
           )}
         </div>
+        {listing !== null && folderRows.length === 0 && (
+          <p className="picker-note">No folders inside.</p>
+        )}
         <div className="folder-picker-actions">
           <button type="button" onClick={onClose}>
             Cancel
