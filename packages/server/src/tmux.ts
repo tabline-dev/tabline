@@ -298,6 +298,7 @@ export async function closeDeadBoardSession(
 }
 
 interface BoardPaneState {
+  readonly paneId: string;
   readonly sessionName: string;
   readonly dead: boolean;
   readonly attached: boolean;
@@ -305,20 +306,50 @@ interface BoardPaneState {
 }
 
 const boardPaneStateFormat =
-  '#{pane_dead}\t#{session_attached}\t#{pane_dead_time}\t#{session_name}';
+  '#{pane_dead}\t#{session_attached}\t#{pane_dead_time}\t#{pane_id}\t#{session_name}';
 
 function parseBoardPaneStates(listing: string): BoardPaneState[] {
   return listing.split('\n').flatMap((line) => {
-    const [dead, attached, deadTime, ...nameParts] = line.split('\t');
-    if (dead === undefined || attached === undefined || deadTime === undefined) return [];
+    const [dead, attached, deadTime, paneId, ...nameParts] = line.split('\t');
+    if (
+      dead === undefined ||
+      attached === undefined ||
+      deadTime === undefined ||
+      paneId === undefined
+    ) {
+      return [];
+    }
     return [
       {
+        paneId,
         sessionName: nameParts.join('\t'),
         dead: dead === '1',
         attached: attached !== '0',
         deadSinceMs: /^[0-9]+$/.test(deadTime) ? Number(deadTime) * 1000 : null,
       },
     ];
+  });
+}
+
+function withDeathTimes(
+  panes: readonly BoardPaneState[],
+  socketPath: string,
+  now: number,
+  firstSeenDead: Map<string, number>,
+): BoardPaneState[] {
+  const keyOf = (pane: BoardPaneState) => `${socketPath}\t${pane.paneId}`;
+  const unrecorded = new Set(
+    panes.filter((pane) => pane.dead && pane.deadSinceMs === null).map(keyOf),
+  );
+  for (const key of firstSeenDead.keys()) {
+    if (key.startsWith(`${socketPath}\t`) && !unrecorded.has(key)) firstSeenDead.delete(key);
+  }
+  return panes.map((pane) => {
+    if (!pane.dead || pane.deadSinceMs !== null) return pane;
+    const key = keyOf(pane);
+    const seen = firstSeenDead.get(key) ?? now;
+    firstSeenDead.set(key, seen);
+    return { ...pane, deadSinceMs: seen };
   });
 }
 
@@ -333,6 +364,7 @@ export async function closeLongDeadBoardSessions(
   tmux: Tmux,
   graceMs: number,
   now: number,
+  firstSeenDead: Map<string, number>,
 ): Promise<number> {
   let listing: string;
   try {
@@ -340,13 +372,14 @@ export async function closeLongDeadBoardSessions(
   } catch {
     return 0;
   }
+  const panes = withDeathTimes(parseBoardPaneStates(listing), tmux.socketPath, now, firstSeenDead);
   const panesBySession = Map.groupBy(
-    parseBoardPaneStates(listing).filter((pane) => isBoardSessionName(pane.sessionName)),
+    panes.filter((pane) => isBoardSessionName(pane.sessionName)),
     (pane) => pane.sessionName,
   );
   let closed = 0;
-  for (const [name, panes] of panesBySession) {
-    if (!longDead(panes, graceMs, now)) continue;
+  for (const [name, sessionPanes] of panesBySession) {
+    if (!longDead(sessionPanes, graceMs, now)) continue;
     try {
       await tmux.runAsync(['kill-session', '-t', exactTarget(name)]);
       closed += 1;

@@ -67,33 +67,42 @@ export function waitFor(check: () => boolean, timeoutMs = 3000): Promise<void> {
   });
 }
 
-function processIdOf(text: string | undefined): number {
-  const pid = Number(text);
-  if (!Number.isInteger(pid) || pid <= 1)
-    throw new Error(`tmux gave no process id: ${String(text)}`);
-  return pid;
+const paneDeathWaitMs = 10_000;
+
+function paneAndServerPidsOf(text: string): [number, number] {
+  const pids = text.trim().split(' ').map(Number);
+  const [panePid, serverPid] = pids;
+  if (pids.length !== 2 || panePid === undefined || serverPid === undefined) {
+    throw new Error(`tmux gave no pane and server process ids: ${text}`);
+  }
+  if (!pids.every((pid) => Number.isInteger(pid) && pid > 1)) {
+    throw new Error(`tmux gave no pane and server process ids: ${text}`);
+  }
+  return [panePid, serverPid];
 }
 
-export async function startDeadSession(tmux: Tmux, sessionName: string): Promise<void> {
+export async function startDeadSession(
+  tmux: Tmux,
+  sessionName: string,
+  options: { readonly recordedExit?: boolean } = {},
+): Promise<void> {
   const target = `=${sessionName}:`;
   tmux.run(['new-session', '-d', '-s', sessionName, '--', 'sleep', '600']);
   tmux.run(['set-option', '-w', '-t', target, 'remain-on-exit', 'on']);
-  const [panePid, serverPid] = tmux
-    .run(['display-message', '-p', '-t', target, '#{pane_pid} #{pid}'])
-    .trim()
-    .split(' ')
-    .map(processIdOf);
-  process.kill(panePid ?? processIdOf(undefined));
+  const [panePid, serverPid] = paneAndServerPidsOf(
+    tmux.run(['display-message', '-p', '-t', target, '#{pane_pid} #{pid}']),
+  );
+  process.kill(panePid);
   await waitFor(() => {
-    const [dead, deadTime] = tmux
+    const [dead, deadTime = ''] = tmux
       .run(['display-message', '-p', '-t', target, '#{pane_dead} #{pane_dead_time}'])
       .trim()
       .split(' ');
     if (dead !== '1') return false;
-    if (deadTime !== undefined && /^[0-9]+$/.test(deadTime)) return true;
-    process.kill(serverPid ?? processIdOf(undefined), 'SIGCHLD');
+    if (options.recordedExit === false || /^[0-9]+$/.test(deadTime)) return true;
+    process.kill(serverPid, 'SIGCHLD');
     return false;
-  });
+  }, paneDeathWaitMs);
 }
 
 export interface RecordingProgram {

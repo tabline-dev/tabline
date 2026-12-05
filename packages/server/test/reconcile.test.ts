@@ -171,8 +171,12 @@ describe.skipIf(!tmuxAvailable())('startReconciling', () => {
 });
 
 describe.skipIf(!tmuxAvailable())('startReconciling and dead board panes', () => {
-  async function deadBoardSession(tmux: Tmux, name: string): Promise<string> {
-    await startDeadSession(tmux, name);
+  async function deadBoardSession(
+    tmux: Tmux,
+    name: string,
+    options: { readonly recordedExit?: boolean } = {},
+  ): Promise<string> {
+    await startDeadSession(tmux, name, options);
     return paneOf(tmux, name);
   }
 
@@ -183,7 +187,7 @@ describe.skipIf(!tmuxAvailable())('startReconciling and dead board panes', () =>
   it('closes a long-dead board session on a socket the tracker has recorded', async () => {
     const { tmux, env } = privateTmux();
     startSleeper(tmux, 'keepalive');
-    const pane = await deadBoardSession(tmux, 'trk-0a1b2c3d');
+    const pane = await deadBoardSession(tmux, 'trk-0a1b2c3d', { recordedExit: false });
     const db = openTemporaryDatabase();
     recordSession(db, {
       id: 's1',

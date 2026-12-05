@@ -19,6 +19,7 @@ export function startReconciling(
 ): () => void {
   let running = false;
   let stopped = false;
+  const firstSeenDead = new Map<string, number>();
   const reconcile = async () => {
     if (running) return;
     running = true;
@@ -34,7 +35,12 @@ export function startReconciling(
       if (changed) onChange();
       for (const socketPath of tmuxSocketsRecorded(db)) {
         if (stopped) return;
-        await closeLongDeadBoardSessions(tmuxAt(env, socketPath), deadPaneGraceMs, Date.now());
+        await closeLongDeadBoardSessions(
+          tmuxAt(env, socketPath),
+          deadPaneGraceMs,
+          Date.now(),
+          firstSeenDead,
+        );
       }
     } catch (error) {
       if (!stopped) onFailure(error);

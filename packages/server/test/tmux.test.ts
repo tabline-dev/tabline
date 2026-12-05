@@ -558,14 +558,14 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
     const { tmux } = privateTmux();
     tmux.run(['new-session', '-d', '-s', 'keepalive', '--', 'sleep', '30']);
     await deadSession(tmux, 'trk-0a1b2c3d');
-    expect(await closeLongDeadBoardSessions(tmux, 1000, later())).toBe(1);
+    expect(await closeLongDeadBoardSessions(tmux, 1000, later(), new Map())).toBe(1);
     expect(sessionNames(tmux)).toEqual(['keepalive']);
   });
 
   it('keeps a dead board session within the grace period', async () => {
     const { tmux } = privateTmux();
     await deadSession(tmux, 'trk-0a1b2c3d');
-    expect(await closeLongDeadBoardSessions(tmux, 600_000, later())).toBe(0);
+    expect(await closeLongDeadBoardSessions(tmux, 600_000, later(), new Map())).toBe(0);
     expect(sessionNames(tmux)).toEqual(['trk-0a1b2c3d']);
   });
 
@@ -585,7 +585,7 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
             .run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{session_attached}'])
             .trim() !== '0',
       );
-      expect(await closeLongDeadBoardSessions(tmux, 1000, later())).toBe(0);
+      expect(await closeLongDeadBoardSessions(tmux, 1000, later(), new Map())).toBe(0);
       expect(sessionNames(tmux)).toEqual(['trk-0a1b2c3d']);
     } finally {
       client.kill();
@@ -595,7 +595,7 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
   it('keeps a board session whose program still runs', async () => {
     const { tmux } = privateTmux();
     tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '30']);
-    expect(await closeLongDeadBoardSessions(tmux, 0, later())).toBe(0);
+    expect(await closeLongDeadBoardSessions(tmux, 0, later(), new Map())).toBe(0);
     expect(sessionNames(tmux)).toEqual(['trk-0a1b2c3d']);
   });
 
@@ -603,12 +603,66 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
     const { tmux } = privateTmux();
     await deadSession(tmux, 'work');
     await deadSession(tmux, 'x trk-0a1b2c3d');
-    expect(await closeLongDeadBoardSessions(tmux, 1000, later())).toBe(0);
+    expect(await closeLongDeadBoardSessions(tmux, 1000, later(), new Map())).toBe(0);
     expect(sessionNames(tmux)).toEqual(['work', 'x trk-0a1b2c3d']);
   });
 
   it('closes nothing when no tmux server runs', async () => {
     const { tmux } = privateTmux();
-    expect(await closeLongDeadBoardSessions(tmux, 0, later())).toBe(0);
+    expect(await closeLongDeadBoardSessions(tmux, 0, later(), new Map())).toBe(0);
+  });
+
+  it('closes a dead board session whose exit tmux has not recorded, by when the board first saw it dead', async () => {
+    const { tmux } = privateTmux();
+    tmux.run(['new-session', '-d', '-s', 'keepalive', '--', 'sleep', '30']);
+    await startDeadSession(tmux, 'trk-0a1b2c3d', { recordedExit: false });
+    const firstSeenDead = new Map<string, number>();
+    const seen = Date.now();
+    const closed = [
+      await closeLongDeadBoardSessions(tmux, 60_000, seen, firstSeenDead),
+      await closeLongDeadBoardSessions(tmux, 60_000, seen + 120_000, firstSeenDead),
+    ];
+    expect(closed).toEqual([0, 1]);
+    expect(sessionNames(tmux)).toEqual(['keepalive']);
+  });
+});
+
+describe('closeLongDeadBoardSessions on a tmux that missed a pane exit', () => {
+  function tmuxListing(lines: () => string): Tmux & { readonly killed: string[] } {
+    const killed: string[] = [];
+    return {
+      killed,
+      baseArgs: [],
+      socketPath: '/tmp/tmux-1000/missed-exit',
+      run: () => '',
+      runAsync: (args) => {
+        if (args[0] === 'kill-session') killed.push(String(args.at(-1)));
+        return Promise.resolve(args[0] === 'list-panes' ? lines() : '');
+      },
+    };
+  }
+
+  const deadWithoutTime = '1\t0\t\t%3\ttrk-0a1b2c3d';
+
+  it('counts a dead pane without a death time as dead since the board first saw it', async () => {
+    const tmux = tmuxListing(() => deadWithoutTime);
+    const firstSeenDead = new Map<string, number>();
+    expect(await closeLongDeadBoardSessions(tmux, 1000, 50_000, firstSeenDead)).toBe(0);
+    expect(await closeLongDeadBoardSessions(tmux, 1000, 50_999, firstSeenDead)).toBe(0);
+    expect(tmux.killed).toEqual([]);
+    expect(await closeLongDeadBoardSessions(tmux, 1000, 51_000, firstSeenDead)).toBe(1);
+    expect(tmux.killed).toEqual(['=trk-0a1b2c3d']);
+  });
+
+  it('starts the grace period again for a pane that came back to life in between', async () => {
+    let listing = deadWithoutTime;
+    const tmux = tmuxListing(() => listing);
+    const firstSeenDead = new Map<string, number>();
+    await closeLongDeadBoardSessions(tmux, 1000, 50_000, firstSeenDead);
+    listing = '0\t0\t\t%3\ttrk-0a1b2c3d';
+    await closeLongDeadBoardSessions(tmux, 1000, 50_500, firstSeenDead);
+    listing = deadWithoutTime;
+    expect(await closeLongDeadBoardSessions(tmux, 1000, 51_000, firstSeenDead)).toBe(0);
+    expect(await closeLongDeadBoardSessions(tmux, 1000, 52_000, firstSeenDead)).toBe(1);
   });
 });
