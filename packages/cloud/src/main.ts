@@ -1,0 +1,29 @@
+import { startCloud } from './cloud.ts';
+import { CloudSettingInvalid, cloudOptionsOf, readSigningKey } from './cloud-options.ts';
+import { createSmtpMailer } from './smtp-mailer.ts';
+
+try {
+  const options = cloudOptionsOf(process.env);
+  const signingKey = readSigningKey(options.signingKeyPath);
+  const mailer = createSmtpMailer(options.smtp, {
+    clientName: new URL(options.publicUrl).hostname,
+  });
+  const cloud = await startCloud({
+    host: options.host,
+    port: options.port,
+    stateDir: options.stateDir,
+    trialDays: options.trialDays,
+    signingKey,
+    mailer,
+  });
+  process.stdout.write(`tracker-cloud: ${options.publicUrl} on ${cloud.url}\n`);
+  const stop = () => {
+    void cloud.close().then(() => process.exit(0));
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  process.stderr.write(`tracker-cloud: ${message}\n`);
+  process.exitCode = error instanceof CloudSettingInvalid ? 1 : 2;
+}
