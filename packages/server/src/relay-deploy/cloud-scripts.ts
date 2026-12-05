@@ -110,25 +110,69 @@ export const cloudQuestions = [
 
 export const secretQuestions: ReadonlySet<number> = new Set([3, 6]);
 
-function checkedValue(question: string, value: string): string {
-  if (value.includes("'") || /\p{Cc}/u.test(value)) {
-    throw new CloudAnswerInvalid(`${question}: quotes and control characters are not allowed`);
-  }
-  return value.trim();
+const bareAddress = /^[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+$/;
+const namedAddress = /^[^\r\n<>"]*<([^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+)>$/;
+
+export function answerOf(index: number, answers: readonly string[]): string {
+  const raw = answers[index] ?? '';
+  return secretQuestions.has(index) ? raw : raw.trim();
 }
 
-function yesOrNo(question: string, raw: string, fallback: boolean): boolean {
+function yesOrNo(raw: string, fallback: boolean): boolean | null {
   const answer = raw.trim().toLowerCase();
   if (answer === '') return fallback;
   if (answer === 'y' || answer === 'yes') return true;
   if (answer === 'n' || answer === 'no') return false;
-  throw new CloudAnswerInvalid(`${question}: answer y or n`);
+  return null;
 }
 
-function bothOrNeither(first: string, second: string, names: string): void {
-  if ((first === '') !== (second === '')) {
-    throw new CloudAnswerInvalid(`${names}: give both or neither`);
+function problemOf(index: number, answers: readonly string[]): string | null {
+  const raw = answers[index] ?? '';
+  if (raw.includes("'") || /\p{Cc}/u.test(raw))
+    return 'quotes and control characters are not allowed';
+  const value = answerOf(index, answers);
+  const other = (at: number) => answerOf(at, answers);
+  switch (index) {
+    case 0:
+      return /^[A-Za-z0-9.-]+$/.test(value) ? null : 'give a host name like smtp.example.com';
+    case 1:
+      return value === '' ||
+        (/^\d{1,5}$/.test(value) && Number(value) >= 1 && Number(value) <= 65535)
+        ? null
+        : 'give a port number';
+    case 3:
+      return (other(2) === '') === (value === '')
+        ? null
+        : 'give both the SMTP user and password, or neither';
+    case 4:
+      return bareAddress.test(value) || namedAddress.test(value)
+        ? null
+        : 'give an address like noreply@example.com or Tracker <noreply@example.com>';
+    case 5:
+      return value === '' || /^\d{1,20}$/.test(value) ? null : 'give the digits of the shop id';
+    case 6:
+      return (other(5) === '') === (value === '')
+        ? null
+        : 'give both the shop id and the secret key, or neither';
+    case 7:
+    case 8:
+      return yesOrNo(value, false) === null ? 'answer y or n' : null;
+    case 9:
+      return bareAddress.test(value) ? null : 'give one address like owner@example.com';
+    case 10:
+      return value !== '' && value.length <= 200
+        ? null
+        : 'give the full name, up to 200 characters';
+    case 11:
+      return /^(\d{10}|\d{12})$/.test(value) ? null : 'give 10 or 12 digits';
+    default:
+      return null;
   }
+}
+
+export function checkCloudAnswer(index: number, answers: readonly string[]): string | null {
+  const problem = problemOf(index, answers);
+  return problem === null ? null : `${cloudQuestions[index] ?? ''}: ${problem}`;
 }
 
 export function cloudSettingsFile(typedDomain: string, answers: readonly string[]): string {
@@ -136,37 +180,13 @@ export function cloudSettingsFile(typedDomain: string, answers: readonly string[
   if (answers.length < cloudQuestions.length) {
     throw new CloudAnswerInvalid('Some answers are missing');
   }
-  const value = (index: number) => checkedValue(cloudQuestions[index] ?? '', answers[index] ?? '');
-  const [smtpHost, rawPort, smtpUser, smtpPassword, smtpFrom, shopId, secretKey] = [
-    0, 1, 2, 3, 4, 5, 6,
-  ].map(value);
-  const ownerEmail = value(9);
-  const ownerName = value(10);
-  const ownerInn = value(11);
-  const required: [string | undefined, number][] = [
-    [smtpHost, 0],
-    [smtpFrom, 4],
-    [ownerEmail, 9],
-    [ownerName, 10],
-  ];
-  for (const [answer, index] of required) {
-    if (answer === undefined || answer === '') {
-      throw new CloudAnswerInvalid(`${cloudQuestions[index] ?? ''}: an answer is needed`);
-    }
+  for (const index of cloudQuestions.keys()) {
+    const problem = checkCloudAnswer(index, answers);
+    if (problem !== null) throw new CloudAnswerInvalid(problem);
   }
-  const smtpPort = rawPort === undefined || rawPort === '' ? '587' : rawPort;
-  if (!/^\d{1,5}$/.test(smtpPort) || Number(smtpPort) > 65535) {
-    throw new CloudAnswerInvalid(`${cloudQuestions[1]}: give a port number`);
-  }
-  if (!/^(\d{10}|\d{12})$/.test(ownerInn)) {
-    throw new CloudAnswerInvalid(`${cloudQuestions[11]}: give 10 or 12 digits`);
-  }
-  bothOrNeither(smtpUser ?? '', smtpPassword ?? '', 'SMTP user and password');
-  bothOrNeither(shopId ?? '', secretKey ?? '', 'YooKassa shop id and secret key');
-  const yookassaTest = yesOrNo(cloudQuestions[7], answers[7] ?? '', true);
-  const npdEnabled = yesOrNo(cloudQuestions[8], answers[8] ?? '', false);
-  const quoted = (name: string, text: string | undefined) =>
-    text === undefined || text === '' ? [] : [`${name}='${text}'`];
+  const value = (index: number) => answerOf(index, answers);
+  const smtpPort = value(1) === '' ? '587' : value(1);
+  const quoted = (name: string, text: string) => (text === '' ? [] : [`${name}='${text}'`]);
   return [
     'CLOUD_HOST=127.0.0.1',
     'CLOUD_PORT=4700',
@@ -174,18 +194,18 @@ export function cloudSettingsFile(typedDomain: string, answers: readonly string[
     `CLOUD_PUBLIC_URL=https://${domain}`,
     'CLOUD_SIGNING_KEY=/var/lib/tracker-cloud/signing-key.pem',
     'CLOUD_PAGES_DIR=/etc/tracker-cloud/pages',
-    ...quoted('SMTP_HOST', smtpHost),
+    ...quoted('SMTP_HOST', value(0)),
     `SMTP_PORT=${smtpPort}`,
-    ...quoted('SMTP_USER', smtpUser),
-    ...quoted('SMTP_PASSWORD', smtpPassword),
-    ...quoted('SMTP_FROM', smtpFrom),
-    ...quoted('YOOKASSA_SHOP_ID', shopId),
-    ...quoted('YOOKASSA_SECRET_KEY', secretKey),
-    `YOOKASSA_TEST=${String(yookassaTest)}`,
-    `NPD_ENABLED=${String(npdEnabled)}`,
-    ...quoted('CLOUD_OWNER_EMAIL', ownerEmail),
-    ...quoted('CLOUD_OWNER_NAME', ownerName),
-    `CLOUD_OWNER_INN=${ownerInn}`,
+    ...quoted('SMTP_USER', value(2)),
+    ...quoted('SMTP_PASSWORD', value(3)),
+    ...quoted('SMTP_FROM', value(4)),
+    ...quoted('YOOKASSA_SHOP_ID', value(5)),
+    ...quoted('YOOKASSA_SECRET_KEY', value(6)),
+    `YOOKASSA_TEST=${String(yesOrNo(value(7), true))}`,
+    `NPD_ENABLED=${String(yesOrNo(value(8), false))}`,
+    ...quoted('CLOUD_OWNER_EMAIL', value(9)),
+    ...quoted('CLOUD_OWNER_NAME', value(10)),
+    `CLOUD_OWNER_INN=${value(11)}`,
     '',
   ].join('\n');
 }

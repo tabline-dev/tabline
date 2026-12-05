@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
+  checkCloudAnswer,
   cloudBackupPattern,
   cloudBackupScript,
   cloudDomainCommand,
@@ -32,6 +33,7 @@ const usage = [
   '       main.ts cloud-uninstall true|false BACKUP|none SCRIPT',
   '       main.ts cloud-backup SCRIPT | cloud-fetch-backup-command BACKUP | cloud-domain-command',
   '       main.ts cloud-settings DOMAIN < answers',
+  '       main.ts cloud-check-answer INDEX < answers so far',
   '       main.ts cloud-questions | cloud-upload-command | cloud-check-command',
   '       main.ts cloud-settings-command | npd-login-command',
 ].join('\n');
@@ -87,6 +89,17 @@ if (command === 'install' && args.length === 3) {
   } catch (error) {
     if (!(error instanceof Error)) throw error;
     refuse(`install.sh: ${error.message}`);
+  }
+} else if (
+  command === 'cloud-check-answer' &&
+  args.length === 1 &&
+  /^\d{1,2}$/.test(args[0] ?? '') &&
+  Number(args[0]) < cloudQuestions.length
+) {
+  const problem = checkCloudAnswer(Number(args[0]), readFileSync(0, 'utf8').split('\n'));
+  if (problem !== null) {
+    process.stdout.write(`${problem}\n`);
+    process.exit(1);
   }
 } else if (command === 'cloud-questions' && args.length === 0) {
   const lines = cloudQuestions.map(

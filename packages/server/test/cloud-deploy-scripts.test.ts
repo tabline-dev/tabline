@@ -19,6 +19,7 @@ import {
 } from '../../cloud/src/operator-commands.ts';
 import {
   CloudAnswerInvalid,
+  checkCloudAnswer,
   cloudBackupScript,
   cloudDeploySteps,
   cloudDomainCommand,
@@ -314,6 +315,18 @@ describe('the cloud settings file', () => {
     expect(file).not.toMatch(/SMTP_USER|SMTP_PASSWORD|YOOKASSA_SHOP_ID|YOOKASSA_SECRET_KEY/);
   });
 
+  it('checks each answer as it is given', () => {
+    const upTo = (index: number, value: string) => [...answers.slice(0, index), value];
+    expect(checkCloudAnswer(4, upTo(4, 'noreply'))).toMatch(/Sender address.*give an address/);
+    expect(checkCloudAnswer(4, upTo(4, 'Tracker <noreply@example.com>'))).toBeNull();
+    expect(checkCloudAnswer(9, upTo(9, 'Owner <owner@example.com>'))).toMatch(/give one address/);
+    expect(checkCloudAnswer(0, upTo(0, 'smtp example'))).toMatch(/host name/);
+    expect(checkCloudAnswer(5, upTo(5, 'shop-1'))).toMatch(/digits of the shop id/);
+    expect(checkCloudAnswer(3, [...answers.slice(0, 2), '', 'secret'])).toMatch(/or neither/);
+    expect(checkCloudAnswer(8, upTo(8, 'yes'))).toBeNull();
+    expect(checkCloudAnswer(10, upTo(10, ''))).toMatch(/full name/);
+  });
+
   it('refuses answers that would break the file or the cloud settings', () => {
     const broken = (index: number, value: string) => {
       const changed = [...answers];
@@ -324,7 +337,7 @@ describe('the cloud settings file', () => {
     expect(broken(0, '')).toThrow(/SMTP host/);
     expect(broken(1, 'smtp')).toThrow(/port/);
     expect(broken(3, '')).toThrow(/SMTP user and password/);
-    expect(broken(6, '')).toThrow(/YooKassa shop id and secret key/);
+    expect(broken(6, '')).toThrow(/shop id and the secret key/);
     expect(broken(7, 'maybe')).toThrow(/y or n/);
     expect(broken(11, '123')).toThrow(/INN/);
     expect(() => cloudSettingsFile('not a domain', answers)).toThrow(/domain/);
@@ -378,13 +391,41 @@ describe('installing the cloud', () => {
     expect(run.stderr).toContain('only the app is updated');
   });
 
-  it('stops before sending anything when an answer is refused', () => {
-    const wrong = [...answers];
-    wrong[11] = '42';
-    const run = runScript('install.sh', [host, domain], { input: `${wrong.join('\n')}\n` });
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain('INN');
+  it('asks again for an answer that is refused, and sends only the corrected settings', () => {
+    const typed = [
+      ...answers.slice(0, 4),
+      'not an address',
+      ...answers.slice(4, 9),
+      'owner',
+      ...answers.slice(9, 11),
+      '42',
+      answers[11],
+    ];
+    const run = runScript('install.sh', [host, domain], { input: `${typed.join('\n')}\n` });
+    expect(run.status).toBe(0);
+    expect(run.stderr).toContain(
+      'Sender address, like Tracker <noreply@example.com>: give an address',
+    );
+    expect(run.stderr).toContain('Owner email for alerts and the legal pages: give one address');
+    expect(run.stderr).toContain('Owner INN for the legal pages: give 10 or 12 digits');
+    expect(run.calls[1]?.stdin).toBe(cloudSettingsFile(domain, answers));
+  });
+
+  it('sends nothing when the answers end before the questions do', () => {
+    const run = runScript('install.sh', [host, domain], {
+      input: `${answers.slice(0, 11).join('\n')}\n42\n`,
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('the answers ended early; nothing was sent');
     expect(run.calls).toHaveLength(1);
+  });
+
+  it('keeps a secret exactly as typed, spaces included', () => {
+    const spaced = [...answers];
+    spaced[3] = '  pass word  ';
+    const run = runScript('install.sh', [host, domain], { input: `${spaced.join('\n')}\n` });
+    expect(run.status).toBe(0);
+    expect(run.calls[1]?.stdin).toContain("SMTP_PASSWORD='  pass word  '\n");
   });
 
   it('refuses a host, domain or port that is not plain, before packing or connecting', () => {

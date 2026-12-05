@@ -91,18 +91,31 @@ if [ "$settings_state" = absent ]; then
   echo "The server has no cloud settings yet. Answer these questions; secrets are not shown as you type." >&2
   mapfile -t questions < <(node "$deploy/main.ts" cloud-questions)
   answers=()
-  for entry in "${questions[@]}"; do
+  for index in "${!questions[@]}"; do
+    entry=${questions[$index]}
     kind=${entry%%|*}
     question=${entry#*|}
-    printf '%s: ' "$question" >&2
-    answer=
-    if [ "$kind" = secret ]; then
-      IFS= read -r -s answer || true
-      echo >&2
-    else
-      IFS= read -r answer || true
-    fi
-    answers+=("$answer")
+    while true; do
+      printf '%s: ' "$question" >&2
+      answer=
+      if [ "$kind" = secret ]; then
+        if ! IFS= read -r -s answer && [ -z "$answer" ]; then
+          echo >&2
+          echo "install.sh: the answers ended early; nothing was sent" >&2
+          exit 1
+        fi
+        echo >&2
+      elif ! IFS= read -r answer && [ -z "$answer" ]; then
+        echo >&2
+        echo "install.sh: the answers ended early; nothing was sent" >&2
+        exit 1
+      fi
+      if problem=$(printf '%s\n' "${answers[@]}" "$answer" | node "$deploy/main.ts" cloud-check-answer "$index"); then
+        answers+=("$answer")
+        break
+      fi
+      echo "$problem" >&2
+    done
   done
   settings=$(printf '%s\n' "${answers[@]}" | node "$deploy/main.ts" cloud-settings "$domain")
   printf '%s\n' "$settings" | "${ssh_command[@]}" "$settings_command"
