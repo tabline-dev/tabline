@@ -1,13 +1,35 @@
 import { isIPv4, isIPv6 } from 'node:net';
 
-const mappedIpv4 = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+type ParsedAddress =
+  | { readonly kind: 'ipv4'; readonly octets: readonly number[] }
+  | { readonly kind: 'ipv6'; readonly hextets: readonly string[] }
+  | { readonly kind: 'other' };
 
 export function rateLimitBucketOf(address: string): string {
+  const parsed = parsedAddressOf(address);
+  if (parsed.kind === 'ipv4') return parsed.octets.join('.');
+  if (parsed.kind === 'ipv6') return `${parsed.hextets.slice(0, 4).join(':')}::/64`;
+  return address;
+}
+
+export function wideBucketOf(address: string): string {
+  const parsed = parsedAddressOf(address);
+  if (parsed.kind === 'ipv4') return `${parsed.octets.slice(0, 3).join('.')}.0/24`;
+  if (parsed.kind === 'ipv6') return `${parsed.hextets.slice(0, 3).join(':')}::/48`;
+  return address;
+}
+
+function parsedAddressOf(address: string): ParsedAddress {
   const withoutZone = address.split('%')[0] ?? address;
-  const mapped = mappedIpv4.exec(withoutZone)?.[1];
-  if (mapped !== undefined && isIPv4(mapped)) return mapped;
-  if (!isIPv6(withoutZone)) return address;
-  return `${hextetsOf(withoutZone).slice(0, 4).join(':')}::/64`;
+  if (isIPv4(withoutZone)) return { kind: 'ipv4', octets: withoutZone.split('.').map(Number) };
+  if (!isIPv6(withoutZone)) return { kind: 'other' };
+  const hextets = hextetsOf(withoutZone);
+  const isMappedIpv4 =
+    hextets.slice(0, 5).every((hextet) => hextet === '0') && hextets[5] === 'ffff';
+  if (!isMappedIpv4) return { kind: 'ipv6', hextets };
+  const high = Number.parseInt(hextets[6] ?? '0', 16);
+  const low = Number.parseInt(hextets[7] ?? '0', 16);
+  return { kind: 'ipv4', octets: [high >> 8, high & 0xff, low >> 8, low & 0xff] };
 }
 
 function hextetsOf(address: string): string[] {
