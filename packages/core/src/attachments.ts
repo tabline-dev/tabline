@@ -83,6 +83,13 @@ export function removeStalePendingAttachments(db: DatabaseSync): string[] {
     .map((row) => column.text(row, 'stored_path'));
 }
 
+export function recordedAttachmentPaths(db: DatabaseSync): string[] {
+  return db
+    .prepare('SELECT stored_path FROM attachment')
+    .all()
+    .map((row) => column.text(row, 'stored_path'));
+}
+
 export function pendingAttachmentsOf(
   db: DatabaseSync,
   cardId: number,

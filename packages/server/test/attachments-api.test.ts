@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { dirname, join } from 'node:path';
 import {
@@ -7,7 +7,7 @@ import {
   type CardView,
   recordPendingAttachment,
 } from '@tracker/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { startTestServer, type TestServer, tempHome } from './harness.ts';
 
 const png = Buffer.concat([
@@ -152,6 +152,61 @@ describe('uploading an attachment', () => {
     expect(response.body).toMatchObject({ mime: 'application/octet-stream' });
   });
 
+  it('records a file whose bytes are not the image its type claims as a plain byte stream', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await upload(
+      board,
+      cardId,
+      'fake.png',
+      Buffer.from('<html></html>'),
+      'image/png',
+    );
+    expect(response.body).toMatchObject({ mime: 'application/octet-stream' });
+  });
+
+  it('drops the direction overrides that would disguise a file name', async () => {
+    const { board, cardId } = await boardWithCard();
+    const attachment = await uploaded(board, cardId, 'photo\u202egnp.exe\u2066x\u2069\u200f', png);
+    expect(attachment.name).toBe('photognp.exex');
+  });
+
+  it('refuses a body that is not sent as a byte stream', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await fetch(`${board.url}${uploadPath(cardId, 'page.html')}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${board.token}`, 'content-type': 'text/html' },
+      body: '<html></html>',
+    });
+    expect(response.status).toBe(415);
+    expect(existsSync(cardFolder(board, cardId))).toBe(false);
+  });
+
+  it('removes the partial file of an upload the browser abandons', async () => {
+    const { board, cardId } = await boardWithCard();
+    const target = new URL(board.url);
+    const outgoing = httpRequest({
+      host: target.hostname,
+      port: target.port,
+      method: 'POST',
+      path: uploadPath(cardId, 'half.bin'),
+      headers: {
+        authorization: `Bearer ${board.token}`,
+        'content-type': 'application/octet-stream',
+        'content-length': String(4 * 1024 * 1024),
+      },
+    });
+    outgoing.on('error', () => undefined);
+    outgoing.write(Buffer.alloc(1024 * 1024, 1));
+    await vi.waitFor(() => {
+      expect(readdirSync(cardFolder(board, cardId))).toHaveLength(1);
+    });
+    outgoing.destroy();
+    await vi.waitFor(() => {
+      expect(readdirSync(cardFolder(board, cardId))).toEqual([]);
+    });
+    expect(board.seed.prepare('SELECT * FROM attachment').all()).toEqual([]);
+  });
+
   it('stops an upload that grows past 25 MB and removes the partial file', async () => {
     const { board, cardId } = await boardWithCard();
     const status = await streamWithoutLength(
@@ -176,6 +231,7 @@ describe('uploading an attachment', () => {
           path: uploadPath(cardId, 'huge.bin'),
           headers: {
             authorization: `Bearer ${board.token}`,
+            'content-type': 'application/octet-stream',
             'content-length': String(attachmentSizeLimit + 1),
           },
         },
@@ -364,6 +420,18 @@ describe('starting the board', () => {
       .map((row) => row['id']);
     expect(ids).toEqual([kept.id, fresh.id]);
     expect(existsSync(stale.storedPath)).toBe(false);
+    expect(existsSync(kept.storedPath)).toBe(true);
+  });
+
+  it('removes files a crashed upload left without a record and keeps recorded ones', async () => {
+    const home = tempHome();
+    const first = await boardWithCard(await startTestServer({ home }));
+    const kept = await uploaded(first.board, first.cardId, 'kept.png', png);
+    const orphan = join(cardFolder(first.board, first.cardId), '0123456789abcdef-orphan.bin');
+    writeFileSync(orphan, 'half');
+    await first.board.close();
+    await startTestServer({ home });
+    expect(existsSync(orphan)).toBe(false);
     expect(existsSync(kept.storedPath)).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ export {
   getAttachment,
   type PendingAttachmentInput,
   pendingAttachmentsOf,
+  recordedAttachmentPaths,
   recordPendingAttachment,
   removeStalePendingAttachments,
 } from './attachments.ts';

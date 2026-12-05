@@ -28,7 +28,9 @@ export function safeFileName(name: string): string {
 export function displayFileName(name: string | null): string {
   const lastPart = (name ?? '').split(/[/\\]/).at(-1) ?? '';
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
-  const shown = lastPart.replace(/[\u0000-\u001f\u007f-\u009f]/g, '').trim();
+  const shown = lastPart
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .trim();
   return shown === '' || shown === '.' || shown === '..'
     ? unnamed
     : Array.from(new Intl.Segmenter().segment(shown), ({ segment }) => segment)
@@ -44,6 +46,19 @@ export function recordedMime(given: string | null): string {
 }
 
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+
+const imageMimes: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/webp',
+]);
+
+export function mimeOfUpload(sniffed: ImageMime | null, given: string | null): string {
+  if (sniffed !== null) return sniffed;
+  const recorded = recordedMime(given);
+  return imageMimes.has(recorded) ? genericMime : recorded;
+}
 
 export function imageMimeOf(head: Buffer): ImageMime | null {
   const startsWith = (bytes: readonly number[], offset = 0) =>

@@ -1,8 +1,8 @@
-import { appendFileSync, createReadStream, rmSync } from 'node:fs';
+import { appendFileSync, createReadStream, existsSync, readdirSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
-import { basename, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -27,6 +27,7 @@ import {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  recordedAttachmentPaths,
   removeStalePendingAttachments,
   SessionNotFound,
   SessionQuestionNotFound,
@@ -375,9 +376,20 @@ function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {
 }
 
 function removeStaleUploads(home: string, db: DatabaseSync): void {
-  const folder = `${attachmentsFolder(home)}${sep}`;
+  const root = attachmentsFolder(home);
+  const folder = `${root}${sep}`;
   for (const path of removeStalePendingAttachments(db)) {
     if (path.startsWith(folder)) rmSync(path, { force: true });
+  }
+  const recorded = new Set(recordedAttachmentPaths(db));
+  const cardFolders = existsSync(root) ? readdirSync(root, { withFileTypes: true }) : [];
+  for (const cardFolder of cardFolders) {
+    if (!cardFolder.isDirectory()) continue;
+    const cardPath = join(root, cardFolder.name);
+    for (const file of readdirSync(cardPath)) {
+      const path = join(cardPath, file);
+      if (!recorded.has(path)) rmSync(path, { force: true });
+    }
   }
 }
 

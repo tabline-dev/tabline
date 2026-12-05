@@ -10,7 +10,7 @@ import {
 } from '@tracker/core';
 import {
   displayFileName,
-  recordedMime,
+  mimeOfUpload,
   safeFileName,
   sniffImage,
   storeUpload,
@@ -41,6 +41,9 @@ async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
   const { db, home, params, query, request } = context;
   const cardId = numberParam(params, 0);
   getCard(db, cardId);
+  if (request.headers['content-type'] !== 'application/octet-stream') {
+    throw new HttpError(415, 'Send the file as application/octet-stream');
+  }
   const name = displayFileName(query.get('name'));
   const stored = await storeUpload(home, cardId, name, request);
   try {
@@ -49,7 +52,7 @@ async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
       recordPendingAttachment(db, {
         cardId,
         name,
-        mime: image ?? recordedMime(query.get('type')),
+        mime: mimeOfUpload(image, query.get('type')),
         size: stored.size,
         storedPath: stored.path,
         createdBy: userAuthor,
