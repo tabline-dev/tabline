@@ -1,8 +1,9 @@
-export type ViewName = 'dashboard' | 'sessions' | 'settings';
+export type ViewName = 'dashboard' | 'sessions' | 'settings' | 'profile';
 
 export function viewFromHash(hash: string): ViewName {
   if (hash === '#dashboard') return 'dashboard';
   if (hash === '#settings') return 'settings';
+  if (hash === '#profile') return 'profile';
   return 'sessions';
 }
 

@@ -34,6 +34,7 @@ import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
 import { DashboardView } from './DashboardView.tsx';
 import { type EditorTab, editorTabId } from './EditorTabs.tsx';
+import { ProfileView } from './ProfileView.tsx';
 import { RefusalToast } from './RefusalToast.tsx';
 import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
@@ -291,6 +292,11 @@ export function Workbench() {
               openInEditor(cardId, 'terminal');
             }}
           />
+        </main>
+      )}
+      {view === 'profile' && (
+        <main className="view view-scroll">
+          <ProfileView />
         </main>
       )}
       {view === 'settings' && (

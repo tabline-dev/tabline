@@ -1,4 +1,5 @@
 import type {
+  AccountView,
   BotMenuCommand,
   BotProfileQueue,
   CardStatus,
@@ -611,4 +612,33 @@ export async function claimDevice(code: string, name: string): Promise<string> {
     throw new ApiError(response.status, 'The board answered without a device token');
   }
   return token;
+}
+
+export function getAccount(refresh = false): Promise<AccountView> {
+  return request(
+    'GET',
+    refresh ? '/api/account?refresh=1' : '/api/account',
+  ) as Promise<AccountView>;
+}
+
+export function requestAccountCode(email: string): Promise<AccountView> {
+  return request('POST', '/api/account/sign-in', { email }) as Promise<AccountView>;
+}
+
+export function verifyAccountCode(code: string): Promise<AccountView> {
+  return request('POST', '/api/account/verify', { code }) as Promise<AccountView>;
+}
+
+export function buyPro(planId: string): Promise<{ readonly confirmationUrl: string }> {
+  return request('POST', '/api/account/buy', { planId }) as Promise<{
+    readonly confirmationUrl: string;
+  }>;
+}
+
+export function revokeAccountSession(sessionId: number): Promise<AccountView> {
+  return request('DELETE', `/api/account/sessions/${String(sessionId)}`) as Promise<AccountView>;
+}
+
+export function signOutOfAccount(): Promise<AccountView> {
+  return request('POST', '/api/account/sign-out', {}) as Promise<AccountView>;
 }

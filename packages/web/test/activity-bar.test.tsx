@@ -7,13 +7,13 @@ import { emulateScreenWidth } from './screen-width.ts';
 const views = () => screen.getByRole('navigation', { name: 'Views' });
 
 describe('ActivityBar', () => {
-  it('offers the dashboard, sessions and settings views in that order', () => {
+  it('offers the dashboard, sessions, settings and profile views in that order', () => {
     render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
     expect(
       within(views())
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Dashboard', 'Sessions', 'Settings']);
+    ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Profile']);
   });
 
   it('marks only the current view as the current page', () => {
@@ -66,7 +66,7 @@ describe('ActivityBar', () => {
         within(views())
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Open a card']);
+      ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Profile', 'Open a card']);
     });
 
     it('opens the card picker from a search button, since the status bar has no Ctrl+K hint', async () => {

@@ -45,15 +45,22 @@ const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
       <circle cx="17" cy="18" r="2" />
     </ViewIcon>
   ),
+  profile: (
+    <ViewIcon>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
+    </ViewIcon>
+  ),
 };
 
 const viewTitles: Readonly<Record<ViewName, string>> = {
   dashboard: 'Dashboard',
   sessions: 'Sessions',
   settings: 'Settings',
+  profile: 'Profile',
 };
 
-const viewOrder: readonly ViewName[] = ['dashboard', 'sessions', 'settings'];
+const viewOrder: readonly ViewName[] = ['dashboard', 'sessions', 'settings', 'profile'];
 
 export interface ActivityBarProps {
   readonly view: ViewName;
