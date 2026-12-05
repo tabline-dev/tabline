@@ -10,7 +10,7 @@ import {
 import type { UploadFile } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
-import { clockTime } from '../time.ts';
+import { clockTime, momentText } from '../time.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
@@ -146,8 +146,9 @@ function SessionRewordMark({ item }: { readonly item: PlanItem }) {
   if (item.editedBy === null || item.editedBy === userAuthor || item.editedAt === null) {
     return null;
   }
+  const description = `Reworded by the session ${momentText(item.editedAt, new Date())}`;
   return (
-    <span className="step-edited" title={`Reworded by the session at ${clockTime(item.editedAt)}`}>
+    <span className="step-edited" role="img" aria-label={description} title={description}>
       edited
     </span>
   );

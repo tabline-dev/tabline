@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, dateTime, timeSince } from '../src/time.ts';
+import { clockTime, dateTime, momentText, timeSince } from '../src/time.ts';
 
 describe('time formatting', () => {
   it('shows a clock time as hours and minutes', () => {
@@ -13,6 +13,20 @@ describe('time formatting', () => {
 
   it('shows a date with its clock time', () => {
     expect(dateTime('2026-11-27T12:21:05.000Z')).toMatch(/Nov.*\d{2}:\d{2}$/);
+  });
+});
+
+describe('momentText', () => {
+  it('gives only the clock time for a moment earlier today', () => {
+    const morning = new Date(2026, 11, 5, 9, 30);
+    expect(momentText(morning.toISOString(), new Date(2026, 11, 5, 18, 0))).toBe('at 09:30');
+  });
+
+  it('gives the date too for a moment on another day', () => {
+    const yesterday = new Date(2026, 11, 4, 23, 50);
+    expect(momentText(yesterday.toISOString(), new Date(2026, 11, 5, 0, 10))).toBe(
+      'on 4 Dec, 23:50',
+    );
   });
 });
 

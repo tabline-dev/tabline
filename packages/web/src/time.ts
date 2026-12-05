@@ -13,6 +13,14 @@ export function dateTime(iso: string): string {
   return `${day.format(new Date(iso))}, ${clockTime(iso)}`;
 }
 
+function isSameDay(left: Date, right: Date): boolean {
+  return left.toDateString() === right.toDateString();
+}
+
+export function momentText(iso: string, now: Date): string {
+  return isSameDay(new Date(iso), now) ? `at ${clockTime(iso)}` : `on ${dateTime(iso)}`;
+}
+
 const minute = 60_000;
 const hour = 60 * minute;
 const dayLength = 24 * hour;

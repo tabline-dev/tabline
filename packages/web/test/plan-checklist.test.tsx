@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { PlanItem } from '@tracker/core/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
-import { clockTime } from '../src/time.ts';
+import { clockTime, dateTime } from '../src/time.ts';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateTouchScreen } from './screen-width.ts';
 
@@ -104,8 +104,8 @@ describe('PlanChecklist', () => {
     expect(screen.queryByText(/Session d0dc0497/)).toBeNull();
   });
 
-  it('marks a step the session reworded and says when in the tooltip of the mark', () => {
-    const editedAt = '2026-11-27T12:21:00.000Z';
+  it('marks a step the session reworded and says when in the tooltip and the name of the mark', () => {
+    const editedAt = new Date().toISOString();
     render(
       <PlanChecklist
         items={[
@@ -124,9 +124,25 @@ describe('PlanChecklist', () => {
     const mark = reworded?.querySelector('.step-edited');
     expect(mark?.textContent).toBe('edited');
     expect(mark?.getAttribute('title')).toBe(`Reworded by the session at ${clockTime(editedAt)}`);
+    expect(mark?.getAttribute('aria-label')).toBe(
+      `Reworded by the session at ${clockTime(editedAt)}`,
+    );
+    expect(mark?.getAttribute('role')).toBe('img');
     expect(mark?.previousElementSibling?.textContent).toContain('Patch the cookie path');
     expect(byUser?.querySelector('.step-edited')).toBeNull();
     expect(untouched?.querySelector('.step-edited')).toBeNull();
+  });
+
+  it('gives the date of a rewording made on another day', () => {
+    const editedAt = '2026-11-27T12:21:00.000Z';
+    render(
+      <PlanChecklist
+        items={[item(1, 'Patch', { editedAt, editedBy: 'd0dc0497-3a45-4f31-894c-3240e2de2244' })]}
+        {...noHandlers}
+      />,
+    );
+    const mark = screen.getByRole('img', { name: /^Reworded by the session on / });
+    expect(mark.getAttribute('title')).toBe(`Reworded by the session on ${dateTime(editedAt)}`);
   });
 
   it('adds a trimmed step and ignores a blank one', async () => {
