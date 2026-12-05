@@ -1,0 +1,484 @@
+import { generateKeyPairSync, type KeyObject } from 'node:crypto';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { extendPro } from '../src/accounts.ts';
+import { type RunningCloud, startCloud } from '../src/cloud.ts';
+import { openCloudDatabase } from '../src/database.ts';
+import { verifyEntitlement } from '../src/entitlement.ts';
+import type { Mailer, MailMessage } from '../src/mailer.ts';
+
+const minute = 60 * 1000;
+const day = 24 * 60 * minute;
+const start = new Date('2027-01-10T12:00:00.000Z');
+
+interface FakeMailer extends Mailer {
+  readonly sent: MailMessage[];
+  failing: boolean;
+}
+
+function fakeMailer(): FakeMailer {
+  const mailer: FakeMailer = {
+    sent: [],
+    failing: false,
+    send: (message) => {
+      if (mailer.failing) return Promise.reject(new Error('SMTP is down'));
+      mailer.sent.push(message);
+      return Promise.resolve();
+    },
+  };
+  return mailer;
+}
+
+interface TestCloud {
+  readonly cloud: RunningCloud;
+  readonly mailer: FakeMailer;
+  readonly stateDir: string;
+  readonly signingKey: KeyObject;
+  readonly logged: string[];
+  readonly advance: (milliseconds: number) => void;
+  readonly now: () => Date;
+}
+
+async function startTestCloud(): Promise<TestCloud> {
+  const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-')));
+  onTestFinished(() => {
+    rmSync(stateDir, { recursive: true, force: true });
+  });
+  let time = start.getTime();
+  const mailer = fakeMailer();
+  const logged: string[] = [];
+  const signingKey = generateKeyPairSync('ed25519').privateKey;
+  const cloud = await startCloud({
+    host: '127.0.0.1',
+    port: 0,
+    stateDir,
+    trialDays: 14,
+    signingKey,
+    mailer,
+    now: () => new Date(time),
+    log: (line) => logged.push(line),
+  });
+  onTestFinished(() => cloud.close());
+  return {
+    cloud,
+    mailer,
+    stateDir,
+    signingKey,
+    logged,
+    advance: (milliseconds) => {
+      time += milliseconds;
+    },
+    now: () => new Date(time),
+  };
+}
+
+interface Answer {
+  readonly status: number;
+  readonly body: Record<string, unknown>;
+}
+
+async function call(
+  test: TestCloud,
+  method: string,
+  path: string,
+  options: { body?: unknown; token?: string; realIp?: string; raw?: string } = {},
+): Promise<Answer> {
+  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  if (options.token !== undefined) headers['authorization'] = `Bearer ${options.token}`;
+  if (options.realIp !== undefined) headers['x-real-ip'] = options.realIp;
+  const body =
+    options.raw ?? (options.body === undefined ? undefined : JSON.stringify(options.body));
+  const response = await fetch(`${test.cloud.url}${path}`, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body }),
+  });
+  expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+}
+
+function requestCode(test: TestCloud, email: string, realIp?: string): Promise<Answer> {
+  return call(test, 'POST', '/v1/sign-in', {
+    body: { email },
+    ...(realIp === undefined ? {} : { realIp }),
+  });
+}
+
+function lastCodeTo(test: TestCloud, email: string): string {
+  const message = test.mailer.sent.filter((sent) => sent.to === email).at(-1);
+  const code = /\b(\d{6})\b/.exec(message?.text ?? '')?.[1];
+  if (code === undefined) throw new Error(`No code was sent to ${email}`);
+  return code;
+}
+
+function verify(
+  test: TestCloud,
+  email: string,
+  code: string,
+  deviceName = 'tracker board on laptop',
+) {
+  return call(test, 'POST', '/v1/sign-in/verify', { body: { email, code, deviceName } });
+}
+
+async function signedIn(
+  test: TestCloud,
+  email = 'ann@example.com',
+  deviceName = 'tracker board on laptop',
+): Promise<string> {
+  await requestCode(test, email);
+  const { status, body } = await verify(test, email, lastCodeTo(test, email), deviceName);
+  expect(status).toBe(200);
+  if (typeof body['token'] !== 'string') throw new Error('No token in the answer');
+  return body['token'];
+}
+
+function wrongCodeFor(code: string): string {
+  return code === '000000' ? '000001' : '000000';
+}
+
+describe('asking for a sign-in code', () => {
+  it('emails a six-digit code and says it was sent', async () => {
+    const test = await startTestCloud();
+    expect(await requestCode(test, '  Ann@Example.com ')).toEqual({
+      status: 200,
+      body: { sent: true },
+    });
+    expect(test.mailer.sent).toHaveLength(1);
+    expect(test.mailer.sent[0]?.to).toBe('ann@example.com');
+    expect(test.mailer.sent[0]?.text).toMatch(
+      /^Код входа в Tracker: \d{6}\. Он действует 10 минут\.$/,
+    );
+  });
+
+  it('answers the same for an address with an account and one without', async () => {
+    const test = await startTestCloud();
+    await signedIn(test, 'ann@example.com');
+    const known = await requestCode(test, 'ann@example.com');
+    const unknown = await requestCode(test, 'bob@example.com');
+    expect(known).toEqual(unknown);
+  });
+
+  it('refuses something that is not an email address', async () => {
+    const test = await startTestCloud();
+    expect(await requestCode(test, 'not an address')).toEqual({
+      status: 400,
+      body: { error: 'Enter a valid email address' },
+    });
+    expect(test.mailer.sent).toEqual([]);
+  });
+
+  it('sends at most five codes an hour to one address and still answers that it sent', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 6; index += 1) {
+      expect(await requestCode(test, 'ann@example.com', `10.0.0.${String(index)}`)).toEqual({
+        status: 200,
+        body: { sent: true },
+      });
+    }
+    expect(test.mailer.sent).toHaveLength(5);
+    test.advance(60 * minute);
+    await requestCode(test, 'ann@example.com', '10.0.1.1');
+    expect(test.mailer.sent).toHaveLength(6);
+  });
+
+  it('sends at most five codes an hour for one address of the browser', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 6; index += 1) {
+      await requestCode(test, `user${String(index)}@example.com`, '203.0.113.7');
+    }
+    expect(test.mailer.sent).toHaveLength(5);
+    await requestCode(test, 'user9@example.com', '203.0.113.8');
+    expect(test.mailer.sent).toHaveLength(6);
+  });
+
+  it('takes the browser address from the socket when there is no X-Real-IP', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 6; index += 1) {
+      await requestCode(test, `user${String(index)}@example.com`);
+    }
+    expect(test.mailer.sent).toHaveLength(5);
+  });
+
+  it('answers that it sent even when the email could not go out, and logs no code', async () => {
+    const test = await startTestCloud();
+    test.mailer.failing = true;
+    expect(await requestCode(test, 'ann@example.com')).toEqual({
+      status: 200,
+      body: { sent: true },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(test.logged.join('\n')).toContain('SMTP is down');
+    expect(test.logged.join('\n')).not.toMatch(/\d{6}|ann@example\.com/);
+  });
+});
+
+describe('signing in with the code', () => {
+  it('gives a device token for the right code', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const { status, body } = await verify(
+      test,
+      'ANN@example.com',
+      lastCodeTo(test, 'ann@example.com'),
+    );
+    expect(status).toBe(200);
+    expect(body['token']).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('accepts each code only once', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const code = lastCodeTo(test, 'ann@example.com');
+    expect((await verify(test, 'ann@example.com', code)).status).toBe(200);
+    expect(await verify(test, 'ann@example.com', code)).toEqual({
+      status: 400,
+      body: { error: 'The code is wrong or has expired' },
+    });
+  });
+
+  it('refuses a code after ten minutes', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    test.advance(10 * minute);
+    expect(
+      (await verify(test, 'ann@example.com', lastCodeTo(test, 'ann@example.com'))).status,
+    ).toBe(400);
+  });
+
+  it('accepts a code just before ten minutes pass', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    test.advance(10 * minute - 1);
+    expect(
+      (await verify(test, 'ann@example.com', lastCodeTo(test, 'ann@example.com'))).status,
+    ).toBe(200);
+  });
+
+  it('kills a code after five wrong tries', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const code = lastCodeTo(test, 'ann@example.com');
+    for (let index = 0; index < 5; index += 1) {
+      expect((await verify(test, 'ann@example.com', wrongCodeFor(code))).status).toBe(400);
+    }
+    expect((await verify(test, 'ann@example.com', code)).status).toBe(400);
+  });
+
+  it('accepts the right code after fewer than five wrong tries', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const code = lastCodeTo(test, 'ann@example.com');
+    for (let index = 0; index < 4; index += 1) {
+      await verify(test, 'ann@example.com', wrongCodeFor(code));
+    }
+    expect((await verify(test, 'ann@example.com', code)).status).toBe(200);
+  });
+
+  it('accepts only the newest code sent to an address', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const older = lastCodeTo(test, 'ann@example.com');
+    await requestCode(test, 'ann@example.com');
+    const newer = lastCodeTo(test, 'ann@example.com');
+    if (older !== newer) expect((await verify(test, 'ann@example.com', older)).status).toBe(400);
+    expect((await verify(test, 'ann@example.com', newer)).status).toBe(200);
+  });
+
+  it('answers a code for an address that never asked like a wrong code', async () => {
+    const test = await startTestCloud();
+    expect(await verify(test, 'bob@example.com', '123456')).toEqual({
+      status: 400,
+      body: { error: 'The code is wrong or has expired' },
+    });
+  });
+
+  it('needs a device name', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const code = lastCodeTo(test, 'ann@example.com');
+    expect(await verify(test, 'ann@example.com', code, '  ')).toEqual({
+      status: 400,
+      body: { error: 'Give the device a name of up to 100 characters' },
+    });
+    expect((await verify(test, 'ann@example.com', code)).status).toBe(200);
+  });
+});
+
+describe('stored credentials', () => {
+  it('keeps neither the sign-in code nor the device token in the clear', async () => {
+    const test = await startTestCloud();
+    await requestCode(test, 'ann@example.com');
+    const code = lastCodeTo(test, 'ann@example.com');
+    const { body } = await verify(test, 'ann@example.com', code);
+    const token = String(body['token']);
+    const db = openCloudDatabase(test.stateDir);
+    const stored = JSON.stringify([
+      db.prepare('SELECT * FROM sign_in_code').all(),
+      db.prepare('SELECT * FROM device_session').all(),
+    ]);
+    db.close();
+    expect(stored).not.toContain(code);
+    expect(stored).not.toContain(token);
+  });
+});
+
+describe('the account', () => {
+  it('shows the email, a fourteen-day trial, the signed-in boards and a signed entitlement', async () => {
+    const test = await startTestCloud();
+    const token = await signedIn(test);
+    const { status, body } = await call(test, 'GET', '/v1/me', { token });
+    expect(status).toBe(200);
+    const trialEnd = new Date(start.getTime() + 14 * day).toISOString();
+    expect(body).toMatchObject({
+      email: 'ann@example.com',
+      plan: 'trial',
+      proUntil: trialEnd,
+      payments: [],
+      sessions: [
+        {
+          id: 1,
+          name: 'tracker board on laptop',
+          createdAt: start.toISOString(),
+          lastSeenAt: start.toISOString(),
+          current: true,
+        },
+      ],
+    });
+    const key = await call(test, 'GET', '/v1/public-key');
+    const publicKey = key.body['publicKey'];
+    if (typeof publicKey !== 'string') throw new Error('No public key');
+    expect(verifyEntitlement(publicKey, body['entitlement'], start)).toEqual({
+      accountId: 1,
+      plan: 'trial',
+      proUntil: trialEnd,
+      issuedAt: start.toISOString(),
+      expiresAt: new Date(start.getTime() + 7 * day).toISOString(),
+    });
+  });
+
+  it('gives the trial only once', async () => {
+    const test = await startTestCloud();
+    await signedIn(test);
+    test.advance(30 * day);
+    const token = await signedIn(test);
+    const { body } = await call(test, 'GET', '/v1/me', { token });
+    expect(body).toMatchObject({ plan: 'free' });
+  });
+
+  it('shows Pro once a payment extended it', async () => {
+    const test = await startTestCloud();
+    const token = await signedIn(test);
+    const db = openCloudDatabase(test.stateDir);
+    extendPro(db, 1, 1, 'payment-1', test.now());
+    db.close();
+    const { body } = await call(test, 'GET', '/v1/me', { token });
+    expect(body).toMatchObject({ plan: 'pro', proUntil: '2027-02-24T12:00:00.000Z' });
+  });
+
+  it('notes when a board was last seen at most once a minute', async () => {
+    const test = await startTestCloud();
+    const token = await signedIn(test);
+    test.advance(30 * 1000);
+    const soon = await call(test, 'GET', '/v1/me', { token });
+    expect(soon.body['sessions']).toMatchObject([{ lastSeenAt: start.toISOString() }]);
+    test.advance(31 * 1000);
+    const seen = test.now().toISOString();
+    const later = await call(test, 'GET', '/v1/me', { token });
+    expect(later.body['sessions']).toMatchObject([{ lastSeenAt: seen }]);
+    test.advance(1000);
+    const again = await call(test, 'GET', '/v1/me', { token });
+    expect(again.body['sessions']).toMatchObject([{ lastSeenAt: seen }]);
+  });
+
+  it('refuses a missing or unknown token', async () => {
+    const test = await startTestCloud();
+    const unauthorised = { status: 401, body: { error: 'Sign in again' } };
+    expect(await call(test, 'GET', '/v1/me')).toEqual(unauthorised);
+    expect(await call(test, 'GET', '/v1/me', { token: 'A'.repeat(43) })).toEqual(unauthorised);
+    expect(await call(test, 'GET', '/v1/me', { token: 'short' })).toEqual(unauthorised);
+  });
+});
+
+describe('signed-in boards', () => {
+  it('signing out revokes only the calling board', async () => {
+    const test = await startTestCloud();
+    const laptop = await signedIn(test, 'ann@example.com', 'tracker board on laptop');
+    const desktop = await signedIn(test, 'ann@example.com', 'tracker board on desktop');
+    expect(await call(test, 'POST', '/v1/sign-out', { token: laptop })).toEqual({
+      status: 200,
+      body: { signedOut: true },
+    });
+    expect((await call(test, 'GET', '/v1/me', { token: laptop })).status).toBe(401);
+    const { body } = await call(test, 'GET', '/v1/me', { token: desktop });
+    expect(body['sessions']).toMatchObject([{ name: 'tracker board on desktop', current: true }]);
+  });
+
+  it('revokes another board of the same account', async () => {
+    const test = await startTestCloud();
+    const laptop = await signedIn(test, 'ann@example.com', 'tracker board on laptop');
+    const desktop = await signedIn(test, 'ann@example.com', 'tracker board on desktop');
+    const before = await call(test, 'GET', '/v1/me', { token: laptop });
+    expect(before.body['sessions']).toMatchObject([
+      { id: 1, current: true },
+      { id: 2, current: false },
+    ]);
+    expect(await call(test, 'DELETE', '/v1/sessions/2', { token: laptop })).toEqual({
+      status: 200,
+      body: { revoked: true },
+    });
+    expect((await call(test, 'GET', '/v1/me', { token: desktop })).status).toBe(401);
+    const after = await call(test, 'GET', '/v1/me', { token: laptop });
+    expect(after.body['sessions']).toMatchObject([{ id: 1 }]);
+  });
+
+  it('cannot revoke a board of another account', async () => {
+    const test = await startTestCloud();
+    const ann = await signedIn(test, 'ann@example.com');
+    const bob = await signedIn(test, 'bob@example.com');
+    expect(await call(test, 'DELETE', '/v1/sessions/2', { token: ann })).toEqual({
+      status: 404,
+      body: { error: 'No such session' },
+    });
+    expect((await call(test, 'GET', '/v1/me', { token: bob })).status).toBe(200);
+  });
+
+  it('needs a token to revoke a board', async () => {
+    const test = await startTestCloud();
+    await signedIn(test);
+    expect((await call(test, 'DELETE', '/v1/sessions/1')).status).toBe(401);
+  });
+});
+
+describe('requests the cloud refuses', () => {
+  it('answers JSON for an unknown path or method', async () => {
+    const test = await startTestCloud();
+    expect(await call(test, 'GET', '/v1/nothing')).toEqual({
+      status: 404,
+      body: { error: 'Not found' },
+    });
+    expect(await call(test, 'GET', '/v1/sign-in')).toEqual({
+      status: 405,
+      body: { error: 'Method not allowed' },
+    });
+  });
+
+  it('refuses a body that is not JSON', async () => {
+    const test = await startTestCloud();
+    expect(await call(test, 'POST', '/v1/sign-in', { raw: '{nope' })).toEqual({
+      status: 400,
+      body: { error: 'The body must be a JSON object' },
+    });
+  });
+
+  it('refuses a body over 16 KB', async () => {
+    const test = await startTestCloud();
+    const raw = JSON.stringify({ email: 'ann@example.com', padding: 'x'.repeat(17 * 1024) });
+    expect(await call(test, 'POST', '/v1/sign-in', { raw })).toEqual({
+      status: 413,
+      body: { error: 'The body is too large' },
+    });
+    expect(test.mailer.sent).toEqual([]);
+  });
+});
