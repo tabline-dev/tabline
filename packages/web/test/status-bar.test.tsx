@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Space, UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,6 @@ function renderStatusBar(
     notifications: NotificationsControl;
     pausedCount: number;
     usage: UsageSnapshot | null;
-    onShowUsage: () => void;
   }> = {},
 ) {
   return render(
@@ -62,7 +61,6 @@ function renderStatusBar(
       workingCount={overrides.workingCount ?? 0}
       pausedCount={overrides.pausedCount ?? 0}
       usage={overrides.usage ?? null}
-      onShowUsage={overrides.onShowUsage ?? vi.fn()}
       onOpenWaiting={overrides.onOpenWaiting ?? vi.fn()}
       onOpenPicker={overrides.onOpenPicker ?? vi.fn()}
       connection={overrides.connection ?? connected}
@@ -83,17 +81,54 @@ function usageSeen(minutesAgo: number): UsageSnapshot {
 }
 
 describe('StatusBar usage and pauses', () => {
-  it('shows both usage windows and opens the Dashboard for their reset times', async () => {
-    const onShowUsage = vi.fn();
-    renderStatusBar({ usage: usageSeen(1), onShowUsage });
+  it('shows both usage windows with their reset times in its name', () => {
+    renderStatusBar({ usage: usageSeen(1) });
     const usage = screen.getByText('5h 23% · 7d 41%');
     const button = screen.getByRole('button', { name: /^Claude usage:\s*5h 23% · 7d 41%/ });
     expect(button.textContent).toContain(
       `5-hour window resets at ${clockTime('2026-12-03T15:00:00.000Z')}`,
     );
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(usage.closest('.usage-stale')).toBeNull();
+  });
+
+  it('opens the usage bars in a popover and closes it on a second click', async () => {
+    renderStatusBar({ usage: usageSeen(1) });
+    const button = screen.getByRole('button', { name: /^Claude usage/ });
     await userEvent.click(button);
-    expect(onShowUsage).toHaveBeenCalledOnce();
+    const popover = screen.getByRole('dialog', { name: 'Claude usage' });
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(within(popover).getByRole('meter', { name: '5-hour window' })).toBeDefined();
+    expect(within(popover).getByRole('meter', { name: '7-day window' })).toBeDefined();
+    expect(
+      within(popover).getByText(`resets at ${clockTime('2026-12-03T15:00:00.000Z')}`),
+    ).toBeDefined();
+    await userEvent.click(button);
+    expect(screen.queryByRole('dialog', { name: 'Claude usage' })).toBeNull();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the usage popover on Escape and gives focus back to its button', async () => {
+    renderStatusBar({ usage: usageSeen(1) });
+    const button = screen.getByRole('button', { name: /^Claude usage/ });
+    await userEvent.click(button);
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Claude usage' })).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it('closes the usage popover on a click outside it', async () => {
+    renderStatusBar({ usage: usageSeen(1) });
+    await userEvent.click(screen.getByRole('button', { name: /^Claude usage/ }));
+    await userEvent.click(screen.getByText('0 working'));
+    expect(screen.queryByRole('dialog', { name: 'Claude usage' })).toBeNull();
+  });
+
+  it('keeps the usage popover open on a click inside it', async () => {
+    renderStatusBar({ usage: usageSeen(1) });
+    await userEvent.click(screen.getByRole('button', { name: /^Claude usage/ }));
+    await userEvent.click(screen.getByRole('meter', { name: '7-day window' }));
+    expect(screen.getByRole('dialog', { name: 'Claude usage' })).toBeDefined();
   });
 
   it('shows usage older than ten minutes muted with when it was seen', () => {
@@ -117,7 +152,6 @@ describe('StatusBar usage and pauses', () => {
         workingCount={0}
         pausedCount={2}
         usage={null}
-        onShowUsage={vi.fn()}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
@@ -180,7 +214,6 @@ describe('StatusBar', () => {
         workingCount={0}
         pausedCount={0}
         usage={null}
-        onShowUsage={vi.fn()}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={connected}
@@ -222,7 +255,6 @@ describe('StatusBar', () => {
         workingCount={0}
         pausedCount={0}
         usage={null}
-        onShowUsage={vi.fn()}
         onOpenWaiting={vi.fn()}
         onOpenPicker={vi.fn()}
         connection={{ status: 'failed', message: 'The server answered 500' }}

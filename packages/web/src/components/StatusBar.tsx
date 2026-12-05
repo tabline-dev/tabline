@@ -1,4 +1,5 @@
 import type { Space, UsageSnapshot } from '@tracker/core/types';
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Live } from '../api/use-live.ts';
 import { clockTime } from '../time.ts';
 import { usageIsStale, usageResetsText, usageText } from '../workbench/usage.ts';
@@ -7,6 +8,7 @@ import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { LiveStatus } from './LiveStatus.tsx';
 import { SessionIndicator } from './SessionIndicator.tsx';
 import { SpaceMenu } from './SpaceMenu.tsx';
+import { UsageBars } from './UsageBars.tsx';
 
 export interface NotificationsControl {
   readonly enabled: boolean;
@@ -33,28 +35,70 @@ function BellIcon() {
   );
 }
 
-interface StatusUsageProps {
-  readonly usage: UsageSnapshot;
-  readonly onShow: () => void;
-}
-
-function StatusUsage({ usage, onShow }: StatusUsageProps) {
+function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
   const now = useMinuteClock();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
+  const popoverId = useId();
+  useEffect(() => {
+    if (!open) return;
+    popover.current?.focus();
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && root.current?.contains(event.target) !== true) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePointer);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer);
+    };
+  }, [open]);
   const text = usageText(usage);
   if (text === '') return null;
   const stale = usageIsStale(usage, now);
   const resets = usageResetsText(usage);
+  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!open || event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+    button.current?.focus();
+  };
   return (
-    <button
-      type="button"
-      className={`status-item status-usage${stale ? ' usage-stale' : ''}`}
-      title={`Claude usage\n${resets}`}
-      onClick={onShow}
-    >
-      <span className="visually-hidden">Claude usage: </span>
-      <span>{stale ? `${text} · as of ${clockTime(usage.observedAt)}` : text}</span>
-      <span className="visually-hidden">{`. ${resets.replaceAll('\n', '. ')}`}</span>
-    </button>
+    <div className="status-usage-anchor" ref={root} onKeyDown={closeOnEscape}>
+      <button
+        ref={button}
+        type="button"
+        className={`status-item status-usage${stale ? ' usage-stale' : ''}`}
+        aria-expanded={open}
+        aria-controls={popoverId}
+        onClick={() => {
+          setOpen(!open);
+        }}
+      >
+        <span className="visually-hidden">Claude usage: </span>
+        <span>{stale ? `${text} · as of ${clockTime(usage.observedAt)}` : text}</span>
+        <span className="visually-hidden">{`. ${resets.replaceAll('\n', '. ')}`}</span>
+      </button>
+      {open && (
+        <div
+          ref={popover}
+          id={popoverId}
+          role="dialog"
+          aria-label="Claude usage"
+          className="usage-popover"
+          tabIndex={-1}
+          onBlur={(event) => {
+            const next = event.relatedTarget;
+            if (next instanceof Node && root.current?.contains(next) !== true) setOpen(false);
+          }}
+        >
+          <UsageBars usage={usage} now={now} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -63,7 +107,6 @@ export interface StatusBarProps {
   readonly workingCount: number;
   readonly pausedCount: number;
   readonly usage: UsageSnapshot | null;
-  readonly onShowUsage: () => void;
   readonly onOpenWaiting: () => void;
   readonly connection: Live<unknown>;
   readonly spaces: readonly Space[];
@@ -78,7 +121,6 @@ export function StatusBar({
   workingCount,
   pausedCount,
   usage,
-  onShowUsage,
   onOpenWaiting,
   connection,
   spaces,
@@ -106,7 +148,7 @@ export function StatusBar({
           {`${String(pausedCount)} paused`}
         </span>
       )}
-      {!phone && usage !== null && <StatusUsage usage={usage} onShow={onShowUsage} />}
+      {!phone && usage !== null && <StatusUsage usage={usage} />}
       {!phone && <SpaceMenu spaces={spaces} spaceId={spaceId} onChange={onSpaceChange} />}
       <div className="status-connection">
         <LiveStatus live={connection} />

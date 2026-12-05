@@ -323,9 +323,6 @@ export function Workbench() {
         workingCount={workingCount}
         pausedCount={pausedCount}
         usage={usage}
-        onShowUsage={() => {
-          setView('dashboard');
-        }}
         onOpenWaiting={() => {
           openWaiting(firstWaitingCardId);
         }}

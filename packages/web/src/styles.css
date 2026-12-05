@@ -2644,6 +2644,34 @@ button.status-item:hover {
   max-width: 32rem;
 }
 
+.usage-note {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.status-usage-anchor {
+  position: relative;
+}
+
+.usage-popover {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 3;
+  width: 22rem;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+  color: var(--text);
+  font-size: 0.875rem;
+}
+
+.usage-popover:focus {
+  outline: none;
+}
+
 .usage-bar {
   display: grid;
   grid-template-columns: 7rem 1fr 3.5rem;
