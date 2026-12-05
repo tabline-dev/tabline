@@ -59,7 +59,7 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
   if (text === '') return null;
   const stale = usageIsStale(usage, now);
   const resets = usageResetsText(usage);
-  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+  const closeOnEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (!open || event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
@@ -67,13 +67,14 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
     button.current?.focus();
   };
   return (
-    <div className="status-usage-anchor" ref={root} onKeyDown={closeOnEscape}>
+    <div className="status-usage-anchor" ref={root}>
       <button
         ref={button}
         type="button"
         className={`status-item status-usage${stale ? ' usage-stale' : ''}`}
         aria-expanded={open}
         aria-controls={popoverId}
+        onKeyDown={closeOnEscape}
         onClick={() => {
           setOpen(!open);
         }}
@@ -90,6 +91,7 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
           aria-label="Claude usage"
           className="usage-popover"
           tabIndex={-1}
+          onKeyDown={closeOnEscape}
           onBlur={(event) => {
             const next = event.relatedTarget;
             if (next instanceof Node && root.current?.contains(next) !== true) setOpen(false);
