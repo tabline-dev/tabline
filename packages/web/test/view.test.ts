@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hashOfView, remotePanelFromHash, viewFromHash } from '../src/workbench/view.ts';
+import {
+  hashOfView,
+  remotePanelFromHash,
+  settingsCategoryFromHash,
+  settingsHashOf,
+  viewFromHash,
+} from '../src/workbench/view.ts';
 
 describe('viewFromHash', () => {
   it('reads the dashboard, remote, settings and profile views from the address', () => {
@@ -12,6 +18,11 @@ describe('viewFromHash', () => {
   it('reads the remote view from an address that names one of its panels', () => {
     expect(viewFromHash('#remote/telegram')).toBe('remote');
     expect(viewFromHash('#remote/server')).toBe('remote');
+  });
+
+  it('reads the settings view from an address that names one of its categories', () => {
+    expect(viewFromHash('#settings/projects')).toBe('settings');
+    expect(viewFromHash('#settings/shortcuts')).toBe('settings');
   });
 
   it.each(['', '#', '#card/4', '#elsewhere', '#Dashboard'])('shows the sessions for %j', (hash) => {
@@ -34,6 +45,13 @@ describe('hashOfView', () => {
   it('leaves the address bare for the sessions view with no active card', () => {
     expect(hashOfView('sessions', null)).toBe('');
   });
+
+  it('keeps the settings category the address already names', () => {
+    expect(hashOfView('settings', 4, '#settings/layout')).toBe('#settings/layout');
+    expect(hashOfView('settings', null, '#settings/elsewhere')).toBe('#settings');
+    expect(hashOfView('settings', null, '#dashboard')).toBe('#settings');
+    expect(hashOfView('dashboard', null, '#settings/layout')).toBe('#dashboard');
+  });
 });
 
 describe('remotePanelFromHash', () => {
@@ -47,6 +65,21 @@ describe('remotePanelFromHash', () => {
     'names no panel for %j',
     (hash) => {
       expect(remotePanelFromHash(hash)).toBeNull();
+    },
+  );
+});
+
+describe('settingsCategoryFromHash', () => {
+  it('names the settings category the address points to', () => {
+    expect(settingsCategoryFromHash('#settings/appearance')).toBe('appearance');
+    expect(settingsCategoryFromHash('#settings/states')).toBe('states');
+    expect(settingsCategoryFromHash(settingsHashOf('shortcuts'))).toBe('shortcuts');
+  });
+
+  it.each(['#settings', '#settings/', '#settings/elsewhere', '#remote/access', ''])(
+    'names no category for %j',
+    (hash) => {
+      expect(settingsCategoryFromHash(hash)).toBeNull();
     },
   );
 });

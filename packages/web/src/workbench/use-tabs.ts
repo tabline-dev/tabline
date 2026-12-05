@@ -63,7 +63,7 @@ export function useTabs(view: ViewName = 'sessions', place: TabsPlace = {}): Tab
     writeStored(tabsKey, JSON.stringify(state));
   }, [state]);
   useEffect(() => {
-    mirrorIntoAddress(hashOfView(view, tabs.active));
+    mirrorIntoAddress(hashOfView(view, tabs.active, window.location.hash));
   }, [view, tabs.active]);
   const openAddressed = useEffectEvent((cardId: number) => {
     dispatch({ type: 'open', cardId, spaceKey });

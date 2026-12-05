@@ -17,15 +17,39 @@ export function remotePanelFromHash(hash: string): RemotePanel | null {
   return remotePanels.find((panel) => panel === named) ?? null;
 }
 
+export const settingsCategories = [
+  'appearance',
+  'notifications',
+  'spaces',
+  'projects',
+  'states',
+  'layout',
+  'shortcuts',
+] as const;
+
+export type SettingsCategory = (typeof settingsCategories)[number];
+
+const settingsPrefix = '#settings/';
+
+export function settingsHashOf(category: SettingsCategory): string {
+  return `${settingsPrefix}${category}`;
+}
+
+export function settingsCategoryFromHash(hash: string): SettingsCategory | null {
+  const named = hash.startsWith(settingsPrefix) ? hash.slice(settingsPrefix.length) : null;
+  return settingsCategories.find((category) => category === named) ?? null;
+}
+
 export function viewFromHash(hash: string): ViewName {
   if (hash === '#dashboard') return 'dashboard';
   if (hash === '#remote' || hash.startsWith('#remote/')) return 'remote';
-  if (hash === '#settings') return 'settings';
+  if (hash === '#settings' || hash.startsWith(settingsPrefix)) return 'settings';
   if (hash === '#profile') return 'profile';
   return 'sessions';
 }
 
-export function hashOfView(view: ViewName, activeCardId: number | null): string {
+export function hashOfView(view: ViewName, activeCardId: number | null, currentHash = ''): string {
+  if (view === 'settings' && settingsCategoryFromHash(currentHash) !== null) return currentHash;
   if (view !== 'sessions') return `#${view}`;
   return activeCardId === null ? '' : `#card/${String(activeCardId)}`;
 }
