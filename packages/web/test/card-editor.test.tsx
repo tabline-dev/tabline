@@ -148,7 +148,17 @@ describe('CardEditor', () => {
     client.restoreItem.mockResolvedValue(view);
     renderEditor({
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -169,7 +179,17 @@ describe('CardEditor', () => {
     client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'none' });
     renderEditor({
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -194,6 +214,8 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          editedAt: null,
+          editedBy: null,
           startedAt: '2026-11-27T10:01:00.000Z',
         },
       ] as never[],
@@ -219,6 +241,8 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          editedAt: null,
+          editedBy: null,
           startedAt: '2026-11-27T10:01:00.000Z',
         },
       ] as never[],
@@ -248,8 +272,28 @@ describe('CardEditor', () => {
     renderEditor({
       sessions: [runningSession],
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: true, doneAt: null, doneBy: null },
-        { id: 8, cardId: 1, position: 2, text: 'Ship', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: true,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
+        {
+          id: 8,
+          cardId: 1,
+          position: 2,
+          text: 'Ship',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -283,7 +327,17 @@ describe('CardEditor', () => {
     renderEditor({
       sessions: [runningSession],
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -314,7 +368,17 @@ describe('CardEditor', () => {
     renderEditor({
       sessions: [runningSession],
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -330,7 +394,17 @@ describe('CardEditor', () => {
     renderEditor({
       sessions: [{ ...runningSession, state: 'idle' }],
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -347,7 +421,17 @@ describe('CardEditor', () => {
     renderEditor({
       sessions: [{ ...runningSession, state: 'paused', pauseReason: 'manual' }],
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -363,7 +447,17 @@ describe('CardEditor', () => {
     renderEditor({
       sessions: [runningSession],
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();
@@ -375,7 +469,17 @@ describe('CardEditor', () => {
   it('keeps Send open steps unavailable until a session is live', async () => {
     renderEditor({
       items: [
-        { id: 7, cardId: 1, position: 1, text: 'Patch', done: false, doneAt: null, doneBy: null },
+        {
+          id: 7,
+          cardId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          editedAt: null,
+          editedBy: null,
+        },
       ] as never[],
     });
     await heading();

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { PlanItem } from '@tracker/core/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
+import { clockTime } from '../src/time.ts';
 import { emulateTouchScreen } from './screen-width.ts';
 
 function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
@@ -99,6 +100,30 @@ describe('PlanChecklist', () => {
     expect(done?.title).toMatch(/^Session d0dc0497, \d{2}:\d{2}$/);
     expect(open?.title).toBe('');
     expect(screen.queryByText(/Session d0dc0497/)).toBeNull();
+  });
+
+  it('marks a step the session reworded and says when in the tooltip of the mark', () => {
+    const editedAt = '2026-11-27T12:21:00.000Z';
+    render(
+      <PlanChecklist
+        items={[
+          item(1, 'Patch the cookie path', {
+            editedAt,
+            editedBy: 'd0dc0497-3a45-4f31-894c-3240e2de2244',
+          }),
+          item(2, 'Ship it', { editedAt, editedBy: 'user' }),
+          item(3, 'Test'),
+        ]}
+        {...noHandlers}
+      />,
+    );
+    const [reworded, byUser, untouched] = screen.getAllByRole('listitem');
+    const mark = reworded?.querySelector('.step-edited');
+    expect(mark?.textContent).toBe('edited');
+    expect(mark?.getAttribute('title')).toBe(`Reworded by the session at ${clockTime(editedAt)}`);
+    expect(mark?.previousElementSibling?.textContent).toContain('Patch the cookie path');
+    expect(byUser?.querySelector('.step-edited')).toBeNull();
+    expect(untouched?.querySelector('.step-edited')).toBeNull();
   });
 
   it('adds a trimmed step and ignores a blank one', async () => {

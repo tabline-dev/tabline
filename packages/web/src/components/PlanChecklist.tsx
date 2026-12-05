@@ -1,4 +1,4 @@
-import type { ItemPlacement, PlanItem } from '@tracker/core/types';
+import { type ItemPlacement, type PlanItem, userAuthor } from '@tracker/core/types';
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -137,6 +137,17 @@ export interface PlanChecklistProps {
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
+}
+
+function SessionRewordMark({ item }: { readonly item: PlanItem }) {
+  if (item.editedBy === null || item.editedBy === userAuthor || item.editedAt === null) {
+    return null;
+  }
+  return (
+    <span className="step-edited" title={`Reworded by the session at ${clockTime(item.editedAt)}`}>
+      edited
+    </span>
+  );
 }
 
 function linkedTextOf(text: string, links: ReferenceLinks | undefined): ReactNode {
@@ -409,6 +420,7 @@ export function PlanChecklist({
                   onRename(item.id, text);
                 }}
               />
+              <SessionRewordMark item={item} />
               {!touch && tools}
               {touch && revealedStepId === item.id && (
                 <span className="step-overlay">
