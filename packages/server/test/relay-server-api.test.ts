@@ -660,7 +660,41 @@ describe('deploying the relay', () => {
     expect(nodeOutput).toHaveLength(40);
     expect(nodeOutput.at(-1)).toBe('curl: (6) Could not resolve host: nodejs.org');
     expect(readRemoteConfig(setup.board.home)).toBeNull();
+    expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
+      status: 200,
+    });
+    expect(await finishedJob(setup.board)).toMatchObject({ state: 'done', error: null });
+  });
+
+  it('shows the job as running until the install that reported a failed step has ended, so deploying again is never refused', async () => {
+    const relay = await freshRelay();
+    const setup = await boardWithFakeSsh({ relayUrlOf: () => relay.url });
+    await confirmedServer(setup);
+    setup.ssh.reply({
+      tool: 'ssh',
+      when: 'node_version=',
+      once: true,
+      code: 1,
+      stdout: '::step Upload\n::step Node\n::fail Node the command on line 7 failed\n',
+      holdUntil: 'install-ended',
+    });
+    replyToDeploy(setup.ssh);
     await setup.board.api('POST', '/api/remote/server/deploy');
+    await vi.waitFor(async () => {
+      const job = (await setup.board.api('GET', '/api/remote/server/job')).body as RelayJob;
+      expect(job.steps[1]?.state).toBe('failed');
+    });
+    expect((await setup.board.api('GET', '/api/remote/server/job')).body).toMatchObject({
+      state: 'running',
+    });
+    setup.ssh.release('install-ended');
+    expect(await finishedJob(setup.board)).toMatchObject({
+      state: 'failed',
+      error: 'Node: the command on line 7 failed',
+    });
+    expect(await setup.board.api('POST', '/api/remote/server/deploy')).toMatchObject({
+      status: 200,
+    });
     expect(await finishedJob(setup.board)).toMatchObject({ state: 'done', error: null });
   });
 

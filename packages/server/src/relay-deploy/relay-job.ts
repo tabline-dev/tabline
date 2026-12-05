@@ -23,6 +23,11 @@ interface MutableStep {
   lines: string[];
 }
 
+interface ReportedFailure {
+  readonly step: MutableStep | null;
+  readonly reason: string;
+}
+
 export interface JobRecord {
   readonly view: () => RelayJob;
   readonly isRunning: () => boolean;
@@ -42,12 +47,13 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
   let current: MutableStep | null = null;
   const partials: Record<OutputStream, string> = { stdout: '', stderr: '' };
   let done = false;
+  let reported: ReportedFailure | null = null;
 
   const stepNamed = (name: string) => steps.find((step) => step.name === name) ?? null;
 
   const begin = (name: string) => {
     const next = stepNamed(name);
-    if (state !== 'running' || next === null || next === current) return;
+    if (state !== 'running' || reported !== null || next === null || next === current) return;
     for (const step of steps) {
       if (step === next) break;
       if (step.state === 'running' || step.state === 'pending') step.state = 'done';
@@ -64,13 +70,27 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
     }
   };
 
+  const failureOf = (reason: string, name?: string): ReportedFailure => ({
+    step: (name === undefined ? null : stepNamed(name)) ?? current,
+    reason,
+  });
+
+  const end = (failure: ReportedFailure) => {
+    if (failure.step !== null) failure.step.state = 'failed';
+    state = 'failed';
+    error = failure.step === null ? failure.reason : `${failure.step.name}: ${failure.reason}`;
+  };
+
   const fail = (reason: string, name?: string) => {
     flush();
     if (state !== 'running') return;
-    const step = (name === undefined ? null : stepNamed(name)) ?? current;
-    if (step !== null) step.state = 'failed';
-    state = 'failed';
-    error = step === null ? reason : `${step.name}: ${reason}`;
+    end(reported ?? failureOf(reason, name));
+  };
+
+  const report = (reason: string, name: string) => {
+    if (state !== 'running' || reported !== null) return;
+    reported = failureOf(reason, name);
+    if (reported.step !== null) reported.step.state = 'failed';
   };
 
   const take = (line: string) => {
@@ -80,7 +100,7 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
       current.lines.push(line);
       if (current.lines.length > outputTailLines) current.lines.shift();
     } else if (marker.kind === 'step') begin(marker.step);
-    else if (marker.kind === 'fail') fail(marker.reason, marker.step);
+    else if (marker.kind === 'fail') report(marker.reason, marker.step);
     else done = true;
   };
 
@@ -114,6 +134,10 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
     finish: () => {
       flush();
       if (state !== 'running') return;
+      if (reported !== null) {
+        end(reported);
+        return;
+      }
       for (const step of steps) if (step.state === 'running') step.state = 'done';
       state = 'done';
     },

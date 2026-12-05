@@ -22,6 +22,35 @@ describe('the record of a deploy job', () => {
     });
   });
 
+  it('marks the step a script reports as failed but keeps the job running until its work ends with that reason', () => {
+    const job = createJobRecord('deploy', ['Upload', 'Node', 'Relay']);
+    job.begin('Upload');
+    job.write('::step Node\nfetching\n::fail Node the command on line 7 failed\n::step Relay\n');
+    expect(job.isRunning()).toBe(true);
+    expect(job.view()).toMatchObject({
+      state: 'running',
+      error: null,
+      steps: [
+        { name: 'Upload', state: 'done' },
+        { name: 'Node', state: 'failed', output: 'fetching' },
+        { name: 'Relay', state: 'pending' },
+      ],
+    });
+    job.fail('the install stopped (exit status 1)');
+    expect(job.view()).toMatchObject({
+      state: 'failed',
+      error: 'Node: the command on line 7 failed',
+    });
+  });
+
+  it('ends as failed when the work finishes after a script reported a failed step', () => {
+    const job = createJobRecord('deploy', ['Upload', 'Node']);
+    job.begin('Upload');
+    job.write('::step Node\n::fail Node no disk space\n::done\n');
+    job.finish();
+    expect(job.view()).toMatchObject({ state: 'failed', error: 'Node: no disk space' });
+  });
+
   it('ends as cancelled on the step that was running and ignores what comes after', () => {
     const job = createJobRecord('deploy', ['Upload', 'Node']);
     job.begin('Upload');
