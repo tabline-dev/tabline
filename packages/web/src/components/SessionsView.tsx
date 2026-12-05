@@ -1,8 +1,13 @@
+import type { UsageSnapshot } from '@tracker/core/types';
 import { type Ref, useEffect, useRef } from 'react';
 import type { TabsState } from '../workbench/tabs.ts';
+import { useMinuteClock } from '../workbench/use-minute-clock.ts';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
+import { Panel } from './Page.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
+import { UsageBars } from './UsageBars.tsx';
 
 const editorPanelId = 'card-editor';
 
@@ -49,6 +54,20 @@ export interface SessionsViewProps {
   readonly onAddSession: () => void;
   readonly onMove: (cardId: number, toIndex: number) => void;
   readonly onSessionRefusal: (message: string) => void;
+  readonly usage: UsageSnapshot | null;
+}
+
+function PhoneUsagePanel({ usage }: { readonly usage: UsageSnapshot | null }) {
+  const phone = usePhoneScreen();
+  const now = useMinuteClock();
+  if (!phone || usage === null) return null;
+  return (
+    <div className="phone-usage">
+      <Panel id="phone-usage" title="Claude usage">
+        <UsageBars usage={usage} now={now} />
+      </Panel>
+    </div>
+  );
 }
 
 export function SessionsView({
@@ -66,6 +85,7 @@ export function SessionsView({
   onAddSession,
   onMove,
   onSessionRefusal,
+  usage,
 }: SessionsViewProps) {
   const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
@@ -77,6 +97,7 @@ export function SessionsView({
   return (
     <main className="editor view" hidden={hidden}>
       <h1 className="visually-hidden">tracker</h1>
+      <PhoneUsagePanel usage={usage} />
       <EditorTabs
         ref={tabStrip}
         tabs={tabs.open.map(editorTabOf)}

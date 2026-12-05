@@ -2690,6 +2690,16 @@ button.status-item:hover {
   outline: none;
 }
 
+.phone-usage {
+  flex: none;
+  padding: 8px 8px 0;
+}
+
+.phone-usage .panel {
+  margin-top: 0;
+  padding: 10px 14px;
+}
+
 .usage-bar {
   display: grid;
   grid-template-columns: 7rem 1fr 3.5rem;

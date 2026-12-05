@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { phonePaneOf, withEntryPane, withPhonePane } from '../src/workbench/pane-layout.ts';
 import { phonePanesSetting } from '../src/workbench/settings.ts';
@@ -15,7 +16,7 @@ const client = vi.hoisted(() => ({
   createCard: vi.fn(),
   listSessions: vi.fn(),
   getMachine: vi.fn(() => Promise.resolve({ userHome: '/home/someone' })),
-  getUsage: vi.fn(() => Promise.resolve(null)),
+  getUsage: vi.fn((): Promise<UsageSnapshot | null> => Promise.resolve(null)),
   createCardForSession: vi.fn(),
   pauseSession: vi.fn(),
   updateCard: vi.fn(),
@@ -1113,6 +1114,12 @@ describe('Workbench views', () => {
   });
 });
 
+const phoneUsage = {
+  fiveHour: { usedPercent: 40, resetsAt: '2026-12-05T15:00:00.000Z' },
+  sevenDay: { usedPercent: 20, resetsAt: '2026-12-09T09:00:00.000Z' },
+  observedAt: new Date().toISOString(),
+};
+
 describe('Workbench on a phone', () => {
   const rememberedPane = (cardId: number) => phonePaneOf(phonePanesSetting.read(), cardId);
 
@@ -1184,6 +1191,36 @@ describe('Workbench on a phone', () => {
     render(<Workbench />);
     await userEvent.click(await cardsLoaded());
     expect(rememberedPane(1)).toBe('card');
+  });
+
+  it('shows Claude usage at the top of the Sessions view on a phone', async () => {
+    emulateScreenWidth(390);
+    client.getUsage.mockResolvedValue(phoneUsage);
+    render(<Workbench />);
+    await cardsLoaded();
+    const usage = await screen.findByRole('region', { name: 'Claude usage' });
+    expect(within(usage).getByRole('meter', { name: '5-hour window' })).toBeDefined();
+    const tabBar = usage.closest('main')?.querySelector('.tab-bar');
+    expect(tabBar?.compareDocumentPosition(usage)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  });
+
+  it('shows no usage panel on a phone until usage is reported', async () => {
+    emulateScreenWidth(390);
+    client.getUsage.mockResolvedValue(null);
+    render(<Workbench />);
+    await cardsLoaded();
+    await waitFor(() => {
+      expect(client.getUsage).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('region', { name: 'Claude usage' })).toBeNull();
+  });
+
+  it('keeps usage in the status bar alone while the screen is wider than a phone', async () => {
+    emulateScreenWidth(1200);
+    client.getUsage.mockResolvedValue(phoneUsage);
+    render(<Workbench />);
+    await screen.findByRole('button', { name: /^Claude usage/ });
+    expect(screen.queryByRole('region', { name: 'Claude usage' })).toBeNull();
   });
 
   it('remembers no pane while the screen is wider than a phone', async () => {

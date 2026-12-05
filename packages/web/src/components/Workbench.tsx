@@ -261,6 +261,7 @@ export function Workbench() {
       />
       <SessionsView
         hidden={view !== 'sessions'}
+        usage={usage}
         tabs={tabs}
         openedByUser={openedByUser}
         editorTabOf={editorTabOf}
