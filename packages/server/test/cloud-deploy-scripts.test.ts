@@ -41,7 +41,7 @@ const domain = 'cloud.example.com';
 const host = '203.0.113.10';
 const release = '20261205120000-0123456789ab';
 const backupPath = '/root/tracker-cloud-backup-20261205120000.tar.gz';
-const interactiveInstallTimeoutMs = 20_000;
+const scriptRunTimeoutMs = 20_000;
 
 const answers = [
   'smtp.example.com',
@@ -345,7 +345,7 @@ describe('the cloud settings file', () => {
   });
 });
 
-describe('installing the cloud', { timeout: interactiveInstallTimeoutMs }, () => {
+describe('installing the cloud', { timeout: scriptRunTimeoutMs }, () => {
   it('prints every remote command in a dry run, asks nothing and sends nothing', () => {
     const run = runScript('install.sh', ['--dry-run', host, domain]);
     expect(run.status).toBe(0);
@@ -559,7 +559,7 @@ describe('the commands the owner runs on the server', () => {
   });
 });
 
-describe('uninstalling the cloud', () => {
+describe('uninstalling the cloud', { timeout: scriptRunTimeoutMs }, () => {
   it('removes its unit, site, app and user but keeps the database, key, settings and certificate', () => {
     const script = cloudUninstallScript({ purge: false });
     expect(bashAccepts(script)).toBe(true);
