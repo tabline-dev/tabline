@@ -39,12 +39,14 @@ export interface Backoff {
 export const defaultBackoff: Backoff = { firstMs: 1000, maxMs: 30_000 };
 
 export interface ConnectorBuffers {
+  readonly streamHighWaterBytes: number;
   readonly streamBytes: number;
   readonly tunnelHighWaterBytes: number;
   readonly tunnelBytes: number;
 }
 
 export const defaultConnectorBuffers: ConnectorBuffers = {
+  streamHighWaterBytes: 1024 * 1024,
   streamBytes: 4 * 1024 * 1024,
   tunnelHighWaterBytes: 1024 * 1024,
   tunnelBytes: 16 * 1024 * 1024,
@@ -81,6 +83,7 @@ interface AgentStream {
 interface TunnelLink {
   readonly send: (frame: Frame) => boolean;
   readonly congested: () => boolean;
+  readonly holdIncoming: () => () => void;
 }
 
 interface StreamContext {
@@ -159,6 +162,7 @@ export function startConnector(options: ConnectorOptions): Connector {
     const streams = createStreamTable<AgentStream>(streamLimit);
     let refusal: string | null = null;
     let closeReason: string | null = null;
+    let holds = 0;
     const silence = setTimeout(() => {
       closeReason = 'The relay went silent';
       current.terminate();
@@ -172,6 +176,17 @@ export function startConnector(options: ConnectorOptions): Connector {
         return true;
       },
       congested: () => current.bufferedAmount > buffers.tunnelHighWaterBytes,
+      holdIncoming: () => {
+        holds += 1;
+        if (holds === 1) current.pause();
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          holds -= 1;
+          if (holds === 0 && current.readyState === WebSocket.OPEN) current.resume();
+        };
+      },
     };
     const answer = (streamId: number, status: number, error: string, reason?: string) => {
       link.send({
@@ -398,10 +413,23 @@ function forwardRequest(context: StreamContext): AgentStream {
   let settled = false;
   let outgoing: ClientRequest | null = null;
   let stopWaiting = noWait;
+  let releaseTunnel = noWait;
   const settle = () => {
     settled = true;
     stopWaiting();
+    releaseTunnel();
     context.drop();
+  };
+  const holdTunnelUntilDrained = (request: ClientRequest) => {
+    if (releaseTunnel !== noWait || request.writableLength <= buffers.streamHighWaterBytes) return;
+    const release = link.holdIncoming();
+    releaseTunnel = () => {
+      releaseTunnel = noWait;
+      release();
+    };
+    request.once('drain', () => {
+      releaseTunnel();
+    });
   };
   const reset = (reason: string) => {
     if (settled) return;
@@ -474,6 +502,7 @@ function forwardRequest(context: StreamContext): AgentStream {
         const request = outgoing ?? startRequest(true);
         request.write(frame.chunk);
         if (request.writableLength > buffers.streamBytes) reset('The board is not reading');
+        else holdTunnelUntilDrained(request);
         return;
       }
       if (frame.kind === 'end') {
@@ -487,6 +516,7 @@ function forwardRequest(context: StreamContext): AgentStream {
     abandon: () => {
       settled = true;
       stopWaiting();
+      releaseTunnel();
       outgoing?.destroy();
     },
   };

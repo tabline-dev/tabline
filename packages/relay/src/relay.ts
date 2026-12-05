@@ -55,7 +55,7 @@ export interface RelayLimits {
 }
 
 export const defaultRelayLimits: RelayLimits = {
-  bodyBytes: 10 * 1024 * 1024,
+  bodyBytes: 25 * 1024 * 1024,
   streams: 64,
   idleMs: 120_000,
   pingMs: 25_000,

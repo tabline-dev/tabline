@@ -1,6 +1,7 @@
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
 import { type AddressInfo, connect as connectSocket } from 'node:net';
+import { attachmentSizeLimit } from '@tracker/core';
 import { decodeFrame } from '@tracker/relay/protocol';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -37,6 +38,21 @@ async function startStandInBoard(): Promise<StandInBoard> {
       response.on('drain', pump);
       response.on('close', () => bigAnswerWasClosed());
       pump();
+      return;
+    }
+    if (request.url === '/slow-upload') {
+      request.pause();
+      let received = 0;
+      setTimeout(() => {
+        request.on('data', (chunk: Buffer) => {
+          received += chunk.length;
+        });
+        request.on('end', () => {
+          response.writeHead(200, { 'content-type': 'application/json' });
+          response.end(JSON.stringify({ received }));
+        });
+        request.resume();
+      }, 500);
       return;
     }
     const chunks: Buffer[] = [];
@@ -343,6 +359,18 @@ describe('remote access through the relay', () => {
       method: 'POST',
       body: JSON.stringify({ title: 'From the phone' }),
     });
+  });
+
+  it('streams a 25 MB upload to a board that is slow to start reading', async () => {
+    const { relay, connector } = await tunnelThroughRelay();
+    const response = await fetch(`${relay.url}/slow-upload`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: Buffer.alloc(attachmentSizeLimit, 3),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: attachmentSizeLimit });
+    expect(connector.state().tunnel).toBe('connected');
   });
 
   it('carries a WebSocket both ways', async () => {
