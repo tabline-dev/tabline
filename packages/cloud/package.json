@@ -10,6 +10,7 @@
     "./entitlement": "./src/entitlement.ts"
   },
   "scripts": {
-    "start": "node src/main.ts"
+    "start": "node src/main.ts",
+    "npd-login": "node src/npd-login-cli.ts"
   }
 }

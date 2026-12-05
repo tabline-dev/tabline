@@ -33,6 +33,7 @@ export interface FakeYooKassa {
   readonly refunds: Map<string, FakeRefund>;
   readonly requests: RecordedRequest[];
   failing: boolean;
+  testMode: boolean;
   confirmationUrlOf: (id: string) => string;
   readonly succeed: (id: string) => void;
   readonly cancel: (id: string) => void;
@@ -62,6 +63,7 @@ export async function startFakeYooKassa(): Promise<FakeYooKassa> {
     refunds,
     requests,
     failing: false,
+    testMode: true,
     confirmationUrlOf: (id) =>
       `https://yoomoney.ru/checkout/payments/v2/contract?orderId=${encodeURIComponent(id)}`,
     succeed: (id) => {
@@ -130,7 +132,7 @@ export async function startFakeYooKassa(): Promise<FakeYooKassa> {
           confirmation: { type: 'redirect', confirmation_url: fake.confirmationUrlOf(id) },
           description: asked.description,
           metadata: asked.metadata,
-          test: true,
+          test: fake.testMode,
         };
         payments.set(id, payment);
         send(200, payment);

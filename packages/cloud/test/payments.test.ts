@@ -1,72 +1,8 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addMonths } from '../src/accounts.ts';
-import type { CloudServerOptions } from '../src/cloud.ts';
-import { createYooKassaClient } from '../src/yookassa.ts';
-import {
-  type Answer,
-  call,
-  day,
-  minute,
-  signedIn,
-  start,
-  startTestCloud,
-  type TestCloud,
-} from './cloud-harness.ts';
-import { type FakeYooKassa, startFakeYooKassa } from './fake-yookassa.ts';
-
-const yookassaAddress = '185.71.76.10';
-
-interface PayingCloud {
-  readonly test: TestCloud;
-  readonly kassa: FakeYooKassa;
-  readonly token: string;
-}
-
-async function payingCloud(overrides: Partial<CloudServerOptions> = {}): Promise<PayingCloud> {
-  const kassa = await startFakeYooKassa();
-  onTestFinished(() => kassa.close());
-  const test = await startTestCloud({
-    trialDays: 0,
-    yookassa: createYooKassaClient({ shopId: '1', secretKey: 'test_secret', baseUrl: kassa.url }),
-    yookassaTest: true,
-    ...overrides,
-  });
-  const token = await signedIn(test);
-  return { test, kassa, token };
-}
-
-function buy(paying: PayingCloud, planId = 'pro-1m', token = paying.token): Promise<Answer> {
-  return call(paying.test, 'POST', '/v1/payments', { body: { planId }, token });
-}
-
-function notify(
-  paying: PayingCloud,
-  event: string,
-  id: string,
-  realIp: string | null = yookassaAddress,
-): Promise<Answer> {
-  return call(paying.test, 'POST', '/v1/yookassa/notifications', {
-    body: { type: 'notification', event, object: { id, status: 'succeeded' } },
-    ...(realIp === null ? {} : { realIp }),
-  });
-}
-
-async function account(paying: PayingCloud): Promise<Record<string, unknown>> {
-  return (await call(paying.test, 'GET', '/v1/me', { token: paying.token })).body;
-}
-
-async function boughtAndPaid(paying: PayingCloud, planId = 'pro-1m'): Promise<string> {
-  await buy(paying, planId);
-  const payment = [...paying.kassa.payments.values()].at(-1);
-  if (payment === undefined) throw new Error('No payment was created');
-  paying.kassa.succeed(payment.id);
-  expect(await notify(paying, 'payment.succeeded', payment.id)).toEqual({ status: 200, body: {} });
-  return payment.id;
-}
-
-function mailsWith(paying: PayingCloud, subject: string) {
-  return paying.test.mailer.sent.filter((message) => message.subject === subject);
-}
+import { call, day, minute, start } from './cloud-harness.ts';
+import type { FakeYooKassa } from './fake-yookassa.ts';
+import { account, boughtAndPaid, buy, mailsWith, notify, payingCloud } from './payment-harness.ts';
 
 describe('buying Pro', () => {
   it('creates a YooKassa payment for the plan and answers where to pay', async () => {

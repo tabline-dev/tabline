@@ -20,7 +20,9 @@ import {
 } from './device-sessions.ts';
 import { signEntitlement } from './entitlement-signing.ts';
 import { type Mailer, signInCodeMessage } from './mailer.ts';
+import type { Npd } from './npd.ts';
 import { createPayments, isTransient } from './payments.ts';
+import { createReceipts } from './receipts.ts';
 import { Refusal } from './refusal.ts';
 import { codeHasherOf, issueSignInCode, redeemSignInCode } from './sign-in-codes.ts';
 import { type YooKassa, yookassaIdPattern } from './yookassa.ts';
@@ -39,12 +41,14 @@ export interface CloudServerOptions {
   readonly plans: readonly Plan[];
   readonly yookassa?: YooKassa | null;
   readonly yookassaTest?: boolean;
+  readonly npd?: Npd | null;
   readonly scheduleTicks?: boolean;
 }
 
 export interface RunningCloud {
   readonly url: string;
   readonly reconcilePayments: () => Promise<void>;
+  readonly issueReceipts: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -63,11 +67,17 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   const publicKeyPem = createPublicKey(options.signingKey)
     .export({ type: 'spki', format: 'pem' })
     .toString();
+  const npd = options.npd ?? null;
+  const receiptsEnabled = npd !== null && options.yookassaTest !== true;
+  const issueReceipts =
+    npd === null || !receiptsEnabled
+      ? () => Promise.resolve()
+      : createReceipts({ db, npd, mailer: options.mailer, now, log });
   const payments = createPayments({
     db,
     kassa: options.yookassa ?? null,
     yookassaTest: options.yookassaTest ?? false,
-    receiptsEnabled: false,
+    receiptsEnabled,
     plans: options.plans,
     publicUrl: options.publicUrl,
     mailer: options.mailer,
@@ -224,10 +234,13 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   if (address === null || typeof address === 'string') throw new Error('The cloud has no port');
   const shownHost = address.family === 'IPv6' ? `[${address.address}]` : address.address;
   const ticks =
-    options.scheduleTicks === false ? [] : [every(5 * 60 * 1000, payments.reconcile, log)];
+    options.scheduleTicks === false
+      ? []
+      : [every(5 * 60 * 1000, payments.reconcile, log), every(60 * 1000, issueReceipts, log)];
   return {
     url: `http://${shownHost}:${String(address.port)}`,
     reconcilePayments: payments.reconcile,
+    issueReceipts,
     close: () =>
       new Promise<void>((resolve) => {
         for (const tick of ticks) clearInterval(tick);

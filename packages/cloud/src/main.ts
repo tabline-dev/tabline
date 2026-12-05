@@ -1,5 +1,6 @@
 import { startCloud } from './cloud.ts';
 import { CloudSettingInvalid, cloudOptionsOf, readSigningKey } from './cloud-options.ts';
+import { createNpdClient } from './npd.ts';
 import { createSmtpMailer } from './smtp-mailer.ts';
 import { createYooKassaClient } from './yookassa.ts';
 
@@ -20,6 +21,7 @@ try {
     plans: options.plans,
     yookassa: options.yookassa === null ? null : createYooKassaClient(options.yookassa),
     yookassaTest: options.yookassaTest,
+    npd: options.npdEnabled ? createNpdClient() : null,
   });
   process.stdout.write(`tracker-cloud: ${options.publicUrl} on ${cloud.url}\n`);
   const stop = () => {
