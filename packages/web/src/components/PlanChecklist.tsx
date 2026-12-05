@@ -65,6 +65,11 @@ function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement 
   return target === undefined ? null : { after: target.id };
 }
 
+function pressesWithoutGrip(event: PointerEvent<HTMLElement>): boolean {
+  if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return false;
+  return !(event.target instanceof Element && event.target.closest('.step-grip') !== null);
+}
+
 function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
@@ -326,7 +331,7 @@ export function PlanChecklist({
               }
               onPointerDown={(event) => {
                 if (event.button !== primaryButton) return;
-                if (startsOnControl(event.target)) return;
+                if (startsOnControl(event.target) || pressesWithoutGrip(event)) return;
                 press.current = {
                   itemId: item.id,
                   fromIndex: index,

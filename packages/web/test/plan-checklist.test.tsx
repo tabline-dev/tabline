@@ -606,6 +606,38 @@ describe('PlanChecklist', () => {
       expect(onMove).not.toHaveBeenCalled();
     });
 
+    it('leaves a finger moving over the step text to scroll the list, not to drag the step', () => {
+      renderChecklist();
+      placeRows();
+      const row = rowOf('2');
+      fireEvent.pointerDown(screen.getByText('Patch'), {
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 20,
+        clientY: 60,
+      });
+      fireEvent.pointerMove(row, { pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 80 });
+      expect(row.classList.contains('dragging')).toBe(false);
+    });
+
+    it('drags a step by its grip with a finger', () => {
+      renderChecklist();
+      placeRows();
+      const row = rowOf('2');
+      const grip = row.querySelector('.step-grip');
+      if (grip === null) throw new Error('no grip');
+      fireEvent.pointerDown(grip, {
+        button: 0,
+        pointerId: 1,
+        pointerType: 'touch',
+        clientX: 20,
+        clientY: 60,
+      });
+      fireEvent.pointerMove(row, { pointerId: 1, pointerType: 'touch', clientX: 20, clientY: 80 });
+      expect(row.classList.contains('dragging')).toBe(true);
+    });
+
     it('forgets a press released outside the row before any drag began', () => {
       const { onMove } = renderChecklist();
       placeRows();
