@@ -405,6 +405,35 @@ describe('serving an attachment', () => {
     );
   });
 
+  it('asks the browser to check again every time and answers 304 while the file is the same', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'shot.png', png);
+    const { response } = await served(board, file.id);
+    const etag = response.headers.get('etag') ?? '';
+    expect(response.headers.get('cache-control')).toBe('private, no-cache');
+    expect(etag).toMatch(/^"[0-9a-f]{32}"$/);
+    const again = await fetch(`${board.url}/api/attachments/${String(file.id)}`, {
+      headers: { authorization: `Bearer ${board.token}`, 'if-none-match': `"other", W/${etag}` },
+    });
+    expect(again.status).toBe(304);
+    expect(again.headers.get('etag')).toBe(etag);
+    expect(again.headers.get('cache-control')).toBe('private, no-cache');
+    expect((await again.arrayBuffer()).byteLength).toBe(0);
+  });
+
+  it('gives a different file a different tag, so a cached copy is never shown for it', async () => {
+    const { board, cardId } = await boardWithCard();
+    const first = await uploaded(board, cardId, 'shot.png', png);
+    const second = await uploaded(board, cardId, 'shot.png', Buffer.from('other bytes'));
+    const firstTag = (await served(board, first.id)).response.headers.get('etag') ?? '';
+    const answer = await fetch(`${board.url}/api/attachments/${String(second.id)}`, {
+      headers: { authorization: `Bearer ${board.token}`, 'if-none-match': firstTag },
+    });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get('etag')).not.toBe(firstTag);
+    expect(Buffer.from(await answer.arrayBuffer()).toString()).toBe('other bytes');
+  });
+
   it('refuses without the token and answers 404 for an unknown attachment', async () => {
     const { board, cardId } = await boardWithCard();
     const file = await uploaded(board, cardId, 'shot.png', png);

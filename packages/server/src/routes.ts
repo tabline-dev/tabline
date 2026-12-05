@@ -57,6 +57,7 @@ export interface RouteResult {
   readonly body: unknown;
   readonly file?: { readonly contentType: string; readonly data: Buffer };
   readonly servedFile?: ServedFile;
+  readonly notModified?: { readonly headers: Readonly<Record<string, string>> };
 }
 
 export type RouteAccess = 'signed-in' | 'anyone' | 'board-machine';

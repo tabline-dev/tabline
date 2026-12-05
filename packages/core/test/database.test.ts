@@ -1,11 +1,14 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { recordPendingAttachment } from '../src/attachments.ts';
 import { createCard, getCard } from '../src/cards.ts';
 import { ensureSchemaNotNewer, openDatabase } from '../src/database.ts';
 import { DatabaseNewerThanThisTrk } from '../src/errors.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
-import { listNotes } from '../src/notes.ts';
+import { addNote, listNotes } from '../src/notes.ts';
 import { addPlanItem, deletePlanItem, listPlanItems } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
@@ -44,6 +47,25 @@ const withWaitingForYouState = `
     cwd TEXT
   );
   CREATE INDEX session_by_card ON session (card_id);
+`;
+const attachmentTableOfVersion19 = `
+  DROP TABLE attachment;
+  CREATE TABLE attachment (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    note_id INTEGER REFERENCES note (id) ON DELETE CASCADE,
+    plan_item_id INTEGER REFERENCES plan_item (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    stored_name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    created_by TEXT NOT NULL,
+    CHECK (note_id IS NULL OR plan_item_id IS NULL)
+  );
+  CREATE INDEX attachment_by_card ON attachment (card_id);
+  CREATE INDEX attachment_by_note ON attachment (note_id) WHERE note_id IS NOT NULL;
+  CREATE INDEX attachment_by_plan_item ON attachment (plan_item_id) WHERE plan_item_id IS NOT NULL;
 `;
 const withoutAttachments = 'DROP TABLE attachment;';
 const withoutStepEdits = `${withoutAttachments} ALTER TABLE plan_item DROP COLUMN edited_at; ALTER TABLE plan_item DROP COLUMN edited_by;`;
@@ -116,6 +138,7 @@ describe('openDatabase', () => {
       'setting',
       'space',
       'space_folder',
+      'sqlite_sequence',
       'telegram_bot',
       'usage_snapshot',
     ]);
@@ -719,5 +742,74 @@ describe('upgrading a database from before attachments', () => {
     expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(fresh, 'plan_item'));
     expect(after.prepare('SELECT * FROM attachment').all()).toEqual([]);
     expect(listPlanItems(after, card.id)).toMatchObject([{ text: 'Reproduce', attachments: [] }]);
+  });
+});
+
+describe('upgrading a database whose attachment ids could be reused', () => {
+  it('keeps every attachment and its file, matches a fresh table and never reuses an id removed later', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const card = createCard(before, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+    });
+    before.exec(`${attachmentTableOfVersion19} PRAGMA user_version = 19;`);
+    const record = (name: string) =>
+      recordPendingAttachment(before, {
+        cardId: card.id,
+        name,
+        mime: 'image/png',
+        size: 4,
+        storedName: `${String(card.id)}/0123456789abcdef-${name}`,
+        createdBy: 'user',
+      });
+    const kept = record('kept.png');
+    const note = addNote(before, card.id, 'user', 'See this', [kept.id]);
+    const removed = record('removed.png');
+    mkdirSync(dirname(kept.path), { recursive: true });
+    writeFileSync(kept.path, 'png!');
+    const rowsBefore = before.prepare('SELECT * FROM attachment ORDER BY id').all();
+    const otherTables = before
+      .prepare(
+        "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'sqlite_sequence') ORDER BY name",
+      )
+      .all();
+    before.close();
+    const after = openClosingDatabase(path);
+    const fresh = tempDatabase();
+    const attachmentSchemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'attachment' ORDER BY name",
+        )
+        .all();
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(attachmentSchemaOf(after)).toEqual(attachmentSchemaOf(fresh));
+    expect(columnsOf(after, 'attachment')).toEqual(columnsOf(fresh, 'attachment'));
+    expect(
+      after
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'sqlite_sequence') ORDER BY name",
+        )
+        .all(),
+    ).toEqual(otherTables);
+    expect(after.prepare('SELECT * FROM attachment ORDER BY id').all()).toEqual(rowsBefore);
+    expect(listNotes(after, card.id)[0]?.attachments.map((attachment) => attachment.id)).toEqual([
+      kept.id,
+    ]);
+    expect(note.attachments[0]?.path).toBe(kept.path);
+    expect(readFileSync(kept.path, 'utf8')).toBe('png!');
+    after.prepare('DELETE FROM attachment WHERE id = ?').run(removed.id);
+    const next = recordPendingAttachment(after, {
+      cardId: card.id,
+      name: 'next.png',
+      mime: 'image/png',
+      size: 4,
+      storedName: `${String(card.id)}/fedcba9876543210-next.png`,
+      createdBy: 'user',
+    });
+    expect(next.id).toBeGreaterThan(removed.id);
   });
 });

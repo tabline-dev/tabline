@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { rmSync, statSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -64,8 +65,21 @@ async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
   }
 }
 
-async function serveAttachment({ db, params }: RouteContext): Promise<RouteResult> {
+function entityTagOf(attachment: Attachment): string {
+  return `"${createHash('sha256').update(attachment.storedName).digest('hex').slice(0, 32)}"`;
+}
+
+function isAlreadyHeld(ifNoneMatch: string | undefined, entityTag: string): boolean {
+  return (ifNoneMatch ?? '')
+    .split(',')
+    .map((tag) => tag.trim().replace(/^W\//, ''))
+    .some((tag) => tag === entityTag || tag === '*');
+}
+
+async function serveAttachment({ db, params, request }: RouteContext): Promise<RouteResult> {
   const attachment = getAttachment(db, numberParam(params, 0));
+  const entityTag = entityTagOf(attachment);
+  const revalidation = { etag: entityTag, 'cache-control': 'private, no-cache' };
   let image: string | null;
   let size: number;
   try {
@@ -73,6 +87,9 @@ async function serveAttachment({ db, params }: RouteContext): Promise<RouteResul
     image = await sniffImage(attachment.path);
   } catch {
     throw new HttpError(404, `The file of attachment ${String(attachment.id)} is gone`);
+  }
+  if (isAlreadyHeld(request.headers['if-none-match'], entityTag)) {
+    return { status: 304, body: null, notModified: { headers: revalidation } };
   }
   return {
     status: 200,
@@ -88,7 +105,7 @@ async function serveAttachment({ db, params }: RouteContext): Promise<RouteResul
         ),
         'x-content-type-options': 'nosniff',
         'content-security-policy': attachmentPolicy,
-        'cache-control': 'private, max-age=604800, immutable',
+        ...revalidation,
       },
     },
   };

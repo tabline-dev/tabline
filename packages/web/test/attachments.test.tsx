@@ -258,7 +258,7 @@ describe('attaching files to a new step', () => {
 });
 
 describe('showing attachments', () => {
-  it('shows an image of a note as a thumbnail that opens the full image in a new tab', async () => {
+  it('shows an image of a note as a thumbnail, checked with the board before any cached copy, that opens the full image in a new tab', async () => {
     render(
       <NotesFeed
         notes={[note([attachment(5, 'shot.png', 'image/png', 4096)])]}
@@ -273,6 +273,7 @@ describe('showing attachments', () => {
     expect(link?.getAttribute('target')).toBe('_blank');
     expect(fetchMock).toHaveBeenCalledWith('/api/attachments/5', {
       headers: { authorization: 'Bearer secret' },
+      cache: 'no-cache',
     });
   });
 
@@ -309,6 +310,7 @@ describe('showing attachments', () => {
     });
     expect(fetchMock).toHaveBeenCalledWith('/api/attachments/6', {
       headers: { authorization: 'Bearer secret' },
+      cache: 'no-cache',
     });
     click.mockRestore();
   });

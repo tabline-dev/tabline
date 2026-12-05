@@ -502,6 +502,7 @@ export async function fetchAttachment(attachmentId: number): Promise<Blob> {
   const token = currentToken();
   const response = await fetch(`/api/attachments/${String(attachmentId)}`, {
     headers: token === '' ? {} : { authorization: `Bearer ${token}` },
+    cache: 'no-cache',
   });
   if (response.status === 401) rejectToken(token);
   if (!response.ok)

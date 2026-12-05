@@ -137,6 +137,17 @@ describe('attachments', () => {
     expect(getAttachment(db, fresh.id).id).toBe(fresh.id);
     expect(getAttachment(db, attachedLongAgo.id).id).toBe(attachedLongAgo.id);
   });
+
+  it('never gives a new upload the id of a removed one', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const abandoned = upload(db, cardId, 'abandoned.png');
+    db.prepare(
+      "UPDATE attachment SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-25 hours') WHERE id = ?",
+    ).run(abandoned.id);
+    removeStalePendingAttachments(db);
+    expect(upload(db, cardId, 'next.png').id).toBeGreaterThan(abandoned.id);
+  });
 });
 
 describe('fileSizeText', () => {

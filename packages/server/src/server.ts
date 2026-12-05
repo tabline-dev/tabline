@@ -548,7 +548,11 @@ async function dispatch(
     viewer: requester.kind === 'remote' ? 'remote' : 'local',
     account: setup.account,
   });
-  if (result.servedFile !== undefined) await streamFile(response, result.status, result.servedFile);
+  if (result.notModified !== undefined) {
+    response.writeHead(304, result.notModified.headers);
+    response.end();
+  } else if (result.servedFile !== undefined)
+    await streamFile(response, result.status, result.servedFile);
   else if (result.file === undefined) sendJson(response, result.status, result.body);
   else sendFile(response, result.status, result.file);
   if (match.route.changesData) setup.announceChange();

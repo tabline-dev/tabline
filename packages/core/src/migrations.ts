@@ -267,6 +267,30 @@ const migrations: readonly string[] = [
   CREATE INDEX attachment_by_note ON attachment (note_id) WHERE note_id IS NOT NULL;
   CREATE INDEX attachment_by_plan_item ON attachment (plan_item_id) WHERE plan_item_id IS NOT NULL;
   `,
+  `
+  ALTER TABLE attachment RENAME TO attachment_with_reusable_ids;
+  CREATE TABLE attachment (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    note_id INTEGER REFERENCES note (id) ON DELETE CASCADE,
+    plan_item_id INTEGER REFERENCES plan_item (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    stored_name TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (${nowSql}),
+    created_by TEXT NOT NULL,
+    CHECK (note_id IS NULL OR plan_item_id IS NULL)
+  );
+  INSERT INTO attachment
+    (id, card_id, note_id, plan_item_id, name, mime, size, stored_name, created_at, created_by)
+    SELECT id, card_id, note_id, plan_item_id, name, mime, size, stored_name, created_at, created_by
+    FROM attachment_with_reusable_ids;
+  DROP TABLE attachment_with_reusable_ids;
+  CREATE INDEX attachment_by_card ON attachment (card_id);
+  CREATE INDEX attachment_by_note ON attachment (note_id) WHERE note_id IS NOT NULL;
+  CREATE INDEX attachment_by_plan_item ON attachment (plan_item_id) WHERE plan_item_id IS NOT NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;
