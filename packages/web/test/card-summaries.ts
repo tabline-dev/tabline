@@ -1,4 +1,10 @@
-import type { CardStatus, CardSummary, SessionState } from '@tracker/core/types';
+import type {
+  CardStatus,
+  CardSummary,
+  DoneStep,
+  OpenStep,
+  SessionState,
+} from '@tracker/core/types';
 
 export interface SummaryOptions {
   readonly title?: string;
@@ -13,6 +19,8 @@ export interface SummaryOptions {
   readonly sessionId?: string;
   readonly pausedUntil?: string | null;
   readonly askingMessage?: string | null;
+  readonly recentDoneSteps?: readonly DoneStep[];
+  readonly nextStep?: OpenStep | null;
 }
 
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
@@ -34,6 +42,8 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
     projectName: options.projectName ?? 'alpha',
     doneCount: options.doneCount ?? 0,
     itemCount: options.itemCount ?? 0,
+    recentDoneSteps: options.recentDoneSteps ?? [],
+    nextStep: options.nextStep ?? null,
     latestSession:
       sessionState === null
         ? null

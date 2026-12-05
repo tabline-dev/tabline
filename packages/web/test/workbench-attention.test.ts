@@ -33,6 +33,8 @@ function summary(
     projectName: 'tracker',
     doneCount: 0,
     itemCount: 0,
+    recentDoneSteps: [],
+    nextStep: null,
     latestSession:
       sessionState === null
         ? null

@@ -42,7 +42,7 @@ function activityOf(summary: CardSummary): string {
   return summary.latestSession?.lastActivityAt ?? summary.card.updatedAt;
 }
 
-function compareNewestFirst(left: CardSummary, right: CardSummary): number {
+export function compareNewestFirst(left: CardSummary, right: CardSummary): number {
   const leftActivity = activityOf(left);
   const rightActivity = activityOf(right);
   if (leftActivity !== rightActivity) return leftActivity < rightActivity ? 1 : -1;

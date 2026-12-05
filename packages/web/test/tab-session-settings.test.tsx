@@ -58,6 +58,8 @@ function summaryOf(
     projectName: 'api',
     doneCount: 0,
     itemCount: 0,
+    recentDoneSteps: [],
+    nextStep: null,
     latestSession,
     currentSession,
   };
