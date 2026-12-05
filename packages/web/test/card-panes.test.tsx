@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ActivityBar } from '../src/components/ActivityBar.tsx';
 import { CardPanes } from '../src/components/CardPanes.tsx';
 import {
   defaultPaneLayout,
@@ -446,6 +447,18 @@ describe('CardPanes', () => {
         expect(button.textContent).toBe('');
         expect(button.querySelector('svg.activity-icon')).not.toBeNull();
       }
+    });
+
+    it('draws the Terminal pane icon differently from the Sessions view icon on the same screen', () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      render(<ActivityBar view="sessions" waitingCount={0} onSelect={() => undefined} />);
+      const sessionsIcon = screen
+        .getByRole('button', { name: 'Sessions' })
+        .querySelector('svg')?.innerHTML;
+      const terminalIcon = paneSwitch('Terminal').querySelector('svg')?.innerHTML;
+      expect(terminalIcon).toBeDefined();
+      expect(terminalIcon).not.toBe(sessionsIcon);
     });
 
     it('offers no maximize and no pane menu, since one pane always fills the screen', () => {

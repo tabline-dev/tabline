@@ -56,9 +56,8 @@ const paneIcons: Readonly<Record<PaneName, ReactNode>> = {
   ),
   terminal: (
     <ActivityIcon>
-      <rect x="2.5" y="4" width="19" height="16" rx="2" />
-      <path d="M6.5 9.5l3 2.5-3 2.5" />
-      <path d="M12 15h5" />
+      <path d="M4 6.5l6 5.5-6 5.5" />
+      <path d="M12.5 18.5h7.5" />
     </ActivityIcon>
   ),
 };
