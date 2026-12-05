@@ -229,6 +229,32 @@ describe('ProfileView', () => {
     ).toBeDefined();
   });
 
+  it('lays the account, the plan and billing, and the signed-in boards out as panels', async () => {
+    getAccount.mockResolvedValue(signedIn);
+    render(<ProfileView />);
+    const account = await screen.findByRole('region', { name: 'Account' });
+    expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeDefined();
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(['Account', 'Plan and billing', 'Signed-in boards']);
+    expect(within(account).getByText('ann@example.com').closest('.row')).not.toBeNull();
+    expect(within(account).getByRole('button', { name: 'Sign out' })).toBeDefined();
+    const billing = screen.getByRole('region', { name: 'Plan and billing' });
+    expect(within(billing).getByText('Pro until 5 March 2027').closest('.row')).not.toBeNull();
+    expect(within(billing).getByRole('table')).toBeDefined();
+    expect(
+      within(screen.getByRole('region', { name: 'Signed-in boards' })).getByText('This board'),
+    ).toBeDefined();
+  });
+
+  it('asks to sign in inside the account panel when signed out', async () => {
+    getAccount.mockResolvedValue(signedOut);
+    render(<ProfileView />);
+    const account = await screen.findByRole('region', { name: 'Account' });
+    expect(within(account).getByLabelText('Email')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Plan and billing' })).toBeNull();
+  });
+
   it('links the offer and the privacy policy of the cloud under the buy buttons', async () => {
     getAccount.mockResolvedValue(signedIn);
     render(<ProfileView />);

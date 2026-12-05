@@ -9,6 +9,7 @@ import {
   verifyAccountCode,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { EmptyLine, Page, Panel, Row } from './Page.tsx';
 
 export const paymentPollMs = 10_000;
 export const paymentWatchMs = 10 * 60_000;
@@ -176,7 +177,7 @@ function SignInForm({
 }
 
 function PaymentHistory({ payments }: { readonly payments: readonly CloudPayment[] }) {
-  if (payments.length === 0) return <p className="muted">No payments yet.</p>;
+  if (payments.length === 0) return <EmptyLine>No payments yet.</EmptyLine>;
   return (
     <table className="profile-payments">
       <thead>
@@ -375,38 +376,33 @@ function SignedIn({
   const signOut = useAction();
   return (
     <>
-      <section className="settings-group" aria-labelledby="profile-account">
-        <h2 id="profile-account" className="view-heading">
-          Account
-        </h2>
-        <p className="profile-email">{account.email ?? 'Signed in'}</p>
-        <p className="profile-plan">{planLine(account)}</p>
+      <Panel id="profile-account" title="Account">
+        <Row label={<span className="profile-email">{account.email ?? 'Signed in'}</span>}>
+          <button
+            type="button"
+            disabled={signOut.pending}
+            onClick={() => {
+              signOut.perform(async () => {
+                onChange(await signOutOfAccount());
+              });
+            }}
+          >
+            Sign out
+          </button>
+        </Row>
+        {signOut.error !== null && <p role="alert">{signOut.error}</p>}
+      </Panel>
+      <Panel id="profile-billing" title="Plan and billing">
+        <Row label="Plan">
+          <span className="profile-plan">{planLine(account)}</span>
+        </Row>
         <BuyPro account={account} onChange={onChange} />
-      </section>
-      <section className="settings-group" aria-labelledby="profile-payments">
-        <h2 id="profile-payments" className="view-heading">
-          Payments
-        </h2>
+        <h3 className="panel-subheading">Payments</h3>
         <PaymentHistory payments={account.payments ?? []} />
-      </section>
-      <section className="settings-group" aria-labelledby="profile-boards">
-        <h2 id="profile-boards" className="view-heading">
-          Signed-in boards
-        </h2>
+      </Panel>
+      <Panel id="profile-boards" title="Signed-in boards">
         <SignedInBoards sessions={account.sessions ?? []} onChange={onChange} />
-      </section>
-      <button
-        type="button"
-        disabled={signOut.pending}
-        onClick={() => {
-          signOut.perform(async () => {
-            onChange(await signOutOfAccount());
-          });
-        }}
-      >
-        Sign out
-      </button>
-      {signOut.error !== null && <p role="alert">{signOut.error}</p>}
+      </Panel>
     </>
   );
 }
@@ -438,8 +434,13 @@ export function ProfileView() {
   }, [change]);
 
   return (
-    <div className="view-page profile">
-      <h1 className="view-title">Profile</h1>
+    <Page
+      title="Profile"
+      subtitle={
+        account?.offline === true ? 'The cloud is unreachable; this is the last known state.' : null
+      }
+      className="profile"
+    >
       {account === null ? (
         <p
           className={loadError === null ? 'muted' : undefined}
@@ -449,24 +450,24 @@ export function ProfileView() {
         </p>
       ) : (
         <>
-          {account.offline && (
-            <p className="muted">The cloud is unreachable; this is the last known state.</p>
-          )}
           {account.viewer === 'remote' ? (
-            <>
-              <p className="profile-plan">
-                {account.signedIn ? planLine(account) : 'Not signed in'}
-              </p>
-              <p className="muted">{"Manage your account on the board's own machine."}</p>
-            </>
+            <Panel id="profile-account" title="Account">
+              <Row label="Plan" hint="Manage your account on the board's own machine.">
+                <span className="profile-plan">
+                  {account.signedIn ? planLine(account) : 'Not signed in'}
+                </span>
+              </Row>
+            </Panel>
           ) : account.signedIn ? (
             <SignedIn account={account} onChange={change} />
           ) : (
-            <SignInForm account={account} onChange={change} />
+            <Panel id="profile-account" title="Account">
+              <SignInForm account={account} onChange={change} />
+            </Panel>
           )}
           <CloudNote account={account} />
         </>
       )}
-    </div>
+    </Page>
   );
 }
