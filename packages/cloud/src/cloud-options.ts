@@ -34,6 +34,14 @@ export interface CloudOptions {
   readonly trialDays: number;
   readonly plans: readonly Plan[];
   readonly smtp: SmtpSettings;
+  readonly yookassa: YooKassaShop | null;
+  readonly yookassaTest: boolean;
+  readonly npdEnabled: boolean;
+}
+
+export interface YooKassaShop {
+  readonly shopId: string;
+  readonly secretKey: string;
 }
 
 export const defaultPlans: readonly Plan[] = [
@@ -56,7 +64,30 @@ export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
     trialDays: trialDaysOf(textOf(env, 'CLOUD_TRIAL_DAYS')),
     plans: plansOf(textOf(env, 'CLOUD_PLANS')),
     smtp: smtpOf(env),
+    yookassa: yookassaShopOf(env),
+    yookassaTest: switchOf(env, 'YOOKASSA_TEST'),
+    npdEnabled: switchOf(env, 'NPD_ENABLED'),
   };
+}
+
+function yookassaShopOf(env: NodeJS.ProcessEnv): YooKassaShop | null {
+  const shopId = textOf(env, 'YOOKASSA_SHOP_ID');
+  const secretKey = textOf(env, 'YOOKASSA_SECRET_KEY');
+  if (shopId === undefined && secretKey === undefined) return null;
+  if (secretKey === undefined) {
+    throw new CloudSettingInvalid('YOOKASSA_SECRET_KEY must be set when YOOKASSA_SHOP_ID is');
+  }
+  if (shopId === undefined) {
+    throw new CloudSettingInvalid('YOOKASSA_SHOP_ID must be set when YOOKASSA_SECRET_KEY is');
+  }
+  return { shopId, secretKey };
+}
+
+function switchOf(env: NodeJS.ProcessEnv, name: string): boolean {
+  const raw = textOf(env, name);
+  if (raw === undefined || raw === 'false') return false;
+  if (raw === 'true') return true;
+  throw new CloudSettingInvalid(`${name} must be true or false, got ${raw}`);
 }
 
 export function readSigningKey(path: string): KeyObject {

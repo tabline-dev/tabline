@@ -36,6 +36,9 @@ describe('cloud settings from the environment', () => {
         security: 'starttls',
         from: 'Tracker <noreply@cloud.example>',
       },
+      yookassa: null,
+      yookassaTest: false,
+      npdEnabled: false,
     });
   });
 
@@ -76,7 +79,43 @@ describe('cloud settings from the environment', () => {
         user: 'mailer',
         password: 'secret',
       },
+      yookassa: null,
+      yookassaTest: false,
+      npdEnabled: false,
     });
+  });
+
+  it('takes the YooKassa shop, its test mode and receipts from the environment', () => {
+    expect(
+      cloudOptionsOf({
+        ...required,
+        YOOKASSA_SHOP_ID: '123456',
+        YOOKASSA_SECRET_KEY: 'test_secret',
+        YOOKASSA_TEST: 'true',
+        NPD_ENABLED: 'true',
+      }),
+    ).toMatchObject({
+      yookassa: { shopId: '123456', secretKey: 'test_secret' },
+      yookassaTest: true,
+      npdEnabled: true,
+    });
+    expect(
+      cloudOptionsOf({ ...required, YOOKASSA_TEST: 'false', NPD_ENABLED: 'false' }),
+    ).toMatchObject({ yookassaTest: false, npdEnabled: false });
+  });
+
+  it('refuses a YooKassa shop id without a secret key and a key without a shop id', () => {
+    expect(() => cloudOptionsOf({ ...required, YOOKASSA_SHOP_ID: '123456' })).toThrow(
+      /YOOKASSA_SECRET_KEY/,
+    );
+    expect(() => cloudOptionsOf({ ...required, YOOKASSA_SECRET_KEY: 'secret' })).toThrow(
+      /YOOKASSA_SHOP_ID/,
+    );
+  });
+
+  it('refuses switches that are not true or false', () => {
+    expect(() => cloudOptionsOf({ ...required, YOOKASSA_TEST: 'yes' })).toThrow(/YOOKASSA_TEST/);
+    expect(() => cloudOptionsOf({ ...required, NPD_ENABLED: '1' })).toThrow(/NPD_ENABLED/);
   });
 
   it('refuses to start without a public URL, signing key, SMTP host or sender', () => {
