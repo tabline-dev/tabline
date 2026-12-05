@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
 import { AttachmentNotFound, AttachmentNotPending, TooManyAttachments } from './errors.ts';
-import { type Attachment, attachmentsPerEntryLimit } from './types.ts';
+import { type Attachment, attachmentsPerEntryLimit, fileSizeText } from './types.ts';
 
 export interface PendingAttachmentInput {
   readonly cardId: number;
@@ -15,6 +15,10 @@ export interface PendingAttachmentInput {
 export type AttachmentOwner =
   | { readonly kind: 'note'; readonly id: number }
   | { readonly kind: 'plan-item'; readonly id: number };
+
+export function attachmentLine(attachment: Attachment): string {
+  return `attachment: ${attachment.storedPath} (${attachment.mime}, ${fileSizeText(attachment.size)})`;
+}
 
 const ownerColumns = { note: 'note_id', 'plan-item': 'plan_item_id' } as const;
 

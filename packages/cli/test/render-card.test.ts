@@ -1,4 +1,4 @@
-import type { CardView, Note, PlanItem } from '@tracker/core';
+import type { Attachment, CardView, Note, PlanItem } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { renderCard, truncationMarker } from '../src/render-card.ts';
 
@@ -65,6 +65,44 @@ describe('renderCard', () => {
         'Notes:',
         '- 2026-11-27 10:00 UTC you: Check Safari',
         '- 2026-11-27 10:00 UTC session 01234567: Patched cookie path',
+      ].join('\n'),
+    );
+  });
+
+  it('lists the files on a step and on a note by their absolute paths', () => {
+    const file = (name: string, mime: string, size: number): Attachment => ({
+      id: 1,
+      cardId: 12,
+      noteId: null,
+      planItemId: null,
+      name,
+      mime,
+      size,
+      storedPath: `/home/u/.tracker/attachments/12/ab12-${name}`,
+      createdAt: at,
+      createdBy: 'user',
+    });
+    const rendered = renderCard(
+      view({
+        items: [
+          {
+            ...item(1, 'Match the mockup', false),
+            attachments: [file('mockup.png', 'image/png', 240 * 1024)],
+          },
+        ],
+        notes: [{ ...note(1, 'user', 'Logs'), attachments: [file('log.txt', 'text/plain', 900)] }],
+      }),
+    );
+    expect(rendered).toContain(
+      [
+        '  [ ] 1. Match the mockup',
+        '    attachment: /home/u/.tracker/attachments/12/ab12-mockup.png (image/png, 240 KB)',
+      ].join('\n'),
+    );
+    expect(rendered).toContain(
+      [
+        '- 2026-11-27 10:00 UTC you: Logs',
+        '  attachment: /home/u/.tracker/attachments/12/ab12-log.txt (text/plain, 900 B)',
       ].join('\n'),
     );
   });

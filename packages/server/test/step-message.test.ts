@@ -32,6 +32,34 @@ describe('stepsMessage', () => {
     );
   });
 
+  it('gives the path of each file on a step under the step', () => {
+    const withFile = (position: number, text: string, name: string): PlanItem => ({
+      ...step(position, text),
+      attachments: [
+        {
+          id: position,
+          cardId: 6,
+          noteId: null,
+          planItemId: position * 10,
+          name,
+          mime: 'image/png',
+          size: 2048,
+          storedPath: `/home/u/.tracker/attachments/6/ab12-${name}`,
+          createdAt: '2026-12-05T10:00:00.000Z',
+          createdBy: 'user',
+        },
+      ],
+    });
+    expect(stepsMessage(6, [withFile(3, 'Match it', 'mockup.png')], 'chosen-steps')).toBe(
+      'Work on step 3 of tracker card #6 and keep the card current: Match it\n  attachment: /home/u/.tracker/attachments/6/ab12-mockup.png (image/png, 2 KB)\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
+    );
+    expect(
+      stepsMessage(6, [withFile(2, 'Patch', 'a.png'), step(4, 'Ship')], 'open-steps'),
+    ).toContain(
+      '\n2. Patch\n  attachment: /home/u/.tracker/attachments/6/ab12-a.png (image/png, 2 KB)\n4. Ship\n',
+    );
+  });
+
   it('asks for several chosen steps as a numbered list', () => {
     expect(stepsMessage(6, [step(3, 'Patch'), step(5, 'Ship')], 'chosen-steps')).toBe(
       'Work on these steps of tracker card #6, in order, and keep the card current:\n3. Patch\n5. Ship\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',

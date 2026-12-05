@@ -1,4 +1,11 @@
-import { type CardView, type Note, type PlanItem, userAuthor } from '@tracker/core';
+import {
+  type Attachment,
+  attachmentLine,
+  type CardView,
+  type Note,
+  type PlanItem,
+  userAuthor,
+} from '@tracker/core';
 
 export interface RenderOptions {
   readonly recentNotes?: number;
@@ -19,13 +26,19 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
     view.items.length === 0
       ? 'Plan: empty'
       : `Plan (${String(doneCount)}/${String(view.items.length)} done):`,
-    ...view.items.map((item) => `  ${formatPlanItem(item)}`),
+    ...view.items.flatMap((item) => [
+      `  ${formatPlanItem(item)}`,
+      ...attachmentLines(item.attachments, '    '),
+    ]),
     ...(notes.length === 0
       ? []
       : [
           '',
           notes.length < view.notes.length ? 'Recent notes:' : 'Notes:',
-          ...notes.map(formatNote),
+          ...notes.flatMap((note) => [
+            formatNote(note),
+            ...attachmentLines(note.attachments, '  '),
+          ]),
         ]),
   ];
   return truncate(lines.join('\n'), options.maxLength);
@@ -33,6 +46,10 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
 
 export function formatPlanItem(item: PlanItem): string {
   return `[${item.done ? 'x' : ' '}] ${String(item.position)}. ${item.text}`;
+}
+
+function attachmentLines(attachments: readonly Attachment[], indent: string): string[] {
+  return attachments.map((attachment) => `${indent}${attachmentLine(attachment)}`);
 }
 
 function formatNote(note: Note): string {

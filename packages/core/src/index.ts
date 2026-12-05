@@ -1,5 +1,6 @@
 export {
   type AttachmentOwner,
+  attachmentLine,
   attachmentsOf,
   getAttachment,
   type PendingAttachmentInput,

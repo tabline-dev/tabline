@@ -1,4 +1,4 @@
-import type { PlanItem } from '@tracker/core';
+import { attachmentLine, type PlanItem } from '@tracker/core';
 
 export type StepsChoice = 'open-steps' | 'chosen-steps';
 
@@ -21,8 +21,16 @@ function pastableText(text: string): string {
     .trim();
 }
 
+function withAttachments(line: string, step: PlanItem): string {
+  return [line, ...step.attachments.map((attachment) => `  ${attachmentLine(attachment)}`)].join(
+    '\n',
+  );
+}
+
 function numbered(steps: readonly PlanItem[]): string {
-  return steps.map((step) => `${String(step.position)}. ${pastableText(step.text)}`).join('\n');
+  return steps
+    .map((step) => withAttachments(`${String(step.position)}. ${pastableText(step.text)}`, step))
+    .join('\n');
 }
 
 const progressRequest =
@@ -32,7 +40,10 @@ function workRequest(cardId: number, steps: readonly PlanItem[], choice: StepsCh
   const card = `tracker card #${String(cardId)}`;
   const [onlyStep] = steps;
   if (choice === 'chosen-steps' && steps.length === 1 && onlyStep !== undefined) {
-    return `Work on step ${String(onlyStep.position)} of ${card} and keep the card current: ${pastableText(onlyStep.text)}`;
+    return withAttachments(
+      `Work on step ${String(onlyStep.position)} of ${card} and keep the card current: ${pastableText(onlyStep.text)}`,
+      onlyStep,
+    );
   }
   const which = choice === 'open-steps' ? 'the open steps' : 'these steps';
   return `Work on ${which} of ${card}, in order, and keep the card current:\n${numbered(steps)}`;
