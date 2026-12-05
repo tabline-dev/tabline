@@ -32,6 +32,7 @@ import { startLoadingSystemTerminalTheme } from '../workbench/use-system-termina
 import { cardIdFromHash, useTabs } from '../workbench/use-tabs.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
 import { useView } from '../workbench/use-view.ts';
+import { hashAfterChange } from '../workbench/view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
 import { DashboardView } from './DashboardView.tsx';
@@ -97,6 +98,31 @@ function useTabsFollowingSessions(
   }, [allCards, hadStoredTabs]);
 }
 
+function useAddressedCardOpening(placeIsKnown: boolean, open: (cardId: number) => void): void {
+  const [cardIdOnLoad] = useState(() => cardIdFromHash(window.location.hash));
+  const waitingCardId = useRef(cardIdOnLoad);
+  const openNow = useEffectEvent(open);
+  const placeIsKnownNow = useEffectEvent(() => placeIsKnown);
+  useEffect(() => {
+    const cardId = waitingCardId.current;
+    if (!placeIsKnown || cardId === null) return;
+    waitingCardId.current = null;
+    openNow(cardId);
+  }, [placeIsKnown]);
+  useEffect(() => {
+    const follow = (event: HashChangeEvent) => {
+      const cardId = cardIdFromHash(hashAfterChange(event));
+      if (cardId === null) return;
+      if (placeIsKnownNow()) openNow(cardId);
+      else waitingCardId.current = cardId;
+    };
+    window.addEventListener('hashchange', follow);
+    return () => {
+      window.removeEventListener('hashchange', follow);
+    };
+  }, []);
+}
+
 export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
   const spaceId = useStoredSetting(spaceSetting);
@@ -129,9 +155,8 @@ export function Workbench() {
     },
     [spaceId, spaces, projects, loadedCards, space],
   );
-  const [addressedCardId, setAddressedCardId] = useState(() =>
-    cardIdFromHash(window.location.hash),
-  );
+  const placeIsKnown =
+    loadedCards !== null && (spaceId === null || (spaces !== null && projects !== null));
   const {
     tabs,
     openCardIds,
@@ -145,7 +170,7 @@ export function Workbench() {
   } = useTabs(view, {
     spaceKey: spaceKeyOf(spaceId),
     isShown: tabIsInChosenSpace,
-    onAddressed: setAddressedCardId,
+    followsAddress: false,
   });
   useEffect(() => {
     if (spaces !== null) keepSpaces(spaces.map((known) => spaceKeyOf(known.id)));
@@ -218,16 +243,7 @@ export function Workbench() {
     }
     openCard(cardId, spaceKeyOf(shownInSpace));
   };
-  const placeIsKnown =
-    loadedCards !== null && (spaceId === null || (spaces !== null && projects !== null));
-  const openAddressedCard = useEffectEvent((cardId: number) => {
-    openInEditor(cardId);
-  });
-  useEffect(() => {
-    if (addressedCardId === null || !placeIsKnown) return;
-    setAddressedCardId(null);
-    openAddressedCard(addressedCardId);
-  }, [addressedCardId, placeIsKnown]);
+  useAddressedCardOpening(placeIsKnown, openInEditor);
   const openSessionList = (highlightedSessionId: string | null) => {
     setPickerOpen(false);
     setSessionListRequest({ highlightedSessionId });

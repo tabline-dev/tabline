@@ -223,22 +223,12 @@ describe('useTabs in a space', () => {
     expect(storedTabs()).toEqual({ open: [1, 2], activeBySpace: { all: 1, 1: 1 } });
   });
 
-  it('hands a card put in the address to the given opener instead of opening it here', () => {
-    const opened: number[] = [];
-    const { result } = renderHook(() =>
-      useTabs('sessions', {
-        spaceKey: spaceKeyOf(1),
-        isShown: workTabs,
-        onAddressed: (cardId) => {
-          opened.push(cardId);
-        },
-      }),
-    );
+  it('leaves a card put in the address to its caller when it does not follow the address', () => {
+    const { result } = renderHook(() => useTabs('sessions', { followsAddress: false }));
     act(() => {
       window.history.pushState(null, '', '/board#card/2');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
-    expect(opened).toEqual([2]);
     expect(result.current.openCardIds).toEqual([]);
   });
 

@@ -51,11 +51,11 @@ export interface Tabs {
 export interface TabsPlace {
   readonly spaceKey?: SpaceKey;
   readonly isShown?: (cardId: number) => boolean;
-  readonly onAddressed?: (cardId: number) => void;
+  readonly followsAddress?: boolean;
 }
 
 export function useTabs(view: ViewName = 'sessions', place: TabsPlace = {}): Tabs {
-  const { spaceKey = everySpaceKey, isShown = everyTab, onAddressed } = place;
+  const { spaceKey = everySpaceKey, isShown = everyTab, followsAddress = true } = place;
   const [hadStoredTabs] = useState(() => readStored(tabsKey) !== null);
   const [state, dispatch] = useReducer(tabsReducer, spaceKey, initialTabs);
   const tabs = useMemo(() => shownTabsOf(state, spaceKey, isShown), [state, spaceKey, isShown]);
@@ -66,10 +66,10 @@ export function useTabs(view: ViewName = 'sessions', place: TabsPlace = {}): Tab
     mirrorIntoAddress(hashOfView(view, tabs.active));
   }, [view, tabs.active]);
   const openAddressed = useEffectEvent((cardId: number) => {
-    if (onAddressed === undefined) dispatch({ type: 'open', cardId, spaceKey });
-    else onAddressed(cardId);
+    dispatch({ type: 'open', cardId, spaceKey });
   });
   useEffect(() => {
+    if (!followsAddress) return undefined;
     const follow = (event: HashChangeEvent) => {
       const cardId = cardIdFromHash(hashAfterChange(event));
       if (cardId !== null) openAddressed(cardId);
@@ -78,7 +78,7 @@ export function useTabs(view: ViewName = 'sessions', place: TabsPlace = {}): Tab
     return () => {
       window.removeEventListener('hashchange', follow);
     };
-  }, []);
+  }, [followsAddress]);
   const [openedByUser, setOpenedByUser] = useState<ReadonlySet<number>>(() => new Set());
   const openCard = useCallback(
     (cardId: number, inSpace: SpaceKey = spaceKey) => {
