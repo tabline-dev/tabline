@@ -1,30 +1,18 @@
 import { type Note, numberNotes } from '@tracker/core/types';
-import { useRef, useState } from 'react';
-import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
+import { useRef } from 'react';
+import type { UploadFile } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
 import { dateTime } from '../time.ts';
-import { type ReferenceLinks, referenceSegments } from '../workbench/references.ts';
-import { useDictation } from '../workbench/use-dictation.ts';
+import type { ReferenceLinks } from '../workbench/references.ts';
 import {
   type ReferenceHighlight,
   useReferenceHighlight,
 } from '../workbench/use-reference-highlight.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
-import {
-  AttachButton,
-  AttachmentList,
-  attachableFieldProps,
-  PendingUploadList,
-} from './Attachments.tsx';
-import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
-import {
-  DictateButton,
-  DictationNotice,
-  dictatedField,
-  stopDictationOnEscape,
-} from './Dictation.tsx';
-import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
+import { AttachmentList } from './Attachments.tsx';
+import { ComposeField } from './ComposeField.tsx';
+import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
@@ -35,18 +23,6 @@ export interface NotesFeedProps {
   readonly highlight?: ReferenceHighlight | null;
 }
 
-function NoteBody({
-  body,
-  links,
-}: {
-  readonly body: string;
-  readonly links: ReferenceLinks | undefined;
-}) {
-  const segments = links === undefined ? [] : referenceSegments(body, links.exists);
-  if (links === undefined || segments.every(({ reference }) => reference === null)) return body;
-  return <ReferenceText segments={segments} onFollow={links.follow} />;
-}
-
 export function NotesFeed({
   notes,
   onAdd,
@@ -55,13 +31,6 @@ export function NotesFeed({
   links,
   highlight = null,
 }: NotesFeedProps) {
-  const [body, setBody] = useState('');
-  const files = usePendingUploads(onUpload);
-  const attachable = onUpload !== undefined;
-  const dictation = useDictation(body, setBody);
-  const dictated = dictatedField(dictation, body);
-  const toolCount = Number(attachable) + Number(dictation.available);
-  const offersAdd = dictated.value.trim() !== '' || files.uploads.length > 0;
   const list = useRef<HTMLUListElement>(null);
   const noteField = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
@@ -81,60 +50,17 @@ export function NotesFeed({
           );
     (nextDelete ?? noteField.current)?.focus();
   };
-  const addNote = () => {
-    const trimmed = dictated.value.trim();
-    if (!files.canSave(trimmed)) return;
-    dictation.commitInterim();
-    onAdd(trimmed, files.attachmentIds).then(
-      () => {
-        setBody('');
-        files.clear();
-      },
-      () => undefined,
-    );
-  };
   return (
     <div>
-      <form
-        className="compose"
-        onSubmit={(event) => {
-          event.preventDefault();
-          addNote();
-        }}
-      >
-        <div className="compose-input" data-tools={toolCount}>
-          <AutoGrowTextArea
-            ref={noteField}
-            aria-label="New note"
-            placeholder="Write a note"
-            className={`compose-field${offersAdd ? ' compose-field-with-button' : ''}${dictated.className}`}
-            value={dictated.value}
-            onEnter={addNote}
-            onChange={(event) => {
-              dictation.interrupt();
-              setBody(event.target.value);
-            }}
-            onKeyDown={stopDictationOnEscape(dictation)}
-            {...(attachable ? attachableFieldProps(files.add) : {})}
-          />
-          {offersAdd && (
-            <button
-              type="submit"
-              className="compose-button"
-              disabled={!files.canSave(dictated.value)}
-              title={files.blockedReason ?? undefined}
-            >
-              Add note
-            </button>
-          )}
-          <span className="compose-tools">
-            {dictation.available && <DictateButton dictation={dictation} />}
-            {attachable && <AttachButton onFiles={files.add} />}
-          </span>
-        </div>
-        {dictation.available && <DictationNotice dictation={dictation} />}
-        <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
-      </form>
+      <ComposeField
+        ref={noteField}
+        label="New note"
+        placeholder="Write a note"
+        submitLabel="Add note"
+        cleanText={(text) => text.trim()}
+        onAdd={onAdd}
+        onUpload={onUpload}
+      />
       {notes.length === 0 ? (
         <p className="muted">No notes yet.</p>
       ) : (
@@ -166,7 +92,7 @@ export function NotesFeed({
                   </button>
                 )}
               </div>
-              <NoteBody body={note.body} links={links} />
+              {linkedText(note.body, links) ?? note.body}
               <AttachmentList attachments={note.attachments} />
               {flash !== null && number === flash.number && <ReferenceFlash key={flash.key} />}
             </li>

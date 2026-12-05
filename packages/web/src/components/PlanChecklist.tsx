@@ -7,13 +7,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
+import type { UploadFile } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
-import { type ReferenceLinks, referenceSegments } from '../workbench/references.ts';
+import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
-import { useDictation } from '../workbench/use-dictation.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import {
   type ReferenceHighlight,
@@ -21,21 +20,10 @@ import {
 } from '../workbench/use-reference-highlight.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
-import {
-  AttachButton,
-  AttachmentList,
-  attachableFieldProps,
-  PendingUploadList,
-} from './Attachments.tsx';
-import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
-import {
-  DictateButton,
-  DictationNotice,
-  dictatedField,
-  stopDictationOnEscape,
-} from './Dictation.tsx';
+import { AttachmentList } from './Attachments.tsx';
+import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
-import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
+import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
 
@@ -165,13 +153,6 @@ function SessionRewordMark({ item }: { readonly item: PlanItem }) {
   );
 }
 
-function linkedTextOf(text: string, links: ReferenceLinks | undefined): ReactNode {
-  if (links === undefined) return undefined;
-  const segments = referenceSegments(text, links.exists);
-  if (segments.every(({ reference }) => reference === null)) return undefined;
-  return <ReferenceText segments={segments} onFollow={links.follow} />;
-}
-
 export function PlanChecklist({
   items,
   sendable,
@@ -250,7 +231,6 @@ export function PlanChecklist({
   const markedGap = movesStep(drag) ? drag.gap : null;
   const touch = useCoarsePointer();
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
-  const [newStep, setNewStep] = useState('');
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
   const newStepField = useRef<HTMLTextAreaElement>(null);
@@ -269,67 +249,18 @@ export function PlanChecklist({
           );
     (nextDelete ?? newStepField.current)?.focus();
   };
-  const files = usePendingUploads(onUpload);
-  const attachable = onUpload !== undefined;
-  const dictation = useDictation(newStep, setNewStep);
-  const dictated = dictatedField(dictation, newStep);
-  const toolCount = Number(attachable) + Number(dictation.available);
-  const offersAdd = dictated.value.trim() !== '' || files.uploads.length > 0;
-  const addNewStep = () => {
-    const text = singleLine(dictated.value);
-    if (!files.canSave(text)) return;
-    dictation.commitInterim();
-    onAdd(text, files.attachmentIds).then(
-      () => {
-        setNewStep('');
-        files.clear();
-      },
-      () => undefined,
-    );
-  };
   return (
     <div className="checklist">
       {stepInProgress === undefined && question}
-      <form
-        className="compose"
-        onSubmit={(event) => {
-          event.preventDefault();
-          addNewStep();
-        }}
-      >
-        <div className="compose-input" data-tools={toolCount}>
-          <AutoGrowTextArea
-            ref={newStepField}
-            aria-label="New step"
-            placeholder="Add a step"
-            className={`compose-field${offersAdd ? ' compose-field-with-button' : ''}${dictated.className}`}
-            value={dictated.value}
-            onEnter={addNewStep}
-            onChange={(event) => {
-              dictation.interrupt();
-              setNewStep(event.target.value);
-            }}
-            onKeyDown={stopDictationOnEscape(dictation)}
-            {...(attachable ? attachableFieldProps(files.add) : {})}
-          />
-          {offersAdd && (
-            <button
-              type="submit"
-              className="compose-button"
-              disabled={!files.canSave(singleLine(dictated.value))}
-              title={files.blockedReason ?? undefined}
-            >
-              Add step
-            </button>
-          )}
-          <span className="compose-tools">
-            {dictation.available && <DictateButton dictation={dictation} />}
-            {attachable && <AttachButton onFiles={files.add} />}
-          </span>
-        </div>
-        {dictation.available && <DictationNotice dictation={dictation} />}
-        <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
-      </form>
+      <ComposeField
+        ref={newStepField}
+        label="New step"
+        placeholder="Add a step"
+        submitLabel="Add step"
+        cleanText={singleLine}
+        onAdd={onAdd}
+        onUpload={onUpload}
+      />
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>
         {shown.map((item, index) => {
           const next = shown[index + 1];
@@ -454,7 +385,7 @@ export function PlanChecklist({
               <EditableText
                 wraps
                 value={item.text}
-                linkedValue={linkedTextOf(item.text, links)}
+                linkedValue={linkedText(item.text, links) ?? undefined}
                 label={`step ${String(item.position)}`}
                 onSave={(text) => {
                   onRename(item.id, text);
