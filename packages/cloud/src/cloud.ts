@@ -28,8 +28,8 @@ import { Refusal } from './refusal.ts';
 import { createReminders } from './reminders.ts';
 import {
   type ClientBuckets,
-  cloudCodesPerHour,
   codeHasherOf,
+  defaultNewAddressCodesPerHour,
   issueSignInCode,
   redeemSignInCode,
 } from './sign-in-codes.ts';
@@ -41,6 +41,7 @@ export interface CloudServerOptions {
   readonly port: number;
   readonly stateDir: string;
   readonly trialDays: number;
+  readonly newAddressCodesPerHour?: number;
   readonly signingKey: KeyObject;
   readonly mailer: Mailer;
   readonly now?: () => Date;
@@ -98,12 +99,18 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   });
 
   let cloudLimitToldUntil = 0;
+  const newAddressCodesPerHour = options.newAddressCodesPerHour ?? defaultNewAddressCodesPerHour;
 
   const requestCode = async (request: IncomingMessage): Promise<JsonObject> => {
     const body = await jsonBodyOf(request);
     const email = emailOf(body);
     const at = now();
-    const issued = issueSignInCode(db, hashCode, { email, ...clientBucketsOf(request), now: at });
+    const issued = issueSignInCode(db, hashCode, {
+      email,
+      ...clientBucketsOf(request),
+      now: at,
+      newAddressCodesPerHour,
+    });
     if (issued.kind === 'issued') {
       options.mailer.send(signInCodeMessage(email, issued.code)).catch((error: unknown) => {
         log(`tracker-cloud: a sign-in email was not sent: ${messageOf(error)}`);
@@ -111,7 +118,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     } else if (issued.kind === 'cloud_limited' && at.getTime() >= cloudLimitToldUntil) {
       cloudLimitToldUntil = at.getTime() + 60 * 60 * 1000;
       log(
-        `tracker-cloud: OWNER ACTION the cloud sent ${String(cloudCodesPerHour)} sign-in emails in the last hour and stopped sending more; check for abuse`,
+        `tracker-cloud: OWNER ACTION the cloud sent ${String(newAddressCodesPerHour)} sign-in emails to new addresses in the last hour and stopped sending more to new addresses; check for abuse`,
       );
     }
     return { sent: true };

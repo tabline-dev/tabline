@@ -15,6 +15,7 @@ try {
     port: options.port,
     stateDir: options.stateDir,
     trialDays: options.trialDays,
+    newAddressCodesPerHour: options.newAddressCodesPerHour,
     signingKey,
     mailer,
     publicUrl: options.publicUrl,

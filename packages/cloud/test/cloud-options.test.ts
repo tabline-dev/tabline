@@ -29,6 +29,7 @@ describe('cloud settings from the environment', () => {
       publicUrl: 'https://cloud.example',
       signingKeyPath: '/etc/tracker-cloud/signing.pem',
       trialDays: 14,
+      newAddressCodesPerHour: 300,
       plans: defaultPlans,
       smtp: {
         host: 'smtp.example',
@@ -58,6 +59,7 @@ describe('cloud settings from the environment', () => {
         CLOUD_HOST: '0.0.0.0',
         CLOUD_STATE_DIR: '/tmp/cloud',
         CLOUD_TRIAL_DAYS: '30',
+        CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR: '50',
         CLOUD_PLANS: '[{"id":"pro-6m","months":6,"price":"1500.00"}]',
         SMTP_PORT: '465',
         SMTP_USER: 'mailer',
@@ -70,6 +72,7 @@ describe('cloud settings from the environment', () => {
       publicUrl: 'https://cloud.example',
       signingKeyPath: '/etc/tracker-cloud/signing.pem',
       trialDays: 30,
+      newAddressCodesPerHour: 50,
       plans: [{ id: 'pro-6m', months: 6, price: '1500.00' }],
       smtp: {
         host: 'smtp.example',
@@ -143,6 +146,14 @@ describe('cloud settings from the environment', () => {
       expect(() => cloudOptionsOf({ ...required, CLOUD_TRIAL_DAYS: value })).toThrow(
         /CLOUD_TRIAL_DAYS/,
       );
+    }
+  });
+
+  it('refuses a cap on new sign-in emails that is not a whole number from 1', () => {
+    for (const value of ['0', '-1', '2.5', 'many', '100001']) {
+      expect(() =>
+        cloudOptionsOf({ ...required, CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR: value }),
+      ).toThrow(/CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR/);
     }
   });
 

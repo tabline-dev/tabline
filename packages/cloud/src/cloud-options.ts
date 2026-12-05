@@ -32,6 +32,7 @@ export interface CloudOptions {
   readonly publicUrl: string;
   readonly signingKeyPath: string;
   readonly trialDays: number;
+  readonly newAddressCodesPerHour: number;
   readonly plans: readonly Plan[];
   readonly smtp: SmtpSettings;
   readonly yookassa: YooKassaShop | null;
@@ -62,6 +63,7 @@ export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
     publicUrl: publicUrlOf(requiredText(env, 'CLOUD_PUBLIC_URL')),
     signingKeyPath: requiredText(env, 'CLOUD_SIGNING_KEY'),
     trialDays: trialDaysOf(textOf(env, 'CLOUD_TRIAL_DAYS')),
+    newAddressCodesPerHour: countOf(env, 'CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR', 300, 100_000),
     plans: plansOf(textOf(env, 'CLOUD_PLANS')),
     smtp: smtpOf(env),
     yookassa: yookassaShopOf(env),
@@ -208,4 +210,16 @@ function portOf(env: NodeJS.ProcessEnv, name: string, fallback: number): number 
     throw new CloudSettingInvalid(`${name} must be a port number, got ${raw}`);
   }
   return Number(raw);
+}
+
+function countOf(env: NodeJS.ProcessEnv, name: string, fallback: number, largest: number): number {
+  const raw = textOf(env, name);
+  if (raw === undefined) return fallback;
+  const count = /^\d{1,9}$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!(count >= 1 && count <= largest)) {
+    throw new CloudSettingInvalid(
+      `${name} must be a whole number from 1 to ${String(largest)}, got ${raw}`,
+    );
+  }
+  return count;
 }

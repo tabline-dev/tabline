@@ -9,7 +9,7 @@ export const triesPerCode = 5;
 export const failedVerificationsPerHour = 20;
 export const codesPerWideBucketHour = 50;
 export const failedVerificationsPerWideBucketHour = 200;
-export const cloudCodesPerHour = 300;
+export const defaultNewAddressCodesPerHour = 300;
 
 const hourMs = 60 * 60 * 1000;
 const codePattern = /^\d{6}$/;
@@ -37,6 +37,7 @@ export interface ClientBuckets {
 export interface CodeRequest extends ClientBuckets {
   readonly email: string;
   readonly now: Date;
+  readonly newAddressCodesPerHour: number;
 }
 
 export type IssuedCode =
@@ -56,7 +57,12 @@ export function issueSignInCode(
     if (codesSince(db, 'wide_ip', request.wideIp, since) >= codesPerWideBucketHour) {
       return { kind: 'limited' };
     }
-    if (allCodesSince(db, since) >= cloudCodesPerHour) return { kind: 'cloud_limited' };
+    if (
+      !hasAccount(db, request.email) &&
+      newAddressCodesSince(db, since) >= request.newAddressCodesPerHour
+    ) {
+      return { kind: 'cloud_limited' };
+    }
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     db.prepare(
       'INSERT INTO sign_in_code (email, code_hash, created_at, ip, wide_ip) VALUES (?, ?, ?, ?, ?)',
@@ -83,9 +89,16 @@ function codesSince(
   return row === undefined ? 0 : integer(row, 'issued');
 }
 
-function allCodesSince(db: DatabaseSync, since: number): number {
+function hasAccount(db: DatabaseSync, email: string): boolean {
+  return db.prepare('SELECT 1 FROM account WHERE email = ?').get(email) !== undefined;
+}
+
+function newAddressCodesSince(db: DatabaseSync, since: number): number {
   const row = db
-    .prepare('SELECT count(*) AS issued FROM sign_in_code WHERE created_at > ?')
+    .prepare(
+      `SELECT count(*) AS issued FROM sign_in_code
+       WHERE created_at > ? AND NOT EXISTS (SELECT 1 FROM account WHERE account.email = sign_in_code.email)`,
+    )
     .get(since);
   return row === undefined ? 0 : integer(row, 'issued');
 }

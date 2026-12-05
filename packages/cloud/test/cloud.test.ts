@@ -323,6 +323,22 @@ describe('limits for whole networks and the whole cloud', () => {
   });
 });
 
+describe('the cap on sign-in emails to new addresses', () => {
+  it('still sends codes to addresses that have an account', async () => {
+    const test = await startTestCloud({ newAddressCodesPerHour: 3 });
+    await signedIn(test, 'ann@example.com');
+    const sentBefore = test.mailer.sent.length;
+    for (let index = 0; index < 5; index += 1) {
+      await requestCode(test, `new${String(index)}@example.com`, `10.0.${String(index)}.1`);
+    }
+    expect(test.mailer.sent.length - sentBefore).toBe(3);
+    expect(test.logged.filter((line) => line.includes('OWNER ACTION'))).toHaveLength(1);
+    await requestCode(test, 'ann@example.com', '10.1.0.1');
+    expect(test.mailer.sent.at(-1)?.to).toBe('ann@example.com');
+    expect(test.mailer.sent.length - sentBefore).toBe(4);
+  });
+});
+
 describe('stored credentials', () => {
   it('keeps neither the sign-in code nor the device token in the clear', async () => {
     const test = await startTestCloud();
