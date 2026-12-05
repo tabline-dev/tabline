@@ -165,9 +165,6 @@ interface Setup {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const token = ensureToken(options.home);
   const db = openDatabase(databasePath(options.home));
-  sweepAttachments(db, (error) => {
-    logFailure(options.home, error);
-  });
   const env = options.env ?? process.env;
   const server = createServer();
   let port: number;
@@ -177,6 +174,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     db.close();
     throw error;
   }
+  sweepAttachments(db, (error) => {
+    logFailure(options.home, error);
+  });
   const changes = createChangeFeed(db, options.changePollMs ?? 500, (error) => {
     logFailure(options.home, error);
   });

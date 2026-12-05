@@ -5,7 +5,7 @@ import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 import { Transform, type TransformCallback } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { attachmentSizeLimit, attachmentsFolder, cardAttachmentsFolder } from '@tracker/core';
+import { attachmentSizeLimit } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 
 const storedNameLength = 80;
@@ -119,15 +119,15 @@ export interface StoredFile {
 }
 
 export async function storeUpload(
-  home: string,
+  attachmentsRoot: string,
   cardId: number,
   name: string,
   request: IncomingMessage,
 ): Promise<StoredFile> {
   const declared = Number(request.headers['content-length']);
   if (declared > attachmentSizeLimit) throw attachmentTooLarge();
-  privateFolder(attachmentsFolder(home));
-  const folder = cardAttachmentsFolder(home, cardId);
+  privateFolder(attachmentsRoot);
+  const folder = join(attachmentsRoot, String(cardId));
   privateFolder(folder);
   const fileName = `${randomBytes(8).toString('hex')}-${safeFileName(name)}`;
   const path = join(folder, fileName);

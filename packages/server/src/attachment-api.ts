@@ -3,6 +3,7 @@ import { rmSync, statSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   type Attachment,
+  attachmentsFolderOf,
   getAttachment,
   getCard,
   pendingAttachmentsOf,
@@ -39,14 +40,14 @@ export const attachmentRoutes: readonly Route[] = [
 ];
 
 async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
-  const { db, home, params, query, request } = context;
+  const { db, params, query, request } = context;
   const cardId = numberParam(params, 0);
   getCard(db, cardId);
   if (mediaTypeOf(request.headers['content-type']) !== 'application/octet-stream') {
     throw new HttpError(415, 'Send the file as application/octet-stream');
   }
   const name = displayFileName(query.get('name'));
-  const stored = await storeUpload(home, cardId, name, request);
+  const stored = await storeUpload(attachmentsFolderOf(db), cardId, name, request);
   try {
     const image = await sniffImage(stored.path);
     return created(

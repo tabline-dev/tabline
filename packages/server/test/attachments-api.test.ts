@@ -14,6 +14,7 @@ import {
   type Attachment,
   attachmentSizeLimit,
   type CardView,
+  openDatabase,
   recordPendingAttachment,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -474,6 +475,39 @@ describe('starting the board', () => {
     expect(ids).toEqual([kept.id, fresh.id]);
     expect(existsSync(stale.path)).toBe(false);
     expect(existsSync(kept.path)).toBe(true);
+  });
+
+  it('leaves every upload of the running board alone when a second board fails on its port', async () => {
+    const home = tempHome();
+    const { board, cardId } = await boardWithCard(await startTestServer({ home }));
+    const old = await uploaded(board, cardId, 'old.png', png);
+    board.seed
+      .prepare(
+        "UPDATE attachment SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 days') WHERE id = ?",
+      )
+      .run(old.id);
+    const inFlight = join(cardFolder(board, cardId), '0123456789abcdef-in-flight.bin');
+    writeFileSync(inFlight, 'half');
+    await expect(
+      startTestServer({ home, port: Number(new URL(board.url).port) }),
+    ).rejects.toThrow();
+    expect(existsSync(inFlight)).toBe(true);
+    expect(existsSync(old.path)).toBe(true);
+    expect((await served(board, old.id)).response.status).toBe(200);
+  });
+
+  it('keeps uploads beside the database the board reads them from when tracker.db is a link', async () => {
+    const home = tempHome();
+    const elsewhere = tempFolder('trk-real-db-');
+    openDatabase(join(elsewhere, 'tracker.db')).close();
+    symlinkSync(join(elsewhere, 'tracker.db'), join(home, 'tracker.db'));
+    const { board, cardId } = await boardWithCard(await startTestServer({ home }));
+    const file = await uploaded(board, cardId, 'shot.png', png);
+    expect(file.path.startsWith(join(elsewhere, 'attachments', String(cardId)))).toBe(true);
+    expect(existsSync(file.path)).toBe(true);
+    const answer = await served(board, file.id);
+    expect(answer.response.status).toBe(200);
+    expect(answer.data).toEqual(png);
   });
 
   it('removes files a crashed upload left without a record and keeps recorded ones', async () => {

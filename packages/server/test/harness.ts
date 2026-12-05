@@ -29,6 +29,7 @@ export interface TestServer {
 
 export interface TestServerOptions {
   readonly home?: string;
+  readonly port?: number;
   readonly webRoot?: string | null;
   readonly allowedOrigins?: readonly string[];
   readonly env?: NodeJS.ProcessEnv;
@@ -74,7 +75,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   const home = options.home ?? tempHome();
   const server = await startServer({
     home,
-    port: 0,
+    port: options.port ?? 0,
     webRoot: options.webRoot ?? null,
     allowedOrigins: options.allowedOrigins ?? [],
     changePollMs: 50,
