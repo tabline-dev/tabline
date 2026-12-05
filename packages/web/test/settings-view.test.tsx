@@ -101,14 +101,30 @@ describe('SettingsView', () => {
     ).toEqual([
       'Appearance',
       'Notifications',
-      'Telegram',
-      'Remote access',
       'Spaces',
       'Projects',
       'Session states',
       'Layout',
       'Keyboard shortcuts',
     ]);
+  });
+
+  it('leaves remote access and Telegram to the Remote view', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    expect(screen.queryByRole('region', { name: 'Telegram' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Remote access' })).toBeNull();
+    expect(getTelegramStatus).not.toHaveBeenCalled();
+  });
+
+  it('shows each group as a panel and each simple setting as a row', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const appearance = group('Appearance');
+    expect(appearance.classList.contains('panel')).toBe(true);
+    expect(
+      [...appearance.querySelectorAll('.row-label')].map((label) => label.textContent),
+    ).toEqual(['Theme', 'Text size', 'Terminal colors', 'Terminal scroll speed']);
+    expect(group('Notifications').querySelector('.row')).not.toBeNull();
+    expect(group('Layout').querySelector('.row')).not.toBeNull();
   });
 
   it('explains each session state next to its indicator', () => {

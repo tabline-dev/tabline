@@ -1,65 +1,30 @@
 import type { RemoteView, TunnelState } from '@tracker/core/types';
-import { useCallback, useEffect, useState } from 'react';
-import { getRemoteStatus, setRemoteEnabled } from '../api/client.ts';
-import { messageOf, useAction } from '../api/use-action.ts';
-import { RelayServerReadOnly, RelayServerSetting } from './RelayServerSetting.tsx';
+import { setRemoteEnabled } from '../api/client.ts';
+import { useAction } from '../api/use-action.ts';
+import { Row } from './Page.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import { Switch } from './Switch.tsx';
 
-export const remotePollMs = 3000;
-
-const tunnelLabels: Readonly<Record<TunnelState, string>> = {
+export const tunnelLabels: Readonly<Record<TunnelState, string>> = {
   off: 'Off',
   connecting: 'Connecting…',
   connected: 'Connected',
   reconnecting: 'Reconnecting…',
 };
 
-function useRemoteStatus() {
-  const [status, setStatus] = useState<RemoteView | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  useEffect(() => {
-    let active = true;
-    const load = () => {
-      getRemoteStatus().then(
-        (loaded) => {
-          if (!active) return;
-          setStatus(loaded);
-          setLoadError(null);
-        },
-        (error: unknown) => {
-          if (active) setLoadError(messageOf(error));
-        },
-      );
-    };
-    load();
-    const timer = setInterval(load, remotePollMs);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
-  const reload = useCallback(() => {
-    getRemoteStatus().then(setStatus, () => undefined);
-  }, []);
-  return { status, setStatus, loadError, reload };
+export interface RemoteAccessSettingProps {
+  readonly status: RemoteView;
+  readonly onStatus: (status: RemoteView) => void;
+  readonly onDeviceCount: (count: number) => void;
 }
 
-export function RemoteAccessSetting() {
-  const { status, setStatus, loadError, reload } = useRemoteStatus();
+export function RemoteAccessSetting({ status, onStatus, onDeviceCount }: RemoteAccessSettingProps) {
   const { error, perform } = useAction();
-  if (status === null) return <p className="muted">{loadError ?? 'Loading…'}</p>;
   if (status.viewer === 'remote') {
     return (
-      <>
-        <p className="muted">
-          Remote access and its devices are managed on the board's own machine.
-        </p>
-        <RelayServerReadOnly />
-      </>
+      <p className="muted">Remote access and its devices are managed on the board's own machine.</p>
     );
   }
-  const ownServer = <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />;
   if (!status.configured) {
     return (
       <>
@@ -68,40 +33,36 @@ export function RemoteAccessSetting() {
           <code>trk remote connect https://your-relay</code> on this machine.
         </p>
         {status.lastError !== null && <p className="muted">{status.lastError}</p>}
-        {ownServer}
       </>
     );
   }
   return (
     <>
-      <div className="settings-row">
-        <span className="settings-label">Relay</span>
+      <Row label="Relay">
         <span className="settings-project-path">{status.relayUrl}</span>
-      </div>
-      <div className="settings-row">
-        <span className="settings-label">Tunnel</span>
+      </Row>
+      <Row label="Tunnel" hint={status.lastError}>
         <span>{tunnelLabels[status.tunnel]}</span>
-        {status.lastError !== null && <span className="muted">{status.lastError}</span>}
-      </div>
-      <div className="settings-row">
+      </Row>
+      <Row label="Remote access" hint="Keep a tunnel to the relay open while the board runs">
         <Switch
           label="Remote access"
+          labelShown={false}
           description="Keep a tunnel to the relay open while the board runs"
           checked={status.enabled}
           onChange={(enabled) => {
             perform(async () => {
-              setStatus(await setRemoteEnabled(enabled));
+              onStatus(await setRemoteEnabled(enabled));
             });
           }}
         />
-      </div>
+      </Row>
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      <RemoteDevices />
-      {ownServer}
+      <RemoteDevices onCount={onDeviceCount} />
     </>
   );
 }

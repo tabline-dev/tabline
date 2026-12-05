@@ -36,6 +36,7 @@ import { DashboardView } from './DashboardView.tsx';
 import { type EditorTab, editorTabId } from './EditorTabs.tsx';
 import { ProfileView } from './ProfileView.tsx';
 import { RefusalToast } from './RefusalToast.tsx';
+import { RemoteView } from './RemoteView.tsx';
 import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
@@ -104,7 +105,7 @@ function useTabsFollowingSessions(
 export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
   const spaceId = useStoredSetting(spaceSetting);
-  const [view, setView] = useView();
+  const [view, setView, remoteFocus] = useView();
   const phone = usePhoneScreen();
   const { tabs, hadStoredTabs, openedByUser, openCard, addCard, closeCard, moveCard } =
     useTabs(view);
@@ -292,6 +293,11 @@ export function Workbench() {
               openInEditor(cardId, 'terminal');
             }}
           />
+        </main>
+      )}
+      {view === 'remote' && (
+        <main className="view view-scroll">
+          <RemoteView focusRequest={remoteFocus} />
         </main>
       )}
       {view === 'profile' && (

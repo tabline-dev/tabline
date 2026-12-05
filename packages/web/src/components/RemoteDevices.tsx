@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { listDevices, revokeDevice, startPairing } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { dateTime, timeSince } from '../time.ts';
+import { EmptyLine } from './Page.tsx';
 import { PairingQr } from './PairingQr.tsx';
 
 export const devicesPollMs = 3000;
@@ -130,8 +131,12 @@ function DeviceRow({
   );
 }
 
-export function RemoteDevices() {
+export function RemoteDevices({ onCount }: { readonly onCount: (count: number) => void }) {
   const { devices, loadError, forget } = useDevices();
+  const count = devices?.length ?? null;
+  useEffect(() => {
+    if (count !== null) onCount(count);
+  }, [count, onCount]);
   const [issued, setIssued] = useState<PairingLink | null>(null);
   const pairing = issued !== null && !pairedWith(issued, devices) ? issued : null;
   const { error, pending, perform } = useAction();
@@ -148,7 +153,7 @@ export function RemoteDevices() {
       {devices === null ? (
         <p className="muted">{loadError ?? 'Loading…'}</p>
       ) : devices.length === 0 ? (
-        <p className="muted">No device is paired.</p>
+        <EmptyLine>No device is paired.</EmptyLine>
       ) : (
         <ul className="settings-device-list">
           {devices.map((device) => (

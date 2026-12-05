@@ -27,6 +27,7 @@ import {
   saveRelayServer,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { Row } from './Page.tsx';
 
 export const relayJobPollMs = 1000;
 
@@ -76,12 +77,7 @@ function formOf(view: RelayServerView): ServerForm {
 }
 
 export function RelayServerReadOnly() {
-  return (
-    <section aria-label="Your own server" className="settings-server">
-      <h3>Your own server</h3>
-      <p className="muted">Set up the server on the board's own machine.</p>
-    </section>
-  );
+  return <p className="muted">Set up the server on the board's own machine.</p>;
 }
 
 export function RelayServerSetting({
@@ -149,12 +145,7 @@ export function RelayServerSetting({
   }, [running, reload, onChange]);
 
   if (view === null || keys === null) {
-    return (
-      <section aria-label="Your own server" className="settings-server">
-        <h3>Your own server</h3>
-        <p className="muted">{loadError ?? 'Loading…'}</p>
-      </section>
-    );
+    return <p className="muted">{loadError ?? 'Loading…'}</p>;
   }
 
   const save = (event: SyntheticEvent) => {
@@ -183,8 +174,7 @@ export function RelayServerSetting({
   const confirmed = settings !== null && view.hostKey !== null;
 
   return (
-    <section aria-label="Your own server" className="settings-server">
-      <h3>Your own server</h3>
+    <div className="settings-server">
       <StatusLine view={view} tunnel={tunnel} />
       <form className="server-form" aria-label="Server settings" onSubmit={save}>
         <TextField label="Server address" value={form.host} onChange={field('host')} />
@@ -217,13 +207,16 @@ export function RelayServerSetting({
         </div>
       </form>
       {settings !== null && (
-        <div className="settings-row">
-          <span className="settings-label">Host key</span>
-          {view.hostKey === null ? (
-            <span className="muted">Not confirmed yet</span>
-          ) : (
-            <span className="settings-project-path">{`${view.hostKey.fingerprint} (${view.hostKey.type})`}</span>
-          )}
+        <Row
+          label="Host key"
+          hint={
+            view.hostKey === null ? (
+              'Not confirmed yet'
+            ) : (
+              <span className="settings-project-path">{`${view.hostKey.fingerprint} (${view.hostKey.type})`}</span>
+            )
+          }
+        >
           <button
             type="button"
             disabled={pending || running}
@@ -235,7 +228,7 @@ export function RelayServerSetting({
           >
             {view.hostKey === null ? 'Fetch host key' : 'Fetch again'}
           </button>
-        </div>
+        </Row>
       )}
       {offer !== null && settings !== null && (
         <HostKeyDialog
@@ -299,7 +292,7 @@ export function RelayServerSetting({
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }
 

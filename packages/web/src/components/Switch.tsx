@@ -3,15 +3,17 @@ export interface SwitchProps {
   readonly description: string;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
+  readonly labelShown?: boolean;
 }
 
-export function Switch({ label, description, checked, onChange }: SwitchProps) {
+export function Switch({ label, description, checked, onChange, labelShown = true }: SwitchProps) {
   return (
     <button
       type="button"
       role="switch"
       className="pane-switch"
       aria-checked={checked}
+      {...(labelShown ? {} : { 'aria-label': label })}
       title={description}
       onClick={() => {
         onChange(!checked);
@@ -20,7 +22,7 @@ export function Switch({ label, description, checked, onChange }: SwitchProps) {
       <span className="pane-switch-track" aria-hidden="true">
         <span className="pane-switch-thumb" />
       </span>
-      {label}
+      {labelShown && label}
     </button>
   );
 }

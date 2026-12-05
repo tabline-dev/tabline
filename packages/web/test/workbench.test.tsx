@@ -34,6 +34,7 @@ const client = vi.hoisted(() => ({
   setRemoteEnabled: vi.fn(),
   getRelayServer: vi.fn(() => new Promise(() => undefined)),
   listSshKeys: vi.fn(() => new Promise(() => undefined)),
+  listDevices: vi.fn(() => new Promise(() => undefined)),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),
@@ -887,6 +888,38 @@ describe('Workbench views', () => {
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
     expect(window.location.hash).toBe('#card/1');
     expect(screen.getByRole('contentinfo')).toBeDefined();
+  });
+
+  it('opens the Remote view from the activity bar with the view in the address', async () => {
+    client.getRemoteStatus.mockReturnValue(new Promise(() => undefined));
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(view('Remote'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Remote' })).toBeDefined();
+    expect(screen.getByRole('region', { name: 'Telegram' })).toBeDefined();
+    expect(window.location.hash).toBe('#remote');
+  });
+
+  it('opens the Remote view at the panel a link names', async () => {
+    client.getRemoteStatus.mockReturnValue(new Promise(() => undefined));
+    render(<Workbench />);
+    await cardsLoaded();
+    act(() => {
+      window.history.pushState(null, '', '/#remote/telegram');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(currentView()).toBe('Remote');
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Telegram' }));
+    expect(window.location.hash).toBe('#remote');
+  });
+
+  it('opens the Remote panel named in the address it starts from', async () => {
+    client.getRemoteStatus.mockReturnValue(new Promise(() => undefined));
+    window.history.replaceState(null, '', '/#remote/server');
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(currentView()).toBe('Remote');
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Your own server' }));
   });
 
   it('opens on the view named in the address and follows the address', async () => {

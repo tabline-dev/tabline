@@ -17,6 +17,7 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
+import { Row } from './Page.tsx';
 import { instructionsTakeEffect } from './SessionTelegramSection.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
@@ -232,10 +233,9 @@ function SignedIn({
 }) {
   return (
     <>
-      <div className="settings-row">
-        <span>{signedInLine(account)}</span>
+      <Row label={signedInLine(account)}>
         <DisconnectButton onStatus={onStatus} />
-      </div>
+      </Row>
       <ReplyInstructions />
       <BotProfileSetting />
     </>
@@ -253,14 +253,14 @@ const remoteStateLines: Readonly<Record<TelegramState, string>> = {
 function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) {
   return (
     <>
-      <div className="settings-row">
-        <span>
-          {status.state === 'signed-in'
+      <Row
+        label={
+          status.state === 'signed-in'
             ? signedInLine(status.account)
-            : remoteStateLines[status.state]}
-        </span>
-      </div>
-      <p className="muted">Sign in or disconnect Telegram on the board's own machine</p>
+            : remoteStateLines[status.state]
+        }
+        hint="Sign in or disconnect Telegram on the board's own machine"
+      />
       {status.state === 'signed-in' && (
         <>
           <ReplyInstructions />
@@ -333,8 +333,7 @@ function SessionExpired({ onStatus }: { readonly onStatus: StatusChange }) {
   const [signingIn, setSigningIn] = useState(false);
   if (signingIn) return <SignInForm onStatus={onStatus} />;
   return (
-    <div className="settings-row">
-      <span>Telegram signed this board out.</span>
+    <Row label="Telegram signed this board out.">
       <button
         type="button"
         onClick={() => {
@@ -344,7 +343,7 @@ function SessionExpired({ onStatus }: { readonly onStatus: StatusChange }) {
         Sign in again
       </button>
       <DisconnectButton onStatus={onStatus} />
-    </div>
+    </Row>
   );
 }
 
@@ -388,8 +387,15 @@ function TelegramStep({
   }
 }
 
-export function TelegramSetting() {
+export function TelegramSetting({
+  onStatus,
+}: {
+  readonly onStatus?: (status: TelegramStatus) => void;
+}) {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
+  useEffect(() => {
+    if (status !== null) onStatus?.(status);
+  }, [status, onStatus]);
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
@@ -406,9 +412,6 @@ export function TelegramSetting() {
   }, []);
   return (
     <>
-      <p className="muted">
-        Signing in with your Telegram account lets the board give each session its own bot.
-      </p>
       {status === null ? (
         loadError === null ? (
           <p className="muted">Loading…</p>
