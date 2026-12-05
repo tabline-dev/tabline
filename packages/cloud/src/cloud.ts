@@ -9,6 +9,7 @@ import {
   planOf,
   signInAccount,
 } from './accounts.ts';
+import { rateLimitBucketOf } from './address-buckets.ts';
 import { openCloudDatabase } from './database.ts';
 import {
   createDeviceSession,
@@ -80,7 +81,8 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     const code = typeof body['code'] === 'string' ? body['code'].trim() : '';
     const deviceName = deviceNameOf(body);
     const at = now();
-    if (!redeemSignInCode(db, hashCode, email, code, at)) throw new Refusal(400, wrongCode);
+    const attempt = { email, code, ip: clientIpOf(request), now: at };
+    if (!redeemSignInCode(db, hashCode, attempt)) throw new Refusal(400, wrongCode);
     const account = signInAccount(db, email, options.trialDays, at);
     return { token: createDeviceSession(db, account.id, deviceName, at) };
   };
@@ -219,9 +221,9 @@ function clientIpOf(request: IncomingMessage): string {
   const forwarded = request.headers['x-real-ip'];
   if (loopbackAddresses.has(peer) && typeof forwarded === 'string') {
     const given = forwarded.trim();
-    if (isIP(given) !== 0) return given;
+    if (isIP(given) !== 0) return rateLimitBucketOf(given);
   }
-  return peer;
+  return rateLimitBucketOf(peer);
 }
 
 async function jsonBodyOf(request: IncomingMessage): Promise<JsonObject> {

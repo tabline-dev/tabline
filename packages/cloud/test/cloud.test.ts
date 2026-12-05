@@ -118,8 +118,12 @@ function verify(
   email: string,
   code: string,
   deviceName = 'tracker board on laptop',
+  realIp?: string,
 ) {
-  return call(test, 'POST', '/v1/sign-in/verify', { body: { email, code, deviceName } });
+  return call(test, 'POST', '/v1/sign-in/verify', {
+    body: { email, code, deviceName },
+    ...(realIp === undefined ? {} : { realIp }),
+  });
 }
 
 async function signedIn(
@@ -191,6 +195,27 @@ describe('asking for a sign-in code', () => {
     expect(test.mailer.sent).toHaveLength(5);
     await requestCode(test, 'user9@example.com', '203.0.113.8');
     expect(test.mailer.sent).toHaveLength(6);
+  });
+
+  it('counts every IPv6 address of one /64 network as one browser', async () => {
+    const test = await startTestCloud();
+    for (let index = 1; index <= 7; index += 1) {
+      await requestCode(test, `user${String(index)}@example.com`, `2001:db8::${String(index)}`);
+    }
+    expect(test.mailer.sent).toHaveLength(5);
+    await requestCode(test, 'user9@example.com', '2001:db8:0:1::1');
+    expect(test.mailer.sent).toHaveLength(6);
+  });
+
+  it('counts an IPv4-mapped IPv6 address as its IPv4 address', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 3; index += 1) {
+      await requestCode(test, `user${String(index)}@example.com`, '203.0.113.7');
+    }
+    for (let index = 3; index < 6; index += 1) {
+      await requestCode(test, `user${String(index)}@example.com`, '::ffff:203.0.113.7');
+    }
+    expect(test.mailer.sent).toHaveLength(5);
   });
 
   it('takes the browser address from the socket when there is no X-Real-IP', async () => {
@@ -303,6 +328,48 @@ describe('signing in with the code', () => {
       body: { error: 'Give the device a name of up to 100 characters' },
     });
     expect((await verify(test, 'ann@example.com', code)).status).toBe(200);
+  });
+});
+
+describe('guessing codes from one browser', () => {
+  it('stops checking codes after twenty wrong ones an hour and answers the same', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 20; index += 1) {
+      expect(
+        (await verify(test, `user${String(index)}@example.com`, '123456', 'board', '2001:db8::1'))
+          .status,
+      ).toBe(400);
+    }
+    await requestCode(test, 'ann@example.com', '198.51.100.1');
+    const code = lastCodeTo(test, 'ann@example.com');
+    expect(await verify(test, 'ann@example.com', code, 'board', '2001:db8::99')).toEqual({
+      status: 400,
+      body: { error: 'The code is wrong or has expired' },
+    });
+    expect((await verify(test, 'ann@example.com', code, 'board', '198.51.100.2')).status).toBe(200);
+  });
+
+  it('checks codes from that browser again an hour later', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 20; index += 1) {
+      await verify(test, `user${String(index)}@example.com`, '123456', 'board', '203.0.113.7');
+    }
+    test.advance(60 * minute);
+    await requestCode(test, 'ann@example.com', '198.51.100.1');
+    const code = lastCodeTo(test, 'ann@example.com');
+    expect((await verify(test, 'ann@example.com', code, 'board', '203.0.113.7')).status).toBe(200);
+  });
+
+  it('does not count a right code as a wrong one', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < 19; index += 1) {
+      await verify(test, `user${String(index)}@example.com`, '123456', 'board', '203.0.113.7');
+    }
+    for (const email of ['ann@example.com', 'bob@example.com']) {
+      await requestCode(test, email, '198.51.100.1');
+      const code = lastCodeTo(test, email);
+      expect((await verify(test, email, code, 'board', '203.0.113.7')).status).toBe(200);
+    }
   });
 });
 

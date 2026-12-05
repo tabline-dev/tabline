@@ -6,6 +6,7 @@ import { inTransaction } from './database.ts';
 export const codeLifetimeMs = 10 * 60 * 1000;
 export const codesPerHour = 5;
 export const triesPerCode = 5;
+export const failedVerificationsPerHour = 20;
 
 const hourMs = 60 * 60 * 1000;
 const codePattern = /^\d{6}$/;
@@ -55,31 +56,56 @@ function codesSince(db: DatabaseSync, column: 'email' | 'ip', value: string, sin
   return row === undefined ? 0 : integer(row, 'issued');
 }
 
+export interface CodeAttempt {
+  readonly email: string;
+  readonly code: string;
+  readonly ip: string;
+  readonly now: Date;
+}
+
 export function redeemSignInCode(
   db: DatabaseSync,
   hashCode: CodeHasher,
-  email: string,
-  code: string,
-  now: Date,
+  attempt: CodeAttempt,
 ): boolean {
+  const { email, code, ip, now } = attempt;
   const given = Buffer.from(hashCode(email, codePattern.test(code) ? code : ''), 'hex');
   return inTransaction(db, () => {
-    const row = db
-      .prepare(
-        `SELECT id, code_hash, attempts, used_at FROM sign_in_code
-         WHERE email = ? AND created_at > ? ORDER BY created_at DESC, id DESC LIMIT 1`,
-      )
-      .get(email, now.getTime() - codeLifetimeMs);
-    if (row === undefined) return false;
-    if (nullableInteger(row, 'used_at') !== null) return false;
-    if (integer(row, 'attempts') >= triesPerCode) return false;
-    const stored = Buffer.from(text(row, 'code_hash'), 'hex');
-    const id = integer(row, 'id');
-    if (stored.length === given.length && timingSafeEqual(stored, given)) {
-      db.prepare('UPDATE sign_in_code SET used_at = ? WHERE id = ?').run(now.getTime(), id);
-      return true;
+    if (failuresSince(db, ip, now.getTime() - hourMs) >= failedVerificationsPerHour) return false;
+    const redeemed = redeemNewestCode(db, email, given, now);
+    if (!redeemed) {
+      db.prepare('INSERT INTO failed_verification (ip, failed_at) VALUES (?, ?)').run(
+        ip,
+        now.getTime(),
+      );
     }
-    db.prepare('UPDATE sign_in_code SET attempts = attempts + 1 WHERE id = ?').run(id);
-    return false;
+    return redeemed;
   });
+}
+
+function failuresSince(db: DatabaseSync, ip: string, since: number): number {
+  const row = db
+    .prepare('SELECT count(*) AS failed FROM failed_verification WHERE ip = ? AND failed_at > ?')
+    .get(ip, since);
+  return row === undefined ? 0 : integer(row, 'failed');
+}
+
+function redeemNewestCode(db: DatabaseSync, email: string, given: Buffer, now: Date): boolean {
+  const row = db
+    .prepare(
+      `SELECT id, code_hash, attempts, used_at FROM sign_in_code
+       WHERE email = ? AND created_at > ? ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .get(email, now.getTime() - codeLifetimeMs);
+  if (row === undefined) return false;
+  if (nullableInteger(row, 'used_at') !== null) return false;
+  if (integer(row, 'attempts') >= triesPerCode) return false;
+  const stored = Buffer.from(text(row, 'code_hash'), 'hex');
+  const id = integer(row, 'id');
+  if (stored.length === given.length && timingSafeEqual(stored, given)) {
+    db.prepare('UPDATE sign_in_code SET used_at = ? WHERE id = ?').run(now.getTime(), id);
+    return true;
+  }
+  db.prepare('UPDATE sign_in_code SET attempts = attempts + 1 WHERE id = ?').run(id);
+  return false;
 }

@@ -44,6 +44,20 @@ const migrations: readonly string[] = [
   );
   CREATE INDEX pro_extension_by_account ON pro_extension (account_id);
   `,
+  `
+  CREATE TABLE failed_verification (
+    id INTEGER PRIMARY KEY,
+    ip TEXT NOT NULL,
+    failed_at INTEGER NOT NULL
+  );
+  CREATE INDEX failed_verification_by_ip ON failed_verification (ip, failed_at);
+
+  CREATE TABLE trial_key (
+    key TEXT PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES account (id),
+    used_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export class CloudDatabaseNewer extends Error {
