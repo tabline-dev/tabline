@@ -6,9 +6,7 @@ export interface EditableTextProps {
   readonly value: string;
   readonly label: string;
   readonly onSave: (value: string) => void;
-  readonly multiline?: boolean;
   readonly wraps?: boolean;
-  readonly placeholder?: string;
   readonly className?: string;
 }
 
@@ -16,9 +14,7 @@ export function EditableText({
   value,
   label,
   onSave,
-  multiline = false,
   wraps = false,
-  placeholder = '',
   className = '',
 }: EditableTextProps) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -43,13 +39,13 @@ export function EditableText({
           setDraft(value);
         }}
       >
-        {value === '' ? <span className="placeholder">{placeholder}</span> : value}
+        {value}
       </button>
     );
   }
   const save = () => {
-    const next = multiline ? draft : singleLine(draft);
-    if (next !== value && (multiline || next !== '')) onSave(next);
+    const next = singleLine(draft);
+    if (next !== value && next !== '') onSave(next);
     setDraft(null);
   };
   const saveByKeyboard = () => {
@@ -62,7 +58,7 @@ export function EditableText({
       endedByKeyboard.current = true;
       setDraft(null);
     }
-    if (event.key === 'Enter' && !multiline && !wraps) {
+    if (event.key === 'Enter' && !wraps) {
       event.preventDefault();
       saveByKeyboard();
     }
@@ -88,15 +84,7 @@ export function EditableText({
       />
     );
   }
-  return multiline ? (
-    <textarea
-      {...shared}
-      rows={4}
-      onChange={(event) => {
-        setDraft(event.target.value);
-      }}
-    />
-  ) : (
+  return (
     <input
       {...shared}
       onChange={(event) => {

@@ -1318,10 +1318,6 @@ button.status-item:hover {
   width: 100%;
 }
 
-.placeholder {
-  color: var(--muted);
-}
-
 .checklist ol {
   list-style: none;
   margin: 0;

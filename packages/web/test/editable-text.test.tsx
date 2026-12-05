@@ -31,18 +31,6 @@ describe('EditableText', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it('shows the placeholder for an empty value', () => {
-    render(
-      <EditableText
-        value=""
-        label="description"
-        placeholder="Add a description"
-        onSave={() => undefined}
-      />,
-    );
-    expect(screen.getByText('Add a description')).toBeDefined();
-  });
-
   it('gives focus back to the text after Enter or Escape', async () => {
     render(<EditableText value="Fix login" label="title" onSave={() => undefined} />);
     await userEvent.click(screen.getByRole('button', { name: 'Edit title' }));
