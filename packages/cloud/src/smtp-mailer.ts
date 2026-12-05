@@ -115,9 +115,7 @@ function authMechanismsOf(extensions: Reply): readonly string[] {
 
 function expectReply(reply: Reply, expected: readonly number[], label: string): Reply {
   if (!expected.includes(reply.code)) {
-    throw new SmtpFailed(
-      `The SMTP server answered ${String(reply.code)} ${reply.lines.join(' ')} to ${label}`,
-    );
+    throw new SmtpFailed(`The SMTP server answered ${String(reply.code)} to ${label}`);
   }
   return reply;
 }

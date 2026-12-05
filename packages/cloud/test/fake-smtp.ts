@@ -160,7 +160,7 @@ export async function startFakeSmtp(options: FakeSmtpOptions = {}): Promise<Fake
           reply('250 ok');
         } else if (verb === 'RCPT') {
           if (options.refuseRecipient === true) {
-            reply('550 no such mailbox');
+            reply(`550 5.1.1 ${line.slice('RCPT TO:'.length)}: Recipient address rejected`);
           } else {
             recipients.push(line);
             reply('250 ok');

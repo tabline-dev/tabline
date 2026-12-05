@@ -75,9 +75,15 @@ describe('sending email over SMTP', () => {
     expect(smtp.commands.at(-1)).toBe('QUIT');
   });
 
-  it('fails with the server reply when the server refuses the recipient', async () => {
+  it('fails with the reply code alone when the server refuses the recipient', async () => {
     const smtp = await fakeSmtp({ refuseRecipient: true });
-    await expect(createSmtpMailer(settings(smtp)).send(message)).rejects.toThrow(/550/);
+    const failure: unknown = await createSmtpMailer(settings(smtp))
+      .send(message)
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure instanceof Error ? failure.message : '').toBe(
+      'The SMTP server answered 550 to RCPT',
+    );
     expect(smtp.received).toEqual([]);
   });
 
