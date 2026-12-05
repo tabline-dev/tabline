@@ -304,7 +304,9 @@ describe('CardEditor', () => {
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
     expect(client.sendSteps).toHaveBeenCalledWith(1, []);
-    expect(await screen.findByText('Queued for the session')).toBeDefined();
+    const status = await screen.findByText('Queued for the session');
+    expect(status.closest('.pane-title-group')).not.toBeNull();
+    expect(status.previousElementSibling?.getAttribute('aria-label')).toBe('Send open steps');
   });
 
   it('asks the session about a step and says it was asked', async () => {

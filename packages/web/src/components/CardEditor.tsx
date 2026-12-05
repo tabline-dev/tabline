@@ -311,6 +311,9 @@ export function CardEditor({
                 }}
               />
             )}
+            <span role="status" className="send-status">
+              {sendStatus?.text ?? ''}
+            </span>
           </>
         }
         cardPane={
@@ -320,9 +323,6 @@ export function CardEditor({
                 {error}
               </p>
             )}
-            <p role="status" className="send-status">
-              {sendStatus?.text ?? ''}
-            </p>
             <PlanChecklist
               items={items}
               sendable={sendable}
