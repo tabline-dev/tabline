@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest, type IncomingMessage, type Server } from 'node:http';
 import { type AddressInfo, connect as connectSocket } from 'node:net';
 import { attachmentSizeLimit } from '@tracker/core';
@@ -6,7 +6,7 @@ import { decodeFrame } from '@tracker/relay/protocol';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { type RelayLimits, type RunningRelay, startRelay } from '../../relay/src/relay.ts';
-import { type Connector, startConnector } from '../src/connector.ts';
+import { type Connector, type ConnectorOptions, startConnector } from '../src/connector.ts';
 import type { RemoteAdmission } from '../src/remote-admission.ts';
 import { tempFolder } from './temp-folder.ts';
 
@@ -29,6 +29,10 @@ async function startStandInBoard(): Promise<StandInBoard> {
   });
   const server = createServer((request, response) => {
     seen.push(request);
+    if (request.url === '/stuck-upload') {
+      request.pause();
+      return;
+    }
     if (request.url === '/big') {
       response.writeHead(200, { 'content-type': 'application/octet-stream' });
       const chunk = Buffer.alloc(256 * 1024, 1);
@@ -43,13 +47,15 @@ async function startStandInBoard(): Promise<StandInBoard> {
     if (request.url === '/slow-upload') {
       request.pause();
       let received = 0;
+      const digest = createHash('sha256');
       setTimeout(() => {
         request.on('data', (chunk: Buffer) => {
           received += chunk.length;
+          digest.update(chunk);
         });
         request.on('end', () => {
           response.writeHead(200, { 'content-type': 'application/json' });
-          response.end(JSON.stringify({ received }));
+          response.end(JSON.stringify({ received, sha256: digest.digest('hex') }));
         });
         request.resume();
       }, 500);
@@ -147,6 +153,7 @@ function connect(
   privateKey: string,
   boardPort: number,
   admits: RemoteAdmission = () => true,
+  extra: Partial<ConnectorOptions> = {},
 ): Connector {
   const connector = startConnector({
     relayUrl,
@@ -156,6 +163,7 @@ function connect(
     tunnelMark,
     admitsRemote: admits,
     backoff: { firstMs: 20, maxMs: 100 },
+    ...extra,
   });
   onTestFinished(() => connector.stop());
   return connector;
@@ -173,13 +181,14 @@ async function connected(connector: Connector): Promise<void> {
 async function tunnelThroughRelay(
   admits: RemoteAdmission = () => true,
   limits: Partial<RelayLimits> = {},
+  extra: Partial<ConnectorOptions> = {},
 ) {
   const stateDir = tempFolder('trk-relay-state-');
   const relay = await startTestRelay(stateDir, 0, limits);
   const board = await startStandInBoard();
   const key = newBoardKey();
   await enroll(relay, key.publicKey);
-  const connector = connect(relay.url, key.privateKey, board.port, admits);
+  const connector = connect(relay.url, key.privateKey, board.port, admits, extra);
   await connected(connector);
   return { relay, board, key, connector, stateDir };
 }
@@ -361,16 +370,58 @@ describe('remote access through the relay', () => {
     });
   });
 
-  it('streams a 25 MB upload to a board that is slow to start reading', async () => {
+  it('streams a 25 MB upload intact to a board that is slow to start reading', async () => {
     const { relay, connector } = await tunnelThroughRelay();
+    const upload = randomBytes(attachmentSizeLimit);
     const response = await fetch(`${relay.url}/slow-upload`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
-      body: Buffer.alloc(attachmentSizeLimit, 3),
+      body: upload,
     });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ received: attachmentSizeLimit });
+    expect(await response.json()).toEqual({
+      received: attachmentSizeLimit,
+      sha256: createHash('sha256').update(upload).digest('hex'),
+    });
     expect(connector.state().tunnel).toBe('connected');
+  });
+
+  it('resets only the upload of a board that stopped reading and keeps the tunnel serving', async () => {
+    const { relay, connector } = await tunnelThroughRelay(
+      () => true,
+      { pingMs: 600 },
+      { streamHoldMs: 400 },
+    );
+    const states: string[] = [];
+    const watch = setInterval(() => {
+      states.push(connector.state().tunnel);
+    }, 20);
+    onTestFinished(() => {
+      clearInterval(watch);
+    });
+    const stuck = fetch(`${relay.url}/stuck-upload`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: Buffer.alloc(attachmentSizeLimit, 5),
+    }).then(
+      (response) => response.status,
+      () => 'failed',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const socket = await openSocket(socketUrl(relay, '/events'));
+    const echoed = new Promise<string>((resolve) => {
+      socket.once('message', (data: Buffer) => {
+        resolve(data.toString());
+      });
+    });
+    socket.send('still here');
+    const other = await fetch(`${relay.url}/api/cards`);
+    expect(other.status).toBe(200);
+    expect(await echoed).toBe('echo still here');
+    expect([502, 'failed']).toContain(await stuck);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(new Set(states)).toEqual(new Set(['connected']));
+    expect((await fetch(`${relay.url}/api/cards`)).status).toBe(200);
   });
 
   it('carries a WebSocket both ways', async () => {

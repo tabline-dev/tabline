@@ -52,6 +52,8 @@ export const defaultConnectorBuffers: ConnectorBuffers = {
   tunnelBytes: 16 * 1024 * 1024,
 };
 
+export const defaultStreamHoldMs = 5000;
+
 export interface ConnectorOptions {
   readonly relayUrl: string;
   readonly privateKey: string;
@@ -62,6 +64,7 @@ export interface ConnectorOptions {
   readonly backoff?: Backoff;
   readonly buffers?: Partial<ConnectorBuffers>;
   readonly silenceMs?: number;
+  readonly streamHoldMs?: number;
   readonly onStateChange?: () => void;
 }
 
@@ -93,6 +96,7 @@ interface StreamContext {
   readonly mark: string;
   readonly link: TunnelLink;
   readonly buffers: ConnectorBuffers;
+  readonly holdMs: number;
   readonly finish: (direction: 'sent' | 'received') => boolean;
   readonly drop: () => void;
 }
@@ -228,6 +232,7 @@ export function startConnector(options: ConnectorOptions): Connector {
         mark: options.tunnelMark,
         link,
         buffers,
+        holdMs: options.streamHoldMs ?? defaultStreamHoldMs,
         finish: (direction) => streams.finish(streamId, direction),
         drop: () => {
           streams.drop(streamId);
@@ -423,7 +428,11 @@ function forwardRequest(context: StreamContext): AgentStream {
   const holdTunnelUntilDrained = (request: ClientRequest) => {
     if (releaseTunnel !== noWait || request.writableLength <= buffers.streamHighWaterBytes) return;
     const release = link.holdIncoming();
+    const giveUp = setTimeout(() => {
+      reset('The board is not reading');
+    }, context.holdMs);
     releaseTunnel = () => {
+      clearTimeout(giveUp);
       releaseTunnel = noWait;
       release();
     };
