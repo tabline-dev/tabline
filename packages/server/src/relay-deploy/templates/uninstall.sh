@@ -39,6 +39,9 @@ fi
 step Files
 rm -rf /opt/tracker-relay
 
+if [ -d /var/lib/tracker-relay ]; then
+  chown -R root:root /var/lib/tracker-relay
+fi
 if id -u tracker-relay >/dev/null 2>&1; then
   userdel tracker-relay
 fi

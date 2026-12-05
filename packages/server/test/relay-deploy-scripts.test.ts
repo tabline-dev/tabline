@@ -547,6 +547,13 @@ describe('uninstalling a relay', () => {
     }
   });
 
+  it('gives the kept state to root before deleting the user, so no later user inherits it', () => {
+    const script = uninstallScript({ purge: false });
+    const chown = script.indexOf('chown -R root:root /var/lib/tracker-relay');
+    expect(chown).toBeGreaterThan(-1);
+    expect(chown).toBeLessThan(script.indexOf('userdel tracker-relay'));
+  });
+
   it('removes state, settings, logs and the certificate of its own domain with --purge', () => {
     const script = remoteScriptOf(runScript('uninstall.sh', ['--purge', host]));
     expect(script).toContain('purge=true');
