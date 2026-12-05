@@ -21,6 +21,7 @@ export class FakeRecognition implements Recognition {
   started = false;
   stopped = false;
   aborted = false;
+  endsOnStop = true;
   constructor() {
     FakeRecognition.created.push(this);
   }
@@ -29,7 +30,7 @@ export class FakeRecognition implements Recognition {
   }
   stop(): void {
     this.stopped = true;
-    this.onend?.();
+    if (this.endsOnStop) this.onend?.();
   }
   abort(): void {
     this.aborted = true;
@@ -40,6 +41,9 @@ export class FakeRecognition implements Recognition {
       Object.assign([{ transcript }], { isFinal }),
     );
     this.onresult?.({ resultIndex: from, results });
+  }
+  end(): void {
+    this.onend?.();
   }
   fail(error: string): void {
     this.onerror?.({ error });

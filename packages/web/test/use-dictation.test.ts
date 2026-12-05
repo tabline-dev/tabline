@@ -159,6 +159,44 @@ describe('useDictation', () => {
     expect(hook.result.current.listening).toBe(false);
   });
 
+  it('still appends the last final words a stopped recognition delivers before it ends', () => {
+    const { hook, text } = renderDictation('Call');
+    act(() => {
+      hook.result.current.toggle();
+    });
+    const recognition = latestRecognition();
+    recognition.endsOnStop = false;
+    act(() => {
+      hook.result.current.stop();
+    });
+    expect(hook.result.current.listening).toBe(false);
+    act(() => {
+      recognition.hear([{ transcript: 'the bank', isFinal: true }]);
+      recognition.end();
+    });
+    expect(text()).toBe('Call the bank');
+  });
+
+  it('commits the interim words into the text and stops listening', () => {
+    const { hook, text } = renderDictation('Call');
+    act(() => {
+      hook.result.current.toggle();
+    });
+    const recognition = latestRecognition();
+    act(() => {
+      recognition.hear([{ transcript: 'the bank', isFinal: false }]);
+    });
+    let committed = '';
+    act(() => {
+      committed = hook.result.current.commitInterim();
+    });
+    expect(committed).toBe('Call the bank');
+    expect(text()).toBe('Call the bank');
+    expect(recognition.aborted).toBe(true);
+    expect(hook.result.current.listening).toBe(false);
+    expect(hook.result.current.interim).toBe('');
+  });
+
   it('stops when asked to, as Escape does', () => {
     const { hook } = renderDictation();
     act(() => {
@@ -176,7 +214,6 @@ describe('useDictation', () => {
     ['service-not-allowed', 'Microphone access is blocked for this page.'],
     ['network', 'Dictation needs a network connection.'],
     ['audio-capture', 'No microphone was found.'],
-    ['no-speech', 'No speech was heard.'],
     ['language-not-supported', 'Dictation does not support the chosen language.'],
     ['something-new', 'Dictation stopped because of an error.'],
   ])('explains the %s error', (error, message) => {
@@ -191,13 +228,13 @@ describe('useDictation', () => {
     expect(hook.result.current.listening).toBe(false);
   });
 
-  it('says nothing when the recognition was aborted', () => {
+  it.each(['aborted', 'no-speech'])('says nothing when the recognition ends with %s', (error) => {
     const { hook } = renderDictation();
     act(() => {
       hook.result.current.toggle();
     });
     act(() => {
-      latestRecognition().fail('aborted');
+      latestRecognition().fail(error);
     });
     expect(hook.result.current.message).toBeNull();
   });

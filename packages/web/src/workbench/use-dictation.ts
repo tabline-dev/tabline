@@ -19,6 +19,7 @@ export interface Dictation {
   readonly toggle: () => void;
   readonly stop: () => void;
   readonly interrupt: () => void;
+  readonly commitInterim: () => string;
 }
 
 function detachHandlers(recognition: Recognition): void {
@@ -111,6 +112,15 @@ export function useDictation(text: string, onText: (text: string) => void): Dict
     detachHandlers(recognition);
     recognition.abort();
   };
+  const commitInterim = () => {
+    const shown = appendSpoken(latestText.current, interim);
+    if (shown !== latestText.current) {
+      latestText.current = shown;
+      latestOnText.current(shown);
+    }
+    interrupt();
+    return shown;
+  };
   return {
     available: Constructor !== null,
     listening,
@@ -122,5 +132,6 @@ export function useDictation(text: string, onText: (text: string) => void): Dict
     },
     stop,
     interrupt,
+    commitInterim,
   };
 }

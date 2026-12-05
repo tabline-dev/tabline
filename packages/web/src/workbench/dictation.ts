@@ -94,7 +94,7 @@ const errorMessages: ReadonlyMap<string, string | null> = new Map([
   ['service-not-allowed', 'Microphone access is blocked for this page.'],
   ['network', 'Dictation needs a network connection.'],
   ['audio-capture', 'No microphone was found.'],
-  ['no-speech', 'No speech was heard.'],
+  ['no-speech', null],
   ['language-not-supported', 'Dictation does not support the chosen language.'],
 ]);
 
