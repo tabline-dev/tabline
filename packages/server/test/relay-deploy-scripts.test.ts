@@ -287,6 +287,18 @@ describe('the relay deploy templates', () => {
 });
 
 describe('the relay deploy scripts', () => {
+  it('keep the compiled code of the helper they call many times, so later calls skip compiling it', () => {
+    const temp = tempFolder();
+    const helper = fileURLToPath(new URL('../src/relay-deploy/main.ts', import.meta.url));
+    const result = spawnSync(process.execPath, [helper, 'run-command'], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'], TMPDIR: temp },
+    });
+    expect(result.stdout).toBe(`${runCommand}\n`);
+    const cache = join(temp, 'node-compile-cache');
+    expect(readdirSync(cache, { recursive: true }).length).toBeGreaterThan(0);
+  });
+
   it('parse as bash', () => {
     for (const name of scripts) {
       expect(spawnSync('bash', ['-n', join(deployFolder, name)]).status, name).toBe(0);
