@@ -108,7 +108,7 @@ describe('doneInRange', () => {
 
 describe('upNextOf', () => {
   it('gives the next open step of each active card and skips done, backlog and finished plans', () => {
-    const next = { id: 9, text: 'Write the migration' };
+    const next = { id: 9, text: 'Write the migration', started: false };
     const cards = [
       summaryOf(1, { nextStep: next }),
       summaryOf(2, { status: 'done', nextStep: next }),
@@ -119,7 +119,7 @@ describe('upNextOf', () => {
   });
 
   it('puts cards that need you first, then working ones, then the rest by last activity', () => {
-    const next = { id: 1, text: 'next' };
+    const next = { id: 1, text: 'next', started: false };
     const cards = [
       summaryOf(1, {
         nextStep: next,
@@ -147,7 +147,7 @@ describe('upNextOf', () => {
 
   it('shows at most five cards', () => {
     const cards = [1, 2, 3, 4, 5, 6, 7].map((id) =>
-      summaryOf(id, { nextStep: { id, text: 'next' } }),
+      summaryOf(id, { nextStep: { id, text: 'next', started: false } }),
     );
     expect(upNextOf(cards)).toHaveLength(5);
   });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getCardView, listCardSummaries } from '../src/card-view.ts';
 import { createCard } from '../src/cards.ts';
 import { addNote } from '../src/notes.ts';
-import { deletePlanItem, listPlanItems, setPlanItemDone } from '../src/plan.ts';
+import { deletePlanItem, listPlanItems, setPlanItemDone, startPlanItem } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { recordSession, setSessionState } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -136,6 +136,28 @@ describe('listCardSummaries', () => {
     expect(listCardSummaries(db)[0]?.nextStep?.text).toBe('B');
     setPlanItemDone(db, card.id, 2, true, 'user');
     expect(listCardSummaries(db)[0]?.nextStep).toBeNull();
+  });
+
+  it('gives as next step the started open step before the first open one, saying it is started', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['A', 'B', 'C'],
+    });
+    expect(listCardSummaries(db)[0]?.nextStep).toEqual(
+      expect.objectContaining({ text: 'A', started: false }),
+    );
+    startPlanItem(db, card.id, 3);
+    expect(listCardSummaries(db)[0]?.nextStep).toEqual(
+      expect.objectContaining({ text: 'C', started: true }),
+    );
+    setPlanItemDone(db, card.id, 3, true, 'user');
+    expect(listCardSummaries(db)[0]?.nextStep).toEqual(
+      expect.objectContaining({ text: 'A', started: false }),
+    );
   });
 
   it("keeps each card's done and next steps to that card", () => {

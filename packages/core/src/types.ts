@@ -220,6 +220,7 @@ export interface DoneStep {
 export interface OpenStep {
   readonly id: number;
   readonly text: string;
+  readonly started: boolean;
 }
 
 export interface CardSummary {

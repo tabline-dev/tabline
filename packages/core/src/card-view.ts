@@ -79,19 +79,22 @@ function recentDoneStepsByCard(db: DatabaseSync): Map<number, DoneStep[]> {
 function nextStepByCard(db: DatabaseSync): Map<number, OpenStep> {
   const rows = db
     .prepare(
-      `SELECT card_id, id, text FROM plan_item AS item
+      `SELECT card_id, id, text, started_at IS NOT NULL AS started FROM plan_item
        WHERE done = 0 AND deleted_at IS NULL
-         AND position = (SELECT min(position) FROM plan_item AS open
-                         WHERE open.card_id = item.card_id AND open.done = 0
-                           AND open.deleted_at IS NULL)`,
+       ORDER BY card_id, started_at IS NULL, position`,
     )
     .all();
-  return new Map(
-    rows.map((row) => [
-      column.integer(row, 'card_id'),
-      { id: column.integer(row, 'id'), text: column.text(row, 'text') },
-    ]),
-  );
+  const steps = new Map<number, OpenStep>();
+  for (const row of rows) {
+    const cardId = column.integer(row, 'card_id');
+    if (steps.has(cardId)) continue;
+    steps.set(cardId, {
+      id: column.integer(row, 'id'),
+      text: column.text(row, 'text'),
+      started: column.integer(row, 'started') === 1,
+    });
+  }
+  return steps;
 }
 
 export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): CardSummary[] {

@@ -25,7 +25,7 @@ const cards: CardSummary[] = [
     lastMessage: 'Benchmarks are in.',
     askingMessage: 'Redis or memcached?',
     recentDoneSteps: doneSteps(['Measure the hit rate'], todayAt('08:00')),
-    nextStep: { id: 2, text: 'Choose the cache' },
+    nextStep: { id: 2, text: 'Choose the cache', started: false },
     lastActivityAt: todayAt('07:00'),
   }),
   summaryOf(2, {
@@ -35,7 +35,7 @@ const cards: CardSummary[] = [
       ...doneSteps(['Write the token bucket', 'Test the burst'], todayAt('09:00'), 10),
       ...doneSteps(['Sketch the limits'], yesterdayAt('15:00'), 20),
     ],
-    nextStep: { id: 30, text: 'Wire it into the router' },
+    nextStep: { id: 30, text: 'Wire it into the router', started: false },
     lastActivityAt: todayAt('09:30'),
   }),
   summaryOf(3, {
@@ -46,7 +46,11 @@ const cards: CardSummary[] = [
     sessionState: 'ended',
     recentDoneSteps: doneSteps(['Tag', 'Publish'], yesterdayAt('18:00'), 40),
   }),
-  summaryOf(4, { title: 'Later', status: 'backlog', nextStep: { id: 50, text: 'Plan it' } }),
+  summaryOf(4, {
+    title: 'Later',
+    status: 'backlog',
+    nextStep: { id: 50, text: 'Plan it', started: false },
+  }),
 ];
 
 const sessions: SessionSummary[] = [
