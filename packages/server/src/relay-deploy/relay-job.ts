@@ -38,6 +38,7 @@ export interface JobRecord {
   readonly finish: () => void;
   readonly flush: () => void;
   readonly sawDone: () => boolean;
+  readonly reportedFailure: () => boolean;
 }
 
 export function createJobRecord(kind: RelayJobKind, names: readonly string[]): JobRecord {
@@ -77,6 +78,7 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
 
   const end = (failure: ReportedFailure) => {
     if (failure.step !== null) failure.step.state = 'failed';
+    for (const step of steps) if (step.state === 'running') step.state = 'failed';
     state = 'failed';
     error = failure.step === null ? failure.reason : `${failure.step.name}: ${failure.reason}`;
   };
@@ -142,5 +144,6 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
       state = 'done';
     },
     sawDone: () => done,
+    reportedFailure: () => reported !== null,
   };
 }

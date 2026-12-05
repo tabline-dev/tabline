@@ -697,6 +697,19 @@ describe('deploying the relay', () => {
     expect(await finishedJob(setup.board)).toMatchObject({ state: 'done', error: null });
   });
 
+  it('does not enroll after a script that reported a failed step, even when it then says it is done', async () => {
+    const relay = await freshRelay();
+    const setup = await boardWithFakeSsh({ relayUrlOf: () => relay.url });
+    await confirmedServer(setup);
+    replyToDeploy(setup.ssh, '::step Upload\n::step Node\n::fail Node no disk space\n::done\n', 0);
+    await setup.board.api('POST', '/api/remote/server/deploy');
+    expect(await finishedJob(setup.board)).toMatchObject({
+      state: 'failed',
+      error: 'Node: no disk space',
+    });
+    expect(readRemoteConfig(setup.board.home)).toBeNull();
+  });
+
   it('fails the install when the script stops without saying it is done', async () => {
     const setup = await boardWithFakeSsh();
     await confirmedServer(setup);

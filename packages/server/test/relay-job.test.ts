@@ -51,6 +51,30 @@ describe('the record of a deploy job', () => {
     expect(job.view()).toMatchObject({ state: 'failed', error: 'Node: no disk space' });
   });
 
+  it('ends no step as still running when the script reports a failure for another step', () => {
+    const job = createJobRecord('deploy', ['Upload', 'Node', 'Relay']);
+    job.begin('Upload');
+    job.write('::step Relay\n::fail Node checksum mismatch\n');
+    job.fail('the install stopped (exit status 1)');
+    expect(job.view()).toMatchObject({
+      state: 'failed',
+      error: 'Node: checksum mismatch',
+      steps: [
+        { name: 'Upload', state: 'done' },
+        { name: 'Node', state: 'failed' },
+        { name: 'Relay', state: 'failed' },
+      ],
+    });
+  });
+
+  it('tells that a script reported a failed step', () => {
+    const job = createJobRecord('deploy', ['Upload', 'Node']);
+    job.begin('Upload');
+    expect(job.reportedFailure()).toBe(false);
+    job.write('::step Node\n::fail Node no disk space\n::done\n');
+    expect(job.reportedFailure()).toBe(true);
+  });
+
   it('ends as cancelled on the step that was running and ignores what comes after', () => {
     const job = createJobRecord('deploy', ['Upload', 'Node']);
     job.begin('Upload');

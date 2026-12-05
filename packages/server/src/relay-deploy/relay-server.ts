@@ -208,7 +208,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
         onOutput: job.write,
       });
       job.flush();
-      if (install.code !== 0 || !job.sawDone()) {
+      if (install.code !== 0 || !job.sawDone() || job.reportedFailure()) {
         job.fail(`the install stopped (exit status ${String(install.code)})`);
         return;
       }
