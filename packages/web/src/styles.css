@@ -781,6 +781,13 @@ body {
   gap: 8px;
 }
 
+.folder-field {
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .settings-space-add .folder-field {
   min-width: 16rem;
 }
@@ -836,13 +843,6 @@ body {
   flex: 1;
 }
 
-.folder-field {
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .folder-picker-crumbs {
   display: flex;
   flex: none;
@@ -867,11 +867,6 @@ body {
 .folder-picker-crumbs button[aria-current] {
   color: var(--text);
   font-weight: 600;
-}
-
-.folder-picker .picker-list {
-  flex: 1;
-  min-height: 0;
 }
 
 .folder-picker-actions {
@@ -1499,6 +1494,23 @@ button.status-item:hover {
   pointer-events: none;
 }
 
+.reference-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.reference-link:hover {
+  text-decoration-thickness: 2px;
+}
+
 .editable-linked-text .reference-link {
   pointer-events: auto;
 }
@@ -1719,23 +1731,6 @@ button.status-item:hover {
   color: var(--muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-}
-
-.reference-link {
-  display: inline;
-  padding: 0;
-  border: 0;
-  border-radius: 2px;
-  background: none;
-  color: var(--accent);
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-
-.reference-link:hover {
-  text-decoration-thickness: 2px;
 }
 
 .reference-flash {
@@ -2782,6 +2777,11 @@ button.status-item:hover {
 .picker-list {
   overflow-y: auto;
   padding: 4px 0 6px;
+}
+
+.folder-picker .picker-list {
+  flex: 1;
+  min-height: 0;
 }
 
 .picker-section {
