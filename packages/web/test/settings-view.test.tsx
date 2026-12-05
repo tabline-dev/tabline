@@ -2,17 +2,28 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
+import { chooseFolder, emptyListingAt } from './folder-choice.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
-const { addProject, checkSpaceFolder, createSpace, updateSpace, deleteSpace, getTelegramStatus } =
-  vi.hoisted(() => ({
-    addProject: vi.fn(),
-    getTelegramStatus: vi.fn(),
-    checkSpaceFolder: vi.fn(),
-    createSpace: vi.fn(),
-    updateSpace: vi.fn(),
-    deleteSpace: vi.fn(),
-  }));
+const {
+  addProject,
+  checkSpaceFolder,
+  createSpace,
+  updateSpace,
+  deleteSpace,
+  getTelegramStatus,
+  listFolders,
+  listRecentFolders,
+} = vi.hoisted(() => ({
+  addProject: vi.fn(),
+  listFolders: vi.fn(),
+  listRecentFolders: vi.fn(),
+  getTelegramStatus: vi.fn(),
+  checkSpaceFolder: vi.fn(),
+  createSpace: vi.fn(),
+  updateSpace: vi.fn(),
+  deleteSpace: vi.fn(),
+}));
 const remoteStatus = {
   configured: false,
   enabled: false,
@@ -31,6 +42,8 @@ vi.mock('../src/api/client.ts', () => ({
   updateSpace,
   deleteSpace,
   getTelegramStatus,
+  listFolders,
+  listRecentFolders,
   getRemoteStatus: () => Promise.resolve(remoteStatus),
   setRemoteEnabled: () => Promise.resolve(remoteStatus),
   getRelayServer: () => new Promise(() => undefined),
@@ -67,6 +80,10 @@ describe('SettingsView', () => {
     checkSpaceFolder.mockImplementation((path: string) =>
       Promise.resolve({ path, exists: !path.includes('fresh') }),
     );
+    listFolders.mockReset();
+    listFolders.mockImplementation(emptyListingAt);
+    listRecentFolders.mockReset();
+    listRecentFolders.mockResolvedValue([]);
     for (const mock of [createSpace, updateSpace, deleteSpace]) {
       mock.mockReset();
       mock.mockResolvedValue(undefined);
@@ -309,9 +326,9 @@ describe('SettingsView', () => {
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
       await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Work');
-      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '~/code');
+      await chooseFolder(within(form).getByRole('button', { name: /^Folder 1:/ }), '~/code');
       await userEvent.click(within(form).getByRole('button', { name: 'Add another folder' }));
-      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 2' }), '/srv');
+      await chooseFolder(within(form).getByRole('button', { name: /^Folder 2:/ }), '/srv');
       await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
       expect(createSpace).toHaveBeenCalledWith('Work', ['~/code', '/srv']);
       expect(
@@ -337,7 +354,7 @@ describe('SettingsView', () => {
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
       await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Work');
-      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '/nowhere');
+      await chooseFolder(within(form).getByRole('button', { name: /^Folder 1:/ }), '/nowhere');
       await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
       expect((await within(form).findByRole('alert')).textContent).toBe('/nowhere does not exist');
     });
@@ -346,9 +363,9 @@ describe('SettingsView', () => {
       render(<SettingsView projects={projects} spaces={[]} notifications={idleNotifications} />);
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
-      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 1' }), '/srv');
+      await chooseFolder(within(form).getByRole('button', { name: /^Folder 1:/ }), '/srv');
       await userEvent.click(within(form).getByRole('button', { name: 'Add another folder' }));
-      await userEvent.type(within(form).getByRole('textbox', { name: 'Folder 2' }), '~/fresh');
+      await chooseFolder(within(form).getByRole('button', { name: /^Folder 2:/ }), '~/fresh');
       expect(await within(form).findByText('Will be created')).toBeDefined();
       expect(within(form).getAllByText('Will be created')).toHaveLength(1);
       expect(checkSpaceFolder).toHaveBeenCalledWith('/srv');
@@ -360,11 +377,11 @@ describe('SettingsView', () => {
         <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
       );
       const work = entryOf('Work');
-      const field = within(work).getByRole('textbox', { name: 'Add a folder to Work' });
-      await userEvent.type(field, '/opt');
+      const field = () => within(work).getByRole('button', { name: /^Add a folder to Work:/ });
+      await chooseFolder(field(), '/opt');
       await new Promise((resolve) => setTimeout(resolve, 400));
       expect(within(work).queryByText('Will be created')).toBeNull();
-      await userEvent.type(field, '/fresh');
+      await chooseFolder(field(), '/opt/fresh');
       expect(await within(work).findByText('Will be created')).toBeDefined();
     });
 
@@ -380,18 +397,37 @@ describe('SettingsView', () => {
       expect(updateSpace).toHaveBeenCalledWith(1, { name: 'Job' });
     });
 
-    it('adds a folder to a space and removes one', async () => {
+    it('adds a chosen folder to a space and removes one', async () => {
       render(
         <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
       );
       const work = entryOf('Work');
-      await userEvent.type(
-        within(work).getByRole('textbox', { name: 'Add a folder to Work' }),
-        '/opt{Enter}',
+      await chooseFolder(
+        within(work).getByRole('button', { name: 'Add a folder to Work: none chosen' }),
+        '/opt',
       );
+      await userEvent.click(within(work).getByRole('button', { name: 'Add folder' }));
       expect(updateSpace).toHaveBeenCalledWith(1, { folders: ['/work', '/srv/api', '/opt'] });
       await userEvent.click(within(work).getByRole('button', { name: 'Remove /work from Work' }));
       expect(updateSpace).toHaveBeenLastCalledWith(1, { folders: ['/srv/api'] });
+    });
+
+    it('offers recent folders that are not in the space yet when adding one', async () => {
+      listRecentFolders.mockResolvedValue(['/srv/api', '/opt', '/work']);
+      render(
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />,
+      );
+      const work = entryOf('Work');
+      await userEvent.click(
+        within(work).getByRole('button', { name: 'Add a folder to Work: none chosen' }),
+      );
+      const picker = await screen.findByRole('dialog', { name: 'Choose a folder' });
+      const recent = await within(picker).findByRole('group', { name: 'Recent folders' });
+      expect(
+        within(recent)
+          .getAllByRole('option')
+          .map((row) => row.textContent),
+      ).toEqual(['/opt']);
     });
 
     it('keeps the only folder of a space', () => {

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { deleteSpace, updateSpace } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { EditableText } from './EditableText.tsx';
-import { FolderCreationNote, folderPlaceholder, SpaceForm } from './SpaceForm.tsx';
+import { FolderField } from './FolderPicker.tsx';
+import { FolderCreationNote, SpaceForm } from './SpaceForm.tsx';
 
 function SpaceEntry({ space }: { readonly space: Space }) {
   const { error, pending, perform } = useAction();
@@ -55,14 +56,11 @@ function SpaceEntry({ space }: { readonly space: Space }) {
           });
         }}
       >
-        <input
-          aria-label={`Add a folder to ${space.name}`}
-          placeholder={folderPlaceholder}
-          spellCheck={false}
-          value={folder}
-          onChange={(event) => {
-            setFolder(event.target.value);
-          }}
+        <FolderField
+          label={`Add a folder to ${space.name}`}
+          path={folder}
+          chosenElsewhere={space.folders}
+          onChange={setFolder}
         />
         <button type="submit" disabled={pending}>
           Add folder

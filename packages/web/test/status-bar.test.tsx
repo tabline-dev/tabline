@@ -4,15 +4,26 @@ import type { Space, UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live } from '../src/api/use-live.ts';
 import type { NotificationsControl } from '../src/components/StatusBar.tsx';
+import { chooseFolder, emptyListingAt } from './folder-choice.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const { addProject, checkSpaceFolder, createSpace } = vi.hoisted(() => ({
-  addProject: vi.fn(),
-  checkSpaceFolder: vi.fn((path: string) => Promise.resolve({ path, exists: true })),
-  createSpace: vi.fn(),
-}));
+const { addProject, checkSpaceFolder, createSpace, listFolders, listRecentFolders } = vi.hoisted(
+  () => ({
+    addProject: vi.fn(),
+    checkSpaceFolder: vi.fn((path: string) => Promise.resolve({ path, exists: true })),
+    createSpace: vi.fn(),
+    listFolders: vi.fn(),
+    listRecentFolders: vi.fn(() => Promise.resolve([])),
+  }),
+);
 
-vi.mock('../src/api/client.ts', () => ({ addProject, checkSpaceFolder, createSpace }));
+vi.mock('../src/api/client.ts', () => ({
+  addProject,
+  checkSpaceFolder,
+  createSpace,
+  listFolders,
+  listRecentFolders,
+}));
 
 const { StatusBar } = await import('../src/components/StatusBar.tsx');
 const { clockTime } = await import('../src/time.ts');
@@ -338,7 +349,9 @@ describe('SpaceMenu', () => {
     const form = screen.getByRole('form', { name: 'New space' });
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' gamma ');
-    await userEvent.type(screen.getByRole('textbox', { name: 'Folder 1' }), ' /g ');
+    listFolders.mockImplementation(emptyListingAt);
+    await chooseFolder(screen.getByRole('button', { name: /^Folder 1:/ }), '/g');
+    expect(form.isConnected).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Create space' }));
     await waitFor(() => {
       expect(onChange).toHaveBeenCalledWith(9);
