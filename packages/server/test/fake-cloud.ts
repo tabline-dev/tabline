@@ -21,12 +21,15 @@ export interface FakeCloud {
   failing: boolean;
   revokedToken: boolean;
   readonly sessionIds: number[];
+  meGate: Promise<void> | null;
+  readonly meArrived: () => Promise<void>;
 }
 
 const token = 'c'.repeat(43);
 
 export async function startFakeCloud(): Promise<FakeCloud> {
   const keys = generateKeyPairSync('ed25519');
+  const meWaiters: (() => void)[] = [];
   const cloud: FakeCloud = {
     url: '',
     publicKey: keys.publicKey.export({ type: 'spki', format: 'pem' }).toString(),
@@ -38,6 +41,11 @@ export async function startFakeCloud(): Promise<FakeCloud> {
     failing: false,
     revokedToken: false,
     sessionIds: [1, 2],
+    meGate: null,
+    meArrived: () =>
+      new Promise<void>((resolve) => {
+        meWaiters.push(resolve);
+      }),
   };
   const me = () => {
     const payload = canonicalJson({
@@ -116,7 +124,12 @@ export async function startFakeCloud(): Promise<FakeCloud> {
       } else if (!signedIn) {
         send(401, { error: 'Sign in again' });
       } else if (method === 'GET' && path === '/v1/me') {
-        send(200, me());
+        for (const waiter of meWaiters.splice(0)) waiter();
+        if (cloud.meGate === null) send(200, me());
+        else
+          void cloud.meGate.then(() => {
+            send(200, me());
+          });
       } else if (method === 'POST' && path === '/v1/payments') {
         if (fields['planId'] === 'pro-1m') {
           send(200, {

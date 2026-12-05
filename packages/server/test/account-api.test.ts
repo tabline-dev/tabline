@@ -258,6 +258,71 @@ describe('the signed-in board', () => {
   });
 });
 
+describe('a board whose cloud changed', () => {
+  it('counts as signed out and never sends the old token to the new cloud', async () => {
+    const first = await signedInBoard();
+    await first.board.close();
+    const other = await startFakeCloud();
+    const env = { ...isolatedEnv(), TRK_CLOUD_URL: other.url };
+    const board = await startTestServer({ home: first.board.home, env });
+    expect(await accountOf(board, true)).toMatchObject({
+      signedIn: false,
+      email: null,
+      cloudUrl: other.url,
+      cloudKey: null,
+    });
+    expect(other.requests.filter((request) => request.authorization !== undefined)).toEqual([]);
+    expect(isPro(new Date(), board.home, env)).toBe(false);
+    await board.api('POST', '/api/account/sign-in', { email: 'ann@example.com' });
+    await board.api('POST', '/api/account/verify', { code: '123456' });
+    expect(other.requests.some((request) => request.path === '/v1/public-key')).toBe(true);
+    expect(readAccountFile(board.home)).toMatchObject({
+      cloudUrl: other.url,
+      publicKey: other.publicKey,
+    });
+    expect(isPro(new Date(), board.home, env)).toBe(true);
+  });
+
+  it('refuses a cloud address over plain http outside the loopback', async () => {
+    const { board, cloud } = await accountBoard({ TRK_CLOUD_URL: 'http://cloud.example' });
+    expect(await board.api('POST', '/api/account/sign-in', { email: 'ann@example.com' })).toEqual({
+      status: 400,
+      body: { error: 'The cloud address http://cloud.example must use https' },
+    });
+    expect(cloud.requests).toEqual([]);
+  });
+});
+
+describe('signing out during a refresh', () => {
+  it('wins over the refresh that was in flight', async () => {
+    const { board, cloud, env } = await signedInBoard();
+    let release: (() => void) | undefined;
+    cloud.meGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const arrived = cloud.meArrived();
+    const refreshing = accountOf(board, true);
+    await arrived;
+    expect((await board.api('POST', '/api/account/sign-out')).status).toBe(200);
+    release?.();
+    expect((await refreshing).signedIn).toBe(false);
+    expect(readAccountFile(board.home)).toMatchObject({
+      token: null,
+      entitlement: null,
+      lastMe: null,
+    });
+    expect(isPro(new Date(), board.home, env)).toBe(false);
+  });
+});
+
+describe('the device name', () => {
+  it('can be set with TRK_DEVICE_NAME', async () => {
+    const { cloud } = await signedInBoard({ TRK_DEVICE_NAME: 'work laptop' });
+    const verify = cloud.requests.find((request) => request.path === '/v1/sign-in/verify');
+    expect(verify?.body).toMatchObject({ deviceName: 'work laptop' });
+  });
+});
+
 describe('the account seen through the relay', () => {
   it('shows the plan without payments or boards, and refuses every change', async () => {
     const { relay, privateKey } = await enrolledRelay();
@@ -288,7 +353,9 @@ describe('the account seen through the relay', () => {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-    const seen = await remote('GET', '/api/account');
+    const asked = cloud.requests.length;
+    const seen = await remote('GET', '/api/account?refresh=1');
+    expect(cloud.requests).toHaveLength(asked);
     expect(seen.status).toBe(200);
     const view = (await seen.json()) as AccountView;
     expect(view).toMatchObject({ signedIn: true, plan: 'trial', viewer: 'remote' });

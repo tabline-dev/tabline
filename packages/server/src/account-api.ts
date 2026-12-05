@@ -6,7 +6,7 @@ export const accountRoutes: readonly Route[] = [
     pattern: /^\/api\/account$/,
     changesData: false,
     handle: async ({ account, query, viewer }) => {
-      if (query.get('refresh') === '1') await account.refresh();
+      if (query.get('refresh') === '1' && viewer === 'local') await account.refresh();
       return ok(account.view(viewer));
     },
   },

@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
 import {
+  accountForCloud,
   cloudAccountOf,
+  cloudUrlOf,
+  isSafeCloudUrl,
   readAccountFile,
   type StoredAccount,
-  signedOutAccount,
   writeAccountFile,
 } from '@tracker/core/account';
 import type { AccountPlan, AccountView, CloudAccount, Viewer } from '@tracker/core/types';
 import { HttpError } from './http-json.ts';
 
-export const defaultCloudUrl = 'https://cloud.liubimba.ru';
 export const accountRefreshMs = 6 * 60 * 60 * 1000;
 const cloudTimeoutMs = 15_000;
 
@@ -58,10 +59,12 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
   const now = options.now ?? (() => new Date());
   let offline = false;
   let pendingEmail: string | null = null;
+  let signInGeneration = 0;
 
-  const stored = (): StoredAccount => readAccountFile(home) ?? signedOutAccount;
-  const cloudUrl = (): string =>
-    (env['TRK_CLOUD_URL']?.trim() || stored().cloudUrl || defaultCloudUrl).replace(/\/+$/, '');
+  const stored = (): StoredAccount => accountForCloud(readAccountFile(home), env);
+  const cloudUrl = (): string => cloudUrlOf(env, readAccountFile(home));
+  const deviceName = (): string =>
+    env['TRK_DEVICE_NAME']?.trim().slice(0, 100) || `tracker board on ${options.hostname}`;
   const configuredKey = (): string | null =>
     env['TRK_CLOUD_PUBLIC_KEY']?.trim() || stored().publicKey;
 
@@ -71,9 +74,13 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
     body?: unknown,
     token?: string,
   ): Promise<CloudAnswer> => {
+    const url = cloudUrl();
+    if (!isSafeCloudUrl(url)) {
+      throw new HttpError(400, `The cloud address ${url} must use https`);
+    }
     let response: Response;
     try {
-      response = await fetch(`${cloudUrl()}${path}`, {
+      response = await fetch(`${url}${path}`, {
         method,
         headers: {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
@@ -90,6 +97,7 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
   };
 
   const forgetSignIn = (): void => {
+    signInGeneration += 1;
     const current = stored();
     writeAccountFile(home, { ...current, token: null, entitlement: null, lastMe: null });
   };
@@ -127,7 +135,10 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
   };
 
   const fetchMe = async (token: string): Promise<void> => {
-    const body = expect2xx(await call('GET', '/v1/me', undefined, token), true);
+    const generation = signInGeneration;
+    const answer = await call('GET', '/v1/me', undefined, token);
+    if (generation !== signInGeneration || stored().token !== token) return;
+    const body = expect2xx(answer, true);
     const lastMe = cloudAccountOf(body);
     const entitlement = fieldOf(body, 'entitlement');
     if (lastMe === null) throw new HttpError(502, cloudFailed);
@@ -145,7 +156,7 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
 
   const refresh = async (): Promise<void> => {
     const token = stored().token;
-    if (token === null) {
+    if (token === null || !isSafeCloudUrl(cloudUrl())) {
       offline = false;
       return;
     }
@@ -204,10 +215,13 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
     if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
       throw new HttpError(400, 'Enter the 6-digit code from the email');
     }
-    const deviceName = `tracker board on ${options.hostname}`;
     const token = await reaching(async () => {
       const body = expect2xx(
-        await call('POST', '/v1/sign-in/verify', { email, code: code.trim(), deviceName }),
+        await call('POST', '/v1/sign-in/verify', {
+          email,
+          code: code.trim(),
+          deviceName: deviceName(),
+        }),
         false,
       );
       const issued = fieldOf(body, 'token');
