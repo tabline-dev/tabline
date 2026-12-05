@@ -242,7 +242,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       : [
           every(5 * 60 * 1000, payments.reconcile, log),
           every(60 * 1000, issueReceipts, log),
-          every(24 * 60 * 60 * 1000, sendReminders, log),
+          every(60 * 60 * 1000, sendReminders, log),
         ];
   return {
     url: `http://${shownHost}:${String(address.port)}`,
