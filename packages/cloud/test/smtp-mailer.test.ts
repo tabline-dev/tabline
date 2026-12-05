@@ -87,6 +87,9 @@ describe('sending email over SMTP', () => {
     await expect(
       mailer.send({ ...message, to: 'ann@example.com\r\nRCPT TO:<eve@example.com>' }),
     ).rejects.toThrow(/recipient/);
+    await expect(mailer.send({ ...message, to: 'a\u0000nn@example.com' })).rejects.toThrow(
+      /recipient/,
+    );
     expect(smtp.commands).toEqual([]);
   });
 

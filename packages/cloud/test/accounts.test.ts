@@ -11,6 +11,7 @@ import {
   normaliseEmail,
   planOf,
   signInAccount,
+  trialKeyOf,
 } from '../src/accounts.ts';
 import { openCloudDatabase } from '../src/database.ts';
 
@@ -41,6 +42,30 @@ function later(days: number): Date {
 describe('email addresses', () => {
   it('are trimmed and lower-cased', () => {
     expect(normaliseEmail('  Ann.Lee@Example.COM ')).toBe('ann.lee@example.com');
+  });
+
+  it('lose one trailing dot of the domain', () => {
+    expect(normaliseEmail('ann@example.com.')).toBe('ann@example.com');
+  });
+
+  it('are refused with control characters, inner whitespace or letters outside ASCII', () => {
+    for (const raw of [
+      'a\u0000nn@example.com',
+      'ann@exa\u007fmple.com',
+      'ann@example.com\u0008',
+      'ann\t@example.com',
+      'ann@exam ple.com',
+      'анна@example.com',
+      'ann@example.com..',
+    ]) {
+      expect(normaliseEmail(raw)).toBeNull();
+    }
+  });
+
+  it('are at most 254 characters long', () => {
+    const domain = '@example.com';
+    expect(normaliseEmail(`${'a'.repeat(254 - domain.length)}${domain}`)).not.toBeNull();
+    expect(normaliseEmail(`${'a'.repeat(255 - domain.length)}${domain}`)).toBeNull();
   });
 
   it('are refused when they are not one plain address', () => {
@@ -79,6 +104,18 @@ describe('the cloud database', () => {
   });
 });
 
+describe('trial keys', () => {
+  it('are the address without a plus suffix in the local part', () => {
+    expect(trialKeyOf('ann+tracker@example.com')).toBe('ann@example.com');
+    expect(trialKeyOf('ann+a+b@example.com')).toBe('ann@example.com');
+    expect(trialKeyOf('ann@example.com')).toBe('ann@example.com');
+  });
+
+  it('keep a local part that starts with a plus', () => {
+    expect(trialKeyOf('+ann@example.com')).toBe('+ann@example.com');
+  });
+});
+
 describe('signing in to an account', () => {
   it('creates the account on the first sign-in and starts a trial of Pro', () => {
     const db = database();
@@ -95,6 +132,29 @@ describe('signing in to an account', () => {
     expect(again.id).toBe(first.id);
     expect(again.proUntil).toBe(first.proUntil);
     expect(planOf(again, later(30))).toBe('free');
+  });
+
+  it('gives no second trial to an alias of an address that had one', () => {
+    const db = database();
+    signInAccount(db, 'ann@example.com', trialDays, start);
+    const alias = signInAccount(db, 'ann+second@example.com', trialDays, later(1));
+    expect(alias.trialUsed).toBe(true);
+    expect(alias.proUntil).toBeNull();
+    expect(planOf(alias, later(1))).toBe('free');
+  });
+
+  it('gives no trial to the plain address after an alias had it', () => {
+    const db = database();
+    signInAccount(db, 'ann+first@example.com', trialDays, start);
+    const plain = signInAccount(db, 'ann@example.com', trialDays, later(1));
+    expect(planOf(plain, later(1))).toBe('free');
+  });
+
+  it('gives a trial to each different address', () => {
+    const db = database();
+    signInAccount(db, 'ann@example.com', trialDays, start);
+    const bob = signInAccount(db, 'bob@example.com', trialDays, start);
+    expect(planOf(bob, start)).toBe('trial');
   });
 
   it('starts no trial when the trial is zero days long', () => {

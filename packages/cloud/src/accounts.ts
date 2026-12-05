@@ -15,11 +15,14 @@ export interface Account {
 const dayMs = 24 * 60 * 60 * 1000;
 const entitlementLifetimeMs = 7 * dayMs;
 const longestEmail = 254;
-const plainAddress = /^[^\s@<>"(),;:\\[\]]+@[^\s@<>"(),;:\\[\]]+\.[^\s@<>"(),;:\\[\]]+$/;
+const printableAscii = /^[\x21-\x7e]+$/;
+const plainAddress = /^[^@<>"(),;:\\[\]]+@[^.@<>"(),;:\\[\]]+(\.[^.@<>"(),;:\\[\]]+)+$/;
 
 export function normaliseEmail(raw: string): string | null {
-  const email = raw.trim().toLowerCase();
-  if (email.length > longestEmail || !plainAddress.test(email)) return null;
+  const trimmed = raw.trim().toLowerCase();
+  const email = trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed;
+  if (email.length > longestEmail || !printableAscii.test(email)) return null;
+  if (!plainAddress.test(email)) return null;
   return email;
 }
 
@@ -70,9 +73,23 @@ function createAccount(db: DatabaseSync, email: string, now: Date): Account {
   return requireAccount(db, Number(lastInsertRowid));
 }
 
+export function trialKeyOf(email: string): string {
+  const at = email.lastIndexOf('@');
+  const local = email.slice(0, at);
+  const plus = local.indexOf('+');
+  const base = plus > 0 ? local.slice(0, plus) : local;
+  return `${base}${email.slice(at)}`;
+}
+
 function startTrial(db: DatabaseSync, account: Account, trialDays: number, now: Date): void {
+  const { changes } = db
+    .prepare(
+      `INSERT INTO trial_key (key, account_id, used_at) VALUES (?, ?, ?)
+       ON CONFLICT (key) DO NOTHING`,
+    )
+    .run(trialKeyOf(account.email), account.id, now.getTime());
   const proUntil =
-    trialDays === 0
+    trialDays === 0 || changes === 0
       ? account.proUntil
       : Math.max(now.getTime(), account.proUntil ?? 0) + trialDays * dayMs;
   db.prepare('UPDATE account SET trial_used = 1, pro_until = ? WHERE id = ?').run(

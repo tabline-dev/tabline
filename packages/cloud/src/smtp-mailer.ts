@@ -28,7 +28,8 @@ interface ReplyReader {
 }
 
 const longestReplyBytes = 64 * 1024;
-const safeAddress = /^[^\s<>"\\]+@[^\s<>"\\]+$/;
+const safeAddress = /^[^<>"\\@]+@[^<>"\\@]+$/;
+const printableAscii = /^[\x21-\x7e]+$/;
 
 export function createSmtpMailer(settings: SmtpSettings, options: SmtpMailerOptions = {}): Mailer {
   return {
@@ -41,7 +42,7 @@ async function deliver(
   options: SmtpMailerOptions,
   message: MailMessage,
 ): Promise<void> {
-  if (!safeAddress.test(message.to)) {
+  if (!printableAscii.test(message.to) || !safeAddress.test(message.to)) {
     throw new SmtpFailed('The recipient is not a plain email address');
   }
   const sender = senderAddressOf(settings.from);
