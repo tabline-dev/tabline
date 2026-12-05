@@ -39,7 +39,9 @@ const {
   wheelHandler,
   mouseTracking,
   cursorKeys,
+  scrolledLines,
 } = vi.hoisted(() => ({
+  scrolledLines: [] as number[],
   mouseTracking: { mode: 'none' },
   cursorKeys: { application: false },
   createdOptions: [] as TerminalOptions[],
@@ -67,6 +69,9 @@ vi.mock('@xterm/xterm', () => ({
     loadAddon() {}
     open() {}
     focus() {}
+    scrollLines(amount: number) {
+      scrolledLines.push(amount);
+    }
     write() {}
     dispose() {}
     onData(handler: (data: string) => void) {
@@ -561,6 +566,93 @@ describe('TerminalView wheel', () => {
     connectedTerminal();
     expect(scrollDown(40)).toBe(true);
     expect(sentInput()).toEqual([]);
+  });
+});
+
+describe('TerminalView touch scrolling', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    scrolledLines.length = 0;
+    mouseTracking.mode = 'none';
+    fitResult.cols = 80;
+    fitResult.rows = 24;
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const connectedHost = (): HTMLElement => {
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
+    const host = container.querySelector('section');
+    if (host === null) throw new Error('no terminal host');
+    setHostSize(host, 800, 480);
+    host.getBoundingClientRect = () => new DOMRect(0, 0, 800, 480);
+    act(() => {
+      resizeCallback();
+    });
+    return host;
+  };
+
+  const point = (clientY: number) => [{ identifier: 0, clientX: 15, clientY }];
+
+  const swipe = (host: HTMLElement, fromY: number, ...throughY: readonly number[]) => {
+    fireEvent.touchStart(host, { touches: point(fromY), changedTouches: point(fromY) });
+    const moves = throughY.map((clientY) =>
+      fireEvent.touchMove(host, { touches: point(clientY), changedTouches: point(clientY) }),
+    );
+    const last = throughY.at(-1) ?? fromY;
+    const end = fireEvent.touchEnd(host, { touches: [], changedTouches: point(last) });
+    return { moves, end };
+  };
+
+  const sentInput = () =>
+    FakeSocket.instances[0]?.sent
+      .map((frame) => JSON.parse(frame) as { type: string; data?: string })
+      .filter((frame) => frame.type === 'input')
+      .map((frame) => frame.data);
+
+  it('sends a wheel report per 60 pixels of swipe at the touched cell while the app tracks the mouse', () => {
+    const host = connectedHost();
+    mouseTracking.mode = 'vt200';
+    swipe(host, 300, 290, 170);
+    expect(sentInput()).toEqual(['\x1b[<65;2;9M\x1b[<65;2;9M']);
+  });
+
+  it('sends wheel-up reports when the finger moves down', () => {
+    const host = connectedHost();
+    mouseTracking.mode = 'any';
+    swipe(host, 100, 110, 230);
+    expect(sentInput()).toEqual(['\x1b[<64;2;12M\x1b[<64;2;12M']);
+  });
+
+  it('scrolls the scrollback by a line per 60 pixels of swipe while the app does not track the mouse', () => {
+    const host = connectedHost();
+    swipe(host, 400, 390, 270, 210);
+    expect(scrolledLines.reduce((sum, lines) => sum + lines, 0)).toBe(3);
+    expect(sentInput()).toEqual([]);
+  });
+
+  it('keeps a swipe from scrolling the page or opening the keyboard', () => {
+    const host = connectedHost();
+    const { moves, end } = swipe(host, 300, 200);
+    expect(moves).toEqual([false]);
+    expect(end).toBe(false);
+  });
+
+  it('leaves a short tap to the terminal so it focuses and opens the keyboard', () => {
+    const host = connectedHost();
+    mouseTracking.mode = 'vt200';
+    const { moves, end } = swipe(host, 300, 303);
+    expect(moves).toEqual([true]);
+    expect(end).toBe(true);
+    expect(sentInput()).toEqual([]);
+    expect(scrolledLines).toEqual([]);
   });
 });
 

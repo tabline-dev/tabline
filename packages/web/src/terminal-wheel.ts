@@ -52,6 +52,31 @@ function buttonCodeOf(event: WheelInput, direction: WheelDirection): number {
   );
 }
 
+export interface WheelSteps {
+  readonly count: number;
+  readonly direction: WheelDirection;
+  readonly state: WheelState;
+}
+
+export function wheelSteps(
+  event: WheelInput,
+  state: WheelState,
+  rows: number,
+  speed: number,
+): WheelSteps | null {
+  if (event.deltaY === 0) return null;
+  const direction: WheelDirection = event.deltaY < 0 ? 'up' : 'down';
+  const carried = state.direction === direction ? state.remainder : 0;
+  const steps = carried + stepsOf(event, rows) * speed;
+  const wholeSteps = Math.floor(steps + roundingSlack);
+  const count = Math.min(wholeSteps, maxReportsPerEvent);
+  return {
+    count,
+    direction,
+    state: { remainder: count < wholeSteps ? 0 : Math.max(0, steps - wholeSteps), direction },
+  };
+}
+
 export function wheelReports(
   event: WheelInput,
   state: WheelState,
@@ -59,16 +84,12 @@ export function wheelReports(
   speed: number,
   pointerCell: CellPosition,
 ): WheelReports {
-  if (event.deltaY === 0) return { reports: [], state };
-  const direction: WheelDirection = event.deltaY < 0 ? 'up' : 'down';
-  const carried = state.direction === direction ? state.remainder : 0;
-  const steps = carried + stepsOf(event, rows) * speed;
-  const wholeSteps = Math.floor(steps + roundingSlack);
-  const sent = Math.min(wholeSteps, maxReportsPerEvent);
-  const report = `\x1b[<${String(buttonCodeOf(event, direction))};${String(pointerCell.col)};${String(pointerCell.row)}M`;
+  const steps = wheelSteps(event, state, rows, speed);
+  if (steps === null) return { reports: [], state };
+  const report = `\x1b[<${String(buttonCodeOf(event, steps.direction))};${String(pointerCell.col)};${String(pointerCell.row)}M`;
   return {
-    reports: Array.from({ length: sent }, () => report),
-    state: { remainder: sent < wholeSteps ? 0 : Math.max(0, steps - wholeSteps), direction },
+    reports: Array.from({ length: steps.count }, () => report),
+    state: steps.state,
   };
 }
 
