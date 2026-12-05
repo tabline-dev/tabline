@@ -47,6 +47,16 @@ export function cardIsInSpace(
   return project !== undefined && pathIsInSpace(project.path, space);
 }
 
+export function spaceShowingCard(
+  summary: CardSummary,
+  projects: readonly Project[],
+  spaces: readonly Space[],
+  chosen: Space | null,
+): number | null {
+  if (cardIsInSpace(summary, projects, chosen)) return chosen?.id ?? null;
+  return spaces.find((space) => cardIsInSpace(summary, projects, space))?.id ?? null;
+}
+
 export function cardsInSpace(
   cards: readonly CardSummary[],
   projects: readonly Project[],

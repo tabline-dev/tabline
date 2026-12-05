@@ -5,6 +5,7 @@ import {
   pathIsInSpace,
   projectsInSpace,
   sessionsInSpace,
+  spaceShowingCard,
 } from '../src/workbench/spaces.ts';
 import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
@@ -57,5 +58,28 @@ describe('filtering by space', () => {
     expect(chosenSpaceOf([work], 1)).toBe(work);
     expect(chosenSpaceOf([work], 2)).toBeNull();
     expect(chosenSpaceOf(null, 1)).toBeNull();
+  });
+});
+
+describe('spaceShowingCard', () => {
+  const side = { id: 2, name: 'Side', folders: ['/a/bc'], createdAt: '' };
+  const wide = { id: 3, name: 'Wide', folders: ['/a'], createdAt: '' };
+  const spaces = [work, side, wide];
+
+  it('keeps the chosen space when the card is in it', () => {
+    expect(spaceShowingCard(summaryOf(1, { projectId: 3 }), projects, spaces, wide)).toBe(3);
+  });
+
+  it('keeps all projects when no space is chosen', () => {
+    expect(spaceShowingCard(summaryOf(1, { projectId: 3 }), projects, spaces, null)).toBeNull();
+  });
+
+  it('moves to the first space holding the card when the chosen one does not', () => {
+    expect(spaceShowingCard(summaryOf(1, { projectId: 3 }), projects, spaces, work)).toBe(2);
+    expect(spaceShowingCard(summaryOf(1, { projectId: 2 }), projects, spaces, side)).toBe(1);
+  });
+
+  it('moves to all projects when no space holds the card', () => {
+    expect(spaceShowingCard(summaryOf(1, { projectId: 9 }), projects, spaces, work)).toBeNull();
   });
 });
