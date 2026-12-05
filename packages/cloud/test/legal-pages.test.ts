@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { legalPageHtml, renderMarkdown } from '../src/legal-pages.ts';
 
@@ -86,5 +87,50 @@ describe('a legal page', () => {
     expect(legalPageHtml('ИНН {{OWNER_INN}}', { ...owner, OWNER_INN: '' })).toContain(
       'ИНН [не указано]',
     );
+  });
+});
+
+describe('the drafts shipped with the cloud', () => {
+  for (const name of ['offer', 'privacy']) {
+    it(`mark the ${name} draft for review and fill every owner detail`, () => {
+      const markdown = readFileSync(new URL(`../pages/${name}.md`, import.meta.url), 'utf8');
+      expect(markdown.split('\n')[0]).toMatch(/^> ЧЕРНОВИК\..*проверен владельцем/);
+      for (const placeholder of [
+        '{{OWNER_NAME}}',
+        '{{OWNER_INN}}',
+        '{{OWNER_EMAIL}}',
+        '{{SITE_URL}}',
+      ]) {
+        expect(markdown).toContain(placeholder);
+      }
+      const page = legalPageHtml(markdown, owner);
+      expect(page).not.toMatch(/\{\{\w+\}\}/);
+      expect(page).toContain('Иванов Иван Иванович');
+      expect(page).toContain('href="mailto:owner@cloud.example"');
+    });
+  }
+
+  it('state the periods, the trial, receipts and refunds in the offer', () => {
+    const offer = readFileSync(new URL('../pages/offer.md', import.meta.url), 'utf8');
+    for (const fact of [
+      '1 месяц, 3 месяца или 12 месяцев',
+      '14 дней',
+      '«Мой налог»',
+      'самозанятый',
+    ]) {
+      expect(offer).toContain(fact);
+    }
+  });
+
+  it('name the data the privacy policy covers', () => {
+    const privacy = readFileSync(new URL('../pages/privacy.md', import.meta.url), 'utf8');
+    for (const fact of [
+      'Адрес электронной почты',
+      'имя вашего компьютера',
+      'ЮKassa',
+      'Данные банковских карт оператор не получает',
+    ]) {
+      expect(privacy).toContain(fact);
+    }
   });
 });
