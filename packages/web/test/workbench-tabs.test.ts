@@ -109,45 +109,80 @@ describe('tabsReducer', () => {
   it('moves a tab to another place in the order, keeping the active tab', () => {
     const state: TabsState = { open: [1, 2, 3, 4], activeBySpace: { [all]: 2 } };
     const shown = [1, 2, 3, 4];
-    expect(tabsReducer(state, { type: 'move', cardId: 1, toIndex: 2, shown })).toEqual({
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 1, toIndex: 2, spaceKey: all, shown }),
+    ).toEqual({
       open: [2, 3, 1, 4],
       activeBySpace: { [all]: 2 },
     });
-    expect(tabsReducer(state, { type: 'move', cardId: 4, toIndex: 0, shown }).open).toEqual([
-      4, 1, 2, 3,
-    ]);
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 4, toIndex: 0, spaceKey: all, shown }).open,
+    ).toEqual([4, 1, 2, 3]);
   });
 
   it('keeps a tab moved past either end at that end', () => {
     const state: TabsState = { open: [1, 2, 3], activeBySpace: {} };
     const shown = [1, 2, 3];
-    expect(tabsReducer(state, { type: 'move', cardId: 1, toIndex: 9, shown }).open).toEqual([
-      2, 3, 1,
-    ]);
-    expect(tabsReducer(state, { type: 'move', cardId: 3, toIndex: -2, shown }).open).toEqual([
-      3, 1, 2,
-    ]);
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 1, toIndex: 9, spaceKey: all, shown }).open,
+    ).toEqual([2, 3, 1]);
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 3, toIndex: -2, spaceKey: all, shown }).open,
+    ).toEqual([3, 1, 2]);
   });
 
   it('moves a tab among the shown tabs, keeping hidden tabs in their places', () => {
     const state: TabsState = { open: [1, 5, 2, 6, 3], activeBySpace: {} };
     const shown = [1, 2, 3];
-    expect(tabsReducer(state, { type: 'move', cardId: 1, toIndex: 1, shown }).open).toEqual([
-      5, 2, 1, 6, 3,
-    ]);
-    expect(tabsReducer(state, { type: 'move', cardId: 1, toIndex: 2, shown }).open).toEqual([
-      5, 2, 6, 3, 1,
-    ]);
-    expect(tabsReducer(state, { type: 'move', cardId: 3, toIndex: 0, shown }).open).toEqual([
-      3, 1, 5, 2, 6,
-    ]);
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 1, toIndex: 1, spaceKey: all, shown }).open,
+    ).toEqual([5, 2, 1, 6, 3]);
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 1, toIndex: 2, spaceKey: all, shown }).open,
+    ).toEqual([5, 2, 6, 3, 1]);
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 3, toIndex: 0, spaceKey: all, shown }).open,
+    ).toEqual([3, 1, 5, 2, 6]);
+  });
+
+  it('keeps the active tab of a space that remembered none when it is moved', () => {
+    const state: TabsState = { open: [4, 3, 1], activeBySpace: {} };
+    const moved = tabsReducer(state, {
+      type: 'move',
+      cardId: 4,
+      toIndex: 1,
+      spaceKey: work,
+      shown: [4, 3, 1],
+    });
+    expect(moved).toEqual({ open: [3, 4, 1], activeBySpace: { [work]: 4 } });
+    expect(shownTabsOf(moved, work, everyTab).active).toBe(4);
+  });
+
+  it('keeps the active tab of a space that remembered none when another tab is moved', () => {
+    const state: TabsState = { open: [4, 3, 1], activeBySpace: {} };
+    expect(
+      tabsReducer(state, { type: 'move', cardId: 1, toIndex: 0, spaceKey: work, shown: [4, 3, 1] }),
+    ).toEqual({ open: [1, 4, 3], activeBySpace: { [work]: 4 } });
+  });
+
+  it('forgets the active tabs of spaces that no longer exist', () => {
+    const state: TabsState = { open: [1, 2], activeBySpace: { [all]: 1, [work]: 1, [home]: 2 } };
+    expect(tabsReducer(state, { type: 'keep-spaces', spaceKeys: [work] })).toEqual({
+      open: [1, 2],
+      activeBySpace: { [all]: 1, [work]: 1 },
+    });
+    expect(tabsReducer(state, { type: 'keep-spaces', spaceKeys: [work, home] })).toBe(state);
   });
 
   it('returns the same state when a move changes nothing', () => {
     const state: TabsState = { open: [1, 2, 3], activeBySpace: {} };
     const shown = [1, 2, 3];
-    expect(tabsReducer(state, { type: 'move', cardId: 2, toIndex: 1, shown })).toBe(state);
-    expect(tabsReducer(state, { type: 'move', cardId: 9, toIndex: 0, shown })).toBe(state);
+    expect(tabsReducer(state, { type: 'move', cardId: 2, toIndex: 1, spaceKey: all, shown })).toBe(
+      state,
+    );
+    expect(tabsReducer(state, { type: 'move', cardId: 9, toIndex: 0, spaceKey: all, shown })).toBe(
+      state,
+    );
   });
 });
 

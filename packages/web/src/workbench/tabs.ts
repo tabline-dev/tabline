@@ -29,8 +29,10 @@ export type TabsEvent =
       readonly type: 'move';
       readonly cardId: number;
       readonly toIndex: number;
+      readonly spaceKey: SpaceKey;
       readonly shown: readonly number[];
-    };
+    }
+  | { readonly type: 'keep-spaces'; readonly spaceKeys: readonly SpaceKey[] };
 
 export const emptyTabs: TabsState = { open: [], activeBySpace: {} };
 
@@ -88,10 +90,22 @@ function moveTab(state: TabsState, event: Extract<TabsEvent, { type: 'move' }>):
   const rest = state.open.filter((cardId) => cardId !== event.cardId);
   const insertAt = insertionIndexOf(rest, others[toIndex - 1], others[toIndex]);
   if (insertAt === null) return state;
+  const shownActive = shownActiveOf(state.activeBySpace[event.spaceKey], event.shown);
   return {
     open: [...rest.slice(0, insertAt), event.cardId, ...rest.slice(insertAt)],
-    activeBySpace: state.activeBySpace,
+    activeBySpace:
+      shownActive === null
+        ? state.activeBySpace
+        : { ...state.activeBySpace, [event.spaceKey]: shownActive },
   };
+}
+
+function keepSpaces(state: TabsState, spaceKeys: readonly SpaceKey[]): TabsState {
+  const kept = Object.entries(state.activeBySpace).filter(
+    ([spaceKey]) => spaceKey === everySpaceKey || spaceKeys.includes(spaceKey),
+  );
+  if (kept.length === Object.keys(state.activeBySpace).length) return state;
+  return { open: state.open, activeBySpace: Object.fromEntries(kept) };
 }
 
 export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
@@ -115,6 +129,8 @@ export function tabsReducer(state: TabsState, event: TabsEvent): TabsState {
       return closeTab(state, event);
     case 'move':
       return moveTab(state, event);
+    case 'keep-spaces':
+      return keepSpaces(state, event.spaceKeys);
   }
 }
 
