@@ -114,6 +114,17 @@ function SignInForm({
         <button type="submit" disabled={action.pending || email.trim() === ''}>
           Send code
         </button>
+        <p className="muted">
+          {'By signing in you agree to the '}
+          <a href={`${account.cloudUrl}/privacy`} target="_blank" rel="noreferrer">
+            privacy policy
+          </a>
+          {' and the '}
+          <a href={`${account.cloudUrl}/offer`} target="_blank" rel="noreferrer">
+            public offer
+          </a>
+          .
+        </p>
         {action.error !== null && <p role="alert">{action.error}</p>}
       </form>
     );

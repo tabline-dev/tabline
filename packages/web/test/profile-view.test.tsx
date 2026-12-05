@@ -164,6 +164,17 @@ describe('ProfileView', () => {
     expect(await screen.findByText('Pro until 5 March 2027')).toBeDefined();
   });
 
+  it('links the privacy policy and the offer before signing in', async () => {
+    getAccount.mockResolvedValue(signedOut);
+    render(<ProfileView />);
+    const privacy = await screen.findByRole('link', { name: 'privacy policy' });
+    expect(privacy.getAttribute('href')).toBe('https://cloud.liubimba.ru/privacy');
+    expect(screen.getByRole('link', { name: 'public offer' }).getAttribute('href')).toBe(
+      'https://cloud.liubimba.ru/offer',
+    );
+    expect(screen.getByText(/By signing in you agree to the/)).toBeDefined();
+  });
+
   it('offers to send the code again after a minute', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     getAccount.mockResolvedValue(signedOut);
