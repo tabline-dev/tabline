@@ -19,6 +19,14 @@ const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
       <path d="M12 15h5" />
     </ActivityIcon>
   ),
+  remote: (
+    <ActivityIcon>
+      <rect x="8" y="9" width="8" height="12.5" rx="1.5" />
+      <path d="M11 18.5h2" />
+      <path d="M9 5.5a4.5 4.5 0 0 1 6 0" />
+      <path d="M6.5 3a8 8 0 0 1 11 0" />
+    </ActivityIcon>
+  ),
   settings: (
     <ActivityIcon>
       <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
@@ -38,11 +46,12 @@ const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
 const viewTitles: Readonly<Record<ViewName, string>> = {
   dashboard: 'Dashboard',
   sessions: 'Sessions',
+  remote: 'Remote',
   settings: 'Settings',
   profile: 'Profile',
 };
 
-const viewOrder: readonly ViewName[] = ['dashboard', 'sessions', 'settings', 'profile'];
+const viewOrder: readonly ViewName[] = ['dashboard', 'sessions', 'remote', 'settings', 'profile'];
 
 export interface ActivityBarProps {
   readonly view: ViewName;

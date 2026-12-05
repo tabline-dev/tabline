@@ -7,13 +7,13 @@ import { emulateScreenWidth } from './screen-width.ts';
 const views = () => screen.getByRole('navigation', { name: 'Views' });
 
 describe('ActivityBar', () => {
-  it('offers the dashboard, sessions, settings and profile views in that order', () => {
+  it('offers the dashboard, sessions, remote, settings and profile views in that order', () => {
     render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
     expect(
       within(views())
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Profile']);
+    ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile']);
   });
 
   it('marks only the current view as the current page', () => {
@@ -24,6 +24,15 @@ describe('ActivityBar', () => {
     expect(screen.getByRole('button', { name: 'Settings' }).hasAttribute('aria-current')).toBe(
       false,
     );
+  });
+
+  it('switches to the remote view from its own icon', async () => {
+    const onSelect = vi.fn();
+    render(<ActivityBar view="sessions" waitingCount={0} onSelect={onSelect} />);
+    const remote = screen.getByRole('button', { name: 'Remote' });
+    expect(remote.querySelector('svg.activity-icon')).not.toBeNull();
+    await userEvent.click(remote);
+    expect(onSelect).toHaveBeenCalledWith('remote');
   });
 
   it('gives every view a tooltip', () => {
@@ -66,7 +75,7 @@ describe('ActivityBar', () => {
         within(views())
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Dashboard', 'Sessions', 'Settings', 'Profile', 'Open a card']);
+      ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile', 'Open a card']);
     });
 
     it('opens the card picker from a search button, since the status bar has no Ctrl+K hint', async () => {

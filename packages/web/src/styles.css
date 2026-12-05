@@ -3059,10 +3059,20 @@ button.status-item:hover {
 
   .activity-item {
     flex: 1;
+    min-width: 0;
     height: auto;
     min-height: 52px;
     gap: 3px;
     align-content: center;
+  }
+
+  .activity-label {
+    max-width: 100%;
+    padding: 0 2px;
+    overflow: hidden;
+    font-size: 0.625rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .activity-item[aria-current="page"] {
