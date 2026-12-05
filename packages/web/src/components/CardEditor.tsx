@@ -1,4 +1,4 @@
-import { type CardStatus, cardStatuses, type Session } from '@tracker/core/types';
+import { type CardStatus, cardStatuses } from '@tracker/core/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
@@ -182,14 +182,6 @@ async function cardOrNull(cardId: number) {
     if (isNotFound(error)) return null;
     throw error;
   }
-}
-
-function latestSessionOf(sessions: readonly Session[]): Session | null {
-  return sessions.reduce<Session | null>(
-    (latest, session) =>
-      latest === null || session.startedAt > latest.startedAt ? session : latest,
-    null,
-  );
 }
 
 export interface CardEditorProps {
@@ -382,7 +374,7 @@ export function CardEditor({
       ))}
     </select>
   );
-  const group = cardGroupOf(card, latestSessionOf(sessions));
+  const group = cardGroupOf(card, sessions[0] ?? null);
   const stateLabel = `State: ${groupTitles[group]}`;
   return (
     <div className="card-editor">

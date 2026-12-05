@@ -135,6 +135,18 @@ describe('CardEditor', () => {
       expect(parts).toEqual([title, state, paneSwitch]);
     });
 
+    it('takes the state of the session the server lists first, as the tab does, when two started together', async () => {
+      emulateScreenWidth(390);
+      renderEditor({
+        sessions: [
+          { ...runningSession, id: 's2', state: 'asking' },
+          { ...runningSession, id: 's1', state: 'working' },
+        ],
+      });
+      await heading();
+      expect(screen.getByRole('img', { name: 'State: Needs you' })).toBeDefined();
+    });
+
     it('says the card has no session in the state of a card without one', async () => {
       emulateScreenWidth(390);
       renderEditor();
