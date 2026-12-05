@@ -71,6 +71,11 @@ export function writeAccountFile(home: string, account: StoredAccount): void {
 
 export const defaultCloudUrl = 'https://cloud.liubimba.ru';
 
+const pinnedCloudKeys: Readonly<Record<string, string>> = {
+  [defaultCloudUrl]:
+    '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA7iABJdYzlx8q8rEz+X8zW+HPagMnXSObImVlLX4focU=\n-----END PUBLIC KEY-----\n',
+};
+
 function normalisedUrl(url: string): string {
   return url.trim().replace(/\/+$/, '');
 }
@@ -78,6 +83,17 @@ function normalisedUrl(url: string): string {
 export function cloudUrlOf(env: NodeJS.ProcessEnv, account: StoredAccount | null): string {
   const chosen = env['TRK_CLOUD_URL']?.trim() || account?.cloudUrl || defaultCloudUrl;
   return normalisedUrl(chosen);
+}
+
+export function cloudPublicKeyOf(
+  env: NodeJS.ProcessEnv,
+  account: StoredAccount | null,
+): string | null {
+  const fromEnv = env['TRK_CLOUD_PUBLIC_KEY']?.trim();
+  if (fromEnv) return fromEnv;
+  const pinned = pinnedCloudKeys[cloudUrlOf(env, account)];
+  if (pinned !== undefined) return pinned;
+  return accountForCloud(account, env).publicKey;
 }
 
 export function isSafeCloudUrl(url: string): boolean {
@@ -114,7 +130,7 @@ export function isPro(
     return false;
   }
   const account = accountForCloud(stored, env);
-  const publicKey = env['TRK_CLOUD_PUBLIC_KEY']?.trim() || account.publicKey;
+  const publicKey = cloudPublicKeyOf(env, stored);
   if (account.token === null || account.entitlement === null || !publicKey) return false;
   const payload = verifyEntitlement(publicKey, account.entitlement, now);
   return payload !== null && payload.plan !== 'free';

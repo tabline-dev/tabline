@@ -6,6 +6,8 @@ import { canonicalJson, type EntitlementPayload } from '@tracker/cloud/entitleme
 import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   accountFilePath,
+  cloudPublicKeyOf,
+  defaultCloudUrl,
   isPro,
   isSafeCloudUrl,
   readAccountFile,
@@ -164,6 +166,22 @@ describe('isPro', () => {
       token: null,
     });
     expect(isPro(now, home, {})).toBe(false);
+  });
+});
+
+describe('the cloud key', () => {
+  it('is pinned for the hosted cloud, so a stored key cannot replace it', () => {
+    const stored = { ...signedInAccount('stored key', null), cloudUrl: defaultCloudUrl };
+    const key = cloudPublicKeyOf({}, stored);
+    expect(key).toContain('MCowBQYDK2VwAyEA7iABJdYzlx8q8rEz+X8zW+HPagMnXSObImVlLX4focU=');
+    expect(cloudPublicKeyOf({}, null)).toBe(key);
+  });
+
+  it('is the stored key for another cloud, and TRK_CLOUD_PUBLIC_KEY wins over both', () => {
+    const stored = signedInAccount('stored key', null);
+    expect(cloudPublicKeyOf({}, stored)).toBe('stored key');
+    expect(cloudPublicKeyOf({ TRK_CLOUD_PUBLIC_KEY: 'env key' }, stored)).toBe('env key');
+    expect(cloudPublicKeyOf({ TRK_CLOUD_PUBLIC_KEY: 'env key' }, null)).toBe('env key');
   });
 });
 

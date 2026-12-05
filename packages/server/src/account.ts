@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   accountForCloud,
   cloudAccountOf,
+  cloudPublicKeyOf,
   cloudUrlOf,
   isSafeCloudUrl,
   readAccountFile,
@@ -65,8 +66,7 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
   const cloudUrl = (): string => cloudUrlOf(env, readAccountFile(home));
   const deviceName = (): string =>
     env['TRK_DEVICE_NAME']?.trim().slice(0, 100) || `tracker board on ${options.hostname}`;
-  const configuredKey = (): string | null =>
-    env['TRK_CLOUD_PUBLIC_KEY']?.trim() || stored().publicKey;
+  const configuredKey = (): string | null => cloudPublicKeyOf(env, readAccountFile(home));
 
   const call = async (
     method: string,
