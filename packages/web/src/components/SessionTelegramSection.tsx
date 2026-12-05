@@ -8,9 +8,9 @@ import {
   saveSessionTelegramInstructions,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { remoteHashOf } from '../workbench/view.ts';
 
 export const instructionsTakeEffect = 'Takes effect the next time the session starts.';
-export const signInForBots = 'Sign in to Telegram in Settings to give sessions bots';
 export const ownBotLine = 'Uses your own Telegram bot (~/.claude/channels/telegram)';
 export const restartQuestion = 'This restarts the session. Continue?';
 export const moveQuestion = 'This restarts the session in the board. Continue?';
@@ -20,6 +20,15 @@ export interface SessionTelegramSectionProps {
 }
 
 type Restart = 'connect' | 'disconnect';
+
+function SignInForBots() {
+  return (
+    <p className="session-settings-hint">
+      Sign in to Telegram on the <a href={remoteHashOf('telegram')}>Remote tab</a> to give sessions
+      bots
+    </p>
+  );
+}
 
 function SessionInstructions({
   sessionId,
@@ -134,7 +143,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     return (
       <section className="session-telegram" aria-label="Telegram">
         {heading}
-        <p className="session-settings-hint">{signInForBots}</p>
+        <SignInForBots />
       </section>
     );
   }
@@ -160,7 +169,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   return (
     <section className="session-telegram" aria-label="Telegram">
       {heading}
-      {!signedIn && <p className="session-settings-hint">{signInForBots}</p>}
+      {!signedIn && <SignInForBots />}
       <div className="session-telegram-bot">
         {bot === null ? (
           <span>No bot</span>

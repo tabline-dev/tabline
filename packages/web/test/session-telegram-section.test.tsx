@@ -47,9 +47,11 @@ describe('SessionTelegramSection', () => {
     accountIs('signed-out');
     sessionHas({});
     render(<SessionTelegramSection sessionId="s1" />);
-    expect(
-      within(await section()).getByText('Sign in to Telegram in Settings to give sessions bots'),
-    ).toBeDefined();
+    const hint = within(await section()).getByText(/^Sign in to Telegram on the/);
+    expect(hint.textContent).toBe('Sign in to Telegram on the Remote tab to give sessions bots');
+    expect(within(hint).getByRole('link', { name: 'Remote tab' }).getAttribute('href')).toBe(
+      '#remote/telegram',
+    );
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -163,9 +165,7 @@ describe('SessionTelegramSection', () => {
     sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
     client.disconnectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
-    expect(
-      within(await section()).getByText('Sign in to Telegram in Settings to give sessions bots'),
-    ).toBeDefined();
+    expect(within(await section()).getByRole('link', { name: 'Remote tab' })).toBeDefined();
     expect(screen.getByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
     expect(screen.queryByRole('checkbox', { name: 'Use the default' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));

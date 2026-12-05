@@ -325,7 +325,7 @@ async function stopOriginals(context: RouteContext, originals: readonly number[]
   }
 }
 
-const signedOutRefusal = 'Sign in to Telegram in Settings to give sessions bots';
+const signedOutRefusal = 'Sign in to Telegram on the Remote tab to give sessions bots';
 const unreadableArgsRefusal =
   'The board cannot tell how this session was started, so it cannot restart it with a bot';
 

@@ -82,7 +82,7 @@ function showRemoteStatus(io: Io): number {
     return 0;
   }
   const board = boardIsRunning(home)
-    ? 'running; Settings → Remote access shows the tunnel'
+    ? 'running; the Remote tab of the board shows the tunnel'
     : 'not running, so no tunnel is open';
   io.out(
     [

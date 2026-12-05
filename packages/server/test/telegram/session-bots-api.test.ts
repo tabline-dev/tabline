@@ -492,7 +492,7 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     sessionOnCard(board, [], claudePid);
     expect(await board.server.api('POST', `${telegramPath}/connect`, {})).toEqual({
       status: 409,
-      body: { error: 'Sign in to Telegram in Settings to give sessions bots' },
+      body: { error: 'Sign in to Telegram on the Remote tab to give sessions bots' },
     });
     expect(board.processes.terminated).toEqual([]);
   });
