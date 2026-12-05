@@ -258,7 +258,7 @@ const migrations: readonly string[] = [
     name TEXT NOT NULL,
     mime TEXT NOT NULL,
     size INTEGER NOT NULL,
-    stored_path TEXT NOT NULL,
+    stored_name TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (${nowSql}),
     created_by TEXT NOT NULL,
     CHECK (note_id IS NULL OR plan_item_id IS NULL)

@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
 import { AttachmentNotFound, AttachmentNotPending, TooManyAttachments } from './errors.ts';
@@ -8,7 +9,7 @@ export interface PendingAttachmentInput {
   readonly name: string;
   readonly mime: string;
   readonly size: number;
-  readonly storedPath: string;
+  readonly storedName: string;
   readonly createdBy: string;
 }
 
@@ -17,7 +18,7 @@ export type AttachmentOwner =
   | { readonly kind: 'plan-item'; readonly id: number };
 
 export function attachmentLine(attachment: Attachment): string {
-  return `attachment: ${attachment.storedPath} (${attachment.mime}, ${fileSizeText(attachment.size)})`;
+  return `attachment: ${attachment.path} (${attachment.mime}, ${fileSizeText(attachment.size)})`;
 }
 
 const ownerColumns = { note: 'note_id', 'plan-item': 'plan_item_id' } as const;
@@ -28,25 +29,29 @@ export function recordPendingAttachment(
 ): Attachment {
   const row = db
     .prepare(
-      `INSERT INTO attachment (card_id, name, mime, size, stored_path, created_by)
+      `INSERT INTO attachment (card_id, name, mime, size, stored_name, created_by)
        VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
     )
-    .get(input.cardId, input.name, input.mime, input.size, input.storedPath, input.createdBy);
+    .get(input.cardId, input.name, input.mime, input.size, input.storedName, input.createdBy);
   return toAttachment(
+    db,
     column.requireRow(row, () => new TypeError('Attachment insert returned no row')),
   );
 }
 
 export function getAttachment(db: DatabaseSync, attachmentId: number): Attachment {
   const row = db.prepare('SELECT * FROM attachment WHERE id = ?').get(attachmentId);
-  return toAttachment(column.requireRow(row, () => new AttachmentNotFound(attachmentId)));
+  return toAttachment(
+    db,
+    column.requireRow(row, () => new AttachmentNotFound(attachmentId)),
+  );
 }
 
 export function attachmentsOf(db: DatabaseSync, owner: AttachmentOwner): Attachment[] {
   return db
     .prepare(`SELECT * FROM attachment WHERE ${ownerColumns[owner.kind]} = ? ORDER BY id`)
     .all(owner.id)
-    .map(toAttachment);
+    .map((row) => toAttachment(db, row));
 }
 
 export function attachPendingFiles(
@@ -77,17 +82,17 @@ export function removeStalePendingAttachments(db: DatabaseSync): string[] {
       `DELETE FROM attachment
        WHERE note_id IS NULL AND plan_item_id IS NULL
          AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
-       RETURNING stored_path`,
+       RETURNING stored_name`,
     )
     .all(pendingLifetime)
-    .map((row) => column.text(row, 'stored_path'));
+    .map((row) => column.text(row, 'stored_name'));
 }
 
-export function recordedAttachmentPaths(db: DatabaseSync): string[] {
+export function recordedAttachmentNames(db: DatabaseSync): string[] {
   return db
-    .prepare('SELECT stored_path FROM attachment')
+    .prepare('SELECT stored_name FROM attachment')
     .all()
-    .map((row) => column.text(row, 'stored_path'));
+    .map((row) => column.text(row, 'stored_name'));
 }
 
 export function pendingAttachmentsOf(
@@ -100,6 +105,7 @@ export function pendingAttachmentsOf(
   );
   return attachmentIds.map((attachmentId) =>
     toAttachment(
+      db,
       column.requireRow(
         pending.get(attachmentId, cardId),
         () => new AttachmentNotPending(cardId, attachmentId),
@@ -108,7 +114,14 @@ export function pendingAttachmentsOf(
   );
 }
 
-function toAttachment(row: column.Row): Attachment {
+export function attachmentsFolderOf(db: DatabaseSync): string {
+  const location = db.location();
+  if (location === null) throw new TypeError('Attachments need a database stored in a file');
+  return join(dirname(location), 'attachments');
+}
+
+function toAttachment(db: DatabaseSync, row: column.Row): Attachment {
+  const storedName = column.text(row, 'stored_name');
   return {
     id: column.integer(row, 'id'),
     cardId: column.integer(row, 'card_id'),
@@ -117,7 +130,8 @@ function toAttachment(row: column.Row): Attachment {
     name: column.text(row, 'name'),
     mime: column.text(row, 'mime'),
     size: column.integer(row, 'size'),
-    storedPath: column.text(row, 'stored_path'),
+    storedName,
+    path: join(attachmentsFolderOf(db), storedName),
     createdAt: column.text(row, 'created_at'),
     createdBy: column.text(row, 'created_by'),
   };

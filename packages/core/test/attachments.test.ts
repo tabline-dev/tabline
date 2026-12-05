@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import {
@@ -11,7 +12,7 @@ import { addNote, deleteNote, listNotes } from '../src/notes.ts';
 import { addPlanItem, listPlanItems } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { fileSizeText } from '../src/types.ts';
-import { tempDatabase } from './temp-database.ts';
+import { openClosingDatabase, tempDatabase, tempDatabasePath } from './temp-database.ts';
 
 function cardIn(db: DatabaseSync, title = 'Fix login'): number {
   return createCard(db, {
@@ -27,7 +28,7 @@ function upload(db: DatabaseSync, cardId: number, name = 'screenshot.png') {
     name,
     mime: 'image/png',
     size: 2048,
-    storedPath: `/home/u/.tracker/attachments/${String(cardId)}/ab12-${name}`,
+    storedName: `${String(cardId)}/ab12-${name}`,
     createdBy: 'user',
   });
 }
@@ -45,6 +46,18 @@ describe('attachments', () => {
       mime: 'image/png',
       size: 2048,
       createdBy: 'user',
+    });
+  });
+
+  it('keeps the file name relative to the attachments folder and gives the path beside the database', () => {
+    const path = tempDatabasePath();
+    const db = openClosingDatabase(path);
+    const cardId = cardIn(db);
+    const pending = upload(db, cardId, 'shot.png');
+    expect(pending.storedName).toBe(`${String(cardId)}/ab12-shot.png`);
+    expect(pending.path).toBe(join(dirname(path), 'attachments', String(cardId), 'ab12-shot.png'));
+    expect(db.prepare('SELECT stored_name FROM attachment').get()).toEqual({
+      stored_name: `${String(cardId)}/ab12-shot.png`,
     });
   });
 
@@ -119,7 +132,7 @@ describe('attachments', () => {
     db.prepare(
       "UPDATE attachment SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-25 hours') WHERE id IN (?, ?)",
     ).run(stale.id, attachedLongAgo.id);
-    expect(removeStalePendingAttachments(db)).toEqual([stale.storedPath]);
+    expect(removeStalePendingAttachments(db)).toEqual([stale.storedName]);
     expect(() => getAttachment(db, stale.id)).toThrow(AttachmentNotFound);
     expect(getAttachment(db, fresh.id).id).toBe(fresh.id);
     expect(getAttachment(db, attachedLongAgo.id).id).toBe(attachedLongAgo.id);

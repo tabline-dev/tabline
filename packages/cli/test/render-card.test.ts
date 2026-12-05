@@ -78,7 +78,8 @@ describe('renderCard', () => {
       name,
       mime,
       size,
-      storedPath: `/home/u/.tracker/attachments/12/ab12-${name}`,
+      storedName: `12/ab12-${name}`,
+      path: `/home/u/.tracker/attachments/12/ab12-${name}`,
       createdAt: at,
       createdBy: 'user',
     });

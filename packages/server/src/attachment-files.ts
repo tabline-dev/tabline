@@ -114,6 +114,7 @@ function sizeLimit(limit: number, counted: (size: number) => void): Transform {
 
 export interface StoredFile {
   readonly path: string;
+  readonly storedName: string;
   readonly size: number;
 }
 
@@ -128,7 +129,8 @@ export async function storeUpload(
   privateFolder(attachmentsFolder(home));
   const folder = cardAttachmentsFolder(home, cardId);
   privateFolder(folder);
-  const path = join(folder, `${randomBytes(8).toString('hex')}-${safeFileName(name)}`);
+  const fileName = `${randomBytes(8).toString('hex')}-${safeFileName(name)}`;
+  const path = join(folder, fileName);
   let size = 0;
   const limiter = sizeLimit(attachmentSizeLimit, (counted) => {
     size = counted;
@@ -148,5 +150,5 @@ export async function storeUpload(
   } finally {
     request.off('close', stopOnAbort);
   }
-  return { path, size };
+  return { path, storedName: `${String(cardId)}/${fileName}`, size };
 }

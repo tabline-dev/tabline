@@ -1,11 +1,12 @@
 export {
   type AttachmentOwner,
   attachmentLine,
+  attachmentsFolderOf,
   attachmentsOf,
   getAttachment,
   type PendingAttachmentInput,
   pendingAttachmentsOf,
-  recordedAttachmentPaths,
+  recordedAttachmentNames,
   recordPendingAttachment,
   removeStalePendingAttachments,
 } from './attachments.ts';

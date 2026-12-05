@@ -1,8 +1,8 @@
-import { appendFileSync, createReadStream, existsSync, readdirSync, rmSync } from 'node:fs';
+import { appendFileSync, createReadStream } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
-import { basename, join, sep } from 'node:path';
+import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url';
 import {
   AttachmentNotFound,
   AttachmentNotPending,
-  attachmentsFolder,
   beatBoardHeartbeat,
   boardHeartbeatMs,
   CardNotFound,
@@ -27,8 +26,6 @@ import {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
-  recordedAttachmentPaths,
-  removeStalePendingAttachments,
   SessionNotFound,
   SessionQuestionNotFound,
   SpaceFolderInvalid,
@@ -42,6 +39,7 @@ import {
 } from '@tracker/core';
 import { type AccountService, createAccountService } from './account.ts';
 import { apiRoutes } from './api.ts';
+import { sweepAttachments } from './attachment-sweep.ts';
 import { autoSendBatchMs, createAutoSender } from './auto-send.ts';
 import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
 import {
@@ -167,7 +165,9 @@ interface Setup {
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const token = ensureToken(options.home);
   const db = openDatabase(databasePath(options.home));
-  removeStaleUploads(options.home, db);
+  sweepAttachments(db, (error) => {
+    logFailure(options.home, error);
+  });
   const env = options.env ?? process.env;
   const server = createServer();
   let port: number;
@@ -372,24 +372,6 @@ function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {
     return session.title ?? basename(session.cwd ?? getProject(db, session.projectId).path);
   } catch {
     return null;
-  }
-}
-
-function removeStaleUploads(home: string, db: DatabaseSync): void {
-  const root = attachmentsFolder(home);
-  const folder = `${root}${sep}`;
-  for (const path of removeStalePendingAttachments(db)) {
-    if (path.startsWith(folder)) rmSync(path, { force: true });
-  }
-  const recorded = new Set(recordedAttachmentPaths(db));
-  const cardFolders = existsSync(root) ? readdirSync(root, { withFileTypes: true }) : [];
-  for (const cardFolder of cardFolders) {
-    if (!cardFolder.isDirectory()) continue;
-    const cardPath = join(root, cardFolder.name);
-    for (const file of readdirSync(cardPath)) {
-      const path = join(cardPath, file);
-      if (!recorded.has(path)) rmSync(path, { force: true });
-    }
   }
 }
 

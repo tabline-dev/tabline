@@ -146,7 +146,8 @@ describe('CardEditor', () => {
       name: 'photo.jpg',
       mime: 'image/jpeg',
       size: 10,
-      storedPath: '/home/u/.tracker/attachments/1/ab-photo.jpg',
+      storedName: '1/ab-photo.jpg',
+      path: '/home/u/.tracker/attachments/1/ab-photo.jpg',
       createdAt: '2026-12-05T10:00:00.000Z',
       createdBy: 'user',
     };

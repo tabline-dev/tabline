@@ -105,7 +105,8 @@ export interface Attachment {
   readonly name: string;
   readonly mime: string;
   readonly size: number;
-  readonly storedPath: string;
+  readonly storedName: string;
+  readonly path: string;
   readonly createdAt: string;
   readonly createdBy: string;
 }

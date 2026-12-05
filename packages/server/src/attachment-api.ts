@@ -41,7 +41,7 @@ async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
   const { db, home, params, query, request } = context;
   const cardId = numberParam(params, 0);
   getCard(db, cardId);
-  if (request.headers['content-type'] !== 'application/octet-stream') {
+  if (mediaTypeOf(request.headers['content-type']) !== 'application/octet-stream') {
     throw new HttpError(415, 'Send the file as application/octet-stream');
   }
   const name = displayFileName(query.get('name'));
@@ -54,7 +54,7 @@ async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
         name,
         mime: mimeOfUpload(image, query.get('type')),
         size: stored.size,
-        storedPath: stored.path,
+        storedName: stored.storedName,
         createdBy: userAuthor,
       }),
     );
@@ -69,8 +69,8 @@ async function serveAttachment({ db, params }: RouteContext): Promise<RouteResul
   let image: string | null;
   let size: number;
   try {
-    size = statSync(attachment.storedPath).size;
-    image = await sniffImage(attachment.storedPath);
+    size = statSync(attachment.path).size;
+    image = await sniffImage(attachment.path);
   } catch {
     throw new HttpError(404, `The file of attachment ${String(attachment.id)} is gone`);
   }
@@ -78,7 +78,7 @@ async function serveAttachment({ db, params }: RouteContext): Promise<RouteResul
     status: 200,
     body: null,
     servedFile: {
-      path: attachment.storedPath,
+      path: attachment.path,
       size,
       headers: {
         'content-type': image ?? 'application/octet-stream',
@@ -92,6 +92,10 @@ async function serveAttachment({ db, params }: RouteContext): Promise<RouteResul
       },
     },
   };
+}
+
+function mediaTypeOf(contentType: string | undefined): string {
+  return (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
 }
 
 function contentDisposition(kind: 'inline' | 'attachment', attachment: Attachment): string {

@@ -1,14 +1,24 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { request as httpRequest } from 'node:http';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import {
   type Attachment,
   attachmentSizeLimit,
   type CardView,
   recordPendingAttachment,
 } from '@tracker/core';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { startTestServer, type TestServer, tempHome } from './harness.ts';
+import { tempFolder } from './temp-folder.ts';
 
 const png = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
@@ -117,7 +127,8 @@ describe('uploading an attachment', () => {
         createdBy: 'user',
       },
     });
-    const { storedPath } = response.body as Attachment;
+    const { path: storedPath, storedName } = response.body as Attachment;
+    expect(storedName).toMatch(new RegExp(`^${String(cardId)}/[0-9a-f]{16}-screen_shot\\.png$`));
     expect(dirname(storedPath)).toBe(cardFolder(board, cardId));
     expect(storedPath).toMatch(/\/[0-9a-f]{16}-screen_shot\.png$/);
     expect(readFileSync(storedPath)).toEqual(png);
@@ -130,17 +141,17 @@ describe('uploading an attachment', () => {
     const { board, cardId } = await boardWithCard();
     const attachment = await uploaded(board, cardId, '../../../etc/pass wd', png);
     expect(attachment.name).toBe('pass wd');
-    expect(dirname(attachment.storedPath)).toBe(cardFolder(board, cardId));
+    expect(dirname(attachment.path)).toBe(cardFolder(board, cardId));
     expect(readdirSync(join(board.home, 'attachments'))).toEqual([String(cardId)]);
     const backslashed = await uploaded(board, cardId, '..\\..\\evil.png', png);
     expect(backslashed.name).toBe('evil.png');
-    expect(dirname(backslashed.storedPath)).toBe(cardFolder(board, cardId));
+    expect(dirname(backslashed.path)).toBe(cardFolder(board, cardId));
   });
 
   it('shortens a long stored name to 80 characters and keeps its extension', async () => {
     const { board, cardId } = await boardWithCard();
     const attachment = await uploaded(board, cardId, `${'ж'.repeat(120)}.tar.gz`, png);
-    const storedName = attachment.storedPath.split('/').at(-1) ?? '';
+    const storedName = attachment.path.split('/').at(-1) ?? '';
     const safeName = storedName.slice(17);
     expect(safeName).toHaveLength(80);
     expect(safeName).toMatch(/^_+\.gz$/);
@@ -168,6 +179,19 @@ describe('uploading an attachment', () => {
     const { board, cardId } = await boardWithCard();
     const attachment = await uploaded(board, cardId, 'photo\u202egnp.exe\u2066x\u2069\u200f', png);
     expect(attachment.name).toBe('photognp.exex');
+  });
+
+  it('takes a byte stream type written with parameters or in capitals', async () => {
+    const { board, cardId } = await boardWithCard();
+    const response = await fetch(`${board.url}${uploadPath(cardId, 'a.bin')}`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${board.token}`,
+        'content-type': 'Application/Octet-Stream; charset=binary',
+      },
+      body: Buffer.from('bytes'),
+    });
+    expect(response.status).toBe(201);
   });
 
   it('refuses a body that is not sent as a byte stream', async () => {
@@ -404,7 +428,7 @@ describe('starting the board', () => {
       name: 'fresh.png',
       mime: 'image/png',
       size: 1,
-      storedPath: join(home, 'attachments', String(first.cardId), 'fresh.png'),
+      storedName: `${String(first.cardId)}/fresh.png`,
       createdBy: 'user',
     });
     first.board.seed
@@ -419,8 +443,8 @@ describe('starting the board', () => {
       .all()
       .map((row) => row['id']);
     expect(ids).toEqual([kept.id, fresh.id]);
-    expect(existsSync(stale.storedPath)).toBe(false);
-    expect(existsSync(kept.storedPath)).toBe(true);
+    expect(existsSync(stale.path)).toBe(false);
+    expect(existsSync(kept.path)).toBe(true);
   });
 
   it('removes files a crashed upload left without a record and keeps recorded ones', async () => {
@@ -432,6 +456,58 @@ describe('starting the board', () => {
     await first.board.close();
     await startTestServer({ home });
     expect(existsSync(orphan)).toBe(false);
-    expect(existsSync(kept.storedPath)).toBe(true);
+    expect(existsSync(kept.path)).toBe(true);
+  });
+
+  it.each([
+    ['a symlink to the home', (home: string) => symlinkTo(home)],
+    ['a relative home', (home: string) => relative(process.cwd(), home)],
+    ['a home written with a trailing slash', (home: string) => `${home}/`],
+  ])('keeps and serves every attachment when the board restarts through %s', async (_, spell) => {
+    const home = tempHome();
+    const first = await boardWithCard(await startTestServer({ home }));
+    const attached = await uploaded(first.board, first.cardId, 'kept.png', png);
+    await first.board.api('POST', `/api/cards/${String(first.cardId)}/notes`, {
+      body: 'Kept',
+      attachmentIds: [attached.id],
+    });
+    const pending = await uploaded(first.board, first.cardId, 'pending.txt', Buffer.from('soon'));
+    await first.board.close();
+    const second = await startTestServer({ home: spell(home) });
+    for (const [attachment, data] of [
+      [attached, png],
+      [pending, Buffer.from('soon')],
+    ] as const) {
+      expect(existsSync(attachment.path)).toBe(true);
+      const answer = await served(second, attachment.id);
+      expect(answer.response.status).toBe(200);
+      expect(answer.data).toEqual(data);
+    }
+  });
+
+  it('starts past a folder and an unreadable entry among the attachments and logs them', async () => {
+    const home = tempHome();
+    const first = await boardWithCard(await startTestServer({ home }));
+    const kept = await uploaded(first.board, first.cardId, 'kept.png', png);
+    await first.board.close();
+    const folderInCard = join(home, 'attachments', String(first.cardId), 'nested');
+    mkdirSync(join(folderInCard, 'deeper'), { recursive: true });
+    const lockedCard = join(home, 'attachments', '99');
+    mkdirSync(lockedCard);
+    writeFileSync(join(lockedCard, 'orphan.bin'), 'x');
+    chmodSync(lockedCard, 0o000);
+    onTestFinished(() => {
+      chmodSync(lockedCard, 0o700);
+    });
+    const second = await startTestServer({ home });
+    expect(existsSync(join(folderInCard, 'deeper'))).toBe(true);
+    expect((await served(second, kept.id)).response.status).toBe(200);
+    expect(readFileSync(join(home, 'errors.log'), 'utf8')).toContain('EACCES');
   });
 });
+
+function symlinkTo(home: string): string {
+  const link = join(tempFolder('trk-home-link-'), 'home');
+  symlinkSync(home, link);
+  return link;
+}
