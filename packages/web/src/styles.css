@@ -1512,7 +1512,7 @@ button.status-item:hover {
 .step {
   position: relative;
   display: grid;
-  grid-template-columns: auto auto 1fr auto auto;
+  grid-template-columns: auto auto 1fr auto;
   gap: 8px;
   align-items: start;
   padding: 4px 0;
@@ -1562,6 +1562,10 @@ button.status-item:hover {
 .step-done .editable-linked-text {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+.step:has(> .step-edited) {
+  grid-template-columns: auto auto 1fr auto auto;
 }
 
 .step-edited {
@@ -2998,6 +3002,10 @@ button.status-item:hover {
 }
 
 .step-touch {
+  grid-template-columns: auto 1fr;
+}
+
+.step-touch:has(> .step-edited) {
   grid-template-columns: auto 1fr auto;
 }
 
