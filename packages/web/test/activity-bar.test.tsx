@@ -75,10 +75,10 @@ describe('ActivityBar', () => {
         within(views())
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile', 'Open a card']);
+      ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile', 'Open']);
     });
 
-    it('opens the card picker from a search button, since the status bar has no Ctrl+K hint', async () => {
+    it('opens the card picker from a search button labelled short enough for a phone bar, since the status bar has no Ctrl+K hint', async () => {
       emulateScreenWidth(390);
       const onOpenPicker = vi.fn();
       render(
@@ -90,7 +90,7 @@ describe('ActivityBar', () => {
         />,
       );
       const search = within(views()).getByRole('button', { name: 'Open a card' });
-      expect(search.textContent).toBe('Open a card');
+      expect(search.textContent).toBe('Open');
       expect(search.hasAttribute('aria-current')).toBe(false);
       await userEvent.click(search);
       expect(onOpenPicker).toHaveBeenCalledOnce();

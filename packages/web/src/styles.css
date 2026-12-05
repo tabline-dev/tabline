@@ -3431,9 +3431,8 @@ button.status-item:hover {
 
   .activity-label {
     max-width: 100%;
-    padding: 0 2px;
     overflow: hidden;
-    font-size: 0.625rem;
+    font-size: 0.6875rem;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
