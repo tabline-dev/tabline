@@ -1,6 +1,7 @@
 import type { Session } from '@tracker/core/types';
 import { dateTime } from '../time.ts';
 import { SessionBadge } from './SessionBadge.tsx';
+import { SessionIcon } from './SessionIcon.tsx';
 
 function SessionList({ sessions }: { readonly sessions: readonly Session[] }) {
   if (sessions.length === 0) return <p className="muted">No session has worked on this card.</p>;
@@ -9,7 +10,7 @@ function SessionList({ sessions }: { readonly sessions: readonly Session[] }) {
     <ul className="sessions">
       {newestFirst.map((session) => (
         <li key={session.id}>
-          <SessionBadge session={session} />{' '}
+          <SessionBadge session={session} /> <SessionIcon icon={session.icon} />
           <span className="session-id">{session.id.slice(0, 8)}</span>
           <div className="session-meta">
             {`started ${dateTime(session.startedAt)} · last activity ${dateTime(session.lastActivityAt)}`}

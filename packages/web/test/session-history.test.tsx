@@ -33,6 +33,15 @@ function session(overrides: Partial<Session>): Session {
 }
 
 describe('SessionHistory', () => {
+  it('shows the icon of a session before its id', () => {
+    render(<SessionHistory sessions={[session({ icon: '🧪' })]} />);
+    const id = screen.getByText('aaaaaaaa');
+    const icon = id.previousElementSibling;
+    expect(icon?.className).toBe('session-icon');
+    expect(icon?.textContent).toBe('🧪');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('folds the sessions into a closed disclosure that counts them', () => {
     render(<SessionHistory sessions={[session({}), session({ id: 'bbbbbbbb' })]} />);
     const summary = screen.getByText('Sessions (2)');
