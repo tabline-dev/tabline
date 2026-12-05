@@ -87,6 +87,9 @@ vi.mock('@xterm/xterm', () => ({
     attachCustomWheelEventHandler(handler: (event: WheelEvent) => boolean) {
       wheelHandler.current = handler;
     }
+    get buffer() {
+      return { active: { type: 'normal' } };
+    }
     get modes() {
       return {
         mouseTrackingMode: mouseTracking.mode,
@@ -631,10 +634,41 @@ describe('TerminalView touch scrolling', () => {
     expect(sentInput()).toEqual(['\x1b[<64;2;12M\x1b[<64;2;12M']);
   });
 
-  it('scrolls the scrollback by a line per 60 pixels of swipe while the app does not track the mouse', () => {
+  it('scrolls the scrollback while the app does not track the mouse', () => {
     const host = connectedHost();
     swipe(host, 400, 390, 270, 210);
     expect(scrolledLines.reduce((sum, lines) => sum + lines, 0)).toBe(3);
+    expect(sentInput()).toEqual([]);
+  });
+
+  it('lets the end of a swipe reach xterm so its own touch tracking closes', () => {
+    const host = connectedHost();
+    const endsSeen: Event[] = [];
+    const seeEnd = (event: Event) => {
+      endsSeen.push(event);
+    };
+    document.addEventListener('touchend', seeEnd);
+    swipe(host, 300, 200);
+    document.removeEventListener('touchend', seeEnd);
+    expect(endsSeen).toHaveLength(1);
+  });
+
+  it('leaves a two-finger touch alone so the browser can pinch', () => {
+    const host = connectedHost();
+    mouseTracking.mode = 'vt200';
+    const twoFingers = (clientY: number) => [
+      { identifier: 0, clientX: 15, clientY },
+      { identifier: 1, clientX: 200, clientY: clientY + 100 },
+    ];
+    fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
+    fireEvent.touchStart(host, { touches: twoFingers(300), changedTouches: twoFingers(300) });
+    const move = fireEvent.touchMove(host, {
+      touches: twoFingers(150),
+      changedTouches: twoFingers(150),
+    });
+    const end = fireEvent.touchEnd(host, { touches: [], changedTouches: twoFingers(150) });
+    expect(move).toBe(true);
+    expect(end).toBe(true);
     expect(sentInput()).toEqual([]);
   });
 

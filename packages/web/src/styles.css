@@ -2112,7 +2112,7 @@ button.status-item:hover {
   overflow: clip;
   background: var(--terminal-background, var(--surface-sunk));
   padding: 6px;
-  touch-action: none;
+  touch-action: pinch-zoom;
 }
 
 .terminal-note {

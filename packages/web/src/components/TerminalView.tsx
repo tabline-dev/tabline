@@ -13,16 +13,10 @@ import {
   keyRowInput,
 } from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
+import { createTerminalScroller, type ScrollPoint } from '../terminal-scroll.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { createTouchSwipe } from '../terminal-touch.ts';
-import {
-  initialWheelState,
-  pointerCellOf,
-  type WheelInput,
-  wheelReports,
-  wheelSteps,
-} from '../terminal-wheel.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
 import { scrollSpeedSetting } from '../workbench/settings.ts';
 import { useArmedControl } from '../workbench/use-armed-control.ts';
@@ -87,52 +81,6 @@ function screenElementOf(terminal: Terminal, host: HTMLElement): Element {
   return terminal.element?.querySelector('.xterm-screen') ?? host;
 }
 
-interface ScrollPoint {
-  readonly x: number;
-  readonly y: number;
-}
-
-function swipeInput(deltaY: number): WheelInput {
-  return { deltaY, deltaMode: 0, shiftKey: false, altKey: false, ctrlKey: false };
-}
-
-function createScroller(terminal: Terminal, host: HTMLElement, send: (data: string) => void) {
-  let state = initialWheelState;
-  const speed = () => scrollSpeedMultipliers[scrollSpeedSetting.read()];
-  const reportToApp = (input: WheelInput, point: ScrollPoint) => {
-    const screen = screenElementOf(terminal, host).getBoundingClientRect();
-    const size = { cols: terminal.cols, rows: terminal.rows };
-    const result = wheelReports(
-      input,
-      state,
-      size.rows,
-      speed(),
-      pointerCellOf(point, screen, size),
-    );
-    state = result.state;
-    if (result.reports.length > 0) send(result.reports.join(''));
-  };
-  const scrollBack = (input: WheelInput) => {
-    const steps = wheelSteps(input, state, terminal.rows, speed());
-    if (steps === null) return;
-    state = steps.state;
-    if (steps.count > 0)
-      terminal.scrollLines(steps.direction === 'up' ? -steps.count : steps.count);
-  };
-  const appTracksMouse = () => terminal.modes.mouseTrackingMode !== 'none';
-  return {
-    wheel: (event: WheelEvent): boolean => {
-      if (!appTracksMouse()) return true;
-      reportToApp(event, { x: event.clientX, y: event.clientY });
-      return false;
-    },
-    swipe: (deltaY: number, point: ScrollPoint) => {
-      if (appTracksMouse()) reportToApp(swipeInput(deltaY), point);
-      else scrollBack(swipeInput(deltaY));
-    },
-  };
-}
-
 function scrollOnSwipe(
   host: HTMLElement,
   onSwipe: (deltaY: number, point: ScrollPoint) => void,
@@ -145,7 +93,7 @@ function scrollOnSwipe(
   };
   const move = (event: TouchEvent) => {
     const touch = event.touches[0];
-    if (touch === undefined) return;
+    if (event.touches.length !== 1 || touch === undefined) return;
     const deltaY = swipe.move(touch.clientY);
     if (deltaY === null) return;
     event.preventDefault();
@@ -153,9 +101,7 @@ function scrollOnSwipe(
     onSwipe(deltaY, { x: touch.clientX, y: touch.clientY });
   };
   const end = (event: TouchEvent) => {
-    if (!swipe.end()) return;
-    event.preventDefault();
-    event.stopPropagation();
+    if (swipe.end()) event.preventDefault();
   };
   const cancel = () => {
     swipe.cancel();
@@ -253,9 +199,14 @@ export function TerminalView({
     const binaryTyping = terminal.onBinary((data) => {
       if (isAscii(data)) pacer.push(data);
     });
-    const scroller = createScroller(terminal, host, (reports) => {
-      pacer.push(reports);
-    });
+    const scroller = createTerminalScroller(
+      terminal,
+      () => screenElementOf(terminal, host).getBoundingClientRect(),
+      (data) => {
+        pacer.push(data);
+      },
+      () => scrollSpeedMultipliers[scrollSpeedSetting.read()],
+    );
     terminal.attachCustomWheelEventHandler(scroller.wheel);
     const stopSwipeScrolling = scrollOnSwipe(host, scroller.swipe);
     const connect = () => {
