@@ -161,6 +161,26 @@ describe('useNotifications', () => {
     expect(shown[0]?.options).toEqual({ body: 'May I run the tests?', tag: 'session-session-1' });
   });
 
+  it('puts the icon of the session before the title of the notification', async () => {
+    const { result, rerender } = renderNotifications(sessionsView);
+    await enable(result);
+    rerender({
+      ...sessionsView,
+      cards: [summaryOf(1, { title: 'Build', sessionState: 'asking', icon: '🧪' })],
+    });
+    expect(shown[0]?.title).toBe('🧪 Build needs you');
+  });
+
+  it('puts the icon of a session without a card before the title of its notification', async () => {
+    const { result, rerender } = renderNotifications({ ...sessionsView, sessions: [looseWorking] });
+    await enable(result);
+    rerender({
+      ...sessionsView,
+      sessions: [{ ...looseWaiting, session: { ...looseWaiting.session, icon: '🦄' } }],
+    });
+    expect(shown[0]?.title).toBe('🦄 infra needs you');
+  });
+
   it('stays quiet when a session finishes its turn without asking anything', async () => {
     const { result, rerender } = renderNotifications({ ...sessionsView, sessions: [looseWorking] });
     await enable(result);
