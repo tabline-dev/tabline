@@ -81,8 +81,7 @@ describe('cloud settings from the environment', () => {
 
   it('refuses to start without a public URL, signing key, SMTP host or sender', () => {
     for (const name of Object.keys(required)) {
-      const env: Record<string, string> = { ...required };
-      delete env[name];
+      const env = Object.fromEntries(Object.entries(required).filter(([key]) => key !== name));
       expect(() => cloudOptionsOf(env)).toThrow(new RegExp(name));
     }
   });
