@@ -17,6 +17,7 @@ import {
   sendSteps,
   updateCard,
   updateItem,
+  uploadAttachment,
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
@@ -413,7 +414,10 @@ export function CardEditor({
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
               }}
-              onAdd={(text) => performAndWait(() => addItem(cardId, text))}
+              onAdd={(text, attachmentIds) =>
+                performAndWait(() => addItem(cardId, text, attachmentIds))
+              }
+              onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
               onRename={(itemId, text) => {
                 perform(() => updateItem(cardId, itemId, { text }));
               }}
@@ -440,7 +444,10 @@ export function CardEditor({
               notes={notes}
               links={links}
               highlight={highlightOf(followed, 'note')}
-              onAdd={(body) => performAndWait(() => addNote(cardId, body))}
+              onAdd={(body, attachmentIds) =>
+                performAndWait(() => addNote(cardId, body, attachmentIds))
+              }
+              onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
               onDelete={(noteId, returnFocus) => {
                 deleteThenOfferUndo(
                   'notes',

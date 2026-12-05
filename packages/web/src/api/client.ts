@@ -1,5 +1,6 @@
 import type {
   AccountView,
+  Attachment,
   BotMenuCommand,
   BotProfileQueue,
   CardStatus,
@@ -347,8 +348,19 @@ export function updateCard(cardId: number, changes: CardChanges): Promise<CardVi
   return request('PATCH', cardPath(cardId), changes) as Promise<CardView>;
 }
 
-export function addItem(cardId: number, text: string): Promise<CardView> {
-  return request('POST', `${cardPath(cardId)}/items`, { text }) as Promise<CardView>;
+function withAttachments(attachmentIds: readonly number[]): { attachmentIds?: number[] } {
+  return attachmentIds.length === 0 ? {} : { attachmentIds: [...attachmentIds] };
+}
+
+export function addItem(
+  cardId: number,
+  text: string,
+  attachmentIds: readonly number[] = [],
+): Promise<CardView> {
+  return request('POST', `${cardPath(cardId)}/items`, {
+    text,
+    ...withAttachments(attachmentIds),
+  }) as Promise<CardView>;
 }
 
 export function updateItem(
@@ -421,8 +433,76 @@ export function restoreNote(cardId: number, noteId: number): Promise<CardView> {
   ) as Promise<CardView>;
 }
 
-export function addNote(cardId: number, body: string): Promise<CardView> {
-  return request('POST', `${cardPath(cardId)}/notes`, { body }) as Promise<CardView>;
+export function addNote(
+  cardId: number,
+  body: string,
+  attachmentIds: readonly number[] = [],
+): Promise<CardView> {
+  return request('POST', `${cardPath(cardId)}/notes`, {
+    body,
+    ...withAttachments(attachmentIds),
+  }) as Promise<CardView>;
+}
+
+export interface RunningUpload {
+  readonly done: Promise<Attachment>;
+  readonly abort: () => void;
+}
+
+export function uploadAttachment(
+  cardId: number,
+  file: File,
+  onProgress: (fraction: number) => void,
+): RunningUpload {
+  const token = currentToken();
+  const upload = new XMLHttpRequest();
+  const query = new URLSearchParams({ name: file.name, type: file.type });
+  upload.open('POST', `${cardPath(cardId)}/attachments?${query.toString()}`);
+  if (token !== '') upload.setRequestHeader('authorization', `Bearer ${token}`);
+  upload.setRequestHeader('content-type', 'application/octet-stream');
+  upload.upload.addEventListener('progress', (event) => {
+    if (event.lengthComputable && event.total > 0) onProgress(event.loaded / event.total);
+  });
+  const done = new Promise<Attachment>((resolve, reject) => {
+    upload.addEventListener('load', () => {
+      let payload: unknown = null;
+      try {
+        payload = JSON.parse(upload.responseText);
+      } catch {
+        payload = null;
+      }
+      if (upload.status === 401) rejectToken(token, errorReasonOf(payload));
+      try {
+        resolve(payloadOf({ status: upload.status, payload }) as Attachment);
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+    upload.addEventListener('error', () => {
+      reject(new ApiError(0, 'The upload failed; check the connection'));
+    });
+    upload.addEventListener('abort', () => {
+      reject(new ApiError(0, 'The upload was cancelled'));
+    });
+  });
+  upload.send(file);
+  return {
+    done,
+    abort: () => {
+      upload.abort();
+    },
+  };
+}
+
+export async function fetchAttachment(attachmentId: number): Promise<Blob> {
+  const token = currentToken();
+  const response = await fetch(`/api/attachments/${String(attachmentId)}`, {
+    headers: token === '' ? {} : { authorization: `Bearer ${token}` },
+  });
+  if (response.status === 401) rejectToken(token);
+  if (!response.ok)
+    throw new ApiError(response.status, `The server answered ${String(response.status)}`);
+  return response.blob();
 }
 
 export interface Launched {

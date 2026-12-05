@@ -24,6 +24,7 @@ const {
   moveSession,
   resumeMachineSession,
   startSession,
+  uploadAttachment,
 } = await import('../src/api/client.ts');
 const { listenToLaunchNotices, listenToRelaunches } = await import('../src/launch-notices.ts');
 
@@ -266,5 +267,92 @@ describe('client requests', () => {
     );
     expect(notices).toEqual(['No bot']);
     expect(relaunched).toEqual(['s1']);
+  });
+});
+
+class FakeUpload extends EventTarget {
+  static last: FakeUpload | null = null;
+  readonly upload = new EventTarget();
+  readonly headers: Record<string, string> = {};
+  method = '';
+  url = '';
+  sent: unknown = null;
+  status = 0;
+  responseText = '';
+  aborted = false;
+
+  constructor() {
+    super();
+    FakeUpload.last = this;
+  }
+
+  open(method: string, url: string): void {
+    this.method = method;
+    this.url = url;
+  }
+
+  setRequestHeader(name: string, value: string): void {
+    this.headers[name] = value;
+  }
+
+  send(body: unknown): void {
+    this.sent = body;
+  }
+
+  abort(): void {
+    this.aborted = true;
+    this.dispatchEvent(new Event('abort'));
+  }
+
+  answer(status: number, body: unknown): void {
+    this.status = status;
+    this.responseText = JSON.stringify(body);
+    this.dispatchEvent(new Event('load'));
+  }
+}
+
+describe('uploading an attachment', () => {
+  beforeEach(() => {
+    rejectToken.mockReset();
+    currentToken.mockReturnValue('secret');
+    vi.stubGlobal('XMLHttpRequest', FakeUpload);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the file as raw bytes with its name and type, reports progress and gives back the record', async () => {
+    const progress: number[] = [];
+    const file = new File(['bytes'], 'screen shot.png', { type: 'image/png' });
+    const running = uploadAttachment(2, file, (fraction) => progress.push(fraction));
+    const upload = FakeUpload.last;
+    if (upload === null) throw new Error('no upload started');
+    expect(upload.method).toBe('POST');
+    expect(upload.url).toBe('/api/cards/2/attachments?name=screen+shot.png&type=image%2Fpng');
+    expect(upload.headers).toEqual({
+      authorization: 'Bearer secret',
+      'content-type': 'application/octet-stream',
+    });
+    expect(upload.sent).toBe(file);
+    upload.upload.dispatchEvent(
+      Object.assign(new Event('progress'), { lengthComputable: true, loaded: 1, total: 4 }),
+    );
+    upload.answer(201, { id: 7, name: 'screen shot.png' });
+    expect(await running.done).toEqual({ id: 7, name: 'screen shot.png' });
+    expect(progress).toEqual([0.25]);
+  });
+
+  it('fails with the message the server sent', async () => {
+    const running = uploadAttachment(2, new File(['x'], 'a.bin'), () => undefined);
+    FakeUpload.last?.answer(413, { error: 'A file can be at most 25 MB' });
+    await expect(running.done).rejects.toThrow('A file can be at most 25 MB');
+  });
+
+  it('stops the request when cancelled', async () => {
+    const running = uploadAttachment(2, new File(['x'], 'a.bin'), () => undefined);
+    running.abort();
+    expect(FakeUpload.last?.aborted).toBe(true);
+    await expect(running.done).rejects.toThrow('The upload was cancelled');
   });
 });

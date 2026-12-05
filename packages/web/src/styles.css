@@ -2251,6 +2251,211 @@ button.status-item:hover {
   font-size: 0.875rem;
 }
 
+.compose-button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.compose-input {
+  position: relative;
+}
+
+.compose-field-attachable {
+  padding-right: 2.25rem;
+}
+
+.compose-field-attachable.compose-field-with-button {
+  padding-right: 8.75rem;
+}
+
+.compose-field-attachable ~ .compose-button {
+  right: 2.1rem;
+}
+
+.attach {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+
+.attach-button {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.attach-button:hover,
+.attach-button[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--surface-sunk);
+}
+
+.attach-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 10rem;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+}
+
+.attach-menu button {
+  border: 0;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+.attach-menu button:focus-visible,
+.attach-menu button:hover {
+  background: var(--surface-sunk);
+}
+
+.pending-uploads {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pending-upload {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 4px 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.8125rem;
+  overflow: hidden;
+}
+
+.pending-upload-failed {
+  border-color: var(--danger);
+}
+
+.pending-upload-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-upload-size {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pending-upload-error {
+  color: var(--danger);
+}
+
+.pending-upload-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--line);
+}
+
+.pending-upload-bar {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+
+.pending-upload-remove {
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  line-height: 1.2;
+}
+
+.upload-notice {
+  margin: 4px 0 0;
+  color: var(--danger);
+  font-size: 0.8125rem;
+}
+
+.attachments {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  white-space: normal;
+}
+
+.step-attachments {
+  grid-column: 1 / -1;
+  margin: 0 0 2px 24px;
+}
+
+.attachment-thumbnail {
+  display: block;
+  line-height: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.attachment-thumbnail img {
+  display: block;
+  max-height: 96px;
+  max-width: 160px;
+  object-fit: cover;
+}
+
+.attachment-thumbnail-loading {
+  width: 72px;
+  height: 72px;
+  background: var(--surface-sunk);
+}
+
+.attachment-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 8px;
+  font-size: 0.8125rem;
+}
+
+.attachment-file-failed {
+  border-color: var(--danger);
+}
+
+.attachment-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-file-size {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 .note-header {
   display: flex;
   align-items: center;

@@ -26,6 +26,8 @@ const client = vi.hoisted(() => ({
   pauseSession: vi.fn(),
   unpauseSession: vi.fn(),
   endSession: vi.fn(),
+  uploadAttachment: vi.fn(),
+  fetchAttachment: vi.fn(),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
@@ -132,7 +134,36 @@ describe('CardEditor', () => {
     renderEditor();
     await heading();
     await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Write tests{Enter}');
-    expect(client.addItem).toHaveBeenCalledWith(1, 'Write tests');
+    expect(client.addItem).toHaveBeenCalledWith(1, 'Write tests', []);
+  });
+
+  it('uploads a file chosen for a note to this card and writes the note with it', async () => {
+    const photo = {
+      id: 5,
+      cardId: 1,
+      noteId: null,
+      planItemId: null,
+      name: 'photo.jpg',
+      mime: 'image/jpeg',
+      size: 10,
+      storedPath: '/home/u/.tracker/attachments/1/ab-photo.jpg',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      createdBy: 'user',
+    };
+    client.uploadAttachment.mockReturnValue({ done: Promise.resolve(photo), abort: vi.fn() });
+    renderEditor();
+    await heading();
+    const file = new File(['jpeg'], 'photo.jpg', { type: 'image/jpeg' });
+    const [, noteChooser] = screen.getAllByLabelText('Choose files');
+    if (noteChooser === undefined) throw new Error('no file chooser for notes');
+    fireEvent.change(noteChooser, { target: { files: [file] } });
+    expect(client.uploadAttachment).toHaveBeenCalledWith(1, file, expect.any(Function));
+    const add = await screen.findByRole('button', { name: 'Add note' });
+    await waitFor(() => {
+      expect(add.hasAttribute('disabled')).toBe(false);
+    });
+    await userEvent.click(add);
+    expect(client.addNote).toHaveBeenCalledWith(1, '', [5]);
   });
 
   it('adds a note through addNote', async () => {
@@ -140,7 +171,7 @@ describe('CardEditor', () => {
     await heading();
     await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), 'Seen on iOS');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(client.addNote).toHaveBeenCalledWith(1, 'Seen on iOS');
+    expect(client.addNote).toHaveBeenCalledWith(1, 'Seen on iOS', []);
   });
 
   it('deletes a step and brings it back from the Undo toast', async () => {

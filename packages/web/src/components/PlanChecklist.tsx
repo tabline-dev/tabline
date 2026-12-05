@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
@@ -19,6 +20,12 @@ import {
 } from '../workbench/use-reference-highlight.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
+import {
+  AttachButton,
+  AttachmentList,
+  attachableFieldProps,
+  PendingUploadList,
+} from './Attachments.tsx';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { EditableText } from './EditableText.tsx';
 import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
@@ -67,7 +74,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .step-question, .session-question, .reference-link',
+      'input, textarea, .step-tools, .step-question, .session-question, .reference-link, .attachments',
     ) !== null
   );
 }
@@ -131,7 +138,8 @@ export interface PlanChecklistProps {
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
-  readonly onAdd: (text: string) => Promise<void>;
+  readonly onAdd: (text: string, attachmentIds: readonly number[]) => Promise<void>;
+  readonly onUpload?: UploadFile;
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
@@ -168,6 +176,7 @@ export function PlanChecklist({
   onAsk,
   onToggle,
   onAdd,
+  onUpload,
   onRename,
   onMove,
   onDelete,
@@ -253,12 +262,16 @@ export function PlanChecklist({
           );
     (nextDelete ?? newStepField.current)?.focus();
   };
+  const files = usePendingUploads(onUpload);
+  const attachable = onUpload !== undefined;
+  const offersAdd = newStep.trim() !== '' || files.uploads.length > 0;
   const addNewStep = () => {
     const text = singleLine(newStep);
-    if (text === '') return;
-    onAdd(text).then(
+    if (!files.canSave(text)) return;
+    onAdd(text, files.attachmentIds).then(
       () => {
         setNewStep('');
+        files.clear();
       },
       () => undefined,
     );
@@ -273,22 +286,34 @@ export function PlanChecklist({
           addNewStep();
         }}
       >
-        <AutoGrowTextArea
-          ref={newStepField}
-          aria-label="New step"
-          placeholder="Add a step"
-          className={`compose-field${newStep.trim() === '' ? '' : ' compose-field-with-button'}`}
-          value={newStep}
-          onEnter={addNewStep}
-          onChange={(event) => {
-            setNewStep(event.target.value);
-          }}
-        />
-        {newStep.trim() !== '' && (
-          <button type="submit" className="compose-button">
-            Add step
-          </button>
-        )}
+        <div className="compose-input">
+          <AutoGrowTextArea
+            ref={newStepField}
+            aria-label="New step"
+            placeholder="Add a step"
+            className={`compose-field${offersAdd ? ' compose-field-with-button' : ''}${attachable ? ' compose-field-attachable' : ''}`}
+            value={newStep}
+            onEnter={addNewStep}
+            onChange={(event) => {
+              setNewStep(event.target.value);
+            }}
+            {...(attachable ? attachableFieldProps(files.add) : {})}
+          />
+          {offersAdd && (
+            <button
+              type="submit"
+              className="compose-button"
+              disabled={!files.canSave(singleLine(newStep))}
+              title={
+                files.canSave(singleLine(newStep)) ? undefined : 'Wait for the files to upload'
+              }
+            >
+              Add step
+            </button>
+          )}
+          {attachable && <AttachButton onFiles={files.add} />}
+        </div>
+        <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
       </form>
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>
         {shown.map((item, index) => {
@@ -421,6 +446,7 @@ export function PlanChecklist({
                 }}
               />
               <SessionRewordMark item={item} />
+              <AttachmentList attachments={item.attachments} className="step-attachments" />
               {!touch && tools}
               {touch && revealedStepId === item.id && (
                 <span className="step-overlay">

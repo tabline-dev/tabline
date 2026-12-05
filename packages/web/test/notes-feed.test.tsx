@@ -80,7 +80,7 @@ describe('NotesFeed', () => {
       screen.getByRole('textbox', { name: 'New note' }),
       'Seen on iOS{Shift>}{Enter}{/Shift}and Android{Enter}',
     );
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS\nand Android');
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS\nand Android', []);
   });
 
   it('deletes a note with its delete button', async () => {
@@ -127,7 +127,7 @@ describe('NotesFeed', () => {
     const field = screen.getByRole('textbox', { name: 'New note' });
     await userEvent.type(field, '  Seen on iOS  ');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS');
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', []);
     await waitFor(() => {
       expect((field as HTMLTextAreaElement).value).toBe('');
     });

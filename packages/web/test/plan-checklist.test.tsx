@@ -134,7 +134,7 @@ describe('PlanChecklist', () => {
     await userEvent.type(field, '   {Enter}');
     await userEvent.type(field, '  Ship  {Enter}');
     expect(onAdd).toHaveBeenCalledTimes(1);
-    expect(onAdd).toHaveBeenCalledWith('Ship');
+    expect(onAdd).toHaveBeenCalledWith('Ship', []);
   });
 
   it('clears the new step field once the step was added', async () => {
@@ -152,7 +152,7 @@ describe('PlanChecklist', () => {
     const field = screen.getByRole('textbox', { name: 'New step' });
     await userEvent.type(field, 'Ship{Enter}');
     await waitFor(() => {
-      expect(onAdd).toHaveBeenCalledWith('Ship');
+      expect(onAdd).toHaveBeenCalledWith('Ship', []);
     });
     expect((field as HTMLInputElement).value).toBe('Ship');
   });
@@ -165,7 +165,7 @@ describe('PlanChecklist', () => {
     expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull();
     await userEvent.type(field, 'Ship');
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
-    expect(onAdd).toHaveBeenCalledWith('Ship');
+    expect(onAdd).toHaveBeenCalledWith('Ship', []);
   });
 
   it('keeps a line break typed into a new step as a space', async () => {
@@ -174,7 +174,7 @@ describe('PlanChecklist', () => {
       screen.getByRole('textbox', { name: 'New step' }),
       'Ship{Shift>}{Enter}{/Shift}to staging{Enter}',
     );
-    expect(onAdd).toHaveBeenCalledWith('Ship to staging');
+    expect(onAdd).toHaveBeenCalledWith('Ship to staging', []);
   });
 
   it('deletes a step with its delete button', async () => {

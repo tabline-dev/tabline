@@ -1,5 +1,6 @@
 import type { Note } from '@tracker/core/types';
 import { useRef, useState } from 'react';
+import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
 import { dateTime } from '../time.ts';
 import { type ReferenceLinks, referenceSegments } from '../workbench/references.ts';
@@ -9,13 +10,20 @@ import {
 } from '../workbench/use-reference-highlight.ts';
 import { useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
+import {
+  AttachButton,
+  AttachmentList,
+  attachableFieldProps,
+  PendingUploadList,
+} from './Attachments.tsx';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import { ReferenceFlash, ReferenceText } from './ReferenceText.tsx';
 
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
-  readonly onAdd: (body: string) => Promise<void>;
+  readonly onAdd: (body: string, attachmentIds: readonly number[]) => Promise<void>;
   readonly onDelete: (noteId: number, returnFocus: () => void) => void;
+  readonly onUpload?: UploadFile;
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
 }
@@ -41,8 +49,18 @@ function NoteBody({
   return <ReferenceText segments={segments} onFollow={links.follow} />;
 }
 
-export function NotesFeed({ notes, onAdd, onDelete, links, highlight = null }: NotesFeedProps) {
+export function NotesFeed({
+  notes,
+  onAdd,
+  onDelete,
+  onUpload,
+  links,
+  highlight = null,
+}: NotesFeedProps) {
   const [body, setBody] = useState('');
+  const files = usePendingUploads(onUpload);
+  const attachable = onUpload !== undefined;
+  const offersAdd = body.trim() !== '' || files.uploads.length > 0;
   const list = useRef<HTMLUListElement>(null);
   const noteField = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
@@ -65,10 +83,11 @@ export function NotesFeed({ notes, onAdd, onDelete, links, highlight = null }: N
   };
   const addNote = () => {
     const trimmed = body.trim();
-    if (trimmed === '') return;
-    onAdd(trimmed).then(
+    if (!files.canSave(trimmed)) return;
+    onAdd(trimmed, files.attachmentIds).then(
       () => {
         setBody('');
+        files.clear();
       },
       () => undefined,
     );
@@ -82,22 +101,32 @@ export function NotesFeed({ notes, onAdd, onDelete, links, highlight = null }: N
           addNote();
         }}
       >
-        <AutoGrowTextArea
-          ref={noteField}
-          aria-label="New note"
-          placeholder="Write a note"
-          className={`compose-field${body.trim() === '' ? '' : ' compose-field-with-button'}`}
-          value={body}
-          onEnter={addNote}
-          onChange={(event) => {
-            setBody(event.target.value);
-          }}
-        />
-        {body.trim() !== '' && (
-          <button type="submit" className="compose-button">
-            Add note
-          </button>
-        )}
+        <div className="compose-input">
+          <AutoGrowTextArea
+            ref={noteField}
+            aria-label="New note"
+            placeholder="Write a note"
+            className={`compose-field${offersAdd ? ' compose-field-with-button' : ''}${attachable ? ' compose-field-attachable' : ''}`}
+            value={body}
+            onEnter={addNote}
+            onChange={(event) => {
+              setBody(event.target.value);
+            }}
+            {...(attachable ? attachableFieldProps(files.add) : {})}
+          />
+          {offersAdd && (
+            <button
+              type="submit"
+              className="compose-button"
+              disabled={!files.canSave(body)}
+              title={files.canSave(body) ? undefined : 'Wait for the files to upload'}
+            >
+              Add note
+            </button>
+          )}
+          {attachable && <AttachButton onFiles={files.add} />}
+        </div>
+        <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
       </form>
       {notes.length === 0 ? (
         <p className="muted">No notes yet.</p>
@@ -131,6 +160,7 @@ export function NotesFeed({ notes, onAdd, onDelete, links, highlight = null }: N
                 )}
               </div>
               <NoteBody body={note.body} links={links} />
+              <AttachmentList attachments={note.attachments} />
               {flash !== null && numbers.get(note.id) === flash.number && (
                 <ReferenceFlash key={flash.key} />
               )}
