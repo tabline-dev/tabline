@@ -21,6 +21,7 @@ import {
 import { signEntitlement } from './entitlement-signing.ts';
 import { type Mailer, signInCodeMessage } from './mailer.ts';
 import type { Npd } from './npd.ts';
+import { createOrderLocks } from './order-locks.ts';
 import { createPayments, isTransient } from './payments.ts';
 import { createReceipts } from './receipts.ts';
 import { Refusal } from './refusal.ts';
@@ -75,12 +76,13 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   const publicKeyPem = createPublicKey(options.signingKey)
     .export({ type: 'spki', format: 'pem' })
     .toString();
+  const locks = createOrderLocks();
   const npd = options.npd ?? null;
   const receiptsEnabled = npd !== null && options.yookassaTest !== true;
   const issueReceipts =
     npd === null || !receiptsEnabled
       ? () => Promise.resolve()
-      : createReceipts({ db, npd, mailer: options.mailer, now, log });
+      : createReceipts({ db, npd, mailer: options.mailer, now, log, locks });
   const sendReminders = createReminders({ db, mailer: options.mailer, now, log });
   const payments = createPayments({
     db,
@@ -92,6 +94,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     mailer: options.mailer,
     now,
     log,
+    locks,
   });
 
   let cloudLimitToldUntil = 0;

@@ -13,6 +13,9 @@ export interface FakeNpd {
   readonly inn: string;
   failures: number;
   unauthorizedIncomes: number;
+  swallowedIncomes: number;
+  incomeGate: Promise<void> | null;
+  readonly incomeArrived: () => Promise<void>;
   readonly receipts: string[];
   readonly cancelled: string[];
   close: () => Promise<void>;
@@ -25,11 +28,18 @@ export async function startFakeNpd(): Promise<FakeNpd> {
     inn: '770000000000',
     failures: 0,
     unauthorizedIncomes: 0,
+    swallowedIncomes: 0,
+    incomeGate: null,
+    incomeArrived: () =>
+      new Promise<void>((resolve) => {
+        incomeWaiters.push(resolve);
+      }),
     receipts: [],
     cancelled: [],
     close: () => Promise.resolve(),
   };
   let tokens = 0;
+  const incomeWaiters: (() => void)[] = [];
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -68,9 +78,19 @@ export async function startFakeNpd(): Promise<FakeNpd> {
           send(401, { code: 'unauthorized' });
           return;
         }
-        const uuid = randomUUID().replaceAll('-', '').slice(0, 10);
-        fake.receipts.push(uuid);
-        send(200, { approvedReceiptUuid: uuid });
+        for (const waiter of incomeWaiters.splice(0)) waiter();
+        const answer = () => {
+          const uuid = randomUUID().replaceAll('-', '').slice(0, 10);
+          fake.receipts.push(uuid);
+          if (fake.swallowedIncomes > 0) {
+            fake.swallowedIncomes -= 1;
+            request.socket.destroy();
+            return;
+          }
+          send(200, { approvedReceiptUuid: uuid });
+        };
+        if (fake.incomeGate === null) answer();
+        else void fake.incomeGate.then(answer);
       } else if (path === '/cancel') {
         fake.cancelled.push(String(body['receiptUuid']));
         send(200, { incomeInfo: {} });

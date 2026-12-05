@@ -78,7 +78,8 @@ const migrations: readonly string[] = [
     receipt_url TEXT,
     receipt_state TEXT NOT NULL DEFAULT 'none'
       CHECK (receipt_state IN (
-        'none', 'pending', 'issued', 'cancel_pending', 'canceled', 'skipped', 'failed', 'cancel_failed'
+        'none', 'pending', 'issued', 'cancel_pending', 'canceled', 'skipped', 'failed',
+        'cancel_failed', 'unknown'
       )),
     receipt_kopecks INTEGER,
     receipt_attempts INTEGER NOT NULL DEFAULT 0,

@@ -13,6 +13,7 @@ export const receiptStates = [
   'skipped',
   'failed',
   'cancel_failed',
+  'unknown',
 ] as const;
 export type ReceiptState = (typeof receiptStates)[number];
 

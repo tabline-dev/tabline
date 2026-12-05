@@ -41,6 +41,7 @@ export interface YooKassa {
   readonly createPayment: (request: PaymentRequest) => Promise<YooKassaPayment>;
   readonly payment: (id: string) => Promise<YooKassaPayment>;
   readonly refund: (id: string) => Promise<YooKassaRefund>;
+  readonly refundsOf: (paymentId: string) => Promise<YooKassaRefund[]>;
 }
 
 export interface YooKassaSettings {
@@ -106,6 +107,12 @@ export function createYooKassaClient(settings: YooKassaSettings): YooKassa {
       ),
     payment: async (id) => paymentOf(await call(`/payments/${checkedId(id)}`)),
     refund: async (id) => refundOf(await call(`/refunds/${checkedId(id)}`)),
+    refundsOf: async (paymentId) => {
+      const answer = await call(`/refunds?payment_id=${checkedId(paymentId)}`);
+      const items = fieldOf(answer, 'items');
+      if (!Array.isArray(items)) throw new YooKassaFailed('YooKassa sent no refund list');
+      return items.map(refundOf);
+    },
   };
 }
 

@@ -5,6 +5,7 @@ import { accountById, addMonths, extendPro } from './accounts.ts';
 import type { Plan } from './cloud-options.ts';
 import { inTransaction } from './database.ts';
 import type { Mailer } from './mailer.ts';
+import type { OrderLocks } from './order-locks.ts';
 import {
   attachPayment,
   cancelOrder,
@@ -35,6 +36,7 @@ export interface PaymentsOptions {
   readonly mailer: Mailer;
   readonly now: () => Date;
   readonly log: (line: string) => void;
+  readonly locks: OrderLocks;
 }
 
 export interface PaymentView {
@@ -49,7 +51,7 @@ export interface PaymentView {
 
 export interface Payments {
   readonly startPayment: (accountId: number, planId: unknown) => Promise<string>;
-  readonly paymentChanged: (paymentId: string) => Promise<void>;
+  readonly paymentChanged: (paymentId: string) => Promise<boolean>;
   readonly refundChanged: (refundId: string) => Promise<void>;
   readonly reconcile: () => Promise<void>;
   readonly paymentsOf: (accountId: number) => PaymentView[];
@@ -122,13 +124,13 @@ export function createPayments(options: PaymentsOptions): Payments {
     return null;
   };
 
-  const applySucceeded = (order: Order, payment: YooKassaPayment): void => {
+  const applySucceeded = (order: Order, payment: YooKassaPayment): boolean => {
     const mismatch = mismatchOf(order, payment);
     if (mismatch !== null) {
       log(
         `tracker-cloud: payment ${payment.id} does not match order ${String(order.id)}: ${mismatch}`,
       );
-      return;
+      return false;
     }
     const at = now();
     const applied = inTransaction(db, () => {
@@ -157,7 +159,7 @@ export function createPayments(options: PaymentsOptions): Payments {
         proUntil: accountById(db, order.accountId)?.proUntil ?? proTo,
       };
     });
-    if (applied === null) return;
+    if (applied === null) return false;
     log(`tracker-cloud: payment ${payment.id} extended Pro of account ${String(order.accountId)}`);
     options.mailer
       .send(
@@ -171,18 +173,20 @@ export function createPayments(options: PaymentsOptions): Payments {
       .catch((error: unknown) => {
         log(`tracker-cloud: the email for payment ${payment.id} was not sent: ${messageOf(error)}`);
       });
+    return true;
   };
 
-  const paymentChanged = async (paymentId: string): Promise<void> => {
+  const paymentChanged = async (paymentId: string): Promise<boolean> => {
     const order = orderByPaymentId(db, paymentId);
     if (order === null) {
       log(`tracker-cloud: notification for unknown payment ${paymentId}`);
-      return;
+      return false;
     }
-    if (order.status !== 'pending' || options.kassa === null) return;
+    if (order.status !== 'pending' || options.kassa === null) return false;
     const payment = await options.kassa.payment(paymentId);
-    if (payment.status === 'succeeded') applySucceeded(order, payment);
-    else if (payment.status === 'canceled' && payment.id === paymentId) cancelOrder(db, order.id);
+    if (payment.status === 'succeeded') return applySucceeded(order, payment);
+    if (payment.status === 'canceled' && payment.id === paymentId) cancelOrder(db, order.id);
+    return false;
   };
 
   const applyRefund = (order: Order, refund: YooKassaRefund): void => {
@@ -251,13 +255,33 @@ export function createPayments(options: PaymentsOptions): Payments {
       log(`tracker-cloud: refund ${refundId} for unknown payment ${refund.paymentId}`);
       return;
     }
-    applyRefund(order, refund);
+    if (order.status === 'pending') await paymentChanged(refund.paymentId);
+    await refundOrder(order.id, refund);
+  };
+
+  const refundOrder = (orderId: number, refund: YooKassaRefund): Promise<void> =>
+    options.locks.withOrder(orderId, () => {
+      const current = orderById(db, orderId);
+      if (current === null) return;
+      if (current.status === 'pending' || current.status === 'canceled') {
+        log(`tracker-cloud: refund ${refund.id} for payment ${refund.paymentId} that is not paid`);
+        return;
+      }
+      applyRefund(current, refund);
+    });
+
+  const refundsOfNewlyPaid = async (paymentId: string): Promise<void> => {
+    const order = orderByPaymentId(db, paymentId);
+    if (order === null || options.kassa === null) return;
+    for (const refund of await options.kassa.refundsOf(paymentId)) {
+      await refundOrder(order.id, refund);
+    }
   };
 
   const reconcile = async (): Promise<void> => {
     for (const paymentId of pendingPaymentIdsSince(db, now().getTime() - dayMs)) {
       try {
-        await paymentChanged(paymentId);
+        if (await paymentChanged(paymentId)) await refundsOfNewlyPaid(paymentId);
       } catch (error) {
         log(`tracker-cloud: payment ${paymentId} could not be checked: ${messageOf(error)}`);
       }

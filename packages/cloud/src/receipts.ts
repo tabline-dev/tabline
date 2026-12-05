@@ -2,9 +2,25 @@ import type { DatabaseSync } from 'node:sqlite';
 import { receiptMessage, serviceNameOf } from './account-emails.ts';
 import { accountById } from './accounts.ts';
 import { text } from './columns.ts';
+import { inTransaction } from './database.ts';
 import type { Mailer } from './mailer.ts';
-import { type Npd, NpdFailed, type NpdSession, receiptUrlOf, refundComment } from './npd.ts';
-import { kopecksOf, type Order, ordersWithReceiptsDue, rublesOf } from './orders.ts';
+import {
+  moscowTimeOf,
+  type Npd,
+  NpdFailed,
+  type NpdSession,
+  receiptUrlOf,
+  refundComment,
+} from './npd.ts';
+import type { OrderLocks } from './order-locks.ts';
+import {
+  kopecksOf,
+  type Order,
+  orderById,
+  orderByPaymentId,
+  ordersWithReceiptsDue,
+  rublesOf,
+} from './orders.ts';
 
 export interface ReceiptsOptions {
   readonly db: DatabaseSync;
@@ -12,6 +28,14 @@ export interface ReceiptsOptions {
   readonly mailer: Mailer;
   readonly now: () => Date;
   readonly log: (line: string) => void;
+  readonly locks: OrderLocks;
+}
+
+class UnclearIncome extends Error {
+  constructor(cause: Error) {
+    super(cause.message);
+    this.name = new.target.name;
+  }
 }
 
 interface NpdAuth {
@@ -36,7 +60,7 @@ export function storedNpdAuth(db: DatabaseSync): NpdAuth | null {
 }
 
 export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
-  const { db, npd, now, log } = options;
+  const { db, npd, now, log, locks } = options;
   let session: NpdSession | null = null;
   let toldNotSignedIn = false;
 
@@ -54,8 +78,9 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
   };
 
   const withToken = async <T>(auth: NpdAuth, work: (token: string) => Promise<T>): Promise<T> => {
+    const token = await tokenFor(auth);
     try {
-      return await work(await tokenFor(auth));
+      return await work(token);
     } catch (error) {
       if (!(error instanceof NpdFailed) || error.status !== 401) throw error;
       session = null;
@@ -63,23 +88,40 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
     }
   };
 
+  const declareIncome = (token: string, order: Order, kopecks: number, at: Date) =>
+    npd
+      .income(token, serviceNameOf(order.months), kopecks, operationTimeOf(order, at), at)
+      .catch((error: unknown) => {
+        if (error instanceof NpdFailed && error.status === null) throw new UnclearIncome(error);
+        throw error;
+      });
+
   const issue = async (auth: NpdAuth, order: Order): Promise<void> => {
     const kopecks = order.receiptKopecks ?? kopecksOf(order.amount);
     const at = now();
-    const uuid = await withToken(auth, (token) =>
-      npd.income(
-        token,
-        serviceNameOf(order.months),
-        kopecks,
-        new Date(order.paidAt ?? at.getTime()),
-        at,
-      ),
-    );
+    const uuid = await withToken(auth, (token) => declareIncome(token, order, kopecks, at));
     const url = receiptUrlOf(auth.inn, uuid);
-    db.prepare(
-      `UPDATE orders SET receipt_state = 'issued', receipt_uuid = ?, receipt_url = ?, receipt_error = NULL
-       WHERE id = ?`,
-    ).run(uuid, url, order.id);
+    const stillWanted = inTransaction(db, () => {
+      const current = orderById(db, order.id);
+      const unchanged =
+        current !== null &&
+        current.receiptState === 'pending' &&
+        current.refundedKopecks === order.refundedKopecks &&
+        current.receiptKopecks === order.receiptKopecks;
+      const written = now().getTime();
+      db.prepare(
+        `UPDATE orders SET receipt_state = ?, receipt_uuid = ?, receipt_url = ?, receipt_error = NULL,
+           receipt_attempts = 0, receipt_warned = 0, receipt_next_try_at = ?, receipt_since = ?
+         WHERE id = ?`,
+      ).run(unchanged ? 'issued' : 'cancel_pending', uuid, url, written, written, order.id);
+      return unchanged;
+    });
+    if (!stillWanted) {
+      log(
+        `tracker-cloud: receipt ${uuid} for payment ${order.paymentId ?? ''} was issued while the payment was refunded; it will be cancelled`,
+      );
+      return;
+    }
     log(`tracker-cloud: receipt ${uuid} for payment ${order.paymentId ?? ''}`);
     const account = accountById(db, order.accountId);
     if (account === null) return;
@@ -96,24 +138,44 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
     const uuid = order.receiptUuid;
     if (uuid === null) throw new Error(`Order ${String(order.id)} has no receipt to cancel`);
     await withToken(auth, (token) => npd.cancel(token, uuid, refundComment, now()));
-    const retained = kopecksOf(order.amount) - order.refundedKopecks;
-    const at = now().getTime();
-    if (retained > 0) {
-      db.prepare(
-        `UPDATE orders SET receipt_state = 'pending', receipt_kopecks = ?, receipt_uuid = NULL,
-           receipt_url = NULL, receipt_attempts = 0, receipt_warned = 0, receipt_next_try_at = ?,
-           receipt_since = ?, receipt_error = NULL
-         WHERE id = ?`,
-      ).run(retained, at, at, order.id);
-    } else {
-      db.prepare(
-        `UPDATE orders SET receipt_state = 'canceled', receipt_url = NULL, receipt_error = NULL
-         WHERE id = ?`,
-      ).run(order.id);
-    }
+    const retained = inTransaction(db, () => {
+      const current = orderById(db, order.id) ?? order;
+      const left = kopecksOf(current.amount) - current.refundedKopecks;
+      const at = now().getTime();
+      if (left > 0) {
+        db.prepare(
+          `UPDATE orders SET receipt_state = 'pending', receipt_kopecks = ?, receipt_uuid = NULL,
+             receipt_url = NULL, receipt_attempts = 0, receipt_warned = 0, receipt_next_try_at = ?,
+             receipt_since = ?, receipt_error = NULL
+           WHERE id = ?`,
+        ).run(left, at, at, order.id);
+      } else {
+        db.prepare(
+          `UPDATE orders SET receipt_state = 'canceled', receipt_url = NULL, receipt_error = NULL
+           WHERE id = ?`,
+        ).run(order.id);
+      }
+      return left;
+    });
     log(
       `tracker-cloud: receipt ${uuid} cancelled after a refund of payment ${order.paymentId ?? ''}` +
         (retained > 0 ? `; a receipt for the remaining ${rublesOf(retained)} RUB follows` : ''),
+    );
+  };
+
+  const unclear = (order: Order, error: UnclearIncome): void => {
+    const kopecks = order.receiptKopecks ?? kopecksOf(order.amount);
+    const payment = order.paymentId ?? '';
+    db.prepare(
+      `UPDATE orders SET receipt_state = 'unknown', receipt_error = ?, receipt_warned = 1
+       WHERE id = ?`,
+    ).run(error.message, order.id);
+    log(
+      `tracker-cloud: OWNER ACTION Мой налог did not answer whether it made the receipt for payment ${payment} ` +
+        `(income from an individual, "${serviceNameOf(order.months)}", ${rublesOf(kopecks)} RUB, ` +
+        `${moscowTimeOf(operationTimeOf(order, now()))}). Look for it in Мой налог, then run ` +
+        `"npm run receipt-resolve -w @tracker/cloud -- ${payment} <receipt uuid>" to keep it, ` +
+        `or "... ${payment} retry" if there is none`,
     );
   };
 
@@ -162,13 +224,18 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
       }
       return;
     }
-    for (const order of ordersWithReceiptsDue(db, now().getTime())) {
-      try {
-        if (order.receiptState === 'pending') await issue(auth, order);
-        else await cancel(auth, order);
-      } catch (error) {
-        failed(order, error);
-      }
+    for (const due of ordersWithReceiptsDue(db, now().getTime())) {
+      await locks.withOrder(due.id, async () => {
+        const order = orderById(db, due.id);
+        if (order === null || (order.receiptNextTryAt ?? 0) > now().getTime()) return;
+        try {
+          if (order.receiptState === 'pending') await issue(auth, order);
+          else if (order.receiptState === 'cancel_pending') await cancel(auth, order);
+        } catch (error) {
+          if (error instanceof UnclearIncome) unclear(order, error);
+          else failed(order, error);
+        }
+      });
     }
   };
 }
@@ -176,4 +243,63 @@ export function createReceipts(options: ReceiptsOptions): () => Promise<void> {
 function messageOf(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
   return text.split('\n')[0] ?? text;
+}
+
+function operationTimeOf(order: Order, fallback: Date): Date {
+  return new Date(order.paidAt ?? fallback.getTime());
+}
+
+export class ReceiptResolveRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = new.target.name;
+  }
+}
+
+export function resolveUnknownReceipt(
+  db: DatabaseSync,
+  paymentId: string,
+  answer: string,
+  now: Date,
+): string {
+  return inTransaction(db, () => {
+    const order = orderByPaymentId(db, paymentId);
+    if (order === null) throw new ReceiptResolveRefused(`No order has payment ${paymentId}`);
+    if (order.receiptState !== 'unknown') {
+      throw new ReceiptResolveRefused(`The receipt of payment ${paymentId} is not in doubt`);
+    }
+    const at = now.getTime();
+    const left = kopecksOf(order.amount) - order.refundedKopecks;
+    if (answer === 'retry') {
+      db.prepare(
+        `UPDATE orders SET receipt_state = ?, receipt_kopecks = ?, receipt_attempts = 0,
+           receipt_warned = 0, receipt_next_try_at = ?, receipt_since = ?, receipt_error = NULL
+         WHERE id = ?`,
+      ).run(left > 0 ? 'pending' : 'skipped', left, at, at, order.id);
+      return left > 0
+        ? 'the receipt will be issued again'
+        : 'no receipt is needed after the refund';
+    }
+    if (!/^[0-9a-z]{6,64}$/.test(answer)) {
+      throw new ReceiptResolveRefused('Give the receipt uuid from Мой налог, or retry');
+    }
+    const auth = storedNpdAuth(db);
+    if (auth === null) throw new ReceiptResolveRefused('Мой налог is not signed in');
+    const stillWanted = order.refundedKopecks === 0;
+    db.prepare(
+      `UPDATE orders SET receipt_state = ?, receipt_uuid = ?, receipt_url = ?, receipt_attempts = 0,
+         receipt_warned = 0, receipt_next_try_at = ?, receipt_since = ?, receipt_error = NULL
+       WHERE id = ?`,
+    ).run(
+      stillWanted ? 'issued' : 'cancel_pending',
+      answer,
+      receiptUrlOf(auth.inn, answer),
+      at,
+      at,
+      order.id,
+    );
+    return stillWanted
+      ? 'the receipt is kept'
+      : 'the receipt is kept and will be cancelled after the refund';
+  });
 }

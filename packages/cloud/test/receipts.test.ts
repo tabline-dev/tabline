@@ -3,6 +3,7 @@ import type { CloudServerOptions } from '../src/cloud.ts';
 import { openCloudDatabase } from '../src/database.ts';
 import { createNpdClient, moscowTimeOf } from '../src/npd.ts';
 import { finishNpdLogin, russianPhoneOf, startNpdLogin } from '../src/npd-login.ts';
+import { resolveUnknownReceipt } from '../src/receipts.ts';
 import { minute, start } from './cloud-harness.ts';
 import { type FakeNpd, startFakeNpd } from './fake-npd.ts';
 import {
@@ -196,6 +197,125 @@ describe('receipts in Мой налог', () => {
     await notify(cloud, 'refund.succeeded', cloud.kassa.refund(paymentId, '290.00').id);
     await cloud.test.cloud.issueReceipts();
     expect(incomes(cloud.npd)).toEqual([]);
+  });
+});
+
+function held(npd: FakeNpd): () => void {
+  let release: (() => void) | undefined;
+  npd.incomeGate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return () => {
+    npd.incomeGate = null;
+    release?.();
+  };
+}
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+function receiptStateOf(cloud: ReceiptCloud): Record<string, unknown> | undefined {
+  const db = openCloudDatabase(cloud.test.stateDir);
+  try {
+    return db.prepare('SELECT receipt_state, receipt_kopecks FROM orders').get();
+  } finally {
+    db.close();
+  }
+}
+
+describe('a refund that arrives while a receipt is being made', () => {
+  it('cancels the receipt after a full refund', async () => {
+    const cloud = await receiptCloud();
+    const paymentId = await boughtAndPaid(cloud);
+    const release = held(cloud.npd);
+    const arrived = cloud.npd.incomeArrived();
+    const ticking = cloud.test.cloud.issueReceipts();
+    await arrived;
+    const refunding = notify(cloud, 'refund.succeeded', cloud.kassa.refund(paymentId, '290.00').id);
+    await settle();
+    release();
+    await ticking;
+    expect((await refunding).status).toBe(200);
+    await cloud.test.cloud.issueReceipts();
+    await cloud.test.cloud.issueReceipts();
+    expect(cloud.npd.receipts).toHaveLength(1);
+    expect(cloud.npd.cancelled).toEqual(cloud.npd.receipts);
+    expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'canceled' });
+    expect((await account(cloud))['payments']).toMatchObject([{ receiptUrl: null }]);
+  });
+
+  it('replaces the receipt by one for the rest after a partial refund', async () => {
+    const cloud = await receiptCloud();
+    const paymentId = await boughtAndPaid(cloud);
+    const release = held(cloud.npd);
+    const arrived = cloud.npd.incomeArrived();
+    const ticking = cloud.test.cloud.issueReceipts();
+    await arrived;
+    const refunding = notify(cloud, 'refund.succeeded', cloud.kassa.refund(paymentId, '90.00').id);
+    await settle();
+    release();
+    await ticking;
+    await refunding;
+    await cloud.test.cloud.issueReceipts();
+    await cloud.test.cloud.issueReceipts();
+    expect(cloud.npd.receipts).toHaveLength(2);
+    expect(cloud.npd.cancelled).toEqual([cloud.npd.receipts[0]]);
+    expect(incomes(cloud.npd).at(-1)?.body).toMatchObject({ totalAmount: '200.00' });
+    expect(receiptStateOf(cloud)).toMatchObject({
+      receipt_state: 'issued',
+      receipt_kopecks: 20000,
+    });
+  });
+});
+
+describe('a receipt Мой налог may or may not have made', () => {
+  it('is not declared again but left to the owner, who is told once', async () => {
+    const cloud = await receiptCloud();
+    const paymentId = await boughtAndPaid(cloud);
+    cloud.npd.swallowedIncomes = 1;
+    await cloud.test.cloud.issueReceipts();
+    cloud.test.advance(120 * minute);
+    await cloud.test.cloud.issueReceipts();
+    expect(incomes(cloud.npd)).toHaveLength(1);
+    expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'unknown' });
+    const owner = cloud.test.logged.filter((line) => line.includes('OWNER ACTION'));
+    expect(owner).toHaveLength(1);
+    expect(owner[0]).toContain(`receipt-resolve -w @tracker/cloud -- ${paymentId}`);
+  });
+
+  it('is kept when the owner gives its uuid', async () => {
+    const cloud = await receiptCloud();
+    const paymentId = await boughtAndPaid(cloud);
+    cloud.npd.swallowedIncomes = 1;
+    await cloud.test.cloud.issueReceipts();
+    const uuid = cloud.npd.receipts[0] ?? '';
+    const db = openCloudDatabase(cloud.test.stateDir);
+    expect(resolveUnknownReceipt(db, paymentId, uuid, start)).toBe('the receipt is kept');
+    db.close();
+    expect((await account(cloud))['payments']).toMatchObject([
+      { receiptUrl: `https://lknpd.nalog.ru/api/v1/receipt/${cloud.npd.inn}/${uuid}/print` },
+    ]);
+    await cloud.test.cloud.issueReceipts();
+    expect(incomes(cloud.npd)).toHaveLength(1);
+  });
+
+  it('is issued again when the owner found none', async () => {
+    const cloud = await receiptCloud();
+    const paymentId = await boughtAndPaid(cloud);
+    cloud.npd.swallowedIncomes = 1;
+    await cloud.test.cloud.issueReceipts();
+    const db = openCloudDatabase(cloud.test.stateDir);
+    expect(resolveUnknownReceipt(db, paymentId, 'retry', cloud.test.now())).toBe(
+      'the receipt will be issued again',
+    );
+    expect(() => resolveUnknownReceipt(db, paymentId, 'retry', cloud.test.now())).toThrow(
+      /not in doubt/,
+    );
+    db.close();
+    await cloud.test.cloud.issueReceipts();
+    expect(incomes(cloud.npd)).toHaveLength(2);
+    expect(receiptStateOf(cloud)).toMatchObject({ receipt_state: 'issued' });
   });
 });
 

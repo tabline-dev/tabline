@@ -11,6 +11,7 @@
   },
   "scripts": {
     "start": "node src/main.ts",
-    "npd-login": "node src/npd-login-cli.ts"
+    "npd-login": "node src/npd-login-cli.ts",
+    "receipt-resolve": "node src/receipt-resolve-cli.ts"
   }
 }

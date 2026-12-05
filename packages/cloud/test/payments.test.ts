@@ -310,3 +310,50 @@ describe('a refund', () => {
     expect(paying.test.logged.join('\n')).toContain('does not match');
   });
 });
+
+describe('a refund whose payment was not applied yet', () => {
+  it('applies the payment first and then the refund', async () => {
+    const paying = await payingCloud();
+    await buy(paying);
+    const payment = paying.kassa.onlyPayment();
+    paying.kassa.succeed(payment.id);
+    const refund = paying.kassa.refund(payment.id, '290.00');
+    expect(await notify(paying, 'refund.succeeded', refund.id)).toEqual({ status: 200, body: {} });
+    const me = await account(paying);
+    expect(me['plan']).toBe('free');
+    expect(me['payments']).toMatchObject([{ status: 'refunded' }]);
+    await paying.test.cloud.reconcilePayments();
+    expect((await account(paying))['plan']).toBe('free');
+  });
+
+  it('is found by the reconciliation when both notifications were lost', async () => {
+    const paying = await payingCloud();
+    await buy(paying);
+    const payment = paying.kassa.onlyPayment();
+    paying.kassa.succeed(payment.id);
+    paying.kassa.refund(payment.id, '145.00');
+    paying.test.advance(5 * minute);
+    await paying.test.cloud.reconcilePayments();
+    const me = await account(paying);
+    expect(me['payments']).toMatchObject([{ status: 'refunded' }]);
+    expect(me['proUntil']).toBe(
+      new Date(addMonths(start.getTime() + 5 * minute, 1) - 15 * day).toISOString(),
+    );
+  });
+
+  it('applies a payment once when its notification and the reconciliation race', async () => {
+    const paying = await payingCloud();
+    await buy(paying);
+    const payment = paying.kassa.onlyPayment();
+    paying.kassa.succeed(payment.id);
+    await Promise.all([
+      notify(paying, 'payment.succeeded', payment.id),
+      paying.test.cloud.reconcilePayments(),
+      notify(paying, 'payment.succeeded', payment.id),
+    ]);
+    expect((await account(paying))['proUntil']).toBe(
+      new Date(addMonths(start.getTime(), 1)).toISOString(),
+    );
+    expect(mailsWith(paying, 'Оплата Tracker Pro получена')).toHaveLength(1);
+  });
+});

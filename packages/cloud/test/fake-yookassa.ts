@@ -145,6 +145,14 @@ export async function startFakeYooKassa(): Promise<FakeYooKassa> {
         else send(200, payment);
         return;
       }
+      const refundsOf = /^\/refunds\?payment_id=([^&]+)$/.exec(path)?.[1];
+      if (request.method === 'GET' && refundsOf !== undefined) {
+        send(200, {
+          type: 'list',
+          items: [...refunds.values()].filter((refund) => refund.payment_id === refundsOf),
+        });
+        return;
+      }
       const refundId = /^\/refunds\/([^/]+)$/.exec(path)?.[1];
       if (request.method === 'GET' && refundId !== undefined) {
         const refund = refunds.get(refundId);
