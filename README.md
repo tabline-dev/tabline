@@ -61,7 +61,7 @@ Sessions shows one tab per card you are following. Tabs open by themselves when 
 
 A card marked done shows a hollow circle whatever its session does. Drag a tab along the strip to reorder the tabs, or move the active one with Alt+Shift+Left and Alt+Shift+Right; the order is remembered. The status bar counts the sessions that need you and switches between spaces.
 
-An open card has two panes, Card (description, plan, notes, session history) and Terminal. Drag a pane by its title bar, or use its pane menu, to put it left, right, above or below the other; drag the separator to resize; maximize either pane. The layout is remembered.
+An open card has three panes: Card (the plan and the session history), Notes and Terminal. The board does not show the card's description; `trk` and the API still keep it. Drag a pane by its title bar, or use its pane menu, to put it left, right, above or below another; drag a separator to resize; maximize any pane. The layout is remembered.
 
 In the Card pane, the fields for a new step or note wrap long text and grow with it; Enter adds, Shift+Enter starts a new line. Hover a step or note to delete it; the toast that follows, at the bottom of the Card pane, offers ✓ (keep it deleted) and ✕ (undo the delete) for six seconds, takes the keyboard focus on ✕ and waits while the pointer is over it. `trk plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.
 

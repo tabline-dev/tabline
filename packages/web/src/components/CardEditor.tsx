@@ -266,15 +266,6 @@ export function CardEditor({
         cardId={card.id}
         cardPane={
           <div className="card-pane">
-            <EditableText
-              multiline
-              label="description"
-              placeholder="Add a description"
-              value={card.description}
-              onSave={(description) => {
-                perform(() => updateCard(cardId, { description }));
-              }}
-            />
             {error !== null && (
               <p role="alert" className="error">
                 {error}

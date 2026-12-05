@@ -376,6 +376,14 @@ describe('CardEditor', () => {
     expect(within(terminalPane).getByRole('button', { name: 'Start session' })).toBeDefined();
   });
 
+  it('neither shows nor edits the card description, even when the card has one', async () => {
+    renderEditor({ card: { ...view.card, description: 'Written long ago' } });
+    await heading();
+    expect(screen.queryByText('Written long ago')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
+    expect(screen.queryByText('Add a description')).toBeNull();
+  });
+
   it('leaves the session settings to the editor tab, out of the Terminal pane', async () => {
     renderEditor({ sessions: [runningSession] });
     await heading();
