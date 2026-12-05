@@ -3,6 +3,7 @@ import {
   attachmentLine,
   type CardView,
   type Note,
+  numberNotes,
   type PlanItem,
   userAuthor,
 } from '@tracker/core';
@@ -16,8 +17,8 @@ export const truncationMarker = '\n... (truncated, run `trk card show` for the f
 
 export function renderCard(view: CardView, options: RenderOptions = {}): string {
   const doneCount = view.items.filter((item) => item.done).length;
-  const notes =
-    options.recentNotes === undefined ? view.notes : view.notes.slice(-options.recentNotes);
+  const numbered = numberNotes(view.notes);
+  const notes = options.recentNotes === undefined ? numbered : numbered.slice(-options.recentNotes);
   const lines = [
     `Tracker card #${String(view.card.id)}: ${view.card.title} [${view.card.status}]`,
     `Project: ${view.project.name} (${view.project.path})`,
@@ -35,8 +36,8 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
       : [
           '',
           notes.length < view.notes.length ? 'Recent notes:' : 'Notes:',
-          ...notes.flatMap((note) => [
-            formatNote(note),
+          ...notes.flatMap(({ note, number }) => [
+            formatNote(note, number),
             ...attachmentLines(note.attachments, '  '),
           ]),
         ]),
@@ -52,10 +53,10 @@ function attachmentLines(attachments: readonly Attachment[], indent: string): st
   return attachments.map((attachment) => `${indent}${attachmentLine(attachment)}`);
 }
 
-function formatNote(note: Note): string {
+function formatNote(note: Note, number: number): string {
   const when = note.createdAt.slice(0, 16).replace('T', ' ');
   const who = note.author === userAuthor ? 'you' : `session ${note.author.slice(0, 8)}`;
-  return `- ${when} UTC ${who}: ${note.body}`;
+  return `- note ${String(number)}, ${when} UTC, ${who}: ${note.body}`;
 }
 
 function truncate(rendered: string, maxLength: number | undefined): string {

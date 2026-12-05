@@ -1,4 +1,4 @@
-import type { Note } from '@tracker/core/types';
+import { type Note, numberNotes } from '@tracker/core/types';
 import { useRef, useState } from 'react';
 import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
@@ -35,15 +35,6 @@ export interface NotesFeedProps {
   readonly highlight?: ReferenceHighlight | null;
 }
 
-export function noteNumbersOf(notes: readonly Note[]): ReadonlyMap<number, number> {
-  return new Map(
-    notes
-      .map((note) => note.id)
-      .toSorted((left, right) => left - right)
-      .map((id, index) => [id, index + 1]),
-  );
-}
-
 function NoteBody({
   body,
   links,
@@ -75,9 +66,8 @@ export function NotesFeed({
   const noteField = useRef<HTMLTextAreaElement>(null);
   const touch = useCoarsePointer();
   const { revealedId, reveal } = useRevealedRow('data-note-id');
-  const numbers = noteNumbersOf(notes);
-  const idOfNumber = (number: number) =>
-    [...numbers].find(([, numbered]) => numbered === number)?.[0];
+  const numbered = numberNotes(notes);
+  const idOfNumber = (number: number) => numbered.find((entry) => entry.number === number)?.note.id;
   const flash = useReferenceHighlight(highlight, (number) => {
     const id = idOfNumber(number);
     return id === undefined ? null : list.current?.querySelector(`[data-note-id="${String(id)}"]`);
@@ -149,7 +139,7 @@ export function NotesFeed({
         <p className="muted">No notes yet.</p>
       ) : (
         <ul ref={list} className="notes">
-          {notes.map((note, index) => (
+          {numbered.map(({ note, number }, index) => (
             <li
               key={note.id}
               data-note-id={note.id}
@@ -161,7 +151,7 @@ export function NotesFeed({
               <div className="note-header">
                 <span>
                   <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
-                  <span className="note-number">{`#${String(numbers.get(note.id) ?? index + 1)}`}</span>
+                  <span className="note-number">{`#${String(number)}`}</span>
                 </span>
                 {(!touch || revealedId === note.id) && (
                   <button
@@ -178,9 +168,7 @@ export function NotesFeed({
               </div>
               <NoteBody body={note.body} links={links} />
               <AttachmentList attachments={note.attachments} />
-              {flash !== null && numbers.get(note.id) === flash.number && (
-                <ReferenceFlash key={flash.key} />
-              )}
+              {flash !== null && number === flash.number && <ReferenceFlash key={flash.key} />}
             </li>
           ))}
         </ul>

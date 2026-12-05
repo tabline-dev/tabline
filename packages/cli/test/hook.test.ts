@@ -3,8 +3,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'n
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  addNote,
   attachSessionToCard,
   databasePath,
+  deleteNote,
   openDatabase,
   pauseSession,
   SessionNotFound,
@@ -115,6 +117,27 @@ describe('trk hook session-start', () => {
     expect(context).toContain('Tracker card #1: Fix login [in_progress]');
     expect(context).toContain('[ ] 1. Reproduce');
     expect(context.endsWith(cardContextReminder)).toBe(true);
+  });
+
+  it('numbers the recent notes it shows as the board does, counting a deleted one out', () => {
+    const sandbox = createSandbox();
+    sandbox.run(['card', 'new', 'Fix login']);
+    const db = openDatabase(databasePath(sandbox.home));
+    try {
+      for (const body of ['One', 'Two', 'Three', 'Four', 'Five']) addNote(db, 1, 'user', body);
+      deleteNote(db, 1, 2);
+    } finally {
+      db.close();
+    }
+    const context = contextOf(
+      sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+        env: { TRK_CARD_ID: '1' },
+      }).stdout,
+    );
+    expect(context).toMatch(
+      /- note 2, [^\n]* UTC, you: Three\n- note 3, [^\n]*Four\n- note 4, [^\n]*Five/,
+    );
+    expect(context).not.toContain('One');
   });
 
   it('records the Claude arguments the tracker launched the session with', () => {

@@ -144,6 +144,16 @@ export interface Note {
   readonly attachments: readonly Attachment[];
 }
 
+export interface NumberedNote {
+  readonly note: Note;
+  readonly number: number;
+}
+
+export function numberNotes(notes: readonly Note[]): NumberedNote[] {
+  const ids = notes.map((note) => note.id).toSorted((left, right) => left - right);
+  return notes.map((note) => ({ note, number: ids.indexOf(note.id) + 1 }));
+}
+
 export interface Session {
   readonly id: string;
   readonly projectId: number;

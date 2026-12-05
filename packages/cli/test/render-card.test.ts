@@ -63,8 +63,8 @@ describe('renderCard', () => {
         '  [ ] 2. Patch',
         '',
         'Notes:',
-        '- 2026-11-27 10:00 UTC you: Check Safari',
-        '- 2026-11-27 10:00 UTC session 01234567: Patched cookie path',
+        '- note 1, 2026-11-27 10:00 UTC, you: Check Safari',
+        '- note 2, 2026-11-27 10:00 UTC, session 01234567: Patched cookie path',
       ].join('\n'),
     );
   });
@@ -102,18 +102,39 @@ describe('renderCard', () => {
     );
     expect(rendered).toContain(
       [
-        '- 2026-11-27 10:00 UTC you: Logs',
+        '- note 1, 2026-11-27 10:00 UTC, you: Logs',
         '  attachment: /home/u/.tracker/attachments/12/ab12-log.txt (text/plain, 900 B)',
       ].join('\n'),
     );
   });
 
-  it('shows only the latest notes when asked for recent ones', () => {
+  it('shows only the latest notes when asked for recent ones, numbered as on the board', () => {
     const rendered = renderCard(view(), { recentNotes: 1 });
     expect(rendered).toContain(
-      'Recent notes:\n- 2026-11-27 10:00 UTC session 01234567: Patched cookie path',
+      'Recent notes:\n- note 2, 2026-11-27 10:00 UTC, session 01234567: Patched cookie path',
     );
     expect(rendered).not.toContain('Check Safari');
+  });
+
+  it('numbers the live notes from the oldest, skipping a deleted one, before cutting to the recent ones', () => {
+    const rendered = renderCard(
+      view({
+        notes: [
+          note(4, 'user', 'Fourth'),
+          note(1, 'user', 'First'),
+          note(7, 'user', 'Seventh'),
+          note(9, 'user', 'Ninth'),
+        ],
+      }),
+      { recentNotes: 2 },
+    );
+    expect(rendered).toContain(
+      [
+        'Recent notes:',
+        '- note 3, 2026-11-27 10:00 UTC, you: Seventh',
+        '- note 4, 2026-11-27 10:00 UTC, you: Ninth',
+      ].join('\n'),
+    );
   });
 
   it('says so when the plan is empty', () => {
