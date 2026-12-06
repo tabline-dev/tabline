@@ -79,6 +79,7 @@ function renderDashboard(
     <DashboardView
       cards={overrides.cards === undefined ? cards : overrides.cards}
       sessions={overrides.sessions ?? sessions}
+      usage={null}
       onOpenCard={overrides.onOpenCard ?? vi.fn()}
     />,
   );

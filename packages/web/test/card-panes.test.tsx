@@ -64,7 +64,7 @@ function renderPanes() {
       cardId={7}
       cardPane={<p>card body</p>}
       phoneHeading={<span>card heading</span>}
-      phoneDetails={<span>card details</span>}
+      phonePlanHeading={<span>card details</span>}
       planTools={
         <button type="button" aria-label="Plan tool">
           tool
@@ -497,30 +497,38 @@ describe('CardPanes', () => {
       expect(phonePaneOf(phonePanesSetting.read(), 8)).toBe('card');
     });
 
-    it('shows the plan tools in the row under the pane icons only while the Plan pane is shown', async () => {
+    it('keeps a single line above the panes, with no second row', () => {
       emulateScreenWidth(390);
       renderPanes();
-      const detailsRow = () => {
-        const row = document.querySelector<HTMLElement>('.pane-details-row');
-        if (row === null) throw new Error('missing details row');
-        return row;
-      };
-      expect(within(detailsRow()).getByRole('button', { name: 'Plan tool' })).toBeDefined();
-      expect(within(detailsRow()).getByText('card details')).toBeDefined();
-      await userEvent.click(paneSwitch('Notes'));
-      expect(within(detailsRow()).queryByRole('button', { name: 'Plan tool' })).toBeNull();
-      expect(within(detailsRow()).getByText('card details')).toBeDefined();
+      expect(document.querySelector('.pane-details-row')).toBeNull();
+      const panes = document.querySelector('.card-panes');
+      const siblings = [...(panes?.parentElement?.children ?? [])];
+      const above = siblings.slice(0, panes === null ? 0 : siblings.indexOf(panes));
+      expect(above.map((element) => element.className)).toEqual(['pane-chooser-row']);
     });
 
-    it('offers the terminal a slot for its tools in the row under the pane icons', async () => {
+    it('puts the plan heading and the plan tools in the title bar of the Plan pane', () => {
       emulateScreenWidth(390);
       renderPanes();
-      expect(terminalTool()).toBeNull();
+      const bar = titleBarOf(planPane());
+      expect(within(bar).getByText('card details')).toBeDefined();
+      expect(within(bar).getByRole('button', { name: 'Plan tool' })).toBeDefined();
+      expect(within(bar).queryByText('Plan')).toBeNull();
+    });
+
+    it('gives the Notes pane no title bar', async () => {
+      emulateScreenWidth(390);
+      renderPanes();
+      await userEvent.click(paneSwitch('Notes'));
+      expect(notesPane().querySelector('.pane-title-bar')).toBeNull();
+    });
+
+    it('offers the terminal no slot, so its tools stay inside the terminal pane', async () => {
+      emulateScreenWidth(390);
+      renderPanes();
       await userEvent.click(paneSwitch('Terminal'));
-      const details = document.querySelector<HTMLElement>('.pane-details-row');
-      if (details === null) throw new Error('missing details row');
-      expect(within(details).getByText('terminal tool')).toBeDefined();
-      expect(within(details).getByText('card details')).toBeDefined();
+      expect(terminalTool()).toBeNull();
+      expect(terminalPane().querySelector('.pane-title-bar')).toBeNull();
     });
 
     it('puts the heading before the pane icons on their line', () => {

@@ -314,7 +314,6 @@ export function Workbench() {
       />
       <SessionsView
         hidden={view !== 'sessions'}
-        usage={usage}
         tabs={tabs}
         openedByUser={openedByUser}
         editorTabOf={editorTabOf}
@@ -333,6 +332,7 @@ export function Workbench() {
         onAddSession={() => {
           openSessionList(null);
         }}
+        onOpenCardPicker={openPicker}
         onMove={moveCard}
         onSessionRefusal={setSessionRefusal}
       />
@@ -341,6 +341,7 @@ export function Workbench() {
           <DashboardView
             cards={loadedSpaceCards}
             sessions={spaceSessions}
+            usage={usage}
             onOpenCard={(cardId) => {
               openInEditor(cardId, 'terminal');
             }}

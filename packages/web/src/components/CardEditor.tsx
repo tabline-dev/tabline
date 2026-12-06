@@ -37,7 +37,7 @@ import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
-import { SessionIndicator } from './SessionIndicator.tsx';
+import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
@@ -187,6 +187,7 @@ export interface CardEditorProps {
   readonly visible: boolean;
   readonly openedByUser: boolean;
   readonly onMissing: () => void;
+  readonly onOpenSessions: () => void;
 }
 
 export function CardEditor({
@@ -195,6 +196,7 @@ export function CardEditor({
   visible,
   openedByUser,
   onMissing,
+  onOpenSessions,
 }: CardEditorProps) {
   const view = useLive(`card:${String(cardId)}`, () => cardOrNull(cardId));
   const { error, perform, performAndWait } = useAction();
@@ -344,17 +346,20 @@ export function CardEditor({
       {project.name}
     </span>
   );
+  const editableTitle = (
+    <EditableText
+      className="card-editor-title"
+      label="title"
+      value={card.title}
+      onSave={(title) => {
+        perform(() => updateCard(cardId, { title }));
+      }}
+    />
+  );
   const titleHeading = (
     <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
       <SessionIcon icon={sessionIcon} />
-      <EditableText
-        className="card-editor-title"
-        label="title"
-        value={card.title}
-        onSave={(title) => {
-          perform(() => updateCard(cardId, { title }));
-        }}
-      />
+      {editableTitle}
     </h2>
   );
   const statusChoice = (
@@ -374,7 +379,6 @@ export function CardEditor({
     </select>
   );
   const group = cardGroupOf(card, sessions[0] ?? null);
-  const stateLabel = `State: ${groupTitles[group]}`;
   return (
     <div className="card-editor">
       {!phone && (
@@ -389,23 +393,26 @@ export function CardEditor({
         cardId={card.id}
         sessionIcon={sessionIcon}
         phoneHeading={
-          <>
-            {titleHeading}
-            <span
-              className="card-editor-state"
-              role="img"
-              aria-label={stateLabel}
-              title={stateLabel}
+          <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
+            <button
+              type="button"
+              className="session-switch"
+              aria-haspopup="dialog"
+              aria-label={`${card.title}, ${groupStateNames[group]}`}
+              title={groupTitles[group]}
+              onClick={onOpenSessions}
             >
+              <SessionIcon icon={sessionIcon} />
+              <span className="session-switch-title">{card.title}</span>
               <SessionIndicator group={group} />
-            </span>
-          </>
+            </button>
+          </h2>
         }
-        phoneDetails={
-          <>
-            {origin}
+        phonePlanHeading={
+          <span className="phone-plan-heading">
+            {editableTitle}
             {statusChoice}
-          </>
+          </span>
         }
         planTools={
           <>

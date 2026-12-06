@@ -86,11 +86,20 @@ const runningSession = {
   icon: null as string | null,
 };
 
+const onOpenSessions = vi.fn();
+
 function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) {
   client.getCard.mockResolvedValue({ ...view, ...overrides });
   const onMissing = vi.fn();
   render(
-    <CardEditor cardId={1} focusOnLoad={focusOnLoad} visible openedByUser onMissing={onMissing} />,
+    <CardEditor
+      cardId={1}
+      focusOnLoad={focusOnLoad}
+      visible
+      openedByUser
+      onMissing={onMissing}
+      onOpenSessions={onOpenSessions}
+    />,
   );
   return onMissing;
 }
@@ -125,15 +134,47 @@ describe('CardEditor', () => {
       return line;
     };
 
-    it('puts the title, then the session state, then the pane switch on one line', async () => {
+    const sessionsButton = async (name: string) => {
+      await heading();
+      return within(titleLine()).getByRole('button', { name });
+    };
+
+    const planTitleBar = () => {
+      const bar = screen
+        .getByRole('region', { name: 'Plan pane', hidden: true })
+        .querySelector<HTMLElement>('.pane-title-bar');
+      if (bar === null) throw new Error('no Plan title bar');
+      return bar;
+    };
+
+    it('puts the session icon, title and state in one button before the pane switch', async () => {
       emulateScreenWidth(390);
-      renderEditor({ sessions: [runningSession] });
-      const title = await heading();
-      const state = screen.getByRole('img', { name: 'State: Working' });
+      renderEditor({ sessions: [{ ...runningSession, icon: '🧪' }] });
+      const button = await sessionsButton('Card one, working');
+      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(button.textContent).toBe('🧪Card one');
+      expect(button.querySelector('.session-icon')?.getAttribute('aria-hidden')).toBe('true');
+      expect(button.querySelector('.indicator')).not.toBeNull();
       const paneSwitch = screen.getByRole('group', { name: 'Shown pane' });
-      for (const part of [title, state, paneSwitch]) expect(titleLine().contains(part)).toBe(true);
-      const parts = [...titleLine().querySelectorAll('h2, [role="img"], fieldset')];
-      expect(parts).toEqual([title, state, paneSwitch]);
+      expect(titleLine().lastElementChild).toBe(paneSwitch);
+      expect(
+        button.compareDocumentPosition(paneSwitch) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    });
+
+    it('keeps the title a heading the editor can focus', async () => {
+      emulateScreenWidth(390);
+      renderEditor();
+      const title = await heading();
+      expect(titleLine().contains(title)).toBe(true);
+    });
+
+    it('opens the session switcher on a tap of the title', async () => {
+      emulateScreenWidth(390);
+      onOpenSessions.mockReset();
+      renderEditor({ sessions: [runningSession] });
+      await userEvent.click(await sessionsButton('Card one, working'));
+      expect(onOpenSessions).toHaveBeenCalledTimes(1);
     });
 
     it('takes the state of the session the server lists first, as the tab does, when two started together', async () => {
@@ -144,47 +185,34 @@ describe('CardEditor', () => {
           { ...runningSession, id: 's1', state: 'working' },
         ],
       });
-      await heading();
-      expect(screen.getByRole('img', { name: 'State: Needs you' })).toBeDefined();
-    });
-
-    it('shows the icon of the session before the title on the title line', async () => {
-      emulateScreenWidth(390);
-      renderEditor({ sessions: [{ ...runningSession, icon: '🧪' }] });
-      const title = await heading();
-      expect(titleLine().contains(title)).toBe(true);
-      const icon = title.querySelector('.session-icon');
-      expect(icon?.textContent).toBe('🧪');
-      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+      expect(await sessionsButton('Card one, needs you')).toBeDefined();
     });
 
     it('says the card has no session in the state of a card without one', async () => {
       emulateScreenWidth(390);
       renderEditor();
-      await heading();
-      expect(screen.getByRole('img', { name: 'State: Backlog' })).toBeDefined();
+      expect(await sessionsButton('Card one, backlog')).toBeDefined();
     });
 
-    it('keeps the project and the status under the title line, out of a header of their own', async () => {
+    it('keeps no second row and no header, with the status in the Plan pane title bar', async () => {
       emulateScreenWidth(390);
       renderEditor();
       await heading();
-      const details = document.querySelector<HTMLElement>('.pane-details-row');
-      if (details === null) throw new Error('no details row');
-      expect(within(details).getByText('proj')).toBeDefined();
-      expect(within(details).getByRole('combobox', { name: 'Status' })).toBeDefined();
+      expect(document.querySelector('.pane-details-row')).toBeNull();
       expect(document.querySelector('.card-editor-header')).toBeNull();
+      expect(within(planTitleBar()).getByRole('combobox', { name: 'Status' })).toBeDefined();
       expect(
-        titleLine().compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+        within(planTitleBar()).getByRole('button', { name: 'Order steps by state' }),
+      ).toBeDefined();
+      expect(screen.queryByText('proj')).toBeNull();
     });
 
-    it('still edits the title from the title line', async () => {
+    it('still edits the title from the Plan pane title bar', async () => {
       emulateScreenWidth(390);
       client.updateCard.mockResolvedValue(view);
       renderEditor();
       await heading();
-      await userEvent.click(within(titleLine()).getByRole('button', { name: 'Edit title' }));
+      await userEvent.click(within(planTitleBar()).getByRole('button', { name: 'Edit title' }));
       const field = screen.getByRole('textbox', { name: 'title' });
       await userEvent.clear(field);
       await userEvent.type(field, 'Renamed{Enter}');
@@ -801,14 +829,32 @@ describe('CardEditor', () => {
 
   it('announces loading with role status', () => {
     client.getCard.mockReturnValue(new Promise(() => undefined));
-    render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={vi.fn()} />);
+    render(
+      <CardEditor
+        cardId={1}
+        focusOnLoad
+        visible
+        openedByUser
+        onMissing={vi.fn()}
+        onOpenSessions={vi.fn()}
+      />,
+    );
     expect(screen.getByRole('status').textContent).toBe('Loading…');
   });
 
   it('reports a card the server no longer has', async () => {
     client.getCard.mockRejectedValue(Object.assign(new Error('No card 1'), { status: 404 }));
     const onMissing = vi.fn();
-    render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={onMissing} />);
+    render(
+      <CardEditor
+        cardId={1}
+        focusOnLoad
+        visible
+        openedByUser
+        onMissing={onMissing}
+        onOpenSessions={vi.fn()}
+      />,
+    );
     await waitFor(() => {
       expect(onMissing).toHaveBeenCalledTimes(1);
     });
@@ -819,7 +865,16 @@ describe('CardEditor', () => {
       Object.assign(new Error('The server answered 500'), { status: 500 }),
     );
     const onMissing = vi.fn();
-    render(<CardEditor cardId={1} focusOnLoad visible openedByUser onMissing={onMissing} />);
+    render(
+      <CardEditor
+        cardId={1}
+        focusOnLoad
+        visible
+        openedByUser
+        onMissing={onMissing}
+        onOpenSessions={vi.fn()}
+      />,
+    );
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
     expect(onMissing).not.toHaveBeenCalled();
   });

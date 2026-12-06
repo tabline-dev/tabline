@@ -121,6 +121,7 @@ export interface PaneFrameProps {
   readonly movable: boolean;
   readonly maximizable?: boolean;
   readonly titled?: boolean;
+  readonly heading?: ReactNode;
   readonly tools?: ReactNode;
   readonly onMove: (side: DropSide) => void;
   readonly onToggleMaximize: () => void;
@@ -148,6 +149,7 @@ export function PaneFrame({
   movable,
   maximizable = true,
   titled = true,
+  heading,
   tools,
   onMove,
   onToggleMaximize,
@@ -190,8 +192,12 @@ export function PaneFrame({
           }}
         >
           <div className="pane-title-group">
-            <SessionIcon icon={titleIcon} />
-            <span className="pane-name">{title}</span>
+            {heading ?? (
+              <>
+                <SessionIcon icon={titleIcon} />
+                <span className="pane-name">{title}</span>
+              </>
+            )}
             {tools}
           </div>
           {movable && <PaneMenu paneTitle={title} onMove={onMove} />}

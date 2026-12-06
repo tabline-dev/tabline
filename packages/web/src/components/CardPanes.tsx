@@ -33,7 +33,6 @@ import {
 } from '../workbench/pane-layout.ts';
 import { paneLayoutSetting, phonePanesSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
-import { TerminalToolsSlot } from '../workbench/terminal-tools-slot.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { ActivityIcon } from './ActivityIcon.tsx';
@@ -134,7 +133,7 @@ export interface CardPanesProps {
   readonly cardPane: ReactNode;
   readonly planTools?: ReactNode;
   readonly phoneHeading?: ReactNode;
-  readonly phoneDetails?: ReactNode;
+  readonly phonePlanHeading?: ReactNode;
   readonly notesPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
   readonly sessionIcon?: string | null;
@@ -173,7 +172,7 @@ export function CardPanes({
   cardPane,
   planTools,
   phoneHeading,
-  phoneDetails,
+  phonePlanHeading,
   notesPane,
   terminalPane,
   sessionIcon = null,
@@ -223,7 +222,6 @@ export function CardPanes({
     },
   }));
   const [drag, setDrag] = useState<PaneDrag | null>(null);
-  const [terminalToolsSlot, setTerminalToolsSlot] = useState<HTMLElement | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const [paneElements] = useState(() => new Map<PaneName, HTMLElement | null>());
   useEscapeCancelsDrag(drag !== null, () => {
@@ -271,7 +269,8 @@ export function CardPanes({
         dropSide={drag?.target?.pane === pane ? drag.target.side : null}
         movable={!narrow}
         maximizable={!phone}
-        titled={!phone}
+        titled={!phone || pane === 'card'}
+        heading={phone && pane === 'card' ? phonePlanHeading : undefined}
         tools={pane === 'card' ? planTools : undefined}
         onMove={(side) => {
           changeLayout((current) => layoutAfterDock(current, pane, side));
@@ -311,19 +310,10 @@ export function CardPanes({
           <PaneSwitch shown={phonePane} onShow={showOnPhone} />
         </div>
       )}
-      {phone && (
-        <div className="pane-details-row">
-          {phoneDetails}
-          {phonePane === 'card' && <div className="pane-tools">{planTools}</div>}
-          {phonePane === 'terminal' && <div ref={setTerminalToolsSlot} className="pane-tools" />}
-        </div>
-      )}
       <div ref={container} className={`card-panes${drag === null ? '' : ' card-panes-dragging'}`}>
         {frameOf('card', shownPanes.includes('card') ? cardPane : null)}
         {frameOf('notes', notesPane)}
-        <TerminalToolsSlot value={phone ? terminalToolsSlot : null}>
-          {frameOf('terminal', terminalPane(shownPanes.includes('terminal')))}
-        </TerminalToolsSlot>
+        {frameOf('terminal', terminalPane(shownPanes.includes('terminal')))}
         {splits.map((split) => (
           <Splitter
             key={pathKey(split.path)}

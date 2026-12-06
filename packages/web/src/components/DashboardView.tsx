@@ -1,4 +1,4 @@
-import type { CardSummary, SessionSummary } from '@tracker/core/types';
+import type { CardSummary, SessionSummary, UsageSnapshot } from '@tracker/core/types';
 import { useId, useState } from 'react';
 import { useAction } from '../api/use-action.ts';
 import { singleLine } from '../single-line.ts';
@@ -22,6 +22,7 @@ import { iconOfSessions } from '../workbench/session-icon.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { EmptyLine, Page, Panel } from './Page.tsx';
+import { PhoneUsageLine } from './PhoneUsageLine.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
@@ -300,10 +301,11 @@ function UpNextPanel({
 export interface DashboardViewProps {
   readonly cards: readonly CardSummary[] | null;
   readonly sessions: readonly SessionSummary[] | null;
+  readonly usage: UsageSnapshot | null;
   readonly onOpenCard: (cardId: number) => void;
 }
 
-export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProps) {
+export function DashboardView({ cards, sessions, usage, onOpenCard }: DashboardViewProps) {
   const now = new Date(useMinuteClock());
   const openingSession = useAction();
   if (cards === null) {
@@ -351,6 +353,7 @@ export function DashboardView({ cards, sessions, onOpenCard }: DashboardViewProp
       )}
       <UpNextPanel items={upNextItems} othersNeedYou={waitingItems.length > 0} />
       <DonePanel cards={cards} now={now} onOpenCard={onOpenCard} />
+      <PhoneUsageLine usage={usage} />
     </Page>
   );
 }

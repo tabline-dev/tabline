@@ -1,13 +1,10 @@
-import type { UsageSnapshot } from '@tracker/core/types';
-import { type Ref, useEffect, useId, useRef, useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import type { ShownTabs } from '../workbench/tabs.ts';
-import { usageIsStale, usageLineOf, usageText } from '../workbench/usage.ts';
-import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
+import { SessionSwitcher } from './SessionSwitcher.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
-import { UsageBars } from './UsageBars.tsx';
 
 const editorPanelId = 'card-editor';
 
@@ -52,37 +49,9 @@ export interface SessionsViewProps {
   readonly onClose: (cardId: number) => void;
   readonly onMissing: (cardId: number) => void;
   readonly onAddSession: () => void;
+  readonly onOpenCardPicker: () => void;
   readonly onMove: (cardId: number, toIndex: number) => void;
   readonly onSessionRefusal: (message: string) => void;
-  readonly usage: UsageSnapshot | null;
-}
-
-function PhoneUsageLine({ usage }: { readonly usage: UsageSnapshot | null }) {
-  const phone = usePhoneScreen();
-  const now = useMinuteClock();
-  const [expanded, setExpanded] = useState(false);
-  const barsId = useId();
-  if (!phone || usage === null || usageText(usage) === '') return null;
-  const stale = usageIsStale(usage, now);
-  return (
-    <div className="phone-usage">
-      <button
-        type="button"
-        className={`phone-usage-line${stale ? ' usage-stale' : ''}`}
-        aria-expanded={expanded}
-        aria-controls={barsId}
-        onClick={() => {
-          setExpanded(!expanded);
-        }}
-      >
-        <span className="visually-hidden">Claude usage: </span>
-        {usageLineOf(usage, now)}
-      </button>
-      <div id={barsId} hidden={!expanded} className="phone-usage-bars">
-        {expanded && <UsageBars usage={usage} now={now} />}
-      </div>
-    </div>
-  );
 }
 
 export function SessionsView({
@@ -98,10 +67,15 @@ export function SessionsView({
   onClose,
   onMissing,
   onAddSession,
+  onOpenCardPicker,
   onMove,
   onSessionRefusal,
-  usage,
 }: SessionsViewProps) {
+  const phone = usePhoneScreen();
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const openSwitcher = () => {
+    setSwitcherOpen(true);
+  };
   const tabStrip = useRef<HTMLDivElement>(null);
   const emptyEditor = useRef<HTMLElement>(null);
   const { active } = tabs;
@@ -112,26 +86,40 @@ export function SessionsView({
   return (
     <main className="editor view" hidden={hidden}>
       <h1 className="visually-hidden">tracker</h1>
-      <PhoneUsageLine usage={usage} />
-      <EditorTabs
-        ref={tabStrip}
-        tabs={tabs.open.map(editorTabOf)}
-        activeCardId={active}
-        panelId={editorPanelId}
-        onActivate={onActivate}
-        onClose={onClose}
-        onAddSession={onAddSession}
-        onMove={onMove}
-        onSessionRefusal={onSessionRefusal}
-      />
+      {phone ? (
+        active === null && (
+          <div className="phone-header">
+            <button
+              type="button"
+              className="session-switch"
+              aria-haspopup="dialog"
+              onClick={openSwitcher}
+            >
+              <span className="session-switch-title">No session</span>
+            </button>
+          </div>
+        )
+      ) : (
+        <EditorTabs
+          ref={tabStrip}
+          tabs={tabs.open.map(editorTabOf)}
+          activeCardId={active}
+          panelId={editorPanelId}
+          onActivate={onActivate}
+          onClose={onClose}
+          onAddSession={onAddSession}
+          onMove={onMove}
+          onSessionRefusal={onSessionRefusal}
+        />
+      )}
       {active === null ? (
         <EmptyEditor ref={emptyEditor} someoneWaits={someoneWaits} onOpenWaiting={onOpenWaiting} />
       ) : (
         <div
           className="editor-body"
-          role="tabpanel"
-          id={editorPanelId}
-          aria-labelledby={editorTabId(active)}
+          {...(phone
+            ? {}
+            : { role: 'tabpanel', id: editorPanelId, 'aria-labelledby': editorTabId(active) })}
         >
           <CardEditor
             key={active}
@@ -142,8 +130,32 @@ export function SessionsView({
             onMissing={() => {
               onMissing(active);
             }}
+            onOpenSessions={openSwitcher}
           />
         </div>
+      )}
+      {phone && switcherOpen && (
+        <SessionSwitcher
+          tabs={tabs.open.map(editorTabOf)}
+          activeCardId={active}
+          onSwitch={(cardId) => {
+            setSwitcherOpen(false);
+            onActivate(cardId);
+          }}
+          onCloseTab={onClose}
+          onOpenSessionPicker={() => {
+            setSwitcherOpen(false);
+            onAddSession();
+          }}
+          onOpenCardPicker={() => {
+            setSwitcherOpen(false);
+            onOpenCardPicker();
+          }}
+          onSessionRefusal={onSessionRefusal}
+          onDismiss={() => {
+            setSwitcherOpen(false);
+          }}
+        />
       )}
     </main>
   );

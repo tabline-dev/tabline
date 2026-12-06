@@ -59,15 +59,20 @@ vi.mock('../src/components/CardEditor.tsx', () => ({
     cardId,
     focusOnLoad,
     onMissing,
+    onOpenSessions,
   }: {
     cardId: number;
     focusOnLoad: boolean;
     onMissing: () => void;
+    onOpenSessions: () => void;
   }) => (
     <section aria-label="Card editor" data-focus-on-load={String(focusOnLoad)}>
       {`editing card ${String(cardId)}`}
       <button type="button" onClick={onMissing}>
         Report missing
+      </button>
+      <button type="button" onClick={onOpenSessions}>
+        Switch session
       </button>
     </section>
   ),
@@ -1318,15 +1323,102 @@ describe('Workbench on a phone', () => {
     expect(picker()).toBeDefined();
   });
 
-  it('shows only the tabs of the chosen space on a phone', async () => {
+  const switcher = () => screen.getByRole('dialog', { name: 'Sessions' });
+  const switcherRows = () =>
+    [...switcher().querySelectorAll('.session-switcher-entry')].map((button) =>
+      button.getAttribute('aria-label'),
+    );
+  const openSwitcher = async () => {
+    await userEvent.click(within(editor()).getByRole('button', { name: 'Switch session' }));
+  };
+
+  it('shows no tab strip on a phone', async () => {
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(within(editor()).queryByRole('tablist')).toBeNull();
+    expect(within(editor()).queryByRole('button', { name: 'Add a session' })).toBeNull();
+    expect(cardEditor().textContent).toContain('editing card 1');
+  });
+
+  it('lists only the open cards of the chosen space in the session switcher', async () => {
     startWithTabs([1, 2, 3], 2);
     localStorage.setItem('tracker.space', '1');
     render(<Workbench />);
     await screen.findByRole('button', { name: '1 need you' });
     await waitFor(() => {
-      expect(tabNames()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+      expect(cardEditor().textContent).toContain('editing card 1');
     });
-    expect(cardEditor().textContent).toContain('editing card 1');
+    await openSwitcher();
+    expect(switcherRows()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+    expect(
+      within(switcher())
+        .getByRole('button', { name: 'Alpha asking, needs you' })
+        .getAttribute('aria-current'),
+    ).toBe('true');
+  });
+
+  it('switches to a session from the switcher and closes it', async () => {
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    await openSwitcher();
+    await userEvent.click(
+      within(switcher()).getByRole('button', { name: 'Alpha working, working' }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Sessions' })).toBeNull();
+    expect(cardEditor().textContent).toContain('editing card 3');
+  });
+
+  it('closes a tab from the switcher and keeps the switcher open', async () => {
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    await openSwitcher();
+    await userEvent.click(within(switcher()).getByRole('button', { name: 'Close Alpha working' }));
+    expect(switcherRows()).toEqual(['Alpha asking, needs you']);
+  });
+
+  it('shows No session in the header and offers only the open actions without one', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    const header = within(editor()).getByRole('button', { name: 'No session' });
+    expect(header.getAttribute('aria-haspopup')).toBe('dialog');
+    await userEvent.click(header);
+    expect(
+      within(switcher())
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Open another session…', 'Open a card…']);
+  });
+
+  it('opens the session picker from the switcher in its place', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(within(editor()).getByRole('button', { name: 'No session' }));
+    await userEvent.click(
+      within(switcher()).getByRole('button', { name: 'Open another session…' }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Sessions' })).toBeNull();
+    expect(sessionList()).toBeDefined();
+  });
+
+  it('opens the card picker from the switcher in its place', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(within(editor()).getByRole('button', { name: 'No session' }));
+    await userEvent.click(within(switcher()).getByRole('button', { name: 'Open a card…' }));
+    expect(screen.queryByRole('dialog', { name: 'Sessions' })).toBeNull();
+    expect(picker()).toBeDefined();
+  });
+
+  it('keeps the tab strip and no session header on a wide screen', async () => {
+    emulateScreenWidth(1200);
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(tabNames()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+    expect(within(editor()).queryByRole('button', { name: 'No session' })).toBeNull();
   });
 
   it('shows the card first for a card opened from the picker', async () => {
@@ -1358,7 +1450,10 @@ describe('Workbench on a phone', () => {
     client.createCardForSession.mockResolvedValue({ card: { id: 8 } });
     render(<Workbench />);
     await screen.findByRole('button', { name: '3 need you' });
-    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    await userEvent.click(within(editor()).getByRole('button', { name: 'No session' }));
+    await userEvent.click(
+      within(switcher()).getByRole('button', { name: 'Open another session…' }),
+    );
     await userEvent.click(within(sessionList()).getByRole('treeitem', { name: /May I delete/ }));
     await within(editor()).findByText('editing card 8');
     expect(rememberedPane(8)).toBe('terminal');
@@ -1371,24 +1466,44 @@ describe('Workbench on a phone', () => {
     expect(rememberedPane(1)).toBe('card');
   });
 
-  it('shows Claude usage as one line at the top of the Sessions view on a phone', async () => {
-    emulateScreenWidth(390);
+  const openDashboard = () => userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
+  const dashboardUsage = () =>
+    within(document.querySelector<HTMLElement>('.dashboard') ?? document.body).findByRole(
+      'button',
+      { name: /^Claude usage/ },
+    );
+
+  it('shows no usage in the Sessions view on a phone', async () => {
+    client.getUsage.mockResolvedValue(phoneUsage);
+    startWithTabs([1], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    await waitFor(() => {
+      expect(client.getUsage).toHaveBeenCalled();
+    });
+    expect(screen.queryByText(/5h 40%/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
+  });
+
+  it('shows Claude usage as one line at the bottom of the Dashboard on a phone', async () => {
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
     await cardsLoaded();
-    const line = await screen.findByRole('button', { name: /^Claude usage/ });
+    await openDashboard();
+    const line = await dashboardUsage();
     expect(line.textContent).toContain('5h 40% · 7d 20%');
     expect(line.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('meter')).toBeNull();
-    const tabBar = line.closest('main')?.querySelector('.tab-bar');
-    expect(tabBar?.compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    const page = document.querySelector('.dashboard');
+    expect(page?.lastElementChild?.contains(line)).toBe(true);
   });
 
   it('expands the usage bars in place on a tap and collapses them on the next', async () => {
-    emulateScreenWidth(390);
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
-    const line = await screen.findByRole('button', { name: /^Claude usage/ });
+    await cardsLoaded();
+    await openDashboard();
+    const line = await dashboardUsage();
     await userEvent.click(line);
     expect(line.getAttribute('aria-expanded')).toBe('true');
     const bars = document.getElementById(line.getAttribute('aria-controls') ?? '');
@@ -1401,20 +1516,21 @@ describe('Workbench on a phone', () => {
   });
 
   it('marks phone usage older than ten minutes with when it was seen', async () => {
-    emulateScreenWidth(390);
     const observedAt = new Date(Date.now() - 15 * 60_000).toISOString();
     client.getUsage.mockResolvedValue({ ...phoneUsage, observedAt });
     render(<Workbench />);
-    const line = await screen.findByRole('button', { name: /^Claude usage/ });
+    await cardsLoaded();
+    await openDashboard();
+    const line = await dashboardUsage();
     expect(line.textContent).toContain(`5h 40% · 7d 20% · as of ${clockTime(observedAt)}`);
     expect(line.classList.contains('usage-stale')).toBe(true);
   });
 
   it('shows no usage line on a phone until usage is reported', async () => {
-    emulateScreenWidth(390);
     client.getUsage.mockResolvedValue(null);
     render(<Workbench />);
     await cardsLoaded();
+    await openDashboard();
     await waitFor(() => {
       expect(client.getUsage).toHaveBeenCalled();
     });
@@ -1425,6 +1541,8 @@ describe('Workbench on a phone', () => {
     emulateScreenWidth(1200);
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
+    await cardsLoaded();
+    await openDashboard();
     const usage = await screen.findByRole('button', { name: /^Claude usage/ });
     expect(usage.closest('.status-bar')).not.toBeNull();
     expect(screen.getAllByRole('button', { name: /^Claude usage/ })).toHaveLength(1);
