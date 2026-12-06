@@ -1,6 +1,13 @@
 import type { CardSummary, Project, SessionSummary, Space } from '@tracker/core/types';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { getUsage, listCards, listProjects, listSessions, listSpaces } from '../api/client.ts';
+import {
+  getAccess,
+  getUsage,
+  listCards,
+  listProjects,
+  listSessions,
+  listSpaces,
+} from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
 import { listenToLaunchNotices } from '../launch-notices.ts';
 import {
@@ -10,6 +17,7 @@ import {
   waitingSessionsWithoutCard,
 } from '../workbench/attention.ts';
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
+import { allViews, DeviceAccessContext, viewsAllowedBy } from '../workbench/device-access.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
 import { type PaneName, withEntryPane } from '../workbench/pane-layout.ts';
@@ -32,7 +40,7 @@ import { startLoadingSystemTerminalTheme } from '../workbench/use-system-termina
 import { cardIdFromHash, useTabs } from '../workbench/use-tabs.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
 import { useView } from '../workbench/use-view.ts';
-import { hashAfterChange } from '../workbench/view.ts';
+import { hashAfterChange, type ViewName } from '../workbench/view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
 import { DashboardView } from './DashboardView.tsx';
@@ -128,6 +136,13 @@ export function Workbench() {
   const spaceId = useStoredSetting(spaceSetting);
   const [view, setView] = useView();
   const phone = usePhoneScreen();
+  const permissions = useLastReady(useLive('access', getAccess))?.permissions ?? null;
+  const shownViews = viewsAllowedBy(permissions);
+  const mayShow = (name: ViewName) => (permissions === null ? allViews : shownViews).includes(name);
+  const viewIsRefused = !mayShow(view);
+  useEffect(() => {
+    if (viewIsRefused) setView('sessions');
+  }, [viewIsRefused, setView]);
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
   const sessionsLive = useLive('sessions', listSessions);
@@ -305,130 +320,135 @@ export function Workbench() {
     }
   });
   return (
-    <div className="workbench">
-      <ActivityBar
-        view={view}
-        waitingCount={needYouCount}
-        onSelect={setView}
-        onOpenPicker={openPicker}
-      />
-      <SessionsView
-        hidden={view !== 'sessions'}
-        tabs={tabs}
-        openedByUser={openedByUser}
-        editorTabOf={editorTabOf}
-        editorTakesFocus={editorTakesFocus}
-        tabFocusRequest={tabFocusRequest}
-        someoneWaits={needYouCount > 0}
-        onOpenWaiting={() => {
-          openWaiting(firstWaitingCardId);
-        }}
-        onActivate={(cardId) => {
-          setEditorTakesFocus(false);
-          openCard(cardId);
-        }}
-        onClose={closeFromTab}
-        onMissing={closeCard}
-        onAddSession={() => {
-          openSessionList(null);
-        }}
-        onOpenCardPicker={openPicker}
-        onMove={moveCard}
-        onSessionRefusal={setSessionRefusal}
-      />
-      {view === 'dashboard' && (
-        <main className="view view-scroll">
-          <DashboardView
-            cards={loadedSpaceCards}
+    <DeviceAccessContext value={permissions}>
+      <div className="workbench">
+        <ActivityBar
+          views={shownViews}
+          view={view}
+          waitingCount={needYouCount}
+          onSelect={setView}
+          onOpenPicker={openPicker}
+        />
+        <SessionsView
+          hidden={view !== 'sessions'}
+          tabs={tabs}
+          openedByUser={openedByUser}
+          editorTabOf={editorTabOf}
+          editorTakesFocus={editorTakesFocus}
+          tabFocusRequest={tabFocusRequest}
+          someoneWaits={needYouCount > 0}
+          onOpenWaiting={() => {
+            openWaiting(firstWaitingCardId);
+          }}
+          onActivate={(cardId) => {
+            setEditorTakesFocus(false);
+            openCard(cardId);
+          }}
+          onClose={closeFromTab}
+          onMissing={closeCard}
+          onAddSession={() => {
+            openSessionList(null);
+          }}
+          onOpenCardPicker={openPicker}
+          onMove={moveCard}
+          onSessionRefusal={setSessionRefusal}
+        />
+        {view === 'dashboard' && (
+          <main className="view view-scroll">
+            <DashboardView
+              cards={loadedSpaceCards}
+              sessions={spaceSessions}
+              usage={usage}
+              onOpenCard={(cardId) => {
+                openInEditor(cardId, 'terminal');
+              }}
+            />
+          </main>
+        )}
+        {view === 'remote' && mayShow('remote') && (
+          <main className="view">
+            <RemoteView />
+          </main>
+        )}
+        {view === 'profile' && mayShow('profile') && (
+          <main className="view">
+            <ProfileView />
+          </main>
+        )}
+        {view === 'settings' && mayShow('settings') && (
+          <main className="view">
+            <SettingsView
+              projects={projects}
+              spaces={spaces}
+              notifications={{
+                enabled: notifications.enabled,
+                onToggle: notifications.toggle,
+                unavailableReason: notifications.unavailableReason,
+              }}
+            />
+          </main>
+        )}
+        <StatusBar
+          waitingCount={needYouCount}
+          workingCount={workingCount}
+          pausedCount={pausedCount}
+          usage={usage}
+          onOpenWaiting={() => {
+            openWaiting(firstWaitingCardId);
+          }}
+          connection={cardsLive.status === 'ready' ? projectsLive : cardsLive}
+          spaces={spaces ?? []}
+          spaceId={space?.id ?? null}
+          onSpaceChange={chooseSpace}
+          onOpenPicker={openPicker}
+          notifications={{
+            enabled: notifications.enabled,
+            unavailableReason: notifications.unavailableReason,
+            onToggle: notifications.toggle,
+          }}
+        />
+        {sessionListRequest !== null && (
+          <SessionPicker
             sessions={spaceSessions}
-            usage={usage}
+            openCardIds={openCardIds}
+            highlightedSessionId={sessionListRequest.highlightedSessionId}
+            failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
+            projects={projects}
+            space={space}
+            defaultFolder={defaultFolderOf(knownProjects, space, spaceCards)}
+            userHome={userHome}
             onOpenCard={(cardId) => {
               openInEditor(cardId, 'terminal');
             }}
-          />
-        </main>
-      )}
-      {view === 'remote' && (
-        <main className="view">
-          <RemoteView />
-        </main>
-      )}
-      {view === 'profile' && (
-        <main className="view">
-          <ProfileView />
-        </main>
-      )}
-      {view === 'settings' && (
-        <main className="view">
-          <SettingsView
-            projects={projects}
-            spaces={spaces}
-            notifications={{
-              enabled: notifications.enabled,
-              onToggle: notifications.toggle,
-              unavailableReason: notifications.unavailableReason,
+            onClose={() => {
+              setSessionListRequest(null);
             }}
           />
-        </main>
-      )}
-      <StatusBar
-        waitingCount={needYouCount}
-        workingCount={workingCount}
-        pausedCount={pausedCount}
-        usage={usage}
-        onOpenWaiting={() => {
-          openWaiting(firstWaitingCardId);
-        }}
-        connection={cardsLive.status === 'ready' ? projectsLive : cardsLive}
-        spaces={spaces ?? []}
-        spaceId={space?.id ?? null}
-        onSpaceChange={chooseSpace}
-        onOpenPicker={openPicker}
-        notifications={{
-          enabled: notifications.enabled,
-          unavailableReason: notifications.unavailableReason,
-          onToggle: notifications.toggle,
-        }}
-      />
-      {sessionListRequest !== null && (
-        <SessionPicker
-          sessions={spaceSessions}
-          openCardIds={openCardIds}
-          highlightedSessionId={sessionListRequest.highlightedSessionId}
-          failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
-          projects={projects}
-          space={space}
-          defaultFolder={defaultFolderOf(knownProjects, space, spaceCards)}
-          userHome={userHome}
-          onOpenCard={(cardId) => {
-            openInEditor(cardId, 'terminal');
-          }}
-          onClose={() => {
-            setSessionListRequest(null);
-          }}
-        />
-      )}
-      {pickerOpen && (
-        <CardPicker
-          cards={loadedSpaceCards}
-          projects={projectsInSpace(knownProjects, space)}
-          spaces={spaces ?? []}
-          spaceId={space?.id ?? null}
-          onOpenCard={(cardId) => {
-            openInEditor(cardId, 'card');
-          }}
-          onSpaceChange={chooseSpace}
-          {...(notifications.unavailableReason === null
-            ? { notifications: { enabled: notifications.enabled, onToggle: notifications.toggle } }
-            : {})}
-          onClose={() => {
-            setPickerOpen(false);
-          }}
-        />
-      )}
-      {sessionRefusal !== null && (
-        <RefusalToast message={sessionRefusal} onDismiss={dismissSessionRefusal} />
-      )}
-    </div>
+        )}
+        {pickerOpen && (
+          <CardPicker
+            cards={loadedSpaceCards}
+            projects={projectsInSpace(knownProjects, space)}
+            spaces={spaces ?? []}
+            spaceId={space?.id ?? null}
+            onOpenCard={(cardId) => {
+              openInEditor(cardId, 'card');
+            }}
+            onSpaceChange={chooseSpace}
+            {...(notifications.unavailableReason === null
+              ? {
+                  notifications: { enabled: notifications.enabled, onToggle: notifications.toggle },
+                }
+              : {})}
+            onClose={() => {
+              setPickerOpen(false);
+            }}
+          />
+        )}
+        {sessionRefusal !== null && (
+          <RefusalToast message={sessionRefusal} onDismiss={dismissSessionRefusal} />
+        )}
+      </div>
+    </DeviceAccessContext>
   );
 }

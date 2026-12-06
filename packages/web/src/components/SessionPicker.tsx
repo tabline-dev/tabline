@@ -15,6 +15,11 @@ import {
   rememberClaudeArguments,
   rememberedClaudeArgumentsOf,
 } from '../workbench/claude-arguments-memory.ts';
+import {
+  newSessionDefaultFolderOf,
+  newSessionFoldersOf,
+  useDevicePermissions,
+} from '../workbench/device-access.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
@@ -68,10 +73,11 @@ function NewSessionForm({
   onStarted,
   onBack,
 }: NewSessionFormProps) {
-  const [folder, setFolder] = useState(defaultFolder);
+  const permissions = useDevicePermissions();
+  const [folder, setFolder] = useState(() => newSessionDefaultFolderOf(permissions, defaultFolder));
   const [name, setName] = useState('');
   const [argumentsText, setArgumentsText] = useState(() =>
-    rememberedClaudeArgumentsOf(defaultFolder),
+    rememberedClaudeArgumentsOf(newSessionDefaultFolderOf(permissions, defaultFolder)),
   );
   const [argumentsTyped, setArgumentsTyped] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
@@ -145,10 +151,15 @@ function NewSessionForm({
         />
       </label>
       <datalist id={suggestionsId}>
-        {folderSuggestionsOf(projects, space).map((path) => (
+        {newSessionFoldersOf(permissions, folderSuggestionsOf(projects, space)).map((path) => (
           <option key={path} value={path} />
         ))}
       </datalist>
+      {permissions?.access === 'limited' && permissions.allowedFolders.length > 0 && (
+        <p className="picker-note new-session-allowed">
+          {`This device starts sessions only in ${permissions.allowedFolders.join(', ')}.`}
+        </p>
+      )}
       {space !== null && folder.trim() !== '' && !pathIsInSpace(folder, space) && (
         <p className="picker-note new-session-outside">
           {`This folder is outside ${space.name}, so the session will not show in this space.`}
@@ -277,7 +288,10 @@ export function SessionPicker({
     () => new Map(),
   );
   const [openedAt] = useState(Date.now);
-  const allSessions = useStoredSetting(allSessionsSetting);
+  const permissions = useDevicePermissions();
+  const limited = permissions?.access === 'limited';
+  const startsSessions = permissions?.canCreateSessions !== false;
+  const allSessions = useStoredSetting(allSessionsSetting) && !limited;
   const machine = useMachineSessions(allSessions, space?.id ?? null);
   const { error, pending, perform } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
@@ -413,15 +427,17 @@ export function SessionPicker({
         </div>
       ) : (
         <>
-          <button
-            type="button"
-            className="picker-new-session"
-            onClick={() => {
-              setStartingNew(true);
-            }}
-          >
-            New session
-          </button>
+          {startsSessions && (
+            <button
+              type="button"
+              className="picker-new-session"
+              onClick={() => {
+                setStartingNew(true);
+              }}
+            >
+              New session
+            </button>
+          )}
           <div className="picker-body">
             <input
               ref={attachField}
@@ -442,16 +458,18 @@ export function SessionPicker({
               }}
               onKeyDown={followFieldKey}
             />
-            <label className="picker-check">
-              <input
-                type="checkbox"
-                checked={allSessions}
-                onChange={(event) => {
-                  allSessionsSetting.write(event.target.checked);
-                }}
-              />
-              All sessions on this machine
-            </label>
+            {!limited && (
+              <label className="picker-check">
+                <input
+                  type="checkbox"
+                  checked={allSessions}
+                  onChange={(event) => {
+                    allSessionsSetting.write(event.target.checked);
+                  }}
+                />
+                All sessions on this machine
+              </label>
+            )}
             {error !== null && (
               <p role="alert" className="picker-error error">
                 {error}

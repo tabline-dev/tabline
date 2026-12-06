@@ -9,6 +9,8 @@ const {
   listDevices,
   revokeDevice,
   startPairing,
+  saveDevicePermissions,
+  listSessions,
   getTelegramStatus,
 } = vi.hoisted(() => ({
   getRemoteStatus: vi.fn(),
@@ -16,6 +18,8 @@ const {
   listDevices: vi.fn(),
   revokeDevice: vi.fn(),
   startPairing: vi.fn(),
+  saveDevicePermissions: vi.fn(),
+  listSessions: vi.fn(),
   getTelegramStatus: vi.fn(),
 }));
 
@@ -25,6 +29,9 @@ vi.mock('../src/api/client.ts', () => ({
   listDevices,
   revokeDevice,
   startPairing,
+  saveDevicePermissions,
+  listSessions,
+  getMachine: () => Promise.resolve({ userHome: '/home/ann' }),
   getTelegramStatus,
   getTelegramInstructions: () => new Promise(() => undefined),
   getBotProfile: () => new Promise(() => undefined),
@@ -252,6 +259,9 @@ describe('the devices under Remote access', () => {
     listDevices.mockReset();
     revokeDevice.mockReset();
     startPairing.mockReset();
+    saveDevicePermissions.mockReset();
+    listSessions.mockReset();
+    listSessions.mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -263,6 +273,7 @@ describe('the devices under Remote access', () => {
     listDevices.mockResolvedValue([
       phone,
       {
+        ...phone,
         id: 2,
         name: 'Tablet',
         createdAt: '2026-12-02T08:00:00.000Z',
@@ -308,6 +319,7 @@ describe('the devices under Remote access', () => {
     startPairing.mockResolvedValue(link);
     render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a device' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to pairing' }));
     expect(await screen.findByRole('img', { name: 'QR code of the pairing link' })).toBeDefined();
     expect(screen.getByText('https://tracker.example/pair#one-time-code')).toBeDefined();
     expect(screen.getByText(/^Expires in (5:00|4:5\d)$/)).toBeDefined();
@@ -330,12 +342,104 @@ describe('the devices under Remote access', () => {
     });
     render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a device' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Continue to pairing' }));
     expect(await screen.findByRole('img', { name: 'QR code of the pairing link' })).toBeDefined();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(devicesPollMs);
     });
     expect(screen.getByText('iPhone Safari')).toBeDefined();
     expect(screen.queryByRole('img', { name: 'QR code of the pairing link' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('The device is paired with the board.');
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog', { name: 'New device' })).toBeNull();
+  });
+
+  it('asks for the device profile before pairing and binds the chosen limits to the code', async () => {
+    listDevices.mockResolvedValue([]);
+    listSessions.mockResolvedValue([
+      {
+        session: { id: 'session-a', cwd: '/home/ann/work/app', title: 'Fix login' },
+        projectName: 'app',
+        projectPath: '/home/ann/work/app',
+        cardTitle: 'Fix login',
+      },
+    ]);
+    startPairing.mockResolvedValue({
+      code: 'c',
+      url: 'https://tracker.example/pair#c',
+      expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    });
+    render(<RemoteTab />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a device' }));
+    const dialog = screen.getByRole('dialog', { name: 'New device' });
+    await userEvent.type(within(dialog).getByLabelText('Device name (optional)'), 'Anna');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Limited/ }));
+    await userEvent.click(
+      within(dialog).getByRole('radio', { name: 'Sessions I choose, and the ones it starts' }),
+    );
+    await userEvent.click(await within(dialog).findByRole('checkbox', { name: /Fix login/ }));
+    await userEvent.type(within(dialog).getByLabelText('Sessions at a time'), '2');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue to pairing' }));
+    expect(startPairing).toHaveBeenCalledWith({
+      name: 'Anna',
+      permissions: {
+        access: 'limited',
+        sees: 'selected',
+        selectedSessionIds: ['session-a'],
+        canCreateSessions: true,
+        allowedFolders: [],
+        sessionLimit: 2,
+      },
+    });
+    expect(
+      await within(dialog).findByRole('img', { name: 'QR code of the pairing link' }),
+    ).toBeDefined();
+  });
+
+  it('refuses a session limit that is not a whole number from 1 to 100', async () => {
+    listDevices.mockResolvedValue([]);
+    render(<RemoteTab />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a device' }));
+    const dialog = screen.getByRole('dialog', { name: 'New device' });
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Limited/ }));
+    await userEvent.type(within(dialog).getByLabelText('Sessions at a time'), '0');
+    expect(within(dialog).getByText(/whole number from 1 to 100/)).toBeDefined();
+    expect(
+      within(dialog).getByRole('button', { name: 'Continue to pairing' }).hasAttribute('disabled'),
+    ).toBe(true);
+    expect(startPairing).not.toHaveBeenCalled();
+  });
+
+  it('shows the access of each device and edits it in the same dialog', async () => {
+    const limitedPhone: Device = {
+      ...phone,
+      permissions: {
+        access: 'limited',
+        sees: 'own',
+        selectedSessionIds: [],
+        canCreateSessions: true,
+        allowedFolders: ['/home/ann/work'],
+        sessionLimit: 2,
+      },
+    };
+    listDevices.mockResolvedValue([limitedPhone]);
+    saveDevicePermissions.mockResolvedValue({ ...limitedPhone, permissions: phone.permissions });
+    render(<RemoteTab />);
+    expect(
+      await screen.findByText('Limited · own sessions · up to 2 sessions in ~/work'),
+    ).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Permissions of iPhone Safari' }));
+    const dialog = screen.getByRole('dialog', { name: 'Permissions of iPhone Safari' });
+    expect(within(dialog).getByText('~/work')).toBeDefined();
+    expect(within(dialog).queryByLabelText('Device name (optional)')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('radio', { name: /^Full access/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(saveDevicePermissions).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ access: 'full' }),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Permissions of iPhone Safari' })).toBeNull();
+    expect(await screen.findByText('Full access')).toBeDefined();
   });
 });
 

@@ -10,6 +10,19 @@ const client = vi.hoisted(() => ({
   listSessions: vi.fn(),
   getMachine: vi.fn(() => Promise.resolve({ userHome: '/home/someone' })),
   getUsage: vi.fn(() => Promise.resolve(null)),
+  getAccess: vi.fn(() =>
+    Promise.resolve({
+      viewer: 'local',
+      permissions: {
+        access: 'full',
+        sees: 'own',
+        selectedSessionIds: [],
+        canCreateSessions: true,
+        allowedFolders: [],
+        sessionLimit: null,
+      },
+    }),
+  ),
   getCard: vi.fn(),
 }));
 

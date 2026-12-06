@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { allViews } from '../workbench/device-access.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import type { ViewName } from '../workbench/view.ts';
 import { ActivityIcon } from './ActivityIcon.tsx';
@@ -51,20 +52,25 @@ const viewTitles: Readonly<Record<ViewName, string>> = {
   profile: 'Profile',
 };
 
-const viewOrder: readonly ViewName[] = ['dashboard', 'sessions', 'remote', 'settings', 'profile'];
-
 export interface ActivityBarProps {
   readonly view: ViewName;
   readonly waitingCount: number;
   readonly onSelect: (view: ViewName) => void;
   readonly onOpenPicker?: () => void;
+  readonly views?: readonly ViewName[];
 }
 
-export function ActivityBar({ view, waitingCount, onSelect, onOpenPicker }: ActivityBarProps) {
+export function ActivityBar({
+  view,
+  waitingCount,
+  onSelect,
+  onOpenPicker,
+  views = allViews,
+}: ActivityBarProps) {
   const phone = usePhoneScreen();
   return (
     <nav className={phone ? 'activity-bar activity-bar-bottom' : 'activity-bar'} aria-label="Views">
-      {viewOrder.map((name) => {
+      {views.map((name) => {
         const badged = name === 'sessions' && waitingCount > 0;
         const title = viewTitles[name];
         return (

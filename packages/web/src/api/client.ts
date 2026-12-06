@@ -1,4 +1,5 @@
 import type {
+  AccessView,
   AccountView,
   Attachment,
   BotMenuCommand,
@@ -7,6 +8,7 @@ import type {
   CardSummary,
   CardView,
   Device,
+  DevicePermissions,
   FolderListing,
   HostKeyOffer,
   HostKeyView,
@@ -677,8 +679,28 @@ export function setRemoteEnabled(enabled: boolean): Promise<RemoteView> {
   return request('POST', '/api/remote', { enabled }) as Promise<RemoteView>;
 }
 
-export function startPairing(): Promise<PairingLink> {
-  return request('POST', '/api/remote/pairing', {}) as Promise<PairingLink>;
+export interface PairingProfile {
+  readonly name: string;
+  readonly permissions: DevicePermissions;
+}
+
+export function startPairing(profile?: PairingProfile): Promise<PairingLink> {
+  return request('POST', '/api/remote/pairing', profile ?? {}) as Promise<PairingLink>;
+}
+
+export function saveDevicePermissions(
+  deviceId: number,
+  permissions: DevicePermissions,
+): Promise<Device> {
+  return request(
+    'PUT',
+    `/api/remote/devices/${String(deviceId)}/permissions`,
+    permissions,
+  ) as Promise<Device>;
+}
+
+export function getAccess(): Promise<AccessView> {
+  return request('GET', '/api/access') as Promise<AccessView>;
 }
 
 export function listDevices(): Promise<readonly Device[]> {

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { UsageSnapshot } from '@tracker/core/types';
+import type { AccessView, UsageSnapshot } from '@tracker/core/types';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clockTime } from '../src/time.ts';
@@ -9,6 +9,18 @@ import { phonePanesSetting } from '../src/workbench/settings.ts';
 import { summaryOf } from './card-summaries.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
+
+const fullAccessView: AccessView = {
+  viewer: 'local',
+  permissions: {
+    access: 'full',
+    sees: 'own',
+    selectedSessionIds: [],
+    canCreateSessions: true,
+    allowedFolders: [],
+    sessionLimit: null,
+  },
+};
 
 const client = vi.hoisted(() => ({
   listCards: vi.fn(),
@@ -19,6 +31,7 @@ const client = vi.hoisted(() => ({
   listSessions: vi.fn(),
   getMachine: vi.fn(() => Promise.resolve({ userHome: '/home/someone' })),
   getUsage: vi.fn((): Promise<UsageSnapshot | null> => Promise.resolve(null)),
+  getAccess: vi.fn((): Promise<AccessView> => new Promise(() => undefined)),
   createCardForSession: vi.fn(),
   pauseSession: vi.fn(),
   updateCard: vi.fn(),
@@ -167,6 +180,7 @@ const stubGrantedNotifications = () => {
 describe('Workbench', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getAccess.mockResolvedValue(fullAccessView);
     client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
@@ -1001,6 +1015,7 @@ describe('Workbench views', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getAccess.mockResolvedValue(fullAccessView);
     client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
@@ -1032,6 +1047,50 @@ describe('Workbench views', () => {
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
     expect(window.location.hash).toBe('#card/1');
     expect(screen.getByRole('contentinfo')).toBeDefined();
+  });
+
+  it('shows a limited device only the dashboard and sessions and leaves a refused view', async () => {
+    client.getAccess.mockResolvedValue({
+      viewer: 'remote',
+      permissions: { ...fullAccessView.permissions, access: 'limited', canCreateSessions: false },
+    });
+    window.history.replaceState(null, '', '/#settings/appearance');
+    render(<Workbench />);
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('navigation', { name: 'Views' }))
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Dashboard', expect.stringMatching(/^Sessions/) as unknown]);
+    });
+    expect(screen.queryByRole('heading', { level: 1, name: 'Settings' })).toBeNull();
+    await waitFor(() => {
+      expect(currentView()).toMatch(/^Sessions/);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: 'All sessions on this machine' })).toBeNull();
+  });
+
+  it('offers a limited device only its allowed folders for a new session', async () => {
+    client.getAccess.mockResolvedValue({
+      viewer: 'remote',
+      permissions: {
+        ...fullAccessView.permissions,
+        access: 'limited',
+        allowedFolders: ['/home/someone/work'],
+      },
+    });
+    render(<Workbench />);
+    await cardsLoaded();
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New session' }));
+    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Folder' }).value).toBe(
+      '/home/someone/work',
+    );
+    expect(
+      screen.getByText('This device starts sessions only in /home/someone/work.'),
+    ).toBeDefined();
   });
 
   it('opens the Remote view from the activity bar with the view in the address', async () => {
@@ -1308,6 +1367,7 @@ describe('Workbench on a phone', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getAccess.mockResolvedValue(fullAccessView);
     client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
     client.listProjects.mockResolvedValue(projects);
