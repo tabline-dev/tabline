@@ -191,52 +191,168 @@ export interface PendingUploadListProps {
   readonly uploads: readonly PendingUpload[];
   readonly notice: string | null;
   readonly onRemove: (key: number) => void;
+  readonly onRetry: (key: number) => void;
 }
 
-export function PendingUploadList({ uploads, notice, onRemove }: PendingUploadListProps) {
+const ringRadius = 15;
+const ringLength = 2 * Math.PI * ringRadius;
+
+function ProgressRing({ name, progress }: { readonly name: string; readonly progress: number }) {
+  const percent = Math.round(progress * 100);
+  return (
+    <span
+      className="upload-tile-ring"
+      role="progressbar"
+      aria-label={`Uploading ${name}`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent}
+    >
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <circle className="upload-tile-ring-track" cx="18" cy="18" r={ringRadius} />
+        <circle
+          className="upload-tile-ring-fill"
+          cx="18"
+          cy="18"
+          r={ringRadius}
+          strokeDasharray={ringLength}
+          strokeDashoffset={ringLength * (1 - Math.max(progress, 0.04))}
+        />
+      </svg>
+    </span>
+  );
+}
+
+function RetryIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+    </svg>
+  );
+}
+
+function WarningIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5" />
+      <path d="M12 16.5h.01" />
+    </svg>
+  );
+}
+
+function UploadTile({
+  entry,
+  onRemove,
+  onRetry,
+}: {
+  readonly entry: PendingUpload;
+  readonly onRemove: (key: number) => void;
+  readonly onRetry: (key: number) => void;
+}) {
+  const [undecodable, setUndecodable] = useState(false);
+  const shownAsImage = entry.preview !== null && !undecodable;
+  const uploading = entry.error === null && entry.attachment === null;
+  const state =
+    entry.error !== null ? ' upload-tile-failed' : uploading ? ' upload-tile-uploading' : '';
+  return (
+    <li
+      className={`upload-tile ${shownAsImage ? 'upload-tile-image' : 'upload-tile-file'}${state}`}
+      data-name={entry.name}
+      title={entry.error ?? entry.name}
+    >
+      {shownAsImage ? (
+        <img
+          className="upload-tile-preview"
+          src={entry.preview}
+          alt={entry.name}
+          onError={() => {
+            setUndecodable(true);
+          }}
+        />
+      ) : (
+        <span className="upload-tile-about">
+          <span className="upload-tile-icon">
+            <FileIcon />
+          </span>
+          <span className="upload-tile-text">
+            <span className="upload-tile-name">{entry.name}</span>
+            <span className="upload-tile-size">{fileSizeText(entry.size)}</span>
+          </span>
+        </span>
+      )}
+      {uploading && <ProgressRing name={entry.name} progress={entry.progress} />}
+      {entry.error !== null && (
+        <span className="upload-tile-alert">
+          {entry.retryable ? (
+            <button
+              type="button"
+              className="upload-tile-retry"
+              aria-label={`Retry ${entry.name}`}
+              onClick={() => {
+                onRetry(entry.key);
+              }}
+            >
+              <RetryIcon />
+            </button>
+          ) : (
+            <WarningIcon />
+          )}
+        </span>
+      )}
+      <button
+        type="button"
+        className="upload-tile-remove"
+        aria-label={`Remove ${entry.name}`}
+        onClick={() => {
+          onRemove(entry.key);
+        }}
+      >
+        <svg viewBox="0 0 12 12" aria-hidden="true">
+          <path d="m3 3 6 6M9 3 3 9" />
+        </svg>
+      </button>
+    </li>
+  );
+}
+
+export function PendingUploadList({ uploads, notice, onRemove, onRetry }: PendingUploadListProps) {
+  const failed = uploads.filter((entry) => entry.error !== null);
   return (
     <>
       {uploads.length > 0 && (
-        <ul className="pending-uploads" aria-label="Files to attach">
-          {uploads.map((entry) => {
-            const percent = Math.round(entry.progress * 100);
-            return (
-              <li
-                key={entry.key}
-                className={`pending-upload${entry.error === null ? '' : ' pending-upload-failed'}`}
-              >
-                <span className="pending-upload-name">{entry.name}</span>
-                <span className="pending-upload-size">{fileSizeText(entry.size)}</span>
-                {entry.error !== null && (
-                  <span className="pending-upload-error">{entry.error}</span>
-                )}
-                {entry.error === null && entry.attachment === null && (
-                  <span
-                    className="pending-upload-progress"
-                    role="progressbar"
-                    aria-label={`Uploading ${entry.name}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percent}
-                  >
-                    <span className="pending-upload-bar" style={{ width: `${String(percent)}%` }} />
-                  </span>
-                )}
-                <button
-                  type="button"
-                  className="pending-upload-remove"
-                  aria-label={`Remove ${entry.name}`}
-                  onClick={() => {
-                    onRemove(entry.key);
-                  }}
-                >
-                  ×
-                </button>
-              </li>
-            );
-          })}
+        <ul className="upload-tiles" aria-label="Files to attach">
+          {uploads.map((entry) => (
+            <UploadTile key={entry.key} entry={entry} onRemove={onRemove} onRetry={onRetry} />
+          ))}
         </ul>
       )}
+      {failed.map((entry) => (
+        <p key={entry.key} className="upload-notice" role="status">
+          <span className="upload-notice-name">{entry.name}</span> <span>{entry.error}</span>
+        </p>
+      ))}
       {notice !== null && (
         <p className="upload-notice" role="status">
           {notice}

@@ -129,15 +129,16 @@ afterEach(() => {
 });
 
 describe('attaching files to a new note', () => {
-  it('uploads the chosen files and shows each with its name, size and progress', async () => {
+  it('uploads the chosen files and shows each with its preview or name, and its progress', async () => {
     const { started, upload } = fakeUploads();
     render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
     await userEvent.click(screen.getByRole('button', { name: 'Attach files' }));
     chooseFiles([fileNamed('mockup.png', 'image/png'), fileNamed('spec.pdf', 'application/pdf')]);
     expect(started.map((entry) => entry.file.name)).toEqual(['mockup.png', 'spec.pdf']);
     const chips = screen.getByRole('list', { name: 'Files to attach' });
-    expect(within(chips).getByText('mockup.png')).toBeDefined();
-    expect(within(chips).getAllByText('2 KB')).toHaveLength(2);
+    expect(within(chips).getByRole('img', { name: 'mockup.png' })).toBeDefined();
+    expect(within(chips).getByText('spec.pdf')).toBeDefined();
+    expect(within(chips).getByText('2 KB')).toBeDefined();
     act(() => {
       started[0]?.progress(0.5);
     });
@@ -237,6 +238,194 @@ describe('attaching files to a new note', () => {
     fireEvent.change(camera, { target: { files: [fileNamed('photo.jpg', 'image/jpeg')] } });
     expect(started.map((entry) => entry.file.name)).toEqual(['photo.jpg']);
     expect(screen.queryByRole('menuitem', { name: 'Take photo' })).toBeNull();
+  });
+});
+
+describe('upload tiles above the field', () => {
+  let previews: string[] = [];
+  const createPreview = vi.fn<(source: Blob | MediaSource) => string>(() => {
+    const url = `blob:preview-${String(previews.length + 1)}`;
+    previews.push(url);
+    return url;
+  });
+  const revokePreview = vi.fn<(url: string) => void>();
+
+  beforeEach(() => {
+    previews = [];
+    createPreview.mockClear();
+    revokePreview.mockClear();
+    URL.createObjectURL = createPreview;
+    URL.revokeObjectURL = revokePreview;
+  });
+
+  function tiles(): HTMLElement {
+    return screen.getByRole('list', { name: 'Files to attach' });
+  }
+
+  function tileOf(name: string): HTMLElement {
+    const tile = within(tiles())
+      .getAllByRole('listitem')
+      .find((item) => item.getAttribute('data-name') === name);
+    if (tile === undefined) throw new Error(`no tile for ${name}`);
+    return tile;
+  }
+
+  it('puts the tiles above the field', () => {
+    const { upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('photo.jpg', 'image/jpeg')]);
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    expect(tiles().compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows a chosen image at once from its local preview, dimmed under a progress ring', () => {
+    const { started, upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    const chosen = fileNamed('photo.jpg', 'image/jpeg');
+    chooseFiles([chosen]);
+    expect(createPreview).toHaveBeenCalledWith(chosen);
+    const tile = tileOf('photo.jpg');
+    expect(tile.classList.contains('upload-tile-uploading')).toBe(true);
+    expect(within(tile).getByRole('img', { name: 'photo.jpg' }).getAttribute('src')).toBe(
+      'blob:preview-1',
+    );
+    act(() => {
+      started[0]?.progress(0.25);
+    });
+    const ring = within(tile).getByRole('progressbar', { name: 'Uploading photo.jpg' });
+    expect(ring.getAttribute('aria-valuenow')).toBe('25');
+  });
+
+  it('turns the tile into the thumbnail once the image is uploaded', async () => {
+    const { started, upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('photo.jpg', 'image/jpeg')]);
+    await act(async () => {
+      started[0]?.finish(attachment(7, 'photo.jpg', 'image/jpeg', 2048));
+      await Promise.resolve();
+    });
+    const tile = tileOf('photo.jpg');
+    expect(tile.classList.contains('upload-tile-uploading')).toBe(false);
+    expect(within(tile).queryByRole('progressbar')).toBeNull();
+    expect(within(tile).getByRole('img', { name: 'photo.jpg' })).toBeDefined();
+  });
+
+  it('shows another file as a tile with an icon, its name and its size, without a preview', () => {
+    const { upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('spec.pdf', 'application/pdf')]);
+    const tile = tileOf('spec.pdf');
+    expect(createPreview).not.toHaveBeenCalled();
+    expect(tile.classList.contains('upload-tile-file')).toBe(true);
+    expect(within(tile).getByText('spec.pdf')).toBeDefined();
+    expect(within(tile).getByText('2 KB')).toBeDefined();
+  });
+
+  it('shows an image the browser cannot preview as a file tile', () => {
+    const { upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('photo.heic', 'image/heic')]);
+    fireEvent.error(within(tileOf('photo.heic')).getByRole('img', { name: 'photo.heic' }));
+    expect(tileOf('photo.heic').classList.contains('upload-tile-file')).toBe(true);
+    expect(within(tileOf('photo.heic')).getByText('photo.heic')).toBeDefined();
+  });
+
+  it('cancels the upload and lets go of the preview when the tile is removed', async () => {
+    const { started, upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('photo.jpg', 'image/jpeg')]);
+    await userEvent.click(
+      within(tileOf('photo.jpg')).getByRole('button', { name: 'Remove photo.jpg' }),
+    );
+    expect(started[0]?.aborted).toBe(true);
+    expect(revokePreview).toHaveBeenCalledWith('blob:preview-1');
+    expect(screen.queryByRole('list', { name: 'Files to attach' })).toBeNull();
+  });
+
+  it('lets go of the previews once the note is saved, and not while it is being sent', async () => {
+    const { started, upload } = fakeUploads();
+    let answer: () => void = () => undefined;
+    const onAdd = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('photo.jpg', 'image/jpeg')]);
+    await act(async () => {
+      started[0]?.finish(attachment(7, 'photo.jpg', 'image/jpeg', 2048));
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(revokePreview).not.toHaveBeenCalled();
+    await act(async () => {
+      answer();
+      await Promise.resolve();
+    });
+    expect(revokePreview).toHaveBeenCalledWith('blob:preview-1');
+  });
+
+  it('brings the tiles back with their previews when saving the note fails', async () => {
+    const { started, upload } = fakeUploads();
+    const onAdd = vi.fn(() => Promise.reject(new Error('offline')));
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} onUpload={upload} />);
+    chooseFiles([fileNamed('photo.jpg', 'image/jpeg')]);
+    await act(async () => {
+      started[0]?.finish(attachment(7, 'photo.jpg', 'image/jpeg', 2048));
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    await waitFor(() => {
+      expect(within(tileOf('photo.jpg')).getByRole('img').getAttribute('src')).toBe(
+        'blob:preview-1',
+      );
+    });
+    expect(revokePreview).not.toHaveBeenCalled();
+  });
+
+  it('lets go of every preview when the field goes away', () => {
+    const { upload } = fakeUploads();
+    const { unmount } = render(
+      <NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />,
+    );
+    chooseFiles([fileNamed('a.png', 'image/png'), fileNamed('b.png', 'image/png')]);
+    unmount();
+    expect(revokePreview).toHaveBeenCalledWith('blob:preview-1');
+    expect(revokePreview).toHaveBeenCalledWith('blob:preview-2');
+  });
+
+  it('marks a failed upload on its tile and uploads the same file again on retry', async () => {
+    const { started, upload } = fakeUploads();
+    const onAdd = vi.fn(() => Promise.resolve());
+    render(<NotesFeed notes={[]} onAdd={onAdd} onDelete={vi.fn()} onUpload={upload} />);
+    const chosen = fileNamed('photo.jpg', 'image/jpeg');
+    chooseFiles([chosen]);
+    await act(async () => {
+      started[0]?.fail(new Error('The upload failed; check the connection'));
+      await Promise.resolve();
+    });
+    expect(tileOf('photo.jpg').classList.contains('upload-tile-failed')).toBe(true);
+    expect(screen.getByText('The upload failed; check the connection')).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry photo.jpg' }));
+    expect(started[1]?.file).toBe(chosen);
+    expect(tileOf('photo.jpg').classList.contains('upload-tile-uploading')).toBe(true);
+    await act(async () => {
+      started[1]?.finish(attachment(9, 'photo.jpg', 'image/jpeg', 2048));
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(onAdd).toHaveBeenCalledWith('', [9], expect.any(String));
+  });
+
+  it('offers no retry for a file too large to upload', () => {
+    const { upload } = fakeUploads();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
+    const huge = fileNamed('huge.zip', 'application/zip', 1);
+    Object.defineProperty(huge, 'size', { value: attachmentSizeLimit + 1 });
+    chooseFiles([huge]);
+    expect(tileOf('huge.zip').classList.contains('upload-tile-failed')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Retry huge.zip' })).toBeNull();
   });
 });
 

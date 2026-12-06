@@ -98,6 +98,7 @@ export function ComposeField({
     onAdd(cleaned, attachmentIds, requestId).then(
       () => {
         failedDraft.current = null;
+        files.release(taken);
         settle();
         if (focusWasInForm) fieldElement.current?.focus();
       },
@@ -129,7 +130,12 @@ export function ComposeField({
     />
   );
   const uploads = (
-    <PendingUploadList uploads={files.uploads} notice={files.notice} onRemove={files.remove} />
+    <PendingUploadList
+      uploads={files.uploads}
+      notice={files.notice}
+      onRemove={files.remove}
+      onRetry={files.retry}
+    />
   );
   const notice = dictation.available && <DictationNotice dictation={dictation} />;
   if (phone) {
@@ -175,6 +181,7 @@ export function ComposeField({
         add();
       }}
     >
+      {uploads}
       <div className="compose-input" data-tools={toolCount}>
         {field}
         {(offersAdd || inFlight) && (
@@ -193,7 +200,6 @@ export function ComposeField({
         </span>
       </div>
       {notice}
-      {uploads}
     </form>
   );
 }
