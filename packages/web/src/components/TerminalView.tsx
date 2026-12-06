@@ -19,7 +19,7 @@ import { createReferenceLinkProvider } from '../terminal-references.ts';
 import { createTerminalScroller, type ScrollPoint } from '../terminal-scroll.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
-import { createTouchSwipe } from '../terminal-touch.ts';
+import { createTouchSwipe, createTouchTap } from '../terminal-touch.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { scrollSpeedSetting, terminalKeysSetting } from '../workbench/settings.ts';
@@ -106,20 +106,28 @@ function scrollOnSwipe(
   onSwipe: (deltaY: number, point: ScrollPoint) => void,
 ): () => void {
   const swipe = createTouchSwipe();
+  const tap = createTouchTap();
+  let caughtFlick = false;
   let lastPoint: ScrollPoint = { x: 0, y: 0 };
   const momentum = createMomentum(animationFrames, (distance) => {
     onSwipe(distance, lastPoint);
   });
   const start = (event: TouchEvent) => {
-    momentum.stop();
     const touch = event.touches[0];
     if (event.touches.length === 1 && touch !== undefined) {
+      caughtFlick = momentum.running();
       swipe.start(touch.clientY, performance.now());
-    } else swipe.cancel();
+      tap.start(touch.clientX, touch.clientY, performance.now());
+    } else {
+      swipe.cancel();
+      tap.cancel();
+    }
+    momentum.stop();
   };
   const move = (event: TouchEvent) => {
     const touch = event.touches[0];
     if (event.touches.length !== 1 || touch === undefined) return;
+    tap.move(touch.clientX, touch.clientY);
     const deltaY = swipe.move(touch.clientY, performance.now());
     if (deltaY === null) return;
     event.preventDefault();
@@ -129,25 +137,33 @@ function scrollOnSwipe(
   };
   const end = (event: TouchEvent) => {
     const now = performance.now();
+    const ending = tap.end(now);
+    if (ending === 'gesture' || (ending === 'tap' && caughtFlick)) event.preventDefault();
     const releaseVelocity = swipe.end(now);
-    if (releaseVelocity === null) return;
-    event.preventDefault();
-    if (!prefersReducedMotion()) momentum.fling(releaseVelocity, now);
+    if (releaseVelocity !== null && !prefersReducedMotion()) momentum.fling(releaseVelocity, now);
   };
   const cancel = () => {
     swipe.cancel();
+    tap.cancel();
+  };
+  const keepLongPressFromXterm = (event: Event) => {
+    if (!tap.touching()) return;
+    event.preventDefault();
+    event.stopPropagation();
   };
   const options = { capture: true, passive: false };
   host.addEventListener('touchstart', start, options);
   host.addEventListener('touchmove', move, options);
   host.addEventListener('touchend', end, options);
   host.addEventListener('touchcancel', cancel, options);
+  host.addEventListener('contextmenu', keepLongPressFromXterm, true);
   return () => {
     momentum.stop();
     host.removeEventListener('touchstart', start, options);
     host.removeEventListener('touchmove', move, options);
     host.removeEventListener('touchend', end, options);
     host.removeEventListener('touchcancel', cancel, options);
+    host.removeEventListener('contextmenu', keepLongPressFromXterm, true);
   };
 }
 

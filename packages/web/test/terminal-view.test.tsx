@@ -805,6 +805,66 @@ describe('TerminalView touch scrolling', () => {
     expect(end).toBe(false);
   });
 
+  it('keeps a touch that rested before lifting from opening the keyboard, though it did not move', () => {
+    const host = connectedHost();
+    fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
+    vi.advanceTimersByTime(400);
+    const end = fireEvent.touchEnd(host, { touches: [], changedTouches: point(300) });
+    expect(end).toBe(false);
+  });
+
+  it('keeps a drag along the line from opening the keyboard', () => {
+    const host = connectedHost();
+    const at = (clientX: number) => [{ identifier: 0, clientX, clientY: 300 }];
+    fireEvent.touchStart(host, { touches: at(100), changedTouches: at(100) });
+    fireEvent.touchMove(host, { touches: at(160), changedTouches: at(160) });
+    const end = fireEvent.touchEnd(host, { touches: [], changedTouches: at(160) });
+    expect(end).toBe(false);
+  });
+
+  it('keeps the tap that catches a flick from opening the keyboard', () => {
+    const host = connectedHost();
+    flick(host, 400, 380, 340, 300);
+    vi.advanceTimersByTime(32);
+    fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
+    vi.advanceTimersByTime(50);
+    const end = fireEvent.touchEnd(host, { touches: [], changedTouches: point(300) });
+    expect(end).toBe(false);
+  });
+
+  it('opens the keyboard on a tap once a flick has run out', () => {
+    const host = connectedHost();
+    flick(host, 400, 380, 340, 300);
+    vi.advanceTimersByTime(5000);
+    fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
+    vi.advanceTimersByTime(50);
+    const end = fireEvent.touchEnd(host, { touches: [], changedTouches: point(300) });
+    expect(end).toBe(true);
+  });
+
+  it('keeps a long press away from xterm, which would focus its textarea and open the keyboard', () => {
+    const host = connectedHost();
+    const textarea = host.querySelector('textarea');
+    if (textarea === null) throw new Error('no terminal textarea');
+    const reachedXterm: Event[] = [];
+    textarea.addEventListener('contextmenu', (event) => {
+      reachedXterm.push(event);
+    });
+    fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
+    vi.advanceTimersByTime(600);
+    const menu = fireEvent.contextMenu(textarea);
+    fireEvent.touchEnd(host, { touches: [], changedTouches: point(300) });
+    expect(menu).toBe(false);
+    expect(reachedXterm).toEqual([]);
+  });
+
+  it('leaves a right click with a mouse to xterm', () => {
+    const host = connectedHost();
+    const textarea = host.querySelector('textarea');
+    if (textarea === null) throw new Error('no terminal textarea');
+    expect(fireEvent.contextMenu(textarea)).toBe(true);
+  });
+
   it('leaves a short tap to the terminal so it focuses and opens the keyboard', () => {
     const host = connectedHost();
     mouseTracking.mode = 'vt200';
