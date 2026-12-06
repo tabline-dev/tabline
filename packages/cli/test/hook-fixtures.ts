@@ -1,7 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { databasePath, getSession, openDatabase, type Session } from '@tracker/core';
+import {
+  type Card,
+  createCard,
+  databasePath,
+  ensureProject,
+  getSession,
+  openDatabase,
+  type Session,
+} from '@tracker/core';
 import type { Sandbox } from './sandbox.ts';
 
 export const fixtureDir = fileURLToPath(new URL('./fixtures/hooks/', import.meta.url));
@@ -55,11 +64,45 @@ export function contextOf(stdout: string): string {
   throw new TypeError(`No additionalContext in ${stdout}`);
 }
 
-export function sessionIn(sandbox: Sandbox, sessionId: string): Session {
+export function inDatabase<T>(sandbox: Sandbox, use: (db: DatabaseSync) => T): T {
   const db = openDatabase(databasePath(sandbox.home));
   try {
-    return getSession(db, sessionId);
+    return use(db);
   } finally {
     db.close();
   }
+}
+
+export function sessionIn(sandbox: Sandbox, sessionId: string): Session {
+  return inDatabase(sandbox, (db) => getSession(db, sessionId));
+}
+
+export function createCardIn(sandbox: Sandbox, title: string, items: readonly string[] = []): Card {
+  return inDatabase(sandbox, (db) =>
+    createCard(db, {
+      projectId: ensureProject(db, sandbox.project).id,
+      title,
+      createdBy: 'user',
+      items,
+    }),
+  );
+}
+
+export function takeCardOnS1(sandbox: Sandbox, env: NodeJS.ProcessEnv): void {
+  createCardIn(sandbox, 'Fix login');
+  sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+    env: { ...env, TRK_CARD_ID: '1' },
+  });
+}
+
+export function clearInto(
+  sandbox: Sandbox,
+  env: NodeJS.ProcessEnv,
+  options: { readonly source?: string } = {},
+) {
+  sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env });
+  return sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
+    env,
+    overrides: options.source === undefined ? {} : { source: options.source },
+  });
 }
