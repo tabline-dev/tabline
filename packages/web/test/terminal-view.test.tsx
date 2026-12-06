@@ -1,6 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
+import {
+  createGboard,
+  screenLineOf,
+  typedWord,
+  userSentence,
+  userSentenceOnGboard,
+} from './gboard.ts';
 import { emulateReducedMotion, emulateTouchScreen } from './screen-width.ts';
 
 interface TerminalOptions {
@@ -72,8 +79,15 @@ vi.mock('@xterm/xterm', () => ({
     get rows() {
       return terminalSize.rows;
     }
+    textarea: HTMLTextAreaElement | undefined;
     loadAddon() {}
-    open() {}
+    open(host: HTMLElement) {
+      this.textarea = document.createElement('textarea');
+      host.append(this.textarea);
+    }
+    input(data: string) {
+      dataHandler.current?.(data);
+    }
     focus() {}
     scrollLines(amount: number) {
       scrolledLines.push(amount);
@@ -1006,6 +1020,68 @@ describe('TerminalView key row', () => {
     const press = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
     key('Escape').dispatchEvent(press);
     expect(press.defaultPrevented).toBe(true);
+  });
+});
+
+describe('TerminalView typing on a phone keyboard', () => {
+  beforeEach(() => {
+    dataHandler.current = null;
+    FakeSocket.instances = [];
+    vi.stubGlobal('WebSocket', FakeSocket);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function connectedTerminal(touch: boolean) {
+    emulateTouchScreen(touch);
+    const { container } = render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+    );
+    const host = container.querySelector('section');
+    const textarea = container.querySelector('textarea');
+    if (host === null || textarea === null) throw new Error('no terminal textarea');
+    setHostSize(host, 390, 600);
+    act(() => {
+      resizeCallback();
+    });
+    const sentInput = async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 50);
+      });
+      return (FakeSocket.instances[0]?.sent ?? [])
+        .map((frame) => JSON.parse(frame) as { type: string; data?: string })
+        .filter((frame) => frame.type === 'input')
+        .map((frame) => frame.data ?? '');
+    };
+    return { gboard: createGboard(textarea), sentInput };
+  }
+
+  it('sends what Gboard composed and corrected, as typing and erasing, to the session', async () => {
+    const { gboard, sentInput } = connectedTerminal(true);
+    await gboard.type(userSentenceOnGboard);
+    expect(screenLineOf(await sentInput())).toBe(userSentence);
+  });
+
+  it('turns the first letter Gboard types into a control key while Ctrl is latched', async () => {
+    localStorage.setItem('tracker.terminalKeys', 'shown');
+    const { gboard, sentInput } = connectedTerminal(true);
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Terminal keys' })).getByRole('button', {
+        name: 'Ctrl',
+      }),
+    );
+    await gboard.type(typedWord('cd'));
+    expect((await sentInput()).join('')).toBe('\u0003d ');
+    localStorage.clear();
+  });
+
+  it('leaves typing to xterm without a touch screen', async () => {
+    const { gboard, sentInput } = connectedTerminal(false);
+    await gboard.type(typedWord('ls'));
+    expect(await sentInput()).toEqual([]);
   });
 });
 

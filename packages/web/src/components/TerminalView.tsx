@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
+import { followImeTyping } from '../terminal-ime.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
 import {
   controlledInput,
@@ -171,6 +172,7 @@ export function TerminalView({
   const focusRequest = useRef({ focusOnMount, onFocused });
   const [note, setNote] = useState<TerminalNote | null>(null);
   const touch = useCoarsePointer();
+  const touchTyping = useRef(touch);
   const keysShown = useStoredSetting(terminalKeysSetting);
   const keyRowId = useId();
   const control = useArmedControl();
@@ -180,6 +182,7 @@ export function TerminalView({
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
     currentReferences.current = references ?? null;
+    touchTyping.current = touch;
   });
   const { parameter, value } = attachmentOf(source);
   useEffect(() => {
@@ -238,6 +241,17 @@ export function TerminalView({
       );
       releaseControl();
     };
+    const stopImeTyping =
+      terminal.textarea === undefined
+        ? () => undefined
+        : followImeTyping(
+            host,
+            terminal.textarea,
+            (data) => {
+              terminal.input(data, true);
+            },
+            () => touchTyping.current,
+          );
     const binaryTyping = terminal.onBinary((data) => {
       if (isAscii(data)) pacer.push(data);
     });
@@ -304,6 +318,7 @@ export function TerminalView({
       pressKeyRowKey.current = null;
       observer.disconnect();
       stopSwipeScrolling();
+      stopImeTyping();
       pacer.stop();
       typing.dispose();
       binaryTyping.dispose();
