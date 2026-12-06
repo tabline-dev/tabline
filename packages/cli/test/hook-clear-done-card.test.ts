@@ -1,4 +1,4 @@
-import { attachSessionToCard, getCard, setCardStatus } from '@tracker/core';
+import { attachSessionToCard, getCard, recordCardContext, setCardStatus } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { unattachedContext } from '../src/hooks/handle-hook.ts';
 import {
@@ -49,7 +49,10 @@ describe('carrying the card over /clear', () => {
     const sandbox = createSandbox();
     takeCardOnS1(sandbox, claude);
     createCardIn(sandbox, 'Other');
-    inDatabase(sandbox, (db) => attachSessionToCard(db, 's1', 2));
+    inDatabase(sandbox, (db) => {
+      attachSessionToCard(db, 's1', 2);
+      recordCardContext(db, 's1', 2);
+    });
     expect(sessionIn(sandbox, 's1').cardId).toBe(2);
     const launchEnv = { ...claude, TRK_CARD_ID: '1' };
     sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: launchEnv });

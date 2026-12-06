@@ -13,11 +13,17 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { databasePath, openDatabase, pauseSession, updateCard } from '@tracker/core';
+import { pauseSession, updateCard } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { shellQuote } from '../src/shell-quote.ts';
 import { manualPauseReason } from '../src/statusline/usage-text.ts';
-import { createCardIn, sendHook, sessionIn, startSessionOnCardIn } from './hook-fixtures.ts';
+import {
+  createCardIn,
+  inDatabase,
+  sendHook,
+  sessionIn,
+  startSessionOnCardIn,
+} from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
 const utc = { TZ: 'UTC' };
@@ -44,20 +50,11 @@ function statusInput(overrides: Record<string, unknown> = {}): string {
   });
 }
 
-function withDatabase<T>(sandbox: Sandbox, work: (db: ReturnType<typeof openDatabase>) => T): T {
-  const db = openDatabase(databasePath(sandbox.home));
-  try {
-    return work(db);
-  } finally {
-    db.close();
-  }
-}
-
 function sessionOnCardWithThreshold(pauseAtPercent: number | null): Sandbox {
   const sandbox = createSandbox();
   createCardIn(sandbox, 'Fix login');
   startSessionOnCardIn(sandbox, 's1', 1);
-  withDatabase(sandbox, (db) => updateCard(db, 1, { pauseAtPercent }));
+  inDatabase(sandbox, (db) => updateCard(db, 1, { pauseAtPercent }));
   return sandbox;
 }
 
@@ -86,7 +83,7 @@ describe('trk statusline', () => {
   it('records the usage snapshot for the board', () => {
     const sandbox = createSandbox();
     sandbox.run(['statusline'], { stdin: statusInput() });
-    const usage = withDatabase(sandbox, (db) =>
+    const usage = inDatabase(sandbox, (db) =>
       db.prepare('SELECT five_hour_percent, five_hour_resets_at FROM usage_snapshot').get(),
     );
     expect(usage).toEqual({
@@ -103,7 +100,7 @@ describe('trk statusline', () => {
 
   it('says when the session is paused', () => {
     const sandbox = sessionOnCardWithThreshold(null);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     expect(sandbox.run(['statusline'], { stdin: statusInput() }).stdout).toBe(
       '5h 82% · 7d 41% · paused\n',
     );
@@ -323,7 +320,7 @@ describe('pausing a session at the usage limit of its card', () => {
 
   it('works again on a prompt once the threshold is no longer reached', () => {
     const sandbox = sessionOnCardWithThreshold(80);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'usage', '2026-01-01T00:00:00.000Z'));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'usage', '2026-01-01T00:00:00.000Z'));
     sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(sessionIn(sandbox, 's1')).toMatchObject({
       state: 'working',
@@ -354,7 +351,7 @@ describe('pausing a session at the usage limit of its card', () => {
 
   it('denies tool calls while the session is paused from the board', () => {
     const sandbox = sessionOnCardWithThreshold(null);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     const tool = sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
     expect(outputOf(tool.stdout)).toEqual({
       hookSpecificOutput: {
@@ -368,7 +365,7 @@ describe('pausing a session at the usage limit of its card', () => {
 
   it('lifts a pause from the board when the user types a prompt into the session', () => {
     const sandbox = sessionOnCardWithThreshold(null);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     const prompt = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(prompt.stdout).not.toContain('block');
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'working', pauseReason: null });
@@ -395,7 +392,7 @@ describe('trk session resume', () => {
 
   it('lifts a pause from the board on the session of a card', () => {
     const sandbox = sessionOnCardWithThreshold(null);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     const result = sandbox.run(['session', 'resume', '--card', '1']);
     expect(result).toMatchObject({ status: 0, stderr: '' });
     expect(result.stdout).toContain('Resumed session s1 of card #1');
@@ -404,7 +401,7 @@ describe('trk session resume', () => {
 
   it('lifts the pause of the session it runs in', () => {
     const sandbox = sessionOnCardWithThreshold(null);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     const result = sandbox.run(['session', 'resume'], { env: { TRK_SESSION_ID: 's1' } });
     expect(result.status).toBe(0);
     expect(sessionIn(sandbox, 's1').state).toBe('idle');

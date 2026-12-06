@@ -7,6 +7,7 @@ import {
   ensureProject,
   setCardStatus,
   setPlanItemDone,
+  userAuthor,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import {
@@ -141,7 +142,7 @@ describe('trk hook session-start after /clear', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
       env: { TRK_CARD_ID: '1' },
     });
-    inDatabase(sandbox, (db) => setPlanItemDone(db, 1, 1, true, 'user'));
+    inDatabase(sandbox, (db) => setPlanItemDone(db, 1, 1, true, userAuthor));
     const context = contextOf(
       sendHook(sandbox, 'session-start', 'session-start-clear', 's2').stdout,
     );
