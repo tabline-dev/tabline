@@ -346,6 +346,71 @@ describe('attaching uploads', () => {
     expect((view.body as CardView).notes).toEqual([]);
   });
 
+  it('adds one step when the same step with a photo is sent twice under one request id', async () => {
+    const { board, cardId } = await boardWithCard();
+    const photo = await uploaded(board, cardId, 'photo.jpg', png);
+    const step = { text: 'Charger photo', attachmentIds: [photo.id], requestId: 'r-7f3a' };
+    const first = await board.api('POST', `/api/cards/${String(cardId)}/items`, step);
+    const second = await board.api('POST', `/api/cards/${String(cardId)}/items`, step);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect((second.body as CardView).items).toMatchObject([
+      { text: 'Charger photo', attachments: [{ id: photo.id }] },
+    ]);
+  });
+
+  it('adds one step named after its photo when that step is sent twice under one request id', async () => {
+    const { board, cardId } = await boardWithCard();
+    const photo = await uploaded(board, cardId, 'photo.jpg', png);
+    const step = { text: '', attachmentIds: [photo.id], requestId: 'r-photo-only' };
+    await board.api('POST', `/api/cards/${String(cardId)}/items`, step);
+    const second = await board.api('POST', `/api/cards/${String(cardId)}/items`, step);
+    expect(second.status).toBe(201);
+    expect((second.body as CardView).items).toMatchObject([
+      { text: 'photo.jpg', attachments: [{ id: photo.id }] },
+    ]);
+  });
+
+  it('writes one note when the same note with a file is sent twice under one request id', async () => {
+    const { board, cardId } = await boardWithCard();
+    const file = await uploaded(board, cardId, 'log.txt', Buffer.from('trace'));
+    const note = { body: 'See the log', attachmentIds: [file.id], requestId: 'r-note' };
+    await board.api('POST', `/api/cards/${String(cardId)}/notes`, note);
+    const second = await board.api('POST', `/api/cards/${String(cardId)}/notes`, note);
+    expect(second.status).toBe(201);
+    expect((second.body as CardView).notes).toMatchObject([
+      { body: 'See the log', attachments: [{ id: file.id }] },
+    ]);
+  });
+
+  it('adds one step when a step without files is sent twice under one request id', async () => {
+    const { board, cardId } = await boardWithCard();
+    const step = { text: 'Ship it', requestId: 'r-plain' };
+    await board.api('POST', `/api/cards/${String(cardId)}/items`, step);
+    await board.api('POST', `/api/cards/${String(cardId)}/items`, step);
+    const view = await board.api('GET', `/api/cards/${String(cardId)}`);
+    expect((view.body as CardView).items.map((item) => item.text)).toEqual(['Ship it']);
+  });
+
+  it('says a file already attached to a step is attached when another request reuses it', async () => {
+    const { board, cardId } = await boardWithCard();
+    const photo = await uploaded(board, cardId, 'photo.jpg', png);
+    await board.api('POST', `/api/cards/${String(cardId)}/items`, {
+      text: 'First',
+      attachmentIds: [photo.id],
+      requestId: 'r-first',
+    });
+    const again = await board.api('POST', `/api/cards/${String(cardId)}/items`, {
+      text: 'First',
+      attachmentIds: [photo.id],
+      requestId: 'r-second',
+    });
+    expect(again.status).toBe(400);
+    expect(again.body).toMatchObject({
+      error: `Attachment ${String(photo.id)} is already attached to another step or note`,
+    });
+  });
+
   it('refuses more than ten files on one step', async () => {
     const { board, cardId } = await boardWithCard();
     const ids: number[] = [];

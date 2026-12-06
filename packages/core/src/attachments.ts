@@ -1,7 +1,12 @@
 import { dirname, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
-import { AttachmentNotFound, AttachmentNotPending, TooManyAttachments } from './errors.ts';
+import {
+  AttachmentNotFound,
+  AttachmentNotPending,
+  type AttachmentRefusal,
+  TooManyAttachments,
+} from './errors.ts';
 import { type Attachment, attachmentsPerEntryLimit, fileSizeText } from './types.ts';
 
 export interface PendingAttachmentInput {
@@ -69,9 +74,19 @@ export function attachPendingFiles(
   );
   for (const attachmentId of new Set(attachmentIds)) {
     if (attach.get(owner.id, attachmentId, cardId) === undefined) {
-      throw new AttachmentNotPending(cardId, attachmentId);
+      throw notPending(db, cardId, attachmentId);
     }
   }
+}
+
+function refusalOf(db: DatabaseSync, cardId: number, attachmentId: number): AttachmentRefusal {
+  const row = db.prepare('SELECT card_id FROM attachment WHERE id = ?').get(attachmentId);
+  if (row === undefined) return 'unknown';
+  return column.integer(row, 'card_id') === cardId ? 'attached' : 'other-card';
+}
+
+function notPending(db: DatabaseSync, cardId: number, attachmentId: number): AttachmentNotPending {
+  return new AttachmentNotPending(cardId, attachmentId, refusalOf(db, cardId, attachmentId));
 }
 
 const pendingLifetime = '-24 hours';
@@ -106,9 +121,8 @@ export function pendingAttachmentsOf(
   return attachmentIds.map((attachmentId) =>
     toAttachment(
       db,
-      column.requireRow(
-        pending.get(attachmentId, cardId),
-        () => new AttachmentNotPending(cardId, attachmentId),
+      column.requireRow(pending.get(attachmentId, cardId), () =>
+        notPending(db, cardId, attachmentId),
       ),
     ),
   );

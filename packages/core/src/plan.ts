@@ -45,21 +45,23 @@ export function addPlanItem(
   itemText: string,
   addedBy: string = userAuthor,
   attachmentIds: readonly number[] = [],
+  requestId: string | null = null,
 ): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = db
       .prepare(
-        `INSERT INTO plan_item (card_id, position, text, added_by, awaiting_send)
+        `INSERT INTO plan_item (card_id, position, text, added_by, awaiting_send, request_id)
          VALUES (?1,
            (SELECT coalesce(max(position), 0) + 1 FROM plan_item WHERE card_id = ?1 AND deleted_at IS NULL),
            ?2, ?3,
            (SELECT card.auto_send = 1 AND NOT EXISTS (
               SELECT 1 FROM session WHERE session.card_id = ?1 AND session.id = ?3)
-            FROM card WHERE card.id = ?1))
+            FROM card WHERE card.id = ?1),
+           ?4)
          RETURNING *`,
       )
-      .get(cardId, itemText, addedBy);
+      .get(cardId, itemText, addedBy, requestId);
     const added = column.requireRow(row, () => new TypeError('Plan item insert returned no row'));
     attachPendingFiles(
       db,
@@ -69,6 +71,17 @@ export function addPlanItem(
     );
     return toPlanItem(db, added);
   });
+}
+
+export function planItemOfRequest(
+  db: DatabaseSync,
+  cardId: number,
+  requestId: string,
+): PlanItem | null {
+  const row = db
+    .prepare('SELECT * FROM plan_item WHERE card_id = ? AND request_id = ?')
+    .get(cardId, requestId);
+  return row === undefined ? null : toPlanItem(db, row);
 }
 
 export function setPlanItemDone(

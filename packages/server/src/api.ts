@@ -19,6 +19,8 @@ import {
   listLiveSessions,
   listProjects,
   movePlanItem,
+  noteOfRequest,
+  planItemOfRequest,
   positionBeside,
   positionOfItem,
   restoreNote,
@@ -41,6 +43,7 @@ import {
   optionalIdList,
   optionalNonEmptyText,
   optionalPauseThreshold,
+  optionalRequestId,
   optionalSessionId,
   optionalStatus,
   optionalText,
@@ -164,9 +167,11 @@ export const apiRoutes: readonly Route[] = [
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const attachmentIds = attachmentIdsOf(body);
+      const requestId = optionalRequestId(body, 'requestId') ?? null;
       inTransaction(db, () => {
+        if (requestId !== null && planItemOfRequest(db, cardId, requestId) !== null) return;
         const text = stepTextOf(db, cardId, body, attachmentIds);
-        addPlanItem(db, cardId, text, userAuthor, attachmentIds);
+        addPlanItem(db, cardId, text, userAuthor, attachmentIds, requestId);
       });
       return created(getCardView(db, cardId));
     },
@@ -269,7 +274,11 @@ export const apiRoutes: readonly Route[] = [
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const attachmentIds = attachmentIdsOf(body);
-      addNote(db, cardId, userAuthor, noteBodyOf(body, attachmentIds), attachmentIds);
+      const requestId = optionalRequestId(body, 'requestId') ?? null;
+      inTransaction(db, () => {
+        if (requestId !== null && noteOfRequest(db, cardId, requestId) !== null) return;
+        addNote(db, cardId, userAuthor, noteBodyOf(body, attachmentIds), attachmentIds, requestId);
+      });
       return created(getCardView(db, cardId));
     },
   },

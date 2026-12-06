@@ -8,8 +8,8 @@ import {
 } from '../src/attachments.ts';
 import { createCard } from '../src/cards.ts';
 import { AttachmentNotFound, AttachmentNotPending, TooManyAttachments } from '../src/errors.ts';
-import { addNote, deleteNote, listNotes } from '../src/notes.ts';
-import { addPlanItem, listPlanItems } from '../src/plan.ts';
+import { addNote, deleteNote, listNotes, noteOfRequest } from '../src/notes.ts';
+import { addPlanItem, deletePlanItem, listPlanItems, planItemOfRequest } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { fileSizeText } from '../src/types.ts';
 import { openClosingDatabase, tempDatabase, tempDatabasePath } from './temp-database.ts';
@@ -100,6 +100,43 @@ describe('attachments', () => {
     addNote(db, cardId, 'user', 'First', [file.id]);
     expect(() => addPlanItem(db, cardId, 'Again', 'user', [file.id])).toThrow(AttachmentNotPending);
     expect(listPlanItems(db, cardId)).toEqual([]);
+  });
+
+  it('names the reason an attachment cannot be attached', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const attached = upload(db, cardId);
+    addNote(db, cardId, 'user', 'First', [attached.id]);
+    const elsewhere = upload(db, cardIn(db, 'Other'));
+    expect(() => addNote(db, cardId, 'user', 'Again', [attached.id])).toThrow(
+      `Attachment ${String(attached.id)} is already attached to another step or note`,
+    );
+    expect(() => addNote(db, cardId, 'user', 'Stolen', [elsewhere.id])).toThrow(
+      `Attachment ${String(elsewhere.id)} was uploaded to another card, not card #${String(cardId)}`,
+    );
+    expect(() => addNote(db, cardId, 'user', 'Lost', [9999])).toThrow(
+      'Attachment 9999 does not exist; upload the file again',
+    );
+  });
+
+  it('finds the step and the note added under a request id, and nothing under another', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const file = upload(db, cardId);
+    const step = addPlanItem(db, cardId, 'Match the mockup', 'user', [file.id], 'r-step');
+    const note = addNote(db, cardId, 'user', 'See this', [], 'r-note');
+    expect(planItemOfRequest(db, cardId, 'r-step')?.id).toBe(step.id);
+    expect(noteOfRequest(db, cardId, 'r-note')?.id).toBe(note.id);
+    expect(planItemOfRequest(db, cardId, 'r-note')).toBeNull();
+    expect(planItemOfRequest(db, cardIn(db, 'Other'), 'r-step')).toBeNull();
+  });
+
+  it('still finds a step added under a request id after it was deleted', () => {
+    const db = tempDatabase();
+    const cardId = cardIn(db);
+    const step = addPlanItem(db, cardId, 'Short lived', 'user', [], 'r-gone');
+    deletePlanItem(db, cardId, step.id);
+    expect(planItemOfRequest(db, cardId, 'r-gone')?.id).toBe(step.id);
   });
 
   it('refuses more than ten files on one note', () => {

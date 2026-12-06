@@ -13,18 +13,28 @@ export function addNote(
   author: string,
   body: string,
   attachmentIds: readonly number[] = [],
+  requestId: string | null = null,
 ): Note {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = column.requireRow(
       db
-        .prepare('INSERT INTO note (card_id, author, body) VALUES (?, ?, ?) RETURNING *')
-        .get(cardId, author, body),
+        .prepare(
+          'INSERT INTO note (card_id, author, body, request_id) VALUES (?, ?, ?, ?) RETURNING *',
+        )
+        .get(cardId, author, body, requestId),
       () => new TypeError('Note insert returned no row'),
     );
     attachPendingFiles(db, cardId, { kind: 'note', id: column.integer(row, 'id') }, attachmentIds);
     return toNote(db, row);
   });
+}
+
+export function noteOfRequest(db: DatabaseSync, cardId: number, requestId: string): Note | null {
+  const row = db
+    .prepare('SELECT * FROM note WHERE card_id = ? AND request_id = ?')
+    .get(cardId, requestId);
+  return row === undefined ? null : toNote(db, row);
 }
 
 export function listNotes(db: DatabaseSync, cardId: number): Note[] {

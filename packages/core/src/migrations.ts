@@ -294,6 +294,14 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN icon TEXT;
   `,
+  `
+  ALTER TABLE plan_item ADD COLUMN request_id TEXT;
+  ALTER TABLE note ADD COLUMN request_id TEXT;
+  CREATE UNIQUE INDEX plan_item_by_request ON plan_item (card_id, request_id)
+    WHERE request_id IS NOT NULL;
+  CREATE UNIQUE INDEX note_by_request ON note (card_id, request_id)
+    WHERE request_id IS NOT NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

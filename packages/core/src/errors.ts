@@ -73,16 +73,30 @@ export class AttachmentNotFound extends TrackerError {
   }
 }
 
+export type AttachmentRefusal = 'unknown' | 'other-card' | 'attached';
+
+function attachmentRefusalText(
+  cardId: number,
+  attachmentId: number,
+  refusal: AttachmentRefusal,
+): string {
+  const named = `Attachment ${String(attachmentId)}`;
+  if (refusal === 'unknown') return `${named} does not exist; upload the file again`;
+  if (refusal === 'other-card')
+    return `${named} was uploaded to another card, not card #${String(cardId)}`;
+  return `${named} is already attached to another step or note`;
+}
+
 export class AttachmentNotPending extends TrackerError {
   readonly cardId: number;
   readonly attachmentId: number;
+  readonly refusal: AttachmentRefusal;
 
-  constructor(cardId: number, attachmentId: number) {
-    super(
-      `Attachment ${String(attachmentId)} is not a file uploaded to card #${String(cardId)} and waiting to be attached`,
-    );
+  constructor(cardId: number, attachmentId: number, refusal: AttachmentRefusal) {
+    super(attachmentRefusalText(cardId, attachmentId, refusal));
     this.cardId = cardId;
     this.attachmentId = attachmentId;
+    this.refusal = refusal;
   }
 }
 

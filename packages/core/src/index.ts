@@ -86,7 +86,7 @@ export {
 } from './errors.ts';
 export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
 export { schemaVersion } from './migrations.ts';
-export { addNote, deleteNote, listNotes, restoreNote } from './notes.ts';
+export { addNote, deleteNote, listNotes, noteOfRequest, restoreNote } from './notes.ts';
 export {
   databasePath,
   errorLogPath,
@@ -107,6 +107,7 @@ export {
   listPlanItems,
   markStepsSent,
   movePlanItem,
+  planItemOfRequest,
   positionBeside,
   positionOfItem,
   restorePlanItem,

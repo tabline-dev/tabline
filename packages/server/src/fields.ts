@@ -104,6 +104,17 @@ export function optionalTextList(body: JsonObject, field: string): string[] | un
   return value.map((item: string) => item.trim());
 }
 
+const requestIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
+
+export function optionalRequestId(body: JsonObject, field: string): string | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || !requestIdPattern.test(value)) {
+    throw new HttpError(400, `${field} must be up to 64 letters, digits, - or _`);
+  }
+  return value;
+}
+
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function optionalSessionId(body: JsonObject, field: string): string | undefined {

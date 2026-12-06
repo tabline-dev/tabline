@@ -9,7 +9,7 @@ import { DatabaseNewerThanThisTrk } from '../src/errors.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
 import { addNote, listNotes } from '../src/notes.ts';
-import { addPlanItem, deletePlanItem, listPlanItems } from '../src/plan.ts';
+import { addPlanItem, deletePlanItem, listPlanItems, planItemOfRequest } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
 import { inTransaction } from '../src/transaction.ts';
@@ -48,7 +48,14 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
+const withoutRequestIds = `
+  DROP INDEX plan_item_by_request;
+  DROP INDEX note_by_request;
+  ALTER TABLE plan_item DROP COLUMN request_id;
+  ALTER TABLE note DROP COLUMN request_id;
+`;
 const attachmentTableOfVersion19 = `
+  ${withoutRequestIds}
   ALTER TABLE session DROP COLUMN icon;
   DROP TABLE attachment;
   CREATE TABLE attachment (
@@ -68,7 +75,7 @@ const attachmentTableOfVersion19 = `
   CREATE INDEX attachment_by_note ON attachment (note_id) WHERE note_id IS NOT NULL;
   CREATE INDEX attachment_by_plan_item ON attachment (plan_item_id) WHERE plan_item_id IS NOT NULL;
 `;
-const withoutSessionIcons = 'ALTER TABLE session DROP COLUMN icon;';
+const withoutSessionIcons = `${withoutRequestIds} ALTER TABLE session DROP COLUMN icon;`;
 const withoutAttachments = `${withoutSessionIcons} DROP TABLE attachment;`;
 const withoutStepEdits = `${withoutAttachments} ALTER TABLE plan_item DROP COLUMN edited_at; ALTER TABLE plan_item DROP COLUMN edited_by;`;
 const withoutDevices = `${withoutStepEdits} DROP TABLE device;`;
@@ -564,7 +571,7 @@ describe('upgrading a database from before spaces', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('note', 'session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -592,7 +599,7 @@ describe('upgrading a database from before session questions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -624,7 +631,7 @@ describe('upgrading a database from before Telegram bots', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'session', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -669,7 +676,7 @@ describe('upgrading a database from before paired devices', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'device', 'plan_item', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'attachment', 'device', 'plan_item', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -703,7 +710,7 @@ describe('upgrading a database from before step rewording was recorded', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'plan_item', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'attachment', 'plan_item', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -733,7 +740,7 @@ describe('upgrading a database from before attachments', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -770,14 +777,19 @@ describe('upgrading a database whose attachment ids could be reused', () => {
         createdBy: 'user',
       });
     const kept = record('kept.png');
-    const note = addNote(before, card.id, 'user', 'See this', [kept.id]);
+    const noteId = before
+      .prepare(
+        "INSERT INTO note (card_id, author, body) VALUES (?, 'user', 'See this') RETURNING id",
+      )
+      .get(card.id)?.['id'];
+    before.prepare('UPDATE attachment SET note_id = ? WHERE id = ?').run(Number(noteId), kept.id);
     const removed = record('removed.png');
     mkdirSync(dirname(kept.path), { recursive: true });
     writeFileSync(kept.path, 'png!');
     const rowsBefore = before.prepare('SELECT * FROM attachment ORDER BY id').all();
     const otherTables = before
       .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'session', 'sqlite_sequence') ORDER BY name",
+        "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
       )
       .all();
     before.close();
@@ -795,7 +807,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     expect(
       after
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('attachment', 'session', 'sqlite_sequence') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
         )
         .all(),
     ).toEqual(otherTables);
@@ -803,7 +815,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     expect(listNotes(after, card.id)[0]?.attachments.map((attachment) => attachment.id)).toEqual([
       kept.id,
     ]);
-    expect(note.attachments[0]?.path).toBe(kept.path);
+    expect(listNotes(after, card.id)[0]?.attachments[0]?.path).toBe(kept.path);
     expect(readFileSync(kept.path, 'utf8')).toBe('png!');
     after.prepare('DELETE FROM attachment WHERE id = ?').run(removed.id);
     const next = recordPendingAttachment(after, {
@@ -835,7 +847,9 @@ describe('upgrading a database from before session icons', () => {
     before.exec(`${withoutSessionIcons} PRAGMA user_version = 20;`);
     const schemaOf = (db: DatabaseSync) =>
       db
-        .prepare("SELECT name, sql FROM sqlite_master WHERE tbl_name != 'session' ORDER BY name")
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
+        )
         .all();
     const otherTables = schemaOf(before);
     before.close();
@@ -844,5 +858,44 @@ describe('upgrading a database from before session icons', () => {
     expect(schemaOf(after)).toEqual(otherTables);
     expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
     expect(getSession(after, 's1')).toMatchObject({ state: 'working', icon: null });
+  });
+});
+
+describe('upgrading a database from before request ids on steps and notes', () => {
+  it('keeps every step and note with no request id, matches fresh tables and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const card = createCard(before, {
+      projectId: ensureProject(before, '/work/app').id,
+      title: 'Fix login',
+      createdBy: 'user',
+    });
+    addPlanItem(before, card.id, 'Old step');
+    addNote(before, card.id, 'user', 'Old note');
+    before.exec(`${withoutRequestIds} PRAGMA user_version = 21;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE tbl_name NOT IN ('plan_item', 'note') ORDER BY name",
+        )
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    const fresh = tempDatabase();
+    const tableSchemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name IN ('plan_item', 'note') ORDER BY name",
+        )
+        .all();
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(tableSchemaOf(after)).toEqual(tableSchemaOf(fresh));
+    expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(fresh, 'plan_item'));
+    expect(columnsOf(after, 'note')).toEqual(columnsOf(fresh, 'note'));
+    expect(listPlanItems(after, card.id).map((item) => item.text)).toEqual(['Old step']);
+    expect(planItemOfRequest(after, card.id, 'r-1')).toBeNull();
+    expect(listNotes(after, card.id).map((note) => note.body)).toEqual(['Old note']);
   });
 });
