@@ -1,4 +1,4 @@
-import { type CardStatus, cardStatuses } from '@tracker/core/types';
+import { cardStatuses } from '@tracker/core/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
@@ -22,6 +22,7 @@ import {
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
+import { cardStatusLabels } from '../workbench/card-status.ts';
 import { cardGroupOf, groupTitles } from '../workbench/groups.ts';
 import type { Reference, ReferenceLinks } from '../workbench/references.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
@@ -50,12 +51,6 @@ const stepDeletedMessages: Readonly<Record<SessionNotice, string>> = {
   interrupted: 'Step deleted; the session was interrupted but not told why',
 };
 const pausedSessionReason = 'The session is paused; resume it first';
-
-const statusLabels: Readonly<Record<CardStatus, string>> = {
-  backlog: 'Backlog',
-  in_progress: 'In progress',
-  done: 'Done',
-};
 
 function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
@@ -373,7 +368,7 @@ export function CardEditor({
     >
       {cardStatuses.map((status) => (
         <option key={status} value={status}>
-          {statusLabels[status]}
+          {cardStatusLabels[status]}
         </option>
       ))}
     </select>
