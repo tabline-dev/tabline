@@ -11,6 +11,7 @@ import { RemoteAccessSetting } from './RemoteAccessSetting.tsx';
 import {
   type HealthReport,
   RemoteTabHeader,
+  remoteCategoryIcons,
   remoteCategoryTitles,
   useHealthReport,
 } from './RemoteTab.tsx';
@@ -114,10 +115,10 @@ export function RemoteView() {
       title="Remote"
       categories={remoteCategories}
       titles={remoteCategoryTitles}
+      icons={remoteCategoryIcons}
       selected={category}
       onSelect={chooseCategory}
       statuses={statuses}
-      centred={false}
     >
       <RemoteSection category="access" shown={category}>
         <RemoteAccessSetting

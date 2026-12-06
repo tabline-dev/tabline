@@ -1,4 +1,4 @@
-import type { SettingEntry } from './settings-search.ts';
+import { type SettingEntry, settingsCategoryDescriptions } from './settings-search.ts';
 import { shortcutReference } from './shortcuts.ts';
 import { stateLegendEntries } from './state-legend.ts';
 
@@ -44,22 +44,21 @@ export const settingEntries: readonly SettingEntry[] = [
     id: 'spaces',
     category: 'spaces',
     label: 'Spaces',
-    description:
-      'A space groups the cards and sessions of its folders and of every folder inside them.',
+    description: settingsCategoryDescriptions.spaces,
     fillsCategory: true,
   },
   {
     id: 'projects',
     category: 'projects',
     label: 'Projects',
-    description: 'The folders the board tracks as projects.',
+    description: settingsCategoryDescriptions.projects,
     fillsCategory: true,
   },
   {
     id: 'session-states',
     category: 'states',
     label: 'Session states',
-    description: 'What each session indicator on the board means.',
+    description: settingsCategoryDescriptions.states,
     keywords: stateLegendEntries.flatMap((entry) => [entry.name, entry.meaning]),
     fillsCategory: true,
   },
@@ -73,7 +72,7 @@ export const settingEntries: readonly SettingEntry[] = [
     id: 'shortcuts',
     category: 'shortcuts',
     label: 'Keyboard shortcuts',
-    description: 'Keys that work anywhere on the board.',
+    description: settingsCategoryDescriptions.shortcuts,
     keywords: shortcutReference.flatMap((shortcut) => [shortcut.keys, shortcut.action]),
     fillsCategory: true,
   },

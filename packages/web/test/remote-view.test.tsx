@@ -199,9 +199,11 @@ describe('the Remote access category', () => {
       ),
     ).toBeDefined();
     expect(within(access).getByText('Problem')).toBeDefined();
-    expect(within(tree()).getByRole('treeitem', { name: 'Remote access, problem' })).toBeDefined();
     expect(
-      within(tree()).getByRole('treeitem', { name: 'Your own server, problem' }),
+      await within(tree()).findByRole('treeitem', { name: 'Remote access, problem' }),
+    ).toBeDefined();
+    expect(
+      await within(tree()).findByRole('treeitem', { name: 'Your own server, problem' }),
     ).toBeDefined();
   });
 
@@ -363,6 +365,24 @@ describe('RemoteView', () => {
       'Open this board from your phone through a relay.',
     );
     expect(await within(access).findByRole('switch')).toBeDefined();
+  });
+
+  it('draws an icon before each category and titles the page with its status beside it', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    for (const item of within(tree()).getAllByRole('treeitem')) {
+      expect(item.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+      expect(item.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
+    }
+    const access = screen.getByRole('region', { name: 'Remote access' });
+    const title = within(access).getByRole('heading', { level: 2, name: 'Remote access' });
+    const pill = title.nextElementSibling;
+    expect(pill?.classList.contains('remote-pill')).toBe(true);
+    expect(
+      await within(tree()).findByRole('treeitem', {
+        name: `Remote access, ${(pill?.textContent ?? '').toLowerCase()}`,
+      }),
+    ).toBeDefined();
   });
 
   it('says what each category is for', async () => {

@@ -30,6 +30,7 @@ import {
   matchingSettings,
   type SettingEntry,
   type SettingsGroup,
+  settingsCategoryDescriptions,
   settingsCategoryTitles,
 } from '../workbench/settings-search.ts';
 import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
@@ -38,8 +39,10 @@ import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.t
 import { type SettingsCategory, settingsAddress, settingsCategories } from '../workbench/view.ts';
 import { AddProjectForm } from './AddProjectForm.tsx';
 import { CategoryEditor } from './CategoryEditor.tsx';
+import { LineIcon } from './LineIcon.tsx';
 import { EmptyLine } from './Page.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
+import { settingsCategoryIcons } from './SettingsCategoryIcons.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
 
@@ -61,9 +64,9 @@ const terminalLookLabels: Readonly<Record<TerminalLook, string>> = {
 };
 
 interface SettingIds {
+  readonly controlId: string;
   readonly labelId: string;
   readonly descriptionId: string;
-  readonly description: ReactNode;
 }
 
 function SettingNote({ children }: { readonly children: ReactNode }) {
@@ -124,6 +127,74 @@ function SegmentedChoice<T extends string>({
       </div>
       {shownNote !== null && <SettingNote>{shownNote}</SettingNote>}
     </>
+  );
+}
+
+function ThemePreview({ look }: { readonly look: Exclude<Theme, 'system'> }) {
+  return (
+    <span className="theme-preview" data-look={look}>
+      <span className="theme-preview-side">
+        <span className="theme-preview-dots" />
+        <span className="theme-preview-line" />
+        <span className="theme-preview-line" />
+        <span className="theme-preview-line" />
+      </span>
+      <span className="theme-preview-main">
+        <span className="theme-preview-head">
+          <span className="theme-preview-line" />
+          <span className="theme-preview-accent" />
+        </span>
+        <span className="theme-preview-block" />
+      </span>
+    </span>
+  );
+}
+
+function ThemeChoice({ ids }: { readonly ids: SettingIds }) {
+  const chosen = useStoredSetting(themeSetting);
+  return (
+    <div
+      className="theme-choice"
+      role="radiogroup"
+      aria-labelledby={ids.labelId}
+      aria-describedby={ids.descriptionId}
+    >
+      {themes.map((theme) => (
+        <label key={theme} className="theme-card">
+          <input
+            type="radio"
+            className="theme-card-input"
+            name="theme"
+            value={theme}
+            checked={theme === chosen}
+            onChange={() => {
+              themeSetting.write(theme);
+            }}
+          />
+          <span className="theme-card-frame" aria-hidden="true">
+            {theme === 'system' ? (
+              <span className="theme-preview-split">
+                <ThemePreview look="light" />
+                <ThemePreview look="dark" />
+              </span>
+            ) : (
+              <ThemePreview look={theme} />
+            )}
+            <svg
+              className="theme-card-check"
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              aria-hidden="true"
+            >
+              <circle cx="9" cy="9" r="9" />
+              <path d="m5.5 9.2 2.3 2.3 4.7-4.8" />
+            </svg>
+          </span>
+          <span className="theme-card-name">{themeLabels[theme]}</span>
+        </label>
+      ))}
+    </div>
   );
 }
 
@@ -211,17 +282,18 @@ function NotificationsSetting({
 }) {
   return (
     <>
-      <label className="setting-check">
-        <input
-          type="checkbox"
-          aria-labelledby={ids.labelId}
-          aria-describedby={ids.descriptionId}
-          checked={notifications.enabled}
-          disabled={notifications.unavailableReason !== null}
-          onChange={notifications.onToggle}
-        />
-        <span id={ids.descriptionId}>{ids.description}</span>
-      </label>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-checked={notifications.enabled}
+        className="switch-input"
+        id={ids.controlId}
+        aria-labelledby={ids.labelId}
+        aria-describedby={ids.descriptionId}
+        checked={notifications.enabled}
+        disabled={notifications.unavailableReason !== null}
+        onChange={notifications.onToggle}
+      />
       {notifications.unavailableReason !== null && (
         <SettingNote>{notifications.unavailableReason}</SettingNote>
       )}
@@ -322,15 +394,7 @@ function settingControlsOf({
   notifications,
 }: SettingsViewProps): SettingControls {
   return {
-    theme: (ids) => (
-      <SegmentedChoice
-        name="theme"
-        ids={ids}
-        options={themes}
-        labels={themeLabels}
-        setting={themeSetting}
-      />
-    ),
+    theme: (ids) => <ThemeChoice ids={ids} />,
     'text-size': (ids) => (
       <SegmentedChoice
         name="text-size"
@@ -362,7 +426,7 @@ function settingControlsOf({
   };
 }
 
-const describedBesideTheControl: ReadonlySet<string> = new Set(['desktop-notifications']);
+const labelsItsControl: ReadonlySet<string> = new Set(['desktop-notifications']);
 
 function SettingItem({
   entry,
@@ -374,23 +438,36 @@ function SettingItem({
   readonly control: ((ids: SettingIds) => ReactNode) | undefined;
 }) {
   const id = useId();
-  const description = <Highlighted text={entry.description} query={query} />;
   const ids: SettingIds = {
+    controlId: `${id}-control`,
     labelId: `${id}-label`,
     descriptionId: `${id}-description`,
-    description,
   };
+  if (entry.fillsCategory === true) {
+    return (
+      <div className="setting setting-filling" id={`setting-${entry.id}`}>
+        <div className="setting-control">{control?.(ids)}</div>
+      </div>
+    );
+  }
+  const text = (
+    <>
+      <span className="setting-label" id={ids.labelId}>
+        <Highlighted text={entry.label} query={query} />
+      </span>
+      <span className="setting-description" id={ids.descriptionId}>
+        <Highlighted text={entry.description} query={query} />
+      </span>
+    </>
+  );
   return (
     <div className="setting" id={`setting-${entry.id}`}>
-      {entry.fillsCategory !== true && (
-        <div className="setting-label" id={ids.labelId}>
-          <Highlighted text={entry.label} query={query} />
-        </div>
-      )}
-      {!describedBesideTheControl.has(entry.id) && (
-        <p className="setting-description" id={ids.descriptionId}>
-          {description}
-        </p>
+      {labelsItsControl.has(entry.id) ? (
+        <label className="setting-text" htmlFor={ids.controlId}>
+          {text}
+        </label>
+      ) : (
+        <div className="setting-text">{text}</div>
       )}
       <div className="setting-control">{control?.(ids)}</div>
     </div>
@@ -401,21 +478,42 @@ function SettingsSection({
   group,
   query,
   controls,
+  asPage,
 }: {
   readonly group: SettingsGroup;
   readonly query: string;
   readonly controls: SettingControls;
+  readonly asPage: boolean;
 }) {
   const headingId = useId();
+  const descriptionId = useId();
   return (
-    <section className="settings-section" aria-labelledby={headingId}>
-      <h2 id={headingId} className="settings-section-title">
-        <Highlighted text={settingsCategoryTitles[group.category]} query={query} />
-      </h2>
+    <section
+      className="settings-section"
+      aria-labelledby={headingId}
+      aria-describedby={descriptionId}
+    >
+      <header className="category-page-head">
+        <h2 id={headingId} className={asPage ? 'category-page-title' : 'category-section-title'}>
+          <Highlighted text={settingsCategoryTitles[group.category]} query={query} />
+        </h2>
+        <p id={descriptionId} className="category-page-description">
+          <Highlighted text={settingsCategoryDescriptions[group.category]} query={query} />
+        </p>
+      </header>
       {group.entries.map((entry) => (
         <SettingItem key={entry.id} entry={entry} query={query} control={controls[entry.id]} />
       ))}
     </section>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <LineIcon className="category-search-icon" size={16}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </LineIcon>
   );
 }
 
@@ -436,25 +534,30 @@ export function SettingsView(props: SettingsViewProps) {
       title="Settings"
       categories={settingsCategories}
       titles={settingsCategoryTitles}
+      icons={settingsCategoryIcons}
       selected={category}
       matched={searching ? new Set(groups.map((group) => group.category)) : null}
       onSelect={select}
-      bar={
-        <input
-          type="search"
-          aria-label="Search settings"
-          placeholder="Search settings"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || query === '') return;
-            event.preventDefault();
-            event.stopPropagation();
-            setQuery('');
-          }}
-        />
+      search={
+        <>
+          <SearchIcon />
+          <input
+            type="search"
+            className="category-search-input"
+            aria-label="Search settings"
+            placeholder="Search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || query === '') return;
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery('');
+            }}
+          />
+        </>
       }
     >
       {groups.length === 0 ? (
@@ -466,6 +569,7 @@ export function SettingsView(props: SettingsViewProps) {
             group={group}
             query={searching ? query : ''}
             controls={controls}
+            asPage={!searching}
           />
         ))
       )}

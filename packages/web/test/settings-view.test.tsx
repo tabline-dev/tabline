@@ -179,6 +179,54 @@ describe('SettingsView', () => {
     expect(window.location.hash).toBe('#settings/appearance');
   });
 
+  it('puts the search at the top of the sidebar, above the categories', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const sidebar = screen.getByRole('navigation', { name: 'Settings' });
+    expect(within(sidebar).getByRole('searchbox', { name: 'Search settings' })).toBe(search());
+    expect(search().compareDocumentPosition(tree()) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('draws an icon before every category without adding it to the category name', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    for (const item of within(tree()).getAllByRole('treeitem')) {
+      const icon = item.querySelector('svg');
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+      expect(item.firstElementChild).toBe(icon);
+    }
+    expect(category('Session states').getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('titles the page with the chosen category and describes it under the title', () => {
+    openCategory('layout');
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const layout = group('Layout');
+    const description = within(layout).getByText('Arrange the card, notes and terminal panes.');
+    expect(layout.getAttribute('aria-describedby')).toBe(description.id);
+    expect(
+      within(layout).getByRole('heading', { level: 2, name: 'Layout' }).nextElementSibling,
+    ).toBe(description);
+  });
+
+  it('offers the themes as preview cards in one radio group and marks the chosen one', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const theme = within(group('Appearance')).getByRole('radiogroup', { name: 'Theme' });
+    expect(
+      within(theme)
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('.theme-card')?.textContent),
+    ).toEqual(['System', 'Light', 'Dark']);
+    for (const preview of theme.querySelectorAll('.theme-card-frame')) {
+      expect(preview.getAttribute('aria-hidden')).toBe('true');
+    }
+    await userEvent.click(within(theme).getByText('Light'));
+    expect(localStorage.getItem('tracker.theme')).toBe('light');
+    expect(within(theme).getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(
+      true,
+    );
+  });
+
   it('describes each setting under its label in the order of its category', () => {
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
     const appearance = group('Appearance');
@@ -199,7 +247,7 @@ describe('SettingsView', () => {
     await userEvent.type(search(), 'notification');
     expect(sectionTitles()).toEqual(['Notifications', 'Session states']);
     expect(
-      within(group('Notifications')).getByRole('checkbox', { name: 'Desktop notifications' }),
+      within(group('Notifications')).getByRole('switch', { name: 'Desktop notifications' }),
     ).toBeDefined();
     expect(
       [...group('Notifications').querySelectorAll('mark')].map((mark) => mark.textContent),
@@ -381,7 +429,7 @@ describe('SettingsView', () => {
         notifications={{ enabled: false, onToggle: vi.fn(), unavailableReason: 'Blocked' }}
       />,
     );
-    const toggle = within(group('Notifications')).getByRole<HTMLInputElement>('checkbox', {
+    const toggle = within(group('Notifications')).getByRole<HTMLInputElement>('switch', {
       name: 'Desktop notifications',
     });
     expect(toggle.disabled).toBe(true);
@@ -398,7 +446,7 @@ describe('SettingsView', () => {
         notifications={{ enabled: true, onToggle, unavailableReason: null }}
       />,
     );
-    const toggle = screen.getByRole<HTMLInputElement>('checkbox', {
+    const toggle = screen.getByRole<HTMLInputElement>('switch', {
       name: 'Desktop notifications',
     });
     expect(toggle.checked).toBe(true);
@@ -406,7 +454,7 @@ describe('SettingsView', () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
-  it('puts the description of the notifications checkbox beside it, toggling it on a click', async () => {
+  it('describes the notifications switch and toggles it from a click on its description', async () => {
     const onToggle = vi.fn();
     openCategory('notifications');
     render(
@@ -416,10 +464,13 @@ describe('SettingsView', () => {
         notifications={{ enabled: false, onToggle, unavailableReason: null }}
       />,
     );
+    const toggle = within(group('Notifications')).getByRole('switch', {
+      name: 'Desktop notifications',
+    });
     const description = within(group('Notifications')).getByText(
       'Show a desktop notification when a session needs you.',
     );
-    expect(description.closest('label')?.querySelector('input[type="checkbox"]')).not.toBeNull();
+    expect(toggle.getAttribute('aria-describedby')).toBe(description.id);
     await userEvent.click(description);
     expect(onToggle).toHaveBeenCalledOnce();
   });

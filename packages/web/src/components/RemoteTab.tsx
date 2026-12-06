@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect } from 'react';
 import type { RemoteHealth, SetupStep } from '../workbench/remote-status.ts';
 import type { RemoteCategory } from '../workbench/view.ts';
+import { LineIcon } from './LineIcon.tsx';
 
 export const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
   access: 'Remote access',
@@ -18,24 +19,13 @@ export type HealthReport = (health: RemoteHealth) => void;
 
 function TabIcon({ children }: { readonly children: ReactNode }) {
   return (
-    <svg
-      className="remote-status-icon"
-      width="20"
-      height="20"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <LineIcon className="category-icon" size={18}>
       {children}
-    </svg>
+    </LineIcon>
   );
 }
 
-const remoteCategoryIcons: Readonly<Record<RemoteCategory, ReactNode>> = {
+export const remoteCategoryIcons: Readonly<Record<RemoteCategory, ReactNode>> = {
   access: (
     <TabIcon>
       <rect x="8" y="9" width="8" height="12.5" rx="1.5" />
@@ -82,13 +72,14 @@ export function RemoteTabHeader({
   readonly health: RemoteHealth;
 }) {
   return (
-    <header className="remote-status" data-tone={health.tone}>
+    <header className="category-page-head remote-status" data-tone={health.tone}>
       <div className="remote-status-heading">
-        {remoteCategoryIcons[category]}
-        <h2 className="remote-status-title">{remoteCategoryTitles[category]}</h2>
+        <h2 className="category-page-title">{remoteCategoryTitles[category]}</h2>
         <StatusPill health={health} />
       </div>
-      <p className="remote-status-what">{remoteCategoryDescriptions[category]}</p>
+      <p className="category-page-description remote-status-what">
+        {remoteCategoryDescriptions[category]}
+      </p>
       <p className="remote-status-fact">{health.fact}</p>
     </header>
   );

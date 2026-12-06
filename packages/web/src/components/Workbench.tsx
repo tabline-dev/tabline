@@ -354,7 +354,7 @@ export function Workbench() {
         </main>
       )}
       {view === 'profile' && (
-        <main className="view view-scroll view-centered">
+        <main className="view">
           <ProfileView />
         </main>
       )}

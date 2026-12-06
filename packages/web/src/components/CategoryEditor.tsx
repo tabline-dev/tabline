@@ -14,6 +14,7 @@ interface CategoryTreeProps<Category extends string> {
   readonly label: string;
   readonly categories: readonly Category[];
   readonly titles: Readonly<Record<Category, string>>;
+  readonly icons: Readonly<Record<Category, ReactNode>>;
   readonly selected: Category;
   readonly matched: ReadonlySet<Category> | null;
   readonly statuses: CategoryStatuses<Category> | undefined;
@@ -32,6 +33,7 @@ function CategoryTree<Category extends string>({
   label,
   categories,
   titles,
+  icons,
   selected,
   matched,
   statuses,
@@ -85,6 +87,7 @@ function CategoryTree<Category extends string>({
               moveFrom(event, index);
             }}
           >
+            {icons[category]}
             <span className="category-tree-title">{titles[category]}</span>
             {status !== undefined && (
               <span className="category-status-dot" data-tone={status.tone} />
@@ -100,12 +103,12 @@ export interface CategoryEditorProps<Category extends string> {
   readonly title: string;
   readonly categories: readonly Category[];
   readonly titles: Readonly<Record<Category, string>>;
+  readonly icons: Readonly<Record<Category, ReactNode>>;
   readonly selected: Category;
   readonly matched?: ReadonlySet<Category> | null;
   readonly statuses?: CategoryStatuses<Category>;
   readonly onSelect: (category: Category) => void;
-  readonly bar?: ReactNode;
-  readonly centred?: boolean;
+  readonly search?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -113,12 +116,12 @@ export function CategoryEditor<Category extends string>({
   title,
   categories,
   titles,
+  icons,
   selected,
   matched = null,
   statuses,
   onSelect,
-  bar,
-  centred = true,
+  search,
   children,
 }: CategoryEditorProps<Category>) {
   const titleId = useId();
@@ -129,22 +132,21 @@ export function CategoryEditor<Category extends string>({
           <h1 id={titleId} className="category-editor-title">
             {title}
           </h1>
+          {search !== undefined && <div className="category-search">{search}</div>}
           <CategoryTree
             label={`${title} categories`}
             categories={categories}
             titles={titles}
+            icons={icons}
             selected={selected}
             matched={matched}
             statuses={statuses}
             onSelect={onSelect}
           />
         </nav>
-        <div className="category-main">
-          {bar !== undefined && <div className="category-bar">{bar}</div>}
-          <div
-            className={centred ? 'category-content category-content-centred' : 'category-content'}
-          >
-            {children}
+        <div className="category-main raised-panel">
+          <div className="category-content">
+            <div className="category-page">{children}</div>
           </div>
         </div>
       </div>

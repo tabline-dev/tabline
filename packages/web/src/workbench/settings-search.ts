@@ -11,6 +11,16 @@ export const settingsCategoryTitles: Readonly<Record<SettingsCategory, string>> 
   shortcuts: 'Keyboard shortcuts',
 };
 
+export const settingsCategoryDescriptions: Readonly<Record<SettingsCategory, string>> = {
+  appearance: 'Change how the board and its terminals look, and the language you dictate in.',
+  notifications: 'Choose how the board tells you that a session needs you.',
+  spaces: 'A space groups the cards and sessions of its folders and of every folder inside them.',
+  projects: 'The folders the board tracks as projects.',
+  states: 'What each session indicator on the board means.',
+  layout: 'Arrange the card, notes and terminal panes.',
+  shortcuts: 'Keys that work anywhere on the board.',
+};
+
 export interface SettingEntry {
   readonly id: string;
   readonly category: SettingsCategory;

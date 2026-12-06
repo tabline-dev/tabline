@@ -434,40 +434,46 @@ export function ProfileView() {
   }, [change]);
 
   return (
-    <Page
-      title="Profile"
-      subtitle={
-        account?.offline === true ? 'The cloud is unreachable; this is the last known state.' : null
-      }
-      className="profile"
-    >
-      {account === null ? (
-        <p
-          className={loadError === null ? 'muted' : undefined}
-          role={loadError === null ? undefined : 'alert'}
+    <div className="raised-frame">
+      <div className="raised-panel">
+        <Page
+          title="Profile"
+          subtitle={
+            account?.offline === true
+              ? 'The cloud is unreachable; this is the last known state.'
+              : null
+          }
+          className="profile"
         >
-          {loadError ?? 'Loading…'}
-        </p>
-      ) : (
-        <>
-          {account.viewer === 'remote' ? (
-            <Panel id="profile-account" title="Account">
-              <Row label="Plan" hint="Manage your account on the board's own machine.">
-                <span className="profile-plan">
-                  {account.signedIn ? planLine(account) : 'Not signed in'}
-                </span>
-              </Row>
-            </Panel>
-          ) : account.signedIn ? (
-            <SignedIn account={account} onChange={change} />
+          {account === null ? (
+            <p
+              className={loadError === null ? 'muted' : undefined}
+              role={loadError === null ? undefined : 'alert'}
+            >
+              {loadError ?? 'Loading…'}
+            </p>
           ) : (
-            <Panel id="profile-account" title="Account">
-              <SignInForm account={account} onChange={change} />
-            </Panel>
+            <>
+              {account.viewer === 'remote' ? (
+                <Panel id="profile-account" title="Account">
+                  <Row label="Plan" hint="Manage your account on the board's own machine.">
+                    <span className="profile-plan">
+                      {account.signedIn ? planLine(account) : 'Not signed in'}
+                    </span>
+                  </Row>
+                </Panel>
+              ) : account.signedIn ? (
+                <SignedIn account={account} onChange={change} />
+              ) : (
+                <Panel id="profile-account" title="Account">
+                  <SignInForm account={account} onChange={change} />
+                </Panel>
+              )}
+              <CloudNote account={account} />
+            </>
           )}
-          <CloudNote account={account} />
-        </>
-      )}
-    </Page>
+        </Page>
+      </div>
+    </div>
   );
 }
