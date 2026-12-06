@@ -5,6 +5,7 @@ import {
   askedQuestionsOf,
   boardIsRunning,
   getSession,
+  inTransaction,
   openSessionQuestion,
   type QuestionReply,
   questionReplyOf,
@@ -104,12 +105,15 @@ export async function askOnTheCard(input: HookInput, db: DatabaseSync, io: Io): 
     return;
   }
   await abortedOnHangup(async (hungUp) => {
-    const questionId = openSessionQuestion(db, {
-      sessionId: pending.sessionId,
-      toolUseId: pending.toolUseId,
-      questions: pending.original,
+    const questionId = inTransaction(db, () => {
+      const openedId = openSessionQuestion(db, {
+        sessionId: pending.sessionId,
+        toolUseId: pending.toolUseId,
+        questions: pending.original,
+      });
+      recordQuestion(db, pending.sessionId, pending.questions[0]?.question ?? null);
+      return openedId;
     });
-    recordQuestion(db, pending.sessionId, pending.questions[0]?.question ?? null);
     try {
       const reply = await replyWithin(db, questionId, home, waitMsOf(io.env), hungUp);
       if (reply === null) return;
