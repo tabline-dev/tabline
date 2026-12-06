@@ -10,6 +10,7 @@ import type { MachineSessionScanner } from './machine-sessions.ts';
 import type { Reach, ReachAccess } from './reach.ts';
 import type { RelayServer } from './relay-deploy/relay-server.ts';
 import type { RemoteAccess } from './remote-access.ts';
+import type { DeviceLaunches } from './session-allowance.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
 import type { ProfileUpdater } from './telegram/profile-updater.ts';
 import type { TelegramAccount } from './telegram/telegram-account.ts';
@@ -30,6 +31,7 @@ export interface RouteContext {
   readonly launches: KeyedLock;
   readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
+  readonly deviceLaunches: DeviceLaunches;
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
   readonly userHome: string;

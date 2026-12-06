@@ -61,12 +61,14 @@ import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { questionRoutes } from './question-api.ts';
 import {
+  cardSummaryWithinReach,
+  cardViewWithinReach,
   notForThisDevice,
   projectsWithinReach,
   type Reach,
   requireAllowedFolder,
+  requireAttachmentsWithinReach,
   seesCard,
-  seesSession,
 } from './reach.ts';
 import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
 import { remoteRoutes } from './remote-api.ts';
@@ -93,6 +95,8 @@ import { telegramRoutes } from './telegram/telegram-api.ts';
 
 const id = '([1-9][0-9]{0,14})';
 const ofCard = { card: 0 } as const;
+const ofCardWrite = { cardWrite: 0 } as const;
+const ofOwnSession = { ownSession: 0 } as const;
 const ofSession = { session: 0 } as const;
 
 function cardRoute(suffix: string): RegExp {
@@ -138,7 +142,9 @@ export const apiRoutes: readonly Route[] = [
         listCardSummaries(context.db, {
           ...projectFilterOf(context.query),
           ...requireKnownSpace(context),
-        }).filter((summary) => seesCard(context.reach, summary.card.id)),
+        })
+          .filter((summary) => seesCard(context.reach, summary.card.id))
+          .map((summary) => cardSummaryWithinReach(context.reach, summary)),
       ),
   },
   {
@@ -153,14 +159,14 @@ export const apiRoutes: readonly Route[] = [
     pattern: cardRoute(''),
     changesData: false,
     access: ofCard,
-    handle: ({ db, params }) => ok(getCardView(db, numberParam(params, 0))),
+    handle: ({ db, reach, params }) => ok(viewOf(db, reach, numberParam(params, 0))),
   },
   {
     method: 'PATCH',
     pattern: cardRoute(''),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params, body }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
       const changes = {
         title: optionalNonEmptyText(body, 'title'),
@@ -171,14 +177,14 @@ export const apiRoutes: readonly Route[] = [
       };
       requireSomeChange(changes);
       updateCard(db, cardId, withoutUndefined(changes));
-      return ok(getCardView(db, cardId));
+      return ok(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'DELETE',
     pattern: cardRoute(''),
     changesData: true,
-    access: ofCard,
+    access: ofCardWrite,
     handle: ({ db, params }) => {
       const cardId = numberParam(params, 0);
       deleteEmptyCard(db, cardId);
@@ -189,25 +195,26 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/items'),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params, body }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
       const attachmentIds = attachmentIdsOf(body);
+      requireAttachmentsWithinReach(db, reach, cardId, attachmentIds);
       const requestId = optionalRequestId(body, 'requestId') ?? null;
       inTransaction(db, () => {
         if (requestId !== null && planItemOfRequest(db, cardId, requestId) !== null) return;
         const text = stepTextOf(db, cardId, body, attachmentIds);
         addPlanItem(db, cardId, text, userAuthor, attachmentIds, requestId);
       });
-      return created(getCardView(db, cardId));
+      return created(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'PATCH',
     pattern: cardRoute(`/items/${id}`),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params, body }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
       const itemId = numberParam(params, 1);
       const text = optionalNonEmptyText(body, 'text');
@@ -218,15 +225,15 @@ export const apiRoutes: readonly Route[] = [
         if (text !== undefined) editPlanItem(db, cardId, position, text, userAuthor);
         if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor);
       });
-      return ok(getCardView(db, cardId));
+      return ok(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'POST',
     pattern: cardRoute(`/items/${id}/move`),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params, body }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
       const itemId = numberParam(params, 1);
       const placement = itemPlacementOf(body);
@@ -234,40 +241,40 @@ export const apiRoutes: readonly Route[] = [
         const to = positionOfPlacement(db, cardId, itemId, placement);
         movePlanItem(db, cardId, positionOfItem(db, cardId, itemId), to);
       });
-      return ok(getCardView(db, cardId));
+      return ok(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'DELETE',
     pattern: cardRoute(`/items/${id}`),
     changesData: true,
-    access: ofCard,
-    handle: async ({ db, env, processes, sends, params }) => {
+    access: ofCardWrite,
+    handle: async ({ db, reach, env, processes, sends, params }) => {
       const cardId = numberParam(params, 0);
       const sessionNotice = await deleteStepTellingSession(
         { db, env, processes, sends },
         cardId,
         numberParam(params, 1),
       );
-      return ok({ ...getCardView(db, cardId), sessionNotice });
+      return ok({ ...viewOf(db, reach, cardId), sessionNotice });
     },
   },
   {
     method: 'POST',
     pattern: cardRoute(`/items/${id}/restore`),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
       restorePlanItem(db, cardId, numberParam(params, 1));
-      return ok(getCardView(db, cardId));
+      return ok(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'POST',
     pattern: cardRoute(`/items/${id}/question`),
     changesData: false,
-    access: ofCard,
+    access: ofCardWrite,
     handle: async ({ db, env, processes, sends, params, body }) =>
       ok(
         await askAboutStep(
@@ -282,7 +289,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/send'),
     changesData: true,
-    access: ofCard,
+    access: ofCardWrite,
     handle: async ({ db, env, processes, sends, params, body }) =>
       ok(
         await sendStepsToSession(
@@ -296,7 +303,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/refresh-plan'),
     changesData: false,
-    access: ofCard,
+    access: ofCardWrite,
     handle: async ({ db, env, processes, sends, params }) =>
       ok(await askSessionToRefreshPlan({ db, env, processes, sends }, numberParam(params, 0))),
   },
@@ -304,45 +311,46 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/notes'),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params, body }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
       const attachmentIds = attachmentIdsOf(body);
+      requireAttachmentsWithinReach(db, reach, cardId, attachmentIds);
       const requestId = optionalRequestId(body, 'requestId') ?? null;
       inTransaction(db, () => {
         if (requestId !== null && noteOfRequest(db, cardId, requestId) !== null) return;
         addNote(db, cardId, userAuthor, noteBodyOf(body, attachmentIds), attachmentIds, requestId);
       });
-      return created(getCardView(db, cardId));
+      return created(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'DELETE',
     pattern: cardRoute(`/notes/${id}`),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
       deleteNote(db, cardId, numberParam(params, 1));
-      return ok(getCardView(db, cardId));
+      return ok(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'POST',
     pattern: cardRoute(`/notes/${id}/restore`),
     changesData: true,
-    access: ofCard,
-    handle: ({ db, params }) => {
+    access: ofCardWrite,
+    handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
       restoreNote(db, cardId, numberParam(params, 1));
-      return ok(getCardView(db, cardId));
+      return ok(viewOf(db, reach, cardId));
     },
   },
   {
     method: 'POST',
     pattern: cardRoute('/sessions'),
     changesData: true,
-    access: ofCard,
+    access: ofCardWrite,
     handle: (context) => {
       const { db, params, body } = context;
       const resume = optionalSessionId(body, 'resume') ?? null;
@@ -374,9 +382,12 @@ export const apiRoutes: readonly Route[] = [
     handle: (context) => {
       if (context.query.get('scope') !== 'machine') {
         return ok(
-          listLiveSessions(context.db, requireKnownSpace(context)).filter((summary) =>
-            seesSession(context.reach, summary.session.id),
-          ),
+          listLiveSessions(context.db, {
+            ...requireKnownSpace(context),
+            ...(context.reach.kind === 'limited'
+              ? { onlySessionIds: [...context.reach.sessionIds] }
+              : {}),
+          }),
         );
       }
       if (context.reach.kind === 'limited') {
@@ -426,7 +437,8 @@ export const apiRoutes: readonly Route[] = [
     pattern: /^\/api\/sessions\/([^/]+)\/card$/,
     changesData: true,
     access: ofSession,
-    handle: ({ db, params }) => createSessionCard(db, sessionIdParam(params, 0, 'session')),
+    handle: ({ db, reach, params }) =>
+      createSessionCard(db, reach, sessionIdParam(params, 0, 'session')),
   },
   {
     method: 'POST',
@@ -477,7 +489,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'PUT',
     pattern: /^\/api\/sessions\/([^/]+)\/claude-args$/,
     changesData: true,
-    access: ofSession,
+    access: ofOwnSession,
     handle: (context) =>
       saveSessionClaudeArgs(
         context,
@@ -502,12 +514,16 @@ export const apiRoutes: readonly Route[] = [
   },
 ];
 
-function createSessionCard(db: DatabaseSync, sessionId: string): RouteResult {
+function viewOf(db: DatabaseSync, reach: Reach, cardId: number): CardView {
+  return cardViewWithinReach(reach, getCardView(db, cardId));
+}
+
+function createSessionCard(db: DatabaseSync, reach: Reach, sessionId: string): RouteResult {
   try {
-    return created(createCardForSession(db, sessionId));
+    return created(cardViewWithinReach(reach, createCardForSession(db, sessionId)));
   } catch (error) {
     if (error instanceof SessionAlreadyHasCard) {
-      return { status: 409, body: getCardView(db, error.cardId) };
+      return { status: 409, body: viewOf(db, reach, error.cardId) };
     }
     throw error;
   }
@@ -532,9 +548,9 @@ function createUserCard(db: DatabaseSync, body: JsonObject, reach: Reach): CardV
       description,
       createdBy: 'user',
       items,
-      ...(reach.kind === 'limited' ? { createdByDevice: reach.deviceId } : {}),
+      ...(reach.deviceId === null ? {} : { createdByDevice: reach.deviceId }),
     });
-    return getCardView(db, card.id);
+    return viewOf(db, reach, card.id);
   });
 }
 

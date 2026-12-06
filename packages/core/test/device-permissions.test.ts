@@ -7,7 +7,8 @@ import { createCard } from '../src/cards.ts';
 import {
   devicePermissionsOf,
   fullAccess,
-  liveSessionCountOfDevice,
+  liveSessionIdsOfCard,
+  liveSessionsOfDevice,
   reachOfDevice,
   setDevicePermissions,
 } from '../src/device-permissions.ts';
@@ -147,7 +148,7 @@ describe('what a limited device reaches', () => {
     expect([...reach.sessionIds]).toEqual(['mine']);
   });
 
-  it('reaches chosen sessions, their cards and the later sessions on those cards only when it sees selected sessions', () => {
+  it('reaches exactly the chosen sessions and their cards, never the other sessions on those cards', () => {
     const db = tempDatabase();
     const deviceId = pairedDevice(db);
     const chosenCard = cardOf(db);
@@ -161,9 +162,18 @@ describe('what a limited device reaches', () => {
     });
     const reach = reachOfDevice(db, deviceId, selected);
     expect([...reach.cardIds]).toEqual([chosenCard]);
-    expect([...reach.sessionIds].sort()).toEqual(['chosen', 'cleared']);
+    expect([...reach.sessionIds]).toEqual(['chosen']);
     const own = reachOfDevice(db, deviceId, { ...selected, sees: 'own' });
     expect(own.sessionIds.size).toBe(0);
+  });
+
+  it('lists the live sessions on a card', () => {
+    const db = tempDatabase();
+    const cardId = cardOf(db);
+    sessionOnCard(db, 'a', cardId);
+    sessionOnCard(db, 'b', cardId);
+    setSessionState(db, 'b', 'ended');
+    expect(liveSessionIdsOfCard(db, cardId)).toEqual(['a']);
   });
 
   it('counts the live sessions a device created, not the ended ones or anyone else', () => {
@@ -174,9 +184,12 @@ describe('what a limited device reaches', () => {
     sessionOnCard(db, 'one', own);
     sessionOnCard(db, 'two', own);
     sessionOnCard(db, 'theirs', cardOf(db, other));
-    expect(liveSessionCountOfDevice(db, deviceId)).toBe(2);
+    expect(liveSessionsOfDevice(db, deviceId).map((live) => live.sessionId)).toEqual([
+      'one',
+      'two',
+    ]);
     setSessionState(db, 'two', 'ended');
-    expect(liveSessionCountOfDevice(db, deviceId)).toBe(1);
+    expect(liveSessionsOfDevice(db, deviceId)).toEqual([{ sessionId: 'one', tmuxTarget: null }]);
   });
 });
 

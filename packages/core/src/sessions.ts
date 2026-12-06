@@ -359,11 +359,14 @@ export function cardOfSession(db: DatabaseSync, sessionId: string): Card {
 
 export interface SessionFilter {
   readonly spaceId?: number;
+  readonly onlySessionIds?: readonly string[];
 }
 
 export function listLiveSessions(db: DatabaseSync, filter: SessionFilter = {}): SessionSummary[] {
   const inSpace =
     filter.spaceId === undefined ? '' : `AND ${spaceMembershipSql('project_path', '?')}`;
+  const onlyChosen =
+    filter.onlySessionIds === undefined ? '' : 'AND session.id IN (SELECT value FROM json_each(?))';
   return db
     .prepare(
       `SELECT * FROM (
@@ -376,12 +379,15 @@ export function listLiveSessions(db: DatabaseSync, filter: SessionFilter = {}): 
          FROM session
          JOIN project ON project.id = session.project_id
          LEFT JOIN card ON card.id = session.card_id
-         WHERE session.state != 'ended'
+         WHERE session.state != 'ended' ${onlyChosen}
        )
        WHERE rank_in_card = 1 ${inSpace}
        ORDER BY last_activity_at DESC, session_order DESC`,
     )
-    .all(...(filter.spaceId === undefined ? [] : [filter.spaceId]))
+    .all(
+      ...(filter.onlySessionIds === undefined ? [] : [JSON.stringify(filter.onlySessionIds)]),
+      ...(filter.spaceId === undefined ? [] : [filter.spaceId]),
+    )
     .map((row) => ({
       session: toSession(row),
       projectName: column.text(row, 'project_name'),

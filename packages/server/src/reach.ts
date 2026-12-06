@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   AttachmentNotFound,
+  AttachmentNotPending,
   CardNotFound,
   type DeviceReach,
   devicePermissionsOf,
@@ -9,20 +10,30 @@ import {
   getAttachment,
   getCard,
   getSession,
+  liveSessionIdsOfCard,
   reachOfDevice,
   SessionNotFound,
+  sessionCreatedByDevice,
 } from '@tracker/core';
-import type { DevicePermissions, Project } from '@tracker/core/types';
+import type {
+  CardSummary,
+  CardView,
+  DevicePermissions,
+  Project,
+  Session,
+} from '@tracker/core/types';
 import type { Requester } from './guard.ts';
 import { HttpError } from './http-json.ts';
 
 export type Reach =
-  | { readonly kind: 'everything' }
+  | { readonly kind: 'everything'; readonly deviceId: number | null }
   | ({
       readonly kind: 'limited';
       readonly deviceId: number;
       readonly permissions: DevicePermissions;
     } & DeviceReach);
+
+export type LimitedReach = Extract<Reach, { kind: 'limited' }>;
 
 export type ReachAccess =
   | 'full-access'
@@ -30,13 +41,18 @@ export type ReachAccess =
   | 'filtered-by-reach'
   | 'starts-sessions'
   | { readonly session: number }
+  | { readonly ownSession: number }
   | { readonly card: number }
+  | { readonly cardWrite: number }
   | { readonly attachment: number };
 
-export const everything: Reach = { kind: 'everything' };
+export const everything: Reach = { kind: 'everything', deviceId: null };
 
 export const notForThisDevice = 'This device has no access to that';
 export const cannotStartSessions = 'This device cannot start sessions';
+export const cardShared =
+  'Another session works on this card, so this device may only read it until that session ends';
+export const notItsSession = 'This device may change that only on the sessions it started';
 
 export function reachOfRequester(db: DatabaseSync, requester: Requester): Reach {
   if (requester.kind !== 'remote' || requester.deviceId === null) return everything;
@@ -45,7 +61,7 @@ export function reachOfRequester(db: DatabaseSync, requester: Requester): Reach 
 
 export function reachOfDeviceId(db: DatabaseSync, deviceId: number): Reach {
   const permissions = devicePermissionsOf(db, deviceId);
-  if (permissions.access === 'full') return everything;
+  if (permissions.access === 'full') return { kind: 'everything', deviceId };
   return { kind: 'limited', deviceId, permissions, ...reachOfDevice(db, deviceId, permissions) };
 }
 
@@ -75,19 +91,90 @@ export function guardReach(
     return;
   }
   if ('session' in access) {
-    const sessionId = params[access.session] ?? '';
-    if (!reach.sessionIds.has(sessionId)) throw new SessionNotFound(sessionId);
+    requireSession(reach, params[access.session] ?? '');
+    return;
+  }
+  if ('ownSession' in access) {
+    const sessionId = params[access.ownSession] ?? '';
+    requireSession(reach, sessionId);
+    if (!sessionCreatedByDevice(db, sessionId, reach.deviceId)) {
+      throw new HttpError(403, notItsSession, 'not-its-session');
+    }
     return;
   }
   if ('card' in access) {
-    const cardId = Number(params[access.card]);
-    if (!reach.cardIds.has(cardId)) throw new CardNotFound(cardId);
+    requireCard(reach, Number(params[access.card]));
+    return;
+  }
+  if ('cardWrite' in access) {
+    const cardId = Number(params[access.cardWrite]);
+    requireCard(reach, cardId);
+    if (liveSessionIdsOfCard(db, cardId).some((sessionId) => !reach.sessionIds.has(sessionId))) {
+      throw new HttpError(403, cardShared, 'card-shared');
+    }
     return;
   }
   const attachmentId = Number(params[access.attachment]);
   if (!reach.cardIds.has(getAttachment(db, attachmentId).cardId)) {
     throw new AttachmentNotFound(attachmentId);
   }
+}
+
+function requireSession(reach: LimitedReach, sessionId: string): void {
+  if (!reach.sessionIds.has(sessionId)) throw new SessionNotFound(sessionId);
+}
+
+function requireCard(reach: LimitedReach, cardId: number): void {
+  if (!reach.cardIds.has(cardId)) throw new CardNotFound(cardId);
+}
+
+export function requireSeenSession(reach: Reach, sessionId: string): void {
+  if (reach.kind === 'limited') requireSession(reach, sessionId);
+}
+
+export function requireAttachmentsWithinReach(
+  db: DatabaseSync,
+  reach: Reach,
+  cardId: number,
+  attachmentIds: readonly number[],
+): void {
+  if (reach.kind === 'everything') return;
+  for (const attachmentId of attachmentIds) {
+    let attachedTo: number;
+    try {
+      attachedTo = getAttachment(db, attachmentId).cardId;
+    } catch (error) {
+      if (error instanceof AttachmentNotFound) continue;
+      throw error;
+    }
+    if (!reach.cardIds.has(attachedTo)) {
+      throw new AttachmentNotPending(cardId, attachmentId, 'unknown');
+    }
+  }
+}
+
+export function cardViewWithinReach(reach: Reach, view: CardView): CardView {
+  if (reach.kind === 'everything') return view;
+  const question =
+    view.question !== null && reach.sessionIds.has(view.question.sessionId) ? view.question : null;
+  return {
+    ...view,
+    sessions: view.sessions.filter((session) => reach.sessionIds.has(session.id)),
+    question,
+  };
+}
+
+function seenOrNull(reach: LimitedReach, session: Session | null): Session | null {
+  return session !== null && reach.sessionIds.has(session.id) ? session : null;
+}
+
+export function cardSummaryWithinReach(reach: Reach, summary: CardSummary): CardSummary {
+  if (reach.kind === 'everything') return summary;
+  return {
+    ...summary,
+    latestSession: seenOrNull(reach, summary.latestSession),
+    currentSession: seenOrNull(reach, summary.currentSession),
+  };
 }
 
 export function requireStartsSessions(reach: Reach): void {

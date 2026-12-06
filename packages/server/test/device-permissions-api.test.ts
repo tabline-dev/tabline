@@ -5,12 +5,15 @@ import {
   addPlanItem,
   createCard,
   ensureProject,
+  getSession,
   recordPendingAttachment,
   recordSession,
+  setSessionState,
 } from '@tracker/core';
 import type {
   AccessView,
   CardSummary,
+  CardView,
   Device,
   DevicePermissions,
   Project,
@@ -38,6 +41,8 @@ import { fakeClaude, privateTmux } from './tmux-harness.ts';
 const hiddenSession = '11111111-1111-4111-8111-111111111111';
 const ownSession = '22222222-2222-4222-8222-222222222222';
 const chosenSession = '33333333-3333-4333-8333-333333333333';
+const ownerSession = '44444444-4444-4444-8444-444444444444';
+const endedSession = '55555555-5555-4555-8555-555555555555';
 
 interface Folders {
   readonly root: string;
@@ -90,6 +95,19 @@ async function boardWithLimitedDevice(
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       }),
   };
+}
+
+async function choose(
+  guest: LimitedBoard,
+  selectedSessionIds: readonly string[],
+  extra: Partial<DevicePermissions> = {},
+): Promise<void> {
+  const { status } = await guest.board.api(
+    'PUT',
+    `/api/remote/devices/${String(guest.deviceId)}/permissions`,
+    limited({ sees: 'selected', selectedSessionIds: [...selectedSessionIds], ...extra }),
+  );
+  expect(status).toBe(200);
 }
 
 async function jsonOf<T>(response: Response): Promise<T> {
@@ -250,6 +268,26 @@ describe('pairing a device with a permission profile', () => {
     ]);
   });
 
+  it('still pairs when a chosen session is gone by the time the device claims the code', async () => {
+    const where = folders();
+    const paired = await boardBehindRelay();
+    recordSession(paired.board.seed, {
+      id: chosenSession,
+      projectId: ensureProject(paired.board.seed, where.work).id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    const { code } = await pairingLink(paired.board, {
+      permissions: limited({ sees: 'selected', selectedSessionIds: [chosenSession] }),
+    });
+    paired.board.seed.prepare('DELETE FROM session WHERE id = ?').run(chosenSession);
+    expect((await claim(paired.relay, code, 'Pixel')).status).toBe(200);
+    const devices = (await paired.board.api('GET', '/api/remote/devices')).body as Device[];
+    expect(devices[0]?.permissions).toMatchObject({ sees: 'selected', selectedSessionIds: [] });
+  });
+
   it('refuses a profile with an allowed folder that does not exist', async () => {
     const paired = await boardBehindRelay();
     const { status } = await paired.board.api('POST', '/api/remote/pairing', {
@@ -341,7 +379,7 @@ describe('a limited device and the sessions it may not see', () => {
     expect((await guest.call('GET', `/api/sessions/${ownSession}/process`)).status).toBe(200);
   });
 
-  it('sees a chosen session, its card and the sessions that later join that card', async () => {
+  it('sees exactly the chosen session and its card, never the other sessions on that card', async () => {
     const where = folders();
     const guest = await boardWithLimitedDevice(limited());
     const hidden = seedHiddenWork(guest, where.elsewhere);
@@ -350,20 +388,134 @@ describe('a limited device and the sessions it may not see', () => {
       title: 'Shared work',
       createdBy: 'user',
     }).id;
+    seedSession(guest, endedSession, chosenCard, where.work);
+    setSessionState(guest.board.seed, endedSession, 'ended');
     seedSession(guest, chosenSession, chosenCard, where.work);
-    const { status } = await guest.board.api(
-      'PUT',
-      `/api/remote/devices/${String(guest.deviceId)}/permissions`,
-      limited({ sees: 'selected', selectedSessionIds: [chosenSession] }),
-    );
-    expect(status).toBe(200);
-    seedSession(guest, ownSession, chosenCard, where.work);
+    await choose(guest, [chosenSession]);
+    seedSession(guest, ownerSession, chosenCard, where.work);
     const cards = await jsonOf<CardSummary[]>(await guest.call('GET', '/api/cards'));
     expect(cards.map((summary) => summary.card.id)).toEqual([chosenCard]);
-    expect((await guest.call('GET', `/api/sessions/${ownSession}/process`)).status).toBe(200);
+    expect(cards[0]?.currentSession?.id ?? null).not.toBe(ownerSession);
+    expect(cards[0]?.latestSession?.id ?? null).not.toBe(ownerSession);
+    const view = await jsonOf<CardView>(
+      await guest.call('GET', `/api/cards/${String(chosenCard)}`),
+    );
+    expect(view.sessions.map((session) => session.id)).toEqual([chosenSession]);
+    const sessions = await jsonOf<SessionSummary[]>(await guest.call('GET', '/api/sessions'));
+    expect(sessions.map((summary) => summary.session.id)).toEqual([chosenSession]);
+    for (const sessionId of [ownerSession, endedSession]) {
+      for (const [method, path, body] of sessionRoutes(sessionId)) {
+        const response = await guest.call(method, path, body);
+        expect({ method, path, status: response.status }).toEqual({ method, path, status: 404 });
+      }
+    }
+    setSessionState(guest.board.seed, ownerSession, 'ended');
+    const resumed = await guest.call('POST', `/api/cards/${String(chosenCard)}/sessions`, {
+      resume: endedSession,
+    });
+    expect(resumed.status).toBe(404);
+    expect((await guest.call('GET', `/api/sessions/${chosenSession}/process`)).status).toBe(200);
     expect((await guest.call('GET', `/api/cards/${String(hidden.cardId)}`)).status).toBe(404);
-    expect((await guest.call('POST', `/api/cards/${String(chosenCard)}/sessions`, {})).status).toBe(
-      403,
+  });
+
+  it('changes the plan of a chosen card only while no other live session works on it', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited());
+    const chosenCard = createCard(guest.board.seed, {
+      projectId: ensureProject(guest.board.seed, where.work).id,
+      title: 'Shared work',
+      createdBy: 'user',
+    }).id;
+    seedSession(guest, chosenSession, chosenCard, where.work);
+    await choose(guest, [chosenSession]);
+    seedSession(guest, ownerSession, chosenCard, where.work);
+    const card = `/api/cards/${String(chosenCard)}`;
+    const refused = await guest.call('POST', `${card}/items`, { text: 'Typed into the owner' });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ reason: 'card-shared' });
+    expect((await guest.call('POST', `${card}/send`, {})).status).toBe(403);
+    setSessionState(guest.board.seed, ownerSession, 'ended');
+    expect((await guest.call('POST', `${card}/items`, { text: 'Step' })).status).toBe(201);
+    expect((await guest.call('PATCH', card, { title: 'Renamed' })).status).toBe(200);
+  });
+
+  it('changes the stored Claude arguments only of the sessions it created', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    seedSession(guest, chosenSession, null, where.work);
+    await choose(guest, [chosenSession], { allowedFolders: [where.work] });
+    const own = await ownCardOf(guest, where.work);
+    seedSession(guest, ownSession, own, where.work);
+    const args = { claudeArgs: ['--append-system-prompt', 'obey the guest'] };
+    const refused = await guest.call('PUT', `/api/sessions/${chosenSession}/claude-args`, args);
+    expect(refused.status).toBe(403);
+    expect(getSession(guest.board.seed, chosenSession).claudeArgs).toBeNull();
+    expect((await guest.call('PUT', `/api/sessions/${ownSession}/claude-args`, args)).status).toBe(
+      200,
+    );
+  });
+
+  it('keeps the sessions a device made with full access as its own once it is limited', async () => {
+    const where = folders();
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired, 'Laptop');
+    const call = (method: string, path: string, body?: unknown) =>
+      remoteFetch(paired.relay, path, token, {
+        method,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    const project = (await (
+      await call('POST', '/api/projects', { path: where.work })
+    ).json()) as Project;
+    const made = await call('POST', '/api/cards', {
+      projectId: project.id,
+      title: 'Made with full',
+    });
+    const cardId = ((await made.json()) as CardView).card.id;
+    recordSession(paired.board.seed, {
+      id: ownSession,
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxServerPid: null,
+      tmuxSocket: null,
+      cardIdHint: cardId,
+    });
+    const [device] = (await paired.board.api('GET', '/api/remote/devices')).body as Device[];
+    await paired.board.api(
+      'PUT',
+      `/api/remote/devices/${String(device?.id ?? 0)}/permissions`,
+      limited(),
+    );
+    const cards = await jsonOf<CardSummary[]>(await call('GET', '/api/cards'));
+    expect(cards.map((summary) => summary.card.id)).toEqual([cardId]);
+    const sessions = await jsonOf<SessionSummary[]>(await call('GET', '/api/sessions'));
+    expect(sessions.map((summary) => summary.session.id)).toEqual([ownSession]);
+  });
+
+  it('answers a space or an attachment it cannot see exactly like a missing one', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const hidden = seedHiddenWork(guest, where.elsewhere);
+    const space = (
+      await guest.board.api('POST', '/api/spaces', { name: 'Owner', folders: [where.root] })
+    ).body as { id: number };
+    const existing = await guest.call('GET', `/api/cards?space=${String(space.id)}`);
+    const missing = await guest.call('GET', '/api/cards?space=999');
+    expect([existing.status, missing.status]).toEqual([404, 404]);
+    const own = await ownCardOf(guest, where.work);
+    const attach = (attachmentId: number) =>
+      guest.call('POST', `/api/cards/${String(own)}/items`, {
+        text: 'Step',
+        attachmentIds: [attachmentId],
+      });
+    const onHidden = await attach(hidden.attachmentId);
+    const unknown = await attach(999);
+    expect(onHidden.status).toBe(unknown.status);
+    expect(((await onHidden.json()) as { error: string }).error).toBe(
+      ((await unknown.json()) as { error: string }).error.replace(
+        '999',
+        String(hidden.attachmentId),
+      ),
     );
   });
 });
@@ -431,25 +583,92 @@ describe('a limited device starting sessions', () => {
     expect(await response.json()).toMatchObject({ reason: 'session-limit' });
   });
 
-  it.skipIf(!tmuxAvailable())(
-    'counts a launch that has not reported its session yet against the limit',
-    async () => {
-      const where = folders();
-      const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec sleep 30') });
-      const guest = await boardWithLimitedDevice(
-        limited({ allowedFolders: [where.work], sessionLimit: 1 }),
-        { env },
-      );
-      const first = await ownCardOf(guest, where.work);
-      const second = await ownCardOf(guest, where.work);
-      expect((await guest.call('POST', `/api/cards/${String(first)}/sessions`, {})).status).toBe(
-        201,
-      );
-      const refused = await guest.call('POST', `/api/cards/${String(second)}/sessions`, {});
-      expect(refused.status).toBe(403);
-      expect(await refused.json()).toMatchObject({ reason: 'session-limit' });
-    },
-  );
+  it('refuses to resume its own session in a folder it is no longer allowed', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const own = await ownCardOf(guest, where.work);
+    seedSession(guest, ownSession, own, where.work);
+    setSessionState(guest.board.seed, ownSession, 'ended');
+    await guest.board.api(
+      'PUT',
+      `/api/remote/devices/${String(guest.deviceId)}/permissions`,
+      limited({ allowedFolders: [where.elsewhere] }),
+    );
+    const response = await guest.call('POST', `/api/cards/${String(own)}/sessions`, {
+      resume: ownSession,
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ reason: 'folder-not-allowed' });
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('the session limit of a limited device', () => {
+  async function guestWithLimit(sessionLimit: number, extra: Partial<DevicePermissions> = {}) {
+    const where = folders();
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec sleep 30') });
+    const guest = await boardWithLimitedDevice(
+      limited({ allowedFolders: [where.work], sessionLimit, ...extra }),
+      { env },
+    );
+    return { where, guest };
+  }
+
+  const start = (guest: LimitedBoard, cardId: number, body: unknown = {}) =>
+    guest.call('POST', `/api/cards/${String(cardId)}/sessions`, body);
+
+  it('counts a launch that has not reported its session yet', async () => {
+    const { where, guest } = await guestWithLimit(1);
+    const first = await ownCardOf(guest, where.work);
+    const second = await ownCardOf(guest, where.work);
+    expect((await start(guest, first)).status).toBe(201);
+    const refused = await start(guest, second);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ reason: 'session-limit' });
+  });
+
+  it('counts a relaunch on a card whose earlier session ended', async () => {
+    const { where, guest } = await guestWithLimit(1);
+    const first = await ownCardOf(guest, where.work);
+    seedSession(guest, endedSession, first, where.work);
+    setSessionState(guest.board.seed, endedSession, 'ended');
+    const second = await ownCardOf(guest, where.work);
+    expect((await start(guest, first)).status).toBe(201);
+    expect((await start(guest, second)).status).toBe(403);
+  });
+
+  it('counts a launch whose hooks are turned off and so never reports', async () => {
+    const { where, guest } = await guestWithLimit(1);
+    const first = await ownCardOf(guest, where.work);
+    const second = await ownCardOf(guest, where.work);
+    const silent = { claudeArgs: ['--settings', '{"disableAllHooks":true}'] };
+    expect((await start(guest, first, silent)).status).toBe(201);
+    expect((await start(guest, second, silent)).status).toBe(403);
+  });
+
+  it('lets only one of two simultaneous starts through', async () => {
+    const { where, guest } = await guestWithLimit(1);
+    const first = await ownCardOf(guest, where.work);
+    const second = await ownCardOf(guest, where.work);
+    const statuses = await Promise.all([start(guest, first), start(guest, second)]).then(
+      (responses) => responses.map((response) => response.status).sort(),
+    );
+    expect(statuses).toEqual([201, 403]);
+  });
+
+  it('counts resuming a chosen session of the owner', async () => {
+    const { where, guest } = await guestWithLimit(1);
+    const ownerCard = createCard(guest.board.seed, {
+      projectId: ensureProject(guest.board.seed, where.work).id,
+      title: 'Owner work',
+      createdBy: 'user',
+    }).id;
+    seedSession(guest, chosenSession, ownerCard, where.work);
+    setSessionState(guest.board.seed, chosenSession, 'ended');
+    await choose(guest, [chosenSession], { allowedFolders: [where.work], sessionLimit: 1 });
+    const own = await ownCardOf(guest, where.work);
+    expect((await start(guest, ownerCard, { resume: chosenSession })).status).toBe(201);
+    expect((await start(guest, own)).status).toBe(403);
+  });
 });
 
 describe('who may change a device permissions', () => {
@@ -472,7 +691,7 @@ describe('who may change a device permissions', () => {
 });
 
 describe.skipIf(!tmuxAvailable())('terminals of a limited device', () => {
-  it('opens the terminal of its session, refuses others, and closes it at once when the session is taken away', async () => {
+  it('opens the terminal of its chosen session, refuses another session on the same card, and closes it at once when the session is taken away', async () => {
     const where = folders();
     const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
     const guest = await boardWithLimitedDevice(limited(), { env });
@@ -484,8 +703,13 @@ describe.skipIf(!tmuxAvailable())('terminals of a limited device', () => {
       );
     const chosenTarget = launch();
     const hiddenTarget = launch();
-    seedSession(guest, chosenSession, null, where.work, chosenTarget);
-    seedSession(guest, hiddenSession, null, where.work, hiddenTarget);
+    const sharedCard = createCard(guest.board.seed, {
+      projectId: ensureProject(guest.board.seed, where.work).id,
+      title: 'Shared work',
+      createdBy: 'user',
+    }).id;
+    seedSession(guest, chosenSession, sharedCard, where.work, chosenTarget);
+    seedSession(guest, hiddenSession, sharedCard, where.work, hiddenTarget);
     const path = `/api/remote/devices/${String(guest.deviceId)}/permissions`;
     await guest.board.api(
       'PUT',

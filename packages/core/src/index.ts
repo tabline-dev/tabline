@@ -46,11 +46,12 @@ export {
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
   cardCreatedByDevice,
-  cardsWithoutSessionOfDevice,
   type DeviceReach,
   devicePermissionsOf,
   fullAccess,
-  liveSessionCountOfDevice,
+  type LiveSessionOfDevice,
+  liveSessionIdsOfCard,
+  liveSessionsOfDevice,
   reachOfDevice,
   sessionCreatedByDevice,
   setDevicePermissions,

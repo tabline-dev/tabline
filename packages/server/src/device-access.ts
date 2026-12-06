@@ -5,6 +5,7 @@ import {
   activeDeviceHashes,
   addDevice,
   fullAccess,
+  isTracked,
   listDevices,
   markDeviceSeen,
   revokeDevice,
@@ -105,7 +106,12 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
       addDevice(db, {
         name: profile.name ?? deviceNameOf(name),
         tokenHash: hashOfToken(token),
-        permissions: profile.permissions,
+        permissions: {
+          ...profile.permissions,
+          selectedSessionIds: profile.permissions.selectedSessionIds.filter((sessionId) =>
+            isTracked(db, sessionId),
+          ),
+        },
       });
       return token;
     },

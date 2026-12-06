@@ -56,7 +56,7 @@ import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './ht
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
-import { guardReach, type Reach, reachOfRequester, seesCard, seesSession } from './reach.ts';
+import { guardReach, type Reach, reachOfRequester, seesSession } from './reach.ts';
 import { startReconciling } from './reconcile.ts';
 import {
   createRelayServer,
@@ -73,6 +73,7 @@ import {
 import { onlyOnBoardMachine } from './remote-api.ts';
 import { findRoute, type RouteAccess, type ServedFile } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
+import type { DeviceLaunches } from './session-allowance.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
@@ -152,6 +153,7 @@ interface Setup {
   readonly launches: KeyedLock;
   readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
+  readonly deviceLaunches: DeviceLaunches;
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
   readonly userHome: string;
@@ -313,6 +315,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     launches: createKeyedLock(),
     sends,
     cardLaunches: new Map(),
+    deviceLaunches: new Map(),
     machineSessions: createMachineSessionScanner(
       options.claudeProjectsFolder ?? claudeProjectsFolder(env, userHome),
     ),
@@ -456,9 +459,7 @@ function terminalWithinReach(setup: Setup, reach: Reach, query: URLSearchParams)
   if (sessionId !== null) return seesSession(reach, sessionId);
   const target = query.get('target');
   if (target === null) return false;
-  for (const [cardId, launched] of setup.cardLaunches) {
-    if (launched === target && seesCard(reach, cardId)) return true;
-  }
+  if (setup.deviceLaunches.get(reach.deviceId)?.has(target) === true) return true;
   return [...reach.sessionIds].some((visible) => tmuxTargetOf(setup.db, visible) === target);
 }
 
@@ -567,6 +568,7 @@ async function dispatch(
     launches: setup.launches,
     sends: setup.sends,
     cardLaunches: setup.cardLaunches,
+    deviceLaunches: setup.deviceLaunches,
     machineSessions: setup.machineSessions,
     machineScanWaitMs: setup.machineScanWaitMs,
     userHome: setup.userHome,

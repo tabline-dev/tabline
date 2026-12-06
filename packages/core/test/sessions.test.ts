@@ -550,6 +550,17 @@ describe('listLiveSessions', () => {
       'loose-b',
     ]);
   });
+
+  it('ranks only the chosen sessions, so a chosen session shows even when a newer one shares its card', () => {
+    const { db, card, sighting } = setup();
+    recordSession(db, sighting({ id: 'chosen', cardIdHint: card.id }));
+    recordSession(db, sighting({ id: 'newer', cardIdHint: card.id }));
+    setActivity(db, 'chosen', '2026-12-01T10:00:00.000Z');
+    setActivity(db, 'newer', '2026-12-01T12:00:00.000Z');
+    expect(
+      listLiveSessions(db, { onlySessionIds: ['chosen'] }).map((summary) => summary.session.id),
+    ).toEqual(['chosen']);
+  });
 });
 
 describe('createCardForSession', () => {

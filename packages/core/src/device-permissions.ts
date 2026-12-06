@@ -142,8 +142,7 @@ export function reachOfDevice(
            WHERE session.card_id IS NOT NULL
        )
        SELECT 'card' AS kind, card_id AS id FROM cards
-       UNION ALL SELECT 'session', session_id FROM allowed
-       UNION ALL SELECT 'session', session.id FROM session JOIN cards ON cards.card_id = session.card_id`,
+       UNION ALL SELECT 'session', session_id FROM allowed`,
     )
     .all(deviceId);
   const sessionIds = new Set<string>();
@@ -155,27 +154,29 @@ export function reachOfDevice(
   return { sessionIds, cardIds };
 }
 
-export function liveSessionCountOfDevice(db: DatabaseSync, deviceId: number): number {
-  const row = db
-    .prepare(
-      `SELECT count(*) AS live FROM device_created_session
-       JOIN session ON session.id = device_created_session.session_id
-       WHERE device_created_session.device_id = ? AND session.state != 'ended'`,
-    )
-    .get(deviceId);
-  return column.integer(
-    column.requireRow(row, () => new TypeError('Counting returned no row')),
-    'live',
-  );
+export interface LiveSessionOfDevice {
+  readonly sessionId: string;
+  readonly tmuxTarget: string | null;
 }
 
-export function cardsWithoutSessionOfDevice(db: DatabaseSync, deviceId: number): number[] {
+export function liveSessionsOfDevice(db: DatabaseSync, deviceId: number): LiveSessionOfDevice[] {
   return db
     .prepare(
-      `SELECT card_id FROM device_created_card
-       WHERE device_id = ? AND NOT EXISTS (
-         SELECT 1 FROM session WHERE session.card_id = device_created_card.card_id)`,
+      `SELECT session.id, session.tmux_target FROM device_created_session
+       JOIN session ON session.id = device_created_session.session_id
+       WHERE device_created_session.device_id = ? AND session.state != 'ended'
+       ORDER BY session.id`,
     )
     .all(deviceId)
-    .map((row) => column.integer(row, 'card_id'));
+    .map((row) => ({
+      sessionId: column.text(row, 'id'),
+      tmuxTarget: column.nullableText(row, 'tmux_target'),
+    }));
+}
+
+export function liveSessionIdsOfCard(db: DatabaseSync, cardId: number): string[] {
+  return db
+    .prepare("SELECT id FROM session WHERE card_id = ? AND state != 'ended' ORDER BY id")
+    .all(cardId)
+    .map((row) => column.text(row, 'id'));
 }

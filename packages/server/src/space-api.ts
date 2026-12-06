@@ -5,6 +5,7 @@ import {
   getSpace,
   listSpaces,
   resolveSpaceFolders,
+  SpaceNotFound,
   updateSpace,
 } from '@tracker/core';
 import {
@@ -23,6 +24,9 @@ const spaceRoute = /^\/api\/spaces\/([1-9][0-9]{0,14})$/;
 
 export function requireKnownSpace(context: RouteContext): { spaceId?: number } {
   const filter = spaceFilterOf(context.query);
+  if (filter.spaceId !== undefined && context.reach.kind === 'limited') {
+    throw new SpaceNotFound(filter.spaceId);
+  }
   if (filter.spaceId !== undefined) getSpace(context.db, filter.spaceId);
   return filter;
 }
