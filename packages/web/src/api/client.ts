@@ -530,8 +530,13 @@ async function launch<T extends Launched>(path: string, body: object): Promise<T
   return launched;
 }
 
-export function startSession(cardId: number, resume: string | null): Promise<Launched> {
-  return launch(`${cardPath(cardId)}/sessions`, resume === null ? {} : { resume });
+export function startSession(
+  cardId: number,
+  resume: string | null,
+  claudeArgs: readonly string[] = [],
+): Promise<Launched> {
+  const body = resume !== null ? { resume } : claudeArgs.length > 0 ? { claudeArgs } : {};
+  return launch(`${cardPath(cardId)}/sessions`, body);
 }
 
 function sessionPath(sessionId: string): string {
@@ -585,6 +590,15 @@ export function endSession(sessionId: string): Promise<Session> {
 
 export function setSessionIcon(sessionId: string, icon: string | null): Promise<Session> {
   return request('PUT', `${sessionPath(sessionId)}/icon`, { icon }) as Promise<Session>;
+}
+
+export function setSessionClaudeArgs(
+  sessionId: string,
+  claudeArgs: readonly string[],
+): Promise<Session> {
+  return request('PUT', `${sessionPath(sessionId)}/claude-args`, {
+    claudeArgs,
+  }) as Promise<Session>;
 }
 
 export function pauseSession(sessionId: string): Promise<Session> {

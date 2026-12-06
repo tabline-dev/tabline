@@ -2,6 +2,7 @@ import type { CardSummary } from '@tracker/core/types';
 import { endSession, pauseSession, setSessionIcon, updateCard } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
 import { terminalActionOf } from '../terminal-action.ts';
+import { SessionClaudeArguments } from './SessionClaudeArguments.tsx';
 import { SessionSettings } from './SessionSettings.tsx';
 import { SessionTelegramSection } from './SessionTelegramSection.tsx';
 
@@ -49,6 +50,9 @@ export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsPro
             }
       }
     >
+      {namedSession !== null && (
+        <SessionClaudeArguments sessionId={namedSession.id} claudeArgs={namedSession.claudeArgs} />
+      )}
       {namedSession !== null && <SessionTelegramSection sessionId={namedSession.id} />}
     </SessionSettings>
   );

@@ -76,7 +76,7 @@ const knownProjects: readonly Project[] = [
 function renderPicker(options: PickerOptions = {}) {
   const onOpenCard = vi.fn();
   const onClose = vi.fn();
-  render(
+  const { unmount } = render(
     <SessionPicker
       sessions={options.sessions === undefined ? sessions : options.sessions}
       openCardIds={options.openCardIds ?? [1]}
@@ -90,7 +90,7 @@ function renderPicker(options: PickerOptions = {}) {
       onClose={onClose}
     />,
   );
-  return { onOpenCard, onClose };
+  return { onOpenCard, onClose, unmount };
 }
 
 const input = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Find a session' });
@@ -476,6 +476,7 @@ describe('SessionPicker with all sessions on this machine', () => {
 
 describe('SessionPicker new session form', () => {
   beforeEach(() => {
+    localStorage.clear();
     for (const mock of Object.values(client)) mock.mockReset();
     client.createCard.mockResolvedValue({ card: { id: 12 } });
     client.updateCard.mockResolvedValue({ card: { id: 12 } });
@@ -486,6 +487,8 @@ describe('SessionPicker new session form', () => {
   const name = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Session name' });
   const start = () => screen.getByRole('button', { name: 'Start' });
   const openForm = () => userEvent.click(screen.getByRole('button', { name: 'New session' }));
+  const claudeArguments = () =>
+    screen.getByRole<HTMLInputElement>('textbox', { name: 'Claude arguments' });
 
   it('offers New session above the search field, even with sessions listed', () => {
     renderPicker();
@@ -558,7 +561,80 @@ describe('SessionPicker new session form', () => {
     expect(client.addProject).not.toHaveBeenCalled();
     expect(client.createCard).toHaveBeenCalledWith({ projectId: 2, title: 'Fix login' });
     expect(client.updateCard).toHaveBeenCalledWith(12, { status: 'in_progress' });
-    expect(client.startSession).toHaveBeenCalledWith(12, null);
+    expect(client.startSession).toHaveBeenCalledWith(12, null, []);
+  });
+
+  it('passes the Claude arguments, split like a shell, to the new session', async () => {
+    const { onOpenCard } = renderPicker();
+    await openForm();
+    expect(claudeArguments().value).toBe('');
+    await userEvent.type(name(), 'Plan it');
+    await userEvent.type(
+      claudeArguments(),
+      `--model opus --append-system-prompt "Be brief" --name 'my app'`,
+    );
+    await userEvent.click(start());
+    await waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(12);
+    });
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [
+      '--model',
+      'opus',
+      '--append-system-prompt',
+      'Be brief',
+      '--name',
+      'my app',
+    ]);
+  });
+
+  it('says what is wrong with the Claude arguments and starts nothing until fixed', async () => {
+    renderPicker();
+    await openForm();
+    await userEvent.type(name(), 'Broken');
+    await userEvent.type(claudeArguments(), `--model 'opus`);
+    expect(screen.getByText('Close the single quote')).toBeDefined();
+    expect(claudeArguments().getAttribute('aria-invalid')).toBe('true');
+    await userEvent.click(start());
+    expect(client.createCard).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(claudeArguments());
+    await userEvent.clear(claudeArguments());
+    await userEvent.type(claudeArguments(), '--resume abc');
+    expect(
+      screen.getByText('The board resumes and continues sessions itself; remove --resume'),
+    ).toBeDefined();
+    await userEvent.clear(claudeArguments());
+    expect(claudeArguments().getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('fills in the Claude arguments last used in the same folder', async () => {
+    const first = renderPicker();
+    await openForm();
+    await userEvent.type(name(), 'First');
+    await userEvent.type(claudeArguments(), '--model opus');
+    await userEvent.click(start());
+    await waitFor(() => {
+      expect(first.onOpenCard).toHaveBeenCalledWith(12);
+    });
+    first.unmount();
+    renderPicker();
+    await openForm();
+    expect(claudeArguments().value).toBe('--model opus');
+    await userEvent.clear(folder());
+    await userEvent.type(folder(), '/work/alpha');
+    expect(claudeArguments().value).toBe('');
+    await userEvent.clear(folder());
+    await userEvent.type(folder(), '/work/beta/');
+    expect(claudeArguments().value).toBe('--model opus');
+  });
+
+  it('keeps Claude arguments typed by hand when the folder changes', async () => {
+    localStorage.setItem('tracker.claudeArgumentsByFolder', '{"/work/alpha":"--model sonnet"}');
+    renderPicker();
+    await openForm();
+    await userEvent.type(claudeArguments(), '--verbose');
+    await userEvent.clear(folder());
+    await userEvent.type(folder(), '/work/alpha');
+    expect(claudeArguments().value).toBe('--verbose');
   });
 
   it('adds a folder that is not a project yet before making the card', async () => {

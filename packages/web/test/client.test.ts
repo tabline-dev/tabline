@@ -14,6 +14,7 @@ const {
   claimDevice,
   continueSession,
   endSession,
+  setSessionClaudeArgs,
   setSessionIcon,
   createCard,
   createCardForSession,
@@ -219,6 +220,30 @@ describe('client requests', () => {
       headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
       body: '{"icon":"🧪"}',
     });
+  });
+
+  it('stores the Claude arguments of a session', async () => {
+    answer(200, { id: 's1', claudeArgs: ['--model', 'opus'] });
+    await setSessionClaudeArgs('s1', ['--model', 'opus']);
+    expect(fetchMock).toHaveBeenCalledWith('/api/sessions/s1/claude-args', {
+      method: 'PUT',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: '{"claudeArgs":["--model","opus"]}',
+    });
+  });
+
+  it('starts a new session with Claude arguments only when there are some', async () => {
+    answer(201, { target: 'trk-1', sessionId: null });
+    await startSession(1, null, ['--model', 'opus']);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{"claudeArgs":["--model","opus"]}' }),
+    );
+    await startSession(1, null, []);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{}' }),
+    );
   });
 
   it('asks the server to continue a paused session', async () => {

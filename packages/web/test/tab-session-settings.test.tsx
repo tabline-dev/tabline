@@ -8,6 +8,7 @@ const client = vi.hoisted(() => ({
   pauseSession: vi.fn(() => Promise.resolve({})),
   endSession: vi.fn(() => Promise.resolve({})),
   setSessionIcon: vi.fn(() => Promise.resolve({})),
+  setSessionClaudeArgs: vi.fn(() => Promise.resolve({})),
   getTelegramStatus: vi.fn(() => new Promise(() => undefined)),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
 }));
@@ -36,6 +37,7 @@ const runningSession = {
   contextPercent: null,
   costUsd: null,
   icon: null,
+  claudeArgs: ['--model', 'opus', '--append-system-prompt', 'Be brief'],
 } as unknown as Session;
 
 function summaryOf(
@@ -98,6 +100,9 @@ function renderTabs(summary: CardSummary = summaryOf(1, 'Rate limiter', runningS
     />,
   );
 }
+
+const argumentsField = () =>
+  screen.getByRole<HTMLInputElement>('textbox', { name: 'Claude arguments' });
 
 const gearOf = (title: string) =>
   screen.getByRole('button', { name: `Session settings of ${title}` });
@@ -220,6 +225,70 @@ describe('session settings on an editor tab', () => {
     await userEvent.click(gearOf('Rate limiter'));
     await userEvent.click(screen.getByRole('button', { name: 'Icon 1 🚀' }));
     expect(client.setSessionIcon).toHaveBeenCalledWith('s1', '🚀');
+  });
+
+  it('shows the Claude arguments of the session and when they apply', async () => {
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    expect(argumentsField().value).toBe(`--model opus --append-system-prompt 'Be brief'`);
+    expect(
+      screen.getByText('Applies the next time the session starts (Restart / Resume).'),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Save arguments' })).toHaveProperty('disabled', true);
+  });
+
+  it('saves edited Claude arguments of the session', async () => {
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.clear(argumentsField());
+    await userEvent.type(argumentsField(), '--model sonnet --name "two words"');
+    await userEvent.click(screen.getByRole('button', { name: 'Save arguments' }));
+    expect(client.setSessionClaudeArgs).toHaveBeenCalledWith('s1', [
+      '--model',
+      'sonnet',
+      '--name',
+      'two words',
+    ]);
+  });
+
+  it('saves the Claude arguments with Enter', async () => {
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.clear(argumentsField());
+    await userEvent.type(argumentsField(), '--verbose{Enter}');
+    expect(client.setSessionClaudeArgs).toHaveBeenCalledWith('s1', ['--verbose']);
+  });
+
+  it('refuses to save Claude arguments it cannot read and says why', async () => {
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.type(argumentsField(), ' --continue');
+    expect(
+      screen.getByText('The board resumes and continues sessions itself; remove --continue'),
+    ).toBeDefined();
+    expect(argumentsField().getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Save arguments' })).toHaveProperty('disabled', true);
+    await userEvent.type(argumentsField(), '{Enter}');
+    expect(client.setSessionClaudeArgs).not.toHaveBeenCalled();
+  });
+
+  it('shows why the board refused the Claude arguments', async () => {
+    client.setSessionClaudeArgs.mockRejectedValueOnce(new Error('Session s1 is not known'));
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.type(argumentsField(), ' --verbose{Enter}');
+    expect((await screen.findByRole('alert')).textContent).toBe('Session s1 is not known');
+  });
+
+  it('says when the board does not know how the session was started', async () => {
+    renderTabs(summaryOf(1, 'Rate limiter', { ...runningSession, claudeArgs: null }));
+    await userEvent.click(gearOf('Rate limiter'));
+    expect(argumentsField().value).toBe('');
+    expect(
+      screen.getByText(
+        'The board does not know the arguments this session started with. Applies the next time the session starts (Restart / Resume).',
+      ),
+    ).toBeDefined();
   });
 
   it('offers no icon on a card that never had a session', async () => {

@@ -4048,8 +4048,18 @@ button.status-item:hover {
   color: var(--muted);
 }
 
-.new-session .new-session-outside {
+.new-session .new-session-outside,
+.new-session .new-session-hint {
   margin: 0;
+}
+
+.new-session-hint {
+  font-size: 0.8125rem;
+}
+
+.new-session-field .new-session-arguments,
+.session-arguments-field input {
+  font-family: var(--mono);
 }
 
 .new-session .picker-error {
@@ -4366,6 +4376,25 @@ button.status-item:hover {
 
 .session-settings-threshold input[type="number"] {
   width: 4.5rem;
+}
+
+.session-arguments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.session-arguments-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+  font-size: 0.875rem;
+}
+
+.session-arguments .error {
+  margin: 0;
 }
 
 .session-settings-hint {

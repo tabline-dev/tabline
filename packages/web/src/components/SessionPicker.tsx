@@ -1,3 +1,4 @@
+import { parseClaudeArguments } from '@tracker/core/claude-arguments';
 import type { MachineSession, Project, SessionSummary, Space } from '@tracker/core/types';
 import {
   type KeyboardEvent,
@@ -10,6 +11,10 @@ import {
 } from 'react';
 import { resumeMachineSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import {
+  rememberClaudeArguments,
+  rememberedClaudeArgumentsOf,
+} from '../workbench/claude-arguments-memory.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
@@ -65,11 +70,19 @@ function NewSessionForm({
 }: NewSessionFormProps) {
   const [folder, setFolder] = useState(defaultFolder);
   const [name, setName] = useState('');
+  const [argumentsText, setArgumentsText] = useState(() =>
+    rememberedClaudeArgumentsOf(defaultFolder),
+  );
+  const [argumentsTyped, setArgumentsTyped] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
   const launch = useAction();
   const starting = useRef(false);
   const progress = useRef(freshProgress());
   const suggestionsId = useId();
+  const argumentsHintId = useId();
+  const argumentsErrorId = useId();
+  const argumentsField = useRef<HTMLInputElement>(null);
+  const claudeArguments = parseClaudeArguments(argumentsText);
   const focusName = useCallback((element: HTMLInputElement | null) => {
     element?.focus();
   }, []);
@@ -80,10 +93,23 @@ function NewSessionForm({
       title === '' ? 'Name the session.' : folder.trim() === '' ? 'Choose a folder.' : null;
     setMissing(missingField);
     if (missingField !== null) return;
+    if (!claudeArguments.ok) {
+      argumentsField.current?.focus();
+      return;
+    }
+    const { args } = claudeArguments;
     starting.current = true;
     launch.perform(async () => {
       try {
-        onStarted(await startNamedSession(folder, title, projects ?? [], progress.current));
+        const cardId = await startNamedSession(
+          folder,
+          title,
+          projects ?? [],
+          progress.current,
+          args,
+        );
+        rememberClaudeArguments(folder, argumentsText);
+        onStarted(cardId);
       } finally {
         starting.current = false;
       }
@@ -113,6 +139,7 @@ function NewSessionForm({
           spellCheck={false}
           onChange={(event) => {
             setFolder(event.target.value);
+            if (!argumentsTyped) setArgumentsText(rememberedClaudeArgumentsOf(event.target.value));
             progress.current = freshProgress();
           }}
         />
@@ -138,6 +165,34 @@ function NewSessionForm({
           }}
         />
       </label>
+      <label className="new-session-field">
+        <span>Claude arguments</span>
+        <input
+          ref={argumentsField}
+          className="new-session-arguments"
+          value={argumentsText}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          placeholder="--model opus --permission-mode plan"
+          aria-invalid={!claudeArguments.ok}
+          aria-describedby={
+            claudeArguments.ok ? argumentsHintId : `${argumentsErrorId} ${argumentsHintId}`
+          }
+          onChange={(event) => {
+            setArgumentsText(event.target.value);
+            setArgumentsTyped(true);
+          }}
+        />
+      </label>
+      {!claudeArguments.ok && (
+        <p id={argumentsErrorId} className="picker-error error">
+          {claudeArguments.error}
+        </p>
+      )}
+      <p id={argumentsHintId} className="picker-note new-session-hint">
+        Optional. Passed to claude as typed; quotes group words.
+      </p>
       {problem !== null && (
         <p role="alert" className="picker-error error">
           {problem}
