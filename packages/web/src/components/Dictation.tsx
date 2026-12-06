@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { appendSpoken } from '../workbench/dictation.ts';
 import type { Dictation } from '../workbench/use-dictation.ts';
 
@@ -43,7 +43,16 @@ export function dictatedField(dictation: Dictation, text: string): DictatedField
   };
 }
 
-export function DictateButton({ dictation }: { readonly dictation: Dictation }) {
+export function keepFocusWhereItIs(event: MouseEvent<HTMLElement>): void {
+  event.preventDefault();
+}
+
+export interface DictateButtonProps {
+  readonly dictation: Dictation;
+  readonly keepsFieldFocused?: boolean;
+}
+
+export function DictateButton({ dictation, keepsFieldFocused = false }: DictateButtonProps) {
   const label = dictation.listening ? 'Stop dictation' : 'Dictate';
   return (
     <button
@@ -52,6 +61,9 @@ export function DictateButton({ dictation }: { readonly dictation: Dictation }) 
       aria-label={label}
       title={label}
       onClick={dictation.toggle}
+      {...(keepsFieldFocused
+        ? { onPointerDown: keepFocusWhereItIs, onMouseDown: keepFocusWhereItIs }
+        : {})}
       onKeyDown={stopDictationOnEscape(dictation)}
     >
       <MicrophoneIcon />

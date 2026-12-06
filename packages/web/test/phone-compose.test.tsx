@@ -6,7 +6,7 @@ import type { UploadFile } from '../src/attachment-uploads.ts';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
-import { emulateScreenWidth } from './screen-width.ts';
+import { emulateScreenWidth, emulateTouchScreen } from './screen-width.ts';
 
 const checklistHandlers = {
   sendable: false,
@@ -78,11 +78,13 @@ function rowButtonNames(): string[] {
 describe('the compose row on a phone', () => {
   beforeEach(() => {
     emulateScreenWidth(390);
+    emulateTouchScreen(true);
     offerSpeechRecognition();
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    emulateTouchScreen(false);
     emulateScreenWidth(1200);
   });
 
@@ -166,6 +168,44 @@ describe('the compose row on a phone', () => {
     expect(onAdd).toHaveBeenCalledWith('Ship it', []);
   });
 
+  it('keeps the keyboard up when send is pressed, so the field never loses focus', async () => {
+    renderNotes();
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    await userEvent.type(field, 'Seen on iOS');
+    const send = screen.getByRole('button', { name: 'Add note' });
+    expect(fireEvent.pointerDown(send)).toBe(false);
+    expect(fireEvent.mouseDown(send)).toBe(false);
+    await userEvent.click(send);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('keeps the field focused when the microphone is pressed', async () => {
+    renderNotes();
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    await userEvent.click(field);
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('returns focus to the field after adding from the send button by keyboard', async () => {
+    const onAdd = renderNotes();
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    await userEvent.type(field, 'Seen on iOS');
+    screen.getByRole('button', { name: 'Add note' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', []);
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('adds a note on Enter in a narrow window without a touch screen', async () => {
+    emulateTouchScreen(false);
+    const onAdd = renderNotes();
+    const field = screen.getByRole('textbox', { name: 'New note' });
+    expect(field.closest('.compose-row')).not.toBeNull();
+    await userEvent.type(field, 'Seen{Enter}');
+    expect(onAdd).toHaveBeenCalledWith('Seen', []);
+  });
+
   it('shows a disabled send button where the browser cannot dictate', async () => {
     vi.stubGlobal('webkitSpeechRecognition', undefined);
     render(<PlanChecklist items={[]} {...checklistHandlers} onAdd={vi.fn()} />);
@@ -181,11 +221,13 @@ describe('the compose field on a wide screen', () => {
     emulateScreenWidth(1200);
   });
 
-  it('keeps the text Add step button inside the field and Enter adding a note', async () => {
+  it('keeps the text Add note button in the field and adds a note on Enter', async () => {
     const onAdd = renderNotes();
     const field = screen.getByRole('textbox', { name: 'New note' });
     expect(field.closest('.compose-row')).toBeNull();
-    await userEvent.type(field, 'Seen{Enter}');
+    await userEvent.type(field, 'Seen');
+    expect(screen.getByRole('button', { name: 'Add note' }).textContent).toBe('Add note');
+    await userEvent.type(field, '{Enter}');
     expect(onAdd).toHaveBeenCalledWith('Seen', []);
   });
 });

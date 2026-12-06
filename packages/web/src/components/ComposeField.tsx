@@ -1,13 +1,14 @@
-import { type Ref, useState } from 'react';
+import { type Ref, useCallback, useRef, useState } from 'react';
 import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
 import { useDictation } from '../workbench/use-dictation.ts';
-import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useCoarsePointer, usePhoneScreen } from '../workbench/use-screen.ts';
 import { AttachButton, attachableFieldProps, PendingUploadList } from './Attachments.tsx';
 import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
 import {
   DictateButton,
   DictationNotice,
   dictatedField,
+  keepFocusWhereItIs,
   stopDictationOnEscape,
 } from './Dictation.tsx';
 
@@ -25,8 +26,6 @@ export interface ComposeFieldProps {
 function SendIcon() {
   return (
     <svg
-      width="20"
-      height="20"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -52,6 +51,16 @@ export function ComposeField({
   ref,
 }: ComposeFieldProps) {
   const phone = usePhoneScreen();
+  const touch = useCoarsePointer();
+  const fieldElement = useRef<HTMLTextAreaElement | null>(null);
+  const keepField = useCallback(
+    (element: HTMLTextAreaElement | null) => {
+      fieldElement.current = element;
+      if (typeof ref === 'function') ref(element);
+      else if (ref !== null) ref.current = element;
+    },
+    [ref],
+  );
   const [text, setText] = useState('');
   const files = usePendingUploads(onUpload);
   const attachable = onUpload !== undefined;
@@ -64,18 +73,21 @@ export function ComposeField({
     const cleaned = cleanText(dictated.value);
     if (!files.canSave(cleaned)) return;
     dictation.commitInterim();
+    const form = fieldElement.current?.form;
+    const focusWasInForm = form?.contains(document.activeElement) === true;
     onAdd(cleaned, files.attachmentIds).then(
       () => {
         setText('');
         files.clear();
+        if (focusWasInForm) fieldElement.current?.focus();
       },
       () => undefined,
     );
   };
-  const newlineOnEnter = phone && multiline;
+  const newlineOnEnter = phone && touch && multiline;
   const field = (
     <AutoGrowTextArea
-      ref={ref}
+      ref={keepField}
       aria-label={label}
       placeholder={placeholder}
       className={`compose-field${!phone && offersAdd ? ' compose-field-with-button' : ''}${dictated.className}`}
@@ -109,7 +121,7 @@ export function ComposeField({
           {attachable && <AttachButton onFiles={files.add} />}
           {field}
           {microphoneShown ? (
-            <DictateButton dictation={dictation} />
+            <DictateButton dictation={dictation} keepsFieldFocused />
           ) : (
             <button
               type="submit"
@@ -117,6 +129,8 @@ export function ComposeField({
               aria-label={submitLabel}
               title={files.blockedReason ?? submitLabel}
               disabled={!offersAdd || !savable}
+              onPointerDown={keepFocusWhereItIs}
+              onMouseDown={keepFocusWhereItIs}
             >
               <SendIcon />
             </button>
