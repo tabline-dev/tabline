@@ -278,4 +278,19 @@ describe('useTabs in another view', () => {
     expect(result.current.tabs).toEqual({ open: [3], active: 3 });
     expect(window.location.hash).toBe('#dashboard');
   });
+
+  it('leaves an address that has just named another view when a tab opens before the view follows it', () => {
+    const { result, rerender } = renderHook(({ view }) => useTabs(view), {
+      initialProps: { view: 'sessions' as ViewName },
+    });
+    window.history.replaceState(null, '', '/board#remote/telegram');
+    act(() => {
+      result.current.openCard(7);
+    });
+    expect(window.location.hash).toBe('#remote/telegram');
+    rerender({ view: 'remote' });
+    expect(window.location.hash).toBe('#remote/telegram');
+    rerender({ view: 'sessions' });
+    expect(window.location.hash).toBe('#card/7');
+  });
 });

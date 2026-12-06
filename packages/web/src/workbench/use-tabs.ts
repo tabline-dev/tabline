@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { readStored, writeStored } from './stored.ts';
 import {
   everySpaceKey,
@@ -9,7 +17,13 @@ import {
   type TabsState,
   tabsReducer,
 } from './tabs.ts';
-import { hashAfterChange, hashOfView, replaceAddressHash, type ViewName } from './view.ts';
+import {
+  hashAfterChange,
+  hashOfView,
+  replaceAddressHash,
+  type ViewName,
+  viewFromHash,
+} from './view.ts';
 
 const tabsKey = 'tracker.tabs';
 
@@ -56,7 +70,12 @@ export function useTabs(view: ViewName = 'sessions', place: TabsPlace = {}): Tab
   useEffect(() => {
     writeStored(tabsKey, JSON.stringify(state));
   }, [state]);
+  const viewInAddress = useRef<ViewName | null>(null);
   useEffect(() => {
+    const viewChanged = viewInAddress.current !== view;
+    viewInAddress.current = view;
+    const addressIsAhead = viewFromHash(window.location.hash) !== view;
+    if (!viewChanged && addressIsAhead) return;
     replaceAddressHash(hashOfView(view, tabs.active, window.location.hash));
   }, [view, tabs.active]);
   const openAddressed = useEffectEvent((cardId: number) => {
