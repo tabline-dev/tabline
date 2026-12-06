@@ -1,8 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
-import { type CSSProperties, useContext, useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
@@ -24,7 +23,6 @@ import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { scrollSpeedSetting, terminalKeysSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
-import { TerminalToolsSlot } from '../workbench/terminal-tools-slot.ts';
 import { useArmedControl } from '../workbench/use-armed-control.ts';
 import { useCoarsePointer } from '../workbench/use-screen.ts';
 import { TerminalKeyRow, TerminalKeysToggle } from './TerminalKeyRow.tsx';
@@ -175,7 +173,6 @@ export function TerminalView({
   const touch = useCoarsePointer();
   const keysShown = useStoredSetting(terminalKeysSetting);
   const keyRowId = useId();
-  const toolsSlot = useContext(TerminalToolsSlot);
   const control = useArmedControl();
   const { isArmed: controlArmed, release: releaseControl } = control;
   const pressKeyRowKey = useRef<((key: KeyRowKey) => void) | null>(null);
@@ -348,9 +345,8 @@ export function TerminalView({
           aria-label="Terminal"
           style={backgroundStyleOf(appearance)}
         />
-        {touch && toolsSlot === null && keysToggle}
+        {touch && keysToggle}
       </div>
-      {touch && toolsSlot !== null && createPortal(keysToggle, toolsSlot)}
       {touch && keysShown && (
         <TerminalKeyRow
           id={keyRowId}

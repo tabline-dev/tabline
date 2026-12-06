@@ -172,7 +172,6 @@ function setHostSize(host: Element, width: number, height: number): void {
 }
 
 const { TerminalView } = await import('../src/components/TerminalView.tsx');
-const { TerminalToolsSlot } = await import('../src/workbench/terminal-tools-slot.ts');
 
 function sizeOf(socket: FakeSocket | undefined): { cols: string | null; rows: string | null } {
   const url = new URL(socket?.url ?? 'ws://unset');
@@ -878,24 +877,7 @@ describe('TerminalView key row', () => {
     expect(screen.queryByRole('group', { name: 'Terminal keys' })).toBeNull();
   });
 
-  it('puts the toggle in the slot the pane offers instead of over the terminal', () => {
-    emulateTouchScreen(true);
-    const slot = document.createElement('div');
-    document.body.append(slot);
-    const { container } = render(
-      <TerminalToolsSlot value={slot}>
-        <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />
-      </TerminalToolsSlot>,
-    );
-    expect(slot.contains(keysToggle())).toBe(true);
-    expect(container.querySelector('.terminal-stage')?.contains(keysToggle())).toBe(false);
-    fireEvent.click(keysToggle());
-    expect(screen.getByRole('group', { name: 'Terminal keys' })).toBeDefined();
-    cleanup();
-    slot.remove();
-  });
-
-  it('keeps the toggle over the terminal when the pane offers no slot', () => {
+  it('keeps the toggle over the terminal', () => {
     const { key } = touchTerminal({ keysShown: false });
     expect(key).toBeDefined();
     expect(document.querySelector('.terminal-stage')?.contains(keysToggle())).toBe(true);

@@ -1,7 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useContext } from 'react';
-import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActivityBar } from '../src/components/ActivityBar.tsx';
 import { CardPanes } from '../src/components/CardPanes.tsx';
@@ -13,7 +11,6 @@ import {
   withPhonePane,
 } from '../src/workbench/pane-layout.ts';
 import { paneLayoutSetting, phonePanesSetting } from '../src/workbench/settings.ts';
-import { TerminalToolsSlot } from '../src/workbench/terminal-tools-slot.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
 const planPane = () => screen.getByRole('region', { name: 'Plan pane', hidden: true });
@@ -51,13 +48,6 @@ function placeDefaultPanes() {
   placePane(terminalPane(), { left: 400, top: 0, width: 600, height: 600 });
 }
 
-function SlotWatcher() {
-  const slot = useContext(TerminalToolsSlot);
-  return slot === null ? null : createPortal(<span>terminal tool</span>, slot);
-}
-
-const terminalTool = () => screen.queryByText('terminal tool');
-
 function renderPanes() {
   render(
     <CardPanes
@@ -74,7 +64,6 @@ function renderPanes() {
       terminalPane={(shown) => (
         <div data-testid="terminal-body" data-shown={String(shown)}>
           <input aria-label="terminal input" />
-          <SlotWatcher />
         </div>
       )}
     />,
@@ -523,11 +512,10 @@ describe('CardPanes', () => {
       expect(notesPane().querySelector('.pane-title-bar')).toBeNull();
     });
 
-    it('offers the terminal no slot, so its tools stay inside the terminal pane', async () => {
+    it('gives the Terminal pane no title bar', async () => {
       emulateScreenWidth(390);
       renderPanes();
       await userEvent.click(paneSwitch('Terminal'));
-      expect(terminalTool()).toBeNull();
       expect(terminalPane().querySelector('.pane-title-bar')).toBeNull();
     });
 
@@ -554,11 +542,6 @@ describe('CardPanes', () => {
       expect(screen.queryByRole('group', { name: 'Shown pane' })).toBeNull();
       expect(mainSplitter().getAttribute('aria-orientation')).toBe('vertical');
     });
-  });
-
-  it('offers the terminal no slot for its tools on a wide screen', () => {
-    renderPanes();
-    expect(terminalTool()).toBeNull();
   });
 
   it('puts the plan tools in the Plan title bar right after the title, before the pane buttons', () => {
