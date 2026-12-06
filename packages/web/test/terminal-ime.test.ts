@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { followImeTyping, keystrokesBetween } from '../src/terminal-ime.ts';
 import {
   createGboard,
+  pastedTextOf,
   screenLineOf,
   typedWord,
   userSentence,
@@ -24,11 +25,11 @@ describe('keystrokesBetween', () => {
   });
 
   it('erases back to where a replaced word differs, then types the rest of the new word', () => {
-    expect(keystrokesBetween('я печатпю', 'я печатаю')).toEqual([erase, erase, 'аю']);
+    expect(keystrokesBetween('я печатпю', 'я печатаю')).toEqual([erase, erase, 'а', 'ю']);
   });
 
   it('turns a space before a comma into the comma and a space', () => {
-    expect(keystrokesBetween('текст ', 'текст, ')).toEqual([erase, ', ']);
+    expect(keystrokesBetween('текст ', 'текст, ')).toEqual([erase, ',', ' ']);
   });
 
   it('counts a character outside the basic plane as one key to erase', () => {
@@ -37,6 +38,18 @@ describe('keystrokesBetween', () => {
 
   it('never splits a character outside the basic plane when two of them share a half', () => {
     expect(keystrokesBetween('👍', '👎')).toEqual([erase, '👎']);
+  });
+
+  it('erases an emoji with a skin tone as the one character a line editor sees', () => {
+    expect(keystrokesBetween('ok 👍🏽', 'ok ')).toEqual([erase]);
+  });
+
+  it('types an emoji with a skin tone as one key', () => {
+    expect(keystrokesBetween('ok ', 'ok 👍🏽!')).toEqual(['👍🏽', '!']);
+  });
+
+  it('types each added character as its own key, as if typed one at a time', () => {
+    expect(keystrokesBetween('', '/exit')).toEqual(['/', 'e', 'x', 'i', 't']);
   });
 
   it('sends a typed line break as Enter', () => {
@@ -48,6 +61,7 @@ interface FakeXterm {
   readonly host: HTMLElement;
   readonly textarea: HTMLTextAreaElement;
   readonly seen: string[];
+  readonly pasted: string[];
 }
 
 function fakeXterm(): FakeXterm {
@@ -56,6 +70,7 @@ function fakeXterm(): FakeXterm {
   host.append(textarea);
   document.body.append(host);
   const seen: string[] = [];
+  const pasted: string[] = [];
   for (const type of [
     'keydown',
     'input',
@@ -75,27 +90,29 @@ function fakeXterm(): FakeXterm {
   textarea.addEventListener('blur', () => {
     textarea.value = '';
   });
-  return { host, textarea, seen };
+  textarea.addEventListener('paste', (event) => {
+    pasted.push(pastedTextOf(event));
+    textarea.value = '';
+    event.stopPropagation();
+  });
+  textarea.addEventListener('contextmenu', () => {
+    textarea.value = 'selected text';
+    textarea.select();
+  });
+  return { host, textarea, seen, pasted };
 }
 
 describe('followImeTyping', () => {
   let xterm: FakeXterm;
   let typed: string[];
-  let touchTyping: boolean;
   let stop: () => void;
 
   beforeEach(() => {
     xterm = fakeXterm();
     typed = [];
-    touchTyping = true;
-    stop = followImeTyping(
-      xterm.host,
-      xterm.textarea,
-      (data) => {
-        typed.push(data);
-      },
-      () => touchTyping,
-    );
+    stop = followImeTyping(xterm.host, xterm.textarea, (data) => {
+      typed.push(data);
+    });
   });
 
   afterEach(() => {
@@ -121,6 +138,7 @@ describe('followImeTyping', () => {
   it('corrects a word Gboard autocorrects on the space by erasing only where it differs', async () => {
     await createGboard(xterm.textarea).type(typedWord('печатпю', 'печатаю'));
     expect(typed.join('')).toBe('печатпю\u007f\u007fаю ');
+    expect(typed.slice(-3)).toEqual(['а', 'ю', ' ']);
   });
 
   it('moves the space after a word behind the comma Gboard puts there, without retyping the line', async () => {
@@ -128,7 +146,7 @@ describe('followImeTyping', () => {
     await gboard.type(typedWord('текст'));
     typed.length = 0;
     await gboard.type([['batch', [['deleteBack'], ['commit', ', ']]]]);
-    expect(typed).toEqual(['\u007f', ', ']);
+    expect(typed).toEqual(['\u007f', ',', ' ']);
   });
 
   it('replaces a committed word with the suggestion tapped after it', async () => {
@@ -148,7 +166,7 @@ describe('followImeTyping', () => {
         ],
       ],
     ]);
-    expect(typed).toEqual(['\u007f', '\u007f', '\u007f', '\u007f', '\u007f', 'текст ']);
+    expect(typed.join('')).toBe('\u007f\u007f\u007f\u007f\u007fтекст ');
   });
 
   it('erases a letter deleted inside the word being composed', async () => {
@@ -184,12 +202,88 @@ describe('followImeTyping', () => {
     expect(typed).toEqual(['p', 'w', 'd', ' ']);
   });
 
-  it('leaves every event to xterm and types nothing without a touch keyboard', async () => {
-    touchTyping = false;
-    await createGboard(xterm.textarea).type(typedWord('на'));
+  it('leaves a desktop input method, whose keys read Process, to xterm', async () => {
+    await createGboard(xterm.textarea).type([
+      ['desktopIme', ['compose', 'n']],
+      ['desktopIme', ['compose', 'ni']],
+      ['desktopIme', ['commit', '你']],
+    ]);
     expect(typed).toEqual([]);
     expect(xterm.seen).toContain('compositionend');
     expect(xterm.seen).toContain('input');
+  });
+
+  it('leaves text that comes without an Android keyboard key, as on iOS, to xterm', async () => {
+    await createGboard(xterm.textarea).type([
+      ['withoutKey', ['commit', 'helo']],
+      ['withoutKey', ['replaceWord', 'helo', 'hello']],
+    ]);
+    expect(typed).toEqual([]);
+    expect(xterm.seen.filter((type) => type === 'input')).toHaveLength(2);
+  });
+
+  it('keeps following Gboard edits that arrive without a key once Gboard has typed', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type(typedWord('helo'));
+    await gboard.type([['withoutKey', ['replaceWord', 'helo', 'hello']]]);
+    expect(screenLineOf(typed)).toBe('hello ');
+  });
+
+  it('erases and retypes a word Gboard replaces with insertReplacementText', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type(typedWord('тест'));
+    typed.length = 0;
+    await gboard.type([['replaceWord', 'тест', 'текст']]);
+    expect(typed).toEqual(['\u007f', '\u007f', '\u007f', 'к', 'с', 'т', ' ']);
+  });
+
+  it('leaves a paste to xterm, which already sent it, instead of typing it again', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type(typedWord('echo'));
+    typed.length = 0;
+    await gboard.type([['paste', 'pasted words']]);
+    expect(xterm.pasted).toEqual(['pasted words']);
+    expect(typed).toEqual([]);
+  });
+
+  it('types only the next letter after a paste, from the text the paste left behind', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type(typedWord('echo'));
+    await gboard.type([['paste', 'pasted words']]);
+    typed.length = 0;
+    await gboard.type([['compose', 'x']]);
+    expect(typed).toEqual(['x']);
+  });
+
+  it('types only the next letter after a long press puts a selection in the textarea', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type(typedWord('git'));
+    await gboard.type(typedWord('status'));
+    await gboard.type([['longPress']]);
+    typed.length = 0;
+    await gboard.type([['compose', 'x']]);
+    expect(typed).toEqual(['x']);
+  });
+
+  it('erases none of a long-press selection that Gboard types over, since it never reached the session', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type(typedWord('git'));
+    await gboard.type([['longPress']]);
+    typed.length = 0;
+    await gboard.type([
+      ['withoutKey', ['replaceWord', 'selected text', '']],
+      ['compose', 'x'],
+    ]);
+    expect(typed).toEqual(['x']);
+  });
+
+  it('still erases what Gboard typed after a long press', async () => {
+    const gboard = createGboard(xterm.textarea);
+    await gboard.type([['longPress']]);
+    await gboard.type(typedWord('ab'));
+    typed.length = 0;
+    await gboard.type([['deleteBack'], ['deleteBack'], ['deleteBack'], ['deleteBack']]);
+    expect(typed).toEqual(['\u007f', '\u007f', '\u007f']);
   });
 
   it('stops following the textarea once stopped', async () => {

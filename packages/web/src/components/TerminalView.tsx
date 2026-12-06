@@ -172,7 +172,6 @@ export function TerminalView({
   const focusRequest = useRef({ focusOnMount, onFocused });
   const [note, setNote] = useState<TerminalNote | null>(null);
   const touch = useCoarsePointer();
-  const touchTyping = useRef(touch);
   const keysShown = useStoredSetting(terminalKeysSetting);
   const keyRowId = useId();
   const control = useArmedControl();
@@ -182,7 +181,6 @@ export function TerminalView({
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
     currentReferences.current = references ?? null;
-    touchTyping.current = touch;
   });
   const { parameter, value } = attachmentOf(source);
   useEffect(() => {
@@ -244,14 +242,9 @@ export function TerminalView({
     const stopImeTyping =
       terminal.textarea === undefined
         ? () => undefined
-        : followImeTyping(
-            host,
-            terminal.textarea,
-            (data) => {
-              terminal.input(data, true);
-            },
-            () => touchTyping.current,
-          );
+        : followImeTyping(host, terminal.textarea, (data) => {
+            terminal.input(data, true);
+          });
     const binaryTyping = terminal.onBinary((data) => {
       if (isAscii(data)) pacer.push(data);
     });

@@ -1078,10 +1078,19 @@ describe('TerminalView typing on a phone keyboard', () => {
     localStorage.clear();
   });
 
-  it('leaves typing to xterm without a touch screen', async () => {
+  it('leaves a desktop input method to xterm', async () => {
+    const { gboard, sentInput } = connectedTerminal(false);
+    await gboard.type([
+      ['desktopIme', ['compose', 'n']],
+      ['desktopIme', ['commit', '你']],
+    ]);
+    expect(await sentInput()).toEqual([]);
+  });
+
+  it('follows Gboard on a device whose main pointer is a mouse, as with a phone on a desktop dock', async () => {
     const { gboard, sentInput } = connectedTerminal(false);
     await gboard.type(typedWord('ls'));
-    expect(await sentInput()).toEqual([]);
+    expect((await sentInput()).join('')).toBe('ls ');
   });
 });
 

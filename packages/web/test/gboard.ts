@@ -2,18 +2,28 @@ export type GboardEdit =
   | readonly ['compose', string]
   | readonly ['commit', string]
   | readonly ['recompose', string]
-  | readonly ['deleteBack'];
+  | readonly ['deleteBack']
+  | readonly ['replaceWord', string, string];
 
 export type GboardStep =
   | GboardEdit
   | readonly ['batch', readonly GboardEdit[]]
-  | readonly ['enter'];
+  | readonly ['enter']
+  | readonly ['paste', string]
+  | readonly ['longPress']
+  | readonly ['withoutKey', GboardEdit]
+  | readonly ['desktopIme', GboardEdit];
 
 export interface GboardTiming {
   readonly keyDownInItsOwnTask: boolean;
 }
 
 const imeKeyCode = 229;
+const pastedTexts = new WeakMap<Event, string>();
+
+export function pastedTextOf(event: Event): string {
+  return pastedTexts.get(event) ?? '';
+}
 const enterKeyCode = 13;
 
 function nextTask(): Promise<void> {
@@ -64,7 +74,16 @@ export function createGboard(textarea: HTMLTextAreaElement) {
     change('insertCompositionText', text, composition.start, composition.end, text);
     composition.end = composition.start + text.length;
   };
-  const edit = ([kind, text]: GboardEdit) => {
+  const replaceWord = (word: string, replacement: string) => {
+    const start = textarea.value.lastIndexOf(word, caret());
+    change('insertReplacementText', replacement, start, start + word.length, replacement);
+  };
+  const edit = (gboardEdit: GboardEdit) => {
+    if (gboardEdit[0] === 'replaceWord') {
+      replaceWord(gboardEdit[1], gboardEdit[2]);
+      return;
+    }
+    const [kind, text] = gboardEdit;
     if (kind === 'compose') {
       if (composition === null) {
         composition = { start: caret(), end: caret() };
@@ -86,10 +105,38 @@ export function createGboard(textarea: HTMLTextAreaElement) {
       change('deleteContentBackward', null, caret() - 1, caret(), '');
     }
   };
+  const paste = (text: string) => {
+    const event = new Event('paste', { bubbles: true, cancelable: true, composed: true });
+    pastedTexts.set(event, text);
+    if (textarea.dispatchEvent(event)) change('insertFromPaste', null, caret(), caret(), text);
+  };
+  const pressKey = (key: string, keyCode: number, then: () => void) => {
+    textarea.dispatchEvent(keyEvent('keydown', key, keyCode));
+    then();
+    textarea.dispatchEvent(keyEvent('keyup', key, keyCode));
+  };
   const step = async (gboardStep: GboardStep, timing: GboardTiming) => {
     if (gboardStep[0] === 'enter') {
-      textarea.dispatchEvent(keyEvent('keydown', 'Enter', enterKeyCode));
-      textarea.dispatchEvent(keyEvent('keyup', 'Enter', enterKeyCode));
+      pressKey('Enter', enterKeyCode, () => undefined);
+      return;
+    }
+    if (gboardStep[0] === 'paste') {
+      paste(gboardStep[1]);
+      return;
+    }
+    if (gboardStep[0] === 'longPress') {
+      textarea.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      return;
+    }
+    if (gboardStep[0] === 'withoutKey') {
+      edit(gboardStep[1]);
+      return;
+    }
+    if (gboardStep[0] === 'desktopIme') {
+      const desktopEdit = gboardStep[1];
+      pressKey('Process', imeKeyCode, () => {
+        edit(desktopEdit);
+      });
       return;
     }
     textarea.dispatchEvent(keyEvent('keydown', 'Unidentified', imeKeyCode));
