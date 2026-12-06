@@ -1,5 +1,5 @@
 import type { Project, Space } from '@tracker/core/types';
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import {
   type ScrollSpeed,
   scrollSpeeds,
@@ -33,10 +33,11 @@ import {
   settingsCategoryTitles,
 } from '../workbench/settings-search.ts';
 import { type StoredSetting, useStoredSetting } from '../workbench/stored-setting.ts';
-import { useSettingsCategory } from '../workbench/use-settings-category.ts';
+import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
-import { type SettingsCategory, settingsCategories } from '../workbench/view.ts';
+import { type SettingsCategory, settingsAddress, settingsCategories } from '../workbench/view.ts';
 import { AddProjectForm } from './AddProjectForm.tsx';
+import { CategoryEditor } from './CategoryEditor.tsx';
 import { EmptyLine } from './Page.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
@@ -418,79 +419,8 @@ function SettingsSection({
   );
 }
 
-const lastCategoryIndex = settingsCategories.length - 1;
-
-function categoryIndexAfter(key: string, index: number): number | null {
-  if (key === 'ArrowDown' || key === 'ArrowRight') return Math.min(index + 1, lastCategoryIndex);
-  if (key === 'ArrowUp' || key === 'ArrowLeft') return Math.max(index - 1, 0);
-  if (key === 'Home') return 0;
-  if (key === 'End') return lastCategoryIndex;
-  return null;
-}
-
-function CategoryTree({
-  selected,
-  matched,
-  onSelect,
-}: {
-  readonly selected: SettingsCategory;
-  readonly matched: ReadonlySet<SettingsCategory> | null;
-  readonly onSelect: (category: SettingsCategory) => void;
-}) {
-  const items = useRef(new Map<SettingsCategory, HTMLDivElement>());
-  useEffect(() => {
-    items.current.get(selected)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [selected]);
-  const moveFrom = (event: KeyboardEvent<HTMLDivElement>, index: number) => {
-    const nextIndex = categoryIndexAfter(event.key, index);
-    const next = nextIndex === null ? undefined : settingsCategories[nextIndex];
-    if (next === undefined) return;
-    event.preventDefault();
-    onSelect(next);
-    items.current.get(next)?.focus();
-  };
-  return (
-    <div className="settings-tree" role="tree" aria-label="Settings categories">
-      {settingsCategories.map((category, index) => {
-        const isSelected = category === selected;
-        const classes = [
-          'settings-tree-item',
-          isSelected ? 'settings-tree-item-selected' : '',
-          matched !== null && !matched.has(category) ? 'settings-tree-item-unmatched' : '',
-        ];
-        return (
-          <div
-            key={category}
-            ref={(element) => {
-              if (element === null) items.current.delete(category);
-              else items.current.set(category, element);
-            }}
-            role="treeitem"
-            aria-selected={isSelected}
-            tabIndex={isSelected ? 0 : -1}
-            className={classes.filter((name) => name !== '').join(' ')}
-            onClick={() => {
-              onSelect(category);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                onSelect(category);
-                return;
-              }
-              moveFrom(event, index);
-            }}
-          >
-            {settingsCategoryTitles[category]}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export function SettingsView(props: SettingsViewProps) {
-  const [category, chooseCategory] = useSettingsCategory();
+  const [category, chooseCategory] = useAddressedCategory(settingsAddress, 'appearance');
   const [query, setQuery] = useState('');
   const searching = query.trim() !== '';
   const groups: readonly SettingsGroup[] = searching
@@ -502,50 +432,43 @@ export function SettingsView(props: SettingsViewProps) {
     chooseCategory(next);
   };
   return (
-    <div className="settings-editor">
-      <nav className="settings-nav" aria-labelledby="settings-title">
-        <h1 id="settings-title" className="settings-title">
-          Settings
-        </h1>
-        <CategoryTree
-          selected={category}
-          matched={searching ? new Set(groups.map((group) => group.category)) : null}
-          onSelect={select}
+    <CategoryEditor
+      title="Settings"
+      categories={settingsCategories}
+      titles={settingsCategoryTitles}
+      selected={category}
+      matched={searching ? new Set(groups.map((group) => group.category)) : null}
+      onSelect={select}
+      bar={
+        <input
+          type="search"
+          aria-label="Search settings"
+          placeholder="Search settings"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || query === '') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery('');
+          }}
         />
-      </nav>
-      <div className="settings-main">
-        <div className="settings-search">
-          <input
-            type="search"
-            aria-label="Search settings"
-            placeholder="Search settings"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || query === '') return;
-              event.preventDefault();
-              event.stopPropagation();
-              setQuery('');
-            }}
+      }
+    >
+      {groups.length === 0 ? (
+        <EmptyLine>{`No settings match “${query.trim()}”.`}</EmptyLine>
+      ) : (
+        groups.map((group) => (
+          <SettingsSection
+            key={group.category}
+            group={group}
+            query={searching ? query : ''}
+            controls={controls}
           />
-        </div>
-        <div className="settings-list">
-          {groups.length === 0 ? (
-            <EmptyLine>{`No settings match “${query.trim()}”.`}</EmptyLine>
-          ) : (
-            groups.map((group) => (
-              <SettingsSection
-                key={group.category}
-                group={group}
-                query={searching ? query : ''}
-                controls={controls}
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </div>
+        ))
+      )}
+    </CategoryEditor>
   );
 }

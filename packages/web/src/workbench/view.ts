@@ -1,5 +1,25 @@
 export type ViewName = 'dashboard' | 'sessions' | 'remote' | 'settings' | 'profile';
 
+export interface CategoryAddress<Category extends string> {
+  readonly prefix: string;
+  readonly categories: readonly Category[];
+}
+
+export function categoryHashOf<Category extends string>(
+  address: CategoryAddress<Category>,
+  category: Category,
+): string {
+  return `${address.prefix}${category}`;
+}
+
+export function categoryFromHash<Category extends string>(
+  address: CategoryAddress<Category>,
+  hash: string,
+): Category | null {
+  const named = hash.startsWith(address.prefix) ? hash.slice(address.prefix.length) : null;
+  return address.categories.find((category) => category === named) ?? null;
+}
+
 export type RemotePanel = 'access' | 'server' | 'telegram';
 
 export interface RemoteFocusRequest {
@@ -29,21 +49,23 @@ export const settingsCategories = [
 
 export type SettingsCategory = (typeof settingsCategories)[number];
 
-const settingsPrefix = '#settings/';
+export const settingsAddress: CategoryAddress<SettingsCategory> = {
+  prefix: '#settings/',
+  categories: settingsCategories,
+};
 
 export function settingsHashOf(category: SettingsCategory): string {
-  return `${settingsPrefix}${category}`;
+  return categoryHashOf(settingsAddress, category);
 }
 
 export function settingsCategoryFromHash(hash: string): SettingsCategory | null {
-  const named = hash.startsWith(settingsPrefix) ? hash.slice(settingsPrefix.length) : null;
-  return settingsCategories.find((category) => category === named) ?? null;
+  return categoryFromHash(settingsAddress, hash);
 }
 
 export function viewFromHash(hash: string): ViewName {
   if (hash === '#dashboard') return 'dashboard';
   if (hash === '#remote' || hash.startsWith('#remote/')) return 'remote';
-  if (hash === '#settings' || hash.startsWith(settingsPrefix)) return 'settings';
+  if (hash === '#settings' || hash.startsWith(settingsAddress.prefix)) return 'settings';
   if (hash === '#profile') return 'profile';
   return 'sessions';
 }
