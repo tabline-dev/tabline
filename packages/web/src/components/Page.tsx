@@ -29,13 +29,7 @@ export interface PanelProps {
   readonly children: ReactNode;
 }
 
-export function Panel({
-  id,
-  title,
-  description,
-  actions,
-  children,
-}: PanelProps) {
+export function Panel({ id, title, description, actions, children }: PanelProps) {
   const headingId = `${id}-heading`;
   const heading = title !== undefined && (
     <h2 id={headingId} className="panel-title">
