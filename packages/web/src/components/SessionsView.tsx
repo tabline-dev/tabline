@@ -9,19 +9,29 @@ import { ShortcutList } from './ShortcutList.tsx';
 const editorPanelId = 'card-editor';
 
 interface EmptyEditorProps {
+  readonly phone: boolean;
   readonly someoneWaits: boolean;
   readonly onOpenWaiting: () => void;
   readonly ref: Ref<HTMLElement>;
 }
 
-function EmptyEditor({ someoneWaits, onOpenWaiting, ref }: EmptyEditorProps) {
+function EmptyEditor({ phone, someoneWaits, onOpenWaiting, ref }: EmptyEditorProps) {
   return (
     <section className="editor-empty" aria-label="No card open" tabIndex={-1} ref={ref}>
-      <p className="editor-empty-hint">
-        Add a session with <kbd>+</kbd> or open a card with <kbd>Ctrl+K</kbd>. Cards whose sessions
-        start or need you open by themselves.
-      </p>
-      <ShortcutList />
+      {phone ? (
+        <p className="editor-empty-hint">
+          Tap No session to add a session or open a card. Cards whose sessions start or need you
+          open by themselves.
+        </p>
+      ) : (
+        <>
+          <p className="editor-empty-hint">
+            Add a session with <kbd>+</kbd> or open a card with <kbd>Ctrl+K</kbd>. Cards whose
+            sessions start or need you open by themselves.
+          </p>
+          <ShortcutList />
+        </>
+      )}
       {someoneWaits && (
         <button type="button" onClick={onOpenWaiting}>
           Open next that needs you
@@ -113,7 +123,12 @@ export function SessionsView({
         />
       )}
       {active === null ? (
-        <EmptyEditor ref={emptyEditor} someoneWaits={someoneWaits} onOpenWaiting={onOpenWaiting} />
+        <EmptyEditor
+          ref={emptyEditor}
+          phone={phone}
+          someoneWaits={someoneWaits}
+          onOpenWaiting={onOpenWaiting}
+        />
       ) : (
         <div
           className="editor-body"

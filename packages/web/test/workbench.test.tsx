@@ -1392,6 +1392,15 @@ describe('Workbench on a phone', () => {
     ).toEqual(['Open another session…', 'Open a card…']);
   });
 
+  it('points at the No session header instead of + and keyboard shortcuts without a session', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    const empty = within(editor()).getByRole('region', { name: 'No card open' });
+    expect(empty.textContent).toContain('Tap No session to add a session or open a card.');
+    expect(within(empty).queryByText('+')).toBeNull();
+    expect(within(empty).queryByText('Alt+W')).toBeNull();
+  });
+
   it('opens the session picker from the switcher in its place', async () => {
     render(<Workbench />);
     await cardsLoaded();
