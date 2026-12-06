@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fullAccess } from '../src/device-permissions.ts';
 import {
   activeDeviceHashes,
   addDevice,
@@ -22,6 +23,7 @@ describe('paired devices', () => {
         name: 'iPhone Safari',
         createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) as unknown,
         lastSeenAt: null,
+        permissions: fullAccess,
       },
     ]);
   });

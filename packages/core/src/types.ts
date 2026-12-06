@@ -384,11 +384,32 @@ export interface PairingLink {
   readonly expiresAt: string;
 }
 
+export const deviceAccessLevels = ['full', 'limited'] as const;
+export type DeviceAccessLevel = (typeof deviceAccessLevels)[number];
+
+export const deviceSessionReaches = ['own', 'selected'] as const;
+export type DeviceSessionReach = (typeof deviceSessionReaches)[number];
+
+export interface DevicePermissions {
+  readonly access: DeviceAccessLevel;
+  readonly sees: DeviceSessionReach;
+  readonly selectedSessionIds: readonly string[];
+  readonly canCreateSessions: boolean;
+  readonly allowedFolders: readonly string[];
+  readonly sessionLimit: number | null;
+}
+
 export interface Device {
   readonly id: number;
   readonly name: string;
   readonly createdAt: string;
   readonly lastSeenAt: string | null;
+  readonly permissions: DevicePermissions;
+}
+
+export interface AccessView {
+  readonly viewer: Viewer;
+  readonly permissions: DevicePermissions;
 }
 
 export interface RelayServerSettings {

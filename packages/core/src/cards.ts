@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
+import { recordCardCreatedByDevice } from './device-permissions.ts';
 import { CardNotEmpty, CardNotFound } from './errors.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
@@ -17,6 +18,7 @@ export interface NewCard {
   readonly description?: string;
   readonly createdBy: CardCreator;
   readonly items?: readonly string[];
+  readonly createdByDevice?: number;
 }
 
 export function createCard(db: DatabaseSync, input: NewCard): Card {
@@ -30,6 +32,9 @@ export function createCard(db: DatabaseSync, input: NewCard): Card {
       column.requireRow(row, () => new TypeError('Card insert returned no row')),
       'id',
     );
+    if (input.createdByDevice !== undefined) {
+      recordCardCreatedByDevice(db, cardId, input.createdByDevice);
+    }
     const insertItem = db.prepare(
       'INSERT INTO plan_item (card_id, position, text) VALUES (?, ?, ?)',
     );

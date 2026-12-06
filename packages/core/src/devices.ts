@@ -1,12 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
+import { devicePermissionsOf, setDevicePermissions } from './device-permissions.ts';
 import { DeviceNotFound } from './errors.ts';
 import { nowSql } from './sql.ts';
-import type { Device } from './types.ts';
+import { inTransaction } from './transaction.ts';
+import type { Device, DevicePermissions } from './types.ts';
 
 export interface DeviceInput {
   readonly name: string;
   readonly tokenHash: string;
+  readonly permissions?: DevicePermissions;
 }
 
 export interface DeviceHash {
@@ -14,22 +17,30 @@ export interface DeviceHash {
   readonly tokenHash: string;
 }
 
-function deviceOf(row: column.Row): Device {
+function deviceOf(db: DatabaseSync, row: column.Row): Device {
+  const id = column.integer(row, 'id');
   return {
-    id: column.integer(row, 'id'),
+    id,
     name: column.text(row, 'name'),
     createdAt: column.text(row, 'created_at'),
     lastSeenAt: column.nullableText(row, 'last_seen_at'),
+    permissions: devicePermissionsOf(db, id),
   };
 }
 
 export function addDevice(db: DatabaseSync, input: DeviceInput): Device {
-  const row = db
-    .prepare(
-      'INSERT INTO device (name, token_hash) VALUES (?, ?) RETURNING id, name, created_at, last_seen_at',
-    )
-    .get(input.name, input.tokenHash);
-  return deviceOf(column.requireRow(row, () => new Error('The device was not stored')));
+  return inTransaction(db, () => {
+    const row = db
+      .prepare(
+        'INSERT INTO device (name, token_hash) VALUES (?, ?) RETURNING id, name, created_at, last_seen_at',
+      )
+      .get(input.name, input.tokenHash);
+    const stored = column.requireRow(row, () => new Error('The device was not stored'));
+    if (input.permissions !== undefined) {
+      setDevicePermissions(db, column.integer(stored, 'id'), input.permissions);
+    }
+    return deviceOf(db, stored);
+  });
 }
 
 export function listDevices(db: DatabaseSync): Device[] {
@@ -38,7 +49,7 @@ export function listDevices(db: DatabaseSync): Device[] {
       'SELECT id, name, created_at, last_seen_at FROM device WHERE revoked_at IS NULL ORDER BY created_at, id',
     )
     .all()
-    .map(deviceOf);
+    .map((row) => deviceOf(db, row));
 }
 
 export function activeDeviceHashes(db: DatabaseSync): DeviceHash[] {

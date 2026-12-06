@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getCardView } from './card-view.ts';
 import { cardExists, createCard, getCard, setCardStatus } from './cards.ts';
 import * as column from './columns.ts';
+import { recordSessionOfDeviceCard } from './device-permissions.ts';
 import {
   InvalidSessionIcon,
   SessionAlreadyHasCard,
@@ -326,7 +327,9 @@ export function attachSessionToCard(db: DatabaseSync, sessionId: string, cardId:
          WHERE id = ?2 RETURNING *`,
       )
       .get(cardId, sessionId);
-    return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+    const session = toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+    recordSessionOfDeviceCard(db, sessionId, cardId);
+    return session;
   });
 }
 

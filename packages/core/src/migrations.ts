@@ -302,6 +302,34 @@ const migrations: readonly string[] = [
   CREATE UNIQUE INDEX note_by_request ON note (card_id, request_id)
     WHERE request_id IS NOT NULL;
   `,
+  `
+  CREATE TABLE device_permission (
+    device_id INTEGER PRIMARY KEY REFERENCES device (id) ON DELETE CASCADE,
+    sees TEXT NOT NULL CHECK (sees IN ('own', 'selected')),
+    can_create_sessions INTEGER NOT NULL CHECK (can_create_sessions IN (0, 1)),
+    session_limit INTEGER CHECK (session_limit IS NULL OR session_limit > 0)
+  );
+  CREATE TABLE device_folder (
+    device_id INTEGER NOT NULL REFERENCES device_permission (device_id) ON DELETE CASCADE,
+    folder TEXT NOT NULL,
+    PRIMARY KEY (device_id, folder)
+  );
+  CREATE TABLE device_chosen_session (
+    device_id INTEGER NOT NULL REFERENCES device_permission (device_id) ON DELETE CASCADE,
+    session_id TEXT NOT NULL REFERENCES session (id) ON DELETE CASCADE,
+    PRIMARY KEY (device_id, session_id)
+  );
+  CREATE TABLE device_created_card (
+    card_id INTEGER PRIMARY KEY REFERENCES card (id) ON DELETE CASCADE,
+    device_id INTEGER NOT NULL REFERENCES device (id)
+  );
+  CREATE INDEX device_created_card_by_device ON device_created_card (device_id);
+  CREATE TABLE device_created_session (
+    session_id TEXT PRIMARY KEY REFERENCES session (id) ON DELETE CASCADE,
+    device_id INTEGER NOT NULL REFERENCES device (id)
+  );
+  CREATE INDEX device_created_session_by_device ON device_created_session (device_id);
+  `,
 ];
 
 export const schemaVersion = migrations.length;

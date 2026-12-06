@@ -45,6 +45,16 @@ export {
 } from './claude-arguments.ts';
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
+  cardCreatedByDevice,
+  cardsWithoutSessionOfDevice,
+  type DeviceReach,
+  devicePermissionsOf,
+  fullAccess,
+  liveSessionCountOfDevice,
+  reachOfDevice,
+  setDevicePermissions,
+} from './device-permissions.ts';
+export {
   activeDeviceHashes,
   addDevice,
   type DeviceHash,
@@ -98,6 +108,7 @@ export { addNote, deleteNote, listNotes, noteOfRequest, restoreNote } from './no
 export {
   databasePath,
   errorLogPath,
+  folderContains,
   telegramAccountPath,
   telegramBotFolder,
   telegramBotIdOfFolder,

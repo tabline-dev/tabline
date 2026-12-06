@@ -60,6 +60,14 @@ const phone: Device = {
   name: 'iPhone Safari',
   createdAt: '2026-12-01T09:30:00.000Z',
   lastSeenAt: null,
+  permissions: {
+    access: 'full',
+    sees: 'own',
+    selectedSessionIds: [],
+    canCreateSessions: true,
+    allowedFolders: [],
+    sessionLimit: null,
+  },
 };
 
 describe('the Remote access category', () => {
