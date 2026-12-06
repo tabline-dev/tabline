@@ -212,6 +212,7 @@ function sight(
   io: Io,
   cardIdHint: number | null = cardIdHintOf(io.env),
   startedIn: string | null = null,
+  newLaunch = false,
 ): Session {
   const tmux = parseTmuxEnvironment(io.env['TMUX']);
   return recordSession(db, {
@@ -228,6 +229,7 @@ function sight(
     claudePid: claudePidOf(io.env),
     cwd: startedIn,
     claudeArgs: launchArgsOf(io.env),
+    claudeArgsOfNewLaunch: newLaunch,
   });
 }
 
@@ -346,7 +348,10 @@ function isDone(db: DatabaseSync, cardId: number): boolean {
 }
 
 function sightAtStart(input: HookInput, db: DatabaseSync, io: Io): Session {
-  if (input.source !== 'clear') return sight(input, db, io, cardIdHintOf(io.env), input.cwd);
+  if (input.source !== 'clear') {
+    const newLaunch = input.source === 'startup' || input.source === 'resume';
+    return sight(input, db, io, cardIdHintOf(io.env), input.cwd, newLaunch);
+  }
   return inTransaction(db, () => {
     const session = sight(input, db, io, null, input.cwd);
     if (session.cardId !== null) return session;

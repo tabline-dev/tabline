@@ -191,7 +191,7 @@ function NewSessionForm({
         </p>
       )}
       <p id={argumentsHintId} className="picker-note new-session-hint">
-        Optional. Passed to claude as typed; quotes group words.
+        Optional flags for claude; quotes group words. Type the first prompt in the session itself.
       </p>
       {problem !== null && (
         <p role="alert" className="picker-error error">

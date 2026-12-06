@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { replaceClaudeArgs } from '@tracker/core';
 import { liveTargets, tmuxAvailable } from '@tracker/server';
 import { describe, expect, it } from 'vitest';
 import { tempFolder } from '../../server/test/temp-folder.ts';
@@ -8,7 +9,7 @@ import { fakeClaude, privateTmux, waitFor } from '../../server/test/tmux-harness
 import { planAttach } from '../src/commands/run.ts';
 import { firstLineOf } from '../src/errors.ts';
 import { unexpectedFailure } from '../src/run.ts';
-import { sendHook } from './hook-fixtures.ts';
+import { inDatabase, sendHook } from './hook-fixtures.ts';
 import { createSandbox } from './sandbox.ts';
 
 const knownSessionId = '3f2b8c1e-5a47-4d9e-9b60-1c2d3e4f5a6b';
@@ -128,6 +129,24 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').trim()).toBe(`${sandbox.project} --resume ${knownSessionId}`);
+  });
+
+  it('resumes with the arguments saved on the board even after a hook carried the launch ones', async () => {
+    const sandbox = createSandbox();
+    const opus = { TRK_CLAUDE_ARGS: '["--model","opus"]' };
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, { env: opus });
+    inDatabase(sandbox, (db) => replaceClaudeArgs(db, knownSessionId, ['--model', 'sonnet']));
+    sendHook(sandbox, 'stop', 'stop', knownSessionId, { env: opus });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
+    });
+    const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe(`--resume ${knownSessionId} --model sonnet`);
   });
 
   it('resumes a known session with the Claude arguments it was launched with', async () => {

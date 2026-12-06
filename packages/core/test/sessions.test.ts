@@ -58,7 +58,19 @@ describe('recordSession', () => {
     const channels = ['--channels', 'plugin:telegram@claude-plugins-official'];
     expect(recordSession(db, sighting({ claudeArgs: channels })).claudeArgs).toEqual(channels);
     expect(recordSession(db, sighting()).claudeArgs).toEqual(channels);
-    expect(recordSession(db, sighting({ claudeArgs: [] })).claudeArgs).toEqual([]);
+    expect(
+      recordSession(db, sighting({ claudeArgs: [], claudeArgsOfNewLaunch: true })).claudeArgs,
+    ).toEqual([]);
+  });
+
+  it('keeps stored Claude arguments against sightings that are not a new launch', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting({ claudeArgs: ['--model', 'opus'], claudeArgsOfNewLaunch: true }));
+    replaceClaudeArgs(db, 's1', ['--model', 'sonnet']);
+    expect(recordSession(db, sighting({ claudeArgs: ['--model', 'opus'] })).claudeArgs).toEqual([
+      '--model',
+      'sonnet',
+    ]);
   });
 
   it('keeps arguments with spaces, quotes and semicolons exactly', () => {

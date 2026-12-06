@@ -603,7 +603,25 @@ describe('SessionPicker new session form', () => {
       screen.getByText('The board resumes and continues sessions itself; remove --resume'),
     ).toBeDefined();
     await userEvent.clear(claudeArguments());
+    await userEvent.type(claudeArguments(), '--model opus "fix the login bug"');
+    expect(
+      screen.getByText(
+        'A first prompt belongs in the session, not its launch arguments; remove "fix the login bug"',
+      ),
+    ).toBeDefined();
+    await userEvent.clear(claudeArguments());
     expect(claudeArguments().getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('tells to type the first prompt in the session, not among the arguments', async () => {
+    renderPicker();
+    await openForm();
+    expect(claudeArguments().getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Optional flags for claude; quotes group words. Type the first prompt in the session itself.',
+      ),
+    ).toBeDefined();
   });
 
   it('fills in the Claude arguments last used in the same folder', async () => {

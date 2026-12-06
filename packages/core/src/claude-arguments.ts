@@ -4,13 +4,51 @@ export type ClaudeArgumentsReading =
   | { readonly ok: true; readonly args: string[] }
   | { readonly ok: false; readonly error: string };
 
-const boardManagedFlags: readonly string[] = ['--resume', '-r', '--continue', '-c', '--session-id'];
+const boardManagedLongFlags: ReadonlySet<string> = new Set([
+  '--resume',
+  '--continue',
+  '--session-id',
+  '--fork-session',
+]);
+const boardManagedShortFlags: readonly string[] = ['r', 'c'];
+const printLongFlag = '--print';
+const printShortFlag = 'p';
+
+const longFlagsAlone: ReadonlySet<string> = new Set([
+  '--verbose',
+  '--dangerously-skip-permissions',
+  '--allow-dangerously-skip-permissions',
+  '--ide',
+  '--strict-mcp-config',
+  '--include-partial-messages',
+  '--replay-user-messages',
+  '--disable-slash-commands',
+  '--chrome',
+  '--no-chrome',
+  '--mcp-debug',
+]);
+const longFlagsWithOneValue: ReadonlySet<string> = new Set([
+  '--model',
+  '--permission-mode',
+  '--fallback-model',
+  '--append-system-prompt',
+  '--system-prompt',
+  '--settings',
+  '--agent',
+  '--agents',
+  '--output-format',
+  '--input-format',
+  '--setting-sources',
+  '--permission-prompt-tool',
+  '--max-budget-usd',
+  '--json-schema',
+]);
 
 const separators = new Set([' ', '\t', '\n', '\r']);
 
 type Quoting = 'none' | 'single' | 'double';
 
-function splitShellStyle(text: string): ClaudeArgumentsReading {
+export function splitClaudeArguments(text: string): ClaudeArgumentsReading {
   const args: string[] = [];
   let current = '';
   let started = false;
@@ -51,10 +89,72 @@ function splitShellStyle(text: string): ClaudeArgumentsReading {
   return { ok: true, args };
 }
 
-function boardManagedFlagOf(argument: string): string | undefined {
-  return boardManagedFlags.find(
-    (flag) => argument === flag || (flag.startsWith('--') && argument.startsWith(`${flag}=`)),
-  );
+type ValuesAllowed = 'none' | 'one' | 'many';
+
+interface FlagReading {
+  readonly problem: string | null;
+  readonly valuesAfter: ValuesAllowed;
+}
+
+function managedFlagProblem(named: string): string {
+  return `The board resumes and continues sessions itself; remove ${named}`;
+}
+
+function printModeProblem(named: string): string {
+  return `Print mode answers once and exits, so a board session cannot use it; remove ${named}`;
+}
+
+function firstPromptProblem(argument: string): string {
+  return `A first prompt belongs in the session, not its launch arguments; remove "${argument}"`;
+}
+
+function readLongFlag(argument: string): FlagReading {
+  const equals = argument.indexOf('=');
+  const name = equals === -1 ? argument : argument.slice(0, equals);
+  if (boardManagedLongFlags.has(name))
+    return { problem: managedFlagProblem(name), valuesAfter: 'none' };
+  if (name === printLongFlag) return { problem: printModeProblem(name), valuesAfter: 'none' };
+  if (equals !== -1 || longFlagsAlone.has(name)) return { problem: null, valuesAfter: 'none' };
+  return { problem: null, valuesAfter: longFlagsWithOneValue.has(name) ? 'one' : 'many' };
+}
+
+function readShortFlags(argument: string): FlagReading {
+  const letters = argument.slice(1);
+  const cluster = /^[A-Za-z]+$/.test(letters) ? letters : letters.charAt(0);
+  if (boardManagedShortFlags.some((letter) => cluster.includes(letter))) {
+    return { problem: managedFlagProblem(argument), valuesAfter: 'none' };
+  }
+  if (cluster.includes(printShortFlag)) {
+    return { problem: printModeProblem(argument), valuesAfter: 'none' };
+  }
+  return { problem: null, valuesAfter: letters.length === 1 ? 'many' : 'none' };
+}
+
+function isFlag(argument: string): boolean {
+  return argument.startsWith('-') && argument !== '-';
+}
+
+function structureProblem(args: readonly string[]): string | null {
+  let valuesAllowed: ValuesAllowed = 'none';
+  let index = 0;
+  while (index < args.length) {
+    const argument = args[index] ?? '';
+    index += 1;
+    if (argument === '--') {
+      const after = args[index];
+      return after === undefined ? null : firstPromptProblem(after);
+    }
+    if (isFlag(argument)) {
+      const flag = argument.startsWith('--') ? readLongFlag(argument) : readShortFlags(argument);
+      if (flag.problem !== null) return flag.problem;
+      valuesAllowed = flag.valuesAfter;
+    } else if (valuesAllowed === 'none') {
+      return firstPromptProblem(argument);
+    } else if (valuesAllowed === 'one') {
+      valuesAllowed = 'none';
+    }
+  }
+  return null;
 }
 
 export function claudeArgumentsProblem(args: readonly string[]): string | null {
@@ -71,16 +171,12 @@ export function claudeArgumentsProblem(args: readonly string[]): string | null {
     if (argument.endsWith('\\;')) {
       return 'A Claude argument cannot end in a backslash and a semicolon';
     }
-    const managed = boardManagedFlagOf(argument);
-    if (managed !== undefined) {
-      return `The board resumes and continues sessions itself; remove ${managed}`;
-    }
   }
-  return null;
+  return structureProblem(args);
 }
 
 export function parseClaudeArguments(text: string): ClaudeArgumentsReading {
-  const reading = splitShellStyle(text);
+  const reading = splitClaudeArguments(text);
   if (!reading.ok) return reading;
   const problem = claudeArgumentsProblem(reading.args);
   return problem === null ? reading : { ok: false, error: problem };

@@ -205,6 +205,16 @@ function sessionKey(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
+export function saveSessionClaudeArgs(
+  context: RouteContext,
+  sessionId: string,
+  claudeArgs: readonly string[],
+): Promise<RouteResult> {
+  return context.launches.hold(sessionKey(sessionId), () =>
+    Promise.resolve(ok(replaceClaudeArgs(context.db, sessionId, claudeArgs))),
+  );
+}
+
 export function resumeSession(
   context: RouteContext,
   sessionId: string,

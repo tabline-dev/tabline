@@ -41,6 +41,7 @@ export {
   claudeArgumentsProblem,
   formatClaudeArguments,
   parseClaudeArguments,
+  splitClaudeArguments,
 } from './claude-arguments.ts';
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {

@@ -23,7 +23,6 @@ import {
   planItemOfRequest,
   positionBeside,
   positionOfItem,
-  replaceClaudeArgs,
   restoreNote,
   restorePlanItem,
   SessionAlreadyHasCard,
@@ -71,6 +70,7 @@ import {
   listSessionCopies,
   moveSession,
   resumeSession,
+  saveSessionClaudeArgs,
   startCardSession,
 } from './session-launch.ts';
 import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
@@ -419,13 +419,11 @@ export const apiRoutes: readonly Route[] = [
     method: 'PUT',
     pattern: /^\/api\/sessions\/([^/]+)\/claude-args$/,
     changesData: true,
-    handle: ({ db, params, body }) =>
-      ok(
-        replaceClaudeArgs(
-          db,
-          sessionIdParam(params, 0, 'session'),
-          requiredClaudeArgs(body, 'claudeArgs'),
-        ),
+    handle: (context) =>
+      saveSessionClaudeArgs(
+        context,
+        sessionIdParam(context.params, 0, 'session'),
+        requiredClaudeArgs(context.body, 'claudeArgs'),
       ),
   },
   {

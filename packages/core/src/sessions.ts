@@ -38,6 +38,7 @@ export interface SessionSighting {
   readonly claudePid?: number | null;
   readonly cwd?: string | null;
   readonly claudeArgs?: readonly string[] | null;
+  readonly claudeArgsOfNewLaunch?: boolean;
 }
 
 function outranks(title: SessionTitle, session: Session): boolean {
@@ -66,7 +67,8 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
          tmux_server_pid = excluded.tmux_server_pid,
          claude_pid = excluded.claude_pid,
          cwd = coalesce(excluded.cwd, session.cwd),
-         claude_args = coalesce(excluded.claude_args, session.claude_args),
+         claude_args = CASE WHEN ? THEN coalesce(excluded.claude_args, session.claude_args)
+           ELSE coalesce(session.claude_args, excluded.claude_args) END,
          state = CASE WHEN session.state = 'ended' THEN 'idle' ELSE session.state END`,
     ).run(
       sighting.id,
@@ -77,6 +79,7 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
       sighting.claudePid ?? null,
       sighting.cwd ?? null,
       sighting.claudeArgs == null ? null : JSON.stringify(sighting.claudeArgs),
+      sighting.claudeArgsOfNewLaunch === true ? 1 : 0,
     );
     const session = keepTitle(db, getSession(db, sighting.id), sighting.title ?? null);
     const hint = sighting.cardIdHint;

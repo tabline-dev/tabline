@@ -5,6 +5,7 @@ import {
   createCard,
   deleteNote,
   ensureProject,
+  replaceClaudeArgs,
   setCardStatus,
   setPlanItemDone,
   userAuthor,
@@ -100,6 +101,35 @@ describe('trk hook session-start', () => {
       '--channels',
       'plugin:telegram@claude-plugins-official',
     ]);
+  });
+
+  it('keeps arguments the board saved while the session runs when later hooks carry the launch ones', () => {
+    const sandbox = createSandbox();
+    const opus = { TRK_CLAUDE_ARGS: '["--model","opus"]' };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: opus });
+    inDatabase(sandbox, (db) => replaceClaudeArgs(db, 's1', ['--model', 'sonnet']));
+    sendHook(sandbox, 'stop', 'stop', 's1', { env: opus });
+    sendHook(sandbox, 'notification', 'notification-idle-prompt', 's1', { env: opus });
+    sendHook(sandbox, 'session-start', 'session-start-compact', 's1', { env: opus });
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--model', 'sonnet']);
+  });
+
+  it('takes the arguments of a new launch of the session over the stored ones', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CLAUDE_ARGS: '["--model","opus"]' },
+    });
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { TRK_CLAUDE_ARGS: '["--model","sonnet"]' },
+    });
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--model', 'sonnet']);
+  });
+
+  it('fills unknown arguments from any hook that carries them', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    sendHook(sandbox, 'stop', 'stop', 's1', { env: { TRK_CLAUDE_ARGS: '["--verbose"]' } });
+    expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--verbose']);
   });
 
   it('keeps the recorded arguments when Claude is resumed outside the tracker', () => {

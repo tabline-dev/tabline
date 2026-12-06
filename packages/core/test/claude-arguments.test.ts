@@ -4,21 +4,22 @@ import {
   claudeArgumentsProblem,
   formatClaudeArguments,
   parseClaudeArguments,
+  splitClaudeArguments,
 } from '../src/claude-arguments.ts';
 
 function argsOf(text: string): string[] {
-  const reading = parseClaudeArguments(text);
+  const reading = splitClaudeArguments(text);
   if (!reading.ok) throw new Error(reading.error);
   return reading.args;
 }
 
 function errorOf(text: string): string {
-  const reading = parseClaudeArguments(text);
+  const reading = splitClaudeArguments(text);
   if (reading.ok) throw new Error(`parsed ${JSON.stringify(reading.args)}`);
   return reading.error;
 }
 
-describe('parseClaudeArguments', () => {
+describe('splitClaudeArguments', () => {
   it('gives no arguments for empty or blank text', () => {
     expect(argsOf('')).toEqual([]);
     expect(argsOf('   \t ')).toEqual([]);
@@ -73,14 +74,38 @@ describe('parseClaudeArguments', () => {
   it('refuses a trailing lone backslash', () => {
     expect(errorOf('--model opus\\')).toBe('The arguments end in a lone backslash');
   });
+});
+
+describe('parseClaudeArguments', () => {
+  function parsedError(text: string): string | null {
+    const reading = parseClaudeArguments(text);
+    return reading.ok ? null : reading.error;
+  }
+
+  it('gives the arguments of text that splits and passes the checks', () => {
+    expect(parseClaudeArguments(`--model opus --append-system-prompt 'Be brief'`)).toEqual({
+      ok: true,
+      args: ['--model', 'opus', '--append-system-prompt', 'Be brief'],
+    });
+  });
+
+  it('reports a splitting error before the checks', () => {
+    expect(parsedError(`'abc`)).toBe('Close the single quote');
+  });
 
   it('refuses the arguments the board manages itself', () => {
-    expect(errorOf('--resume abc')).toBe(
+    expect(parsedError('--resume abc')).toBe(
       'The board resumes and continues sessions itself; remove --resume',
     );
-    expect(errorOf('-c')).toBe('The board resumes and continues sessions itself; remove -c');
-    expect(errorOf('--model opus --session-id=x')).toBe(
+    expect(parsedError('-c')).toBe('The board resumes and continues sessions itself; remove -c');
+    expect(parsedError('--model opus --session-id=x')).toBe(
       'The board resumes and continues sessions itself; remove --session-id',
+    );
+  });
+
+  it('refuses a first prompt', () => {
+    expect(parsedError('"fix the login bug"')).toBe(
+      'A first prompt belongs in the session, not its launch arguments; remove "fix the login bug"',
     );
   });
 });
@@ -93,31 +118,82 @@ describe('claudeArgumentsProblem', () => {
   });
 
   it.each([
-    '--resume',
-    '-r',
-    '--continue',
-    '-c',
-    '--session-id',
-    '--resume=abc',
-    '--session-id=abc',
-  ])('refuses %s', (argument) => {
-    expect(claudeArgumentsProblem(['--model', 'opus', argument])).toMatch(/^The board resumes/);
+    ['--resume', '--resume'],
+    ['-r', '-r'],
+    ['--continue', '--continue'],
+    ['-c', '-c'],
+    ['--session-id', '--session-id'],
+    ['--fork-session', '--fork-session'],
+    ['--resume=abc', '--resume'],
+    ['--resume=', '--resume'],
+    ['--continue=1', '--continue'],
+    ['--session-id=abc', '--session-id'],
+    ['--session-id=', '--session-id'],
+    ['--fork-session=true', '--fork-session'],
+    ['-rc', '-rc'],
+    ['-cr', '-cr'],
+    ['-dc', '-dc'],
+    ['-rabc123', '-rabc123'],
+    ['-r=x', '-r=x'],
+    ['-c=1', '-c=1'],
+  ])('refuses %s as a flag the board manages', (argument, named) => {
+    expect(claudeArgumentsProblem(['--model', 'opus', argument])).toBe(
+      `The board resumes and continues sessions itself; remove ${named}`,
+    );
+  });
+
+  it.each([
+    ['-p', '-p'],
+    ['--print', '--print'],
+    ['--print=true', '--print'],
+    ['-dp', '-dp'],
+    ['-p=1', '-p=1'],
+  ])('refuses %s as print mode', (argument, named) => {
+    expect(claudeArgumentsProblem(['--verbose', argument])).toBe(
+      `Print mode answers once and exits, so a board session cannot use it; remove ${named}`,
+    );
+  });
+
+  it.each([
+    ['a prompt alone', ['fix the login bug'], 'fix the login bug'],
+    ['a prompt after a flag that takes no value', ['--verbose', 'fix it'], 'fix it'],
+    ['a second value of a flag that takes one', ['--model', 'opus', 'fix it'], 'fix it'],
+    ['a prompt after an inline value', ['--model=opus', 'fix it'], 'fix it'],
+    ['a prompt after a short flag with its value attached', ['-d=api', 'fix it'], 'fix it'],
+    ['an empty first argument', [''], ''],
+    ['a lone dash', ['-'], '-'],
+    ['anything after a double dash', ['--model', 'opus', '--', 'fix it'], 'fix it'],
+  ])('refuses %s as a first prompt', (_name, args, prompt) => {
+    expect(claudeArgumentsProblem(args)).toBe(
+      `A first prompt belongs in the session, not its launch arguments; remove "${prompt}"`,
+    );
+  });
+
+  it.each([
+    [['--add-dir', '/a', '/b', '--channels', 'plugin:x', 'plugin:y']],
+    [['--model', 'opus', '--permission-mode', 'plan', '--verbose']],
+    [['--some-new-flag', 'value', 'another']],
+    [['--model', '']],
+    [['-d', 'api']],
+    [['--model', 'opus', '--']],
+  ])('accepts flags with their values: %j', (args) => {
+    expect(claudeArgumentsProblem(args)).toBeNull();
   });
 
   it('refuses more arguments than the limit', () => {
     expect(
-      claudeArgumentsProblem(Array.from({ length: claudeArgumentLimits.count + 1 }, () => 'x')),
+      claudeArgumentsProblem(Array.from({ length: claudeArgumentLimits.count + 1 }, () => '-x')),
     ).toBe('Give at most 64 Claude arguments');
     expect(
-      claudeArgumentsProblem(Array.from({ length: claudeArgumentLimits.count }, () => 'x')),
+      claudeArgumentsProblem(Array.from({ length: claudeArgumentLimits.count }, () => '-x')),
     ).toBeNull();
   });
 
   it('refuses an argument longer than the limit', () => {
-    expect(claudeArgumentsProblem(['x'.repeat(claudeArgumentLimits.length + 1)])).toBe(
+    expect(claudeArgumentsProblem(['--x', 'x'.repeat(claudeArgumentLimits.length + 1)])).toBe(
       'Each Claude argument must be at most 4096 characters',
     );
-    expect(claudeArgumentsProblem(['x'.repeat(claudeArgumentLimits.length)])).toBeNull();
+    expect(claudeArgumentsProblem(['--x', 'x'.repeat(claudeArgumentLimits.length)])).toBeNull();
   });
 
   it.each([
@@ -131,7 +207,7 @@ describe('claudeArgumentsProblem', () => {
   });
 
   it('refuses an argument tmux cannot pass', () => {
-    expect(claudeArgumentsProblem([String.raw`a\;`])).toBe(
+    expect(claudeArgumentsProblem(['--x', String.raw`a\;`])).toBe(
       'A Claude argument cannot end in a backslash and a semicolon',
     );
   });
@@ -150,7 +226,7 @@ describe('formatClaudeArguments', () => {
 
   it.each([
     [['--append-system-prompt', `Say "hi"; $(rm -rf /) \`x\` it's \\ done`]],
-    [['', ' ', '\t', "''", '""', '\\']],
+    [['--x', '', ' ', '\t', "''", '""', '\\']],
     [['--model', 'opus', '--permission-mode', 'plan']],
   ])('reads back to the same arguments: %j', (args) => {
     expect(argsOf(formatClaudeArguments(args))).toEqual(args);

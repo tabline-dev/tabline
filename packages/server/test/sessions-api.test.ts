@@ -112,6 +112,21 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
       'The board resumes and continues sessions itself; remove -c',
     ],
     [
+      'short flags with continue among them',
+      ['-dc'],
+      'The board resumes and continues sessions itself; remove -dc',
+    ],
+    [
+      'print mode',
+      ['-p'],
+      'Print mode answers once and exits, so a board session cannot use it; remove -p',
+    ],
+    [
+      'a first prompt',
+      ['--model', 'opus', 'fix the login bug'],
+      'A first prompt belongs in the session, not its launch arguments; remove "fix the login bug"',
+    ],
+    [
       'an argument with a line break',
       ['a\nb'],
       'A Claude argument cannot contain a line break or a NUL character',
@@ -426,7 +441,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     const { server, cardId, folder } = await withProjectCard(env);
     const pwned = join(folder, 'pwned');
     const awkward = `it's "two words" $(touch ${pwned}) \`touch ${pwned}\`; touch ${pwned} #{session_name} ~ *;`;
-    const claudeArgs = ['--append-system-prompt', awkward, '--model', 'opus', ''];
+    const claudeArgs = ['--append-system-prompt', awkward, '--model', 'opus', '--add-dir', ''];
     const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {
       claudeArgs,
     });
@@ -562,14 +577,17 @@ describe('PUT /api/sessions/:id/claude-args', () => {
     const setup = await withProjectCard();
     sessionOf(setup, sessionId, setup.cardId);
     const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/claude-args`, {
-      claudeArgs: ['--model', 'opus', 'two words'],
+      claudeArgs: ['--model', 'opus', '--append-system-prompt', 'two words'],
     });
     expect(response).toMatchObject({
       status: 200,
-      body: { id: sessionId, claudeArgs: ['--model', 'opus', 'two words'] },
+      body: {
+        id: sessionId,
+        claudeArgs: ['--model', 'opus', '--append-system-prompt', 'two words'],
+      },
     });
     expect((await setup.server.api('GET', '/api/sessions')).body).toMatchObject([
-      { session: { claudeArgs: ['--model', 'opus', 'two words'] } },
+      { session: { claudeArgs: ['--model', 'opus', '--append-system-prompt', 'two words'] } },
     ]);
   });
 
