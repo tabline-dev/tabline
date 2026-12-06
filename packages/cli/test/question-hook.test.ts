@@ -1,14 +1,11 @@
 import { readFileSync, utimesSync } from 'node:fs';
-import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import {
   answerSessionQuestion,
   beatBoardHeartbeat,
   boardHeartbeatPath,
-  databasePath,
   getCardView,
-  openDatabase,
   pauseSession,
   releaseSessionQuestion,
   type SessionQuestion,
@@ -17,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createCardIn,
   hookInput,
+  inDatabase,
   sendHook,
   sessionIn,
   startSessionOnCardIn,
@@ -26,15 +24,6 @@ import { createSandbox, type RunningTrk, type Sandbox } from './sandbox.ts';
 const fixture = 'pre-tool-use-ask-user-question';
 const cacheQuestion = 'Which database should the cache use?';
 const platformQuestion = 'Which platforms should it run on?';
-
-function withDatabase<T>(sandbox: Sandbox, work: (db: DatabaseSync) => T): T {
-  const db = openDatabase(databasePath(sandbox.home));
-  try {
-    return work(db);
-  } finally {
-    db.close();
-  }
-}
 
 function originalQuestions(): unknown {
   const recorded: unknown = JSON.parse(hookInput(fixture, {}));
@@ -67,7 +56,7 @@ function askInBackground(sandbox: Sandbox, env: NodeJS.ProcessEnv = {}): Running
 
 async function questionShownOnCard(sandbox: Sandbox): Promise<SessionQuestion> {
   for (let attempt = 0; attempt < 200; attempt += 1) {
-    const question = withDatabase(sandbox, (db) => getCardView(db, 1).question);
+    const question = inDatabase(sandbox, (db) => getCardView(db, 1).question);
     if (question !== null) return question;
     await sleep(25);
   }
@@ -75,7 +64,7 @@ async function questionShownOnCard(sandbox: Sandbox): Promise<SessionQuestion> {
 }
 
 function questionOnCard(sandbox: Sandbox): SessionQuestion | null {
-  return withDatabase(sandbox, (db) => getCardView(db, 1).question);
+  return inDatabase(sandbox, (db) => getCardView(db, 1).question);
 }
 
 describe('trk hook pre-tool-use for AskUserQuestion', () => {
@@ -102,6 +91,22 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     expect(sendHook(sandbox, 'pre-tool-use', fixture, 's1').stdout).toBe('');
   });
 
+  it('never shows the question on the card without marking the session as asking', () => {
+    const sandbox = sessionOnCard();
+    boardRunsIn(sandbox);
+    inDatabase(sandbox, (db) => {
+      db.exec(
+        "CREATE TRIGGER refuse_asking BEFORE UPDATE OF state ON session WHEN NEW.state = 'asking' BEGIN SELECT RAISE(ABORT, 'asking refused'); END",
+      );
+    });
+    expect(sendHook(sandbox, 'pre-tool-use', fixture, 's1')).toMatchObject({
+      status: 0,
+      stdout: '',
+    });
+    expect(questionOnCard(sandbox)).toBeNull();
+    expect(sessionIn(sandbox, 's1').state).toBe('idle');
+  });
+
   it('shows the questions on the card and marks the session as asking while it waits', async () => {
     const sandbox = sessionOnCard();
     boardRunsIn(sandbox);
@@ -116,7 +121,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
       state: 'asking',
       askingMessage: cacheQuestion,
     });
-    withDatabase(sandbox, (db) => {
+    inDatabase(sandbox, (db) => {
       releaseSessionQuestion(db, 's1', question.id);
     });
     await asked.finished;
@@ -127,7 +132,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     boardRunsIn(sandbox);
     const asked = askInBackground(sandbox);
     const question = await questionShownOnCard(sandbox);
-    withDatabase(sandbox, (db) =>
+    inDatabase(sandbox, (db) =>
       answerSessionQuestion(db, 's1', question.id, {
         [cacheQuestion]: 'SQLite',
         [platformQuestion]: 'Linux, macOS',
@@ -153,7 +158,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     boardRunsIn(sandbox);
     const asked = askInBackground(sandbox);
     const question = await questionShownOnCard(sandbox);
-    withDatabase(sandbox, (db) =>
+    inDatabase(sandbox, (db) =>
       answerSessionQuestion(db, 's1', question.id, {
         [cacheQuestion]: 'Postgres, since we already run it',
         [platformQuestion]: 'Linux',
@@ -172,7 +177,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     boardRunsIn(sandbox);
     const asked = askInBackground(sandbox);
     const question = await questionShownOnCard(sandbox);
-    withDatabase(sandbox, (db) => {
+    inDatabase(sandbox, (db) => {
       releaseSessionQuestion(db, 's1', question.id);
     });
     expect(await asked.finished).toMatchObject({ status: 0, stdout: '' });
@@ -190,10 +195,10 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
   it('asks a paused session instead of denying the question', async () => {
     const sandbox = sessionOnCard();
     boardRunsIn(sandbox);
-    withDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
+    inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
     const asked = askInBackground(sandbox);
     const question = await questionShownOnCard(sandbox);
-    withDatabase(sandbox, (db) =>
+    inDatabase(sandbox, (db) =>
       answerSessionQuestion(db, 's1', question.id, {
         [cacheQuestion]: 'Redis',
         [platformQuestion]: 'Windows',
@@ -260,7 +265,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
     });
     expect(questionOnCard(sandbox)?.id).toBe(question.id);
     expect(sessionIn(sandbox, 's1').state).toBe('asking');
-    withDatabase(sandbox, (db) => {
+    inDatabase(sandbox, (db) => {
       releaseSessionQuestion(db, 's1', question.id);
     });
     await asked.finished;
