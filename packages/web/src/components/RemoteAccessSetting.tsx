@@ -30,7 +30,7 @@ export function RemoteAccessSetting({ status, onStatus, onDeviceCount }: RemoteA
     return (
       <>
         <p className="muted">
-          Not set up. Deploy a relay to <a href={remoteHashOf('server')}>Your own server</a>, or run{' '}
+          Not set up. Deploy a relay to <a href={remoteHashOf('server')}>your own server</a>, or run{' '}
           <code>trk remote connect https://your-relay</code> on this machine.
         </p>
         {status.lastError !== null && <p className="muted">{status.lastError}</p>}

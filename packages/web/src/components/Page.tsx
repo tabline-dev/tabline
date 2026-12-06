@@ -26,7 +26,6 @@ export interface PanelProps {
   readonly title?: string;
   readonly description?: string;
   readonly actions?: ReactNode;
-  readonly focusable?: boolean;
   readonly children: ReactNode;
 }
 
@@ -35,7 +34,6 @@ export function Panel({
   title,
   description,
   actions,
-  focusable = false,
   children,
 }: PanelProps) {
   const headingId = `${id}-heading`;
@@ -48,7 +46,6 @@ export function Panel({
     <section
       id={id}
       className="panel"
-      {...(focusable ? { tabIndex: -1 } : {})}
       {...(title === undefined ? {} : { 'aria-labelledby': headingId })}
     >
       {actions === undefined ? (

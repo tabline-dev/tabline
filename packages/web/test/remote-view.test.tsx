@@ -89,7 +89,7 @@ describe('the Remote access category', () => {
     });
     render(<RemoteTab />);
     expect(await screen.findByText('trk remote connect https://your-relay')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Your own server' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'your own server' }).getAttribute('href')).toBe(
       '#remote/server',
     );
     expect(screen.queryByRole('switch')).toBeNull();

@@ -59,18 +59,7 @@ describe('Panel', () => {
     expect(within(panel).getByText('inside')).toBeDefined();
   });
 
-  it('can be focused when a link targets it, so the link can bring it into view', () => {
-    render(
-      <Panel id="remote" title="Remote access" focusable>
-        body
-      </Panel>,
-    );
-    const panel = screen.getByRole('region', { name: 'Remote access' });
-    panel.focus();
-    expect(document.activeElement).toBe(panel);
-  });
-
-  it('is not focusable unless a link targets it, so a click on blank space does not focus it', () => {
+  it('is not focusable, so a click on blank space does not focus it', () => {
     render(
       <Panel id="appearance" title="Appearance">
         body
