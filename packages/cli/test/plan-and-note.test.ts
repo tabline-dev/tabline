@@ -1,11 +1,11 @@
 import { databasePath, listNotes, listPlanItems, openDatabase } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { sendHook } from './hook-fixtures.ts';
+import { createCardIn, sendHook } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
 function sandboxWithCard() {
   const sandbox = createSandbox();
-  sandbox.run(['card', 'new', 'Fix login', '--item', 'Reproduce', '--item', 'Patch']);
+  createCardIn(sandbox, 'Fix login', ['Reproduce', 'Patch']);
   return sandbox;
 }
 

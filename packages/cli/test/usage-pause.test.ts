@@ -17,7 +17,7 @@ import { databasePath, openDatabase, pauseSession, updateCard } from '@tracker/c
 import { describe, expect, it } from 'vitest';
 import { shellQuote } from '../src/shell-quote.ts';
 import { manualPauseReason } from '../src/statusline/usage-text.ts';
-import { sendHook, sessionIn } from './hook-fixtures.ts';
+import { createCardIn, sendHook, sessionIn, startSessionOnCardIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
 const utc = { TZ: 'UTC' };
@@ -55,10 +55,8 @@ function withDatabase<T>(sandbox: Sandbox, work: (db: ReturnType<typeof openData
 
 function sessionOnCardWithThreshold(pauseAtPercent: number | null): Sandbox {
   const sandbox = createSandbox();
-  sandbox.run(['card', 'new', 'Fix login']);
-  sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-    env: { TRK_CARD_ID: '1' },
-  });
+  createCardIn(sandbox, 'Fix login');
+  startSessionOnCardIn(sandbox, 's1', 1);
   withDatabase(sandbox, (db) => updateCard(db, 1, { pauseAtPercent }));
   return sandbox;
 }

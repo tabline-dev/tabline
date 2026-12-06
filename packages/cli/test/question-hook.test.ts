@@ -14,7 +14,13 @@ import {
   type SessionQuestion,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { hookInput, sendHook, sessionIn } from './hook-fixtures.ts';
+import {
+  createCardIn,
+  hookInput,
+  sendHook,
+  sessionIn,
+  startSessionOnCardIn,
+} from './hook-fixtures.ts';
 import { createSandbox, type RunningTrk, type Sandbox } from './sandbox.ts';
 
 const fixture = 'pre-tool-use-ask-user-question';
@@ -43,10 +49,8 @@ function originalQuestions(): unknown {
 
 function sessionOnCard(): Sandbox {
   const sandbox = createSandbox();
-  sandbox.run(['card', 'new', 'Pick a cache']);
-  sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-    env: { TRK_CARD_ID: '1' },
-  });
+  createCardIn(sandbox, 'Pick a cache');
+  startSessionOnCardIn(sandbox, 's1', 1);
   return sandbox;
 }
 

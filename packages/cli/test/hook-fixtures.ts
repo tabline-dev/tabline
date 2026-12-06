@@ -9,6 +9,8 @@ import {
   ensureProject,
   getSession,
   openDatabase,
+  recordCardContext,
+  recordSession,
   type Session,
 } from '@tracker/core';
 import type { Sandbox } from './sandbox.ts';
@@ -86,6 +88,21 @@ export function createCardIn(sandbox: Sandbox, title: string, items: readonly st
       items,
     }),
   );
+}
+
+export function startSessionOnCardIn(sandbox: Sandbox, sessionId: string, cardId: number): Session {
+  return inDatabase(sandbox, (db) => {
+    recordSession(db, {
+      id: sessionId,
+      projectId: ensureProject(db, sandbox.project).id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: cardId,
+      cwd: sandbox.project,
+    });
+    return recordCardContext(db, sessionId, cardId);
+  });
 }
 
 export function takeCardOnS1(sandbox: Sandbox, env: NodeJS.ProcessEnv): void {
