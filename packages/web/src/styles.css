@@ -181,6 +181,16 @@ body {
   overscroll-behavior: contain;
 }
 
+.view-centered {
+  display: flex;
+  flex-direction: column;
+}
+
+.view.view-centered > * {
+  width: 100%;
+  margin-block: auto;
+}
+
 .view[hidden] {
   display: none;
 }
@@ -768,11 +778,19 @@ body {
 }
 
 .category-content {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding-block: 6px 48px;
+}
+
+.category-content::before,
+.category-content::after {
+  content: "";
+  flex: 1 0 0;
 }
 
 .settings-section + .settings-section {
