@@ -69,6 +69,24 @@ describe('createInputPacer', () => {
     expect(sent).toEqual(['a']);
   });
 
+  it('sends keystrokes that arrive while it waits as one frame, so a word typed key by key is not slowed down', () => {
+    const sent: string[] = [];
+    const pacer = createInputPacer((chunk) => sent.push(chunk));
+    for (const key of 'hello world') pacer.push(key);
+    expect(sent).toEqual(['h']);
+    vi.advanceTimersByTime(1);
+    expect(sent).toEqual(['h', 'ello world']);
+  });
+
+  it('never merges queued keystrokes past the chunk size', () => {
+    const sent: string[] = [];
+    const pacer = createInputPacer((chunk) => sent.push(chunk));
+    pacer.push('a');
+    for (let index = 0; index < maxChunkBytes + 1; index += 1) pacer.push('b');
+    vi.advanceTimersByTime(1000);
+    expect(sent.map((chunk) => chunk.length)).toEqual([1, maxChunkBytes, 1]);
+  });
+
   it('drops queued chunks after stop', () => {
     const sent: string[] = [];
     const pacer = createInputPacer((chunk) => sent.push(chunk));

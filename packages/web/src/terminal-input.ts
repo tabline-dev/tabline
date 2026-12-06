@@ -32,6 +32,12 @@ export function createInputPacer(
 ): InputPacer {
   const queue: string[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
+  const enqueue = (chunk: string) => {
+    const last = queue.at(-1);
+    if (last !== undefined && encoder.encode(last + chunk).length <= maxChunkBytes) {
+      queue[queue.length - 1] = last + chunk;
+    } else queue.push(chunk);
+  };
   const drain = () => {
     timer = null;
     const chunk = queue.shift();
@@ -42,7 +48,7 @@ export function createInputPacer(
   };
   return {
     push: (data) => {
-      queue.push(...splitInput(data));
+      for (const chunk of splitInput(data)) enqueue(chunk);
       if (timer === null) drain();
     },
     stop: () => {
