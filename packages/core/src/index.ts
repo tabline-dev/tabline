@@ -35,6 +35,13 @@ export {
   setCardStatus,
   updateCard,
 } from './cards.ts';
+export {
+  type ClaudeArgumentsReading,
+  claudeArgumentLimits,
+  claudeArgumentsProblem,
+  formatClaudeArguments,
+  parseClaudeArguments,
+} from './claude-arguments.ts';
 export { ensureSchemaNotNewer, openDatabase, schemaIsNewer } from './database.ts';
 export {
   activeDeviceHashes,

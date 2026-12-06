@@ -182,6 +182,24 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     );
   });
 
+  it('starts a new session with the given Claude arguments and the Telegram channel after them', async () => {
+    const board = await boardWithBots();
+    const response = await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      claudeArgs: ['--model', 'opus', '--channels', 'plugin:other@market'],
+    });
+    expect(response.status).toBe(201);
+    const { argsEnv, args } = await board.launchSeen();
+    expect(args).toBe(`--model opus --channels plugin:other@market --channels ${telegramChannel}`);
+    expect(JSON.parse(argsEnv)).toEqual([
+      '--model',
+      'opus',
+      '--channels',
+      'plugin:other@market',
+      '--channels',
+      telegramChannel,
+    ]);
+  });
+
   it('creates a spare bot after the board starts signed in and another after a give-out', async () => {
     const board = await boardWithBots();
     await waitFor(() => countTelegramBots(board.server.seed) === 1);

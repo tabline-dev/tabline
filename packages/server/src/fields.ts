@@ -1,5 +1,10 @@
 import { isAbsolute, resolve } from 'node:path';
-import { type CardStatus, cardStatuses, type ItemPlacement } from '@tracker/core';
+import {
+  type CardStatus,
+  cardStatuses,
+  claudeArgumentsProblem,
+  type ItemPlacement,
+} from '@tracker/core';
 import { HttpError, type JsonObject } from './http-json.ts';
 
 export function requiredText(body: JsonObject, field: string): string {
@@ -102,6 +107,20 @@ export function optionalTextList(body: JsonObject, field: string): string[] | un
     throw new HttpError(400, `${field} must be a list of non-empty strings`);
   }
   return value.map((item: string) => item.trim());
+}
+
+export function requiredClaudeArgs(body: JsonObject, field: string): string[] {
+  const value = body[field];
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+    throw new HttpError(400, `${field} must be a list of strings`);
+  }
+  const problem = claudeArgumentsProblem(value);
+  if (problem !== null) throw new HttpError(400, problem);
+  return value;
+}
+
+export function optionalClaudeArgs(body: JsonObject, field: string): string[] | undefined {
+  return body[field] === undefined ? undefined : requiredClaudeArgs(body, field);
 }
 
 const requestIdPattern = /^[A-Za-z0-9_-]{1,64}$/;

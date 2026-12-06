@@ -8,7 +8,8 @@
     "./types": "./src/types.ts",
     "./paths": "./src/paths.ts",
     "./account": "./src/account-file.ts",
-    "./compile-cache": "./src/compile-cache.ts"
+    "./compile-cache": "./src/compile-cache.ts",
+    "./claude-arguments": "./src/claude-arguments.ts"
   },
   "dependencies": {
     "@tracker/cloud": "0.1.0"

@@ -415,6 +415,7 @@ export function startCardSession(
   context: RouteContext,
   cardId: number,
   cwd: string,
+  claudeArgs: readonly string[],
 ): Promise<RouteResult> {
   requireTmux(context.env);
   return context.launches.hold(`card:${String(cardId)}`, async () => {
@@ -441,7 +442,7 @@ export function startCardSession(
       );
     }
     const launchName = newBoardSessionName();
-    const telegram = await telegramOfNewSession(context, launchName, cwd);
+    const telegram = await telegramOfNewSession(context, launchName, cwd, claudeArgs);
     let name: string;
     try {
       name = await launchInTmux(context, {
@@ -469,13 +470,14 @@ async function telegramOfNewSession(
   context: RouteContext,
   launchName: string,
   cwd: string,
+  claudeArgs: readonly string[],
 ): Promise<TelegramOfNewSession> {
   const giving = await context.bots.reserveForLaunch(launchName, basename(cwd));
   if (giving.kind === 'given') {
-    return { claudeArgs: withTelegramChannel([]), given: giving };
+    return { claudeArgs: withTelegramChannel(claudeArgs), given: giving };
   }
   return {
-    claudeArgs: [],
+    claudeArgs,
     given: null,
     ...(giving.kind === 'failed' ? { telegramNotice: giving.notice } : {}),
   };

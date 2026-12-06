@@ -91,6 +91,29 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     expect(readFileSync(out, 'utf8').trim()).toBe('--model x');
   });
 
+  it('passes each claude argument after -- verbatim as its own argument', async () => {
+    const sandbox = createSandbox();
+    const out = join(sandbox.root, 'seen');
+    const pwned = join(sandbox.root, 'pwned');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(
+        `printf '%s\\n' "$@" > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`,
+      ),
+    });
+    const claudeArgs = [
+      '--append-system-prompt',
+      `it's "two words" $(touch ${pwned}); touch ${pwned} #{session_name};`,
+      '',
+    ];
+    const result = sandbox.run(['run', '--detached', '--', ...claudeArgs], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').split('\n').slice(0, -1)).toEqual(claudeArgs);
+    expect(existsSync(pwned)).toBe(false);
+  });
+
   it('resumes a known session in its own project folder', async () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId);

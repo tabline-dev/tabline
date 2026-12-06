@@ -23,6 +23,7 @@ import {
   planItemOfRequest,
   positionBeside,
   positionOfItem,
+  replaceClaudeArgs,
   restoreNote,
   restorePlanItem,
   SessionAlreadyHasCard,
@@ -40,6 +41,7 @@ import {
   itemPlacementOf,
   numberParam,
   optionalBoolean,
+  optionalClaudeArgs,
   optionalIdList,
   optionalNonEmptyText,
   optionalPauseThreshold,
@@ -49,6 +51,7 @@ import {
   optionalText,
   optionalTextList,
   projectFilterOf,
+  requiredClaudeArgs,
   requiredPositiveInteger,
   requiredText,
   requireSomeChange,
@@ -309,9 +312,18 @@ export const apiRoutes: readonly Route[] = [
     handle: (context) => {
       const { db, params, body } = context;
       const resume = optionalSessionId(body, 'resume') ?? null;
+      const claudeArgs = optionalClaudeArgs(body, 'claudeArgs');
+      if (resume !== null && claudeArgs !== undefined) {
+        throw new HttpError(
+          400,
+          'claudeArgs apply only to a new session; change them in the session settings',
+        );
+      }
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
-      if (resume === null) return startCardSession(context, cardId, project.path);
+      if (resume === null) {
+        return startCardSession(context, cardId, project.path, claudeArgs ?? []);
+      }
       if (!sessionsOfCard(db, cardId).some((session) => session.id === resume)) {
         throw new SessionNotOnCard(resume, cardId);
       }
@@ -402,6 +414,19 @@ export const apiRoutes: readonly Route[] = [
     changesData: true,
     handle: ({ db, params, body }) =>
       ok(setSessionIcon(db, sessionIdParam(params, 0, 'session'), iconOf(body))),
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/sessions\/([^/]+)\/claude-args$/,
+    changesData: true,
+    handle: ({ db, params, body }) =>
+      ok(
+        replaceClaudeArgs(
+          db,
+          sessionIdParam(params, 0, 'session'),
+          requiredClaudeArgs(body, 'claudeArgs'),
+        ),
+      ),
   },
   {
     method: 'POST',

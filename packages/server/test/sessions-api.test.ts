@@ -97,6 +97,60 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
       error: 'The board needs tmux to start sessions; install it and restart the board',
     });
   });
+
+  it.each([
+    ['not a list', '--model opus', 'claudeArgs must be a list of strings'],
+    ['a list with a number', ['--model', 5], 'claudeArgs must be a list of strings'],
+    [
+      'the resume flag the board manages',
+      ['--resume', sessionId],
+      'The board resumes and continues sessions itself; remove --resume',
+    ],
+    [
+      'the continue flag the board manages',
+      ['-c'],
+      'The board resumes and continues sessions itself; remove -c',
+    ],
+    [
+      'an argument with a line break',
+      ['a\nb'],
+      'A Claude argument cannot contain a line break or a NUL character',
+    ],
+    [
+      'more arguments than allowed',
+      Array.from({ length: 65 }, () => 'x'),
+      'Give at most 64 Claude arguments',
+    ],
+    [
+      'an argument that is too long',
+      ['x'.repeat(4097)],
+      'Each Claude argument must be at most 4096 characters',
+    ],
+  ])(
+    'refuses Claude arguments that are %s before starting anything',
+    async (_name, claudeArgs, error) => {
+      const { server, cardId } = await withProjectCard({ PATH: '/nonexistent' });
+      const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {
+        claudeArgs,
+      });
+      expect(response).toEqual({ status: 400, body: { error } });
+    },
+  );
+
+  it('refuses Claude arguments given with a session to resume', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    const response = await setup.server.api('POST', `/api/cards/${String(setup.cardId)}/sessions`, {
+      resume: sessionId,
+      claudeArgs: ['--model', 'opus'],
+    });
+    expect(response).toEqual({
+      status: 400,
+      body: {
+        error: 'claudeArgs apply only to a new session; change them in the session settings',
+      },
+    });
+  });
 });
 
 type FakeProcesses = TestProcesses;
@@ -362,6 +416,28 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     expect(readFileSync(seen, 'utf8').trim()).toBe(`${String(cardId)} ${folder}`);
   });
 
+  it('passes each Claude argument verbatim to claude and runs nothing a shell would', async () => {
+    const seenFolder = tempFolder('trk-seen-');
+    const seen = join(seenFolder, 'seen');
+    const claude = fakeClaude(
+      `printf '%s\\n' "$TRK_CLAUDE_ARGS" "$@" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
+    );
+    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const { server, cardId, folder } = await withProjectCard(env);
+    const pwned = join(folder, 'pwned');
+    const awkward = `it's "two words" $(touch ${pwned}) \`touch ${pwned}\`; touch ${pwned} #{session_name} ~ *;`;
+    const claudeArgs = ['--append-system-prompt', awkward, '--model', 'opus', ''];
+    const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {
+      claudeArgs,
+    });
+    expect(response.status).toBe(201);
+    await waitFor(() => existsSync(seen));
+    const [argsEnv = '', ...args] = readFileSync(seen, 'utf8').split('\n').slice(0, -1);
+    expect(args).toEqual(claudeArgs);
+    expect(JSON.parse(argsEnv)).toEqual(claudeArgs);
+    expect(existsSync(pwned)).toBe(false);
+  });
+
   it('resumes a session of the card', async () => {
     const seen = join(tempFolder('trk-seen-'), 'seen');
     const claude = fakeClaude(`echo "$*" > "${seen}"; sleep 30`);
@@ -477,6 +553,72 @@ describe('PUT /api/sessions/:id/icon', () => {
   it('answers 404 for a session that does not exist', async () => {
     const { server } = await withProjectCard();
     const response = await server.api('PUT', `/api/sessions/${sessionId}/icon`, { icon: '🧪' });
+    expect(response.status).toBe(404);
+  });
+});
+
+describe('PUT /api/sessions/:id/claude-args', () => {
+  it('stores the arguments the next start of the session uses', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/claude-args`, {
+      claudeArgs: ['--model', 'opus', 'two words'],
+    });
+    expect(response).toMatchObject({
+      status: 200,
+      body: { id: sessionId, claudeArgs: ['--model', 'opus', 'two words'] },
+    });
+    expect((await setup.server.api('GET', '/api/sessions')).body).toMatchObject([
+      { session: { claudeArgs: ['--model', 'opus', 'two words'] } },
+    ]);
+  });
+
+  it('clears the arguments when given an empty list', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    await setup.server.api('PUT', `/api/sessions/${sessionId}/claude-args`, {
+      claudeArgs: ['--model', 'opus'],
+    });
+    const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/claude-args`, {
+      claudeArgs: [],
+    });
+    expect(response).toMatchObject({ status: 200, body: { claudeArgs: [] } });
+  });
+
+  it.each([
+    ['missing', undefined, 'claudeArgs must be a list of strings'],
+    [
+      'the session id flag',
+      ['--session-id=x'],
+      'The board resumes and continues sessions itself; remove --session-id',
+    ],
+    [
+      'a NUL character',
+      ['a\u0000b'],
+      'A Claude argument cannot contain a line break or a NUL character',
+    ],
+  ])('refuses arguments with %s and keeps the stored ones', async (_name, claudeArgs, error) => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    await setup.server.api('PUT', `/api/sessions/${sessionId}/claude-args`, {
+      claudeArgs: ['--model', 'opus'],
+    });
+    const response = await setup.server.api(
+      'PUT',
+      `/api/sessions/${sessionId}/claude-args`,
+      claudeArgs === undefined ? {} : { claudeArgs },
+    );
+    expect(response).toEqual({ status: 400, body: { error } });
+    expect((await setup.server.api('GET', '/api/sessions')).body).toMatchObject([
+      { session: { claudeArgs: ['--model', 'opus'] } },
+    ]);
+  });
+
+  it('answers 404 for a session that does not exist', async () => {
+    const { server } = await withProjectCard();
+    const response = await server.api('PUT', `/api/sessions/${sessionId}/claude-args`, {
+      claudeArgs: [],
+    });
     expect(response.status).toBe(404);
   });
 });
