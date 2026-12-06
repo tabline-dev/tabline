@@ -59,3 +59,46 @@ export function createTouchSwipe(): TouchSwipe {
     cancel: reset,
   };
 }
+
+export const tapLongestMs = 300;
+
+export type TouchEnding = 'tap' | 'gesture' | 'untracked';
+
+export interface TouchTap {
+  readonly start: (x: number, y: number, time: number) => void;
+  readonly move: (x: number, y: number) => void;
+  readonly end: (time: number) => TouchEnding;
+  readonly cancel: () => void;
+  readonly touching: () => boolean;
+}
+
+interface TouchStart {
+  readonly x: number;
+  readonly y: number;
+  readonly time: number;
+}
+
+export function createTouchTap(): TouchTap {
+  let started: TouchStart | null = null;
+  let moved = false;
+  return {
+    start: (x, y, time) => {
+      started = { x, y, time };
+      moved = false;
+    },
+    move: (x, y) => {
+      if (started === null) return;
+      if (Math.hypot(x - started.x, y - started.y) >= swipeThresholdPixels) moved = true;
+    },
+    end: (time) => {
+      if (started === null) return 'untracked';
+      const held = time - started.time;
+      started = null;
+      return moved || held >= tapLongestMs ? 'gesture' : 'tap';
+    },
+    cancel: () => {
+      started = null;
+    },
+    touching: () => started !== null,
+  };
+}

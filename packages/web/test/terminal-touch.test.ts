@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { createTouchSwipe, maxFlingVelocity, swipeThresholdPixels } from '../src/terminal-touch.ts';
+import {
+  createTouchSwipe,
+  createTouchTap,
+  maxFlingVelocity,
+  swipeThresholdPixels,
+  tapLongestMs,
+} from '../src/terminal-touch.ts';
 
 describe('createTouchSwipe', () => {
   it('treats a touch that moves less than the threshold as a tap', () => {
@@ -81,5 +87,48 @@ describe('createTouchSwipe', () => {
     swipe.start(800, 0);
     swipe.move(100, 1);
     expect(swipe.end(1)).toBe(maxFlingVelocity);
+  });
+});
+
+describe('createTouchTap', () => {
+  it('calls a short touch that stays put a tap', () => {
+    const tap = createTouchTap();
+    tap.start(100, 300, 0);
+    tap.move(103, 304);
+    expect(tap.end(tapLongestMs - 1)).toBe('tap');
+  });
+
+  it('calls a touch that moved the threshold in any direction a gesture, even if it came back', () => {
+    const tap = createTouchTap();
+    tap.start(100, 300, 0);
+    tap.move(100 + swipeThresholdPixels, 300);
+    tap.move(100, 300);
+    expect(tap.end(50)).toBe('gesture');
+  });
+
+  it('calls a touch held as long as a tap may last a gesture, without any movement', () => {
+    const tap = createTouchTap();
+    tap.start(100, 300, 0);
+    expect(tap.end(tapLongestMs)).toBe('gesture');
+  });
+
+  it('leaves a cancelled touch, such as one that became a pinch, untracked', () => {
+    const tap = createTouchTap();
+    tap.start(100, 300, 0);
+    tap.cancel();
+    expect(tap.end(50)).toBe('untracked');
+  });
+
+  it('leaves the end of a touch it never saw start untracked', () => {
+    expect(createTouchTap().end(50)).toBe('untracked');
+  });
+
+  it('reports whether a touch is down', () => {
+    const tap = createTouchTap();
+    expect(tap.touching()).toBe(false);
+    tap.start(100, 300, 0);
+    expect(tap.touching()).toBe(true);
+    tap.end(50);
+    expect(tap.touching()).toBe(false);
   });
 });
