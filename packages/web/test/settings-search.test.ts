@@ -53,13 +53,19 @@ describe('matchingSettings', () => {
     expect(idsOf('appearance')).toEqual([{ category: 'appearance', ids: ['theme', 'text-size'] }]);
   });
 
+  it('finds every setting of a category by the description of the category', () => {
+    expect(idsOf('dictate')).toEqual([{ category: 'appearance', ids: ['theme', 'text-size'] }]);
+  });
+
   it('finds a setting by its keywords', () => {
     expect(idsOf('close')).toEqual([{ category: 'shortcuts', ids: ['shortcuts'] }]);
   });
 
   it('groups the matches under their categories in category order', () => {
     expect(idsOf('of the')).toEqual([{ category: 'appearance', ids: ['theme', 'text-size'] }]);
-    expect(idsOf('you')).toEqual([{ category: 'notifications', ids: ['desktop-notifications'] }]);
+    expect(idsOf('session')).toEqual([
+      { category: 'notifications', ids: ['desktop-notifications'] },
+    ]);
     expect(idsOf('t')).toEqual([
       { category: 'appearance', ids: ['theme', 'text-size'] },
       { category: 'notifications', ids: ['desktop-notifications'] },

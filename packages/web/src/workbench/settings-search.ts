@@ -53,6 +53,7 @@ function searchableTextOf(entry: SettingEntry): string {
     entry.label,
     entry.description,
     settingsCategoryTitles[entry.category],
+    settingsCategoryDescriptions[entry.category],
     ...(entry.keywords ?? []),
   ]
     .join('\n')

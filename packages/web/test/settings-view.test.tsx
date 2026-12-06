@@ -195,7 +195,16 @@ describe('SettingsView', () => {
       expect(icon?.getAttribute('aria-hidden')).toBe('true');
       expect(item.firstElementChild).toBe(icon);
     }
-    expect(category('Session states').getAttribute('aria-selected')).toBe('false');
+    expect(within(tree()).getByRole('treeitem', { name: 'Appearance' })).toBeDefined();
+  });
+
+  it('finds the settings of a category by words of its description, marking them there', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'dictate');
+    expect(sectionTitles()).toEqual(['Appearance']);
+    expect(
+      [...group('Appearance').querySelectorAll('mark')].map((mark) => mark.textContent),
+    ).toContain('dictate');
   });
 
   it('titles the page with the chosen category and describes it under the title', () => {
