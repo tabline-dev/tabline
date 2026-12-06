@@ -261,7 +261,7 @@ describe('TelegramSetting', () => {
       .mockResolvedValue(status('signed-out'));
     render(<TelegramSetting />);
     expect(
-      await screen.findByText('Could not load the status: The server answered 500'),
+      await screen.findByText('Could not load the status: The server answered 500. Trying again…'),
     ).toBeDefined();
     expect(screen.getByText('Problem')).toBeDefined();
     await act(async () => {

@@ -293,7 +293,7 @@ describe('the own server status', () => {
     expect(serverHealthOf(null, null, 'The server answered 500')).toEqual({
       tone: 'problem',
       word: 'Problem',
-      fact: 'Could not load the status: The server answered 500',
+      fact: 'Could not load the status: The server answered 500. Trying again…',
     });
   });
 
@@ -419,7 +419,7 @@ describe('a status that could not be loaded', () => {
     expect(accessHealthOf(null, null, 'connect ECONNREFUSED')).toEqual({
       tone: 'problem',
       word: 'Problem',
-      fact: 'Could not load the status: connect ECONNREFUSED',
+      fact: 'Could not load the status: connect ECONNREFUSED. Trying again…',
     });
     expect(telegramHealthOf(null, 'The server answered 500').tone).toBe('problem');
   });

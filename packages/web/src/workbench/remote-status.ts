@@ -30,7 +30,9 @@ export const checkingHealth: RemoteHealth = {
 };
 
 function loadedOrChecking(loadError: string | null): RemoteHealth {
-  return loadError === null ? checkingHealth : problem(`Could not load the status: ${loadError}`);
+  return loadError === null
+    ? checkingHealth
+    : problem(`Could not load the status: ${loadError}. Trying again…`);
 }
 
 function on(fact: string): RemoteHealth {

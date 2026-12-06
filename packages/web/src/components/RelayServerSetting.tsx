@@ -343,7 +343,12 @@ export function RelayServerSetting({
     <>
       {header}
       {steps !== null && (
-        <SetupChecklist steps={steps} labels={serverStepLabels} detailOf={stepDetail} />
+        <SetupChecklist
+          steps={steps}
+          labels={serverStepLabels}
+          detailOf={stepDetail}
+          title={health.tone === 'on' ? 'To manage it here' : 'To get it working'}
+        />
       )}
       {settings !== null && (
         <ManageBlock>

@@ -1244,6 +1244,10 @@ body {
   color: var(--paused);
 }
 
+.category-content a {
+  color: var(--accent);
+}
+
 .remote-bot-name {
   font-family: var(--mono);
   font-size: 0.875rem;

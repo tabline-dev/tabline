@@ -194,7 +194,9 @@ describe('the Remote access category', () => {
     render(<RemoteTab />);
     const access = screen.getByRole('region', { name: 'Remote access' });
     expect(
-      await within(access).findByText('Could not load the status: connect ECONNREFUSED'),
+      await within(access).findByText(
+        'Could not load the status: connect ECONNREFUSED. Trying again…',
+      ),
     ).toBeDefined();
     expect(within(access).getByText('Problem')).toBeDefined();
     expect(within(tree()).getByRole('treeitem', { name: 'Remote access, problem' })).toBeDefined();

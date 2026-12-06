@@ -100,14 +100,16 @@ export function SetupChecklist<Id extends string>({
   steps,
   labels,
   detailOf,
+  title = 'To get it working',
 }: {
   readonly steps: readonly SetupStep<Id>[];
+  readonly title?: string;
   readonly labels: Readonly<Record<Id, string>>;
   readonly detailOf: (step: SetupStep<Id>) => ReactNode;
 }) {
   return (
-    <section className="remote-setup" aria-label="To get it working">
-      <h3 className="remote-block-title">To get it working</h3>
+    <section className="remote-setup" aria-label={title}>
+      <h3 className="remote-block-title">{title}</h3>
       <ol className="remote-steps">
         {steps.map((step, index) => {
           const detail = detailOf(step);

@@ -404,7 +404,7 @@ describe('RelayServerSetting', () => {
       .mockResolvedValue(empty);
     renderSetting();
     expect(
-      await screen.findByText('Could not load the status: The server answered 500'),
+      await screen.findByText('Could not load the status: The server answered 500. Trying again…'),
     ).toBeDefined();
     expect(screen.getByText('Problem')).toBeDefined();
     await act(async () => {
@@ -438,7 +438,8 @@ describe('RelayServerSetting', () => {
         'A relay answers at https://relay.example.com · confirm the host key of 203.0.113.10 to manage it here',
       ),
     ).toBeDefined();
-    const checklist = screen.getByRole('region', { name: 'To get it working' });
+    const checklist = screen.getByRole('region', { name: 'To manage it here' });
     expect(within(checklist).getByRole('button', { name: 'Fetch host key' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
   });
 });
