@@ -293,16 +293,24 @@ describe('StatusBar on a phone', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps only the attention counts', () => {
+  it('shows no bar at all while the board is connected', () => {
     emulateScreenWidth(390);
-    renderStatusBar({ waitingCount: 2, workingCount: 1, pausedCount: 1, usage: usageSeen(1) });
-    expect(screen.getByRole('button', { name: '2 need you' })).toBeDefined();
-    expect(screen.getByText('1 working')).toBeDefined();
-    expect(screen.getByText('1 paused')).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Claude usage/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /All spaces/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Desktop notifications' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Open a card (Ctrl+K)' })).toBeNull();
+    const { container } = renderStatusBar({
+      waitingCount: 2,
+      workingCount: 1,
+      pausedCount: 1,
+      usage: usageSeen(1),
+    });
+    expect(container.querySelector('.status-bar')).toBeNull();
+    expect(screen.queryByText('1 working')).toBeNull();
+    expect(screen.queryByRole('button', { name: '2 need you' })).toBeNull();
+  });
+
+  it('shows only the connection problem when the board lost its connection', () => {
+    emulateScreenWidth(390);
+    renderStatusBar({ workingCount: 1, connection: { status: 'failed', message: 'offline' } });
+    expect(screen.getByText(/offline/)).toBeDefined();
+    expect(screen.queryByText('1 working')).toBeNull();
   });
 
   it('still says when the board lost its connection', () => {

@@ -131,6 +131,15 @@ export function StatusBar({
   notifications,
 }: StatusBarProps) {
   const phone = usePhoneScreen();
+  if (phone) {
+    return connection.status === 'ready' ? null : (
+      <footer className="status-bar">
+        <div className="status-connection">
+          <LiveStatus live={connection} />
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className="status-bar">
       {waitingCount > 0 && (
@@ -149,34 +158,30 @@ export function StatusBar({
           {`${String(pausedCount)} paused`}
         </span>
       )}
-      {!phone && usage !== null && <StatusUsage usage={usage} />}
-      {!phone && <SpaceMenu spaces={spaces} spaceId={spaceId} onChange={onSpaceChange} />}
+      {usage !== null && <StatusUsage usage={usage} />}
+      <SpaceMenu spaces={spaces} spaceId={spaceId} onChange={onSpaceChange} />
       <div className="status-connection">
         <LiveStatus live={connection} />
       </div>
-      {!phone && (
-        <>
-          <button
-            type="button"
-            className="status-item status-bell"
-            aria-label="Desktop notifications"
-            aria-pressed={notifications.enabled}
-            disabled={notifications.unavailableReason !== null}
-            title={notifications.unavailableReason ?? 'Desktop notifications'}
-            onClick={notifications.onToggle}
-          >
-            <BellIcon />
-          </button>
-          <button
-            type="button"
-            className="status-item status-shortcut"
-            aria-label="Open a card (Ctrl+K)"
-            onClick={onOpenPicker}
-          >
-            Ctrl+K
-          </button>
-        </>
-      )}
+      <button
+        type="button"
+        className="status-item status-bell"
+        aria-label="Desktop notifications"
+        aria-pressed={notifications.enabled}
+        disabled={notifications.unavailableReason !== null}
+        title={notifications.unavailableReason ?? 'Desktop notifications'}
+        onClick={notifications.onToggle}
+      >
+        <BellIcon />
+      </button>
+      <button
+        type="button"
+        className="status-item status-shortcut"
+        aria-label="Open a card (Ctrl+K)"
+        onClick={onOpenPicker}
+      >
+        Ctrl+K
+      </button>
     </footer>
   );
 }

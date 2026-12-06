@@ -143,7 +143,8 @@ const looseWaiting = sessionSummaryOf('0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', {
   lastActivityAt: '2026-12-01T12:00:00.000Z',
 });
 const pickerField = () => within(picker()).getByRole('combobox', { name: 'Find a card' });
-const cardsLoaded = () => screen.findByRole('button', { name: '2 need you' });
+const cardsLoaded = () => screen.findAllByRole('button', { name: /^(Sessions, )?2 need you$/ });
+const statusBarNeedsYou = () => screen.findByRole('button', { name: '2 need you' });
 
 const stubGrantedNotifications = () => {
   const shown: { title: string; onclick: (() => void) | null }[] = [];
@@ -307,7 +308,7 @@ describe('Workbench', () => {
     startWithTabs([], null);
     localStorage.setItem('tracker.space', '1');
     render(<Workbench />);
-    await screen.findByRole('button', { name: '1 need you' });
+    await screen.findByRole('button', { name: 'Sessions, 1 need you' });
     client.listCards.mockResolvedValue([
       ...cards,
       summaryOf(4, { title: 'Elsewhere', sessionState: 'working', projectId: 2 }),
@@ -721,7 +722,7 @@ describe('Workbench', () => {
   it('opens the first card that needs you from the status bar', async () => {
     startWithTabs([], null);
     render(<Workbench />);
-    await userEvent.click(await cardsLoaded());
+    await userEvent.click(await statusBarNeedsYou());
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
 
@@ -1155,7 +1156,7 @@ describe('Workbench views', () => {
     startWithTabs([], null);
     window.history.replaceState(null, '', '/#settings');
     render(<Workbench />);
-    await userEvent.click(await cardsLoaded());
+    await userEvent.click(await statusBarNeedsYou());
     expect(currentView()).toMatch(/^Sessions/);
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
   });
@@ -1355,7 +1356,7 @@ describe('Workbench on a phone', () => {
     startWithTabs([1, 2, 3], 2);
     localStorage.setItem('tracker.space', '1');
     render(<Workbench />);
-    await screen.findByRole('button', { name: '1 need you' });
+    await screen.findByRole('button', { name: 'Sessions, 1 need you' });
     await waitFor(() => {
       expect(cardEditor().textContent).toContain('editing card 1');
     });
@@ -1476,7 +1477,10 @@ describe('Workbench on a phone', () => {
 
   it('shows the terminal first for a card opened because it needs you', async () => {
     render(<Workbench />);
-    await userEvent.click(await cardsLoaded());
+    await cardsLoaded();
+    await userEvent.click(
+      await within(editor()).findByRole('button', { name: 'Open next that needs you' }),
+    );
     expect(rememberedPane(1)).toBe('terminal');
   });
 
@@ -1492,7 +1496,7 @@ describe('Workbench on a phone', () => {
     client.listSessions.mockResolvedValue([looseWaiting]);
     client.createCardForSession.mockResolvedValue({ card: { id: 8 } });
     render(<Workbench />);
-    await screen.findByRole('button', { name: '3 need you' });
+    await screen.findByRole('button', { name: 'Sessions, 3 need you' });
     await userEvent.click(within(editor()).getByRole('button', { name: 'No session' }));
     await userEvent.click(
       within(switcher()).getByRole('button', { name: 'Open another session…' }),
@@ -1505,7 +1509,10 @@ describe('Workbench on a phone', () => {
   it('keeps the pane the user chose for a card when it is opened again because it needs you', async () => {
     phonePanesSetting.write(withPhonePane([], 1, 'card'));
     render(<Workbench />);
-    await userEvent.click(await cardsLoaded());
+    await cardsLoaded();
+    await userEvent.click(
+      await within(editor()).findByRole('button', { name: 'Open next that needs you' }),
+    );
     expect(rememberedPane(1)).toBe('card');
   });
 
@@ -1594,7 +1601,7 @@ describe('Workbench on a phone', () => {
   it('remembers no pane while the screen is wider than a phone', async () => {
     emulateScreenWidth(1200);
     render(<Workbench />);
-    await userEvent.click(await cardsLoaded());
+    await userEvent.click(await statusBarNeedsYou());
     expect(phonePanesSetting.read()).toEqual([]);
   });
 });
