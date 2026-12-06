@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UsageSnapshot } from '@tracker/core/types';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clockTime } from '../src/time.ts';
 import { phonePaneOf, withEntryPane, withPhonePane } from '../src/workbench/pane-layout.ts';
@@ -60,13 +61,22 @@ vi.mock('../src/components/CardEditor.tsx', () => ({
     focusOnLoad,
     onMissing,
     onOpenSessions,
+    pendingPhoneHeader,
+    focusSwitchOnLoad,
   }: {
     cardId: number;
     focusOnLoad: boolean;
     onMissing: () => void;
     onOpenSessions: () => void;
+    pendingPhoneHeader: ReactNode;
+    focusSwitchOnLoad: boolean;
   }) => (
-    <section aria-label="Card editor" data-focus-on-load={String(focusOnLoad)}>
+    <section
+      aria-label="Card editor"
+      data-focus-on-load={String(focusOnLoad)}
+      data-focus-switch-on-load={String(focusSwitchOnLoad)}
+    >
+      <div data-testid="pending-header">{pendingPhoneHeader}</div>
       {`editing card ${String(cardId)}`}
       <button type="button" onClick={onMissing}>
         Report missing
@@ -1368,6 +1378,30 @@ describe('Workbench on a phone', () => {
     );
     expect(screen.queryByRole('dialog', { name: 'Sessions' })).toBeNull();
     expect(cardEditor().textContent).toContain('editing card 3');
+  });
+
+  it('offers the active card a header that opens the switcher while it loads', async () => {
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    const header = within(screen.getByTestId('pending-header')).getByRole('button', {
+      name: 'Alpha asking, needs you',
+    });
+    expect(header.getAttribute('aria-haspopup')).toBe('dialog');
+    await userEvent.click(header);
+    expect(switcherRows()).toEqual(['Alpha asking, needs you', 'Alpha working, working']);
+  });
+
+  it('asks the editor of a session picked in the switcher to focus its switch', async () => {
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(cardEditor().getAttribute('data-focus-switch-on-load')).toBe('false');
+    await openSwitcher();
+    await userEvent.click(
+      within(switcher()).getByRole('button', { name: 'Alpha working, working' }),
+    );
+    expect(cardEditor().getAttribute('data-focus-switch-on-load')).toBe('true');
   });
 
   it('closes a tab from the switcher and keeps the switcher open', async () => {

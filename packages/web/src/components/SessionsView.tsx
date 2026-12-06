@@ -1,8 +1,10 @@
 import { type Ref, useEffect, useRef, useState } from 'react';
+import { iconOfSessions } from '../workbench/session-icon.ts';
 import type { ShownTabs } from '../workbench/tabs.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
+import { SessionSwitchButton } from './SessionSwitchButton.tsx';
 import { SessionSwitcher } from './SessionSwitcher.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 
@@ -46,6 +48,28 @@ function focusActiveTabOrEditor(tabStrip: HTMLElement | null, emptyEditor: HTMLE
   (activeTab ?? emptyEditor)?.focus();
 }
 
+function PendingPhoneHeader({
+  tab,
+  onOpen,
+}: {
+  readonly tab: EditorTab;
+  readonly onOpen: () => void;
+}) {
+  const { summary } = tab;
+  return (
+    <div className="phone-header">
+      <SessionSwitchButton
+        title={tab.title ?? `#${String(tab.cardId)}`}
+        group={tab.group}
+        icon={
+          summary === null ? null : iconOfSessions(summary.currentSession, summary.latestSession)
+        }
+        onOpen={onOpen}
+      />
+    </div>
+  );
+}
+
 export interface SessionsViewProps {
   readonly hidden: boolean;
   readonly tabs: ShownTabs;
@@ -83,6 +107,7 @@ export function SessionsView({
 }: SessionsViewProps) {
   const phone = usePhoneScreen();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [pickedInSwitcher, setPickedInSwitcher] = useState<number | null>(null);
   const openSwitcher = () => {
     setSwitcherOpen(true);
   };
@@ -99,14 +124,12 @@ export function SessionsView({
       {phone ? (
         active === null && (
           <div className="phone-header">
-            <button
-              type="button"
-              className="session-switch"
-              aria-haspopup="dialog"
-              onClick={openSwitcher}
-            >
-              <span className="session-switch-title">No session</span>
-            </button>
+            <SessionSwitchButton
+              title="No session"
+              group={null}
+              icon={null}
+              onOpen={openSwitcher}
+            />
           </div>
         )
       ) : (
@@ -146,6 +169,10 @@ export function SessionsView({
               onMissing(active);
             }}
             onOpenSessions={openSwitcher}
+            pendingPhoneHeader={
+              <PendingPhoneHeader tab={editorTabOf(active)} onOpen={openSwitcher} />
+            }
+            focusSwitchOnLoad={phone && pickedInSwitcher === active}
           />
         </div>
       )}
@@ -155,6 +182,7 @@ export function SessionsView({
           activeCardId={active}
           onSwitch={(cardId) => {
             setSwitcherOpen(false);
+            setPickedInSwitcher(cardId);
             onActivate(cardId);
           }}
           onCloseTab={onClose}

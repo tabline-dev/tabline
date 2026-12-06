@@ -10,6 +10,7 @@ vi.mock('../src/api/client.ts', () => ({
   setSessionIcon: vi.fn(),
   updateCard: vi.fn(),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
+  getTelegramStatus: vi.fn(() => new Promise(() => undefined)),
 }));
 
 const { SessionSwitcher } = await import('../src/components/SessionSwitcher.tsx');
@@ -114,6 +115,15 @@ describe('SessionSwitcher', () => {
       'Open another session…',
       'Open a card…',
     ]);
+  });
+
+  it('closes only the settings popover on Escape inside it', async () => {
+    renderSwitcher();
+    await userEvent.click(row('Session settings of Dark theme'));
+    const settings = screen.getByRole('dialog', { name: 'Session settings' });
+    fireEvent.keyDown(within(settings).getAllByRole('button')[0] ?? settings, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Session settings' })).toBeNull();
+    expect(handlers.onDismiss).not.toHaveBeenCalled();
   });
 
   it('closes on Escape', () => {

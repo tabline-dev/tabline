@@ -88,7 +88,13 @@ const runningSession = {
 
 const onOpenSessions = vi.fn();
 
-function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) {
+const pendingHeader = <button type="button">Pending header</button>;
+
+function renderEditor(
+  overrides: Partial<typeof view> = {},
+  focusOnLoad = true,
+  focusSwitch = false,
+) {
   client.getCard.mockResolvedValue({ ...view, ...overrides });
   const onMissing = vi.fn();
   render(
@@ -99,6 +105,8 @@ function renderEditor(overrides: Partial<typeof view> = {}, focusOnLoad = true) 
       openedByUser
       onMissing={onMissing}
       onOpenSessions={onOpenSessions}
+      pendingPhoneHeader={pendingHeader}
+      focusSwitchOnLoad={focusSwitch}
     />,
   );
   return onMissing;
@@ -167,6 +175,62 @@ describe('CardEditor', () => {
       renderEditor();
       const title = await heading();
       expect(titleLine().contains(title)).toBe(true);
+    });
+
+    it('shows the header it is given while the card loads', () => {
+      emulateScreenWidth(390);
+      client.getCard.mockReturnValue(new Promise(() => undefined));
+      render(
+        <CardEditor
+          cardId={1}
+          focusOnLoad
+          visible
+          openedByUser
+          onMissing={vi.fn()}
+          onOpenSessions={vi.fn()}
+          pendingPhoneHeader={pendingHeader}
+          focusSwitchOnLoad={false}
+        />,
+      );
+      expect(screen.getByRole('button', { name: 'Pending header' })).toBeDefined();
+      expect(screen.getByRole('status').textContent).toBe('Loading…');
+    });
+
+    it('shows the header it is given when the card fails to load', async () => {
+      emulateScreenWidth(390);
+      client.getCard.mockRejectedValue(
+        Object.assign(new Error('The server answered 500'), { status: 500 }),
+      );
+      render(
+        <CardEditor
+          cardId={1}
+          focusOnLoad
+          visible
+          openedByUser
+          onMissing={vi.fn()}
+          onOpenSessions={vi.fn()}
+          pendingPhoneHeader={pendingHeader}
+          focusSwitchOnLoad={false}
+        />,
+      );
+      await screen.findByRole('alert');
+      expect(screen.getByRole('button', { name: 'Pending header' })).toBeDefined();
+    });
+
+    it('drops the given header once the card is loaded', async () => {
+      emulateScreenWidth(390);
+      renderEditor();
+      await sessionsButton('Card one, backlog');
+      expect(screen.queryByRole('button', { name: 'Pending header' })).toBeNull();
+    });
+
+    it('puts the focus on the session switch once loaded when asked to', async () => {
+      emulateScreenWidth(390);
+      renderEditor({ sessions: [runningSession] }, true, true);
+      const button = await sessionsButton('Card one, working');
+      await waitFor(() => {
+        expect(document.activeElement).toBe(button);
+      });
     });
 
     it('opens the session switcher on a tap of the title', async () => {
@@ -837,6 +901,8 @@ describe('CardEditor', () => {
         openedByUser
         onMissing={vi.fn()}
         onOpenSessions={vi.fn()}
+        pendingPhoneHeader={pendingHeader}
+        focusSwitchOnLoad={false}
       />,
     );
     expect(screen.getByRole('status').textContent).toBe('Loading…');
@@ -853,11 +919,30 @@ describe('CardEditor', () => {
         openedByUser
         onMissing={onMissing}
         onOpenSessions={vi.fn()}
+        pendingPhoneHeader={pendingHeader}
+        focusSwitchOnLoad={false}
       />,
     );
     await waitFor(() => {
       expect(onMissing).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('shows no given phone header on a wide screen while the card loads', () => {
+    client.getCard.mockReturnValue(new Promise(() => undefined));
+    render(
+      <CardEditor
+        cardId={1}
+        focusOnLoad
+        visible
+        openedByUser
+        onMissing={vi.fn()}
+        onOpenSessions={vi.fn()}
+        pendingPhoneHeader={pendingHeader}
+        focusSwitchOnLoad={false}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Pending header' })).toBeNull();
   });
 
   it('shows other load failures without closing', async () => {
@@ -873,6 +958,8 @@ describe('CardEditor', () => {
         openedByUser
         onMissing={onMissing}
         onOpenSessions={vi.fn()}
+        pendingPhoneHeader={pendingHeader}
+        focusSwitchOnLoad={false}
       />,
     );
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');

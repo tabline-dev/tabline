@@ -1,5 +1,5 @@
 import { cardStatuses } from '@tracker/core/types';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
   addNote,
@@ -23,7 +23,7 @@ import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { cardStatusLabels } from '../workbench/card-status.ts';
-import { cardGroupOf, groupTitles } from '../workbench/groups.ts';
+import { cardGroupOf } from '../workbench/groups.ts';
 import type { Reference, ReferenceLinks } from '../workbench/references.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
@@ -37,8 +37,8 @@ import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
-import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
+import { SessionSwitchButton } from './SessionSwitchButton.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
@@ -188,6 +188,8 @@ export interface CardEditorProps {
   readonly openedByUser: boolean;
   readonly onMissing: () => void;
   readonly onOpenSessions: () => void;
+  readonly pendingPhoneHeader: ReactNode;
+  readonly focusSwitchOnLoad: boolean;
 }
 
 export function CardEditor({
@@ -197,10 +199,13 @@ export function CardEditor({
   openedByUser,
   onMissing,
   onOpenSessions,
+  pendingPhoneHeader,
+  focusSwitchOnLoad,
 }: CardEditorProps) {
   const view = useLive(`card:${String(cardId)}`, () => cardOrNull(cardId));
   const { error, perform, performAndWait } = useAction();
   const heading = useRef<HTMLHeadingElement>(null);
+  const sessionSwitch = useRef<HTMLButtonElement>(null);
   const settled = useRef(false);
   const [terminalCanTakeFocus] = useState(() => {
     const { maximized } = paneLayoutSetting.read();
@@ -275,11 +280,13 @@ export function CardEditor({
   useEffect(() => {
     if (!ready || settled.current) return;
     settled.current = true;
-    if (focusOnLoad && !attachesByItself) heading.current?.focus();
-  }, [ready, focusOnLoad, attachesByItself]);
+    if (focusSwitchOnLoad && sessionSwitch.current !== null) sessionSwitch.current.focus();
+    else if (focusOnLoad && !attachesByItself) heading.current?.focus();
+  }, [ready, focusOnLoad, focusSwitchOnLoad, attachesByItself]);
   if (view.status !== 'ready' || view.value === null) {
     return (
       <div className="card-editor">
+        {phone && pendingPhoneHeader}
         <LiveStatus live={view} />
       </div>
     );
@@ -394,18 +401,13 @@ export function CardEditor({
         sessionIcon={sessionIcon}
         phoneHeading={
           <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
-            <button
-              type="button"
-              className="session-switch"
-              aria-haspopup="dialog"
-              aria-label={`${card.title}, ${groupStateNames[group]}`}
-              title={groupTitles[group]}
-              onClick={onOpenSessions}
-            >
-              <SessionIcon icon={sessionIcon} />
-              <span className="session-switch-title">{card.title}</span>
-              <SessionIndicator group={group} />
-            </button>
+            <SessionSwitchButton
+              ref={sessionSwitch}
+              title={card.title}
+              group={group}
+              icon={sessionIcon}
+              onOpen={onOpenSessions}
+            />
           </h2>
         }
         phonePlanHeading={
