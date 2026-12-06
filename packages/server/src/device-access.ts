@@ -44,6 +44,7 @@ export const fullAccessPairing: PairingProfile = { name: null, permissions: full
 
 export interface DeviceAccessOptions {
   readonly db: DatabaseSync;
+  readonly beforeSocketCheck?: (deviceId: number) => void;
   readonly now?: () => number;
 }
 
@@ -144,6 +145,7 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
     },
     setPermissions: (deviceId, permissions) => {
       setDevicePermissions(db, deviceId, permissions);
+      options.beforeSocketCheck?.(deviceId);
       for (const held of sockets.get(deviceId) ?? []) {
         if (!held.isAllowed()) held.socket.destroy();
       }

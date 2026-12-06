@@ -28,7 +28,7 @@ export const attachmentRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/cards\/([1-9][0-9]{0,14})\/attachments$/,
     changesData: false,
-    access: { card: 0 },
+    access: { cardWrite: 0 },
     streamsBody: true,
     handle: receiveAttachment,
   },

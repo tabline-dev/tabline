@@ -266,8 +266,8 @@ function LimitedControls({
         </label>
         {draft.sees === 'selected' && (
           <p className="muted">
-            It works in the sessions you tick and reads their cards. It starts new sessions only
-            from New session.
+            It works in the sessions you tick. Their cards are read-only while another of your
+            sessions works on them. It starts new sessions only from New session.
           </p>
         )}
         {draft.sees === 'selected' && (

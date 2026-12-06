@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import {
   cardCreatedByDevice,
   getProject,
@@ -16,7 +17,11 @@ import {
 import type { RouteContext, RouteResult } from './routes.ts';
 import { listPanesAsync, liveTargetsAsync } from './tmux.ts';
 
-export type DeviceLaunches = Map<number, Set<string>>;
+export type LaunchScope =
+  | { readonly kind: 'card'; readonly cardId: number }
+  | { readonly kind: 'session'; readonly sessionId: string };
+
+export type DeviceLaunches = Map<number, Map<string, LaunchScope>>;
 
 export const startFromNewSession = 'This device starts new sessions only from New session';
 
@@ -25,20 +30,48 @@ interface Excluded {
   readonly sessionId: string | null;
 }
 
-function launchesOf(context: RouteContext, deviceId: number): Set<string> {
-  const known = context.deviceLaunches.get(deviceId) ?? new Set<string>();
-  context.deviceLaunches.set(deviceId, known);
+function launchesOf(launches: DeviceLaunches, deviceId: number): Map<string, LaunchScope> {
+  const known = launches.get(deviceId) ?? new Map<string, LaunchScope>();
+  launches.set(deviceId, known);
   return known;
 }
 
 async function liveLaunchesOf(context: RouteContext, deviceId: number): Promise<Set<string>> {
-  const remembered = launchesOf(context, deviceId);
+  const remembered = launchesOf(context.deviceLaunches, deviceId);
   const live = await liveTargetsAsync(context.tmux);
-  if (live === null) return new Set(remembered);
-  for (const target of remembered) {
+  if (live === null) return new Set(remembered.keys());
+  for (const target of remembered.keys()) {
     if (!live.targets.has(target)) remembered.delete(target);
   }
-  return new Set(remembered);
+  return new Set(remembered.keys());
+}
+
+export function launchStillInReach(db: DatabaseSync, reach: Reach, scope: LaunchScope): boolean {
+  if (reach.kind === 'everything') return true;
+  if (scope.kind === 'session') return reach.sessionIds.has(scope.sessionId);
+  return reach.cardIds.has(scope.cardId) && cardCreatedByDevice(db, scope.cardId, reach.deviceId);
+}
+
+export function launchedTargetInReach(
+  db: DatabaseSync,
+  launches: DeviceLaunches,
+  reach: LimitedReach,
+  target: string,
+): boolean {
+  const scope = launches.get(reach.deviceId)?.get(target);
+  return scope !== undefined && launchStillInReach(db, reach, scope);
+}
+
+export function forgetLaunchesOutsideReach(
+  db: DatabaseSync,
+  launches: DeviceLaunches,
+  deviceId: number,
+  reach: Reach,
+): void {
+  const remembered = launches.get(deviceId);
+  for (const [target, scope] of remembered ?? []) {
+    if (!launchStillInReach(db, reach, scope)) remembered?.delete(target);
+  }
 }
 
 async function runningSessionsOf(
@@ -47,16 +80,18 @@ async function runningSessionsOf(
   excluded: Excluded,
 ): Promise<number> {
   const launches = await liveLaunchesOf(context, reach.deviceId);
-  if (excluded.target !== null) launches.delete(excluded.target);
   const launchOfPane = new Map(
     (await listPanesAsync(context.tmux)).map((pane) => [pane.paneId, pane.sessionName]),
   );
+  const excludedLaunch =
+    excluded.target === null ? null : (launchOfPane.get(excluded.target) ?? excluded.target);
+  if (excludedLaunch !== null) launches.delete(excludedLaunch);
   const unlaunched = liveSessionsOfDevice(context.db, reach.deviceId).filter((live) => {
     if (live.sessionId === excluded.sessionId) return false;
     const target = live.tmuxTarget;
     if (target === null) return true;
     const launch = launchOfPane.get(target) ?? target;
-    if (excluded.target !== null && launch === excluded.target) return false;
+    if (launch === excludedLaunch) return false;
     return !launches.has(launch);
   });
   return launches.size + unlaunched.length;
@@ -86,12 +121,15 @@ function launchedTargetOf(result: RouteResult): string | null {
 
 async function launchRemembered(
   context: RouteContext,
-  reach: Reach,
+  scope: LaunchScope,
   launch: () => Promise<RouteResult>,
 ): Promise<RouteResult> {
   const result = await launch();
   const target = launchedTargetOf(result);
-  if (reach.deviceId !== null && target !== null) launchesOf(context, reach.deviceId).add(target);
+  const { deviceId } = context.reach;
+  if (deviceId !== null && target !== null && result.status === 201) {
+    launchesOf(context.deviceLaunches, deviceId).set(target, scope);
+  }
   return result;
 }
 
@@ -102,7 +140,8 @@ export function startWithinAllowance(
   start: () => Promise<RouteResult>,
 ): Promise<RouteResult> {
   const { reach } = context;
-  if (reach.kind === 'everything') return launchRemembered(context, reach, start);
+  if (reach.kind === 'everything')
+    return launchRemembered(context, { kind: 'card', cardId }, start);
   requireAllowedFolder(reach, folder);
   if (!cardCreatedByDevice(context.db, cardId, reach.deviceId)) {
     throw new HttpError(403, startFromNewSession, 'limited-device');
@@ -112,7 +151,7 @@ export function startWithinAllowance(
       target: context.cardLaunches.get(cardId) ?? null,
       sessionId: null,
     });
-    return await launchRemembered(context, reach, start);
+    return await launchRemembered(context, { kind: 'card', cardId }, start);
   });
 }
 
@@ -122,7 +161,8 @@ export function resumeWithinAllowance(
   resume: () => Promise<RouteResult>,
 ): Promise<RouteResult> {
   const { reach } = context;
-  if (reach.kind === 'everything') return launchRemembered(context, reach, resume);
+  if (reach.kind === 'everything')
+    return launchRemembered(context, { kind: 'session', sessionId }, resume);
   requireSeenSession(reach, sessionId);
   const session = getSession(context.db, sessionId);
   const folder = session.cwd ?? getProject(context.db, session.projectId).path;
@@ -134,6 +174,6 @@ export function resumeWithinAllowance(
   }
   return context.launches.hold(`device:${String(reach.deviceId)}`, async () => {
     await requireRoomForSession(context, reach, { target: session.tmuxTarget, sessionId });
-    return await launchRemembered(context, reach, resume);
+    return await launchRemembered(context, { kind: 'session', sessionId }, resume);
   });
 }

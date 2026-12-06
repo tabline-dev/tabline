@@ -56,7 +56,7 @@ import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './ht
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
-import { guardReach, type Reach, reachOfRequester, seesSession } from './reach.ts';
+import { guardReach, type Reach, reachOfDeviceId, reachOfRequester, seesSession } from './reach.ts';
 import { startReconciling } from './reconcile.ts';
 import {
   createRelayServer,
@@ -73,7 +73,11 @@ import {
 import { onlyOnBoardMachine } from './remote-api.ts';
 import { findRoute, type RouteAccess, type ServedFile } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
-import type { DeviceLaunches } from './session-allowance.ts';
+import {
+  type DeviceLaunches,
+  forgetLaunchesOutsideReach,
+  launchedTargetInReach,
+} from './session-allowance.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
@@ -276,7 +280,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     updater.recheckAll();
   });
   const tunnelMark = createTunnelMark();
-  const devices = createDeviceAccess({ db });
+  const deviceLaunches: DeviceLaunches = new Map();
+  const devices = createDeviceAccess({
+    db,
+    beforeSocketCheck: (deviceId) => {
+      forgetLaunchesOutsideReach(db, deviceLaunches, deviceId, reachOfDeviceId(db, deviceId));
+    },
+  });
   const remote = createRemoteAccess({
     home: options.home,
     boardPort: port,
@@ -315,7 +325,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     launches: createKeyedLock(),
     sends,
     cardLaunches: new Map(),
-    deviceLaunches: new Map(),
+    deviceLaunches,
     machineSessions: createMachineSessionScanner(
       options.claudeProjectsFolder ?? claudeProjectsFolder(env, userHome),
     ),
@@ -459,7 +469,7 @@ function terminalWithinReach(setup: Setup, reach: Reach, query: URLSearchParams)
   if (sessionId !== null) return seesSession(reach, sessionId);
   const target = query.get('target');
   if (target === null) return false;
-  if (setup.deviceLaunches.get(reach.deviceId)?.has(target) === true) return true;
+  if (launchedTargetInReach(setup.db, setup.deviceLaunches, reach, target)) return true;
   return [...reach.sessionIds].some((visible) => tmuxTargetOf(setup.db, visible) === target);
 }
 

@@ -434,6 +434,14 @@ describe('a limited device and the sessions it may not see', () => {
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ reason: 'card-shared' });
     expect((await guest.call('POST', `${card}/send`, {})).status).toBe(403);
+    expect(
+      (
+        await remoteFetch(guest.relay, `${card}/attachments?name=x.txt`, guest.token, {
+          method: 'POST',
+          body: 'x',
+        })
+      ).status,
+    ).toBe(403);
     setSessionState(guest.board.seed, ownerSession, 'ended');
     expect((await guest.call('POST', `${card}/items`, { text: 'Step' })).status).toBe(201);
     expect((await guest.call('PATCH', card, { title: 'Renamed' })).status).toBe(200);
@@ -655,6 +663,23 @@ describe.skipIf(!tmuxAvailable())('the session limit of a limited device', () =>
     expect(statuses).toEqual([201, 403]);
   });
 
+  it('does not count its own running session against itself when it resumes it', async () => {
+    const where = folders();
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec sleep 30') });
+    const guest = await boardWithLimitedDevice(
+      limited({ allowedFolders: [where.work], sessionLimit: 1 }),
+      { env },
+    );
+    const own = await ownCardOf(guest, where.work);
+    const started = await start(guest, own);
+    expect(started.status).toBe(201);
+    const { target } = (await started.json()) as { target: string };
+    const paneId = tmux.run(['display-message', '-p', '-t', target, '#{pane_id}']).trim();
+    seedSession(guest, ownSession, own, where.work, paneId);
+    const resumed = await start(guest, own, { resume: ownSession });
+    expect(resumed.status).not.toBe(403);
+  });
+
   it('counts resuming a chosen session of the owner', async () => {
     const { where, guest } = await guestWithLimit(1);
     const ownerCard = createCard(guest.board.seed, {
@@ -732,6 +757,72 @@ describe.skipIf(!tmuxAvailable())('terminals of a limited device', () => {
       expect(feed.readyState).toBe(WebSocket.OPEN);
     });
     expect(await refusalStatus(term(`target=${chosenTarget}`))).toBe(404);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('terminals a device launched', () => {
+  it('stops honouring the target of a resumed chosen session once that session is unticked', async () => {
+    const where = folders();
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const guest = await boardWithLimitedDevice(limited(), { env });
+    const ownerCard = createCard(guest.board.seed, {
+      projectId: ensureProject(guest.board.seed, where.work).id,
+      title: 'Owner work',
+      createdBy: 'user',
+    }).id;
+    seedSession(guest, chosenSession, ownerCard, where.work);
+    setSessionState(guest.board.seed, chosenSession, 'ended');
+    await choose(guest, [chosenSession]);
+    const resumed = await guest.call('POST', `/api/cards/${String(ownerCard)}/sessions`, {
+      resume: chosenSession,
+    });
+    expect(resumed.status).toBe(201);
+    const { target } = (await resumed.json()) as { target: string };
+    const term = socketUrl(guest.relay, `/term?target=${target}&token=${guest.token}`);
+    const terminal = await openSocket(term);
+    const closed = new Promise<void>((resolve) => {
+      terminal.once('close', () => {
+        resolve();
+      });
+    });
+    await choose(guest, []);
+    await closed;
+    expect(await refusalStatus(term)).toBe(404);
+  });
+
+  it('takes the terminals of owner sessions a full device launched away once it is limited to its own', async () => {
+    const where = folders();
+    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const paired = await boardBehindRelay({ env });
+    const token = await pairDevice(paired, 'Laptop');
+    const ownerCard = createCard(paired.board.seed, {
+      projectId: ensureProject(paired.board.seed, where.work).id,
+      title: 'Owner work',
+      createdBy: 'user',
+    }).id;
+    const started = await remoteFetch(
+      paired.relay,
+      `/api/cards/${String(ownerCard)}/sessions`,
+      token,
+      { method: 'POST', body: '{}' },
+    );
+    expect(started.status).toBe(201);
+    const { target } = (await started.json()) as { target: string };
+    const term = socketUrl(paired.relay, `/term?target=${target}&token=${token}`);
+    const terminal = await openSocket(term);
+    const closed = new Promise<void>((resolve) => {
+      terminal.once('close', () => {
+        resolve();
+      });
+    });
+    const [device] = (await paired.board.api('GET', '/api/remote/devices')).body as Device[];
+    await paired.board.api(
+      'PUT',
+      `/api/remote/devices/${String(device?.id ?? 0)}/permissions`,
+      limited(),
+    );
+    await closed;
+    expect(await refusalStatus(term)).toBe(404);
   });
 });
 

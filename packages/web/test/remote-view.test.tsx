@@ -379,6 +379,9 @@ describe('the devices under Remote access', () => {
       within(dialog).getByRole('radio', { name: 'Sessions I choose, and the ones it starts' }),
     );
     expect(within(dialog).getByText(/starts new sessions only\s+from New session/)).toBeDefined();
+    expect(
+      within(dialog).getByText(/read-only while another of your\s+sessions works on them/),
+    ).toBeDefined();
     await userEvent.click(await within(dialog).findByRole('checkbox', { name: /Fix login/ }));
     await userEvent.type(within(dialog).getByLabelText('Sessions at a time'), '2');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Continue to pairing' }));
