@@ -643,13 +643,27 @@ body {
 .category-frame {
   height: 100%;
   min-height: 0;
+  container-type: inline-size;
 }
 
 .category-editor {
   display: grid;
   grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  max-width: 1100px;
   height: 100%;
   min-height: 0;
+  margin: 0 auto;
+}
+
+@container (min-width: 1100px) {
+  .category-editor {
+    height: calc(100% - 24px);
+    margin-top: 24px;
+    border: 1px solid var(--line);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+    overflow: hidden;
+  }
 }
 
 .category-nav {
@@ -719,10 +733,12 @@ body {
 }
 
 .category-summary {
+  display: flex;
+  align-items: center;
+  min-height: calc(1.45rem + 14px);
   margin: 0;
   color: var(--muted);
   font-size: 0.875rem;
-  line-height: 30px;
 }
 
 .category-section {
