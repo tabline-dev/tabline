@@ -1671,6 +1671,14 @@ label.setting-text {
   font-weight: 600;
 }
 
+.device-limited-note {
+  padding: 8px 10px;
+  border-left: 3px solid var(--waiting);
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+
 .device-limited {
   display: flex;
   flex-direction: column;

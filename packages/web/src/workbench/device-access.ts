@@ -29,7 +29,7 @@ export function useDevicePermissions(): DevicePermissions | null {
 }
 
 export function viewsAllowedBy(permissions: DevicePermissions | null): readonly ViewName[] {
-  return permissions?.access === 'full' ? allViews : limitedViews;
+  return permissions === null || permissions.access === 'full' ? allViews : limitedViews;
 }
 
 function plural(count: number, noun: string): string {

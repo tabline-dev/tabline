@@ -374,9 +374,11 @@ describe('the devices under Remote access', () => {
     const dialog = screen.getByRole('dialog', { name: 'New device' });
     await userEvent.type(within(dialog).getByLabelText('Device name (optional)'), 'Anna');
     await userEvent.click(within(dialog).getByRole('radio', { name: /^Limited/ }));
+    expect(within(dialog).getByText(/they are not a sandbox\./)).toBeDefined();
     await userEvent.click(
       within(dialog).getByRole('radio', { name: 'Sessions I choose, and the ones it starts' }),
     );
+    expect(within(dialog).getByText(/starts new sessions only\s+from New session/)).toBeDefined();
     await userEvent.click(await within(dialog).findByRole('checkbox', { name: /Fix login/ }));
     await userEvent.type(within(dialog).getByLabelText('Sessions at a time'), '2');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Continue to pairing' }));

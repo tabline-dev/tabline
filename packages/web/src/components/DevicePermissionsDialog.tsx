@@ -164,7 +164,9 @@ function FolderList({
   return (
     <>
       {folders.length === 0 ? (
-        <p className="muted">Any folder. Add folders to keep new sessions inside them.</p>
+        <p className="muted">
+          Any folder on this computer. Add folders to keep new sessions inside them.
+        </p>
       ) : (
         <ul className="device-folder-list">
           {folders.map((folder) => (
@@ -234,6 +236,10 @@ function LimitedControls({
   };
   return (
     <div className="device-limited">
+      <p className="device-limited-note">
+        A session terminal runs commands as you on this computer, so limits keep honest people in
+        their lane; they are not a sandbox.
+      </p>
       <fieldset className="device-field">
         <legend className="device-field-title">Sessions it can see</legend>
         <label className="device-radio">
@@ -258,6 +264,12 @@ function LimitedControls({
           />
           Sessions I choose, and the ones it starts
         </label>
+        {draft.sees === 'selected' && (
+          <p className="muted">
+            It works in the sessions you tick and reads their cards. It starts new sessions only
+            from New session.
+          </p>
+        )}
         {draft.sees === 'selected' && (
           <SessionChecklist
             chosen={draft.selectedSessionIds}
