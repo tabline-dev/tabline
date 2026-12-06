@@ -52,6 +52,7 @@ export {
   fullAccess,
   liveSessionCountOfDevice,
   reachOfDevice,
+  sessionCreatedByDevice,
   setDevicePermissions,
 } from './device-permissions.ts';
 export {

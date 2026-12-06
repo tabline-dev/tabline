@@ -24,12 +24,14 @@ export const botProfileRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/telegram\/profile$/,
     changesData: false,
+    access: 'full-access',
     handle: profileAndQueue,
   },
   {
     method: 'PUT',
     pattern: /^\/api\/telegram\/profile$/,
     changesData: false,
+    access: 'full-access',
     handle: (context) => {
       const { problems, fields } = profileProblemsOf(context.body);
       if (Object.keys(problems).length > 0) {
@@ -44,6 +46,7 @@ export const botProfileRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/telegram\/profile\/avatar$/,
     changesData: false,
+    access: 'full-access',
     handle: ({ db, home }) => {
       const { avatar } = telegramBotProfile(db);
       const data = avatar === null ? null : readAvatar(home, avatar);
@@ -55,6 +58,7 @@ export const botProfileRoutes: readonly Route[] = [
     method: 'PUT',
     pattern: /^\/api\/telegram\/profile\/avatar$/,
     changesData: false,
+    access: 'full-access',
     rawBodyLimit: avatarSizeLimit,
     handle: (context) => {
       const image = context.rawBody ?? Buffer.alloc(0);
@@ -70,6 +74,7 @@ export const botProfileRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: /^\/api\/telegram\/profile\/avatar$/,
     changesData: false,
+    access: 'full-access',
     handle: (context) => {
       removeAvatar(context.home);
       saveTelegramBotProfile(context.db, { ...telegramBotProfile(context.db), avatar: null });

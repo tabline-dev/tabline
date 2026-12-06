@@ -7,6 +7,7 @@ import type { DeviceAccess } from './device-access.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
+import type { Reach, ReachAccess } from './reach.ts';
 import type { RelayServer } from './relay-deploy/relay-server.ts';
 import type { RemoteAccess } from './remote-access.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
@@ -43,6 +44,7 @@ export interface RouteContext {
   readonly devices: DeviceAccess;
   readonly relayServer: RelayServer;
   readonly viewer: Viewer;
+  readonly reach: Reach;
   readonly account: AccountService;
 }
 
@@ -60,7 +62,7 @@ export interface RouteResult {
   readonly notModified?: { readonly headers: Readonly<Record<string, string>> };
 }
 
-export type RouteAccess = 'signed-in' | 'anyone' | 'board-machine';
+export type RouteAccess = ReachAccess | 'anyone' | 'board-machine';
 
 export interface Route {
   readonly method: string;
@@ -68,7 +70,7 @@ export interface Route {
   readonly changesData: boolean;
   readonly rawBodyLimit?: number;
   readonly streamsBody?: boolean;
-  readonly access?: RouteAccess;
+  readonly access: RouteAccess;
   readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }
 

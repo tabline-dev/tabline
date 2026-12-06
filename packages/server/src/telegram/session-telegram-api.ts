@@ -53,12 +53,14 @@ export const sessionTelegramRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/telegram\/instructions$/,
     changesData: false,
+    access: 'full-access',
     handle: ({ db }) => ok({ instructions: defaultTelegramInstructions(db) }),
   },
   {
     method: 'PUT',
     pattern: /^\/api\/telegram\/instructions$/,
     changesData: false,
+    access: 'full-access',
     handle: ({ db, body }) => {
       setDefaultTelegramInstructions(db, instructionsOf(body, false) ?? '');
       return ok({ instructions: defaultTelegramInstructions(db) });
@@ -68,12 +70,14 @@ export const sessionTelegramRoutes: readonly Route[] = [
     method: 'GET',
     pattern: sessionTelegramRoute(''),
     changesData: false,
+    access: 'full-access',
     handle: (context) => sessionTelegram(context, sessionOf(context)),
   },
   {
     method: 'PUT',
     pattern: sessionTelegramRoute('/instructions'),
     changesData: false,
+    access: 'full-access',
     handle: async (context) => {
       const sessionId = sessionOf(context);
       setSessionTelegramInstructions(context.db, sessionId, instructionsOf(context.body, true));
@@ -84,12 +88,14 @@ export const sessionTelegramRoutes: readonly Route[] = [
     method: 'POST',
     pattern: sessionTelegramRoute('/connect'),
     changesData: true,
+    access: 'full-access',
     handle: (context) => connectTelegram(context, sessionOf(context)),
   },
   {
     method: 'POST',
     pattern: sessionTelegramRoute('/disconnect'),
     changesData: true,
+    access: 'full-access',
     handle: (context) => disconnectTelegram(context, sessionOf(context)),
   },
 ];

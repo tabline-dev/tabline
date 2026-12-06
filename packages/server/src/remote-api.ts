@@ -1,6 +1,8 @@
-import { RemoteAccessNotSetUp } from '@tracker/core';
-import type { PairingLink } from '@tracker/core/types';
+import { fullAccess, RemoteAccessNotSetUp } from '@tracker/core';
+import type { AccessView, PairingLink } from '@tracker/core/types';
 import { HttpError } from './http-json.ts';
+import { devicePermissionsOf, pairingNameOf } from './permission-fields.ts';
+import { permissionsOfReach } from './reach.ts';
 import { ok, type Route } from './routes.ts';
 
 const remoteRoute = /^\/api\/remote$/;
@@ -16,6 +18,7 @@ export const remoteRoutes: readonly Route[] = [
     method: 'GET',
     pattern: remoteRoute,
     changesData: false,
+    access: 'full-access',
     handle: ({ remote, viewer }) => ok({ ...remote.status(), viewer }),
   },
   {
@@ -34,10 +37,16 @@ export const remoteRoutes: readonly Route[] = [
     pattern: /^\/api\/remote\/pairing$/,
     changesData: false,
     access: 'board-machine',
-    handle: ({ remote, devices }) => {
+    handle: ({ remote, devices, body, userHome }) => {
       const { relayUrl } = remote.status();
       if (relayUrl === null) throw new RemoteAccessNotSetUp();
-      const pairing = devices.startPairing();
+      const pairing = devices.startPairing({
+        name: pairingNameOf(body['name']),
+        permissions:
+          body['permissions'] === undefined
+            ? fullAccess
+            : devicePermissionsOf(body['permissions'], userHome),
+      });
       const link: PairingLink = { ...pairing, url: pairingUrl(relayUrl, pairing.code) };
       return ok(link);
     },
@@ -67,6 +76,24 @@ export const remoteRoutes: readonly Route[] = [
     handle: ({ devices, params }) => {
       devices.revoke(Number(params[0]));
       return ok({ revoked: true });
+    },
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/remote\/devices\/(\d+)\/permissions$/,
+    changesData: true,
+    access: 'board-machine',
+    handle: ({ devices, params, body, userHome }) =>
+      ok(devices.setPermissions(Number(params[0]), devicePermissionsOf(body, userHome))),
+  },
+  {
+    method: 'GET',
+    pattern: /^\/api\/access$/,
+    changesData: false,
+    access: 'signed-in',
+    handle: ({ viewer, reach }) => {
+      const view: AccessView = { viewer, permissions: permissionsOfReach(reach) };
+      return ok(view);
     },
   },
 ];

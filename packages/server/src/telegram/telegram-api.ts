@@ -20,6 +20,7 @@ export const telegramRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/telegram$/,
     changesData: false,
+    access: 'full-access',
     handle: telegramStatus,
   },
   {

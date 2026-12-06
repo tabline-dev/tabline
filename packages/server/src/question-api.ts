@@ -23,6 +23,7 @@ export const questionRoutes: readonly Route[] = [
     method: 'POST',
     pattern: questionRoute('answer'),
     changesData: true,
+    access: { session: 0 },
     handle: ({ db, params, body }) => {
       const sessionId = sessionIdParam(params, 0, 'session');
       const questionId = numberParam(params, 1);
@@ -34,6 +35,7 @@ export const questionRoutes: readonly Route[] = [
     method: 'POST',
     pattern: questionRoute('release'),
     changesData: true,
+    access: { session: 0 },
     handle: ({ db, params }) => {
       const sessionId = sessionIdParam(params, 0, 'session');
       const questionId = numberParam(params, 1);

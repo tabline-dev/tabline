@@ -4,6 +4,7 @@ import { expandedHome, listSessionFoldersByRecency } from '@tracker/core';
 import type { FolderEntry, FolderListing } from '@tracker/core/types';
 import { requiredQueryText } from './fields.ts';
 import { HttpError } from './http-json.ts';
+import { allowsFolder, notForThisDevice, startsSessionsIn } from './reach.ts';
 import { ok, type Route } from './routes.ts';
 
 export const folderListingLimit = 1000;
@@ -98,13 +99,30 @@ export const folderRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/folders$/,
     changesData: false,
-    handle: ({ query, userHome }) =>
-      ok(listFolder(requiredQueryText(query, 'path'), userHome, query.get('hidden') === '1')),
+    access: 'starts-sessions',
+    handle: ({ query, userHome, reach }) => {
+      const listing = listFolder(
+        requiredQueryText(query, 'path'),
+        userHome,
+        query.get('hidden') === '1',
+      );
+      if (!allowsFolder(reach, listing.path)) {
+        throw new HttpError(403, notForThisDevice, 'folder-not-allowed');
+      }
+      return ok(listing);
+    },
   },
   {
     method: 'GET',
     pattern: /^\/api\/recent-folders$/,
     changesData: false,
-    handle: ({ db }) => ok(existingFoldersOf(listSessionFoldersByRecency(db), recentFolderLimit)),
+    access: 'filtered-by-reach',
+    handle: ({ db, reach }) =>
+      ok(
+        existingFoldersOf(
+          listSessionFoldersByRecency(db).filter((folder) => startsSessionsIn(reach, folder)),
+          recentFolderLimit,
+        ),
+      ),
   },
 ];

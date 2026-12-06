@@ -56,6 +56,7 @@ import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './ht
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
+import { guardReach, type Reach, reachOfRequester, seesCard, seesSession } from './reach.ts';
 import { startReconciling } from './reconcile.ts';
 import {
   createRelayServer,
@@ -425,9 +426,17 @@ async function upgrade(
       rejectUpgrade(socket, refusal.status);
       return;
     }
-    if (requester.kind === 'remote' && requester.deviceId !== null) {
-      setup.devices.holdSocket(requester.deviceId, socket);
-      setup.devices.noteSeen(requester.deviceId);
+    const deviceId = requester.kind === 'remote' ? requester.deviceId : null;
+    const isAllowed = () =>
+      url.pathname === '/events' ||
+      terminalWithinReach(setup, reachOfRequester(setup.db, requester), url.searchParams);
+    if (!isAllowed()) {
+      rejectUpgrade(socket, 404);
+      return;
+    }
+    if (deviceId !== null) {
+      setup.devices.holdSocket(deviceId, socket, isAllowed);
+      setup.devices.noteSeen(deviceId);
     }
     if (url.pathname === '/events') {
       changes.accept(request, socket, head);
@@ -438,6 +447,26 @@ async function upgrade(
   } catch (error) {
     if (!(error instanceof HttpError)) logFailure(setup.home, error);
     rejectUpgrade(socket, error instanceof HttpError ? 400 : 500);
+  }
+}
+
+function terminalWithinReach(setup: Setup, reach: Reach, query: URLSearchParams): boolean {
+  if (reach.kind === 'everything') return true;
+  const sessionId = query.get('session');
+  if (sessionId !== null) return seesSession(reach, sessionId);
+  const target = query.get('target');
+  if (target === null) return false;
+  for (const [cardId, launched] of setup.cardLaunches) {
+    if (launched === target && seesCard(reach, cardId)) return true;
+  }
+  return [...reach.sessionIds].some((visible) => tmuxTargetOf(setup.db, visible) === target);
+}
+
+function tmuxTargetOf(db: DatabaseSync, sessionId: string): string | null {
+  try {
+    return getSession(db, sessionId).tmuxTarget;
+  } catch {
+    return null;
   }
 }
 
@@ -509,6 +538,11 @@ async function dispatch(
   }
   refuseNewerDatabase(setup.db);
   if (match === null) throw new HttpError(404, 'No such endpoint');
+  const reach = reachOfRequester(setup.db, requester);
+  const { access } = match.route;
+  if (access !== 'anyone' && access !== 'board-machine') {
+    guardReach(setup.db, reach, access, match.params);
+  }
   const rawBodyLimit = match.route.rawBodyLimit;
   const streamsBody = match.route.streamsBody === true;
   const rawBody =
@@ -547,6 +581,7 @@ async function dispatch(
     devices: setup.devices,
     relayServer: setup.relayServer,
     viewer: requester.kind === 'remote' ? 'remote' : 'local',
+    reach,
     account: setup.account,
   });
   if (result.notModified !== undefined) {

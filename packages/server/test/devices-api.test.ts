@@ -1,104 +1,24 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Device, PairingLink } from '@tracker/core/types';
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { fullAccess } from '@tracker/core';
+import type { Device } from '@tracker/core/types';
+import { describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import type { RunningRelay } from '../../relay/src/relay.ts';
 import { launchSession, tmuxAvailable } from '../src/tmux.ts';
+import { rawRequest, startTestServer } from './harness.ts';
 import {
-  rawRequest,
-  startTestServer,
-  type TestServer,
-  type TestServerOptions,
-  tempHome,
-} from './harness.ts';
-import { configureRemote, enrolledRelay, tunnelOf } from './relay-harness.ts';
+  boardBehindRelay,
+  claim,
+  openSocket,
+  pairDevice,
+  pairingLink,
+  refusalStatus,
+  remoteFetch,
+  socketUrl,
+} from './paired-device-harness.ts';
 import { fakeTelegram } from './telegram/fake-telegram.ts';
 import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux } from './tmux-harness.ts';
-
-interface PairedBoard {
-  readonly board: TestServer;
-  readonly relay: RunningRelay;
-}
-
-async function boardBehindRelay(options: TestServerOptions = {}): Promise<PairedBoard> {
-  const { relay, privateKey } = await enrolledRelay();
-  const home = tempHome();
-  configureRemote(home, relay.url, privateKey);
-  const board = await startTestServer({ ...options, home });
-  await tunnelOf(board, 'connected');
-  return { board, relay };
-}
-
-async function pairingLink(board: TestServer): Promise<PairingLink> {
-  const { status, body } = await board.api('POST', '/api/remote/pairing');
-  expect(status).toBe(200);
-  return body as PairingLink;
-}
-
-function claim(relay: RunningRelay, code: string, name = 'iPhone Safari'): Promise<Response> {
-  return fetch(`${relay.url}/api/remote/claim`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ code, name }),
-  });
-}
-
-async function pairDevice(paired: PairedBoard, name = 'iPhone Safari'): Promise<string> {
-  const { code } = await pairingLink(paired.board);
-  const response = await claim(paired.relay, code, name);
-  expect(response.status).toBe(200);
-  const { token } = (await response.json()) as { token: string };
-  return token;
-}
-
-function remoteFetch(
-  relay: RunningRelay,
-  path: string,
-  token: string | null,
-  init: RequestInit = {},
-): Promise<Response> {
-  return fetch(`${relay.url}${path}`, {
-    ...init,
-    headers: {
-      ...(token === null ? {} : { authorization: `Bearer ${token}` }),
-      ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-  });
-}
-
-function socketUrl(relay: RunningRelay, path: string): string {
-  return `${relay.url.replace('http', 'ws')}${path}`;
-}
-
-function openSocket(url: string): Promise<WebSocket> {
-  const socket = new WebSocket(url);
-  onTestFinished(() => {
-    socket.terminate();
-  });
-  return new Promise((resolve, reject) => {
-    socket.once('open', () => {
-      resolve(socket);
-    });
-    socket.once('error', reject);
-  });
-}
-
-function refusalStatus(url: string): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url);
-    socket.once('unexpected-response', (_request, response) => {
-      resolve(response.statusCode ?? 0);
-      socket.terminate();
-    });
-    socket.once('open', () => {
-      socket.terminate();
-      reject(new Error(`${url} was opened`));
-    });
-    socket.once('error', () => undefined);
-  });
-}
 
 function builtBoard(): string {
   const webRoot = tempFolder('trk-web-');
@@ -171,6 +91,7 @@ describe('pairing a device by its one-time link', () => {
         name: 'Android Chrome',
         createdAt: expect.any(String) as unknown,
         lastSeenAt: expect.any(String) as unknown,
+        permissions: fullAccess,
       },
     ]);
   });

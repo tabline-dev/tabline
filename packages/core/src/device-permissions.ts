@@ -109,6 +109,18 @@ export function cardCreatedByDevice(db: DatabaseSync, cardId: number, deviceId: 
   );
 }
 
+export function sessionCreatedByDevice(
+  db: DatabaseSync,
+  sessionId: string,
+  deviceId: number,
+): boolean {
+  return (
+    db
+      .prepare('SELECT 1 FROM device_created_session WHERE session_id = ? AND device_id = ?')
+      .get(sessionId, deviceId) !== undefined
+  );
+}
+
 export function reachOfDevice(
   db: DatabaseSync,
   deviceId: number,

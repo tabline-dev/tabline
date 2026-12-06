@@ -4,11 +4,13 @@ import type { Duplex } from 'node:stream';
 import {
   activeDeviceHashes,
   addDevice,
+  fullAccess,
   listDevices,
   markDeviceSeen,
   revokeDevice,
+  setDevicePermissions,
 } from '@tracker/core';
-import type { Device } from '@tracker/core/types';
+import type { Device, DevicePermissions } from '@tracker/core/types';
 import { HttpError } from './http-json.ts';
 
 export const pairingMs = 5 * 60_000;
@@ -23,19 +25,36 @@ export interface Pairing {
   readonly expiresAt: string;
 }
 
+export interface PairingProfile {
+  readonly name: string | null;
+  readonly permissions: DevicePermissions;
+}
+
+interface WaitingPairing extends PairingProfile {
+  readonly expiresAt: number;
+}
+
+interface HeldSocket {
+  readonly socket: Duplex;
+  readonly isAllowed: () => boolean;
+}
+
+export const fullAccessPairing: PairingProfile = { name: null, permissions: fullAccess };
+
 export interface DeviceAccessOptions {
   readonly db: DatabaseSync;
   readonly now?: () => number;
 }
 
 export interface DeviceAccess {
-  readonly startPairing: () => Pairing;
+  readonly startPairing: (profile?: PairingProfile) => Pairing;
   readonly claim: (code: string, name: unknown) => string;
   readonly deviceOfToken: (token: string) => number | null;
   readonly noteSeen: (deviceId: number) => void;
   readonly list: () => Device[];
   readonly revoke: (deviceId: number) => void;
-  readonly holdSocket: (deviceId: number, socket: Duplex) => void;
+  readonly setPermissions: (deviceId: number, permissions: DevicePermissions) => Device;
+  readonly holdSocket: (deviceId: number, socket: Duplex, isAllowed: () => boolean) => void;
 }
 
 export function hashOfToken(token: string): string {
@@ -45,36 +64,37 @@ export function hashOfToken(token: string): string {
 export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
   const { db } = options;
   const now = options.now ?? Date.now;
-  const pairings = new Map<string, number>();
+  const pairings = new Map<string, WaitingPairing>();
   let failures: number[] = [];
   const lastSeenWrites = new Map<number, number>();
-  const sockets = new Map<number, Set<Duplex>>();
+  const sockets = new Map<number, Set<HeldSocket>>();
 
   const forgetExpired = () => {
     const current = now();
-    for (const [code, expiresAt] of pairings) {
-      if (expiresAt < current) pairings.delete(code);
+    for (const [code, pairing] of pairings) {
+      if (pairing.expiresAt < current) pairings.delete(code);
     }
     failures = failures.filter((at) => current - at <= claimFailureWindowMs);
   };
 
-  const takeCode = (code: string): boolean => {
-    const expiresAt = pairings.get(code);
+  const takeCode = (code: string): PairingProfile | null => {
+    const pairing = pairings.get(code);
     pairings.delete(code);
-    return expiresAt !== undefined && expiresAt >= now();
+    return pairing !== undefined && pairing.expiresAt >= now() ? pairing : null;
   };
 
   return {
-    startPairing: () => {
+    startPairing: (profile = fullAccessPairing) => {
       forgetExpired();
       const code = randomBytes(16).toString('base64url');
       const expiresAt = now() + pairingMs;
-      pairings.set(code, expiresAt);
+      pairings.set(code, { ...profile, expiresAt });
       return { code, expiresAt: new Date(expiresAt).toISOString() };
     },
     claim: (code, name) => {
       forgetExpired();
-      if (!takeCode(code)) {
+      const profile = takeCode(code);
+      if (profile === null) {
         if (failures.length >= claimFailureLimit) {
           throw new HttpError(429, 'Too many failed pairing attempts; try again later');
         }
@@ -82,7 +102,11 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
         throw new HttpError(403, stalePairingLink);
       }
       const token = randomBytes(32).toString('base64url');
-      addDevice(db, { name: deviceNameOf(name), tokenHash: hashOfToken(token) });
+      addDevice(db, {
+        name: profile.name ?? deviceNameOf(name),
+        tokenHash: hashOfToken(token),
+        permissions: profile.permissions,
+      });
       return token;
     },
     deviceOfToken: (token) => {
@@ -110,21 +134,31 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
       lastSeenWrites.delete(deviceId);
       const held = sockets.get(deviceId);
       sockets.delete(deviceId);
-      for (const socket of held ?? []) socket.destroy();
+      for (const { socket } of held ?? []) socket.destroy();
     },
-    holdSocket: (deviceId, socket) => {
-      const held = sockets.get(deviceId) ?? new Set<Duplex>();
+    setPermissions: (deviceId, permissions) => {
+      setDevicePermissions(db, deviceId, permissions);
+      for (const held of sockets.get(deviceId) ?? []) {
+        if (!held.isAllowed()) held.socket.destroy();
+      }
+      const device = listDevices(db).find((listed) => listed.id === deviceId);
+      if (device === undefined) throw new TypeError('A device with permissions was not listed');
+      return device;
+    },
+    holdSocket: (deviceId, socket, isAllowed) => {
+      const held = sockets.get(deviceId) ?? new Set<HeldSocket>();
       sockets.set(deviceId, held);
-      held.add(socket);
+      const entry = { socket, isAllowed };
+      held.add(entry);
       socket.once('close', () => {
-        held.delete(socket);
+        held.delete(entry);
         if (held.size === 0 && sockets.get(deviceId) === held) sockets.delete(deviceId);
       });
     },
   };
 }
 
-function deviceNameOf(name: unknown): string {
+export function deviceNameOf(name: unknown): string {
   const trimmed = typeof name === 'string' ? name.trim() : '';
   if (trimmed === '') throw new HttpError(400, 'Give the device a name');
   if (trimmed.length > deviceNameLimit) {

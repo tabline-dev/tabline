@@ -32,6 +32,7 @@ export const spaceRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/space-folder$/,
     changesData: false,
+    access: 'full-access',
     handle: ({ query, userHome }) =>
       ok(checkSpaceFolder(requiredQueryText(query, 'path'), userHome)),
   },
@@ -39,12 +40,14 @@ export const spaceRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/spaces$/,
     changesData: false,
-    handle: ({ db }) => ok(listSpaces(db)),
+    access: 'filtered-by-reach',
+    handle: ({ db, reach }) => ok(reach.kind === 'limited' ? [] : listSpaces(db)),
   },
   {
     method: 'POST',
     pattern: /^\/api\/spaces$/,
     changesData: true,
+    access: 'full-access',
     handle: ({ db, body, userHome }) =>
       created(
         createSpace(db, {
@@ -57,6 +60,7 @@ export const spaceRoutes: readonly Route[] = [
     method: 'PATCH',
     pattern: spaceRoute,
     changesData: true,
+    access: 'full-access',
     handle: ({ db, params, body, userHome }) => {
       const name = optionalNonEmptyText(body, 'name');
       const typedFolders = optionalTextList(body, 'folders');
@@ -73,6 +77,7 @@ export const spaceRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: spaceRoute,
     changesData: true,
+    access: 'full-access',
     handle: ({ db, params }) => {
       const spaceId = numberParam(params, 0);
       deleteSpace(db, spaceId);

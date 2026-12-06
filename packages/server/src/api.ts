@@ -60,10 +60,19 @@ import { folderRoutes } from './folder-api.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { questionRoutes } from './question-api.ts';
+import {
+  notForThisDevice,
+  projectsWithinReach,
+  type Reach,
+  requireAllowedFolder,
+  seesCard,
+  seesSession,
+} from './reach.ts';
 import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
 import { remoteRoutes } from './remote-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { askSessionToRefreshPlan, sendStepsToSession } from './send-steps.ts';
+import { resumeWithinAllowance, startWithinAllowance } from './session-allowance.ts';
 import { endSessionFromBoard } from './session-end.ts';
 import {
   keepShownCopy,
@@ -83,6 +92,8 @@ import { sessionTelegramRoutes } from './telegram/session-telegram-api.ts';
 import { telegramRoutes } from './telegram/telegram-api.ts';
 
 const id = '([1-9][0-9]{0,14})';
+const ofCard = { card: 0 } as const;
+const ofSession = { session: 0 } as const;
 
 function cardRoute(suffix: string): RegExp {
   return new RegExp(`^/api/cards/${id}${suffix}$`);
@@ -103,42 +114,52 @@ export const apiRoutes: readonly Route[] = [
     method: 'GET',
     pattern: /^\/api\/projects$/,
     changesData: false,
-    handle: ({ db }) => ok(listProjects(db)),
+    access: 'filtered-by-reach',
+    handle: ({ db, reach }) => ok(projectsWithinReach(db, reach, listProjects(db))),
   },
   {
     method: 'POST',
     pattern: /^\/api\/projects$/,
     changesData: true,
-    handle: ({ db, body }) => created(ensureProject(db, absolutePath(body, 'path'))),
+    access: 'starts-sessions',
+    handle: ({ db, body, reach }) => {
+      const path = absolutePath(body, 'path');
+      requireAllowedFolder(reach, path);
+      return created(ensureProject(db, path));
+    },
   },
   {
     method: 'GET',
     pattern: /^\/api\/cards$/,
     changesData: false,
+    access: 'filtered-by-reach',
     handle: (context) =>
       ok(
         listCardSummaries(context.db, {
           ...projectFilterOf(context.query),
           ...requireKnownSpace(context),
-        }),
+        }).filter((summary) => seesCard(context.reach, summary.card.id)),
       ),
   },
   {
     method: 'POST',
     pattern: /^\/api\/cards$/,
     changesData: true,
-    handle: ({ db, body }) => created(createUserCard(db, body)),
+    access: 'starts-sessions',
+    handle: ({ db, body, reach }) => created(createUserCard(db, body, reach)),
   },
   {
     method: 'GET',
     pattern: cardRoute(''),
     changesData: false,
+    access: ofCard,
     handle: ({ db, params }) => ok(getCardView(db, numberParam(params, 0))),
   },
   {
     method: 'PATCH',
     pattern: cardRoute(''),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const changes = {
@@ -157,6 +178,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: cardRoute(''),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params }) => {
       const cardId = numberParam(params, 0);
       deleteEmptyCard(db, cardId);
@@ -167,6 +189,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/items'),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const attachmentIds = attachmentIdsOf(body);
@@ -183,6 +206,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'PATCH',
     pattern: cardRoute(`/items/${id}`),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const itemId = numberParam(params, 1);
@@ -201,6 +225,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute(`/items/${id}/move`),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const itemId = numberParam(params, 1);
@@ -216,6 +241,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: cardRoute(`/items/${id}`),
     changesData: true,
+    access: ofCard,
     handle: async ({ db, env, processes, sends, params }) => {
       const cardId = numberParam(params, 0);
       const sessionNotice = await deleteStepTellingSession(
@@ -230,6 +256,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute(`/items/${id}/restore`),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params }) => {
       const cardId = numberParam(params, 0);
       restorePlanItem(db, cardId, numberParam(params, 1));
@@ -240,6 +267,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute(`/items/${id}/question`),
     changesData: false,
+    access: ofCard,
     handle: async ({ db, env, processes, sends, params, body }) =>
       ok(
         await askAboutStep(
@@ -254,6 +282,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/send'),
     changesData: true,
+    access: ofCard,
     handle: async ({ db, env, processes, sends, params, body }) =>
       ok(
         await sendStepsToSession(
@@ -267,6 +296,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/refresh-plan'),
     changesData: false,
+    access: ofCard,
     handle: async ({ db, env, processes, sends, params }) =>
       ok(await askSessionToRefreshPlan({ db, env, processes, sends }, numberParam(params, 0))),
   },
@@ -274,6 +304,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/notes'),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params, body }) => {
       const cardId = numberParam(params, 0);
       const attachmentIds = attachmentIdsOf(body);
@@ -289,6 +320,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'DELETE',
     pattern: cardRoute(`/notes/${id}`),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params }) => {
       const cardId = numberParam(params, 0);
       deleteNote(db, cardId, numberParam(params, 1));
@@ -299,6 +331,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute(`/notes/${id}/restore`),
     changesData: true,
+    access: ofCard,
     handle: ({ db, params }) => {
       const cardId = numberParam(params, 0);
       restoreNote(db, cardId, numberParam(params, 1));
@@ -309,6 +342,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: cardRoute('/sessions'),
     changesData: true,
+    access: ofCard,
     handle: (context) => {
       const { db, params, body } = context;
       const resume = optionalSessionId(body, 'resume') ?? null;
@@ -322,51 +356,68 @@ export const apiRoutes: readonly Route[] = [
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
       if (resume === null) {
-        return startCardSession(context, cardId, project.path, claudeArgs ?? []);
+        return startWithinAllowance(context, cardId, project.path, () =>
+          startCardSession(context, cardId, project.path, claudeArgs ?? []),
+        );
       }
       if (!sessionsOfCard(db, cardId).some((session) => session.id === resume)) {
         throw new SessionNotOnCard(resume, cardId);
       }
-      return resumeSession(context, resume, cardId);
+      return resumeWithinAllowance(context, resume, () => resumeSession(context, resume, cardId));
     },
   },
   {
     method: 'GET',
     pattern: /^\/api\/sessions$/,
     changesData: false,
-    handle: (context) =>
-      context.query.get('scope') === 'machine'
-        ? listMachineSessions(context)
-        : ok(listLiveSessions(context.db, requireKnownSpace(context))),
+    access: 'filtered-by-reach',
+    handle: (context) => {
+      if (context.query.get('scope') !== 'machine') {
+        return ok(
+          listLiveSessions(context.db, requireKnownSpace(context)).filter((summary) =>
+            seesSession(context.reach, summary.session.id),
+          ),
+        );
+      }
+      if (context.reach.kind === 'limited') {
+        throw new HttpError(403, notForThisDevice, 'limited-device');
+      }
+      return listMachineSessions(context);
+    },
   },
   {
     method: 'GET',
     pattern: /^\/api\/machine$/,
     changesData: false,
+    access: 'signed-in',
     handle: ({ userHome }) => ok({ userHome }),
   },
   {
     method: 'GET',
     pattern: /^\/api\/usage$/,
     changesData: false,
-    handle: ({ db }) => ok(latestUsage(db)),
+    access: 'filtered-by-reach',
+    handle: ({ db, reach }) => ok(reach.kind === 'limited' ? null : latestUsage(db)),
   },
   {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/pause$/,
     changesData: true,
+    access: ofSession,
     handle: (context) => pauseSessionByHand(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/unpause$/,
     changesData: true,
+    access: ofSession,
     handle: (context) => resumePausedSession(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'GET',
     pattern: /^\/api\/terminal-theme$/,
     changesData: false,
+    access: 'signed-in',
     handle: async ({ query, terminalTheme }) =>
       ok(await terminalTheme(query.get('refresh') === '1')),
   },
@@ -374,12 +425,14 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/card$/,
     changesData: true,
+    access: ofSession,
     handle: ({ db, params }) => createSessionCard(db, sessionIdParam(params, 0, 'session')),
   },
   {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/resume$/,
     changesData: true,
+    access: 'full-access',
     handle: (context) =>
       resumeMachineSession(context, sessionIdParam(context.params, 0, 'session')),
   },
@@ -387,24 +440,28 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/move$/,
     changesData: true,
+    access: ofSession,
     handle: (context) => moveSession(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'GET',
     pattern: /^\/api\/sessions\/([^/]+)\/copies$/,
     changesData: false,
+    access: ofSession,
     handle: (context) => listSessionCopies(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/keep$/,
     changesData: true,
+    access: ofSession,
     handle: (context) => keepShownCopy(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'GET',
     pattern: /^\/api\/sessions\/([^/]+)\/process$/,
     changesData: false,
+    access: ofSession,
     handle: (context) =>
       reportSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
   },
@@ -412,6 +469,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'PUT',
     pattern: /^\/api\/sessions\/([^/]+)\/icon$/,
     changesData: true,
+    access: ofSession,
     handle: ({ db, params, body }) =>
       ok(setSessionIcon(db, sessionIdParam(params, 0, 'session'), iconOf(body))),
   },
@@ -419,6 +477,7 @@ export const apiRoutes: readonly Route[] = [
     method: 'PUT',
     pattern: /^\/api\/sessions\/([^/]+)\/claude-args$/,
     changesData: true,
+    access: ofSession,
     handle: (context) =>
       saveSessionClaudeArgs(
         context,
@@ -430,12 +489,14 @@ export const apiRoutes: readonly Route[] = [
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/end$/,
     changesData: true,
+    access: ofSession,
     handle: (context) => endSessionFromBoard(context, sessionIdParam(context.params, 0, 'session')),
   },
   {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/continue$/,
     changesData: true,
+    access: ofSession,
     handle: (context) =>
       continueSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
   },
@@ -458,14 +519,21 @@ function iconOf(body: JsonObject): string | null {
   throw new HttpError(400, 'icon must be a string or null');
 }
 
-function createUserCard(db: DatabaseSync, body: JsonObject): CardView {
+function createUserCard(db: DatabaseSync, body: JsonObject, reach: Reach): CardView {
   const projectId = requiredPositiveInteger(body, 'projectId');
   const title = requiredText(body, 'title');
   const description = optionalText(body, 'description') ?? '';
   const items = optionalTextList(body, 'items') ?? [];
   return inTransaction(db, () => {
-    getProject(db, projectId);
-    const card = createCard(db, { projectId, title, description, createdBy: 'user', items });
+    requireAllowedFolder(reach, getProject(db, projectId).path);
+    const card = createCard(db, {
+      projectId,
+      title,
+      description,
+      createdBy: 'user',
+      items,
+      ...(reach.kind === 'limited' ? { createdByDevice: reach.deviceId } : {}),
+    });
     return getCardView(db, card.id);
   });
 }
