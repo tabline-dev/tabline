@@ -163,7 +163,7 @@ describe('attaching files to a new note', () => {
       await Promise.resolve();
     });
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(onAdd).toHaveBeenCalledWith('', [7]);
+    expect(onAdd).toHaveBeenCalledWith('', [7], expect.any(String));
     await waitFor(() => {
       expect(screen.queryByRole('list', { name: 'Files to attach' })).toBeNull();
     });
@@ -253,7 +253,7 @@ describe('attaching files to a new step', () => {
       await Promise.resolve();
     });
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
-    expect(onAdd).toHaveBeenCalledWith('', [8]);
+    expect(onAdd).toHaveBeenCalledWith('', [8], expect.any(String));
   });
 });
 

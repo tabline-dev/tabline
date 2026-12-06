@@ -345,7 +345,7 @@ describe('CardEditor', () => {
     renderEditor();
     await heading();
     await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Write tests{Enter}');
-    expect(client.addItem).toHaveBeenCalledWith(1, 'Write tests', []);
+    expect(client.addItem).toHaveBeenCalledWith(1, 'Write tests', [], expect.any(String));
   });
 
   it('uploads a file chosen for a note to this card and writes the note with it', async () => {
@@ -375,7 +375,7 @@ describe('CardEditor', () => {
       expect(add.hasAttribute('disabled')).toBe(false);
     });
     await userEvent.click(add);
-    expect(client.addNote).toHaveBeenCalledWith(1, '', [5]);
+    expect(client.addNote).toHaveBeenCalledWith(1, '', [5], expect.any(String));
   });
 
   it('adds a note through addNote', async () => {
@@ -383,7 +383,7 @@ describe('CardEditor', () => {
     await heading();
     await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), 'Seen on iOS');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(client.addNote).toHaveBeenCalledWith(1, 'Seen on iOS', []);
+    expect(client.addNote).toHaveBeenCalledWith(1, 'Seen on iOS', [], expect.any(String));
   });
 
   it('deletes a step and brings it back from the Undo toast', async () => {

@@ -25,7 +25,8 @@ export interface PendingUploads {
   readonly blockedReason: string | null;
   readonly add: (files: readonly File[]) => void;
   readonly remove: (key: number) => void;
-  readonly clear: () => void;
+  readonly take: () => readonly PendingUpload[];
+  readonly restore: (taken: readonly PendingUpload[]) => void;
 }
 
 export const tooManyFilesNotice = `A note or step holds at most ${String(attachmentsPerEntryLimit)} files`;
@@ -91,11 +92,14 @@ export function usePendingUploads(upload: UploadFile | undefined): PendingUpload
     setNotice(null);
     change((list) => list.filter((entry) => entry.key !== key));
   };
-  const clear = () => {
-    for (const ongoing of running.current.values()) ongoing.abort();
-    running.current.clear();
+  const take = () => {
+    const taken = shown.current;
     setNotice(null);
     change(() => []);
+    return taken;
+  };
+  const restore = (taken: readonly PendingUpload[]) => {
+    change((list) => [...taken, ...list].slice(0, attachmentsPerEntryLimit));
   };
   const allUploaded = uploads.every((entry) => entry.attachment !== null);
   const blockedReason = uploads.some((entry) => entry.error !== null)
@@ -113,7 +117,8 @@ export function usePendingUploads(upload: UploadFile | undefined): PendingUpload
     blockedReason,
     add,
     remove,
-    clear,
+    take,
+    restore,
   };
 }
 

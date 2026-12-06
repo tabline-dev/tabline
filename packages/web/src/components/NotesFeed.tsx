@@ -16,7 +16,11 @@ import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
-  readonly onAdd: (body: string, attachmentIds: readonly number[]) => Promise<void>;
+  readonly onAdd: (
+    body: string,
+    attachmentIds: readonly number[],
+    requestId: string,
+  ) => Promise<void>;
   readonly onDelete: (noteId: number, returnFocus: () => void) => void;
   readonly onUpload?: UploadFile;
   readonly links?: ReferenceLinks;

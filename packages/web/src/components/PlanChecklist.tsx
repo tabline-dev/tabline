@@ -138,7 +138,11 @@ export interface PlanChecklistProps {
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
-  readonly onAdd: (text: string, attachmentIds: readonly number[]) => Promise<void>;
+  readonly onAdd: (
+    text: string,
+    attachmentIds: readonly number[],
+    requestId: string,
+  ) => Promise<void>;
   readonly onUpload?: UploadFile;
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;

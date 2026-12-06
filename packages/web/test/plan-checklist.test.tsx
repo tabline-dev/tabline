@@ -151,7 +151,7 @@ describe('PlanChecklist', () => {
     await userEvent.type(field, '   {Enter}');
     await userEvent.type(field, '  Ship  {Enter}');
     expect(onAdd).toHaveBeenCalledTimes(1);
-    expect(onAdd).toHaveBeenCalledWith('Ship', []);
+    expect(onAdd).toHaveBeenCalledWith('Ship', [], expect.any(String));
   });
 
   it('clears the new step field once the step was added', async () => {
@@ -169,7 +169,7 @@ describe('PlanChecklist', () => {
     const field = screen.getByRole('textbox', { name: 'New step' });
     await userEvent.type(field, 'Ship{Enter}');
     await waitFor(() => {
-      expect(onAdd).toHaveBeenCalledWith('Ship', []);
+      expect(onAdd).toHaveBeenCalledWith('Ship', [], expect.any(String));
     });
     expect((field as HTMLInputElement).value).toBe('Ship');
   });
@@ -182,7 +182,7 @@ describe('PlanChecklist', () => {
     expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull();
     await userEvent.type(field, 'Ship');
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
-    expect(onAdd).toHaveBeenCalledWith('Ship', []);
+    expect(onAdd).toHaveBeenCalledWith('Ship', [], expect.any(String));
   });
 
   it('keeps a line break typed into a new step as a space', async () => {
@@ -191,7 +191,7 @@ describe('PlanChecklist', () => {
       screen.getByRole('textbox', { name: 'New step' }),
       'Ship{Shift>}{Enter}{/Shift}to staging{Enter}',
     );
-    expect(onAdd).toHaveBeenCalledWith('Ship to staging', []);
+    expect(onAdd).toHaveBeenCalledWith('Ship to staging', [], expect.any(String));
   });
 
   it('deletes a step with its delete button', async () => {
@@ -942,7 +942,7 @@ describe('PlanChecklist dictation', () => {
     expect(handlers.onAdd).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Stop dictation' }));
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
-    expect(handlers.onAdd).toHaveBeenCalledWith('Check the logs', []);
+    expect(handlers.onAdd).toHaveBeenCalledWith('Check the logs', [], expect.any(String));
   });
 
   it('has no microphone where the browser cannot recognise speech', () => {
@@ -961,7 +961,7 @@ describe('PlanChecklist dictation', () => {
       latestRecognition().hear([{ transcript: 'the logs', isFinal: false }]);
     });
     await userEvent.type(field, '{Enter}');
-    expect(handlers.onAdd).toHaveBeenCalledWith('Check the logs', []);
+    expect(handlers.onAdd).toHaveBeenCalledWith('Check the logs', [], expect.any(String));
   });
 
   it('offers Add step while only interim words are shown', async () => {

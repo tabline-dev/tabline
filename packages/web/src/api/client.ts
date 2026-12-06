@@ -352,14 +352,20 @@ function withAttachments(attachmentIds: readonly number[]): { attachmentIds?: nu
   return attachmentIds.length === 0 ? {} : { attachmentIds: [...attachmentIds] };
 }
 
+function withRequestId(requestId: string | undefined): { requestId?: string } {
+  return requestId === undefined ? {} : { requestId };
+}
+
 export function addItem(
   cardId: number,
   text: string,
   attachmentIds: readonly number[] = [],
+  requestId?: string,
 ): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/items`, {
     text,
     ...withAttachments(attachmentIds),
+    ...withRequestId(requestId),
   }) as Promise<CardView>;
 }
 
@@ -437,10 +443,12 @@ export function addNote(
   cardId: number,
   body: string,
   attachmentIds: readonly number[] = [],
+  requestId?: string,
 ): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/notes`, {
     body,
     ...withAttachments(attachmentIds),
+    ...withRequestId(requestId),
   }) as Promise<CardView>;
 }
 

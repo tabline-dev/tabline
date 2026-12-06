@@ -1,5 +1,6 @@
 import { type Ref, useCallback, useRef, useState } from 'react';
 import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
+import { requestIdFor, type SentDraft } from '../compose-request.ts';
 import { useDictation } from '../workbench/use-dictation.ts';
 import { useCoarsePointer, usePhoneScreen } from '../workbench/use-screen.ts';
 import { AttachButton, attachableFieldProps, PendingUploadList } from './Attachments.tsx';
@@ -18,7 +19,11 @@ export interface ComposeFieldProps {
   readonly submitLabel: string;
   readonly multiline?: boolean;
   readonly cleanText: (text: string) => string;
-  readonly onAdd: (text: string, attachmentIds: readonly number[]) => Promise<void>;
+  readonly onAdd: (
+    text: string,
+    attachmentIds: readonly number[],
+    requestId: string,
+  ) => Promise<void>;
   readonly onUpload: UploadFile | undefined;
   readonly ref: Ref<HTMLTextAreaElement>;
 }
@@ -67,21 +72,42 @@ export function ComposeField({
   const dictation = useDictation(text, setText);
   const dictated = dictatedField(dictation, text);
   const toolCount = Number(attachable) + Number(dictation.available);
+  const sending = useRef(false);
+  const [inFlight, setInFlight] = useState(false);
+  const failedDraft = useRef<SentDraft | null>(null);
   const offersAdd = dictated.value.trim() !== '' || files.uploads.length > 0;
-  const savable = files.canSave(cleanText(dictated.value));
+  const savable = !inFlight && files.canSave(cleanText(dictated.value));
   const add = () => {
-    const cleaned = cleanText(dictated.value);
+    if (sending.current) return;
+    const typed = dictated.value;
+    const cleaned = cleanText(typed);
     if (!files.canSave(cleaned)) return;
     dictation.commitInterim();
+    const attachmentIds = files.attachmentIds;
+    const requestId = requestIdFor(cleaned, attachmentIds, failedDraft.current);
     const form = fieldElement.current?.form;
     const focusWasInForm = form?.contains(document.activeElement) === true;
-    onAdd(cleaned, files.attachmentIds).then(
+    const taken = files.take();
+    setText('');
+    sending.current = true;
+    setInFlight(true);
+    const settle = () => {
+      sending.current = false;
+      setInFlight(false);
+    };
+    onAdd(cleaned, attachmentIds, requestId).then(
       () => {
-        setText('');
-        files.clear();
+        failedDraft.current = null;
+        settle();
         if (focusWasInForm) fieldElement.current?.focus();
       },
-      () => undefined,
+      () => {
+        failedDraft.current = { text: cleaned, attachmentIds, requestId };
+        const separator = multiline ? '\n' : ' ';
+        setText((current) => (current === '' ? typed : `${typed}${separator}${current}`));
+        files.restore(taken);
+        settle();
+      },
     );
   };
   const newlineOnEnter = phone && touch && multiline;
@@ -107,7 +133,8 @@ export function ComposeField({
   );
   const notice = dictation.available && <DictationNotice dictation={dictation} />;
   if (phone) {
-    const microphoneShown = dictation.available && (dictation.listening || !offersAdd);
+    const microphoneShown =
+      dictation.available && (dictation.listening || (!offersAdd && !inFlight));
     return (
       <form
         className="compose compose-phone"
@@ -150,7 +177,7 @@ export function ComposeField({
     >
       <div className="compose-input" data-tools={toolCount}>
         {field}
-        {offersAdd && (
+        {(offersAdd || inFlight) && (
           <button
             type="submit"
             className="compose-button"

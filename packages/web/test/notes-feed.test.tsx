@@ -81,7 +81,7 @@ describe('NotesFeed', () => {
       screen.getByRole('textbox', { name: 'New note' }),
       'Seen on iOS{Shift>}{Enter}{/Shift}and Android{Enter}',
     );
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS\nand Android', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS\nand Android', [], expect.any(String));
   });
 
   it('deletes a note with its delete button', async () => {
@@ -128,7 +128,7 @@ describe('NotesFeed', () => {
     const field = screen.getByRole('textbox', { name: 'New note' });
     await userEvent.type(field, '  Seen on iOS  ');
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', [], expect.any(String));
     await waitFor(() => {
       expect((field as HTMLTextAreaElement).value).toBe('');
     });
@@ -382,7 +382,7 @@ describe('NotesFeed dictation', () => {
       latestRecognition().hear([{ transcript: 'Retest', isFinal: true }]);
     });
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(onAdd).toHaveBeenCalledWith('Retest', []);
+    expect(onAdd).toHaveBeenCalledWith('Retest', [], expect.any(String));
     expect(latestRecognition().aborted).toBe(true);
     expect(screen.getByRole('button', { name: 'Dictate' })).toBeDefined();
   });
@@ -398,7 +398,7 @@ describe('NotesFeed dictation', () => {
       latestRecognition().hear([{ transcript: 'and Android', isFinal: false }]);
     });
     await userEvent.type(field, '{Enter}');
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS and Android', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS and Android', [], expect.any(String));
   });
 
   it('offers Add note while only interim words are shown', async () => {
@@ -426,6 +426,7 @@ describe('NotesFeed dictation', () => {
     act(() => {
       recognition.hear([{ transcript: 'Retest', isFinal: true }]);
     });
-    expect(field.value).toBe('Retest');
+    expect(onAdd).toHaveBeenCalledWith('Retest', [], expect.any(String));
+    expect(field.value).toBe('');
   });
 });

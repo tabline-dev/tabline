@@ -459,8 +459,8 @@ export function CardEditor({
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
               }}
-              onAdd={(text, attachmentIds) =>
-                performAndWait(() => addItem(cardId, text, attachmentIds))
+              onAdd={(text, attachmentIds, requestId) =>
+                performAndWait(() => addItem(cardId, text, attachmentIds, requestId))
               }
               onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
               onRename={(itemId, text) => {
@@ -489,8 +489,8 @@ export function CardEditor({
               notes={notes}
               links={links}
               highlight={highlightOf(followed, 'note')}
-              onAdd={(body, attachmentIds) =>
-                performAndWait(() => addNote(cardId, body, attachmentIds))
+              onAdd={(body, attachmentIds, requestId) =>
+                performAndWait(() => addNote(cardId, body, attachmentIds, requestId))
               }
               onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
               onDelete={(noteId, returnFocus) => {

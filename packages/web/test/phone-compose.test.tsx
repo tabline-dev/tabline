@@ -107,7 +107,7 @@ describe('the compose row on a phone', () => {
     await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), 'Seen on iOS');
     expect(rowButtonNames()).toEqual(['Add note']);
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', [], expect.any(String));
     expect(rowButtonNames()).toEqual(['Dictate']);
   });
 
@@ -140,7 +140,7 @@ describe('the compose row on a phone', () => {
     });
     expect(rowButtonNames()).toEqual(['Attach', 'Add note']);
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }));
-    expect(onAdd).toHaveBeenCalledWith('', [8]);
+    expect(onAdd).toHaveBeenCalledWith('', [8], expect.any(String));
   });
 
   it('opens the take photo or choose file sheet from the paperclip', async () => {
@@ -165,7 +165,7 @@ describe('the compose row on a phone', () => {
     const field = screen.getByRole('textbox', { name: 'New step' });
     expect(field.getAttribute('enterkeyhint')).toBe('send');
     await userEvent.type(field, 'Ship it{Enter}');
-    expect(onAdd).toHaveBeenCalledWith('Ship it', []);
+    expect(onAdd).toHaveBeenCalledWith('Ship it', [], expect.any(String));
   });
 
   it('keeps the keyboard up when send is pressed, so the field never loses focus', async () => {
@@ -193,7 +193,7 @@ describe('the compose row on a phone', () => {
     await userEvent.type(field, 'Seen on iOS');
     screen.getByRole('button', { name: 'Add note' }).focus();
     await userEvent.keyboard('{Enter}');
-    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen on iOS', [], expect.any(String));
     expect(document.activeElement).toBe(field);
   });
 
@@ -203,7 +203,7 @@ describe('the compose row on a phone', () => {
     const field = screen.getByRole('textbox', { name: 'New note' });
     expect(field.closest('.compose-row')).not.toBeNull();
     await userEvent.type(field, 'Seen{Enter}');
-    expect(onAdd).toHaveBeenCalledWith('Seen', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen', [], expect.any(String));
   });
 
   it('shows a disabled send button where the browser cannot dictate', async () => {
@@ -228,6 +228,6 @@ describe('the compose field on a wide screen', () => {
     await userEvent.type(field, 'Seen');
     expect(screen.getByRole('button', { name: 'Add note' }).textContent).toBe('Add note');
     await userEvent.type(field, '{Enter}');
-    expect(onAdd).toHaveBeenCalledWith('Seen', []);
+    expect(onAdd).toHaveBeenCalledWith('Seen', [], expect.any(String));
   });
 });

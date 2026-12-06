@@ -9,6 +9,7 @@ vi.mock('../src/api/token.ts', () => ({ currentToken, rejectToken }));
 
 const {
   ApiError,
+  addItem,
   addNote,
   claimDevice,
   continueSession,
@@ -98,6 +99,22 @@ describe('client requests', () => {
       method: 'POST',
       headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
       body: JSON.stringify({ body: 'hello' }),
+    });
+  });
+
+  it('sends the request id and the files of a new step and a new note', async () => {
+    answer(201, { card: { id: 2 } });
+    await addItem(2, 'Charger', [7], 'r-1');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/cards/2/items', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: JSON.stringify({ text: 'Charger', attachmentIds: [7], requestId: 'r-1' }),
+    });
+    await addNote(2, 'Seen', [], 'r-2');
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/cards/2/notes', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: JSON.stringify({ body: 'Seen', requestId: 'r-2' }),
     });
   });
 
