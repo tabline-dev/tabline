@@ -1,3 +1,4 @@
+import { claudeArgumentsProblem } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import {
   hasTelegramChannel,
@@ -66,5 +67,22 @@ describe('the Telegram channel flag', () => {
     expect(withoutTelegramChannel(['--channels', telegramChannel, '--verbose'])).toEqual([
       '--verbose',
     ]);
+  });
+});
+
+describe('the Telegram channel after accepted Claude arguments', () => {
+  it.each([
+    [[]],
+    [['--model', 'opus']],
+    [['--verbose']],
+    [['--add-dir', '/a', '/b']],
+    [['--channels', 'plugin:other@market']],
+    [['-d', 'api']],
+  ])('stays a flag with its value after %j', (args) => {
+    expect(claudeArgumentsProblem(args)).toBeNull();
+    const launched = withTelegramChannel(args);
+    expect(launched.slice(-2)).toEqual(['--channels', telegramChannel]);
+    expect(launched).not.toContain('--');
+    expect(claudeArgumentsProblem(launched)).toBeNull();
   });
 });

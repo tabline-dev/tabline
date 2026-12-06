@@ -132,7 +132,9 @@ describe('claudeArgumentsProblem', () => {
     ['--fork-session=true', '--fork-session'],
     ['-rc', '-rc'],
     ['-cr', '-cr'],
-    ['-dc', '-dc'],
+    ['-cp', '-cp'],
+    ['--from-pr', '--from-pr'],
+    ['--from-pr=12', '--from-pr'],
     ['-rabc123', '-rabc123'],
     ['-r=x', '-r=x'],
     ['-c=1', '-c=1'],
@@ -146,8 +148,8 @@ describe('claudeArgumentsProblem', () => {
     ['-p', '-p'],
     ['--print', '--print'],
     ['--print=true', '--print'],
-    ['-dp', '-dp'],
     ['-p=1', '-p=1'],
+    ['-pc', '-pc'],
   ])('refuses %s as print mode', (argument, named) => {
     expect(claudeArgumentsProblem(['--verbose', argument])).toBe(
       `Print mode answers once and exits, so a board session cannot use it; remove ${named}`,
@@ -162,10 +164,31 @@ describe('claudeArgumentsProblem', () => {
     ['a prompt after a short flag with its value attached', ['-d=api', 'fix it'], 'fix it'],
     ['an empty first argument', [''], ''],
     ['a lone dash', ['-'], '-'],
-    ['anything after a double dash', ['--model', 'opus', '--', 'fix it'], 'fix it'],
   ])('refuses %s as a first prompt', (_name, args, prompt) => {
     expect(claudeArgumentsProblem(args)).toBe(
       `A first prompt belongs in the session, not its launch arguments; remove "${prompt}"`,
+    );
+  });
+
+  it.each([
+    ['-v', '-v'],
+    ['--version', '--version'],
+    ['-h', '-h'],
+    ['--help', '--help'],
+    ['--help=x', '--help'],
+  ])('refuses %s as a flag that makes claude exit at once', (argument, named) => {
+    expect(claudeArgumentsProblem(['--verbose', argument])).toBe(
+      `Claude only prints and exits with ${named}, so a board session cannot use it; remove ${named}`,
+    );
+  });
+
+  it.each([
+    ['at the start', ['--']],
+    ['at the end', ['--model', 'opus', '--']],
+    ['before a prompt', ['--model', 'opus', '--', 'fix it']],
+  ])('refuses a double dash %s, since the board adds flags after the arguments', (_where, args) => {
+    expect(claudeArgumentsProblem(args)).toBe(
+      'The board adds its own flags after these, so -- cannot end them; remove --',
     );
   });
 
@@ -175,7 +198,10 @@ describe('claudeArgumentsProblem', () => {
     [['--some-new-flag', 'value', 'another']],
     [['--model', '']],
     [['-d', 'api']],
-    [['--model', 'opus', '--']],
+    [['-dapi']],
+    [['-dcache', '--verbose']],
+    [['-dp']],
+    [['-d', 'api', '--model', 'opus']],
   ])('accepts flags with their values: %j', (args) => {
     expect(claudeArgumentsProblem(args)).toBeNull();
   });

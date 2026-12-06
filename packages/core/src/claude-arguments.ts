@@ -9,10 +9,13 @@ const boardManagedLongFlags: ReadonlySet<string> = new Set([
   '--continue',
   '--session-id',
   '--fork-session',
+  '--from-pr',
 ]);
-const boardManagedShortFlags: readonly string[] = ['r', 'c'];
+const boardManagedShortFlags: ReadonlySet<string> = new Set(['r', 'c']);
 const printLongFlag = '--print';
 const printShortFlag = 'p';
+const exitingLongFlags: ReadonlySet<string> = new Set(['--version', '--help']);
+const exitingShortFlags: ReadonlySet<string> = new Set(['v', 'h']);
 
 const longFlagsAlone: ReadonlySet<string> = new Set([
   '--verbose',
@@ -104,6 +107,13 @@ function printModeProblem(named: string): string {
   return `Print mode answers once and exits, so a board session cannot use it; remove ${named}`;
 }
 
+function exitingFlagProblem(named: string): string {
+  return `Claude only prints and exits with ${named}, so a board session cannot use it; remove ${named}`;
+}
+
+const doubleDashProblem =
+  'The board adds its own flags after these, so -- cannot end them; remove --';
+
 function firstPromptProblem(argument: string): string {
   return `A first prompt belongs in the session, not its launch arguments; remove "${argument}"`;
 }
@@ -114,18 +124,20 @@ function readLongFlag(argument: string): FlagReading {
   if (boardManagedLongFlags.has(name))
     return { problem: managedFlagProblem(name), valuesAfter: 'none' };
   if (name === printLongFlag) return { problem: printModeProblem(name), valuesAfter: 'none' };
+  if (exitingLongFlags.has(name)) return { problem: exitingFlagProblem(name), valuesAfter: 'none' };
   if (equals !== -1 || longFlagsAlone.has(name)) return { problem: null, valuesAfter: 'none' };
   return { problem: null, valuesAfter: longFlagsWithOneValue.has(name) ? 'one' : 'many' };
 }
 
 function readShortFlags(argument: string): FlagReading {
   const letters = argument.slice(1);
-  const cluster = /^[A-Za-z]+$/.test(letters) ? letters : letters.charAt(0);
-  if (boardManagedShortFlags.some((letter) => cluster.includes(letter))) {
+  const first = letters.charAt(0);
+  if (boardManagedShortFlags.has(first)) {
     return { problem: managedFlagProblem(argument), valuesAfter: 'none' };
   }
-  if (cluster.includes(printShortFlag)) {
-    return { problem: printModeProblem(argument), valuesAfter: 'none' };
+  if (first === printShortFlag) return { problem: printModeProblem(argument), valuesAfter: 'none' };
+  if (exitingShortFlags.has(first)) {
+    return { problem: exitingFlagProblem(argument), valuesAfter: 'none' };
   }
   return { problem: null, valuesAfter: letters.length === 1 ? 'many' : 'none' };
 }
@@ -140,10 +152,7 @@ function structureProblem(args: readonly string[]): string | null {
   while (index < args.length) {
     const argument = args[index] ?? '';
     index += 1;
-    if (argument === '--') {
-      const after = args[index];
-      return after === undefined ? null : firstPromptProblem(after);
-    }
+    if (argument === '--') return doubleDashProblem;
     if (isFlag(argument)) {
       const flag = argument.startsWith('--') ? readLongFlag(argument) : readShortFlags(argument);
       if (flag.problem !== null) return flag.problem;

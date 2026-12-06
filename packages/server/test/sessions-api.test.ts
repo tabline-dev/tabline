@@ -113,8 +113,13 @@ describe('POST /api/cards/:id/sessions without tmux', () => {
     ],
     [
       'short flags with continue among them',
-      ['-dc'],
-      'The board resumes and continues sessions itself; remove -dc',
+      ['-pc'],
+      'Print mode answers once and exits, so a board session cannot use it; remove -pc',
+    ],
+    [
+      'a double dash',
+      ['--model', 'opus', '--'],
+      'The board adds its own flags after these, so -- cannot end them; remove --',
     ],
     [
       'print mode',
