@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hashOfView,
-  remotePanelFromHash,
+  remoteCategoryFromHash,
   settingsCategoryFromHash,
   settingsHashOf,
   viewFromHash,
@@ -15,7 +15,7 @@ describe('viewFromHash', () => {
     expect(viewFromHash('#profile')).toBe('profile');
   });
 
-  it('reads the remote view from an address that names one of its panels', () => {
+  it('reads the remote view from an address that names one of its categories', () => {
     expect(viewFromHash('#remote/telegram')).toBe('remote');
     expect(viewFromHash('#remote/server')).toBe('remote');
   });
@@ -52,19 +52,26 @@ describe('hashOfView', () => {
     expect(hashOfView('settings', null, '#dashboard')).toBe('#settings');
     expect(hashOfView('dashboard', null, '#settings/layout')).toBe('#dashboard');
   });
+
+  it('keeps the remote category the address already names', () => {
+    expect(hashOfView('remote', 4, '#remote/telegram')).toBe('#remote/telegram');
+    expect(hashOfView('remote', null, '#remote/elsewhere')).toBe('#remote');
+    expect(hashOfView('remote', null, '#settings/layout')).toBe('#remote');
+    expect(hashOfView('settings', null, '#remote/server')).toBe('#settings');
+  });
 });
 
-describe('remotePanelFromHash', () => {
-  it('names the remote panel the address points to', () => {
-    expect(remotePanelFromHash('#remote/access')).toBe('access');
-    expect(remotePanelFromHash('#remote/server')).toBe('server');
-    expect(remotePanelFromHash('#remote/telegram')).toBe('telegram');
+describe('remoteCategoryFromHash', () => {
+  it('names the remote category the address points to', () => {
+    expect(remoteCategoryFromHash('#remote/access')).toBe('access');
+    expect(remoteCategoryFromHash('#remote/server')).toBe('server');
+    expect(remoteCategoryFromHash('#remote/telegram')).toBe('telegram');
   });
 
   it.each(['#remote', '#remote/', '#remote/elsewhere', '#settings', ''])(
-    'names no panel for %j',
+    'names no category for %j',
     (hash) => {
-      expect(remotePanelFromHash(hash)).toBeNull();
+      expect(remoteCategoryFromHash(hash)).toBeNull();
     },
   );
 });

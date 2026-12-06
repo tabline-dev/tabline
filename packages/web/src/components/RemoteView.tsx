@@ -3,23 +3,51 @@ import type {
   TelegramState,
   TelegramStatus,
 } from '@tracker/core/types';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import { getRemoteStatus } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
 import { remoteSummaryOf } from '../workbench/remote-summary.ts';
-import type { RemoteFocusRequest, RemotePanel } from '../workbench/view.ts';
-import { Page, Panel } from './Page.tsx';
+import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
+import { type RemoteCategory, remoteAddress, remoteCategories } from '../workbench/view.ts';
+import { CategoryEditor } from './CategoryEditor.tsx';
 import { RelayServerReadOnly, RelayServerSetting } from './RelayServerSetting.tsx';
 import { RemoteAccessSetting, tunnelLabels } from './RemoteAccessSetting.tsx';
 import { TelegramSetting } from './TelegramSetting.tsx';
 
 export const remotePollMs = 3000;
 
-export const remotePanelIds: Readonly<Record<RemotePanel, string>> = {
-  access: 'remote-access',
-  server: 'remote-server',
-  telegram: 'remote-telegram',
+const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
+  access: 'Remote access',
+  server: 'Your own server',
+  telegram: 'Telegram',
 };
+
+const remoteCategoryDescriptions: Readonly<Record<RemoteCategory, string>> = {
+  access: 'Open this board from your phone through a relay.',
+  server: 'Run the relay on a server you own.',
+  telegram: 'Give every session its own Telegram bot.',
+};
+
+function RemoteSection({
+  category,
+  shown,
+  children,
+}: {
+  readonly category: RemoteCategory;
+  readonly shown: RemoteCategory;
+  readonly children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section className="category-section" aria-labelledby={headingId} hidden={category !== shown}>
+      <h2 id={headingId} className="category-section-title">
+        {remoteCategoryTitles[category]}
+      </h2>
+      <p className="category-section-description">{remoteCategoryDescriptions[category]}</p>
+      {children}
+    </section>
+  );
+}
 
 function useRemoteStatus() {
   const [status, setStatus] = useState<RemoteStatus | null>(null);
@@ -51,65 +79,51 @@ function useRemoteStatus() {
   return { status, setStatus, loadError, reload };
 }
 
-export function RemoteView({ focusRequest }: { readonly focusRequest: RemoteFocusRequest | null }) {
+export function RemoteView() {
   const { status, setStatus, loadError, reload } = useRemoteStatus();
+  const [category, chooseCategory] = useAddressedCategory(remoteAddress, 'access');
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const [telegram, setTelegram] = useState<TelegramState | null>(null);
   const followTelegram = useCallback((next: TelegramStatus) => {
     setTelegram(next.state);
   }, []);
-  useEffect(() => {
-    if (focusRequest === null) return;
-    document.getElementById(remotePanelIds[focusRequest.panel])?.focus();
-  }, [focusRequest]);
   const loading = <p className="muted">{loadError ?? 'Loading…'}</p>;
   return (
-    <Page
+    <CategoryEditor
       title="Remote"
-      subtitle={remoteSummaryOf({ remote: status, deviceCount, telegram })}
-      className="remote"
-      width="full"
+      categories={remoteCategories}
+      titles={remoteCategoryTitles}
+      selected={category}
+      onSelect={chooseCategory}
+      bar={
+        <p className="category-summary">
+          {remoteSummaryOf({ remote: status, deviceCount, telegram })}
+        </p>
+      }
     >
-      <div className="page-grid">
-        <Panel
-          id={remotePanelIds.access}
-          focusable
-          title="Remote access"
-          description="Open this board from your phone through a relay."
-        >
-          {status === null ? (
-            loading
-          ) : (
-            <RemoteAccessSetting
-              status={status}
-              onStatus={setStatus}
-              onDeviceCount={setDeviceCount}
-            />
-          )}
-        </Panel>
-        <Panel
-          id={remotePanelIds.server}
-          focusable
-          title="Your own server"
-          description="Run the relay on a server you own."
-        >
-          {status === null ? (
-            loading
-          ) : status.viewer === 'remote' ? (
-            <RelayServerReadOnly />
-          ) : (
-            <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />
-          )}
-        </Panel>
-        <Panel
-          id={remotePanelIds.telegram}
-          focusable
-          title="Telegram"
-          description="Give every session its own Telegram bot."
-        >
-          <TelegramSetting onStatus={followTelegram} />
-        </Panel>
-      </div>
-    </Page>
+      <RemoteSection category="access" shown={category}>
+        {status === null ? (
+          loading
+        ) : (
+          <RemoteAccessSetting
+            status={status}
+            onStatus={setStatus}
+            onDeviceCount={setDeviceCount}
+          />
+        )}
+      </RemoteSection>
+      <RemoteSection category="server" shown={category}>
+        {status === null ? (
+          loading
+        ) : status.viewer === 'remote' ? (
+          <RelayServerReadOnly />
+        ) : (
+          <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />
+        )}
+      </RemoteSection>
+      <RemoteSection category="telegram" shown={category}>
+        <TelegramSetting onStatus={followTelegram} />
+      </RemoteSection>
+    </CategoryEditor>
   );
 }

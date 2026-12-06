@@ -20,21 +20,21 @@ export function categoryFromHash<Category extends string>(
   return address.categories.find((category) => category === named) ?? null;
 }
 
-export type RemotePanel = 'access' | 'server' | 'telegram';
+export const remoteCategories = ['access', 'server', 'telegram'] as const;
 
-export interface RemoteFocusRequest {
-  readonly panel: RemotePanel;
+export type RemoteCategory = (typeof remoteCategories)[number];
+
+export const remoteAddress: CategoryAddress<RemoteCategory> = {
+  prefix: '#remote/',
+  categories: remoteCategories,
+};
+
+export function remoteHashOf(category: RemoteCategory): string {
+  return categoryHashOf(remoteAddress, category);
 }
 
-const remotePanels: readonly RemotePanel[] = ['access', 'server', 'telegram'];
-
-export function remoteHashOf(panel: RemotePanel): string {
-  return `#remote/${panel}`;
-}
-
-export function remotePanelFromHash(hash: string): RemotePanel | null {
-  const named = hash.startsWith('#remote/') ? hash.slice('#remote/'.length) : null;
-  return remotePanels.find((panel) => panel === named) ?? null;
+export function remoteCategoryFromHash(hash: string): RemoteCategory | null {
+  return categoryFromHash(remoteAddress, hash);
 }
 
 export const settingsCategories = [
@@ -64,7 +64,7 @@ export function settingsCategoryFromHash(hash: string): SettingsCategory | null 
 
 export function viewFromHash(hash: string): ViewName {
   if (hash === '#dashboard') return 'dashboard';
-  if (hash === '#remote' || hash.startsWith('#remote/')) return 'remote';
+  if (hash === '#remote' || hash.startsWith(remoteAddress.prefix)) return 'remote';
   if (hash === '#settings' || hash.startsWith(settingsAddress.prefix)) return 'settings';
   if (hash === '#profile') return 'profile';
   return 'sessions';
@@ -72,6 +72,7 @@ export function viewFromHash(hash: string): ViewName {
 
 export function hashOfView(view: ViewName, activeCardId: number | null, currentHash = ''): string {
   if (view === 'settings' && settingsCategoryFromHash(currentHash) !== null) return currentHash;
+  if (view === 'remote' && remoteCategoryFromHash(currentHash) !== null) return currentHash;
   if (view !== 'sessions') return `#${view}`;
   return activeCardId === null ? '' : `#card/${String(activeCardId)}`;
 }

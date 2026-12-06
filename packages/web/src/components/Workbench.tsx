@@ -126,7 +126,7 @@ function useAddressedCardOpening(placeIsKnown: boolean, open: (cardId: number) =
 export function Workbench() {
   useEffect(startLoadingSystemTerminalTheme, []);
   const spaceId = useStoredSetting(spaceSetting);
-  const [view, setView, remoteFocus] = useView();
+  const [view, setView] = useView();
   const phone = usePhoneScreen();
   const cardsLive = useLive('cards:all', () => listCards(null));
   const projectsLive = useLive('projects', listProjects);
@@ -348,8 +348,8 @@ export function Workbench() {
         </main>
       )}
       {view === 'remote' && (
-        <main className="view view-scroll">
-          <RemoteView focusRequest={remoteFocus} />
+        <main className="view">
+          <RemoteView />
         </main>
       )}
       {view === 'profile' && (

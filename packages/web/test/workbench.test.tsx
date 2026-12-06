@@ -1024,11 +1024,11 @@ describe('Workbench views', () => {
     await cardsLoaded();
     await userEvent.click(view('Remote'));
     expect(screen.getByRole('heading', { level: 1, name: 'Remote' })).toBeDefined();
-    expect(screen.getByRole('region', { name: 'Telegram' })).toBeDefined();
-    expect(window.location.hash).toBe('#remote');
+    expect(screen.getByRole('region', { name: 'Remote access' })).toBeDefined();
+    expect(window.location.hash).toBe('#remote/access');
   });
 
-  it('opens the Remote view at the panel a link names', async () => {
+  it('opens the Remote view at the category a link names', async () => {
     client.getRemoteStatus.mockReturnValue(new Promise(() => undefined));
     render(<Workbench />);
     await cardsLoaded();
@@ -1037,17 +1037,19 @@ describe('Workbench views', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(currentView()).toBe('Remote');
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Telegram' }));
-    expect(window.location.hash).toBe('#remote');
+    expect(screen.getByRole('region', { name: 'Telegram' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Remote access' })).toBeNull();
+    expect(window.location.hash).toBe('#remote/telegram');
   });
 
-  it('opens the Remote panel named in the address it starts from', async () => {
+  it('opens the Remote category named in the address it starts from', async () => {
     client.getRemoteStatus.mockReturnValue(new Promise(() => undefined));
     window.history.replaceState(null, '', '/#remote/server');
     render(<Workbench />);
     await cardsLoaded();
     expect(currentView()).toBe('Remote');
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Your own server' }));
+    expect(screen.getByRole('region', { name: 'Your own server' })).toBeDefined();
+    expect(window.location.hash).toBe('#remote/server');
   });
 
   it('opens on the view named in the address and follows the address', async () => {

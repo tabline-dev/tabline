@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Device, PairingLink, RemoteView, TelegramStatus } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +34,16 @@ vi.mock('../src/api/client.ts', () => ({
 
 const { RemoteView: RemoteTab, remotePollMs } = await import('../src/components/RemoteView.tsx');
 const { devicesPollMs } = await import('../src/components/RemoteDevices.tsx');
+const { remoteHashOf } = await import('../src/workbench/view.ts');
+
+function openCategory(category: Parameters<typeof remoteHashOf>[0]) {
+  window.history.replaceState(null, '', remoteHashOf(category));
+}
+
+const tree = () => screen.getByRole('tree', { name: 'Remote categories' });
+const category = (name: string) => within(tree()).getByRole('treeitem', { name });
+const sectionTitles = () =>
+  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
 
 const connected: RemoteView = {
   configured: true,
@@ -51,8 +61,9 @@ const phone: Device = {
   lastSeenAt: null,
 };
 
-describe('the Remote access panel', () => {
+describe('the Remote access category', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     getRemoteStatus.mockReset();
     setRemoteEnabled.mockReset();
     listDevices.mockReset();
@@ -76,15 +87,18 @@ describe('the Remote access panel', () => {
       lastError: null,
       viewer: 'local',
     });
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText('trk remote connect https://your-relay')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Your own server' }).getAttribute('href')).toBe(
+      '#remote/server',
+    );
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
   });
 
   it('shows the relay, the tunnel state and the switch', async () => {
     getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText('https://tracker.example')).toBeDefined();
     expect(screen.getByText('Connected')).toBeDefined();
     expect(screen.getByRole('switch', { name: 'Remote access' }).getAttribute('aria-checked')).toBe(
@@ -94,7 +108,7 @@ describe('the Remote access panel', () => {
 
   it('explains the switch once, in its hint and not again as a tooltip', async () => {
     getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     const toggle = await screen.findByRole('switch', { name: 'Remote access' });
     expect(
       screen.getAllByText('Keep a tunnel to the relay open while the board runs'),
@@ -108,7 +122,7 @@ describe('the Remote access panel', () => {
       tunnel: 'reconnecting',
       lastError: 'Could not reach the relay: connect ECONNREFUSED',
     });
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText('Reconnecting…')).toBeDefined();
     expect(screen.getByText('Could not reach the relay: connect ECONNREFUSED')).toBeDefined();
   });
@@ -116,7 +130,7 @@ describe('the Remote access panel', () => {
   it('switches remote access off and shows the answer', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     setRemoteEnabled.mockResolvedValue({ ...connected, enabled: false, tunnel: 'off' });
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('switch', { name: 'Remote access' }));
     expect(setRemoteEnabled).toHaveBeenCalledWith(false);
     expect(await screen.findByText('Off')).toBeDefined();
@@ -127,7 +141,7 @@ describe('the Remote access panel', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     getRemoteStatus.mockResolvedValueOnce({ ...connected, tunnel: 'connecting' });
     getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText('Connecting…')).toBeDefined();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(remotePollMs);
@@ -138,18 +152,19 @@ describe('the Remote access panel', () => {
   it('shows a failed switch', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     setRemoteEnabled.mockRejectedValue(new Error('Remote access is not set up'));
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('switch', { name: 'Remote access' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Remote access is not set up');
   });
 
   it('keeps remote access and its devices out of reach of a remote viewer', async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, viewer: 'remote' });
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText(/managed on the board's own machine/)).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
     expect(listDevices).not.toHaveBeenCalled();
+    await userEvent.click(category('Your own server'));
     const ownServer = screen.getByRole('region', { name: 'Your own server' });
     expect(
       within(ownServer).getByText("Set up the server on the board's own machine."),
@@ -158,18 +173,20 @@ describe('the Remote access panel', () => {
   });
 
   it('offers the own server both before and after remote access is set up', async () => {
+    openCategory('server');
     getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
-    const { unmount } = render(<RemoteTab focusRequest={null} />);
+    const { unmount } = render(<RemoteTab />);
     expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
     unmount();
     getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
   });
 });
 
 describe('the devices under Remote access', () => {
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     getTelegramStatus.mockReset();
     getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     getRemoteStatus.mockReset();
@@ -194,7 +211,7 @@ describe('the devices under Remote access', () => {
         lastSeenAt: '2026-12-04T09:55:00.000Z',
       },
     ]);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     const list = await screen.findByRole('list');
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
@@ -205,14 +222,14 @@ describe('the devices under Remote access', () => {
 
   it('says when no device is paired', async () => {
     listDevices.mockResolvedValue([]);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText('No device is paired.')).toBeDefined();
   });
 
   it('revokes a device and shows the list without it', async () => {
     listDevices.mockResolvedValueOnce([phone]).mockResolvedValue([]);
     revokeDevice.mockResolvedValue(undefined);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('button', { name: 'Revoke iPhone Safari' }));
     expect(revokeDevice).toHaveBeenCalledWith(1);
     expect(await screen.findByText('No device is paired.')).toBeDefined();
@@ -227,7 +244,7 @@ describe('the devices under Remote access', () => {
       expiresAt: '2026-12-04T10:05:00.000Z',
     };
     startPairing.mockResolvedValue(link);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a device' }));
     expect(await screen.findByRole('img', { name: 'QR code of the pairing link' })).toBeDefined();
     expect(screen.getByText('https://tracker.example/pair#one-time-code')).toBeDefined();
@@ -249,7 +266,7 @@ describe('the devices under Remote access', () => {
       url: 'https://tracker.example/pair#c',
       expiresAt: '2026-12-04T10:05:00.000Z',
     });
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add a device' }));
     expect(await screen.findByRole('img', { name: 'QR code of the pairing link' })).toBeDefined();
     await act(async () => {
@@ -269,6 +286,7 @@ describe('RemoteView', () => {
   };
 
   beforeEach(() => {
+    window.history.replaceState(null, '', '/');
     getRemoteStatus.mockReset();
     listDevices.mockReset();
     listDevices.mockResolvedValue([]);
@@ -276,45 +294,96 @@ describe('RemoteView', () => {
     getTelegramStatus.mockResolvedValue(signedOut);
   });
 
-  it('gathers remote access, the own server and Telegram in panels that say what each is for', async () => {
+  it('lists remote access, the own server and Telegram under the Remote title and shows Remote access first', async () => {
     getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(screen.getByRole('heading', { level: 1, name: 'Remote' })).toBeDefined();
     expect(
-      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
+      within(tree())
+        .getAllByRole('treeitem')
+        .map((item) => item.textContent),
     ).toEqual(['Remote access', 'Your own server', 'Telegram']);
-    const descriptions = ['Remote access', 'Your own server', 'Telegram'].map(
-      (name) =>
-        screen.getByRole('region', { name }).querySelector('.panel-description')?.textContent,
-    );
-    expect(descriptions).toEqual([
+    expect(category('Remote access').getAttribute('aria-selected')).toBe('true');
+    expect(sectionTitles()).toEqual(['Remote access']);
+    const access = screen.getByRole('region', { name: 'Remote access' });
+    expect(access.querySelector('.category-section-description')?.textContent).toBe(
       'Open this board from your phone through a relay.',
+    );
+    expect(await within(access).findByRole('switch')).toBeDefined();
+  });
+
+  it('says what each category is for', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    const descriptions: string[] = [];
+    for (const name of ['Your own server', 'Telegram']) {
+      await userEvent.click(category(name));
+      descriptions.push(
+        screen.getByRole('region', { name }).querySelector('.category-section-description')
+          ?.textContent ?? '',
+      );
+    }
+    expect(descriptions).toEqual([
       'Run the relay on a server you own.',
       'Give every session its own Telegram bot.',
     ]);
-    expect(
-      await within(screen.getByRole('region', { name: 'Remote access' })).findByRole('switch'),
-    ).toBeDefined();
   });
 
-  it('spreads its panels over a grid that uses the full width of the view', async () => {
+  it('shows one category at a time and keeps the chosen one in the address', async () => {
     getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab focusRequest={null} />);
-    const access = screen.getByRole('region', { name: 'Remote access' });
-    expect(access.closest('.page')?.classList.contains('page-wide')).toBe(true);
-    const grid = access.parentElement;
-    expect(grid?.classList.contains('page-grid')).toBe(true);
-    expect(grid?.children).toHaveLength(3);
-    await within(access).findByRole('switch');
+    render(<RemoteTab />);
+    await userEvent.click(category('Telegram'));
+    expect(sectionTitles()).toEqual(['Telegram']);
+    expect(screen.queryByRole('region', { name: 'Remote access' })).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(category('Telegram').getAttribute('aria-selected')).toBe('true');
+    expect(window.location.hash).toBe('#remote/telegram');
+  });
+
+  it('writes the category it opens on into the address without a new history entry', () => {
+    window.history.replaceState(null, '', '#remote');
+    const historyLength = window.history.length;
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    expect(window.location.hash).toBe('#remote/access');
+    expect(window.history.length).toBe(historyLength);
+  });
+
+  it('opens the category the address names and follows a link to another one', () => {
+    openCategory('telegram');
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    expect(category('Telegram').getAttribute('aria-selected')).toBe('true');
+    expect(sectionTitles()).toEqual(['Telegram']);
+    act(() => {
+      window.history.replaceState(null, '', '#remote/server');
+      window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: window.location.href }));
+    });
+    expect(sectionTitles()).toEqual(['Your own server']);
+  });
+
+  it('moves through the categories with the arrow keys, Home and End', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    category('Remote access').focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(category('Your own server'));
+    expect(sectionTitles()).toEqual(['Your own server']);
+    await userEvent.keyboard('{End}');
+    expect(document.activeElement).toBe(category('Telegram'));
+    await userEvent.keyboard('{Home}');
+    expect(document.activeElement).toBe(category('Remote access'));
+    expect(window.location.hash).toBe('#remote/access');
   });
 
   it('says at a glance that nothing is set up yet', async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
-    render(<RemoteTab focusRequest={null} />);
+    render(<RemoteTab />);
     expect(await screen.findByText('Nothing is set up yet.')).toBeDefined();
   });
 
-  it('sums up the relay, the paired devices and Telegram under the title', async () => {
+  it('sums up the relay, the paired devices and Telegram whichever category is shown', async () => {
+    openCategory('server');
     getRemoteStatus.mockResolvedValue(connected);
     listDevices.mockResolvedValue([phone, { ...phone, id: 2, name: 'Tablet' }]);
     getTelegramStatus.mockResolvedValue({
@@ -322,31 +391,22 @@ describe('RemoteView', () => {
       state: 'signed-in',
       account: { userId: '1', username: 'ada', phone: null },
     });
-    const { container } = render(<RemoteTab focusRequest={null} />);
-    await waitFor(() => {
-      expect(container.querySelector('.page-subtitle')?.textContent).toBe(
-        'Relay connected · 2 devices · Telegram on',
-      );
-    });
-  });
-
-  it('brings the panel a link asked for into focus', async () => {
-    getRemoteStatus.mockResolvedValue(connected);
-    const { rerender } = render(<RemoteTab focusRequest={{ panel: 'telegram' }} />);
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Telegram' }));
-    rerender(<RemoteTab focusRequest={{ panel: 'server' }} />);
-    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Your own server' }));
-    await screen.findByRole('switch');
+    render(<RemoteTab />);
+    expect(await screen.findByText('Relay connected · 2 devices · Telegram on')).toBeDefined();
+    await userEvent.click(category('Telegram'));
+    expect(screen.getByText('Relay connected · 2 devices · Telegram on')).toBeDefined();
   });
 
   it("keeps relay management and the Telegram sign-in on the board's own machine", async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, viewer: 'remote' });
     getTelegramStatus.mockResolvedValue({ ...signedOut, viewer: 'remote' });
-    render(<RemoteTab focusRequest={null} />);
+    openCategory('server');
+    render(<RemoteTab />);
     const ownServer = screen.getByRole('region', { name: 'Your own server' });
     expect(
       await within(ownServer).findByText("Set up the server on the board's own machine."),
     ).toBeDefined();
+    await userEvent.click(category('Telegram'));
     const telegram = screen.getByRole('region', { name: 'Telegram' });
     expect(
       await within(telegram).findByText(

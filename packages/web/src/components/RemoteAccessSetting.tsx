@@ -1,6 +1,7 @@
 import type { RemoteView, TunnelState } from '@tracker/core/types';
 import { setRemoteEnabled } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { remoteHashOf } from '../workbench/view.ts';
 import { Row } from './Page.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import { Switch } from './Switch.tsx';
@@ -29,7 +30,7 @@ export function RemoteAccessSetting({ status, onStatus, onDeviceCount }: RemoteA
     return (
       <>
         <p className="muted">
-          Not set up. Deploy a relay to your own server below, or run{' '}
+          Not set up. Deploy a relay to <a href={remoteHashOf('server')}>Your own server</a>, or run{' '}
           <code>trk remote connect https://your-relay</code> on this machine.
         </p>
         {status.lastError !== null && <p className="muted">{status.lastError}</p>}
