@@ -10,7 +10,7 @@ import {
 export interface AutoGrowTextAreaProps
   extends Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'rows' | 'value'> {
   readonly value: string;
-  readonly onEnter: () => void;
+  readonly onEnter?: () => void;
   readonly ref?: Ref<HTMLTextAreaElement>;
 }
 
@@ -68,7 +68,12 @@ export function AutoGrowTextArea({
       value={value}
       className={`auto-grow ${className}`}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        if (
+          onEnter !== undefined &&
+          event.key === 'Enter' &&
+          !event.shiftKey &&
+          !event.nativeEvent.isComposing
+        ) {
           event.preventDefault();
           onEnter();
         }

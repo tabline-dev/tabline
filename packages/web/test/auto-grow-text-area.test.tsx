@@ -23,6 +23,19 @@ function Field({ onEnter }: { readonly onEnter: (text: string) => void }) {
   );
 }
 
+function FieldWithoutEnter() {
+  const [text, setText] = useState('');
+  return (
+    <AutoGrowTextArea
+      aria-label="Draft"
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value);
+      }}
+    />
+  );
+}
+
 describe('AutoGrowTextArea', () => {
   beforeEach(() => {
     Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
@@ -57,6 +70,13 @@ describe('AutoGrowTextArea', () => {
     await userEvent.type(field, 'Ship it{Enter}');
     expect(onEnter).toHaveBeenCalledWith('Ship it');
     expect((field as HTMLTextAreaElement).value).toBe('Ship it');
+  });
+
+  it('inserts a line break on a plain Enter when given no onEnter', async () => {
+    render(<FieldWithoutEnter />);
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Draft' });
+    await userEvent.type(field, 'one{Enter}two');
+    expect(field.value).toBe('one\ntwo');
   });
 
   it('inserts a line break on Shift+Enter', async () => {
