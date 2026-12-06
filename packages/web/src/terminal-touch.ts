@@ -60,7 +60,7 @@ export function createTouchSwipe(): TouchSwipe {
   };
 }
 
-export const tapLongestMs = 300;
+export const tapLongestMs = 450;
 
 export type TouchEnding = 'tap' | 'gesture' | 'untracked';
 

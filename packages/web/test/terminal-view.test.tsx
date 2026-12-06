@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
+import { tapLongestMs } from '../src/terminal-touch.ts';
 import {
   createGboard,
   screenLineOf,
@@ -808,7 +809,7 @@ describe('TerminalView touch scrolling', () => {
   it('keeps a touch that rested before lifting from opening the keyboard, though it did not move', () => {
     const host = connectedHost();
     fireEvent.touchStart(host, { touches: point(300), changedTouches: point(300) });
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(tapLongestMs + 100);
     const end = fireEvent.touchEnd(host, { touches: [], changedTouches: point(300) });
     expect(end).toBe(false);
   });
