@@ -73,7 +73,7 @@ function deployJob(states: readonly string[], extra: Partial<RelayJob> = {}): Re
 }
 
 function renderSetting(onChange = vi.fn()) {
-  render(<RelayServerSetting tunnel="Off" onChange={onChange} />);
+  render(<RelayServerSetting onChange={onChange} />);
   return onChange;
 }
 
@@ -105,9 +105,7 @@ describe('RelayServerSetting', () => {
       keyPath: '/home/me/.ssh/id_ed25519',
     });
     expect(await screen.findByRole('button', { name: 'Fetch host key' })).toBeDefined();
-    expect(
-      screen.getByText('Server 203.0.113.10 · Relay not reachable · Tunnel Off'),
-    ).toBeDefined();
+    expect(screen.getByText('The host key of 203.0.113.10 is not confirmed yet')).toBeDefined();
   });
 
   it('shows why the board refused the settings', async () => {
@@ -201,7 +199,7 @@ describe('RelayServerSetting', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(relayJobPollMs);
     });
-    expect(await screen.findByText(/Add a device below/)).toBeDefined();
+    expect(await screen.findByText(/under Remote access to open the board/)).toBeDefined();
     expect(onChange).toHaveBeenCalled();
   });
 
@@ -305,7 +303,7 @@ describe('RelayServerSetting', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Deploy again' })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText(/Add a device below/)).toBeNull();
+    expect(screen.queryByText(/under Remote access to open the board/)).toBeNull();
   });
 
   it('cancels a running job', async () => {
@@ -334,5 +332,67 @@ describe('RelayServerSetting', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Fetch host key' }));
     expect(await screen.findByText('ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub')).toBeDefined();
+  });
+
+  it('says the server is not set up and asks for its address first', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    renderSetting();
+    const checklist = await screen.findByRole('region', { name: 'To get it working' });
+    expect(screen.getByText('Not set up')).toBeDefined();
+    expect(screen.getByText('No server yet')).toBeDefined();
+    expect(
+      within(checklist)
+        .getAllByRole('listitem')
+        .map((step) => step.querySelector('.remote-step-label')?.textContent),
+    ).toEqual([
+      'Enter the server and how to reach it over SSH, to do now',
+      "Confirm the server's host key, later",
+      'Deploy the relay, later',
+    ]);
+    expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Manage' })).toBeNull();
+  });
+
+  it('says the relay is on with its version and server, and keeps the form behind Edit', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: boardVersion,
+    });
+    renderSetting();
+    expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
+    expect(screen.getByText('On')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
+    const manage = screen.getByRole('region', { name: 'Manage' });
+    expect(within(manage).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
+    expect(within(manage).queryByRole('form', { name: 'Server settings' })).toBeNull();
+    await userEvent.click(within(manage).getByRole('button', { name: 'Edit' }));
+    expect(within(manage).getByRole('form', { name: 'Server settings' })).toBeDefined();
+  });
+
+  it('calls a failed deploy a problem and names the step it failed at', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      job: deployJob(['done', 'failed'], { state: 'failed', error: 'Node: line 40 failed' }),
+    });
+    renderSetting();
+    expect(await screen.findByText('Deploy failed at Node')).toBeDefined();
+    expect(screen.getByText('Problem')).toBeDefined();
+  });
+
+  it('reports its status to the view', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: '0.0.9',
+    });
+    const onHealth = vi.fn();
+    render(<RelayServerSetting onChange={vi.fn()} onHealth={onHealth} />);
+    await screen.findByRole('button', { name: 'Update relay' });
+    expect(onHealth).toHaveBeenLastCalledWith({
+      tone: 'problem',
+      word: 'Update needed',
+      fact: `Relay 0.0.9 on 203.0.113.10 · this board needs ${boardVersion}`,
+    });
   });
 });

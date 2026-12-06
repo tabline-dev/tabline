@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
-import type { TelegramBot } from './types.ts';
+import type { TelegramBot, TelegramSessionBot } from './types.ts';
 
 export const telegramBotReservationMinutes = 30;
 export const telegramBotReleaseRestSeconds = 30;
@@ -155,4 +155,24 @@ export function releaseTelegramBotOfSession(
 export function countTelegramBots(db: DatabaseSync): number {
   const row = db.prepare('SELECT count(*) AS count FROM telegram_bot').get();
   return row === undefined ? 0 : column.integer(row, 'count');
+}
+
+export function listSessionTelegramBots(db: DatabaseSync): TelegramSessionBot[] {
+  return db
+    .prepare(
+      `SELECT telegram_bot.username, telegram_bot.session_id,
+              COALESCE(NULLIF(trim(session.title), ''), card.title) AS session_title,
+              session.state
+       FROM telegram_bot
+       JOIN session ON session.id = telegram_bot.session_id
+       LEFT JOIN card ON card.id = session.card_id
+       ORDER BY telegram_bot.id`,
+    )
+    .all()
+    .map((row) => ({
+      sessionId: column.text(row, 'session_id'),
+      sessionTitle: column.nullableText(row, 'session_title'),
+      username: column.text(row, 'username'),
+      running: column.text(row, 'state') !== 'ended',
+    }));
 }

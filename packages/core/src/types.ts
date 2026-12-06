@@ -296,11 +296,19 @@ export interface TelegramPrerequisites {
   readonly bun: boolean;
 }
 
+export interface TelegramSessionBot {
+  readonly sessionId: string;
+  readonly sessionTitle: string | null;
+  readonly username: string;
+  readonly running: boolean;
+}
+
 export interface TelegramStatus {
   readonly state: TelegramState;
   readonly account: TelegramAccountSummary | null;
   readonly prerequisites: TelegramPrerequisites;
   readonly viewer: Viewer;
+  readonly sessionBots: readonly TelegramSessionBot[];
 }
 
 export interface TelegramBot {

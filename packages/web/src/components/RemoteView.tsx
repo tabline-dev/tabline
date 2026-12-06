@@ -1,32 +1,17 @@
-import type {
-  RemoteView as RemoteStatus,
-  TelegramState,
-  TelegramStatus,
-} from '@tracker/core/types';
-import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
+import type { RemoteView as RemoteStatus } from '@tracker/core/types';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { getRemoteStatus } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
-import { remoteSummaryOf } from '../workbench/remote-summary.ts';
+import { checkingHealth, type RemoteHealth } from '../workbench/remote-status.ts';
 import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { type RemoteCategory, remoteAddress, remoteCategories } from '../workbench/view.ts';
-import { CategoryEditor } from './CategoryEditor.tsx';
+import { CategoryEditor, type CategoryStatuses } from './CategoryEditor.tsx';
 import { RelayServerReadOnly, RelayServerSetting } from './RelayServerSetting.tsx';
-import { RemoteAccessSetting, tunnelLabels } from './RemoteAccessSetting.tsx';
+import { RemoteAccessSetting } from './RemoteAccessSetting.tsx';
+import { RemoteTabHeader, remoteCategoryTitles } from './RemoteTab.tsx';
 import { TelegramSetting } from './TelegramSetting.tsx';
 
 export const remotePollMs = 3000;
-
-const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
-  access: 'Remote access',
-  server: 'Your own server',
-  telegram: 'Telegram',
-};
-
-const remoteCategoryDescriptions: Readonly<Record<RemoteCategory, string>> = {
-  access: 'Open this board from your phone through a relay.',
-  server: 'Run the relay on a server you own.',
-  telegram: 'Give every session its own Telegram bot.',
-};
 
 function RemoteSection({
   category,
@@ -37,13 +22,12 @@ function RemoteSection({
   readonly shown: RemoteCategory;
   readonly children: ReactNode;
 }) {
-  const headingId = useId();
   return (
-    <section className="category-section" aria-labelledby={headingId} hidden={category !== shown}>
-      <h2 id={headingId} className="category-section-title">
-        {remoteCategoryTitles[category]}
-      </h2>
-      <p className="category-section-description">{remoteCategoryDescriptions[category]}</p>
+    <section
+      className="category-section remote-section"
+      aria-label={remoteCategoryTitles[category]}
+      hidden={category !== shown}
+    >
       {children}
     </section>
   );
@@ -79,15 +63,30 @@ function useRemoteStatus() {
   return { status, setStatus, loadError, reload };
 }
 
+function useHealths() {
+  const [healths, setHealths] = useState<Readonly<Record<RemoteCategory, RemoteHealth>>>({
+    access: checkingHealth,
+    server: checkingHealth,
+    telegram: checkingHealth,
+  });
+  const reporters = useMemo(() => {
+    const reporterOf = (category: RemoteCategory) => (health: RemoteHealth) => {
+      setHealths((current) => ({ ...current, [category]: health }));
+    };
+    return {
+      access: reporterOf('access'),
+      server: reporterOf('server'),
+      telegram: reporterOf('telegram'),
+    };
+  }, []);
+  return { healths, reporters };
+}
+
 export function RemoteView() {
   const { status, setStatus, loadError, reload } = useRemoteStatus();
   const [category, chooseCategory] = useAddressedCategory(remoteAddress, 'access');
-  const [deviceCount, setDeviceCount] = useState<number | null>(null);
-  const [telegram, setTelegram] = useState<TelegramState | null>(null);
-  const followTelegram = useCallback((next: TelegramStatus) => {
-    setTelegram(next.state);
-  }, []);
-  const loading = <p className="muted">{loadError ?? 'Loading…'}</p>;
+  const { healths, reporters } = useHealths();
+  const statuses: CategoryStatuses<RemoteCategory> = healths;
   return (
     <CategoryEditor
       title="Remote"
@@ -95,34 +94,31 @@ export function RemoteView() {
       titles={remoteCategoryTitles}
       selected={category}
       onSelect={chooseCategory}
-      bar={
-        <p className="category-summary">
-          {remoteSummaryOf({ remote: status, deviceCount, telegram })}
-        </p>
-      }
+      statuses={statuses}
+      centred={false}
     >
       <RemoteSection category="access" shown={category}>
-        {status === null ? (
-          loading
-        ) : (
-          <RemoteAccessSetting
-            status={status}
-            onStatus={setStatus}
-            onDeviceCount={setDeviceCount}
-          />
-        )}
+        <RemoteAccessSetting
+          status={status}
+          loadError={loadError}
+          onStatus={setStatus}
+          onHealth={reporters.access}
+        />
       </RemoteSection>
       <RemoteSection category="server" shown={category}>
         {status === null ? (
-          loading
+          <>
+            <RemoteTabHeader category="server" health={checkingHealth} />
+            <p className="muted">{loadError ?? 'Loading…'}</p>
+          </>
         ) : status.viewer === 'remote' ? (
-          <RelayServerReadOnly />
+          <RelayServerReadOnly onHealth={reporters.server} />
         ) : (
-          <RelayServerSetting tunnel={tunnelLabels[status.tunnel]} onChange={reload} />
+          <RelayServerSetting onChange={reload} onHealth={reporters.server} />
         )}
       </RemoteSection>
       <RemoteSection category="telegram" shown={category}>
-        <TelegramSetting onStatus={followTelegram} />
+        <TelegramSetting onHealth={reporters.telegram} />
       </RemoteSection>
     </CategoryEditor>
   );

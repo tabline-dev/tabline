@@ -1,4 +1,14 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react';
+import type { StatusTone } from '../workbench/remote-status.ts';
+
+export interface CategoryStatus {
+  readonly tone: StatusTone;
+  readonly word: string;
+}
+
+export type CategoryStatuses<Category extends string> = Readonly<
+  Partial<Record<Category, CategoryStatus>>
+>;
 
 interface CategoryTreeProps<Category extends string> {
   readonly label: string;
@@ -6,6 +16,7 @@ interface CategoryTreeProps<Category extends string> {
   readonly titles: Readonly<Record<Category, string>>;
   readonly selected: Category;
   readonly matched: ReadonlySet<Category> | null;
+  readonly statuses: CategoryStatuses<Category> | undefined;
   readonly onSelect: (category: Category) => void;
 }
 
@@ -23,6 +34,7 @@ function CategoryTree<Category extends string>({
   titles,
   selected,
   matched,
+  statuses,
   onSelect,
 }: CategoryTreeProps<Category>) {
   const items = useRef(new Map<Category, HTMLDivElement>());
@@ -41,6 +53,7 @@ function CategoryTree<Category extends string>({
     <div className="category-tree" role="tree" aria-label={label}>
       {categories.map((category, index) => {
         const isSelected = category === selected;
+        const status = statuses?.[category];
         const classes = [
           'category-tree-item',
           isSelected ? 'category-tree-item-selected' : '',
@@ -56,6 +69,9 @@ function CategoryTree<Category extends string>({
             role="treeitem"
             aria-selected={isSelected}
             tabIndex={isSelected ? 0 : -1}
+            aria-label={
+              status === undefined ? undefined : `${titles[category]}, ${status.word.toLowerCase()}`
+            }
             className={classes.filter((name) => name !== '').join(' ')}
             onClick={() => {
               onSelect(category);
@@ -69,7 +85,10 @@ function CategoryTree<Category extends string>({
               moveFrom(event, index);
             }}
           >
-            {titles[category]}
+            <span className="category-tree-title">{titles[category]}</span>
+            {status !== undefined && (
+              <span className="category-status-dot" data-tone={status.tone} />
+            )}
           </div>
         );
       })}
@@ -83,8 +102,10 @@ export interface CategoryEditorProps<Category extends string> {
   readonly titles: Readonly<Record<Category, string>>;
   readonly selected: Category;
   readonly matched?: ReadonlySet<Category> | null;
+  readonly statuses?: CategoryStatuses<Category>;
   readonly onSelect: (category: Category) => void;
-  readonly bar: ReactNode;
+  readonly bar?: ReactNode;
+  readonly centred?: boolean;
   readonly children: ReactNode;
 }
 
@@ -94,8 +115,10 @@ export function CategoryEditor<Category extends string>({
   titles,
   selected,
   matched = null,
+  statuses,
   onSelect,
   bar,
+  centred = true,
   children,
 }: CategoryEditorProps<Category>) {
   const titleId = useId();
@@ -112,12 +135,17 @@ export function CategoryEditor<Category extends string>({
             titles={titles}
             selected={selected}
             matched={matched}
+            statuses={statuses}
             onSelect={onSelect}
           />
         </nav>
         <div className="category-main">
-          <div className="category-bar">{bar}</div>
-          <div className="category-content">{children}</div>
+          {bar !== undefined && <div className="category-bar">{bar}</div>}
+          <div
+            className={centred ? 'category-content category-content-centred' : 'category-content'}
+          >
+            {children}
+          </div>
         </div>
       </div>
     </div>

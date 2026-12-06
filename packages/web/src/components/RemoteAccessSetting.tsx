@@ -1,68 +1,184 @@
-import type { RemoteView, TunnelState } from '@tracker/core/types';
+import type { RemoteView } from '@tracker/core/types';
+import { useState } from 'react';
 import { setRemoteEnabled } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import {
+  type AccessStepId,
+  accessHealthOf,
+  accessSetupOf,
+  type SetupStep,
+} from '../workbench/remote-status.ts';
 import { remoteHashOf } from '../workbench/view.ts';
 import { Row } from './Page.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
+import {
+  type HealthReport,
+  ManageBlock,
+  RemoteTabHeader,
+  SetupChecklist,
+  useHealthReport,
+} from './RemoteTab.tsx';
 import { Switch } from './Switch.tsx';
 
-export const tunnelLabels: Readonly<Record<TunnelState, string>> = {
-  off: 'Off',
-  connecting: 'Connecting…',
-  connected: 'Connected',
-  reconnecting: 'Reconnecting…',
+const accessStepLabels: Readonly<Record<AccessStepId, string>> = {
+  relay: 'Run a relay on a server',
+  connect: 'Connect this board to the relay',
+  device: 'Pair your phone or another device',
 };
 
 export interface RemoteAccessSettingProps {
-  readonly status: RemoteView;
+  readonly status: RemoteView | null;
+  readonly loadError?: string | null;
   readonly onStatus: (status: RemoteView) => void;
-  readonly onDeviceCount: (count: number) => void;
+  readonly onHealth?: HealthReport;
 }
 
-export function RemoteAccessSetting({ status, onStatus, onDeviceCount }: RemoteAccessSettingProps) {
-  const { error, perform } = useAction();
-  if (status.viewer === 'remote') {
-    return (
-      <p className="muted">Remote access and its devices are managed on the board's own machine.</p>
-    );
-  }
-  if (!status.configured) {
+function CopyButton({ text }: { readonly text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        void navigator.clipboard.writeText(text).then(() => {
+          setCopied(true);
+        });
+      }}
+    >
+      {copied ? 'Copied' : 'Copy link'}
+    </button>
+  );
+}
+
+function AccessStepDetail({
+  step,
+  status,
+  connect,
+  pending,
+}: {
+  readonly step: SetupStep<AccessStepId>;
+  readonly status: RemoteView;
+  readonly connect: () => void;
+  readonly pending: boolean;
+}) {
+  if (step.state !== 'current') return null;
+  if (step.id === 'relay') {
     return (
       <>
+        <a className="button button-primary" href={remoteHashOf('server')}>
+          Deploy a relay to your server
+        </a>
         <p className="muted">
-          Not set up. Deploy a relay to <a href={remoteHashOf('server')}>your own server</a>, or run{' '}
-          <code>trk remote connect https://your-relay</code> on this machine.
+          Already run a relay? Run <code>trk remote connect https://your-relay</code> on this
+          machine.
         </p>
-        {status.lastError !== null && <p className="muted">{status.lastError}</p>}
       </>
     );
   }
+  if (step.id === 'connect' && !status.enabled) {
+    return (
+      <button type="button" className="button-primary" disabled={pending} onClick={connect}>
+        Connect
+      </button>
+    );
+  }
+  if (step.id === 'connect' && status.lastError !== null) {
+    return (
+      <>
+        <p className="muted">
+          The board keeps trying. Check that the relay runs and its domain answers.
+        </p>
+        <a className="button" href={remoteHashOf('server')}>
+          Check your server
+        </a>
+      </>
+    );
+  }
+  if (step.id === 'connect') return <p className="muted">The board is opening the tunnel.</p>;
+  return null;
+}
+
+export function RemoteAccessSetting({
+  status,
+  loadError = null,
+  onStatus,
+  onHealth,
+}: RemoteAccessSettingProps) {
+  const { error, pending, perform } = useAction();
+  const [deviceCount, setDeviceCount] = useState<number | null>(null);
+  const local = status?.viewer === 'local';
+  const health = accessHealthOf(status, local ? deviceCount : null);
+  useHealthReport(health, onHealth);
+  const header = <RemoteTabHeader category="access" health={health} />;
+  if (status === null) {
+    return (
+      <>
+        {header}
+        <p className="muted">{loadError ?? 'Loading…'}</p>
+      </>
+    );
+  }
+  if (!local) {
+    return (
+      <>
+        {header}
+        <p className="muted">
+          Remote access and its devices are managed on the board's own machine.
+        </p>
+      </>
+    );
+  }
+  const switchTo = (enabled: boolean) => {
+    perform(async () => {
+      onStatus(await setRemoteEnabled(enabled));
+    });
+  };
+  const steps = accessSetupOf(status, deviceCount);
   return (
     <>
-      <Row label="Relay">
-        <span className="settings-project-path">{status.relayUrl}</span>
-      </Row>
-      <Row label="Tunnel" hint={status.lastError}>
-        <span>{tunnelLabels[status.tunnel]}</span>
-      </Row>
-      <Row label="Remote access" hint="Keep a tunnel to the relay open while the board runs">
-        <Switch
-          label="Remote access"
-          labelShown={false}
-          checked={status.enabled}
-          onChange={(enabled) => {
-            perform(async () => {
-              onStatus(await setRemoteEnabled(enabled));
-            });
-          }}
+      {header}
+      {steps !== null && (
+        <SetupChecklist
+          steps={steps}
+          labels={accessStepLabels}
+          detailOf={(step) => (
+            <AccessStepDetail
+              step={step}
+              status={status}
+              pending={pending}
+              connect={() => {
+                switchTo(true);
+              }}
+            />
+          )}
         />
-      </Row>
+      )}
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-      <RemoteDevices onCount={onDeviceCount} />
+      {status.configured && status.relayUrl !== null && (
+        <ManageBlock>
+          <Row
+            label="Board address"
+            hint={<span className="remote-address">{status.relayUrl}</span>}
+          >
+            <a className="button" href={status.relayUrl} target="_blank" rel="noreferrer">
+              Open
+            </a>
+            <CopyButton text={status.relayUrl} />
+          </Row>
+          <Row label="Remote access" hint="Keep a tunnel to the relay open while the board runs">
+            <Switch
+              label="Remote access"
+              labelShown={false}
+              checked={status.enabled}
+              onChange={switchTo}
+            />
+          </Row>
+          <RemoteDevices onCount={setDeviceCount} />
+        </ManageBlock>
+      )}
     </>
   );
 }

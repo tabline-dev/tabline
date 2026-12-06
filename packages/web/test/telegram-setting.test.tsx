@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TelegramStatus } from '@tracker/core/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ const telegram = vi.hoisted(() => ({
   uploadBotAvatar: vi.fn(),
   removeBotAvatar: vi.fn(),
   fetchBotAvatar: vi.fn(),
+  disconnectSessionTelegram: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => telegram);
@@ -35,6 +36,7 @@ function status(
     account: state === 'signed-in' || state === 'session-expired' ? account : null,
     prerequisites: allInstalled,
     viewer: 'local',
+    sessionBots: [],
     ...overrides,
   };
 }
@@ -165,26 +167,39 @@ describe('TelegramSetting', () => {
     expect(telegram.disconnectTelegram).not.toHaveBeenCalled();
   });
 
-  it('names each missing prerequisite on its own line', async () => {
+  it('lists each missing prerequisite as a step after signing in, with how to install it', async () => {
     telegram.getTelegramStatus.mockResolvedValue(
       status('signed-out', { prerequisites: { plugin: false, bun: false } }),
     );
     render(<TelegramSetting />);
+    const checklist = await screen.findByRole('region', { name: 'To get it working' });
     expect(
-      await screen.findByText(
-        'Install the Telegram plugin: /plugin install telegram@claude-plugins-official',
-      ),
+      within(checklist)
+        .getAllByRole('listitem')
+        .map((step) => step.querySelector('.remote-step-label')?.textContent),
+    ).toEqual([
+      'Sign in to Telegram, to do now',
+      'Install the Telegram plugin, later',
+      'Install Bun, later',
+    ]);
+    expect(
+      within(checklist).getByText('/plugin install telegram@claude-plugins-official'),
     ).toBeDefined();
-    expect(screen.getByText('Install Bun: https://bun.sh')).toBeDefined();
+    expect(within(checklist).getByRole('link', { name: 'bun.sh' }).getAttribute('href')).toBe(
+      'https://bun.sh',
+    );
   });
 
-  it('says nothing about prerequisites that are installed', async () => {
+  it('marks an installed prerequisite done without telling how to install it', async () => {
     telegram.getTelegramStatus.mockResolvedValue(
       status('signed-out', { prerequisites: { plugin: true, bun: false } }),
     );
     render(<TelegramSetting />);
-    expect(await screen.findByText('Install Bun: https://bun.sh')).toBeDefined();
-    expect(screen.queryByText(/Install the Telegram plugin/)).toBeNull();
+    const checklist = await screen.findByRole('region', { name: 'To get it working' });
+    expect(within(checklist).getByText(', done').parentElement?.textContent).toBe(
+      'Install the Telegram plugin, done',
+    );
+    expect(within(checklist).queryByText(/plugin install/)).toBeNull();
   });
 
   it('shows a paired device the account read-only and sends it to the board machine to sign in or out', async () => {
@@ -231,5 +246,76 @@ describe('TelegramSetting', () => {
     telegram.getTelegramStatus.mockRejectedValue(new Error('The server answered 500'));
     render(<TelegramSetting />);
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
+  });
+
+  it('says it is on and lists the bot of each session with a link to it', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(
+      status('signed-in', {
+        account: { ...account, phone: null },
+        sessionBots: [
+          {
+            sessionId: 'a1b2c3d4-0000',
+            sessionTitle: 'Fix the login',
+            username: 'trk_1_bot',
+            running: true,
+          },
+          { sessionId: 'b1b2c3d4-0000', sessionTitle: null, username: 'trk_2_bot', running: false },
+        ],
+      }),
+    );
+    render(<TelegramSetting />);
+    expect(await screen.findByText('Signed in as @ada · 1 session bot running')).toBeDefined();
+    expect(screen.getByText('On')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
+    const bots = screen.getByRole('region', { name: 'Session bots' });
+    expect(
+      within(bots)
+        .getAllByRole('listitem')
+        .map((row) => row.textContent),
+    ).toEqual(['Fix the login@trk_1_botRunningDisconnect', 'Session b1b2c3d4@trk_2_botStopped']);
+    expect(
+      within(bots).getByRole('link', { name: 'Open @trk_1_bot in Telegram' }).getAttribute('href'),
+    ).toBe('https://t.me/trk_1_bot');
+  });
+
+  it('disconnects the bot of a running session after asking, and shows the list again', async () => {
+    const withBot = status('signed-in', {
+      sessionBots: [{ sessionId: 's1', sessionTitle: 'Fix', username: 'trk_1_bot', running: true }],
+    });
+    telegram.getTelegramStatus
+      .mockResolvedValueOnce(withBot)
+      .mockResolvedValue(status('signed-in'));
+    telegram.disconnectSessionTelegram.mockResolvedValue({ sessionId: 's1' });
+    render(<TelegramSetting />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect @trk_1_bot' }));
+    expect(screen.getByText('This restarts the session. Continue?')).toBeDefined();
+    expect(telegram.disconnectSessionTelegram).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(telegram.disconnectSessionTelegram).toHaveBeenCalledWith('s1');
+    expect(await screen.findByText('No session has a bot yet.')).toBeDefined();
+  });
+
+  it('calls a board Telegram signed out a problem and offers to sign in again in the step', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('session-expired'));
+    const onHealth = vi.fn();
+    render(<TelegramSetting onHealth={onHealth} />);
+    const checklist = await screen.findByRole('region', { name: 'To get it working' });
+    expect(screen.getByText('Problem')).toBeDefined();
+    expect(within(checklist).getByRole('button', { name: 'Sign in again' })).toBeDefined();
+    expect(onHealth).toHaveBeenLastCalledWith({
+      tone: 'problem',
+      word: 'Problem',
+      fact: 'Telegram signed this board out',
+    });
+  });
+
+  it('checks again for a prerequisite installed while signed in', async () => {
+    telegram.getTelegramStatus
+      .mockResolvedValueOnce(status('signed-in', { prerequisites: { plugin: true, bun: false } }))
+      .mockResolvedValue(status('signed-in'));
+    render(<TelegramSetting />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect(await screen.findByText('Signed in as @ada · no session bot running')).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
   });
 });

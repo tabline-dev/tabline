@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { listDevices, revokeDevice, startPairing } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { dateTime, timeSince } from '../time.ts';
-import { EmptyLine } from './Page.tsx';
 import { PairingQr } from './PairingQr.tsx';
 
 export const devicesPollMs = 3000;
@@ -121,11 +120,12 @@ function DeviceRow({
       </span>
       <button
         type="button"
-        aria-label={`Revoke ${device.name}`}
+        className="settings-device-remove"
+        aria-label={`Remove ${device.name}`}
         disabled={pending}
         onClick={onRevoke}
       >
-        Revoke
+        Remove
       </button>
     </li>
   );
@@ -148,12 +148,20 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
     });
   };
   return (
-    <section aria-label="Devices" className="settings-devices">
-      <h3 className="panel-subheading">Devices</h3>
+    <section aria-label="Devices" className="remote-devices">
+      <div className="remote-sub-head">
+        <h4 className="remote-sub-title">Devices</h4>
+        {pairing === null && (
+          <button type="button" className="button-primary" onClick={addDevice} disabled={pending}>
+            Add a device
+          </button>
+        )}
+      </div>
+      {pairing !== null && <PairingPanel pairing={pairing} now={now} onRenew={addDevice} />}
       {devices === null ? (
         <p className="muted">{loadError ?? 'Loading…'}</p>
       ) : devices.length === 0 ? (
-        <EmptyLine>No device is paired.</EmptyLine>
+        <p className="muted">No device is paired. Add one to open this board on it.</p>
       ) : (
         <ul className="settings-device-list">
           {devices.map((device) => (
@@ -171,13 +179,6 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
             />
           ))}
         </ul>
-      )}
-      {pairing === null ? (
-        <button type="button" onClick={addDevice} disabled={pending}>
-          Add a device
-        </button>
-      ) : (
-        <PairingPanel pairing={pairing} now={now} onRenew={addDevice} />
       )}
       {error !== null && (
         <p role="alert" className="error">

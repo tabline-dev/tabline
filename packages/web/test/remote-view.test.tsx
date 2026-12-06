@@ -41,7 +41,8 @@ function openCategory(category: Parameters<typeof remoteHashOf>[0]) {
 }
 
 const tree = () => screen.getByRole('tree', { name: 'Remote categories' });
-const category = (name: string) => within(tree()).getByRole('treeitem', { name });
+const category = (name: string) =>
+  within(tree()).getByRole('treeitem', { name: new RegExp(`^${name},`) });
 const sectionTitles = () =>
   screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
 
@@ -88,19 +89,32 @@ describe('the Remote access category', () => {
       viewer: 'local',
     });
     render(<RemoteTab />);
-    expect(await screen.findByText('trk remote connect https://your-relay')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'your own server' }).getAttribute('href')).toBe(
-      '#remote/server',
-    );
+    const checklist = await screen.findByRole('region', { name: 'To get it working' });
+    expect(within(checklist).getByText('trk remote connect https://your-relay')).toBeDefined();
+    expect(
+      within(checklist)
+        .getByRole('link', { name: 'Deploy a relay to your server' })
+        .getAttribute('href'),
+    ).toBe('#remote/server');
+    expect(screen.getByText('Not set up')).toBeDefined();
+    expect(screen.getByText('This board opens only on this machine')).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
   });
 
-  it('shows the relay, the tunnel state and the switch', async () => {
+  it('shows it is on with the address, the devices and the switch, and asks for nothing', async () => {
     getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
     render(<RemoteTab />);
     expect(await screen.findByText('https://tracker.example')).toBeDefined();
-    expect(screen.getByText('Connected')).toBeDefined();
+    expect(screen.getByText('On')).toBeDefined();
+    expect(
+      await screen.findByText('Reachable at https://tracker.example · 1 device paired'),
+    ).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(
+      'https://tracker.example',
+    );
     expect(screen.getByRole('switch', { name: 'Remote access' }).getAttribute('aria-checked')).toBe(
       'true',
     );
@@ -123,8 +137,26 @@ describe('the Remote access category', () => {
       lastError: 'Could not reach the relay: connect ECONNREFUSED',
     });
     render(<RemoteTab />);
-    expect(await screen.findByText('Reconnecting…')).toBeDefined();
+    expect(await screen.findByText('Problem')).toBeDefined();
     expect(screen.getByText('Could not reach the relay: connect ECONNREFUSED')).toBeDefined();
+    const checklist = screen.getByRole('region', { name: 'To get it working' });
+    expect(within(checklist).getByRole('link', { name: 'Check your server' })).toBeDefined();
+  });
+
+  it('connects a board whose relay is set up but switched off from the current step', async () => {
+    getRemoteStatus.mockResolvedValue({ ...connected, enabled: false, tunnel: 'off' });
+    setRemoteEnabled.mockResolvedValue({ ...connected, tunnel: 'connecting' });
+    render(<RemoteTab />);
+    const checklist = await screen.findByRole('region', { name: 'To get it working' });
+    const current = within(checklist)
+      .getAllByRole('listitem')
+      .find((step) => step.getAttribute('aria-current') === 'step');
+    expect(current?.querySelector('.remote-step-label')?.textContent).toBe(
+      'Connect this board to the relay, to do now',
+    );
+    await userEvent.click(within(checklist).getByRole('button', { name: 'Connect' }));
+    expect(setRemoteEnabled).toHaveBeenCalledWith(true);
+    expect(await screen.findByText('Connecting…')).toBeDefined();
   });
 
   it('switches remote access off and shows the answer', async () => {
@@ -146,7 +178,7 @@ describe('the Remote access category', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(remotePollMs);
     });
-    expect(screen.getByText('Connected')).toBeDefined();
+    expect(screen.getByText('On')).toBeDefined();
   });
 
   it('shows a failed switch', async () => {
@@ -223,16 +255,20 @@ describe('the devices under Remote access', () => {
   it('says when no device is paired', async () => {
     listDevices.mockResolvedValue([]);
     render(<RemoteTab />);
-    expect(await screen.findByText('No device is paired.')).toBeDefined();
+    expect(
+      await screen.findByText('No device is paired. Add one to open this board on it.'),
+    ).toBeDefined();
   });
 
-  it('revokes a device and shows the list without it', async () => {
+  it('removes a device and shows the list without it', async () => {
     listDevices.mockResolvedValueOnce([phone]).mockResolvedValue([]);
     revokeDevice.mockResolvedValue(undefined);
     render(<RemoteTab />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Revoke iPhone Safari' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove iPhone Safari' }));
     expect(revokeDevice).toHaveBeenCalledWith(1);
-    expect(await screen.findByText('No device is paired.')).toBeDefined();
+    expect(
+      await screen.findByText('No device is paired. Add one to open this board on it.'),
+    ).toBeDefined();
   });
 
   it('shows the QR code and the link of a new pairing with what time is left', async () => {
@@ -283,6 +319,7 @@ describe('RemoteView', () => {
     account: null,
     prerequisites: { plugin: true, bun: true },
     viewer: 'local',
+    sessionBots: [],
   };
 
   beforeEach(() => {
@@ -306,7 +343,7 @@ describe('RemoteView', () => {
     expect(category('Remote access').getAttribute('aria-selected')).toBe('true');
     expect(sectionTitles()).toEqual(['Remote access']);
     const access = screen.getByRole('region', { name: 'Remote access' });
-    expect(access.querySelector('.category-section-description')?.textContent).toBe(
+    expect(access.querySelector('.remote-status-what')?.textContent).toBe(
       'Open this board from your phone through a relay.',
     );
     expect(await within(access).findByRole('switch')).toBeDefined();
@@ -319,8 +356,8 @@ describe('RemoteView', () => {
     for (const name of ['Your own server', 'Telegram']) {
       await userEvent.click(category(name));
       descriptions.push(
-        screen.getByRole('region', { name }).querySelector('.category-section-description')
-          ?.textContent ?? '',
+        screen.getByRole('region', { name }).querySelector('.remote-status-what')?.textContent ??
+          '',
       );
     }
     expect(descriptions).toEqual([
@@ -376,15 +413,33 @@ describe('RemoteView', () => {
     expect(window.location.hash).toBe('#remote/access');
   });
 
-  it('says at a glance that nothing is set up yet', async () => {
+  it('shows in the tree whether each category works, with no summary bar', async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
     render(<RemoteTab />);
-    expect(await screen.findByText('Nothing is set up yet.')).toBeDefined();
+    expect(
+      await within(tree()).findByRole('treeitem', { name: 'Telegram, not set up' }),
+    ).toBeDefined();
+    expect(
+      within(tree()).getByRole('treeitem', { name: 'Remote access, not set up' }),
+    ).toBeDefined();
+    expect(
+      within(tree()).getByRole('treeitem', { name: 'Your own server, checking…' }),
+    ).toBeDefined();
+    expect(
+      within(tree())
+        .getAllByRole('treeitem')
+        .map((item) => item.querySelector('.category-status-dot')?.getAttribute('data-tone')),
+    ).toEqual(['off', 'pending', 'off']);
+    expect(document.querySelector('.category-bar')).toBeNull();
   });
 
-  it('sums up the relay, the paired devices and Telegram whichever category is shown', async () => {
+  it('marks working categories on and a failing one as a problem in the tree', async () => {
     openCategory('server');
-    getRemoteStatus.mockResolvedValue(connected);
+    getRemoteStatus.mockResolvedValue({
+      ...connected,
+      tunnel: 'reconnecting',
+      lastError: 'connect ECONNREFUSED',
+    });
     listDevices.mockResolvedValue([phone, { ...phone, id: 2, name: 'Tablet' }]);
     getTelegramStatus.mockResolvedValue({
       ...signedOut,
@@ -392,9 +447,9 @@ describe('RemoteView', () => {
       account: { userId: '1', username: 'ada', phone: null },
     });
     render(<RemoteTab />);
-    expect(await screen.findByText('Relay connected · 2 devices · Telegram on')).toBeDefined();
-    await userEvent.click(category('Telegram'));
-    expect(screen.getByText('Relay connected · 2 devices · Telegram on')).toBeDefined();
+    expect(await within(tree()).findByRole('treeitem', { name: 'Telegram, on' })).toBeDefined();
+    const access = within(tree()).getByRole('treeitem', { name: 'Remote access, problem' });
+    expect(access.querySelector('.category-status-dot')?.getAttribute('data-tone')).toBe('problem');
   });
 
   it("keeps relay management and the Telegram sign-in on the board's own machine", async () => {

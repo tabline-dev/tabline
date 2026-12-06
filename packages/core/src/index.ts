@@ -210,6 +210,7 @@ export {
   cancelTelegramBotReservation,
   countTelegramBots,
   freeTelegramBots,
+  listSessionTelegramBots,
   listTelegramBots,
   releaseTelegramBotOfSession,
   reserveTelegramBot,

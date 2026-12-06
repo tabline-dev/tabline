@@ -1,13 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { ensureProject } from '../src/projects.ts';
-import { recordSession } from '../src/sessions.ts';
+import { recordSession, setSessionState } from '../src/sessions.ts';
 import {
   addTelegramBot,
   bindTelegramBot,
   cancelTelegramBotReservation,
   countTelegramBots,
   freeTelegramBots,
+  listSessionTelegramBots,
   releaseTelegramBotOfSession,
   reserveTelegramBot,
   telegramBotOfSession,
@@ -223,5 +224,25 @@ describe('telegram bot pool', () => {
     expect(
       bindTelegramBot(db, bot.telegramBotId, firstSession, { launchName: 'trk-0000000a' }),
     ).toMatchObject({ sessionId: firstSession });
+  });
+
+  it('lists the bots bound to sessions with the session title and whether it still runs', () => {
+    const db = withSessions();
+    const first = addBot(db, 1);
+    const second = addBot(db, 2);
+    addBot(db, 3);
+    bindTelegramBot(db, first.telegramBotId, firstSession);
+    bindTelegramBot(db, second.telegramBotId, secondSession);
+    db.prepare('UPDATE session SET title = ? WHERE id = ?').run('Fix the login', firstSession);
+    setSessionState(db, secondSession, 'ended');
+    expect(listSessionTelegramBots(db)).toEqual([
+      {
+        sessionId: firstSession,
+        sessionTitle: 'Fix the login',
+        username: first.username,
+        running: true,
+      },
+      { sessionId: secondSession, sessionTitle: null, username: second.username, running: false },
+    ]);
   });
 });

@@ -1,4 +1,4 @@
-import type { TelegramStatus } from '@tracker/core';
+import { listSessionTelegramBots, type TelegramStatus } from '@tracker/core';
 import { requiredPositiveInteger, requiredSecret, requiredText } from '../fields.ts';
 import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
 import { telegramPrerequisites } from './prerequisites.ts';
@@ -10,6 +10,7 @@ async function telegramStatus(context: RouteContext): Promise<RouteResult> {
     account: account === null || context.viewer === 'local' ? account : { ...account, phone: null },
     prerequisites: telegramPrerequisites(context.env, context.userHome),
     viewer: context.viewer,
+    sessionBots: listSessionTelegramBots(context.db),
   };
   return ok(status);
 }

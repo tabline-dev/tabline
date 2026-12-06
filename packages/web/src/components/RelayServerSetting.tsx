@@ -8,6 +8,7 @@ import type {
 } from '@tracker/core/types';
 import {
   type KeyboardEvent,
+  type ReactNode,
   type SyntheticEvent,
   useCallback,
   useEffect,
@@ -27,7 +28,22 @@ import {
   saveRelayServer,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import {
+  type RemoteHealth,
+  type ServerStepId,
+  type SetupStep,
+  serverHealthOf,
+  serverSetupOf,
+} from '../workbench/remote-status.ts';
+import { remoteHashOf } from '../workbench/view.ts';
 import { Row } from './Page.tsx';
+import {
+  type HealthReport,
+  ManageBlock,
+  RemoteTabHeader,
+  SetupChecklist,
+  useHealthReport,
+} from './RemoteTab.tsx';
 
 export const relayJobPollMs = 1000;
 
@@ -76,25 +92,46 @@ function formOf(view: RelayServerView): ServerForm {
   };
 }
 
-export function RelayServerReadOnly() {
-  return <p className="muted">Set up the server on the board's own machine.</p>;
+const serverStepLabels: Readonly<Record<ServerStepId, string>> = {
+  server: 'Enter the server and how to reach it over SSH',
+  'host-key': "Confirm the server's host key",
+  deploy: 'Deploy the relay',
+};
+
+const readOnlyHealth: RemoteHealth = {
+  tone: 'off',
+  word: 'Board machine only',
+  fact: "Set up the server on the board's own machine.",
+};
+
+export function RelayServerReadOnly({ onHealth }: { readonly onHealth?: HealthReport }) {
+  useHealthReport(readOnlyHealth, onHealth);
+  return (
+    <>
+      <RemoteTabHeader category="server" health={readOnlyHealth} />
+      <p className="muted">Deploying, updating and removing the relay happen there too.</p>
+    </>
+  );
 }
 
 export function RelayServerSetting({
-  tunnel,
   onChange,
+  onHealth,
 }: {
-  readonly tunnel: string;
   readonly onChange: () => void;
+  readonly onHealth?: HealthReport;
 }) {
   const [view, setView] = useState<RelayServerView | null>(null);
   const [keys, setKeys] = useState<SshKeyList | null>(null);
   const [form, setForm] = useState<ServerForm>(emptyForm);
+  const [editing, setEditing] = useState(false);
   const [offer, setOffer] = useState<HostKeyOffer | null>(null);
   const [checks, setChecks] = useState<readonly ServerCheck[] | null>(null);
   const [job, setJob] = useState<RelayJob | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { error, pending, perform } = useAction();
+  const health = serverHealthOf(keys === null ? null : view, job);
+  useHealthReport(health, onHealth);
 
   const reload = useCallback(async () => {
     const loaded = await getRelayServer();
@@ -144,8 +181,14 @@ export function RelayServerSetting({
     };
   }, [running, reload, onChange]);
 
+  const header = <RemoteTabHeader category="server" health={health} />;
   if (view === null || keys === null) {
-    return <p className="muted">{loadError ?? 'Loading…'}</p>;
+    return (
+      <>
+        {header}
+        <p className="muted">{loadError ?? 'Loading…'}</p>
+      </>
+    );
   }
 
   const save = (event: SyntheticEvent) => {
@@ -163,6 +206,7 @@ export function RelayServerSetting({
       setView(saved);
       setForm(formOf(saved));
       setChecks(null);
+      setEditing(false);
     });
   };
 
@@ -172,63 +216,190 @@ export function RelayServerSetting({
 
   const settings = view.settings;
   const confirmed = settings !== null && view.hostKey !== null;
+  const busy = pending || running;
+  const steps = serverSetupOf(view);
+  const deployCurrent = steps?.some((step) => step.id === 'deploy' && step.state === 'current');
+  const deployLabel = deployLabelOf(view, job);
 
-  return (
-    <div className="settings-server">
-      <StatusLine view={view} tunnel={tunnel} />
-      <form className="server-form" aria-label="Server settings" onSubmit={save}>
-        <TextField label="Server address" value={form.host} onChange={field('host')} />
-        <TextField label="SSH port" value={form.port} onChange={field('port')} />
-        <TextField label="SSH user" value={form.user} onChange={field('user')} />
-        <TextField label="Domain" value={form.domain} onChange={field('domain')} />
-        <label className="server-field">
-          <span>SSH key</span>
-          <select
-            value={form.keyPath}
-            onChange={(event) => {
-              field('keyPath')(event.target.value);
-            }}
-          >
-            <option value="">Use ssh-agent</option>
-            {keys.keys.map((key) => (
-              <option key={key.path} value={key.path}>
-                {key.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {form.keyPath === '' && !keys.agent && (
-          <p className="muted">No ssh-agent is running for the board; choose a key instead.</p>
-        )}
+  const fetchKey = () => {
+    perform(async () => {
+      setOffer(await fetchHostKey());
+    });
+  };
+  const check = () => {
+    perform(async () => {
+      setChecks(null);
+      setChecks(await checkRelayServer());
+    });
+  };
+  const deploy = () => {
+    perform(async () => {
+      setJob(await deployRelay());
+    });
+  };
+  const deployButtons = (
+    <div className="server-actions">
+      <button type="button" disabled={busy} onClick={check}>
+        Check
+      </button>
+      {deployLabel !== null && (
+        <button type="button" className="button-primary" disabled={busy} onClick={deploy}>
+          {deployLabel}
+        </button>
+      )}
+    </div>
+  );
+  const progress = (
+    <>
+      {checks !== null && <CheckList checks={checks} />}
+      {job !== null && <JobSteps job={job} />}
+      {running && (
         <div className="server-actions">
-          <button type="submit" disabled={pending || running}>
-            Save
-          </button>
-        </div>
-      </form>
-      {settings !== null && (
-        <Row
-          label="Host key"
-          hint={
-            view.hostKey === null ? (
-              'Not confirmed yet'
-            ) : (
-              <span className="settings-project-path">{`${view.hostKey.fingerprint} (${view.hostKey.type})`}</span>
-            )
-          }
-        >
           <button
             type="button"
-            disabled={pending || running}
             onClick={() => {
               perform(async () => {
-                setOffer(await fetchHostKey());
+                const cancelled = await cancelRelayJob();
+                if (cancelled !== null) setJob(cancelled);
               });
             }}
           >
-            {view.hostKey === null ? 'Fetch host key' : 'Fetch again'}
+            Cancel
           </button>
-        </Row>
+        </div>
+      )}
+    </>
+  );
+  const serverForm = (
+    <form className="server-form" aria-label="Server settings" onSubmit={save}>
+      <TextField label="Server address" value={form.host} onChange={field('host')} />
+      <TextField label="SSH port" value={form.port} onChange={field('port')} />
+      <TextField label="SSH user" value={form.user} onChange={field('user')} />
+      <TextField label="Domain" value={form.domain} onChange={field('domain')} />
+      <label className="server-field">
+        <span>SSH key</span>
+        <select
+          value={form.keyPath}
+          onChange={(event) => {
+            field('keyPath')(event.target.value);
+          }}
+        >
+          <option value="">Use ssh-agent</option>
+          {keys.keys.map((key) => (
+            <option key={key.path} value={key.path}>
+              {key.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {form.keyPath === '' && !keys.agent && (
+        <p className="muted">No ssh-agent is running for the board; choose a key instead.</p>
+      )}
+      <div className="server-actions">
+        <button type="submit" disabled={busy}>
+          Save
+        </button>
+        {settings !== null && (
+          <button
+            type="button"
+            onClick={() => {
+              setForm(formOf(view));
+              setEditing(false);
+            }}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+
+  const stepDetail = (step: SetupStep<ServerStepId>) => {
+    if (step.state !== 'current') return null;
+    if (step.id === 'server') {
+      return (
+        <>
+          <p className="muted">
+            The board installs the relay over SSH, gets a certificate for the domain and connects to
+            it.
+          </p>
+          {serverForm}
+        </>
+      );
+    }
+    if (step.id === 'host-key') {
+      return (
+        <>
+          <p className="muted">
+            The board checks it talks to your server before it sends anything.
+          </p>
+          <button type="button" className="button-primary" disabled={busy} onClick={fetchKey}>
+            Fetch host key
+          </button>
+        </>
+      );
+    }
+    return (
+      <>
+        {deployButtons}
+        {progress}
+      </>
+    );
+  };
+
+  return (
+    <>
+      {header}
+      {steps !== null && (
+        <SetupChecklist steps={steps} labels={serverStepLabels} detailOf={stepDetail} />
+      )}
+      {settings !== null && (
+        <ManageBlock>
+          <Row
+            label="Server"
+            hint={
+              <span className="remote-address">{`${settings.user}@${settings.host}:${String(settings.port)} · ${settings.domain}`}</span>
+            }
+          >
+            {!editing && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(true);
+                }}
+              >
+                Edit
+              </button>
+            )}
+          </Row>
+          {editing && serverForm}
+          {view.hostKey !== null && (
+            <Row
+              label="Host key"
+              hint={
+                <span className="remote-address">{`${view.hostKey.fingerprint} (${view.hostKey.type})`}</span>
+              }
+            >
+              <button type="button" disabled={busy} onClick={fetchKey}>
+                Fetch again
+              </button>
+            </Row>
+          )}
+          {confirmed && (
+            <RelayRow
+              view={view}
+              busy={busy}
+              actions={deployCurrent === true ? null : deployButtons}
+              onRemove={(purgeCertificate) => {
+                perform(async () => {
+                  setJob(await removeRelay(purgeCertificate));
+                });
+              }}
+            />
+          )}
+          {deployCurrent !== true && progress}
+        </ManageBlock>
       )}
       {offer !== null && settings !== null && (
         <HostKeyDialog
@@ -247,69 +418,12 @@ export function RelayServerSetting({
           }}
         />
       )}
-      {confirmed && (
-        <ServerActions
-          view={view}
-          job={job}
-          busy={pending || running}
-          onCheck={() => {
-            perform(async () => {
-              setChecks(null);
-              setChecks(await checkRelayServer());
-            });
-          }}
-          onDeploy={() => {
-            perform(async () => {
-              setJob(await deployRelay());
-            });
-          }}
-          onRemove={(purgeCertificate) => {
-            perform(async () => {
-              setJob(await removeRelay(purgeCertificate));
-            });
-          }}
-        />
-      )}
-      {checks !== null && <CheckList checks={checks} />}
-      {job !== null && <JobSteps job={job} />}
-      {running && (
-        <div className="server-actions">
-          <button
-            type="button"
-            onClick={() => {
-              perform(async () => {
-                const cancelled = await cancelRelayJob();
-                if (cancelled !== null) setJob(cancelled);
-              });
-            }}
-          >
-            Cancel
-          </button>
-        </div>
-      )}
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </div>
-  );
-}
-
-function StatusLine({ view, tunnel }: { readonly view: RelayServerView; readonly tunnel: string }) {
-  if (view.settings === null) {
-    return (
-      <p className="muted">
-        Deploy a relay to a server you reach over SSH: the board installs it, gets a certificate for
-        the domain and connects to it.
-      </p>
-    );
-  }
-  const relay = !view.relayReachable
-    ? 'not reachable'
-    : (view.deployedVersion ?? 'running, version unknown');
-  return (
-    <p className="server-status">{`Server ${view.settings.host} · Relay ${relay} · Tunnel ${tunnel}`}</p>
+    </>
   );
 }
 
@@ -402,35 +516,31 @@ function deployLabelOf(view: RelayServerView, job: RelayJob | null): string | nu
   return null;
 }
 
-function ServerActions({
+function relayLineOf(view: RelayServerView): string {
+  if (!view.relayReachable) return 'Not running';
+  const version = view.deployedVersion ?? 'Unknown version';
+  return view.deployedVersion === view.boardRelayVersion
+    ? `${version} · up to date`
+    : `${version} · this board needs ${view.boardRelayVersion}`;
+}
+
+function RelayRow({
   view,
-  job,
   busy,
-  onCheck,
-  onDeploy,
+  actions,
   onRemove,
 }: {
   readonly view: RelayServerView;
-  readonly job: RelayJob | null;
   readonly busy: boolean;
-  readonly onCheck: () => void;
-  readonly onDeploy: () => void;
+  readonly actions: ReactNode;
   readonly onRemove: (purgeCertificate: boolean) => void;
 }) {
   const [removing, setRemoving] = useState(false);
   const [purge, setPurge] = useState(false);
-  const deployLabel = deployLabelOf(view, job);
   return (
     <>
-      <div className="server-actions">
-        <button type="button" disabled={busy} onClick={onCheck}>
-          Check
-        </button>
-        {deployLabel !== null && (
-          <button type="button" disabled={busy} onClick={onDeploy}>
-            {deployLabel}
-          </button>
-        )}
+      <Row label="Relay" hint={relayLineOf(view)}>
+        {actions}
         <button
           type="button"
           disabled={busy}
@@ -440,10 +550,7 @@ function ServerActions({
         >
           Remove from server
         </button>
-      </div>
-      {deployLabel === null && (
-        <p className="muted">{`The relay on the server is up to date (${view.boardRelayVersion}).`}</p>
-      )}
+      </Row>
       {removing && (
         <fieldset className="server-remove">
           <legend>{`Remove the relay from ${view.settings?.host ?? 'the server'}?`}</legend>
@@ -528,7 +635,8 @@ function JobSteps({ job }: { readonly job: RelayJob }) {
       )}
       {job.kind === 'deploy' && job.state === 'done' && (
         <p>
-          The relay runs and this board is connected to it. Add a device below to open the board on
+          The relay runs and this board is connected to it.{' '}
+          <a href={remoteHashOf('access')}>Add a device</a> under Remote access to open the board on
           it.
         </p>
       )}

@@ -1,12 +1,13 @@
 import type {
   TelegramAccountSummary,
-  TelegramPrerequisites,
+  TelegramSessionBot,
   TelegramState,
   TelegramStatus,
 } from '@tracker/core/types';
-import { type SyntheticEvent, useEffect, useId, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useId, useState } from 'react';
 import {
   cancelTelegramSignIn,
+  disconnectSessionTelegram,
   disconnectTelegram,
   getTelegramInstructions,
   getTelegramStatus,
@@ -16,31 +17,24 @@ import {
   signInToTelegram,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import {
+  type TelegramStepId,
+  telegramAccountName,
+  telegramHealthOf,
+  telegramSetupOf,
+} from '../workbench/remote-status.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
 import { Row } from './Page.tsx';
-import { instructionsTakeEffect } from './SessionTelegramSection.tsx';
+import {
+  type HealthReport,
+  ManageBlock,
+  RemoteTabHeader,
+  SetupChecklist,
+  useHealthReport,
+} from './RemoteTab.tsx';
+import { instructionsTakeEffect, restartQuestion } from './SessionTelegramSection.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
-
-const prerequisiteHints: Readonly<Record<keyof TelegramPrerequisites, string>> = {
-  plugin: 'Install the Telegram plugin: /plugin install telegram@claude-plugins-official',
-  bun: 'Install Bun: https://bun.sh',
-};
-
-function MissingPrerequisites({
-  prerequisites,
-}: {
-  readonly prerequisites: TelegramPrerequisites;
-}) {
-  const missing = (Object.keys(prerequisiteHints) as (keyof TelegramPrerequisites)[]).filter(
-    (name) => !prerequisites[name],
-  );
-  return missing.map((name) => (
-    <p key={name} className="telegram-prerequisite">
-      {prerequisiteHints[name]}
-    </p>
-  ));
-}
 
 function ErrorLine({ error }: { readonly error: string | null }) {
   return error === null ? null : (
@@ -196,7 +190,7 @@ function SecretStep({ label, hidden, hint, submit, onStatus }: SecretStepProps) 
 }
 
 function accountName(account: TelegramAccountSummary): string {
-  const name = account.username === null ? `user ${account.userId}` : `@${account.username}`;
+  const name = telegramAccountName(account);
   return account.phone === null ? name : `${name} (+${account.phone.replace(/^\+/, '')})`;
 }
 
@@ -224,21 +218,127 @@ function signedInLine(account: TelegramAccountSummary | null): string {
   return account === null ? 'Signed in' : `Signed in as ${accountName(account)}`;
 }
 
-function SignedIn({
-  account,
-  onStatus,
+function sessionNameOf(bot: TelegramSessionBot): string {
+  return bot.sessionTitle ?? `Session ${bot.sessionId.slice(0, 8)}`;
+}
+
+function DisconnectBot({
+  bot,
+  onDone,
 }: {
-  readonly account: TelegramAccountSummary | null;
-  readonly onStatus: StatusChange;
+  readonly bot: TelegramSessionBot;
+  readonly onDone: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const { error, pending, perform } = useAction();
+  if (!confirming) {
+    return (
+      <>
+        <button
+          type="button"
+          aria-label={`Disconnect @${bot.username}`}
+          disabled={pending}
+          onClick={() => {
+            setConfirming(true);
+          }}
+        >
+          Disconnect
+        </button>
+        <ErrorLine error={error} />
+      </>
+    );
+  }
+  return (
+    <span className="remote-bot-confirm">
+      <span>{restartQuestion}</span>
+      <button
+        type="button"
+        onClick={() => {
+          setConfirming(false);
+          perform(async () => {
+            await disconnectSessionTelegram(bot.sessionId);
+            onDone();
+          });
+        }}
+      >
+        Continue
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setConfirming(false);
+        }}
+      >
+        Cancel
+      </button>
+    </span>
+  );
+}
+
+function SessionBots({
+  bots,
+  manageable,
+  onChange,
+}: {
+  readonly bots: readonly TelegramSessionBot[];
+  readonly manageable: boolean;
+  readonly onChange: () => void;
 }) {
   return (
-    <>
-      <Row label={signedInLine(account)}>
+    <section aria-label="Session bots" className="remote-bots">
+      <div className="remote-sub-head">
+        <h4 className="remote-sub-title">Session bots</h4>
+      </div>
+      {bots.length === 0 ? (
+        <p className="muted">No session has a bot yet.</p>
+      ) : (
+        <ul className="remote-bot-list">
+          {bots.map((bot) => (
+            <li key={bot.username} className="remote-bot">
+              <span className="remote-bot-session">{sessionNameOf(bot)}</span>
+              <a
+                className="remote-bot-name"
+                href={`https://t.me/${bot.username}`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Open @${bot.username} in Telegram`}
+              >
+                @{bot.username}
+              </a>
+              <span className="remote-bot-state" data-running={bot.running}>
+                {bot.running ? 'Running' : 'Stopped'}
+              </span>
+              {manageable && bot.running && <DisconnectBot bot={bot} onDone={onChange} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="muted">
+        Sessions started from the board get a bot of their own. To add one to a running session,
+        open its session settings and choose Connect bot.
+      </p>
+    </section>
+  );
+}
+
+function SignedIn({
+  status,
+  onStatus,
+  onReload,
+}: {
+  readonly status: TelegramStatus;
+  readonly onStatus: StatusChange;
+  readonly onReload: () => void;
+}) {
+  return (
+    <ManageBlock>
+      <Row label={signedInLine(status.account)}>
         <DisconnectButton onStatus={onStatus} />
       </Row>
+      <SessionBots bots={status.sessionBots} manageable onChange={onReload} />
       <ReplyInstructions />
       <BotProfileSetting />
-    </>
+    </ManageBlock>
   );
 }
 
@@ -263,6 +363,7 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
       />
       {status.state === 'signed-in' && (
         <>
+          <SessionBots bots={status.sessionBots} manageable={false} onChange={() => undefined} />
           <ReplyInstructions />
           <BotProfileSetting />
         </>
@@ -347,14 +448,13 @@ function SessionExpired({ onStatus }: { readonly onStatus: StatusChange }) {
   );
 }
 
-function TelegramStep({
+function SignInStep({
   status,
   onStatus,
 }: {
   readonly status: TelegramStatus;
   readonly onStatus: StatusChange;
 }) {
-  if (status.viewer === 'remote') return <SeenFromAnotherDevice status={status} />;
   switch (status.state) {
     case 'signed-out':
       return <SignInForm onStatus={onStatus} />;
@@ -380,23 +480,92 @@ function TelegramStep({
           onStatus={onStatus}
         />
       );
-    case 'signed-in':
-      return <SignedIn account={status.account} onStatus={onStatus} />;
     case 'session-expired':
       return <SessionExpired onStatus={onStatus} />;
+    case 'signed-in':
+      return null;
   }
 }
 
-export function TelegramSetting({
+const telegramStepLabels: Readonly<Record<TelegramStepId, string>> = {
+  'sign-in': 'Sign in to Telegram',
+  plugin: 'Install the Telegram plugin',
+  bun: 'Install Bun',
+};
+
+function PrerequisiteHint({ step }: { readonly step: TelegramStepId }) {
+  if (step === 'plugin') {
+    return (
+      <p className="muted">
+        In Claude Code, run <code>/plugin install telegram@claude-plugins-official</code>
+      </p>
+    );
+  }
+  return (
+    <p className="muted">
+      Get it from{' '}
+      <a href="https://bun.sh" target="_blank" rel="noreferrer">
+        bun.sh
+      </a>
+    </p>
+  );
+}
+
+function TelegramTab({
+  status,
   onStatus,
+  onReload,
 }: {
-  readonly onStatus?: (status: TelegramStatus) => void;
+  readonly status: TelegramStatus;
+  readonly onStatus: StatusChange;
+  readonly onReload: () => void;
 }) {
+  if (status.viewer === 'remote') return <SeenFromAnotherDevice status={status} />;
+  const steps = telegramSetupOf(status);
+  const signInCurrent = steps?.some((step) => step.id === 'sign-in' && step.state === 'current');
+  return (
+    <>
+      {steps !== null && (
+        <SetupChecklist
+          steps={steps}
+          labels={telegramStepLabels}
+          detailOf={(step) => {
+            if (step.state === 'done') return null;
+            if (step.id === 'sign-in') {
+              return step.state === 'current' ? (
+                <SignInStep status={status} onStatus={onStatus} />
+              ) : null;
+            }
+            return (
+              <>
+                <PrerequisiteHint step={step.id} />
+                {step.state === 'current' && signInCurrent !== true && (
+                  <button type="button" onClick={onReload}>
+                    Check again
+                  </button>
+                )}
+              </>
+            );
+          }}
+        />
+      )}
+      {status.state === 'signed-in' && (
+        <SignedIn status={status} onStatus={onStatus} onReload={onReload} />
+      )}
+    </>
+  );
+}
+
+export function TelegramSetting({ onHealth }: { readonly onHealth?: HealthReport }) {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
-  useEffect(() => {
-    if (status !== null) onStatus?.(status);
-  }, [status, onStatus]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const health = telegramHealthOf(status);
+  useHealthReport(health, onHealth);
+  const reload = useCallback(() => {
+    getTelegramStatus().then(setStatus, (error: unknown) => {
+      setLoadError(messageOf(error));
+    });
+  }, []);
   useEffect(() => {
     let current = true;
     getTelegramStatus()
@@ -412,6 +581,7 @@ export function TelegramSetting({
   }, []);
   return (
     <>
+      <RemoteTabHeader category="telegram" health={health} />
       {status === null ? (
         loadError === null ? (
           <p className="muted">Loading…</p>
@@ -419,10 +589,7 @@ export function TelegramSetting({
           <ErrorLine error={loadError} />
         )
       ) : (
-        <>
-          <MissingPrerequisites prerequisites={status.prerequisites} />
-          <TelegramStep status={status} onStatus={setStatus} />
-        </>
+        <TelegramTab status={status} onStatus={setStatus} onReload={reload} />
       )}
     </>
   );

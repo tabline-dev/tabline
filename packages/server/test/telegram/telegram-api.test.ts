@@ -1,6 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { errorLogPath, telegramAccountPath } from '@tracker/core';
+import {
+  addTelegramBot,
+  bindTelegramBot,
+  ensureProject,
+  errorLogPath,
+  recordSession,
+  telegramAccountPath,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import type { TelegramConnector } from '../../src/telegram/telegram-connection.ts';
 import { startTestServer, type TestServer } from '../harness.ts';
@@ -27,6 +34,8 @@ async function startBoard(telegram: FakeTelegram = fakeTelegram()): Promise<Boar
   return { server, telegram, userHome };
 }
 
+const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+
 const signInBody = { apiId: 12345, apiHash: 'abc123hash', phone: '+15550001111' };
 
 describe('Telegram API', () => {
@@ -39,7 +48,38 @@ describe('Telegram API', () => {
         account: null,
         prerequisites: { plugin: false, bun: false },
         viewer: 'local',
+        sessionBots: [],
       },
+    });
+  });
+
+  it('lists the bot of each session with the session title and whether it runs', async () => {
+    const { server } = await startBoard();
+    const projectId = ensureProject(server.seed, '/work/app').id;
+    recordSession(server.seed, {
+      id: sessionId,
+      projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+      title: { text: 'Fix the login', kind: 'custom-title' },
+    });
+    const bot = addTelegramBot(server.seed, {
+      telegramBotId: '7000000001',
+      username: 'trk_00000001_bot',
+      token: `7000000001:${'A'.repeat(35)}`,
+    });
+    bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
+    expect((await server.api('GET', '/api/telegram')).body).toMatchObject({
+      sessionBots: [
+        {
+          sessionId,
+          sessionTitle: 'Fix the login',
+          username: 'trk_00000001_bot',
+          running: true,
+        },
+      ],
     });
   });
 
