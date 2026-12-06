@@ -227,7 +227,7 @@ describe('attaching files to a new note', () => {
     const { started, upload } = fakeUploads();
     render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} onUpload={upload} />);
     expect(screen.queryByRole('menuitem', { name: 'Take photo' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Attach files' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Attach' }));
     expect(screen.getByRole('menuitem', { name: 'Take photo' })).toBeDefined();
     expect(screen.getByRole('menuitem', { name: 'Choose file' })).toBeDefined();
     const camera = screen.getByLabelText('Take a photo');

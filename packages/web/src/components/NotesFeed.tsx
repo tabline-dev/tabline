@@ -57,6 +57,7 @@ export function NotesFeed({
         label="New note"
         placeholder="Write a note"
         submitLabel="Add note"
+        multiline
         cleanText={(text) => text.trim()}
         onAdd={onAdd}
         onUpload={onUpload}

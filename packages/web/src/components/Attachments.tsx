@@ -127,8 +127,8 @@ export function AttachButton({ onFiles }: AttachButtonProps) {
       <button
         type="button"
         className="compose-tool attach-button"
-        aria-label="Attach files"
-        title="Attach files"
+        aria-label={phone ? 'Attach' : 'Attach files'}
+        title={phone ? 'Attach' : 'Attach files'}
         aria-haspopup={phone ? 'menu' : undefined}
         aria-expanded={phone ? menuOpen : undefined}
         onClick={() => {
