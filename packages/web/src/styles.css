@@ -3998,13 +3998,6 @@ button.status-item:hover {
   text-align: left;
 }
 
-.session-switcher-entry:focus-visible,
-.session-switcher-close:focus-visible,
-.session-switcher-actions button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 .session-switcher-line {
   display: flex;
   align-items: center;
@@ -4033,16 +4026,10 @@ button.status-item:hover {
   font-size: 0.8125rem;
 }
 
-.session-switcher-row .session-settings-toggle,
 .session-switcher-close {
   flex: none;
-  justify-content: center;
-  align-items: center;
   min-width: 44px;
   min-height: 44px;
-}
-
-.session-switcher-close {
   border: none;
   background: none;
   color: var(--muted);
@@ -4056,7 +4043,7 @@ button.status-item:hover {
   border-top: 1px solid var(--line);
 }
 
-.session-switcher-actions button {
+.session-switcher-action {
   min-height: 48px;
   padding: 0 16px;
   border: none;
@@ -4066,8 +4053,15 @@ button.status-item:hover {
   text-align: left;
 }
 
-.session-switcher-actions button + button {
+.session-switcher-action + .session-switcher-action {
   border-top: 1px solid var(--line);
+}
+
+.session-switcher-entry:focus-visible,
+.session-switcher-close:focus-visible,
+.session-switcher-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 @media (max-width: 599px) {

@@ -132,10 +132,10 @@ export function SessionSwitcher({
           </ul>
         )}
         <div className="session-switcher-actions">
-          <button type="button" onClick={onOpenSessionPicker}>
+          <button type="button" className="session-switcher-action" onClick={onOpenSessionPicker}>
             Open another session…
           </button>
-          <button type="button" onClick={onOpenCardPicker}>
+          <button type="button" className="session-switcher-action" onClick={onOpenCardPicker}>
             Open a card…
           </button>
         </div>
