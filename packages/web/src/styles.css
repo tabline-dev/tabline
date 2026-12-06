@@ -714,19 +714,19 @@ body {
   background: var(--tone);
 }
 
-[data-tone] {
+:is(.remote-status, .remote-pill, .category-status-dot)[data-tone] {
   --tone: var(--idle);
 }
 
-[data-tone="on"] {
+:is(.remote-status, .remote-pill, .category-status-dot)[data-tone="on"] {
   --tone: var(--ready);
 }
 
-[data-tone="problem"] {
+:is(.remote-status, .remote-pill, .category-status-dot)[data-tone="problem"] {
   --tone: var(--danger);
 }
 
-[data-tone="pending"] {
+:is(.remote-status, .remote-pill, .category-status-dot)[data-tone="pending"] {
   --tone: var(--waiting);
 }
 
@@ -1013,7 +1013,7 @@ body {
   user-select: all;
 }
 
-.button {
+.remote-link-button {
   display: inline-flex;
   align-items: center;
   padding: 6px 10px;
@@ -1222,7 +1222,7 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
-  padding: 8px 4px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1236,8 +1236,35 @@ body {
   font-size: 0.875rem;
 }
 
-.remote-bot-state[data-running="true"] {
+.remote-bot-state[data-state="running"] {
   color: var(--ready);
+}
+
+.remote-bot-state[data-state="paused"] {
+  color: var(--paused);
+}
+
+.remote-bot-name {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.remote-bot-name:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.remote-bots-ended summary {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.remote-devices .settings-device {
+  padding-inline: 0;
 }
 
 .remote-bot-confirm {

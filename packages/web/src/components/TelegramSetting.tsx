@@ -1,7 +1,6 @@
 import type {
   TelegramAccountSummary,
   TelegramSessionBot,
-  TelegramState,
   TelegramStatus,
 } from '@tracker/core/types';
 import { type SyntheticEvent, useCallback, useEffect, useId, useState } from 'react';
@@ -18,11 +17,14 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import {
+  type SessionBotState,
+  sessionBotStateOf,
   type TelegramStepId,
   telegramAccountName,
   telegramHealthOf,
   telegramSetupOf,
 } from '../workbench/remote-status.ts';
+import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
 import { Row } from './Page.tsx';
 import {
@@ -275,6 +277,48 @@ function DisconnectBot({
   );
 }
 
+const botStateWords: Readonly<Record<SessionBotState, string>> = {
+  running: 'Running',
+  paused: 'Paused',
+  stopped: 'Stopped',
+};
+
+function SessionBotRow({
+  bot,
+  manageable,
+  onChange,
+}: {
+  readonly bot: TelegramSessionBot;
+  readonly manageable: boolean;
+  readonly onChange: () => void;
+}) {
+  const state = sessionBotStateOf(bot);
+  return (
+    <li className="remote-bot">
+      <span className="remote-bot-session">{sessionNameOf(bot)}</span>
+      <a
+        className="remote-bot-name"
+        href={`https://t.me/${bot.username}`}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`Open @${bot.username} in Telegram`}
+      >
+        @{bot.username}
+      </a>
+      <span className="remote-bot-state" data-state={state}>
+        {botStateWords[state]}
+      </span>
+      {manageable && state === 'running' && <DisconnectBot bot={bot} onDone={onChange} />}
+    </li>
+  );
+}
+
+function endedSessionsLine(count: number): string {
+  return count === 1
+    ? '1 ended session still holds a bot'
+    : `${String(count)} ended sessions still hold a bot`;
+}
+
 function SessionBots({
   bots,
   manageable,
@@ -284,34 +328,27 @@ function SessionBots({
   readonly manageable: boolean;
   readonly onChange: () => void;
 }) {
+  const live = bots.filter((bot) => sessionBotStateOf(bot) !== 'stopped');
+  const ended = bots.filter((bot) => sessionBotStateOf(bot) === 'stopped');
+  const rows = (shown: readonly TelegramSessionBot[]) => (
+    <ul className="remote-bot-list">
+      {shown.map((bot) => (
+        <SessionBotRow key={bot.username} bot={bot} manageable={manageable} onChange={onChange} />
+      ))}
+    </ul>
+  );
   return (
     <section aria-label="Session bots" className="remote-bots">
       <div className="remote-sub-head">
         <h4 className="remote-sub-title">Session bots</h4>
       </div>
-      {bots.length === 0 ? (
-        <p className="muted">No session has a bot yet.</p>
-      ) : (
-        <ul className="remote-bot-list">
-          {bots.map((bot) => (
-            <li key={bot.username} className="remote-bot">
-              <span className="remote-bot-session">{sessionNameOf(bot)}</span>
-              <a
-                className="remote-bot-name"
-                href={`https://t.me/${bot.username}`}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={`Open @${bot.username} in Telegram`}
-              >
-                @{bot.username}
-              </a>
-              <span className="remote-bot-state" data-running={bot.running}>
-                {bot.running ? 'Running' : 'Stopped'}
-              </span>
-              {manageable && bot.running && <DisconnectBot bot={bot} onDone={onChange} />}
-            </li>
-          ))}
-        </ul>
+      {bots.length === 0 && <p className="muted">No session has a bot yet.</p>}
+      {live.length > 0 && rows(live)}
+      {ended.length > 0 && (
+        <details className="remote-bots-ended">
+          <summary>{endedSessionsLine(ended.length)}</summary>
+          {rows(ended)}
+        </details>
       )}
       <p className="muted">
         Sessions started from the board get a bot of their own. To add one to a running session,
@@ -342,32 +379,16 @@ function SignedIn({
   );
 }
 
-const remoteStateLines: Readonly<Record<TelegramState, string>> = {
-  'signed-out': 'Not signed in.',
-  'awaiting-code': 'Signing in: Telegram waits for the login code.',
-  'awaiting-password': 'Signing in: Telegram waits for the two-step password.',
-  'signed-in': 'Signed in',
-  'session-expired': 'Telegram signed this board out.',
-};
+const boardMachineOnly = "Sign in or disconnect Telegram on the board's own machine";
 
 function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) {
+  if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
     <>
-      <Row
-        label={
-          status.state === 'signed-in'
-            ? signedInLine(status.account)
-            : remoteStateLines[status.state]
-        }
-        hint="Sign in or disconnect Telegram on the board's own machine"
-      />
-      {status.state === 'signed-in' && (
-        <>
-          <SessionBots bots={status.sessionBots} manageable={false} onChange={() => undefined} />
-          <ReplyInstructions />
-          <BotProfileSetting />
-        </>
-      )}
+      <Row label={signedInLine(status.account)} hint={boardMachineOnly} />
+      <SessionBots bots={status.sessionBots} manageable={false} onChange={() => undefined} />
+      <ReplyInstructions />
+      <BotProfileSetting />
     </>
   );
 }
@@ -434,9 +455,10 @@ function SessionExpired({ onStatus }: { readonly onStatus: StatusChange }) {
   const [signingIn, setSigningIn] = useState(false);
   if (signingIn) return <SignInForm onStatus={onStatus} />;
   return (
-    <Row label="Telegram signed this board out.">
+    <div className="telegram-actions">
       <button
         type="button"
+        className="button-primary"
         onClick={() => {
           setSigningIn(true);
         }}
@@ -444,7 +466,7 @@ function SessionExpired({ onStatus }: { readonly onStatus: StatusChange }) {
         Sign in again
       </button>
       <DisconnectButton onStatus={onStatus} />
-    </Row>
+    </div>
   );
 }
 
@@ -558,38 +580,26 @@ function TelegramTab({
 
 export function TelegramSetting({ onHealth }: { readonly onHealth?: HealthReport }) {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const health = telegramHealthOf(status);
+  const loadError = useRetriedLoad(getTelegramStatus, setStatus);
+  const refresh = useAction();
+  const health = telegramHealthOf(status, loadError);
   useHealthReport(health, onHealth);
+  const { perform } = refresh;
   const reload = useCallback(() => {
-    getTelegramStatus().then(setStatus, (error: unknown) => {
-      setLoadError(messageOf(error));
+    perform(async () => {
+      setStatus(await getTelegramStatus());
     });
-  }, []);
-  useEffect(() => {
-    let current = true;
-    getTelegramStatus()
-      .then((loaded) => {
-        if (current) setStatus(loaded);
-      })
-      .catch((error: unknown) => {
-        if (current) setLoadError(messageOf(error));
-      });
-    return () => {
-      current = false;
-    };
-  }, []);
+  }, [perform]);
   return (
     <>
       <RemoteTabHeader category="telegram" health={health} />
       {status === null ? (
-        loadError === null ? (
-          <p className="muted">Loading…</p>
-        ) : (
-          <ErrorLine error={loadError} />
-        )
+        loadError === null && <p className="muted">Loading…</p>
       ) : (
-        <TelegramTab status={status} onStatus={setStatus} onReload={reload} />
+        <>
+          <TelegramTab status={status} onStatus={setStatus} onReload={reload} />
+          <ErrorLine error={refresh.error} />
+        </>
       )}
     </>
   );

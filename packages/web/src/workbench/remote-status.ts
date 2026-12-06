@@ -1,9 +1,11 @@
-import type {
-  RelayJob,
-  RelayServerView,
-  RemoteView,
-  TelegramAccountSummary,
-  TelegramStatus,
+import {
+  cancelledJobError,
+  type RelayJob,
+  type RelayServerView,
+  type RemoteView,
+  type TelegramAccountSummary,
+  type TelegramSessionBot,
+  type TelegramStatus,
 } from '@tracker/core/types';
 
 export type StatusTone = 'on' | 'off' | 'problem' | 'pending';
@@ -26,6 +28,10 @@ export const checkingHealth: RemoteHealth = {
   word: 'Checking…',
   fact: 'Asking the board',
 };
+
+function loadedOrChecking(loadError: string | null): RemoteHealth {
+  return loadError === null ? checkingHealth : problem(`Could not load the status: ${loadError}`);
+}
 
 function on(fact: string): RemoteHealth {
   return { tone: 'on', word: 'On', fact };
@@ -62,8 +68,9 @@ function devicesFact(count: number | null): string | null {
 export function accessHealthOf(
   remote: RemoteView | null,
   deviceCount: number | null,
+  loadError: string | null = null,
 ): RemoteHealth {
-  if (remote === null) return checkingHealth;
+  if (remote === null) return loadedOrChecking(loadError);
   if (!remote.configured) {
     return remote.lastError === null
       ? notSetUp('This board opens only on this machine')
@@ -103,7 +110,7 @@ const jobWords: Readonly<
   remove: { running: 'Removing…', failed: 'Removal' },
 };
 
-function jobHealthOf(job: RelayJob): RemoteHealth | null {
+function jobHealthOf(job: RelayJob, relayReachable: boolean): RemoteHealth | null {
   if (job.state === 'running') {
     const index = job.steps.findIndex(
       (step) => step.state === 'running' || step.state === 'failed',
@@ -118,7 +125,7 @@ function jobHealthOf(job: RelayJob): RemoteHealth | null {
           : `Step ${String(index + 1)} of ${String(job.steps.length)}: ${step.name}`,
     };
   }
-  if (job.state === 'failed') {
+  if (job.state === 'failed' && job.error !== cancelledJobError && !relayReachable) {
     const failed = job.steps.find((step) => step.state === 'failed');
     return problem(
       failed === undefined
@@ -132,12 +139,18 @@ function jobHealthOf(job: RelayJob): RemoteHealth | null {
 export function serverHealthOf(
   view: RelayServerView | null,
   job: RelayJob | null = view?.job ?? null,
+  loadError: string | null = null,
 ): RemoteHealth {
-  if (view === null) return checkingHealth;
-  const fromJob = job === null ? null : jobHealthOf(job);
+  if (view === null) return loadedOrChecking(loadError);
+  const fromJob = job === null ? null : jobHealthOf(job, view.relayReachable);
   if (fromJob !== null) return fromJob;
   const { settings } = view;
   if (settings === null) return notSetUp('No server yet');
+  if (view.hostKey === null && view.relayReachable) {
+    return on(
+      `A relay answers at ${view.relayUrl ?? settings.domain} · confirm the host key of ${settings.host} to manage it here`,
+    );
+  }
   if (view.hostKey === null) {
     return notSetUp(`The host key of ${settings.host} is not confirmed yet`);
   }
@@ -178,8 +191,19 @@ function missingPrerequisites(status: TelegramStatus): string | null {
   return `${missing.join(' and ')} ${missing.length === 1 ? 'is' : 'are'} missing`;
 }
 
-export function telegramHealthOf(status: TelegramStatus | null): RemoteHealth {
-  if (status === null) return checkingHealth;
+export type SessionBotState = 'running' | 'paused' | 'stopped';
+
+export function sessionBotStateOf(bot: TelegramSessionBot): SessionBotState {
+  if (bot.sessionState === 'ended') return 'stopped';
+  if (bot.sessionState === 'paused') return 'paused';
+  return 'running';
+}
+
+export function telegramHealthOf(
+  status: TelegramStatus | null,
+  loadError: string | null = null,
+): RemoteHealth {
+  if (status === null) return loadedOrChecking(loadError);
   switch (status.state) {
     case 'signed-out':
       return notSetUp('Not signed in to Telegram');
@@ -204,7 +228,9 @@ export function telegramHealthOf(status: TelegramStatus | null): RemoteHealth {
           : `Signed in as ${telegramAccountName(status.account)}`;
       const missing = missingPrerequisites(status);
       if (missing !== null) return problem(`${account} · ${missing}`);
-      const running = status.sessionBots.filter((bot) => bot.running).length;
+      const running = status.sessionBots.filter(
+        (bot) => sessionBotStateOf(bot) === 'running',
+      ).length;
       const bots =
         running === 0
           ? 'no session bot running'

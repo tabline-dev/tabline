@@ -64,7 +64,7 @@ function AccessStepDetail({
   if (step.id === 'relay') {
     return (
       <>
-        <a className="button button-primary" href={remoteHashOf('server')}>
+        <a className="remote-link-button button-primary" href={remoteHashOf('server')}>
           Deploy a relay to your server
         </a>
         <p className="muted">
@@ -87,7 +87,7 @@ function AccessStepDetail({
         <p className="muted">
           The board keeps trying. Check that the relay runs and its domain answers.
         </p>
-        <a className="button" href={remoteHashOf('server')}>
+        <a className="remote-link-button" href={remoteHashOf('server')}>
           Check your server
         </a>
       </>
@@ -106,14 +106,14 @@ export function RemoteAccessSetting({
   const { error, pending, perform } = useAction();
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const local = status?.viewer === 'local';
-  const health = accessHealthOf(status, local ? deviceCount : null);
+  const health = accessHealthOf(status, local ? deviceCount : null, loadError);
   useHealthReport(health, onHealth);
   const header = <RemoteTabHeader category="access" health={health} />;
   if (status === null) {
     return (
       <>
         {header}
-        <p className="muted">{loadError ?? 'Loading…'}</p>
+        {loadError === null && <p className="muted">Loading…</p>}
       </>
     );
   }
@@ -163,7 +163,12 @@ export function RemoteAccessSetting({
             label="Board address"
             hint={<span className="remote-address">{status.relayUrl}</span>}
           >
-            <a className="button" href={status.relayUrl} target="_blank" rel="noreferrer">
+            <a
+              className="remote-link-button"
+              href={status.relayUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
               Open
             </a>
             <CopyButton text={status.relayUrl} />

@@ -27,7 +27,7 @@ import {
   removeRelay,
   saveRelayServer,
 } from '../api/client.ts';
-import { messageOf, useAction } from '../api/use-action.ts';
+import { useAction } from '../api/use-action.ts';
 import {
   type RemoteHealth,
   type ServerStepId,
@@ -35,6 +35,7 @@ import {
   serverHealthOf,
   serverSetupOf,
 } from '../workbench/remote-status.ts';
+import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { remoteHashOf } from '../workbench/view.ts';
 import { Row } from './Page.tsx';
 import {
@@ -104,6 +105,10 @@ const readOnlyHealth: RemoteHealth = {
   fact: "Set up the server on the board's own machine.",
 };
 
+function loadServerAndKeys(): Promise<[RelayServerView, SshKeyList]> {
+  return Promise.all([getRelayServer(), listSshKeys()]);
+}
+
 export function RelayServerReadOnly({ onHealth }: { readonly onHealth?: HealthReport }) {
   useHealthReport(readOnlyHealth, onHealth);
   return (
@@ -128,10 +133,7 @@ export function RelayServerSetting({
   const [offer, setOffer] = useState<HostKeyOffer | null>(null);
   const [checks, setChecks] = useState<readonly ServerCheck[] | null>(null);
   const [job, setJob] = useState<RelayJob | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const { error, pending, perform } = useAction();
-  const health = serverHealthOf(keys === null ? null : view, job);
-  useHealthReport(health, onHealth);
 
   const reload = useCallback(async () => {
     const loaded = await getRelayServer();
@@ -140,24 +142,14 @@ export function RelayServerSetting({
     return loaded;
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([getRelayServer(), listSshKeys()]).then(
-      ([loaded, found]) => {
-        if (!active) return;
-        setView(loaded);
-        setJob(loaded.job);
-        setForm(formOf(loaded));
-        setKeys(found);
-      },
-      (cause: unknown) => {
-        if (active) setLoadError(messageOf(cause));
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+  const loadError = useRetriedLoad(loadServerAndKeys, ([loaded, found]) => {
+    setView(loaded);
+    setJob(loaded.job);
+    setForm(formOf(loaded));
+    setKeys(found);
+  });
+  const health = serverHealthOf(keys === null ? null : view, job, loadError);
+  useHealthReport(health, onHealth);
 
   const running = job?.state === 'running';
   useEffect(() => {
@@ -186,7 +178,7 @@ export function RelayServerSetting({
     return (
       <>
         {header}
-        <p className="muted">{loadError ?? 'Loading…'}</p>
+        {loadError === null && <p className="muted">Loading…</p>}
       </>
     );
   }

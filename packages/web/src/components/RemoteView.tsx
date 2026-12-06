@@ -2,13 +2,18 @@ import type { RemoteView as RemoteStatus } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { getRemoteStatus } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
-import { checkingHealth, type RemoteHealth } from '../workbench/remote-status.ts';
+import { checkingHealth, type RemoteHealth, serverHealthOf } from '../workbench/remote-status.ts';
 import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { type RemoteCategory, remoteAddress, remoteCategories } from '../workbench/view.ts';
 import { CategoryEditor, type CategoryStatuses } from './CategoryEditor.tsx';
 import { RelayServerReadOnly, RelayServerSetting } from './RelayServerSetting.tsx';
 import { RemoteAccessSetting } from './RemoteAccessSetting.tsx';
-import { RemoteTabHeader, remoteCategoryTitles } from './RemoteTab.tsx';
+import {
+  type HealthReport,
+  RemoteTabHeader,
+  remoteCategoryTitles,
+  useHealthReport,
+} from './RemoteTab.tsx';
 import { TelegramSetting } from './TelegramSetting.tsx';
 
 export const remotePollMs = 3000;
@@ -30,6 +35,23 @@ function RemoteSection({
     >
       {children}
     </section>
+  );
+}
+
+function ServerWaitingForBoard({
+  loadError,
+  onHealth,
+}: {
+  readonly loadError: string | null;
+  readonly onHealth: HealthReport;
+}) {
+  const health = serverHealthOf(null, null, loadError);
+  useHealthReport(health, onHealth);
+  return (
+    <>
+      <RemoteTabHeader category="server" health={health} />
+      {loadError === null && <p className="muted">Loading…</p>}
+    </>
   );
 }
 
@@ -107,10 +129,7 @@ export function RemoteView() {
       </RemoteSection>
       <RemoteSection category="server" shown={category}>
         {status === null ? (
-          <>
-            <RemoteTabHeader category="server" health={checkingHealth} />
-            <p className="muted">{loadError ?? 'Loading…'}</p>
-          </>
+          <ServerWaitingForBoard loadError={loadError} onHealth={reporters.server} />
         ) : status.viewer === 'remote' ? (
           <RelayServerReadOnly onHealth={reporters.server} />
         ) : (

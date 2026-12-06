@@ -189,6 +189,20 @@ describe('the Remote access category', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Remote access is not set up');
   });
 
+  it('calls remote access a problem while its status cannot be loaded', async () => {
+    getRemoteStatus.mockRejectedValue(new Error('connect ECONNREFUSED'));
+    render(<RemoteTab />);
+    const access = screen.getByRole('region', { name: 'Remote access' });
+    expect(
+      await within(access).findByText('Could not load the status: connect ECONNREFUSED'),
+    ).toBeDefined();
+    expect(within(access).getByText('Problem')).toBeDefined();
+    expect(within(tree()).getByRole('treeitem', { name: 'Remote access, problem' })).toBeDefined();
+    expect(
+      within(tree()).getByRole('treeitem', { name: 'Your own server, problem' }),
+    ).toBeDefined();
+  });
+
   it('keeps remote access and its devices out of reach of a remote viewer', async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, viewer: 'remote' });
     render(<RemoteTab />);

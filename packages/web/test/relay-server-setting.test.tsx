@@ -21,6 +21,7 @@ vi.mock('../src/api/client.ts', () => client);
 const { RelayServerSetting, relayJobPollMs } = await import(
   '../src/components/RelayServerSetting.tsx'
 );
+const { statusRetryMs } = await import('../src/workbench/use-retried-load.ts');
 
 const boardVersion = '0.1.0+aaaaaaaaaaaa';
 
@@ -394,5 +395,50 @@ describe('RelayServerSetting', () => {
       word: 'Update needed',
       fact: `Relay 0.0.9 on 203.0.113.10 · this board needs ${boardVersion}`,
     });
+  });
+
+  it('calls a server view that could not be loaded a problem and tries again on its own', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    client.getRelayServer
+      .mockRejectedValueOnce(new Error('The server answered 500'))
+      .mockResolvedValue(empty);
+    renderSetting();
+    expect(
+      await screen.findByText('Could not load the status: The server answered 500'),
+    ).toBeDefined();
+    expect(screen.getByText('Problem')).toBeDefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(statusRetryMs);
+    });
+    expect(screen.getByText('No server yet')).toBeDefined();
+  });
+
+  it('does not call a deploy the user cancelled a problem', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: boardVersion,
+      job: deployJob(['failed'], { state: 'failed', error: 'Cancelled' }),
+    });
+    renderSetting();
+    expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
+    expect(screen.queryByText('Problem')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('Cancelled');
+  });
+
+  it('tells to confirm the host key of a server whose relay already answers', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...saved,
+      relayReachable: true,
+      deployedVersion: boardVersion,
+    });
+    renderSetting();
+    expect(
+      await screen.findByText(
+        'A relay answers at https://relay.example.com · confirm the host key of 203.0.113.10 to manage it here',
+      ),
+    ).toBeDefined();
+    const checklist = screen.getByRole('region', { name: 'To get it working' });
+    expect(within(checklist).getByRole('button', { name: 'Fetch host key' })).toBeDefined();
   });
 });

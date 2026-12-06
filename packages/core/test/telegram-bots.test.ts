@@ -226,7 +226,7 @@ describe('telegram bot pool', () => {
     ).toMatchObject({ sessionId: firstSession });
   });
 
-  it('lists the bots bound to sessions with the session title and whether it still runs', () => {
+  it('lists the bots bound to sessions with the session title and state', () => {
     const db = withSessions();
     const first = addBot(db, 1);
     const second = addBot(db, 2);
@@ -240,9 +240,14 @@ describe('telegram bot pool', () => {
         sessionId: firstSession,
         sessionTitle: 'Fix the login',
         username: first.username,
-        running: true,
+        sessionState: 'idle',
       },
-      { sessionId: secondSession, sessionTitle: null, username: second.username, running: false },
+      {
+        sessionId: secondSession,
+        sessionTitle: null,
+        username: second.username,
+        sessionState: 'ended',
+      },
     ]);
   });
 });

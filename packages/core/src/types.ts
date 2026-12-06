@@ -300,7 +300,7 @@ export interface TelegramSessionBot {
   readonly sessionId: string;
   readonly sessionTitle: string | null;
   readonly username: string;
-  readonly running: boolean;
+  readonly sessionState: SessionState;
 }
 
 export interface TelegramStatus {
@@ -433,6 +433,8 @@ export interface RelayJobStep {
   readonly state: RelayStepState;
   readonly output: string;
 }
+
+export const cancelledJobError = 'Cancelled';
 
 export interface RelayJob {
   readonly kind: RelayJobKind;

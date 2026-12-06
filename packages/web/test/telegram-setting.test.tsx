@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TelegramStatus } from '@tracker/core/types';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const telegram = vi.hoisted(() => ({
   getTelegramStatus: vi.fn(),
@@ -23,6 +23,7 @@ const telegram = vi.hoisted(() => ({
 vi.mock('../src/api/client.ts', () => telegram);
 
 const { TelegramSetting } = await import('../src/components/TelegramSetting.tsx');
+const { statusRetryMs } = await import('../src/workbench/use-retried-load.ts');
 
 const allInstalled = { plugin: true, bun: true };
 const account = { userId: '777000123', username: 'ada', phone: '15550001111' };
@@ -46,6 +47,10 @@ describe('TelegramSetting', () => {
     for (const mock of Object.values(telegram)) mock.mockReset();
     telegram.getTelegramInstructions.mockResolvedValue('');
     telegram.getBotProfile.mockReturnValue(new Promise(() => undefined));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('saves the reply instructions for every session while signed in', async () => {
@@ -151,7 +156,8 @@ describe('TelegramSetting', () => {
   it('offers to sign in again when Telegram signed the board out', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('session-expired'));
     render(<TelegramSetting />);
-    expect(await screen.findByText('Telegram signed this board out.')).toBeDefined();
+    expect(await screen.findByText('Telegram signed this board out')).toBeDefined();
+    expect(screen.getAllByText(/signed this board out/)).toHaveLength(1);
     expect(screen.queryByLabelText('api_id')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }));
     expect(screen.getByLabelText('api_id')).toBeDefined();
@@ -218,7 +224,7 @@ describe('TelegramSetting', () => {
   it('shows a paired device no sign-in form while the board is signed out', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('signed-out', { viewer: 'remote' }));
     render(<TelegramSetting />);
-    expect(await screen.findByText('Not signed in.')).toBeDefined();
+    expect(await screen.findByText('Not signed in to Telegram')).toBeDefined();
     expect(
       screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
     ).toBeDefined();
@@ -229,7 +235,12 @@ describe('TelegramSetting', () => {
   it('shows a paired device no code field or Start over while the board waits for the code', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('awaiting-code', { viewer: 'remote' }));
     render(<TelegramSetting />);
-    expect(await screen.findByText('Signing in: Telegram waits for the login code.')).toBeDefined();
+    expect(
+      await screen.findByText('Telegram sent a login code to your Telegram app'),
+    ).toBeDefined();
+    expect(
+      screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
+    ).toBeDefined();
     expect(screen.queryByLabelText('Login code')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
   });
@@ -237,15 +248,36 @@ describe('TelegramSetting', () => {
   it('shows a paired device an expired session without Sign in again or Disconnect', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('session-expired', { viewer: 'remote' }));
     render(<TelegramSetting />);
-    expect(await screen.findByText('Telegram signed this board out.')).toBeDefined();
+    expect(await screen.findByText('Telegram signed this board out')).toBeDefined();
+    expect(screen.getAllByText(/signed this board out/)).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Sign in again' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
   });
 
-  it('shows why the status could not be loaded', async () => {
-    telegram.getTelegramStatus.mockRejectedValue(new Error('The server answered 500'));
+  it('calls a status that could not be loaded a problem and tries again on its own', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    telegram.getTelegramStatus
+      .mockRejectedValueOnce(new Error('The server answered 500'))
+      .mockResolvedValue(status('signed-out'));
     render(<TelegramSetting />);
-    expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
+    expect(
+      await screen.findByText('Could not load the status: The server answered 500'),
+    ).toBeDefined();
+    expect(screen.getByText('Problem')).toBeDefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(statusRetryMs);
+    });
+    expect(screen.getByText('Not signed in to Telegram')).toBeDefined();
+    expect(telegram.getTelegramStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows why Check again failed', async () => {
+    telegram.getTelegramStatus
+      .mockResolvedValueOnce(status('signed-in', { prerequisites: { plugin: true, bun: false } }))
+      .mockRejectedValue(new Error('The board is not reachable'));
+    render(<TelegramSetting />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Check again' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The board is not reachable');
   });
 
   it('says it is on and lists the bot of each session with a link to it', async () => {
@@ -257,9 +289,20 @@ describe('TelegramSetting', () => {
             sessionId: 'a1b2c3d4-0000',
             sessionTitle: 'Fix the login',
             username: 'trk_1_bot',
-            running: true,
+            sessionState: 'working',
           },
-          { sessionId: 'b1b2c3d4-0000', sessionTitle: null, username: 'trk_2_bot', running: false },
+          {
+            sessionId: 'c1b2c3d4-0000',
+            sessionTitle: 'Wait for limits',
+            username: 'trk_3_bot',
+            sessionState: 'paused',
+          },
+          {
+            sessionId: 'b1b2c3d4-0000',
+            sessionTitle: null,
+            username: 'trk_2_bot',
+            sessionState: 'ended',
+          },
         ],
       }),
     );
@@ -272,7 +315,13 @@ describe('TelegramSetting', () => {
       within(bots)
         .getAllByRole('listitem')
         .map((row) => row.textContent),
-    ).toEqual(['Fix the login@trk_1_botRunningDisconnect', 'Session b1b2c3d4@trk_2_botStopped']);
+    ).toEqual([
+      'Fix the login@trk_1_botRunningDisconnect',
+      'Wait for limits@trk_3_botPaused',
+      'Session b1b2c3d4@trk_2_botStopped',
+    ]);
+    const stopped = within(bots).getByText('1 ended session still holds a bot');
+    expect(stopped.closest('details')?.open).toBe(false);
     expect(
       within(bots).getByRole('link', { name: 'Open @trk_1_bot in Telegram' }).getAttribute('href'),
     ).toBe('https://t.me/trk_1_bot');
@@ -280,7 +329,9 @@ describe('TelegramSetting', () => {
 
   it('disconnects the bot of a running session after asking, and shows the list again', async () => {
     const withBot = status('signed-in', {
-      sessionBots: [{ sessionId: 's1', sessionTitle: 'Fix', username: 'trk_1_bot', running: true }],
+      sessionBots: [
+        { sessionId: 's1', sessionTitle: 'Fix', username: 'trk_1_bot', sessionState: 'idle' },
+      ],
     });
     telegram.getTelegramStatus
       .mockResolvedValueOnce(withBot)

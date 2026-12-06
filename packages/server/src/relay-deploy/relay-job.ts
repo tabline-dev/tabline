@@ -1,4 +1,10 @@
-import type { RelayJob, RelayJobKind, RelayJobState, RelayStepState } from '@tracker/core/types';
+import {
+  cancelledJobError,
+  type RelayJob,
+  type RelayJobKind,
+  type RelayJobState,
+  type RelayStepState,
+} from '@tracker/core/types';
 import type { OutputStream } from './ssh.ts';
 
 export const outputTailLines = 40;
@@ -129,7 +135,7 @@ export function createJobRecord(kind: RelayJobKind, names: readonly string[]): J
       if (state !== 'running') return;
       if (current !== null) current.state = 'failed';
       state = 'failed';
-      error = 'Cancelled';
+      error = cancelledJobError;
     },
     fail,
     flush,

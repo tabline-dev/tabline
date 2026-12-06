@@ -53,7 +53,7 @@ describe('Telegram API', () => {
     });
   });
 
-  it('lists the bot of each session with the session title and whether it runs', async () => {
+  it('lists the bot of each session with the session title and state', async () => {
     const { server } = await startBoard();
     const projectId = ensureProject(server.seed, '/work/app').id;
     recordSession(server.seed, {
@@ -77,7 +77,7 @@ describe('Telegram API', () => {
           sessionId,
           sessionTitle: 'Fix the login',
           username: 'trk_00000001_bot',
-          running: true,
+          sessionState: 'idle',
         },
       ],
     });

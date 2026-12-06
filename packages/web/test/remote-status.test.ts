@@ -1,4 +1,11 @@
-import type { RelayJob, RelayServerView, RemoteView, TelegramStatus } from '@tracker/core/types';
+import {
+  cancelledJobError,
+  type RelayJob,
+  type RelayServerView,
+  type RemoteView,
+  type SessionState,
+  type TelegramStatus,
+} from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
 import {
   accessHealthOf,
@@ -6,6 +13,7 @@ import {
   checkingHealth,
   serverHealthOf,
   serverSetupOf,
+  sessionBotStateOf,
   telegramHealthOf,
   telegramSetupOf,
 } from '../src/workbench/remote-status.ts';
@@ -93,11 +101,11 @@ const signedIn: TelegramStatus = {
   account: { userId: '1', username: 'ada', phone: null },
 };
 
-const bot = (running: boolean, number: number) => ({
+const bot = (sessionState: SessionState, number: number) => ({
   sessionId: `session-${String(number)}`,
   sessionTitle: null,
   username: `trk_${String(number)}_bot`,
-  running,
+  sessionState,
 });
 
 const stepStates = (steps: readonly { readonly state: string }[] | null) =>
@@ -249,8 +257,44 @@ describe('the own server status', () => {
       serverHealthOf({ ...confirmedServer, job: job('deploy', 'failed', 'Node: line 40 failed') }),
     ).toEqual({ tone: 'problem', word: 'Problem', fact: 'Deploy failed at Node' });
     expect(
-      serverHealthOf({ ...runningRelay, job: job('remove', 'failed', 'ssh failed') }).fact,
+      serverHealthOf({ ...confirmedServer, job: job('remove', 'failed', 'ssh failed') }).fact,
     ).toBe('Removal failed at Node');
+  });
+
+  it('is no problem when the user cancelled the job', () => {
+    expect(
+      serverHealthOf({ ...runningRelay, job: job('deploy', 'failed', cancelledJobError) }),
+    ).toEqual({ tone: 'on', word: 'On', fact: 'Relay 1.4.0 running on 203.0.113.5' });
+    expect(
+      serverHealthOf({ ...confirmedServer, job: job('deploy', 'failed', cancelledJobError) }).word,
+    ).toBe('Not set up');
+  });
+
+  it('leaves a failed job behind once the relay answers again', () => {
+    expect(
+      serverHealthOf({ ...runningRelay, job: job('deploy', 'failed', 'Node: line 40 failed') }),
+    ).toEqual({ tone: 'on', word: 'On', fact: 'Relay 1.4.0 running on 203.0.113.5' });
+  });
+
+  it('is on and asks for the host key when a relay answers before it is confirmed', () => {
+    expect(
+      serverHealthOf({ ...savedServer, relayReachable: true, deployedVersion: '1.4.0' }),
+    ).toEqual({
+      tone: 'on',
+      word: 'On',
+      fact: 'A relay answers at https://relay.example · confirm the host key of 203.0.113.5 to manage it here',
+    });
+    expect(
+      stepStates(serverSetupOf({ ...savedServer, relayReachable: true, deployedVersion: '1.4.0' })),
+    ).toEqual(['done', 'current', 'done']);
+  });
+
+  it('is a problem with the reason when the server view cannot be loaded', () => {
+    expect(serverHealthOf(null, null, 'The server answered 500')).toEqual({
+      tone: 'problem',
+      word: 'Problem',
+      fact: 'Could not load the status: The server answered 500',
+    });
   });
 
   it('takes the job given apart from the view, which follows it live', () => {
@@ -310,9 +354,12 @@ describe('the Telegram status', () => {
 
   it('is on with the account and how many session bots run', () => {
     expect(
-      telegramHealthOf({ ...signedIn, sessionBots: [bot(true, 1), bot(true, 2), bot(false, 3)] }),
+      telegramHealthOf({
+        ...signedIn,
+        sessionBots: [bot('working', 1), bot('idle', 2), bot('ended', 3), bot('paused', 4)],
+      }),
     ).toEqual({ tone: 'on', word: 'On', fact: 'Signed in as @ada · 2 session bots running' });
-    expect(telegramHealthOf({ ...signedIn, sessionBots: [bot(true, 1)] }).fact).toBe(
+    expect(telegramHealthOf({ ...signedIn, sessionBots: [bot('asking', 1)] }).fact).toBe(
       'Signed in as @ada · 1 session bot running',
     );
     expect(telegramHealthOf(signedIn).fact).toBe('Signed in as @ada · no session bot running');
@@ -364,5 +411,30 @@ describe('the Telegram setup steps', () => {
 
   it('asks for nothing once signed in with everything installed', () => {
     expect(telegramSetupOf(signedIn)).toBeNull();
+  });
+});
+
+describe('a status that could not be loaded', () => {
+  it('is a problem with the reason for remote access and Telegram', () => {
+    expect(accessHealthOf(null, null, 'connect ECONNREFUSED')).toEqual({
+      tone: 'problem',
+      word: 'Problem',
+      fact: 'Could not load the status: connect ECONNREFUSED',
+    });
+    expect(telegramHealthOf(null, 'The server answered 500').tone).toBe('problem');
+  });
+
+  it('prefers a loaded status over a later failed refresh', () => {
+    expect(telegramHealthOf(signedOut, 'The server answered 500').word).toBe('Not set up');
+  });
+});
+
+describe('the state of a session bot', () => {
+  it('runs while its session is live, pauses with it and stops when it ends', () => {
+    expect(
+      (['working', 'asking', 'done', 'idle', 'paused', 'ended'] as const).map((state) =>
+        sessionBotStateOf(bot(state, 1)),
+      ),
+    ).toEqual(['running', 'running', 'running', 'running', 'paused', 'stopped']);
   });
 });
