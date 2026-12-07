@@ -235,6 +235,11 @@ export interface OpenStep {
   readonly started: boolean;
 }
 
+export interface NotePreview {
+  readonly body: string;
+  readonly createdAt: string;
+}
+
 export interface CardSummary {
   readonly card: Card;
   readonly projectName: string;
@@ -243,7 +248,9 @@ export interface CardSummary {
   readonly latestSession: Session | null;
   readonly currentSession: Session | null;
   readonly recentDoneSteps: readonly DoneStep[];
-  readonly nextStep: OpenStep | null;
+  readonly latestDoneSteps: readonly DoneStep[];
+  readonly nextSteps: readonly OpenStep[];
+  readonly lastNote: NotePreview | null;
 }
 
 export interface SessionSummary {

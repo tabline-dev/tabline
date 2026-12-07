@@ -7,14 +7,30 @@ export interface PageProps {
   readonly subtitle?: ReactNode;
   readonly className?: string;
   readonly width?: PageWidth;
+  readonly actions?: ReactNode;
   readonly children: ReactNode;
 }
 
-export function Page({ title, subtitle, className, width = 'readable', children }: PageProps) {
+export function Page({
+  title,
+  subtitle,
+  className,
+  width = 'readable',
+  actions,
+  children,
+}: PageProps) {
   const classes = ['page', width === 'full' ? 'page-wide' : '', className ?? ''];
+  const heading = <h1 className="page-title">{title}</h1>;
   return (
     <div className={classes.filter((name) => name !== '').join(' ')}>
-      <h1 className="page-title">{title}</h1>
+      {actions === undefined ? (
+        heading
+      ) : (
+        <div className="page-header">
+          {heading}
+          {actions}
+        </div>
+      )}
       {subtitle !== undefined && subtitle !== null && <p className="page-subtitle">{subtitle}</p>}
       {children}
     </div>

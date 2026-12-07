@@ -40,6 +40,17 @@ describe('Page', () => {
     );
     expect(container.firstElementChild?.className).toBe('page page-wide remote');
   });
+
+  it('puts its actions beside the title in a header', () => {
+    const { container } = render(
+      <Page title="Dashboard" actions={<button type="button">Filter</button>}>
+        body
+      </Page>,
+    );
+    const header = container.querySelector('.page-header');
+    expect(header?.querySelector('h1')?.textContent).toBe('Dashboard');
+    expect(within(header as HTMLElement).getByRole('button', { name: 'Filter' })).toBeDefined();
+  });
 });
 
 describe('Panel', () => {

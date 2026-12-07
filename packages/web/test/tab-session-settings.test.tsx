@@ -63,7 +63,9 @@ function summaryOf(
     doneCount: 0,
     itemCount: 0,
     recentDoneSteps: [],
-    nextStep: null,
+    latestDoneSteps: [],
+    nextSteps: [],
+    lastNote: null,
     latestSession,
     currentSession,
   };

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CardSummary, SessionSummary } from '@tracker/core/types';
+import type { CardSummary, SessionSummary, UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
@@ -25,7 +25,7 @@ const cards: CardSummary[] = [
     lastMessage: 'Benchmarks are in.',
     askingMessage: 'Redis or memcached?',
     recentDoneSteps: doneSteps(['Measure the hit rate'], todayAt('08:00')),
-    nextStep: { id: 2, text: 'Choose the cache', started: false },
+    nextSteps: [{ id: 2, text: 'Choose the cache', started: false }],
     lastActivityAt: todayAt('07:00'),
   }),
   summaryOf(2, {
@@ -35,7 +35,10 @@ const cards: CardSummary[] = [
       ...doneSteps(['Write the token bucket', 'Test the burst'], todayAt('09:00'), 10),
       ...doneSteps(['Sketch the limits'], yesterdayAt('15:00'), 20),
     ],
-    nextStep: { id: 30, text: 'Wire it into the router', started: true },
+    nextSteps: [
+      { id: 30, text: 'Wire it into the router', started: true },
+      { id: 31, text: 'Load test it', started: false },
+    ],
     doneCount: 7,
     itemCount: 12,
     lastActivityAt: todayAt('09:30'),
@@ -51,7 +54,13 @@ const cards: CardSummary[] = [
   summaryOf(4, {
     title: 'Later',
     status: 'backlog',
-    nextStep: { id: 50, text: 'Plan it', started: false },
+    nextSteps: [{ id: 50, text: 'Plan it', started: false }],
+  }),
+  summaryOf(5, {
+    title: 'Docs sweep',
+    sessionState: 'done',
+    lastActivityAt: yesterdayAt('16:00'),
+    lastNote: { body: 'Rewrite the\nintro first', createdAt: yesterdayAt('16:00') },
   }),
 ];
 
@@ -72,14 +81,15 @@ function renderDashboard(
   overrides: {
     cards?: CardSummary[] | null;
     sessions?: SessionSummary[];
+    usage?: UsageSnapshot | null;
     onOpenCard?: (cardId: number) => void;
   } = {},
 ) {
-  render(
+  return render(
     <DashboardView
       cards={overrides.cards === undefined ? cards : overrides.cards}
       sessions={overrides.sessions ?? sessions}
-      usage={null}
+      usage={overrides.usage ?? null}
       onOpenCard={overrides.onOpenCard ?? vi.fn()}
     />,
   );
@@ -89,8 +99,23 @@ function cardNamesIn(region: HTMLElement): (string | null)[] {
   return [...region.querySelectorAll('.dashboard-done-title')].map((title) => title.textContent);
 }
 
+function tileNamesIn(region: HTMLElement): (string | null)[] {
+  return within(region)
+    .queryAllByRole('button')
+    .map((tile) => tile.getAttribute('aria-label'));
+}
+
+const choosePeriod = (name: string) => userEvent.click(screen.getByRole('radio', { name }));
+
+const usage: UsageSnapshot = {
+  fiveHour: { usedPercent: 42.6, resetsAt: todayAt('13:00') },
+  sevenDay: { usedPercent: 81, resetsAt: '2026-12-09T09:00:00.000+01:00' },
+  observedAt: todayAt('09:58'),
+};
+
 describe('DashboardView', () => {
   beforeEach(() => {
+    localStorage.clear();
     client.createCardForSession.mockReset();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
@@ -100,23 +125,188 @@ describe('DashboardView', () => {
     vi.useRealTimers();
   });
 
-  it('shows only Needs you, Up next and Done under the Dashboard title', () => {
+  it('lays the page out as Needs you, Up next, Usage and Done widgets, each a named region', () => {
     renderDashboard();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Needs you', 'Up next', 'Done']);
+    ).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    for (const name of ['Needs you', 'Up next', 'Usage', 'Done']) {
+      expect(panel(name).classList.contains('widget')).toBe(true);
+    }
   });
 
-  it('sums up the day in one sentence under the title', () => {
-    renderDashboard();
-    expect(screen.getByText('3 steps done on 2 cards today. 2 things need you.')).toBeDefined();
+  it('puts no summary sentence under the title', () => {
+    const { container } = renderDashboard();
+    expect(container.querySelector('.page-subtitle')).toBeNull();
+    expect(screen.queryByText(/needs? you\./)).toBeNull();
+    expect(screen.queryByText(/done on/)).toBeNull();
   });
 
-  it('leaves Needs you out and says nothing needs you when nothing waits', () => {
+  it('leaves Needs you out when nothing waits', () => {
     renderDashboard({ cards: [], sessions: [] });
-    expect(screen.getByText('Nothing done yet today. Nothing needs you.')).toBeDefined();
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+  });
+
+  it('offers one period filter for the whole page, Today by default', () => {
+    renderDashboard();
+    const filter = screen.getByRole('radiogroup', { name: 'Period' });
+    expect(
+      within(filter)
+        .getAllByRole('radio')
+        .map((radio) => radio.getAttribute('value')),
+    ).toEqual(['today', 'yesterday', 'week', 'all']);
+    expect(
+      within(filter)
+        .getAllByRole('radio')
+        .map((radio) => radio.closest('label')?.textContent),
+    ).toEqual(['Today', 'Yesterday', 'This week', 'All']);
+    expect(within(filter).getByRole('radio', { name: 'Today' })).toHaveProperty('checked', true);
+    expect(screen.getAllByRole('radiogroup')).toHaveLength(1);
+  });
+
+  it('shows in Up next only the cards worked on in the chosen period', async () => {
+    renderDashboard();
+    expect(tileNamesIn(panel('Up next'))).toEqual(['Rate limiter, working']);
+    await choosePeriod('Yesterday');
+    expect(tileNamesIn(panel('Up next'))).toEqual(['Rate limiter, working', 'Docs sweep, ready']);
+    await choosePeriod('Today');
+    expect(tileNamesIn(panel('Up next'))).not.toContain('Docs sweep, ready');
+    await choosePeriod('All');
+    expect(tileNamesIn(panel('Up next'))).toEqual(['Rate limiter, working', 'Docs sweep, ready']);
+  });
+
+  it('keeps every card that needs you whatever the period', async () => {
+    renderDashboard();
+    await choosePeriod('Yesterday');
+    expect(tileNamesIn(panel('Needs you'))).toEqual([
+      'Pick a cache, needs you',
+      'May I delete the cache?, needs you',
+    ]);
+  });
+
+  it('remembers the chosen period', async () => {
+    const first = renderDashboard();
+    await choosePeriod('This week');
+    first.unmount();
+    renderDashboard();
+    expect(screen.getByRole('radio', { name: 'This week' })).toHaveProperty('checked', true);
+  });
+
+  it('says calmly when no card was worked on in the period', async () => {
+    renderDashboard({
+      cards: [summaryOf(9, { sessionState: 'working', lastActivityAt: todayAt('09:00') })],
+      sessions: [],
+    });
+    await choosePeriod('Yesterday');
+    expect(within(panel('Up next')).getByText('No card was worked on yesterday.')).toBeDefined();
+  });
+
+  it('shows on a tile the steps done in the period and the steps next, the one in progress first', () => {
+    renderDashboard();
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });
+    const done = tile.querySelector('.work-card-done');
+    expect(done?.querySelector('.work-card-block-label')?.textContent).toBe('Done');
+    expect(
+      [...(done?.querySelectorAll('.work-card-line') ?? [])].map((line) => line.textContent),
+    ).toEqual(['Test the burst', 'Write the token bucket']);
+    const next = tile.querySelector('.work-card-next');
+    expect(next?.querySelector('.work-card-block-label')?.textContent).toBe('Next');
+    const nextLines = [...(next?.querySelectorAll('.work-card-line') ?? [])];
+    expect(nextLines.map((line) => line.textContent)).toEqual([
+      'Now: Wire it into the router',
+      'Load test it',
+    ]);
+    expect(nextLines[0]?.classList.contains('work-card-line-started')).toBe(true);
+  });
+
+  it('counts the done steps a tile does not show', () => {
+    renderDashboard({
+      cards: [
+        summaryOf(1, {
+          title: 'Busy',
+          sessionState: 'working',
+          lastActivityAt: todayAt('09:00'),
+          doneCount: 5,
+          itemCount: 9,
+          recentDoneSteps: doneSteps(['One', 'Two', 'Three', 'Four', 'Five'], todayAt('08:00')),
+        }),
+      ],
+      sessions: [],
+    });
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Busy, working' });
+    expect(tile.querySelectorAll('.work-card-done .work-card-line')).toHaveLength(3);
+    expect(tile.querySelector('.work-card-done .work-card-more')?.textContent).toBe('+2 more');
+  });
+
+  it('says on a tile with a plan that nothing was checked off in the period', async () => {
+    renderDashboard({
+      cards: [
+        summaryOf(1, {
+          title: 'Slow',
+          sessionState: 'working',
+          lastActivityAt: todayAt('09:00'),
+          doneCount: 1,
+          itemCount: 3,
+          recentDoneSteps: doneSteps(['Old step'], yesterdayAt('08:00')),
+          latestDoneSteps: doneSteps(['Old step'], yesterdayAt('08:00')),
+          nextSteps: [{ id: 5, text: 'Keep going', started: false }],
+        }),
+      ],
+      sessions: [],
+    });
+    const tile = () => within(panel('Up next')).getByRole('button', { name: 'Slow, working' });
+    expect(tile().querySelector('.work-card-done .work-card-empty')?.textContent).toBe(
+      'Nothing checked off today',
+    );
+    await choosePeriod('All');
+    expect(tile().querySelector('.work-card-done .work-card-line')?.textContent).toBe('Old step');
+  });
+
+  it('leaves the Done block out of a tile without a plan', () => {
+    renderDashboard({
+      cards: [
+        summaryOf(6, { title: 'Bare', sessionState: 'working', lastActivityAt: todayAt('09:00') }),
+      ],
+      sessions: [],
+    });
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Bare, working' });
+    expect(tile.querySelector('.work-card-done')).toBeNull();
+  });
+
+  it('shows the last note on a tile without a plan, or that it has no plan yet', () => {
+    renderDashboard({
+      cards: [
+        summaryOf(5, {
+          title: 'Docs sweep',
+          sessionState: 'done',
+          lastActivityAt: todayAt('09:00'),
+          lastNote: { body: 'Rewrite the\nintro first', createdAt: todayAt('09:00') },
+        }),
+        summaryOf(6, { title: 'Bare', sessionState: 'working', lastActivityAt: todayAt('09:00') }),
+      ],
+      sessions: [],
+    });
+    const noted = within(panel('Up next')).getByRole('button', { name: 'Docs sweep, ready' });
+    expect(noted.querySelector('.work-card-note')?.textContent).toBe('Rewrite the intro first');
+    const bare = within(panel('Up next')).getByRole('button', { name: 'Bare, working' });
+    expect(bare.querySelector('.work-card-note')?.textContent).toBe('No plan yet');
+  });
+
+  it('shows the Claude Code usage windows as bars in their own widget', () => {
+    renderDashboard({ usage });
+    const meters = within(panel('Usage')).getAllByRole('meter');
+    expect(meters.map((meter) => meter.getAttribute('aria-label'))).toEqual([
+      '5-hour window',
+      '7-day window',
+    ]);
+    expect(within(panel('Usage')).getByText('42%')).toBeDefined();
+    expect(within(panel('Usage')).getByText('resets at 13:00')).toBeDefined();
+  });
+
+  it('says in the usage widget when no usage was reported yet', () => {
+    renderDashboard();
+    expect(within(panel('Usage')).getByText(/No usage reported yet/)).toBeDefined();
   });
 
   it('shows each card and card-less session that waits for you as a tile with its question', () => {
@@ -149,7 +339,8 @@ describe('DashboardView', () => {
     expect(
       screen
         .getByRole('heading', { level: 1, name: 'Dashboard' })
-        .parentElement?.classList.contains('page-wide'),
+        .closest('.page')
+        ?.classList.contains('page-wide'),
     ).toBe(true);
   });
 
@@ -180,7 +371,6 @@ describe('DashboardView', () => {
   it('shows the steps done today by card, newest card first, with their count', () => {
     renderDashboard();
     const done = panel('Done');
-    expect(within(done).getByRole('radio', { name: 'Today' })).toHaveProperty('checked', true);
     expect(cardNamesIn(done)).toEqual(['Rate limiter', 'Pick a cache']);
     expect(within(done).getByText('2 steps')).toBeDefined();
     expect(within(done).getByText('1 step')).toBeDefined();
@@ -188,22 +378,25 @@ describe('DashboardView', () => {
     expect(within(done).queryByText('Sketch the limits')).toBeNull();
   });
 
-  it('switches Done to yesterday and to the last seven days', async () => {
+  it('follows the period filter in Done', async () => {
     renderDashboard();
-    const done = panel('Done');
-    await userEvent.click(within(done).getByRole('radio', { name: 'Yesterday' }));
-    expect(cardNamesIn(done)).toEqual(['Ship the release', 'Rate limiter']);
-    expect(within(done).getByText('Sketch the limits')).toBeDefined();
-    await userEvent.click(within(done).getByRole('radio', { name: '7 days' }));
-    expect(cardNamesIn(done)).toEqual(['Rate limiter', 'Pick a cache', 'Ship the release']);
+    await choosePeriod('Yesterday');
+    expect(cardNamesIn(panel('Done'))).toEqual(['Ship the release', 'Rate limiter']);
+    expect(within(panel('Done')).getByText('Sketch the limits')).toBeDefined();
+    await choosePeriod('This week');
+    expect(cardNamesIn(panel('Done'))).toEqual([
+      'Rate limiter',
+      'Pick a cache',
+      'Ship the release',
+    ]);
   });
 
   it('tags a card finished in the range', async () => {
     renderDashboard();
     const done = panel('Done');
     expect(within(done).queryByText('Card finished')).toBeNull();
-    await userEvent.click(within(done).getByRole('radio', { name: 'Yesterday' }));
-    const tag = within(done).getByText('Card finished');
+    await choosePeriod('Yesterday');
+    const tag = within(panel('Done')).getByText('Card finished');
     expect(tag.closest('li')?.querySelector('.dashboard-done-title')?.textContent).toBe(
       'Ship the release',
     );
@@ -237,15 +430,16 @@ describe('DashboardView', () => {
 
   it('says calmly when nothing was finished in the range', async () => {
     renderDashboard({ cards: [], sessions: [] });
-    const done = panel('Done');
-    expect(within(done).getByText('Nothing finished today.')).toBeDefined();
-    await userEvent.click(within(done).getByRole('radio', { name: 'Yesterday' }));
-    expect(within(done).getByText('Nothing finished yesterday.')).toBeDefined();
-    await userEvent.click(within(done).getByRole('radio', { name: '7 days' }));
-    expect(within(done).getByText('Nothing finished in the last 7 days.')).toBeDefined();
+    expect(within(panel('Done')).getByText('Nothing finished today.')).toBeDefined();
+    await choosePeriod('Yesterday');
+    expect(within(panel('Done')).getByText('Nothing finished yesterday.')).toBeDefined();
+    await choosePeriod('This week');
+    expect(within(panel('Done')).getByText('Nothing finished this week.')).toBeDefined();
+    await choosePeriod('All');
+    expect(within(panel('Done')).getByText('Nothing finished yet.')).toBeDefined();
   });
 
-  it('shows every other active card as a tile with its state, project and step in progress', () => {
+  it('shows every other active card worked on today as a tile with its state and project', () => {
     renderDashboard();
     const tiles = within(panel('Up next')).getAllByRole('button');
     expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual(['Rate limiter, working']);
@@ -254,14 +448,18 @@ describe('DashboardView', () => {
     expect(tile?.querySelector('.work-card-context')?.textContent).toBe('alpha');
     expect(tile?.querySelector('.state-pill')?.textContent).toBe('Working');
     expect(tile?.querySelector('.state-pill .indicator-spinner')).not.toBeNull();
-    expect(tile?.querySelector('.work-card-step')?.textContent).toBe(
-      'Now: Wire it into the router',
-    );
   });
 
   it('shows the icon of the session before the title of its tile, keeping the title as its name', () => {
     renderDashboard({
-      cards: [summaryOf(8, { title: 'Iconic', sessionState: 'working', icon: '🧪' })],
+      cards: [
+        summaryOf(8, {
+          title: 'Iconic',
+          sessionState: 'working',
+          icon: '🧪',
+          lastActivityAt: todayAt('09:00'),
+        }),
+      ],
       sessions: [sessionSummaryOf('waiting', { state: 'asking', title: 'Loose', icon: '🦄' })],
     });
     const [card] = within(panel('Up next')).getAllByRole('button');
@@ -285,16 +483,19 @@ describe('DashboardView', () => {
       .join(' ');
     expect(details).toContain('7 / 12 steps');
     expect(details).toContain('Now: Wire it into the router');
+    expect(details).toContain('Test the burst');
   });
 
   it('leaves the progress out of a card without a plan', () => {
     renderDashboard({
-      cards: [summaryOf(7, { title: 'Bare', sessionState: 'paused' })],
+      cards: [
+        summaryOf(7, { title: 'Bare', sessionState: 'paused', lastActivityAt: todayAt('09:00') }),
+      ],
       sessions: [],
     });
     const tile = within(panel('Up next')).getByRole('button', { name: 'Bare, paused' });
     expect(tile.querySelector('.work-card-bar')).toBeNull();
-    expect(tile.querySelector('.work-card-step')).toBeNull();
+    expect(tile.querySelector('.work-card-next')).toBeNull();
     expect(tile.querySelector('.state-pill .indicator-paused')).not.toBeNull();
   });
 
@@ -323,14 +524,15 @@ describe('DashboardView', () => {
     expect(description).toContain('7 / 12 steps');
   });
 
-  it('says so when no card is active', () => {
+  it('says so when no card is active at all', async () => {
     renderDashboard({ cards: [], sessions: [] });
+    await choosePeriod('All');
     expect(within(panel('Up next')).getByText('No active cards.')).toBeDefined();
   });
 
-  it('leaves session management and usage to the other views', () => {
+  it('leaves session management to the other views', () => {
     renderDashboard();
-    for (const name of ['Working now', 'Ready', 'Projects', 'Usage']) {
+    for (const name of ['Working now', 'Ready', 'Projects']) {
       expect(screen.queryByRole('region', { name })).toBeNull();
     }
     expect(screen.queryByText('Cache cleared.')).toBeNull();

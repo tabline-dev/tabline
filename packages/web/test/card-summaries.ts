@@ -2,6 +2,7 @@ import type {
   CardStatus,
   CardSummary,
   DoneStep,
+  NotePreview,
   OpenStep,
   SessionState,
 } from '@tracker/core/types';
@@ -21,7 +22,10 @@ export interface SummaryOptions {
   readonly askingMessage?: string | null;
   readonly icon?: string | null;
   readonly recentDoneSteps?: readonly DoneStep[];
-  readonly nextStep?: OpenStep | null;
+  readonly latestDoneSteps?: readonly DoneStep[];
+  readonly nextSteps?: readonly OpenStep[];
+  readonly lastNote?: NotePreview | null;
+  readonly updatedAt?: string;
 }
 
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
@@ -36,7 +40,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
       status: options.status ?? 'in_progress',
       createdBy: 'user',
       createdAt: '2026-12-01T10:00:00.000Z',
-      updatedAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: options.updatedAt ?? '2026-12-01T10:00:00.000Z',
       autoSend: false,
       pauseAtPercent: null,
     },
@@ -44,7 +48,9 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
     doneCount: options.doneCount ?? 0,
     itemCount: options.itemCount ?? 0,
     recentDoneSteps: options.recentDoneSteps ?? [],
-    nextStep: options.nextStep ?? null,
+    latestDoneSteps: options.latestDoneSteps ?? [],
+    nextSteps: options.nextSteps ?? [],
+    lastNote: options.lastNote ?? null,
     latestSession:
       sessionState === null
         ? null

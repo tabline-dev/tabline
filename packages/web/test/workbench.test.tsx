@@ -1577,12 +1577,6 @@ describe('Workbench on a phone', () => {
   });
 
   const openDashboard = () => userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-  const dashboardUsage = () =>
-    within(document.querySelector<HTMLElement>('.dashboard') ?? document.body).findByRole(
-      'button',
-      { name: /^Claude usage/ },
-    );
-
   it('shows no usage in the Sessions view on a phone', async () => {
     client.getUsage.mockResolvedValue(phoneUsage);
     startWithTabs([1], 1);
@@ -1595,34 +1589,16 @@ describe('Workbench on a phone', () => {
     expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
   });
 
-  it('shows Claude usage as one line at the bottom of the Dashboard on a phone', async () => {
+  it('shows Claude usage as bars in the Usage widget of the Dashboard on a phone', async () => {
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
     await cardsLoaded();
     await openDashboard();
-    const line = await dashboardUsage();
-    expect(line.textContent).toContain('5h 40% · 7d 20%');
-    expect(line.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('meter')).toBeNull();
-    const page = document.querySelector('.dashboard');
-    expect(page?.lastElementChild?.contains(line)).toBe(true);
-  });
-
-  it('expands the usage bars in place on a tap and collapses them on the next', async () => {
-    client.getUsage.mockResolvedValue(phoneUsage);
-    render(<Workbench />);
-    await cardsLoaded();
-    await openDashboard();
-    const line = await dashboardUsage();
-    await userEvent.click(line);
-    expect(line.getAttribute('aria-expanded')).toBe('true');
-    const bars = document.getElementById(line.getAttribute('aria-controls') ?? '');
-    expect(
-      within(bars ?? document.body).getByRole('meter', { name: '5-hour window' }),
-    ).toBeDefined();
-    await userEvent.click(line);
-    expect(line.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('meter')).toBeNull();
+    const widget = await screen.findByRole('region', { name: 'Usage' });
+    expect(await within(widget).findByRole('meter', { name: '5-hour window' })).toBeDefined();
+    expect(within(widget).getByRole('meter', { name: '7-day window' })).toBeDefined();
+    expect(within(widget).getByText('40%')).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
   });
 
   it('marks phone usage older than ten minutes with when it was seen', async () => {
@@ -1631,12 +1607,12 @@ describe('Workbench on a phone', () => {
     render(<Workbench />);
     await cardsLoaded();
     await openDashboard();
-    const line = await dashboardUsage();
-    expect(line.textContent).toContain(`5h 40% · 7d 20% · as of ${clockTime(observedAt)}`);
-    expect(line.classList.contains('usage-stale')).toBe(true);
+    const widget = await screen.findByRole('region', { name: 'Usage' });
+    const note = await within(widget).findByText(`as of ${clockTime(observedAt)}`);
+    expect(note.closest('.usage-stale')).not.toBeNull();
   });
 
-  it('shows no usage line on a phone until usage is reported', async () => {
+  it('says in the Usage widget on a phone that no usage is reported yet', async () => {
     client.getUsage.mockResolvedValue(null);
     render(<Workbench />);
     await cardsLoaded();
@@ -1644,6 +1620,8 @@ describe('Workbench on a phone', () => {
     await waitFor(() => {
       expect(client.getUsage).toHaveBeenCalled();
     });
+    const widget = screen.getByRole('region', { name: 'Usage' });
+    expect(within(widget).getByText(/No usage reported yet/)).toBeDefined();
     expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
   });
 

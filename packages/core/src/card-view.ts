@@ -7,7 +7,7 @@ import { getProject } from './projects.ts';
 import { openQuestionOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
 import { spaceMembershipSql } from './spaces.ts';
-import type { CardSummary, CardView, DoneStep, OpenStep } from './types.ts';
+import type { CardSummary, CardView, DoneStep, NotePreview, OpenStep } from './types.ts';
 
 const summarySql = `
   SELECT card.*,
@@ -53,6 +53,24 @@ function cardSummaryRows(db: DatabaseSync, filter: CardFilter): column.Row[] {
 }
 
 const recentDoneDays = 8;
+const summaryStepLimit = 3;
+
+function stepsByCard<Step>(rows: readonly column.Row[], stepOf: (row: column.Row) => Step) {
+  const steps = new Map<number, Step[]>();
+  for (const row of rows) {
+    const cardId = column.integer(row, 'card_id');
+    steps.set(cardId, [...(steps.get(cardId) ?? []), stepOf(row)]);
+  }
+  return steps;
+}
+
+function doneStepOf(row: column.Row): DoneStep {
+  return {
+    id: column.integer(row, 'id'),
+    text: column.text(row, 'text'),
+    doneAt: column.text(row, 'done_at'),
+  };
+}
 
 function recentDoneStepsByCard(db: DatabaseSync): Map<number, DoneStep[]> {
   const rows = db
@@ -63,44 +81,64 @@ function recentDoneStepsByCard(db: DatabaseSync): Map<number, DoneStep[]> {
        ORDER BY card_id, position`,
     )
     .all(`-${String(recentDoneDays)} days`);
-  const steps = new Map<number, DoneStep[]>();
-  for (const row of rows) {
-    const cardId = column.integer(row, 'card_id');
-    const step = {
-      id: column.integer(row, 'id'),
-      text: column.text(row, 'text'),
-      doneAt: column.text(row, 'done_at'),
-    };
-    steps.set(cardId, [...(steps.get(cardId) ?? []), step]);
-  }
-  return steps;
+  return stepsByCard(rows, doneStepOf);
 }
 
-function nextStepByCard(db: DatabaseSync): Map<number, OpenStep> {
+function latestDoneStepsByCard(db: DatabaseSync): Map<number, DoneStep[]> {
   const rows = db
     .prepare(
-      `SELECT card_id, id, text, started_at IS NOT NULL AS started FROM plan_item
-       WHERE done = 0 AND deleted_at IS NULL
-       ORDER BY card_id, started_at IS NULL, position`,
+      `SELECT card_id, id, text, done_at FROM (
+         SELECT card_id, id, text, done_at,
+                row_number() OVER (PARTITION BY card_id ORDER BY done_at DESC, id DESC) AS rank
+         FROM plan_item
+         WHERE done = 1 AND deleted_at IS NULL AND done_at IS NOT NULL)
+       WHERE rank <= ?
+       ORDER BY card_id, rank`,
+    )
+    .all(summaryStepLimit);
+  return stepsByCard(rows, doneStepOf);
+}
+
+function nextStepsByCard(db: DatabaseSync): Map<number, OpenStep[]> {
+  const rows = db
+    .prepare(
+      `SELECT card_id, id, text, started FROM (
+         SELECT card_id, id, text, started_at IS NOT NULL AS started,
+                row_number() OVER (PARTITION BY card_id ORDER BY started_at IS NULL, position) AS rank
+         FROM plan_item
+         WHERE done = 0 AND deleted_at IS NULL)
+       WHERE rank <= ?
+       ORDER BY card_id, rank`,
+    )
+    .all(summaryStepLimit);
+  return stepsByCard(rows, (row) => ({
+    id: column.integer(row, 'id'),
+    text: column.text(row, 'text'),
+    started: column.integer(row, 'started') === 1,
+  }));
+}
+
+function lastNoteByCard(db: DatabaseSync): Map<number, NotePreview> {
+  const rows = db
+    .prepare(
+      `SELECT card_id, body, created_at FROM note
+       WHERE id IN (SELECT max(id) FROM note WHERE deleted_at IS NULL GROUP BY card_id)`,
     )
     .all();
-  const steps = new Map<number, OpenStep>();
-  for (const row of rows) {
-    const cardId = column.integer(row, 'card_id');
-    if (steps.has(cardId)) continue;
-    steps.set(cardId, {
-      id: column.integer(row, 'id'),
-      text: column.text(row, 'text'),
-      started: column.integer(row, 'started') === 1,
-    });
-  }
-  return steps;
+  return new Map(
+    rows.map((row) => [
+      column.integer(row, 'card_id'),
+      { body: column.text(row, 'body'), createdAt: column.text(row, 'created_at') },
+    ]),
+  );
 }
 
 export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): CardSummary[] {
   const rows = cardSummaryRows(db, filter);
   const recentDoneSteps = recentDoneStepsByCard(db);
-  const nextSteps = nextStepByCard(db);
+  const latestDoneSteps = latestDoneStepsByCard(db);
+  const nextSteps = nextStepsByCard(db);
+  const lastNotes = lastNoteByCard(db);
   return rows.map((row) => {
     const latestSessionId = column.nullableText(row, 'latest_session_id');
     const currentSessionId = column.nullableText(row, 'current_session_id');
@@ -113,7 +151,9 @@ export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): Ca
       latestSession: latestSessionId === null ? null : getSession(db, latestSessionId),
       currentSession: currentSessionId === null ? null : getSession(db, currentSessionId),
       recentDoneSteps: recentDoneSteps.get(card.id) ?? [],
-      nextStep: nextSteps.get(card.id) ?? null,
+      latestDoneSteps: latestDoneSteps.get(card.id) ?? [],
+      nextSteps: nextSteps.get(card.id) ?? [],
+      lastNote: lastNotes.get(card.id) ?? null,
     };
   });
 }

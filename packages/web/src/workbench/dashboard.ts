@@ -1,23 +1,43 @@
-import type { CardSummary, DoneStep, OpenStep, SessionSummary } from '@tracker/core/types';
-import { waitingSessionsWithoutCard } from './attention.ts';
+import type { CardSummary, DoneStep, OpenStep } from '@tracker/core/types';
 import { compareNewestFirst, type GroupName, groupOf } from './groups.ts';
+import { createStoredSetting } from './stored-setting.ts';
 
-export const doneRanges = ['today', 'yesterday', 'week'] as const;
-export type DoneRange = (typeof doneRanges)[number];
+export const dashboardPeriods = ['today', 'yesterday', 'week', 'all'] as const;
+export type DashboardPeriod = (typeof dashboardPeriods)[number];
 
-export const doneRangeLabels: Readonly<Record<DoneRange, string>> = {
+export const dashboardPeriodLabels: Readonly<Record<DashboardPeriod, string>> = {
   today: 'Today',
   yesterday: 'Yesterday',
-  week: '7 days',
+  week: 'This week',
+  all: 'All',
 };
 
-export const nothingDoneTexts: Readonly<Record<DoneRange, string>> = {
+export const nothingDoneTexts: Readonly<Record<DashboardPeriod, string>> = {
   today: 'Nothing finished today.',
   yesterday: 'Nothing finished yesterday.',
-  week: 'Nothing finished in the last 7 days.',
+  week: 'Nothing finished this week.',
+  all: 'Nothing finished yet.',
 };
 
-export interface RangeBounds {
+export const nothingWorkedTexts: Readonly<Record<DashboardPeriod, string>> = {
+  today: 'No card was worked on today.',
+  yesterday: 'No card was worked on yesterday.',
+  week: 'No card was worked on this week.',
+  all: 'No active cards.',
+};
+
+export const nothingCheckedTexts: Readonly<Record<DashboardPeriod, string>> = {
+  today: 'Nothing checked off today',
+  yesterday: 'Nothing checked off yesterday',
+  week: 'Nothing checked off this week',
+  all: 'Nothing checked off yet',
+};
+
+export function parseDashboardPeriod(raw: string | null): DashboardPeriod {
+  return dashboardPeriods.find((period) => period === raw) ?? 'today';
+}
+
+export interface PeriodBounds {
   readonly start: number;
   readonly end: number;
 }
@@ -26,13 +46,83 @@ function localMidnight(now: Date, daysFromToday: number): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysFromToday).getTime();
 }
 
-const firstDayOf: Readonly<Record<DoneRange, number>> = { today: 0, yesterday: -1, week: -6 };
-const lastDayOf: Readonly<Record<DoneRange, number>> = { today: 0, yesterday: -1, week: 0 };
+function daysSinceMonday(now: Date): number {
+  return (now.getDay() + 6) % 7;
+}
 
-export function rangeBoundsOf(range: DoneRange, now: Date): RangeBounds {
+export function periodBoundsOf(period: DashboardPeriod, now: Date): PeriodBounds {
+  switch (period) {
+    case 'today':
+      return { start: localMidnight(now, 0), end: localMidnight(now, 1) };
+    case 'yesterday':
+      return { start: localMidnight(now, -1), end: localMidnight(now, 0) };
+    case 'week':
+      return { start: localMidnight(now, -daysSinceMonday(now)), end: localMidnight(now, 1) };
+    case 'all':
+      return { start: -Infinity, end: Infinity };
+  }
+}
+
+function isWithin(bounds: PeriodBounds, time: number): boolean {
+  return time >= bounds.start && time < bounds.end;
+}
+
+function activityTimesOf(summary: CardSummary): readonly string[] {
+  return [
+    summary.card.updatedAt,
+    ...(summary.latestSession === null ? [] : [summary.latestSession.lastActivityAt]),
+    ...(summary.currentSession === null ? [] : [summary.currentSession.lastActivityAt]),
+    ...(summary.lastNote === null ? [] : [summary.lastNote.createdAt]),
+    ...summary.recentDoneSteps.map((step) => step.doneAt),
+  ];
+}
+
+export function workedInPeriod(summary: CardSummary, period: DashboardPeriod, now: Date): boolean {
+  if (period === 'all') return true;
+  const bounds = periodBoundsOf(period, now);
+  return activityTimesOf(summary).some((time) => isWithin(bounds, Date.parse(time)));
+}
+
+function newestFirst(steps: readonly DoneStep[]): readonly DoneStep[] {
+  return steps.toSorted(
+    (left, right) => Date.parse(right.doneAt) - Date.parse(left.doneAt) || right.id - left.id,
+  );
+}
+
+function knownDoneStepsOf(summary: CardSummary): readonly DoneStep[] {
+  const recentIds = new Set(summary.recentDoneSteps.map((step) => step.id));
+  return [
+    ...summary.recentDoneSteps,
+    ...summary.latestDoneSteps.filter((step) => !recentIds.has(step.id)),
+  ];
+}
+
+function doneStepsInPeriod(
+  summary: CardSummary,
+  period: DashboardPeriod,
+  now: Date,
+): readonly DoneStep[] {
+  if (period === 'all') return knownDoneStepsOf(summary);
+  const bounds = periodBoundsOf(period, now);
+  return summary.recentDoneSteps.filter((step) => isWithin(bounds, Date.parse(step.doneAt)));
+}
+
+const cardStepLimit = 3;
+
+export interface CardSteps {
+  readonly done: readonly DoneStep[];
+  readonly moreDoneCount: number;
+  readonly next: readonly OpenStep[];
+}
+
+export function cardStepsOf(summary: CardSummary, period: DashboardPeriod, now: Date): CardSteps {
+  const doneInPeriodSteps = doneStepsInPeriod(summary, period, now);
+  const done = newestFirst(doneInPeriodSteps).slice(0, cardStepLimit);
+  const doneTotal = period === 'all' ? summary.doneCount : doneInPeriodSteps.length;
   return {
-    start: localMidnight(now, firstDayOf[range]),
-    end: localMidnight(now, lastDayOf[range] + 1),
+    done,
+    moreDoneCount: Math.max(0, doneTotal - done.length),
+    next: summary.nextSteps.slice(0, cardStepLimit),
   };
 }
 
@@ -43,31 +133,26 @@ export interface DoneCard {
   readonly cardFinished: boolean;
 }
 
-function isWithin(bounds: RangeBounds, time: number): boolean {
-  return time >= bounds.start && time < bounds.end;
-}
-
 function latestDoneTimeOf(steps: readonly DoneStep[]): number {
   return Math.max(...steps.map((step) => Date.parse(step.doneAt)));
 }
 
-function finishedWithin(summary: CardSummary, bounds: RangeBounds): boolean {
-  const { card, doneCount, itemCount, recentDoneSteps } = summary;
+function finishedWithin(summary: CardSummary, bounds: PeriodBounds): boolean {
+  const { card, doneCount, itemCount } = summary;
+  const doneSteps = knownDoneStepsOf(summary);
   if (card.status !== 'done' || itemCount === 0 || doneCount < itemCount) return false;
-  return recentDoneSteps.length > 0 && isWithin(bounds, latestDoneTimeOf(recentDoneSteps));
+  return doneSteps.length > 0 && isWithin(bounds, latestDoneTimeOf(doneSteps));
 }
 
-export function doneInRange(
+export function doneInPeriod(
   summaries: readonly CardSummary[],
-  range: DoneRange,
+  period: DashboardPeriod,
   now: Date,
 ): readonly DoneCard[] {
-  const bounds = rangeBoundsOf(range, now);
+  const bounds = periodBoundsOf(period, now);
   return summaries
     .map((summary) => {
-      const steps = summary.recentDoneSteps.filter((step) =>
-        isWithin(bounds, Date.parse(step.doneAt)),
-      );
+      const steps = doneStepsInPeriod(summary, period, now);
       return {
         summary,
         steps,
@@ -93,7 +178,11 @@ export interface DashboardSections {
   readonly upNext: readonly CardSummary[];
 }
 
-export function dashboardSectionsOf(summaries: readonly CardSummary[]): DashboardSections {
+export function dashboardSectionsOf(
+  summaries: readonly CardSummary[],
+  period: DashboardPeriod,
+  now: Date,
+): DashboardSections {
   const active = summaries
     .filter((summary) => !inactiveGroups.has(groupOf(summary)))
     .toSorted(
@@ -101,7 +190,9 @@ export function dashboardSectionsOf(summaries: readonly CardSummary[]): Dashboar
     );
   return {
     needsYou: active.filter((summary) => groupOf(summary) === 'needs-you'),
-    upNext: active.filter((summary) => groupOf(summary) !== 'needs-you'),
+    upNext: active.filter(
+      (summary) => groupOf(summary) !== 'needs-you' && workedInPeriod(summary, period, now),
+    ),
   };
 }
 
@@ -123,34 +214,8 @@ export function stepProgressOf(summary: CardSummary): StepProgress | null {
   };
 }
 
-export function stepLineOf(step: OpenStep | null): string | null {
-  if (step === null) return null;
-  return `${step.started ? 'Now' : 'Next'}: ${step.text}`;
-}
-
-export function needsYouCountOf(
-  summaries: readonly CardSummary[],
-  sessions: readonly SessionSummary[],
-): number {
-  return (
-    summaries.filter((summary) => groupOf(summary) === 'needs-you').length +
-    waitingSessionsWithoutCard(sessions).length
-  );
-}
-
-function counted(count: number, singular: string, plural: string): string {
-  return `${String(count)} ${count === 1 ? singular : plural}`;
-}
-
-export function daySummaryOf(doneToday: readonly DoneCard[], needsYouCount: number): string {
-  const stepCount = doneToday.reduce((total, done) => total + done.steps.length, 0);
-  const done =
-    stepCount === 0
-      ? 'Nothing done yet today.'
-      : `${counted(stepCount, 'step', 'steps')} done on ${counted(doneToday.length, 'card', 'cards')} today.`;
-  const waiting =
-    needsYouCount === 0
-      ? 'Nothing needs you.'
-      : `${counted(needsYouCount, 'thing needs', 'things need')} you.`;
-  return `${done} ${waiting}`;
-}
+export const dashboardPeriodSetting = createStoredSetting(
+  'tracker.dashboardPeriod',
+  parseDashboardPeriod,
+  (period) => period,
+);

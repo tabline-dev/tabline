@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getCardView, listCardSummaries } from '../src/card-view.ts';
 import { createCard } from '../src/cards.ts';
-import { addNote } from '../src/notes.ts';
+import { addNote, deleteNote } from '../src/notes.ts';
 import { deletePlanItem, listPlanItems, setPlanItemDone, startPlanItem } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { recordSession, setSessionState } from '../src/sessions.ts';
@@ -56,7 +56,9 @@ describe('listCardSummaries', () => {
         latestSession: null,
         currentSession: null,
         recentDoneSteps: [expect.objectContaining({ text: 'A' }) as unknown],
-        nextStep: expect.objectContaining({ text: 'B' }) as unknown,
+        latestDoneSteps: [expect.objectContaining({ text: 'A' }) as unknown],
+        nextSteps: [expect.objectContaining({ text: 'B' }) as unknown],
+        lastNote: null,
       },
     ]);
     expect(listCardSummaries(db)).toHaveLength(2);
@@ -122,7 +124,7 @@ describe('listCardSummaries', () => {
     expect(summary?.recentDoneSteps[0]?.doneAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
-  it('gives as next step the first open step in plan order, or none when all are done', () => {
+  it('gives as next steps the open steps in plan order, or none when all are done', () => {
     const db = tempDatabase();
     const project = ensureProject(db, '/work/app');
     const card = createCard(db, {
@@ -133,12 +135,12 @@ describe('listCardSummaries', () => {
     });
     setPlanItemDone(db, card.id, 1, true, 'user');
     setPlanItemDone(db, card.id, 3, true, 'user');
-    expect(listCardSummaries(db)[0]?.nextStep?.text).toBe('B');
+    expect(listCardSummaries(db)[0]?.nextSteps.map((step) => step.text)).toEqual(['B']);
     setPlanItemDone(db, card.id, 2, true, 'user');
-    expect(listCardSummaries(db)[0]?.nextStep).toBeNull();
+    expect(listCardSummaries(db)[0]?.nextSteps).toEqual([]);
   });
 
-  it('gives as next step the started open step before the first open one, saying it is started', () => {
+  it('puts the started open step before the others, saying it is started', () => {
     const db = tempDatabase();
     const project = ensureProject(db, '/work/app');
     const card = createCard(db, {
@@ -147,15 +149,17 @@ describe('listCardSummaries', () => {
       createdBy: 'user',
       items: ['A', 'B', 'C'],
     });
-    expect(listCardSummaries(db)[0]?.nextStep).toEqual(
+    expect(listCardSummaries(db)[0]?.nextSteps[0]).toEqual(
       expect.objectContaining({ text: 'A', started: false }),
     );
     startPlanItem(db, card.id, 3);
-    expect(listCardSummaries(db)[0]?.nextStep).toEqual(
+    expect(listCardSummaries(db)[0]?.nextSteps).toEqual([
       expect.objectContaining({ text: 'C', started: true }),
-    );
+      expect.objectContaining({ text: 'A', started: false }),
+      expect.objectContaining({ text: 'B', started: false }),
+    ]);
     setPlanItemDone(db, card.id, 3, true, 'user');
-    expect(listCardSummaries(db)[0]?.nextStep).toEqual(
+    expect(listCardSummaries(db)[0]?.nextSteps[0]).toEqual(
       expect.objectContaining({ text: 'A', started: false }),
     );
   });
@@ -179,8 +183,60 @@ describe('listCardSummaries', () => {
     setPlanItemDone(db, second.id, 2, true, 'user');
     const byTitle = new Map(listCardSummaries(db).map((summary) => [summary.card.title, summary]));
     expect(byTitle.get('First')?.recentDoneSteps.map((step) => step.text)).toEqual(['A1']);
-    expect(byTitle.get('First')?.nextStep?.text).toBe('A2');
+    expect(byTitle.get('First')?.nextSteps.map((step) => step.text)).toEqual(['A2']);
     expect(byTitle.get('Second')?.recentDoneSteps.map((step) => step.text)).toEqual(['B2']);
-    expect(byTitle.get('Second')?.nextStep?.text).toBe('B1');
+    expect(byTitle.get('Second')?.nextSteps.map((step) => step.text)).toEqual(['B1']);
+  });
+
+  it('gives at most three next steps', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    createCard(db, {
+      projectId: project.id,
+      title: 'Long plan',
+      createdBy: 'user',
+      items: ['A', 'B', 'C', 'D', 'E'],
+    });
+    expect(listCardSummaries(db)[0]?.nextSteps.map((step) => step.text)).toEqual(['A', 'B', 'C']);
+  });
+
+  it('gives the three steps done last, newest first, however long ago', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['A', 'B', 'C', 'D', 'Deleted'],
+    });
+    for (const position of [1, 2, 3, 4, 5]) setPlanItemDone(db, card.id, position, true, 'user');
+    const doneDaysAgo = { A: 40, B: 30, C: 20, D: 10, Deleted: 1 };
+    for (const [text, days] of Object.entries(doneDaysAgo)) {
+      db.prepare(
+        "UPDATE plan_item SET done_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?) WHERE text = ?",
+      ).run(`-${String(days)} days`, text);
+    }
+    const deleted = listPlanItems(db, card.id).find((item) => item.text === 'Deleted');
+    deletePlanItem(db, card.id, deleted?.id ?? 0);
+    expect(listCardSummaries(db)[0]?.latestDoneSteps.map((step) => step.text)).toEqual([
+      'D',
+      'C',
+      'B',
+    ]);
+  });
+
+  it('gives the newest note that is not deleted, with its time', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, { projectId: project.id, title: 'Notes', createdBy: 'user' });
+    expect(listCardSummaries(db)[0]?.lastNote).toBeNull();
+    addNote(db, card.id, 'user', 'First thought');
+    const second = addNote(db, card.id, 'claude', 'Second thought');
+    expect(listCardSummaries(db)[0]?.lastNote).toEqual({
+      body: 'Second thought',
+      createdAt: second.createdAt,
+    });
+    deleteNote(db, card.id, second.id);
+    expect(listCardSummaries(db)[0]?.lastNote?.body).toBe('First thought');
   });
 });
