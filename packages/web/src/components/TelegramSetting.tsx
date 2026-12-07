@@ -197,22 +197,30 @@ function accountName(account: TelegramAccountSummary): string {
   return account.phone === null ? name : `${name} (+${account.phone.replace(/^\+/, '')})`;
 }
 
-function DisconnectButton({ onStatus }: { readonly onStatus: StatusChange }) {
+function useDisconnect(onStatus: StatusChange) {
   const { error, pending, perform } = useAction();
+  const button = (
+    <button
+      type="button"
+      disabled={pending}
+      onClick={() => {
+        perform(async () => {
+          onStatus(await disconnectTelegram());
+        });
+      }}
+    >
+      Disconnect
+    </button>
+  );
+  return { button, errorLine: <ErrorLine error={error} /> };
+}
+
+function DisconnectButton({ onStatus }: { readonly onStatus: StatusChange }) {
+  const { button, errorLine } = useDisconnect(onStatus);
   return (
     <>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
-          perform(async () => {
-            onStatus(await disconnectTelegram());
-          });
-        }}
-      >
-        Disconnect
-      </button>
-      <ErrorLine error={error} />
+      {button}
+      {errorLine}
     </>
   );
 }
@@ -369,28 +377,16 @@ function AccountBlock({
   readonly account: TelegramAccountSummary | null;
   readonly onStatus: StatusChange;
 }) {
-  const { error, pending, perform } = useAction();
+  const { button, errorLine } = useDisconnect(onStatus);
   return (
     <RemoteBlock
       title="Telegram account"
       description={accountDescription}
       icon={remoteBlockIcons.account}
-      actions={
-        <button
-          type="button"
-          disabled={pending}
-          onClick={() => {
-            perform(async () => {
-              onStatus(await disconnectTelegram());
-            });
-          }}
-        >
-          Disconnect
-        </button>
-      }
+      actions={button}
     >
       <p className="remote-block-fact">{signedInLine(account)}</p>
-      <ErrorLine error={error} />
+      {errorLine}
     </RemoteBlock>
   );
 }

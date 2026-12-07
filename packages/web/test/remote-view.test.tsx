@@ -221,7 +221,9 @@ describe('the Remote access category', () => {
     setRemoteEnabled.mockRejectedValue(new Error('Remote access is not set up'));
     render(<RemoteTab />);
     await userEvent.click(await screen.findByRole('switch', { name: 'Remote access' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Remote access is not set up');
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe('Remote access is not set up');
+    expect(alert.closest('.remote-block')).toBe(screen.getByRole('region', { name: 'Connection' }));
   });
 
   it('calls remote access a problem while its status cannot be loaded', async () => {

@@ -135,6 +135,7 @@ export function RemoteAccessSetting({
     });
   };
   const steps = accessSetupOf(status, deviceCount);
+  const connectionShown = status.configured && status.relayUrl !== null;
   return (
     <>
       {header}
@@ -155,7 +156,7 @@ export function RemoteAccessSetting({
             )}
           />
         )}
-        {status.configured && status.relayUrl !== null && (
+        {connectionShown && (
           <>
             <RemoteBlock
               title="Connection"
@@ -187,12 +188,17 @@ export function RemoteAccessSetting({
                   onChange={switchTo}
                 />
               </Row>
+              {error !== null && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
             </RemoteBlock>
             <RemoteDevices onCount={setDeviceCount} />
           </>
         )}
       </RemoteBlocks>
-      {error !== null && (
+      {error !== null && !connectionShown && (
         <p role="alert" className="error">
           {error}
         </p>

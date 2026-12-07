@@ -1694,7 +1694,7 @@ label.setting-text {
   margin-top: 12px;
 }
 
-.remote-block-body > .telegram-form > button {
+.remote-block-body > .telegram-form > :where(button) {
   align-self: flex-start;
 }
 
@@ -5760,7 +5760,7 @@ button.status-item:hover {
   }
 }
 
-.raised-panel :is(button, input, select, textarea, .remote-link-button, .segment span) {
+.raised-panel :is(button, input, select, textarea, .remote-link-button) {
   font-size: 0.875rem;
 }
 
@@ -6004,6 +6004,10 @@ button.status-item:hover {
     border: 1px solid var(--line);
     border-radius: 999px;
     color: color-mix(in srgb, var(--text) 82%, var(--muted));
+  }
+
+  .category-tree-item-unmatched {
+    color: color-mix(in srgb, var(--muted) 60%, transparent);
   }
 
   .category-tree-item-selected,
