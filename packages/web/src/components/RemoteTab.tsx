@@ -9,12 +9,6 @@ export const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
   telegram: 'Telegram',
 };
 
-export const remoteCategoryDescriptions: Readonly<Record<RemoteCategory, string>> = {
-  access: 'Open this board from your phone through a relay.',
-  server: 'Run the relay on a server you own.',
-  telegram: 'Give every session its own Telegram bot.',
-};
-
 export type HealthReport = (health: RemoteHealth) => void;
 
 function TabIcon({ children }: { readonly children: ReactNode }) {
@@ -77,9 +71,6 @@ export function RemoteTabHeader({
         <h2 className="category-page-title">{remoteCategoryTitles[category]}</h2>
         <StatusPill health={health} />
       </div>
-      <p className="category-page-description remote-status-what">
-        {remoteCategoryDescriptions[category]}
-      </p>
       <p className="remote-status-fact">{health.fact}</p>
     </header>
   );
@@ -161,7 +152,6 @@ export const remoteBlockIcons = {
 
 export interface RemoteBlockProps {
   readonly title: string;
-  readonly description: string;
   readonly icon: ReactNode;
   readonly actions?: ReactNode;
   readonly spansRow?: boolean;
@@ -170,32 +160,24 @@ export interface RemoteBlockProps {
 
 export function RemoteBlock({
   title,
-  description,
   icon,
   actions,
   spansRow = false,
   children,
 }: RemoteBlockProps) {
   const titleId = useId();
-  const descriptionId = useId();
   return (
     <section
       className={spansRow ? 'remote-block remote-block-row' : 'remote-block'}
       aria-labelledby={titleId}
-      aria-describedby={descriptionId}
     >
       <header className="remote-block-head">
         <span className="remote-block-icon" aria-hidden="true">
           {icon}
         </span>
-        <div className="remote-block-text">
-          <h3 id={titleId} className="remote-block-title">
-            {title}
-          </h3>
-          <p id={descriptionId} className="remote-block-description">
-            {description}
-          </p>
-        </div>
+        <h3 id={titleId} className="remote-block-title">
+          {title}
+        </h3>
         {actions !== undefined && actions !== null && actions !== false && (
           <div className="remote-block-actions">{actions}</div>
         )}
@@ -209,23 +191,19 @@ export function RemoteBlocks({ children }: { readonly children: ReactNode }) {
   return <div className="remote-blocks">{children}</div>;
 }
 
-const setupDescription = 'What is left before it works. Do the highlighted step now.';
-
 export function SetupChecklist<Id extends string>({
   steps,
   labels,
   detailOf,
   title = 'To get it working',
-  description = setupDescription,
 }: {
   readonly steps: readonly SetupStep<Id>[];
   readonly title?: string;
-  readonly description?: string;
   readonly labels: Readonly<Record<Id, string>>;
   readonly detailOf: (step: SetupStep<Id>) => ReactNode;
 }) {
   return (
-    <RemoteBlock title={title} description={description} icon={remoteBlockIcons.checklist} spansRow>
+    <RemoteBlock title={title} icon={remoteBlockIcons.checklist} spansRow>
       <ol className="remote-steps">
         {steps.map((step, index) => {
           const detail = detailOf(step);

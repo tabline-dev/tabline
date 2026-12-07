@@ -356,7 +356,6 @@ export function RelayServerSetting({
         {settings !== null && (
           <RemoteBlock
             title="Server"
-            description="The machine the relay runs on and how the board reaches it over SSH."
             icon={remoteBlockIcons.server}
             actions={
               !editing && (
@@ -549,7 +548,6 @@ function RelayBlock({
   return (
     <RemoteBlock
       title="Relay"
-      description="The program on that server that carries your devices to this board."
       icon={remoteBlockIcons.relay}
       actions={
         <>

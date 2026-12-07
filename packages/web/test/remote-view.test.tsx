@@ -140,14 +140,12 @@ describe('the Remote access category', () => {
     listDevices.mockResolvedValue([phone]);
     render(<RemoteTab />);
     const connection = await screen.findByRole('region', { name: 'Connection' });
-    expect(connection.getAttribute('aria-describedby')).not.toBeNull();
+    expect(connection.getAttribute('aria-describedby')).toBeNull();
     expect(
       within(connection).getByRole('switch', { name: 'Remote access' }).closest('.remote-block'),
     ).toBe(connection);
     const devices = screen.getByRole('region', { name: 'Paired devices' });
-    expect(within(devices).getByText('Phones and browsers that can open this board.').id).toBe(
-      devices.getAttribute('aria-describedby'),
-    );
+    expect(devices.querySelector('.remote-block-head p')).toBeNull();
     const add = within(devices).getByRole('button', { name: 'Add a device' });
     expect(add.closest('.remote-block-head')?.parentElement).toBe(devices);
     expect(devices.querySelector('.remote-block-icon')?.getAttribute('aria-hidden')).toBe('true');
@@ -500,9 +498,7 @@ describe('RemoteView', () => {
     expect(category('Remote access').getAttribute('aria-selected')).toBe('true');
     expect(sectionTitles()).toEqual(['Remote access']);
     const access = screen.getByRole('region', { name: 'Remote access' });
-    expect(access.querySelector('.remote-status-what')?.textContent).toBe(
-      'Open this board from your phone through a relay.',
-    );
+    expect(screen.queryByText('Open this board from your phone through a relay.')).toBeNull();
     expect(await within(access).findByRole('switch')).toBeDefined();
   });
 
@@ -524,21 +520,19 @@ describe('RemoteView', () => {
     ).toBeDefined();
   });
 
-  it('says what each category is for', async () => {
+  it('shows no hint under the page or block titles', async () => {
     getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
     render(<RemoteTab />);
-    const descriptions: string[] = [];
-    for (const name of ['Your own server', 'Telegram']) {
+    for (const name of ['Remote access', 'Your own server', 'Telegram']) {
       await userEvent.click(category(name));
-      descriptions.push(
-        screen.getByRole('region', { name }).querySelector('.remote-status-what')?.textContent ??
-          '',
-      );
+      const page = screen.getByRole('region', { name });
+      expect(page.querySelector('.category-page-description')).toBeNull();
+      for (const block of page.querySelectorAll('.remote-block')) {
+        expect(block.getAttribute('aria-describedby')).toBeNull();
+        expect(block.querySelector('.remote-block-head p')).toBeNull();
+      }
     }
-    expect(descriptions).toEqual([
-      'Run the relay on a server you own.',
-      'Give every session its own Telegram bot.',
-    ]);
   });
 
   it('shows one category at a time and keeps the chosen one in the address', async () => {

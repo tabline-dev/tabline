@@ -347,11 +347,7 @@ function SessionBots({
     </ul>
   );
   return (
-    <RemoteBlock
-      title="Session bots"
-      description="Each session talks to you through a Telegram bot of its own."
-      icon={remoteBlockIcons.bots}
-    >
+    <RemoteBlock title="Session bots" icon={remoteBlockIcons.bots}>
       {bots.length === 0 && <p className="muted">No session has a bot yet.</p>}
       {live.length > 0 && rows(live)}
       {ended.length > 0 && (
@@ -368,8 +364,6 @@ function SessionBots({
   );
 }
 
-const accountDescription = 'The account the board signs in with to create a bot for each session.';
-
 function AccountBlock({
   account,
   onStatus,
@@ -379,12 +373,7 @@ function AccountBlock({
 }) {
   const { button, errorLine } = useDisconnect(onStatus);
   return (
-    <RemoteBlock
-      title="Telegram account"
-      description={accountDescription}
-      icon={remoteBlockIcons.account}
-      actions={button}
-    >
+    <RemoteBlock title="Telegram account" icon={remoteBlockIcons.account} actions={button}>
       <p className="remote-block-fact">{signedInLine(account)}</p>
       {errorLine}
     </RemoteBlock>
@@ -394,18 +383,10 @@ function AccountBlock({
 function SharedBotBlocks() {
   return (
     <>
-      <RemoteBlock
-        title="Reply instructions"
-        description="What every session is told about answering you in Telegram."
-        icon={remoteBlockIcons.instructions}
-      >
+      <RemoteBlock title="Reply instructions" icon={remoteBlockIcons.instructions}>
         <ReplyInstructions />
       </RemoteBlock>
-      <RemoteBlock
-        title="Bot profile"
-        description="The name, description and commands every session bot shows in Telegram."
-        icon={remoteBlockIcons.profile}
-      >
+      <RemoteBlock title="Bot profile" icon={remoteBlockIcons.profile}>
         <BotProfileSetting />
       </RemoteBlock>
     </>
@@ -436,11 +417,7 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
   if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
     <RemoteBlocks>
-      <RemoteBlock
-        title="Telegram account"
-        description={accountDescription}
-        icon={remoteBlockIcons.account}
-      >
+      <RemoteBlock title="Telegram account" icon={remoteBlockIcons.account}>
         <p className="remote-block-fact">{signedInLine(status.account)}</p>
         <p className="muted">{boardMachineOnly}</p>
       </RemoteBlock>

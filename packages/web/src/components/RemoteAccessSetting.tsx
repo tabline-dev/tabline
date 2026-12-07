@@ -158,11 +158,7 @@ export function RemoteAccessSetting({
         )}
         {connectionShown && (
           <>
-            <RemoteBlock
-              title="Connection"
-              description="The address your devices open and the tunnel that carries it."
-              icon={remoteBlockIcons.connection}
-            >
+            <RemoteBlock title="Connection" icon={remoteBlockIcons.connection}>
               <Row
                 label="Board address"
                 hint={<span className="remote-address">{status.relayUrl}</span>}

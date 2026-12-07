@@ -108,7 +108,6 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
   return (
     <RemoteBlock
       title="Paired devices"
-      description="Phones and browsers that can open this board."
       icon={remoteBlockIcons.devices}
       actions={
         <button
