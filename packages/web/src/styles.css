@@ -5988,6 +5988,10 @@ button.status-item:hover {
     margin: 0 -16px;
   }
 
+  .session-settings-popup.sheet .session-icon-header {
+    padding-top: 12px;
+  }
+
   .session-settings-popup.sheet button {
     min-height: 44px;
   }
