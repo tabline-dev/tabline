@@ -4831,14 +4831,11 @@ button.status-item:hover {
 }
 
 .session-settings-page[aria-hidden="true"] {
-  max-height: 0;
-  overflow: hidden;
   visibility: hidden;
   transform: translateX(-100%);
   transition:
     transform 220ms ease,
-    visibility 0s 220ms,
-    max-height 0s 220ms;
+    visibility 0s 220ms;
 }
 
 .session-icon-page {
@@ -4846,14 +4843,11 @@ button.status-item:hover {
 }
 
 .session-icon-page[aria-hidden="true"] {
-  max-height: 0;
-  overflow: hidden;
   visibility: hidden;
   transform: translateX(100%);
   transition:
     transform 220ms ease,
-    visibility 0s 220ms,
-    max-height 0s 220ms;
+    visibility 0s 220ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -5569,6 +5563,10 @@ button.status-item:hover {
 
   .session-settings-popup .pane-switch {
     justify-content: flex-start;
+  }
+
+  .session-settings-popup .session-row .pane-switch {
+    justify-content: flex-end;
   }
 
   .step-tools button,
