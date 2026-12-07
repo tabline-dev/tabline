@@ -185,6 +185,23 @@ describe('PlanChecklist', () => {
     expect(onAdd).toHaveBeenCalledWith('Ship', [], expect.any(String));
   });
 
+  it('draws the Add step button as an icon at the end of the field', async () => {
+    renderChecklist();
+    await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Ship');
+    const add = screen.getByRole('button', { name: 'Add step' });
+    expect(add.textContent).toBe('');
+    expect(add.querySelector('svg')).not.toBeNull();
+    expect(add.closest('.compose-input')).not.toBeNull();
+  });
+
+  it('keeps the step actions in a column of their own after the text on a wide screen', () => {
+    renderChecklist();
+    const row = screen.getByText('Patch').closest('li');
+    const tools = row?.querySelector('.step-tools');
+    expect(tools?.parentElement).toBe(row);
+    expect(tools?.previousElementSibling?.classList.contains('step-body')).toBe(true);
+  });
+
   it('keeps a line break typed into a new step as a space', async () => {
     const { onAdd } = renderChecklist();
     await userEvent.type(
@@ -214,12 +231,12 @@ describe('PlanChecklist', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New step' }));
   });
 
-  it('reserves room for the Add step button only while the button shows', async () => {
+  it('keeps the room for the Add step button whether it shows or not, so typing does not reflow the field', async () => {
     renderChecklist();
     const field = screen.getByRole('textbox', { name: 'New step' });
-    expect(field.classList.contains('compose-field-with-button')).toBe(false);
+    const emptyClasses = field.className;
     await userEvent.type(field, 'Ship');
-    expect(field.classList.contains('compose-field-with-button')).toBe(true);
+    expect(field.className).toBe(emptyClasses);
   });
 
   it('sends one open step to the session', async () => {
@@ -321,6 +338,20 @@ describe('PlanChecklist', () => {
       await userEvent.click(askButton());
       await userEvent.type(questionField(), 'Which file?{Enter}');
       expect((questionField() as HTMLInputElement).value).toBe('Which file?');
+    });
+
+    it('shows the Ask send button as an icon only while the question has text', async () => {
+      const onAsk = renderAsking(true);
+      await userEvent.click(askButton());
+      expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
+      await userEvent.type(questionField(), '   ');
+      expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
+      await userEvent.type(questionField(), 'Which file?');
+      const send = screen.getByRole('button', { name: 'Ask' });
+      expect(send.textContent).toBe('');
+      expect(send.querySelector('svg')).not.toBeNull();
+      await userEvent.click(send);
+      expect(onAsk).toHaveBeenCalledWith(20, 'Which file?');
     });
 
     it('closes the question field with Escape without asking', async () => {
@@ -744,11 +775,27 @@ describe('PlanChecklist on a touch screen', () => {
     expect(screen.getByRole('textbox', { name: 'step 2' })).toBeDefined();
   });
 
-  it('puts the actions in a row of their own after the step text, not over other steps', async () => {
+  it('puts the revealed actions before the step text in one block, so the text flows beside them', async () => {
     emulateTouchScreen(true);
     renderChecklist();
     await userEvent.click(stepRow('Patch'));
-    expect(stepRow('Patch').lastElementChild?.classList.contains('step-overlay')).toBe(true);
+    const overlay = stepRow('Patch').querySelector('.step-overlay');
+    const body = overlay?.parentElement;
+    expect(body?.classList.contains('step-body')).toBe(true);
+    expect(body?.parentElement).toBe(stepRow('Patch'));
+    expect(body?.firstElementChild).toBe(overlay);
+    expect(overlay?.nextElementSibling?.textContent).toBe('Patch');
+  });
+
+  it('keeps the revealed actions in the same block as the field while a step is edited', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
+    const field = screen.getByRole('textbox', { name: 'step 2' });
+    const overlay = stepRow('Patch').querySelector('.step-overlay');
+    expect(field.parentElement).toBe(overlay?.parentElement);
+    expect(field.parentElement?.getAttribute('data-actions')).toBe('4');
   });
 
   it('reveals the actions when Enter opens a step from a keyboard', async () => {

@@ -12,6 +12,7 @@ import {
   keepFocusWhereItIs,
   stopDictationOnEscape,
 } from './Dictation.tsx';
+import { SendButton } from './SendButton.tsx';
 
 export interface ComposeFieldProps {
   readonly label: string;
@@ -26,23 +27,6 @@ export interface ComposeFieldProps {
   ) => Promise<void>;
   readonly onUpload: UploadFile | undefined;
   readonly ref: Ref<HTMLTextAreaElement>;
-}
-
-function SendIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 19V5" />
-      <path d="m5.5 11.5 6.5-6.5 6.5 6.5" />
-    </svg>
-  );
 }
 
 export function ComposeField({
@@ -117,7 +101,7 @@ export function ComposeField({
       ref={keepField}
       aria-label={label}
       placeholder={placeholder}
-      className={`compose-field${!phone && offersAdd ? ' compose-field-with-button' : ''}${dictated.className}`}
+      className={`compose-field${dictated.className}`}
       value={dictated.value}
       {...(newlineOnEnter ? {} : { onEnter: add })}
       {...(phone ? { enterKeyHint: newlineOnEnter ? 'enter' : 'send' } : {})}
@@ -156,17 +140,13 @@ export function ComposeField({
           {microphoneShown ? (
             <DictateButton dictation={dictation} keepsFieldFocused />
           ) : (
-            <button
-              type="submit"
-              className="compose-send"
-              aria-label={submitLabel}
+            <SendButton
+              label={submitLabel}
               title={files.blockedReason ?? submitLabel}
               disabled={!offersAdd || !savable}
               onPointerDown={keepFocusWhereItIs}
               onMouseDown={keepFocusWhereItIs}
-            >
-              <SendIcon />
-            </button>
+            />
           )}
         </div>
         {notice}
@@ -185,14 +165,11 @@ export function ComposeField({
       <div className="compose-input" data-tools={toolCount}>
         {field}
         {(offersAdd || inFlight) && (
-          <button
-            type="submit"
-            className="compose-button"
+          <SendButton
+            label={submitLabel}
+            title={files.blockedReason ?? submitLabel}
             disabled={!savable}
-            title={files.blockedReason ?? undefined}
-          >
-            {submitLabel}
-          </button>
+          />
         )}
         <span className="compose-tools">
           {dictation.available && <DictateButton dictation={dictation} />}

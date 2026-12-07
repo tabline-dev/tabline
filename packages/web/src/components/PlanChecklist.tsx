@@ -24,6 +24,7 @@ import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
+import { SendButton } from './SendButton.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
 
@@ -68,6 +69,13 @@ function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement 
 function pressesWithoutGrip(event: PointerEvent<HTMLElement>): boolean {
   if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return false;
   return !(event.target instanceof Element && event.target.closest('.step-grip') !== null);
+}
+
+function stepActionCount(item: PlanItem): number {
+  const gripCount = 1;
+  const deleteCount = 1;
+  const openStepCount = item.done ? 0 : 2;
+  return gripCount + deleteCount + openStepCount;
 }
 
 function startsOnControl(target: EventTarget): boolean {
@@ -121,9 +129,7 @@ function StepQuestion({ stepText, onAsk, onClose }: StepQuestionProps) {
           onClose();
         }}
       />
-      <button type="submit" className="compose-button" disabled={question.trim() === ''}>
-        Ask
-      </button>
+      {question.trim() !== '' && <SendButton label="Ask" />}
     </form>
   );
 }
@@ -275,6 +281,7 @@ export function PlanChecklist({
         {shown.map((item, index) => {
           const next = shown[index + 1];
           const started = item.startedAt !== null && !item.done;
+          const revealed = touch && revealedStepId === item.id;
           const grip = (
             <span className="step-grip" aria-hidden="true">
               ⋮⋮
@@ -396,23 +403,28 @@ export function PlanChecklist({
                   </>
                 )}
               </label>
-              <EditableText
-                wraps
-                value={item.text}
-                linkedValue={linkedText(item.text, links) ?? undefined}
-                label={`step ${String(item.position)}`}
-                onSave={(text) => {
-                  onRename(item.id, text);
-                }}
-              />
+              <div
+                className="step-body"
+                data-actions={revealed ? stepActionCount(item) : undefined}
+              >
+                {revealed && (
+                  <span className="step-overlay">
+                    {grip}
+                    {tools}
+                  </span>
+                )}
+                <EditableText
+                  wraps
+                  value={item.text}
+                  linkedValue={linkedText(item.text, links) ?? (touch ? item.text : undefined)}
+                  label={`step ${String(item.position)}`}
+                  onSave={(text) => {
+                    onRename(item.id, text);
+                  }}
+                />
+              </div>
               <SessionRewordMark item={item} />
               {!touch && tools}
-              {touch && revealedStepId === item.id && (
-                <span className="step-overlay">
-                  {grip}
-                  {tools}
-                </span>
-              )}
               <AttachmentList attachments={item.attachments} className="step-attachments" />
               {askedStepId === item.id && !item.done && (
                 <StepQuestion

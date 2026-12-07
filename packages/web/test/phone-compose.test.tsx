@@ -221,12 +221,16 @@ describe('the compose field on a wide screen', () => {
     emulateScreenWidth(1200);
   });
 
-  it('keeps the text Add note button in the field and adds a note on Enter', async () => {
+  it('shows Add note as an icon button inside the field only while there is text, and adds on Enter', async () => {
     const onAdd = renderNotes();
     const field = screen.getByRole('textbox', { name: 'New note' });
     expect(field.closest('.compose-row')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add note' })).toBeNull();
     await userEvent.type(field, 'Seen');
-    expect(screen.getByRole('button', { name: 'Add note' }).textContent).toBe('Add note');
+    const add = screen.getByRole('button', { name: 'Add note' });
+    expect(add.textContent).toBe('');
+    expect(add.querySelector('svg')).not.toBeNull();
+    expect(add.parentElement).toBe(field.parentElement);
     await userEvent.type(field, '{Enter}');
     expect(onAdd).toHaveBeenCalledWith('Seen', [], expect.any(String));
   });

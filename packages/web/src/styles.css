@@ -2847,7 +2847,14 @@ button.status-item:hover {
   padding: 0;
 }
 
+@property --step-line-box {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 .step {
+  --step-line-box: calc(1lh + 10px);
   position: relative;
   display: grid;
   grid-template-columns: auto auto 1fr auto;
@@ -2857,12 +2864,24 @@ button.status-item:hover {
   border-radius: 6px;
 }
 
+.step-body {
+  min-width: 0;
+}
+
+.step-body > .editable-field {
+  display: block;
+  padding: 4px 6px;
+}
+
 .step-grip {
+  display: flex;
+  align-items: center;
+  min-height: var(--step-line-box);
   color: var(--muted);
   cursor: grab;
   touch-action: none;
   user-select: none;
-  line-height: 1.5;
+  line-height: 1;
   letter-spacing: -0.2em;
   padding: 0 4px;
 }
@@ -2907,7 +2926,9 @@ button.status-item:hover {
 }
 
 .step-edited {
-  align-self: center;
+  display: flex;
+  align-items: center;
+  min-height: var(--step-line-box);
   color: var(--muted);
   font-size: 0.75rem;
   cursor: default;
@@ -2918,6 +2939,7 @@ button.status-item:hover {
   display: flex;
   gap: 2px;
   align-items: center;
+  min-height: var(--step-line-box);
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -2933,15 +2955,36 @@ button.status-item:hover {
 }
 
 .step-question {
+  --compose-tool-size: 1.75rem;
   grid-column: 1 / -1;
+  position: relative;
   display: flex;
-  gap: 6px;
   margin-left: 24px;
 }
 
 .step-question-field {
   flex: 1;
   min-width: 0;
+  padding-right: calc(0.5rem + var(--compose-tool-size));
+}
+
+.step-question .compose-send {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: var(--compose-tool-size);
+  height: var(--compose-tool-size);
+  transform: translateY(-50%);
+}
+
+@media (pointer: coarse) {
+  .step-question {
+    --compose-tool-size: 44px;
+  }
+
+  .step-question-field {
+    min-height: calc(var(--compose-tool-size) + 8px);
+  }
 }
 
 .session-question {
@@ -3498,6 +3541,7 @@ button.status-item:hover {
   position: relative;
   display: inline-grid;
   place-items: center;
+  min-height: var(--step-line-box);
 }
 
 .step-check > * {
@@ -3562,10 +3606,6 @@ button.status-item:hover {
   margin-bottom: 8px;
 }
 
-.compose-field-with-button {
-  padding-right: 6.5rem;
-}
-
 .compose-button {
   position: absolute;
   right: 5px;
@@ -3583,6 +3623,7 @@ button.status-item:hover {
   position: relative;
   --compose-tool-size: 1.75rem;
   --compose-tools: 0;
+  --compose-tool-inset: 4px;
 }
 
 .compose-input[data-tools="1"] {
@@ -3593,16 +3634,22 @@ button.status-item:hover {
   --compose-tools: 2;
 }
 
-.compose-input:is([data-tools="1"], [data-tools="2"]) .compose-field {
-  padding-right: calc(0.5rem + var(--compose-tools) * var(--compose-tool-size));
+.compose-input .compose-field {
+  padding-right: calc(0.5rem + (var(--compose-tools) + 1) * var(--compose-tool-size));
 }
 
-.compose-input:is([data-tools="1"], [data-tools="2"]) .compose-field-with-button {
-  padding-right: calc(7rem + var(--compose-tools) * var(--compose-tool-size));
+.compose-input .compose-send {
+  position: absolute;
+  right: var(--compose-tool-inset);
+  bottom: var(--compose-tool-inset);
+  width: var(--compose-tool-size);
+  height: var(--compose-tool-size);
 }
 
-.compose-input .compose-button {
-  right: calc(5px + var(--compose-tools) * var(--compose-tool-size));
+.compose-input .compose-send svg,
+.step-question .compose-send svg {
+  width: 60%;
+  height: 60%;
 }
 
 .compose-field-interim {
@@ -3611,8 +3658,8 @@ button.status-item:hover {
 
 .compose-tools {
   position: absolute;
-  right: 4px;
-  bottom: 4px;
+  right: calc(var(--compose-tool-inset) + var(--compose-tool-size));
+  bottom: var(--compose-tool-inset);
   display: flex;
 }
 
@@ -3678,7 +3725,7 @@ button.status-item:hover {
     --compose-tool-size: 44px;
   }
 
-  .compose-input:is([data-tools="1"], [data-tools="2"]) .compose-field {
+  .compose-input .compose-field {
     min-height: calc(var(--compose-tool-size) + 8px);
   }
 }
@@ -5282,6 +5329,8 @@ button.status-item:hover {
 }
 
 .step-touch {
+  --step-line-box: 44px;
+  --step-action-count: 0;
   grid-template-columns: auto 1fr;
 }
 
@@ -5289,23 +5338,67 @@ button.status-item:hover {
   grid-template-columns: auto 1fr auto;
 }
 
+.step-touch .step-body {
+  position: relative;
+}
+
+.step-touch .step-body[data-actions="2"] {
+  --step-action-count: 2;
+}
+
+.step-touch .step-body[data-actions="4"] {
+  --step-action-count: 4;
+}
+
+.step-touch .editable-linked-text {
+  padding-block: calc((var(--step-line-box) - 1lh) / 2);
+}
+
+.step-touch .editable-field {
+  padding-block: calc((var(--step-line-box) - 1lh) / 2 - 1px);
+}
+
 .step-overlay {
-  grid-column: 1 / -1;
-  justify-self: end;
+  position: relative;
+  z-index: 1;
+  float: right;
   display: flex;
   align-items: center;
   gap: 4px;
+  height: var(--step-line-box);
+  margin: 0 1px 0 6px;
   padding: 0 4px;
-  border: 1px solid var(--line);
   border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--line);
   background: var(--surface);
+}
+
+.step-body:has(> .editable-field) > .step-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0 2px 0 0;
+  float: none;
+}
+
+.step-body:has(> .step-overlay) > .editable-field {
+  padding-right: calc(
+    16px +
+    var(--step-action-count) *
+    44px +
+    (var(--step-action-count) - 2) *
+    2px
+  );
+}
+
+.step-overlay :is(.step-grip, button) {
+  min-width: 44px;
+  min-height: var(--step-line-box);
 }
 
 .step-overlay .step-grip {
   display: inline-grid;
   place-items: center;
-  min-width: 44px;
-  min-height: 44px;
   font-size: 1.125rem;
 }
 
@@ -5386,10 +5479,6 @@ button.status-item:hover {
   .step-check input {
     width: 20px;
     height: 20px;
-  }
-
-  .step-touch {
-    align-items: center;
   }
 
   .picker-row,
@@ -5601,10 +5690,6 @@ button.status-item:hover {
   .step-check {
     min-width: 44px;
     min-height: 44px;
-  }
-
-  .step-touch {
-    align-items: center;
   }
 
   .page {
