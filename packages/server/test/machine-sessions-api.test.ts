@@ -113,6 +113,29 @@ describe('GET /api/sessions?scope=machine', () => {
     expect(body.home).not.toBe('');
   });
 
+  it('titles an ended session by its own title before the title of its card', async () => {
+    const projects = tempFolder('trk-projects-');
+    const server = await startTestServer({ claudeProjectsFolder: projects });
+    const card = createCard(server.seed, {
+      projectId: ensureProject(server.seed, '/work/trash').id,
+      title: 'trash',
+      createdBy: 'user',
+    });
+    track(server, endedId, '/work/trash', card.id);
+    setSessionState(server.seed, endedId, 'ended');
+    writeTranscripts(projects, [
+      {
+        id: endedId,
+        cwd: '/work/trash',
+        records: [{ type: 'ai-title', aiTitle: 'Video site does not load' }],
+      },
+    ]);
+    const response = await server.api('GET', '/api/sessions?scope=machine');
+    expect(response.body).toMatchObject({
+      machine: [{ id: endedId, title: 'Video site does not load', cardId: card.id }],
+    });
+  });
+
   it('lists only the sessions whose folder is in the chosen space', async () => {
     const projects = tempFolder('trk-projects-');
     const server = await startTestServer({ claudeProjectsFolder: projects });

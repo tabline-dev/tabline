@@ -48,7 +48,7 @@ export async function listMachineSessions(context: RouteContext): Promise<RouteR
         {
           id: transcript.id,
           title: cutTitle(
-            known?.cardTitle ?? transcript.title?.text ?? fallbackTitleOf(transcript),
+            transcript.title?.text ?? known?.cardTitle ?? fallbackTitleOf(transcript),
           ),
           cwd: transcript.cwd,
           lastActivityAt: transcript.modifiedAt,
