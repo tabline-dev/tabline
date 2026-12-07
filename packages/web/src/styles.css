@@ -2847,14 +2847,9 @@ button.status-item:hover {
   padding: 0;
 }
 
-@property --step-line-box {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-
 .step {
-  --step-line-box: calc(1lh + 10px);
+  --step-text-line: 1.45rem;
+  --step-line-box: calc(var(--step-text-line) + 10px);
   position: relative;
   display: grid;
   grid-template-columns: auto auto 1fr auto;
@@ -2866,6 +2861,7 @@ button.status-item:hover {
 
 .step-body {
   min-width: 0;
+  line-height: var(--step-text-line);
 }
 
 .step-body > .editable-field {
@@ -5351,11 +5347,11 @@ button.status-item:hover {
 }
 
 .step-touch .editable-linked-text {
-  padding-block: calc((var(--step-line-box) - 1lh) / 2);
+  padding-block: calc((var(--step-line-box) - var(--step-text-line)) / 2);
 }
 
 .step-touch .editable-field {
-  padding-block: calc((var(--step-line-box) - 1lh) / 2 - 1px);
+  padding-block: calc((var(--step-line-box) - var(--step-text-line)) / 2 - 1px);
 }
 
 .step-overlay {

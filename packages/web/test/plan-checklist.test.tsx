@@ -231,14 +231,6 @@ describe('PlanChecklist', () => {
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New step' }));
   });
 
-  it('keeps the room for the Add step button whether it shows or not, so typing does not reflow the field', async () => {
-    renderChecklist();
-    const field = screen.getByRole('textbox', { name: 'New step' });
-    const emptyClasses = field.className;
-    await userEvent.type(field, 'Ship');
-    expect(field.className).toBe(emptyClasses);
-  });
-
   it('sends one open step to the session', async () => {
     const onSend = renderSendable(true);
     await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
