@@ -54,9 +54,7 @@ export function SessionIconPicker({ icon, onChange }: SessionIconPickerProps) {
     onChange(typed);
   };
   return (
-    <fieldset className="session-icon-picker">
-      <legend className="session-settings-heading">Icon</legend>
-      <p className="session-settings-hint">{icon === null ? 'No icon' : `Current icon: ${icon}`}</p>
+    <div className="session-icon-picker">
       <fieldset ref={grid} aria-label="Ready icons" className="session-icon-grid">
         {readySessionIcons.map((emoji, index) => (
           <button
@@ -119,6 +117,6 @@ export function SessionIconPicker({ icon, onChange }: SessionIconPickerProps) {
       >
         Remove icon
       </button>
-    </fieldset>
+    </div>
   );
 }

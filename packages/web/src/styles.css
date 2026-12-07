@@ -4811,18 +4811,133 @@ button.status-item:hover {
   flex-basis: 100%;
 }
 
+.session-settings-pages {
+  display: grid;
+  margin: -2px;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.session-settings-page,
+.session-icon-page {
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  transition:
+    transform 220ms ease,
+    visibility 0s;
+}
+
+.session-settings-page[aria-hidden="true"] {
+  max-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transform: translateX(-100%);
+  transition:
+    transform 220ms ease,
+    visibility 0s 220ms,
+    max-height 0s 220ms;
+}
+
+.session-icon-page {
+  touch-action: pan-y;
+}
+
+.session-icon-page[aria-hidden="true"] {
+  max-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  transform: translateX(100%);
+  transition:
+    transform 220ms ease,
+    visibility 0s 220ms,
+    max-height 0s 220ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-settings-page,
+  .session-icon-page,
+  .session-settings-page[aria-hidden="true"],
+  .session-icon-page[aria-hidden="true"] {
+    transition: none;
+  }
+}
+
+.session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.session-row-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.session-row-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.session-row-hint {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.session-row .pane-switch {
+  flex: none;
+  margin: 0;
+  padding: 2px;
+}
+
+.session-row .pane-switch-track {
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+
+.session-row .pane-switch[aria-checked="true"] .pane-switch-track {
+  background: var(--accent);
+}
+
+.session-row .pane-switch-thumb {
+  width: 16px;
+  height: 16px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.session-row .pane-switch[aria-checked="true"] .pane-switch-thumb {
+  transform: translateX(16px);
+}
+
+.session-icon-change {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.session-icon-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .session-icon-picker {
   display: grid;
   gap: 8px;
   min-width: 0;
   margin: 0;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.session-icon-picker legend {
-  padding: 0 4px;
 }
 
 .session-icon-grid {

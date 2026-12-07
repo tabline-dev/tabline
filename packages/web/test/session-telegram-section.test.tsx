@@ -125,8 +125,8 @@ describe('SessionTelegramSection', () => {
       instructions: 'Report only when done.',
     });
     render(<SessionTelegramSection sessionId="s1" />);
-    const useDefault = await screen.findByRole('checkbox', { name: 'Use the default' });
-    expect(useDefault).toHaveProperty('checked', true);
+    const useDefault = await screen.findByRole('switch', { name: 'Use the default' });
+    expect(useDefault.getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
     expect(screen.getByText('Takes effect the next time the session starts.')).toBeDefined();
     await userEvent.click(useDefault);
@@ -155,7 +155,7 @@ describe('SessionTelegramSection', () => {
       'Instructions for this session',
     );
     expect(field.value).toBe('Report only when done.');
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Use the default' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Use the default' }));
     expect(client.saveSessionTelegramInstructions).toHaveBeenCalledWith('s1', null);
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
   });
@@ -167,7 +167,7 @@ describe('SessionTelegramSection', () => {
     render(<SessionTelegramSection sessionId="s1" />);
     expect(within(await section()).getByRole('link', { name: 'Remote tab' })).toBeDefined();
     expect(screen.getByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
-    expect(screen.queryByRole('checkbox', { name: 'Use the default' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Use the default' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));
     sessionHas({ connectable: false });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -198,7 +198,7 @@ describe('SessionTelegramSection', () => {
     sessionHas({ instructions: null });
     rerender(<SessionTelegramSection sessionId="s2" />);
     expect(
-      await screen.findByRole('checkbox', { name: 'Use the default', checked: true }),
+      await screen.findByRole('switch', { name: 'Use the default', checked: true }),
     ).toBeDefined();
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
   });

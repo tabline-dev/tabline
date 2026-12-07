@@ -9,6 +9,7 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { remoteHashOf } from '../workbench/view.ts';
+import { SessionSwitchRow } from './SessionSwitchRow.tsx';
 
 export const instructionsTakeEffect = 'Takes effect the next time the session starts.';
 export const ownBotLine = 'Uses your own Telegram bot (~/.claude/channels/telegram)';
@@ -51,17 +52,14 @@ function SessionInstructions({
   };
   return (
     <div className="session-telegram-instructions">
-      <label>
-        <input
-          type="checkbox"
-          checked={!ownText}
-          onChange={(event) => {
-            setOwnText(!event.target.checked);
-            if (event.target.checked && !useDefault) save(null);
-          }}
-        />{' '}
-        Use the default
-      </label>
+      <SessionSwitchRow
+        label="Use the default"
+        checked={!ownText}
+        onChange={(useDefaultChecked) => {
+          setOwnText(!useDefaultChecked);
+          if (useDefaultChecked && !useDefault) save(null);
+        }}
+      />
       {ownText && (
         <>
           <label className="session-telegram-field">

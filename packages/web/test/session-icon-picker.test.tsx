@@ -100,7 +100,6 @@ describe('SessionIconPicker', () => {
 
   it('removes the icon', async () => {
     const onChange = renderPicker('🦄');
-    expect(screen.getByText('Current icon: 🦄')).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Remove icon' }));
     expect(onChange).toHaveBeenCalledWith(null);
   });
@@ -108,6 +107,5 @@ describe('SessionIconPicker', () => {
   it('offers no removal while the session has no icon', () => {
     renderPicker();
     expect(screen.getByRole('button', { name: 'Remove icon' })).toHaveProperty('disabled', true);
-    expect(screen.getByText('No icon')).toBeDefined();
   });
 });

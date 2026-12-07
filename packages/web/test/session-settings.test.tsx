@@ -25,7 +25,9 @@ function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
 
 const gear = () => screen.getByRole('button', { name: 'Session settings of Fix login' });
 const threshold = () => screen.getByRole('spinbutton', { name: 'Pause threshold' });
-const pauseCheckbox = () => screen.getByRole('checkbox', { name: 'Pause when usage reaches' });
+const pauseSwitch = () => screen.getByRole('switch', { name: 'Pause when usage reaches' });
+const changeIcon = () => screen.getByRole('button', { name: 'Change icon' });
+const iconPage = () => document.querySelector('.session-icon-page');
 
 describe('SessionSettings', () => {
   it('opens a dialog from the gear and closes it with Escape, returning focus', async () => {
@@ -80,10 +82,10 @@ describe('SessionSettings', () => {
   it('turns the pause on at 80% by default and leaves it off until then', async () => {
     const props = renderSettings();
     await userEvent.click(gear());
-    expect(pauseCheckbox()).toHaveProperty('checked', false);
+    expect(pauseSwitch().getAttribute('aria-checked')).toBe('false');
     expect(threshold()).toHaveProperty('disabled', true);
     expect(threshold()).toHaveProperty('value', '80');
-    await userEvent.click(pauseCheckbox());
+    await userEvent.click(pauseSwitch());
     expect(props.onPauseAtPercentChange).toHaveBeenCalledWith(80);
   });
 
@@ -91,7 +93,7 @@ describe('SessionSettings', () => {
     const props = renderSettings({ pauseAtPercent: 90 });
     await userEvent.click(gear());
     expect(threshold()).toHaveProperty('value', '90');
-    await userEvent.click(pauseCheckbox());
+    await userEvent.click(pauseSwitch());
     expect(props.onPauseAtPercentChange).toHaveBeenCalledWith(null);
   });
 
@@ -198,12 +200,99 @@ describe('SessionSettings', () => {
 });
 
 describe('the icon in SessionSettings', () => {
-  it('passes a picked icon on and shows the one the session has', async () => {
+  it('shows the current icon on the Change icon button', async () => {
+    renderSettings({ icon: '🦄' });
+    await userEvent.click(gear());
+    expect(changeIcon().textContent).toBe('🦄');
+  });
+
+  it('opens the icon page from Change icon and moves focus to its first control', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    expect(iconPage()?.getAttribute('aria-hidden')).toBe('true');
+    await userEvent.click(changeIcon());
+    expect(iconPage()?.getAttribute('aria-hidden')).toBe('false');
+    expect(screen.getByText('Choose an icon')).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('switch', { name: 'Auto-send' })).toBeNull();
+  });
+
+  it('applies a chosen icon and returns to the settings with focus on Change icon', async () => {
+    const props = renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(changeIcon());
+    await userEvent.click(screen.getByRole('button', { name: /^Icon 2 / }));
+    expect(props.onIconChange).toHaveBeenCalledOnce();
+    expect(iconPage()?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('switch', { name: 'Auto-send' })).toBeDefined();
+    expect(document.activeElement).toBe(changeIcon());
+  });
+
+  it('goes back from the Back button without changing the icon', async () => {
+    const props = renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(changeIcon());
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(props.onIconChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(changeIcon());
+  });
+
+  it('goes back on Escape instead of closing the dialog', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(changeIcon());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Session settings' })).toBeDefined();
+    expect(document.activeElement).toBe(changeIcon());
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens on the settings page again after the dialog was closed on the icon page', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(changeIcon());
+    await userEvent.click(gear());
+    await userEvent.click(gear());
+    expect(iconPage()?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('removes the icon from the icon page and returns', async () => {
     const props = renderSettings({ icon: '🦄' });
     await userEvent.click(gear());
-    expect(screen.getByText('Current icon: 🦄')).toBeDefined();
+    await userEvent.click(changeIcon());
     await userEvent.click(screen.getByRole('button', { name: 'Remove icon' }));
     expect(props.onIconChange).toHaveBeenCalledWith(null);
+    expect(iconPage()?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('goes back on a swipe to the right of a touch', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(changeIcon());
+    const page = iconPage();
+    if (page === null) throw new Error('no icon page');
+    fireEvent.pointerDown(page, { pointerType: 'touch', clientX: 20, clientY: 100 });
+    fireEvent.pointerUp(page, { pointerType: 'touch', clientX: 140, clientY: 110 });
+    expect(page.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('stays on the icon page for a vertical drag', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(changeIcon());
+    const page = iconPage();
+    if (page === null) throw new Error('no icon page');
+    fireEvent.pointerDown(page, { pointerType: 'touch', clientX: 20, clientY: 100 });
+    fireEvent.pointerUp(page, { pointerType: 'touch', clientX: 90, clientY: 300 });
+    expect(page.getAttribute('aria-hidden')).toBe('false');
+  });
+
+  it('has no checkbox among its settings', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.getAllByRole('switch').length).toBe(2);
   });
 
   it('offers no icon without a session to hold it', async () => {

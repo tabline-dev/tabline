@@ -141,7 +141,7 @@ describe('session settings on an editor tab', () => {
   it('sets the pause threshold of the card from the session settings', async () => {
     renderTabs();
     await userEvent.click(gearOf('Rate limiter'));
-    await userEvent.click(screen.getByRole('checkbox', { name: 'Pause when usage reaches' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Pause when usage reaches' }));
     expect(client.updateCard).toHaveBeenCalledWith(1, { pauseAtPercent: 80 });
   });
 
@@ -217,6 +217,7 @@ describe('session settings on an editor tab', () => {
   it('gives the session of the card the picked icon', async () => {
     renderTabs();
     await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Change icon' }));
     await userEvent.click(screen.getByRole('button', { name: 'Icon 2 🧪' }));
     expect(client.setSessionIcon).toHaveBeenCalledWith('s1', '🧪');
   });
@@ -225,6 +226,7 @@ describe('session settings on an editor tab', () => {
     const ended = { ...runningSession, state: 'ended' } as Session;
     renderTabs(summaryOf(1, 'Rate limiter', ended, null));
     await userEvent.click(gearOf('Rate limiter'));
+    await userEvent.click(screen.getByRole('button', { name: 'Change icon' }));
     await userEvent.click(screen.getByRole('button', { name: 'Icon 1 🚀' }));
     expect(client.setSessionIcon).toHaveBeenCalledWith('s1', '🚀');
   });
