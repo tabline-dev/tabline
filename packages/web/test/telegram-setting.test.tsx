@@ -310,6 +310,15 @@ describe('TelegramSetting', () => {
     expect(await screen.findByText('Signed in as @ada · 1 session bot running')).toBeDefined();
     expect(screen.getByText('On')).toBeDefined();
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
+    const accountBlock = screen.getByRole('region', { name: 'Telegram account' });
+    expect(
+      within(accountBlock)
+        .getByRole('button', { name: 'Disconnect' })
+        .closest('.remote-block-head'),
+    ).not.toBeNull();
+    for (const name of ['Session bots', 'Reply instructions', 'Bot profile']) {
+      expect(screen.getByRole('region', { name }).classList.contains('remote-block')).toBe(true);
+    }
     const bots = screen.getByRole('region', { name: 'Session bots' });
     expect(
       within(bots)

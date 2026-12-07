@@ -351,7 +351,7 @@ describe('RelayServerSetting', () => {
       'Deploy the relay, later',
     ]);
     expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'Manage' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Server' })).toBeNull();
   });
 
   it('says the relay is on with its version and server, and keeps the form behind Edit', async () => {
@@ -364,11 +364,19 @@ describe('RelayServerSetting', () => {
     expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
     expect(screen.getByText('On')).toBeDefined();
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
-    const manage = screen.getByRole('region', { name: 'Manage' });
-    expect(within(manage).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
-    expect(within(manage).queryByRole('form', { name: 'Server settings' })).toBeNull();
-    await userEvent.click(within(manage).getByRole('button', { name: 'Edit' }));
-    expect(within(manage).getByRole('form', { name: 'Server settings' })).toBeDefined();
+    const server = screen.getByRole('region', { name: 'Server' });
+    expect(within(server).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
+    expect(within(server).queryByRole('form', { name: 'Server settings' })).toBeNull();
+    const edit = within(server).getByRole('button', { name: 'Edit' });
+    expect(edit.closest('.remote-block-head')?.parentElement).toBe(server);
+    await userEvent.click(edit);
+    expect(within(server).getByRole('form', { name: 'Server settings' })).toBeDefined();
+    const relay = screen.getByRole('region', { name: 'Relay' });
+    expect(
+      within(relay)
+        .getByRole('button', { name: 'Remove from server' })
+        .closest('.remote-block-head'),
+    ).not.toBeNull();
   });
 
   it('calls a failed deploy a problem and names the step it failed at', async () => {

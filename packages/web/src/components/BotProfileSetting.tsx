@@ -310,7 +310,6 @@ export function BotProfileSetting() {
         });
       }}
     >
-      <p className="session-settings-heading">Bot profile</p>
       <div className="telegram-field">
         <label>
           Bot name

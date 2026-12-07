@@ -58,7 +58,8 @@ function CategoryTree<Category extends string>({
         const status = statuses?.[category];
         const classes = [
           'category-tree-item',
-          isSelected ? 'category-tree-item-selected' : '',
+          'side-nav-item',
+          isSelected ? 'category-tree-item-selected side-nav-item-current' : '',
           matched !== null && !matched.has(category) ? 'category-tree-item-unmatched' : '',
         ];
         return (

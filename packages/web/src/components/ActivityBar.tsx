@@ -77,7 +77,11 @@ export function ActivityBar({
           <button
             key={name}
             type="button"
-            className="activity-item"
+            className={
+              name === view
+                ? 'activity-item side-nav-item side-nav-item-current'
+                : 'activity-item side-nav-item'
+            }
             title={title}
             aria-label={badged ? `${title}, ${String(waitingCount)} need you` : title}
             aria-current={name === view ? 'page' : undefined}
@@ -102,7 +106,7 @@ export function ActivityBar({
       {phone && onOpenPicker !== undefined && (
         <button
           type="button"
-          className="activity-item"
+          className="activity-item side-nav-item"
           title="Open a card"
           aria-label="Open a card"
           onClick={onOpenPicker}

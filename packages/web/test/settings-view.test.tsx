@@ -128,6 +128,21 @@ describe('SettingsView', () => {
     expect(sectionTitles()).toEqual(['Appearance']);
   });
 
+  it('marks the chosen category with the same current-item look as the activity bar', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const current = () =>
+      within(tree())
+        .getAllByRole('treeitem')
+        .filter((item) => item.classList.contains('side-nav-item-current'))
+        .map((item) => item.textContent);
+    expect(current()).toEqual(['Appearance']);
+    for (const item of within(tree()).getAllByRole('treeitem')) {
+      expect(item.classList.contains('side-nav-item')).toBe(true);
+    }
+    await userEvent.click(category('Layout'));
+    expect(current()).toEqual(['Layout']);
+  });
+
   it('shows the category the address names', () => {
     openCategory('projects');
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
@@ -224,9 +239,9 @@ describe('SettingsView', () => {
     expect(
       within(theme)
         .getAllByRole('radio')
-        .map((radio) => radio.closest('.theme-card')?.textContent),
+        .map((radio) => radio.closest('.choice-card')?.textContent),
     ).toEqual(['System', 'Light', 'Dark']);
-    for (const preview of theme.querySelectorAll('.theme-card-frame')) {
+    for (const preview of theme.querySelectorAll('.choice-card-frame')) {
       expect(preview.getAttribute('aria-hidden')).toBe('true');
     }
     await userEvent.click(within(theme).getByText('Light'));
@@ -406,18 +421,81 @@ describe('SettingsView', () => {
 
   it('dictates in the browser language by default and remembers the chosen language', async () => {
     render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
-    const language = within(group('Appearance')).getByRole<HTMLSelectElement>('combobox', {
+    const language = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Dictation language',
     });
+    const radio = (name: string) => within(language).getByRole<HTMLInputElement>('radio', { name });
     expect(
       within(language)
-        .getAllByRole('option')
-        .map((option) => option.textContent),
-    ).toEqual(['Same as the browser', 'Русский', 'English']);
-    expect(language.value).toBe('browser');
-    await userEvent.selectOptions(language, 'Русский');
+        .getAllByRole('radio')
+        .map((option) => option.closest('.choice-card')?.querySelector('.choice-card-name')),
+    ).toEqual(
+      ['Same as the browser', 'Русский', 'English'].map((name) =>
+        within(language).getByText(name, { selector: '.choice-card-name' }),
+      ),
+    );
+    expect(radio('Same as the browser').checked).toBe(true);
+    expect(radio('Русский').closest('.choice-card')?.getAttribute('lang')).toBe('ru-RU');
+    await userEvent.click(radio('Русский'));
     expect(localStorage.getItem('tracker.dictationLanguage')).toBe('ru-RU');
-    expect(language.value).toBe('ru-RU');
+    expect(radio('Русский').checked).toBe(true);
+  });
+
+  it('draws every choice between options as preview cards in its own radio group', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const appearance = group('Appearance');
+    for (const name of [
+      'Theme',
+      'Text size',
+      'Terminal colors',
+      'Terminal scroll speed',
+      'Dictation language',
+    ]) {
+      const choice = within(appearance).getByRole('radiogroup', { name });
+      const radios = within(choice).getAllByRole('radio');
+      expect(radios.length).toBeGreaterThan(1);
+      for (const radio of radios) {
+        const card = radio.closest('.choice-card');
+        expect(card?.querySelector('.choice-card-frame')?.getAttribute('aria-hidden')).toBe('true');
+        expect(card?.querySelector('.choice-card-frame')?.childElementCount).toBeGreaterThan(0);
+      }
+    }
+    expect(within(appearance).queryByRole('combobox')).toBeNull();
+  });
+
+  it('shows each text size as Aa at that size', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const size = within(group('Appearance')).getByRole('radiogroup', { name: 'Text size' });
+    const samples = [...size.querySelectorAll<HTMLElement>('.text-size-sample')];
+    expect(samples.map((sample) => sample.textContent)).toEqual(['Aa', 'Aa', 'Aa']);
+    const pixels = samples.map((sample) => Number.parseFloat(sample.style.fontSize));
+    expect(pixels[0]).toBeLessThan(pixels[1] ?? 0);
+    expect(pixels[1]).toBeLessThan(pixels[2] ?? 0);
+  });
+
+  it('paints the system terminal card in the colours of the GNOME Terminal profile', () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const colors = within(group('Appearance')).getByRole('radiogroup', {
+      name: 'Terminal colors',
+    });
+    const system = within(colors)
+      .getByRole('radio', { name: 'System terminal' })
+      .closest('.choice-card')
+      ?.querySelector<HTMLElement>('.terminal-preview');
+    expect(system?.style.getPropertyValue('--preview-terminal-background')).toBe('#300a24');
+  });
+
+  it('changes a choice with the arrow keys like any radio group', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    const speed = within(group('Appearance')).getByRole('radiogroup', {
+      name: 'Terminal scroll speed',
+    });
+    within(speed).getByRole('radio', { name: 'Normal' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(localStorage.getItem('tracker.scrollSpeed')).toBe('fast');
+    expect(within(speed).getByRole<HTMLInputElement>('radio', { name: 'Fast' }).checked).toBe(true);
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(localStorage.getItem('tracker.scrollSpeed')).toBe('slow');
   });
 
   it('says where the dictated audio goes', () => {

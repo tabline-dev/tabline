@@ -114,7 +114,7 @@ describe('the Remote access category', () => {
     expect(screen.getByText('Not set up')).toBeDefined();
     expect(screen.getByText('This board opens only on this machine')).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
   });
 
   it('shows it is on with the address, the devices and the switch, and asks for nothing', async () => {
@@ -133,6 +133,26 @@ describe('the Remote access category', () => {
     expect(screen.getByRole('switch', { name: 'Remote access' }).getAttribute('aria-checked')).toBe(
       'true',
     );
+  });
+
+  it('groups a working setup into blocks that name what each one is for', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
+    render(<RemoteTab />);
+    const connection = await screen.findByRole('region', { name: 'Connection' });
+    expect(connection.getAttribute('aria-describedby')).not.toBeNull();
+    expect(
+      within(connection).getByRole('switch', { name: 'Remote access' }).closest('.remote-block'),
+    ).toBe(connection);
+    const devices = screen.getByRole('region', { name: 'Paired devices' });
+    expect(within(devices).getByText('Phones and browsers that can open this board.').id).toBe(
+      devices.getAttribute('aria-describedby'),
+    );
+    const add = within(devices).getByRole('button', { name: 'Add a device' });
+    expect(add.closest('.remote-block-head')?.parentElement).toBe(devices);
+    expect(devices.querySelector('.remote-block-icon')?.getAttribute('aria-hidden')).toBe('true');
+    expect(await within(devices).findByText('iPhone Safari')).toBeDefined();
+    expect(screen.queryByText('Manage')).toBeNull();
   });
 
   it('explains the switch once, in its hint and not again as a tooltip', async () => {
@@ -227,7 +247,7 @@ describe('the Remote access category', () => {
     render(<RemoteTab />);
     expect(await screen.findByText(/managed on the board's own machine/)).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
     expect(listDevices).not.toHaveBeenCalled();
     await userEvent.click(category('Your own server'));
     const ownServer = screen.getByRole('region', { name: 'Your own server' });

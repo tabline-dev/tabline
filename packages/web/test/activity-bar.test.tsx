@@ -26,6 +26,16 @@ describe('ActivityBar', () => {
     );
   });
 
+  it('draws the current view with the shared current-item look of the side lists', () => {
+    render(<ActivityBar view="remote" waitingCount={0} onSelect={vi.fn()} />);
+    const remote = screen.getByRole('button', { name: 'Remote' });
+    expect(remote.classList.contains('side-nav-item')).toBe(true);
+    expect(remote.classList.contains('side-nav-item-current')).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Settings' }).classList.contains('side-nav-item-current'),
+    ).toBe(false);
+  });
+
   it('switches to the remote view from its own icon', async () => {
     const onSelect = vi.fn();
     render(<ActivityBar view="sessions" waitingCount={0} onSelect={onSelect} />);

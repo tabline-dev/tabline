@@ -13,8 +13,10 @@ import { Row } from './Page.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import {
   type HealthReport,
-  ManageBlock,
+  RemoteBlock,
+  RemoteBlocks,
   RemoteTabHeader,
+  remoteBlockIcons,
   SetupChecklist,
   useHealthReport,
 } from './RemoteTab.tsx';
@@ -136,53 +138,64 @@ export function RemoteAccessSetting({
   return (
     <>
       {header}
-      {steps !== null && (
-        <SetupChecklist
-          steps={steps}
-          labels={accessStepLabels}
-          detailOf={(step) => (
-            <AccessStepDetail
-              step={step}
-              status={status}
-              pending={pending}
-              connect={() => {
-                switchTo(true);
-              }}
-            />
-          )}
-        />
-      )}
+      <RemoteBlocks>
+        {steps !== null && (
+          <SetupChecklist
+            steps={steps}
+            labels={accessStepLabels}
+            detailOf={(step) => (
+              <AccessStepDetail
+                step={step}
+                status={status}
+                pending={pending}
+                connect={() => {
+                  switchTo(true);
+                }}
+              />
+            )}
+          />
+        )}
+        {status.configured && status.relayUrl !== null && (
+          <>
+            <RemoteBlock
+              title="Connection"
+              description="The address your devices open and the tunnel that carries it."
+              icon={remoteBlockIcons.connection}
+            >
+              <Row
+                label="Board address"
+                hint={<span className="remote-address">{status.relayUrl}</span>}
+              >
+                <a
+                  className="remote-link-button"
+                  href={status.relayUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open
+                </a>
+                <CopyButton text={status.relayUrl} />
+              </Row>
+              <Row
+                label="Remote access"
+                hint="Keep a tunnel to the relay open while the board runs"
+              >
+                <Switch
+                  label="Remote access"
+                  labelShown={false}
+                  checked={status.enabled}
+                  onChange={switchTo}
+                />
+              </Row>
+            </RemoteBlock>
+            <RemoteDevices onCount={setDeviceCount} />
+          </>
+        )}
+      </RemoteBlocks>
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
-      )}
-      {status.configured && status.relayUrl !== null && (
-        <ManageBlock>
-          <Row
-            label="Board address"
-            hint={<span className="remote-address">{status.relayUrl}</span>}
-          >
-            <a
-              className="remote-link-button"
-              href={status.relayUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Open
-            </a>
-            <CopyButton text={status.relayUrl} />
-          </Row>
-          <Row label="Remote access" hint="Keep a tunnel to the relay open while the board runs">
-            <Switch
-              label="Remote access"
-              labelShown={false}
-              checked={status.enabled}
-              onChange={switchTo}
-            />
-          </Row>
-          <RemoteDevices onCount={setDeviceCount} />
-        </ManageBlock>
       )}
     </>
   );

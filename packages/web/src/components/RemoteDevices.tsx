@@ -7,6 +7,7 @@ import { permissionSummaryOf } from '../workbench/device-access.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
 import { useNow } from './DevicePairing.tsx';
 import { type DeviceDialogMode, DevicePermissionsDialog } from './DevicePermissionsDialog.tsx';
+import { RemoteBlock, remoteBlockIcons } from './RemoteTab.tsx';
 
 export const devicesPollMs = 3000;
 
@@ -105,9 +106,11 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
   const { error, pending, perform } = useAction();
   const { now } = useNow(60_000);
   return (
-    <section aria-label="Devices" className="remote-devices">
-      <div className="remote-sub-head">
-        <h4 className="remote-sub-title">Devices</h4>
+    <RemoteBlock
+      title="Paired devices"
+      description="Phones and browsers that can open this board."
+      icon={remoteBlockIcons.devices}
+      actions={
         <button
           type="button"
           className="button-primary"
@@ -117,7 +120,8 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
         >
           Add a device
         </button>
-      </div>
+      }
+    >
       {devices === null ? (
         <p className="muted">{loadError ?? 'Loading…'}</p>
       ) : devices.length === 0 ? (
@@ -163,6 +167,6 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
           }}
         />
       )}
-    </section>
+    </RemoteBlock>
   );
 }

@@ -10,11 +10,7 @@ import {
   textSizes,
   themes,
 } from '../workbench/appearance.ts';
-import {
-  type DictationLanguage,
-  dictationLanguages,
-  parseDictationLanguage,
-} from '../workbench/dictation.ts';
+import { type DictationLanguage, dictationLanguages } from '../workbench/dictation.ts';
 import { defaultPaneLayout } from '../workbench/pane-layout.ts';
 import {
   dictationLanguageSetting,
@@ -39,9 +35,19 @@ import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.t
 import { type SettingsCategory, settingsAddress, settingsCategories } from '../workbench/view.ts';
 import { AddProjectForm } from './AddProjectForm.tsx';
 import { CategoryEditor } from './CategoryEditor.tsx';
+import { type ChoiceCardShape, ChoiceCards } from './ChoiceCards.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { EmptyLine } from './Page.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
+import {
+  DictationPreview,
+  ScrollSpeedPreview,
+  TerminalPreview,
+  TextSizePreview,
+  ThemePreview,
+  unknownTerminalColors,
+  xtermDefaultColors,
+} from './SettingPreviews.tsx';
 import { settingsCategoryIcons } from './SettingsCategoryIcons.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
@@ -73,128 +79,59 @@ function SettingNote({ children }: { readonly children: ReactNode }) {
   return <p className="setting-note">{children}</p>;
 }
 
-interface SegmentedChoiceProps<T extends string> {
-  readonly name: string;
-  readonly ids: SettingIds;
-  readonly options: readonly T[];
-  readonly labels: Readonly<Record<T, string>>;
-  readonly setting: StoredSetting<T>;
-  readonly unavailable?: UnavailableOption<T> | null;
-  readonly note?: string | null;
-}
-
 interface UnavailableOption<T extends string> {
   readonly option: T;
   readonly instead: T;
   readonly reason: string;
 }
 
-function SegmentedChoice<T extends string>({
+interface CardChoiceProps<T extends string> {
+  readonly name: string;
+  readonly ids: SettingIds;
+  readonly shape: ChoiceCardShape;
+  readonly options: readonly T[];
+  readonly labels: Readonly<Record<T, string>>;
+  readonly setting: StoredSetting<T>;
+  readonly previewOf: (option: T) => ReactNode;
+  readonly languageOf?: (option: T) => string | undefined;
+  readonly unavailable?: UnavailableOption<T> | null;
+  readonly note?: string | null;
+}
+
+function CardChoice<T extends string>({
   name,
   ids,
+  shape,
   options,
   labels,
   setting,
+  previewOf,
+  languageOf,
   unavailable = null,
   note = null,
-}: SegmentedChoiceProps<T>) {
+}: CardChoiceProps<T>) {
   const stored = useStoredSetting(setting);
   const chosen = stored === unavailable?.option ? unavailable.instead : stored;
   const shownNote = unavailable?.reason ?? note;
   return (
     <>
-      <div
-        className="segmented"
-        role="radiogroup"
-        aria-labelledby={ids.labelId}
-        aria-describedby={ids.descriptionId}
-      >
-        {options.map((option) => (
-          <label key={option} className="segment">
-            <input
-              type="radio"
-              name={name}
-              value={option}
-              checked={option === chosen}
-              disabled={option === unavailable?.option}
-              onChange={() => {
-                setting.write(option);
-              }}
-            />
-            <span>{labels[option]}</span>
-          </label>
-        ))}
-      </div>
+      <ChoiceCards
+        name={name}
+        labelledBy={ids.labelId}
+        describedBy={ids.descriptionId}
+        shape={shape}
+        options={options}
+        labels={labels}
+        chosen={chosen}
+        unavailable={unavailable?.option ?? null}
+        previewOf={previewOf}
+        onChoose={(option) => {
+          setting.write(option);
+        }}
+        {...(languageOf === undefined ? {} : { languageOf })}
+      />
       {shownNote !== null && <SettingNote>{shownNote}</SettingNote>}
     </>
-  );
-}
-
-function ThemePreview({ look }: { readonly look: Exclude<Theme, 'system'> }) {
-  return (
-    <span className="theme-preview" data-look={look}>
-      <span className="theme-preview-side">
-        <span className="theme-preview-dots" />
-        <span className="theme-preview-line" />
-        <span className="theme-preview-line" />
-        <span className="theme-preview-line" />
-      </span>
-      <span className="theme-preview-main">
-        <span className="theme-preview-head">
-          <span className="theme-preview-line" />
-          <span className="theme-preview-accent" />
-        </span>
-        <span className="theme-preview-block" />
-      </span>
-    </span>
-  );
-}
-
-function ThemeChoice({ ids }: { readonly ids: SettingIds }) {
-  const chosen = useStoredSetting(themeSetting);
-  return (
-    <div
-      className="theme-choice"
-      role="radiogroup"
-      aria-labelledby={ids.labelId}
-      aria-describedby={ids.descriptionId}
-    >
-      {themes.map((theme) => (
-        <label key={theme} className="theme-card">
-          <input
-            type="radio"
-            className="theme-card-input"
-            name="theme"
-            value={theme}
-            checked={theme === chosen}
-            onChange={() => {
-              themeSetting.write(theme);
-            }}
-          />
-          <span className="theme-card-frame" aria-hidden="true">
-            {theme === 'system' ? (
-              <span className="theme-preview-split">
-                <ThemePreview look="light" />
-                <ThemePreview look="dark" />
-              </span>
-            ) : (
-              <ThemePreview look={theme} />
-            )}
-            <svg
-              className="theme-card-check"
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              aria-hidden="true"
-            >
-              <circle cx="9" cy="9" r="9" />
-              <path d="m5.5 9.2 2.3 2.3 4.7-4.8" />
-            </svg>
-          </span>
-          <span className="theme-card-name">{themeLabels[theme]}</span>
-        </label>
-      ))}
-    </div>
   );
 }
 
@@ -214,13 +151,25 @@ const systemTerminalUnreadable = 'Could not read the system terminal profile. Tr
 
 function TerminalColorsSetting({ ids }: { readonly ids: SettingIds }) {
   const systemTerminalTheme = useSystemTerminalTheme();
+  const systemColors =
+    systemTerminalTheme.status === 'ready' && systemTerminalTheme.theme.source !== 'none'
+      ? {
+          background: systemTerminalTheme.theme.background,
+          foreground: systemTerminalTheme.theme.foreground,
+          palette: systemTerminalTheme.theme.palette.slice(1, 7),
+        }
+      : unknownTerminalColors;
   return (
-    <SegmentedChoice
+    <CardChoice
       name="terminal-colors"
       ids={ids}
+      shape="wide"
       options={terminalLooks}
       labels={terminalLookLabels}
       setting={terminalLookSetting}
+      previewOf={(look) => (
+        <TerminalPreview colors={look === 'system' ? systemColors : xtermDefaultColors} />
+      )}
       unavailable={
         systemTerminalTheme.status === 'ready' && systemTerminalTheme.theme.source === 'none'
           ? noSystemTerminal
@@ -241,27 +190,18 @@ const dictationPrivacy =
   'Chrome and Edge send the audio to their speech service; Safari may recognise on the device.';
 
 function DictationLanguageSetting({ ids }: { readonly ids: SettingIds }) {
-  const chosen = useStoredSetting(dictationLanguageSetting);
   return (
     <>
-      <select
-        aria-labelledby={ids.labelId}
-        aria-describedby={ids.descriptionId}
-        value={chosen}
-        onChange={(event) => {
-          dictationLanguageSetting.write(parseDictationLanguage(event.target.value));
-        }}
-      >
-        {dictationLanguages.map((language) => (
-          <option
-            key={language}
-            value={language}
-            lang={language === 'browser' ? undefined : language}
-          >
-            {dictationLanguageLabels[language]}
-          </option>
-        ))}
-      </select>
+      <CardChoice
+        name="dictation-language"
+        ids={ids}
+        shape="tile"
+        options={dictationLanguages}
+        labels={dictationLanguageLabels}
+        setting={dictationLanguageSetting}
+        previewOf={(language) => <DictationPreview language={language} />}
+        languageOf={(language) => (language === 'browser' ? undefined : language)}
+      />
       <SettingNote>{dictationPrivacy}</SettingNote>
     </>
   );
@@ -394,24 +334,38 @@ function settingControlsOf({
   notifications,
 }: SettingsViewProps): SettingControls {
   return {
-    theme: (ids) => <ThemeChoice ids={ids} />,
+    theme: (ids) => (
+      <CardChoice
+        name="theme"
+        ids={ids}
+        shape="wide"
+        options={themes}
+        labels={themeLabels}
+        setting={themeSetting}
+        previewOf={(theme) => <ThemePreview theme={theme} />}
+      />
+    ),
     'text-size': (ids) => (
-      <SegmentedChoice
+      <CardChoice
         name="text-size"
         ids={ids}
+        shape="tile"
         options={textSizes}
         labels={textSizeLabels}
         setting={textSizeSetting}
+        previewOf={(size) => <TextSizePreview size={size} />}
       />
     ),
     'terminal-colors': (ids) => <TerminalColorsSetting ids={ids} />,
     'scroll-speed': (ids) => (
-      <SegmentedChoice
+      <CardChoice
         name="scroll-speed"
         ids={ids}
+        shape="tile"
         options={scrollSpeeds}
         labels={scrollSpeedLabels}
         setting={scrollSpeedSetting}
+        previewOf={(speed) => <ScrollSpeedPreview speed={speed} />}
       />
     ),
     'dictation-language': (ids) => <DictationLanguageSetting ids={ids} />,

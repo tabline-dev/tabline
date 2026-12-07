@@ -26,11 +26,12 @@ import {
 } from '../workbench/remote-status.ts';
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
-import { Row } from './Page.tsx';
 import {
   type HealthReport,
-  ManageBlock,
+  RemoteBlock,
+  RemoteBlocks,
   RemoteTabHeader,
+  remoteBlockIcons,
   SetupChecklist,
   useHealthReport,
 } from './RemoteTab.tsx';
@@ -338,10 +339,11 @@ function SessionBots({
     </ul>
   );
   return (
-    <section aria-label="Session bots" className="remote-bots">
-      <div className="remote-sub-head">
-        <h4 className="remote-sub-title">Session bots</h4>
-      </div>
+    <RemoteBlock
+      title="Session bots"
+      description="Each session talks to you through a Telegram bot of its own."
+      icon={remoteBlockIcons.bots}
+    >
       {bots.length === 0 && <p className="muted">No session has a bot yet.</p>}
       {live.length > 0 && rows(live)}
       {ended.length > 0 && (
@@ -354,7 +356,63 @@ function SessionBots({
         Sessions started from the board get a bot of their own. To add one to a running session,
         open its session settings and choose Connect bot.
       </p>
-    </section>
+    </RemoteBlock>
+  );
+}
+
+const accountDescription = 'The account the board signs in with to create a bot for each session.';
+
+function AccountBlock({
+  account,
+  onStatus,
+}: {
+  readonly account: TelegramAccountSummary | null;
+  readonly onStatus: StatusChange;
+}) {
+  const { error, pending, perform } = useAction();
+  return (
+    <RemoteBlock
+      title="Telegram account"
+      description={accountDescription}
+      icon={remoteBlockIcons.account}
+      actions={
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            perform(async () => {
+              onStatus(await disconnectTelegram());
+            });
+          }}
+        >
+          Disconnect
+        </button>
+      }
+    >
+      <p className="remote-block-fact">{signedInLine(account)}</p>
+      <ErrorLine error={error} />
+    </RemoteBlock>
+  );
+}
+
+function SharedBotBlocks() {
+  return (
+    <>
+      <RemoteBlock
+        title="Reply instructions"
+        description="What every session is told about answering you in Telegram."
+        icon={remoteBlockIcons.instructions}
+      >
+        <ReplyInstructions />
+      </RemoteBlock>
+      <RemoteBlock
+        title="Bot profile"
+        description="The name, description and commands every session bot shows in Telegram."
+        icon={remoteBlockIcons.profile}
+      >
+        <BotProfileSetting />
+      </RemoteBlock>
+    </>
   );
 }
 
@@ -368,14 +426,11 @@ function SignedIn({
   readonly onReload: () => void;
 }) {
   return (
-    <ManageBlock>
-      <Row label={signedInLine(status.account)}>
-        <DisconnectButton onStatus={onStatus} />
-      </Row>
+    <>
+      <AccountBlock account={status.account} onStatus={onStatus} />
       <SessionBots bots={status.sessionBots} manageable onChange={onReload} />
-      <ReplyInstructions />
-      <BotProfileSetting />
-    </ManageBlock>
+      <SharedBotBlocks />
+    </>
   );
 }
 
@@ -384,12 +439,18 @@ const boardMachineOnly = "Sign in or disconnect Telegram on the board's own mach
 function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) {
   if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
-    <>
-      <Row label={signedInLine(status.account)} hint={boardMachineOnly} />
+    <RemoteBlocks>
+      <RemoteBlock
+        title="Telegram account"
+        description={accountDescription}
+        icon={remoteBlockIcons.account}
+      >
+        <p className="remote-block-fact">{signedInLine(status.account)}</p>
+        <p className="muted">{boardMachineOnly}</p>
+      </RemoteBlock>
       <SessionBots bots={status.sessionBots} manageable={false} onChange={() => undefined} />
-      <ReplyInstructions />
-      <BotProfileSetting />
-    </>
+      <SharedBotBlocks />
+    </RemoteBlocks>
   );
 }
 
@@ -546,7 +607,7 @@ function TelegramTab({
   const steps = telegramSetupOf(status);
   const signInCurrent = steps?.some((step) => step.id === 'sign-in' && step.state === 'current');
   return (
-    <>
+    <RemoteBlocks>
       {steps !== null && (
         <SetupChecklist
           steps={steps}
@@ -574,7 +635,7 @@ function TelegramTab({
       {status.state === 'signed-in' && (
         <SignedIn status={status} onStatus={onStatus} onReload={onReload} />
       )}
-    </>
+    </RemoteBlocks>
   );
 }
 
