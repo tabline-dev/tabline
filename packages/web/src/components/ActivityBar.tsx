@@ -77,6 +77,7 @@ export function ActivityBar({
           <button
             key={name}
             type="button"
+            data-tour={`activity-${name}`}
             className={
               name === view
                 ? 'activity-item side-nav-item side-nav-item-current'
@@ -107,6 +108,7 @@ export function ActivityBar({
         <button
           type="button"
           className="activity-item side-nav-item"
+          data-tour="activity-open"
           title="Open a card"
           aria-label="Open a card"
           onClick={onOpenPicker}

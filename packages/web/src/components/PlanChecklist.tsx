@@ -188,6 +188,8 @@ export function PlanChecklist({
   highlight = null,
 }: PlanChecklistProps) {
   const shown = stepsInOrder(items, order, sessionPaused);
+  const firstWaitingStepId =
+    items.find((item) => !item.done && item.startedAt === null)?.id ?? null;
   const groupOf = (item: PlanItem) => stepGroupOf(item, order, sessionPaused);
   const sameGroup = (index: number, other: PlanItem | undefined) => {
     const moving = shown[index];
@@ -273,6 +275,7 @@ export function PlanChecklist({
         label="New step"
         placeholder="Add a step"
         submitLabel="Add step"
+        tourTarget="add-step"
         cleanText={singleLine}
         onAdd={onAdd}
         onUpload={onUpload}
@@ -293,6 +296,7 @@ export function PlanChecklist({
                 <button
                   type="button"
                   className="send-button"
+                  data-tour={item.id === firstWaitingStepId ? 'send-step' : undefined}
                   aria-label={`Send step ${item.text} to the session`}
                   aria-disabled={!sendable}
                   title={sendable ? 'Send to the session' : unsendableReason}

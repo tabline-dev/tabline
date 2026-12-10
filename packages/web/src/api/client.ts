@@ -34,6 +34,7 @@ import type {
   StaleSessionsRestart,
   TelegramBotProfile,
   TelegramStatus,
+  TourState,
   UsageSnapshot,
 } from '@tracker/core/types';
 import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
@@ -141,6 +142,22 @@ export interface SpaceChanges {
 }
 
 const spacePath = (spaceId: number) => `/api/spaces/${String(spaceId)}`;
+
+export function getTour(): Promise<TourState> {
+  return request('GET', '/api/tour') as Promise<TourState>;
+}
+
+export function saveWelcomeDismissed(dismissed: boolean): Promise<TourState> {
+  return request('PUT', '/api/tour/welcome', { dismissed }) as Promise<TourState>;
+}
+
+export function startTourDemo(): Promise<TourState> {
+  return request('POST', '/api/tour/demo') as Promise<TourState>;
+}
+
+export function removeTourDemo(): Promise<TourState> {
+  return request('DELETE', '/api/tour/demo') as Promise<TourState>;
+}
 
 export function listSpaces(): Promise<readonly Space[]> {
   return request('GET', '/api/spaces') as Promise<readonly Space[]>;

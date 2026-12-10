@@ -16,13 +16,12 @@ const dim = (text: string) => `\u001b[2m${text}\u001b[22m`;
 const accent = (text: string) => `\u001b[38;5;173m${text}\u001b[39m`;
 
 const greeting = [
-  accent('╭────────────────────────────────────────────────╮'),
-  `${accent('│')} ${accent('✻')} Demo session                                 ${accent('│')}`,
-  `${accent('│')}   ${dim('A stand-in for Claude Code on the tour.')}      ${accent('│')}`,
-  `${accent('│')}   ${dim('It needs no login and spends no usage.')}       ${accent('│')}`,
-  accent('╰────────────────────────────────────────────────╯'),
+  `${accent('✻')} Demo session`,
+  dim('  A stand-in for Claude Code on the tour.'),
+  dim('  It needs no login and spends no usage.'),
   '',
-  'Send me a step from the plan and watch it get checked off.',
+  'Send me a step from the plan and watch it',
+  'get checked off.',
   '',
 ].join('\n');
 

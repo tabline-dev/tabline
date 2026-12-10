@@ -10,7 +10,15 @@ export interface Size {
   readonly height: number;
 }
 
-export type PopoverSide = 'below' | 'above' | 'right' | 'left' | 'inside' | 'center';
+export type PopoverSide =
+  | 'below'
+  | 'above'
+  | 'right'
+  | 'left'
+  | 'inside'
+  | 'center'
+  | 'docked-top'
+  | 'docked-bottom';
 
 export interface PopoverPlacement {
   readonly side: PopoverSide;
@@ -34,10 +42,29 @@ export function cutoutOf(target: Box, viewport: Size): Box {
   return { top, left, width: right - left, height: bottom - top };
 }
 
+function dockedPlacement(
+  cutout: Box,
+  popover: Size,
+  viewport: Size,
+  left: number,
+): PopoverPlacement | null {
+  const bottom = cutout.top + cutout.height;
+  const dockedTop = viewport.height - viewportMargin - popover.height;
+  if (cutout.top + cutout.height / 2 < viewport.height / 2) {
+    return dockedTop >= bottom + popoverGap
+      ? { side: 'docked-bottom', top: dockedTop, left }
+      : null;
+  }
+  return viewportMargin + popover.height + popoverGap <= cutout.top
+    ? { side: 'docked-top', top: viewportMargin, left }
+    : null;
+}
+
 export function popoverPlacement(
   cutout: Box | null,
   popover: Size,
   viewport: Size,
+  docked = false,
 ): PopoverPlacement {
   const highestLeft = viewport.width - viewportMargin - popover.width;
   const highestTop = viewport.height - viewportMargin - popover.height;
@@ -49,6 +76,8 @@ export function popoverPlacement(
       left: centredLeft,
     };
   }
+  const dockedAt = docked ? dockedPlacement(cutout, popover, viewport, centredLeft) : null;
+  if (dockedAt !== null) return dockedAt;
   const bottom = cutout.top + cutout.height;
   const right = cutout.left + cutout.width;
   const alignedLeft = clamped(

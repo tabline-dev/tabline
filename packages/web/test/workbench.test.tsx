@@ -52,6 +52,10 @@ const client = vi.hoisted(() => ({
   getRelayServer: vi.fn(() => new Promise(() => undefined)),
   listSshKeys: vi.fn(() => new Promise(() => undefined)),
   listDevices: vi.fn(() => new Promise(() => undefined)),
+  getTour: vi.fn(),
+  saveWelcomeDismissed: vi.fn(),
+  startTourDemo: vi.fn(),
+  removeTourDemo: vi.fn(),
 }));
 const systemTheme = vi.hoisted(() => ({
   startLoadingSystemTerminalTheme: vi.fn(),
@@ -181,6 +185,7 @@ const stubGrantedNotifications = () => {
 describe('Workbench', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getTour.mockResolvedValue({ welcomeDismissed: true, demo: null });
     client.getAccess.mockResolvedValue(fullAccessView);
     client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
@@ -1016,6 +1021,7 @@ describe('Workbench views', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getTour.mockResolvedValue({ welcomeDismissed: true, demo: null });
     client.getAccess.mockResolvedValue(fullAccessView);
     client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);
@@ -1092,6 +1098,68 @@ describe('Workbench views', () => {
     expect(
       screen.getByText('This device starts sessions only in /home/someone/work.'),
     ).toBeDefined();
+  });
+
+  it('welcomes a full-access device on its first visit and walks it to the demo card', async () => {
+    client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
+    client.startTourDemo.mockResolvedValue({
+      welcomeDismissed: false,
+      demo: { spaceId: 1, cardId: 1 },
+    });
+    render(<Workbench />);
+    await cardsLoaded();
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to tracker' });
+    await userEvent.click(within(welcome).getByRole('button', { name: 'Take the tour' }));
+    expect(client.startTourDemo).toHaveBeenCalledOnce();
+    expect(await screen.findByRole('heading', { name: 'Your demo session' })).toBeDefined();
+    await waitFor(() => {
+      expect(window.location.hash).toBe('#card/1');
+    });
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('heading', { name: 'Your demo session' })).toBeNull();
+  });
+
+  it('shows the welcome again on the next visit after Not now', async () => {
+    client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
+    const first = render(<Workbench />);
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to tracker' });
+    await userEvent.click(within(welcome).getByRole('button', { name: 'Not now' }));
+    expect(screen.queryByRole('dialog', { name: 'Welcome to tracker' })).toBeNull();
+    expect(client.saveWelcomeDismissed).not.toHaveBeenCalled();
+    first.unmount();
+    render(<Workbench />);
+    expect(await screen.findByRole('dialog', { name: 'Welcome to tracker' })).toBeDefined();
+  });
+
+  it('does not welcome a board where the welcome was dismissed', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    await waitFor(() => {
+      expect(client.getTour).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('dialog', { name: 'Welcome to tracker' })).toBeNull();
+  });
+
+  it('never welcomes a limited device nor asks the board about the tour', async () => {
+    client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
+    client.getAccess.mockResolvedValue({
+      viewer: 'remote',
+      permissions: { ...fullAccessView.permissions, access: 'limited' },
+    });
+    render(<Workbench />);
+    await cardsLoaded();
+    await waitFor(() => {
+      expect(client.getAccess).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('dialog', { name: 'Welcome to tracker' })).toBeNull();
+    expect(client.getTour).not.toHaveBeenCalled();
+  });
+
+  it('opens the welcome again from Take the tour in Settings', async () => {
+    window.history.replaceState(null, '', '/#settings/appearance');
+    render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Take the tour' }));
+    expect(await screen.findByRole('dialog', { name: 'Welcome to tracker' })).toBeDefined();
   });
 
   it('opens the Remote view from the activity bar with the view in the address', async () => {
@@ -1368,6 +1436,7 @@ describe('Workbench on a phone', () => {
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
+    client.getTour.mockResolvedValue({ welcomeDismissed: true, demo: null });
     client.getAccess.mockResolvedValue(fullAccessView);
     client.getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     client.listCards.mockResolvedValue(cards);

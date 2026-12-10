@@ -70,6 +70,7 @@ function CategoryTree<Category extends string>({
               else items.current.set(category, element);
             }}
             role="treeitem"
+            data-tour={`category-${category}`}
             aria-selected={isSelected}
             tabIndex={isSelected ? 0 : -1}
             aria-label={

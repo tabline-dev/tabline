@@ -53,6 +53,7 @@ export function SpaceMenu({ spaces, spaceId, onChange }: SpaceMenuProps) {
         ref={toggleButton}
         type="button"
         className="status-item"
+        data-tour="space-switcher"
         aria-haspopup="menu"
         aria-expanded={state === 'choosing'}
         aria-label={`Space: ${currentName}`}

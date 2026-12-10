@@ -20,7 +20,7 @@ import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { allViews, DeviceAccessContext, viewsAllowedBy } from '../workbench/device-access.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
-import { type PaneName, withEntryPane } from '../workbench/pane-layout.ts';
+import { type PaneName, withEntryPane, withPhonePane } from '../workbench/pane-layout.ts';
 import { phonePanesSetting } from '../workbench/settings.ts';
 import { focusContextOf, type Shortcut, shortcutOf } from '../workbench/shortcuts.ts';
 import {
@@ -34,13 +34,14 @@ import {
 } from '../workbench/spaces.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { spaceKeyOf } from '../workbench/tabs.ts';
+import { useGuidedTour } from '../workbench/use-guided-tour.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { cardIdFromHash, useTabs } from '../workbench/use-tabs.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
 import { useView } from '../workbench/use-view.ts';
-import { hashAfterChange, type ViewName } from '../workbench/view.ts';
+import { hashAfterChange, remoteHashOf, type ViewName } from '../workbench/view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
 import { DashboardView } from './DashboardView.tsx';
@@ -52,6 +53,7 @@ import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { StatusBar } from './StatusBar.tsx';
+import { GuidedTour, WelcomeDialog } from './Tour.tsx';
 
 function openSessionSettingsOfTab(cardId: number): boolean {
   const gear = document
@@ -259,6 +261,25 @@ export function Workbench() {
     openCard(cardId, spaceKeyOf(shownInSpace));
   };
   useAddressedCardOpening(placeIsKnown, openInEditor);
+  const tour = useGuidedTour(
+    permissions,
+    {
+      openDemoCard: (cardId, pane) => {
+        if (phone) phonePanesSetting.write(withPhonePane(phonePanesSetting.read(), cardId, pane));
+        openInEditor(cardId);
+      },
+      showView: setView,
+      showRemote: (category) => {
+        window.location.hash = remoteHashOf(category);
+      },
+    },
+    setSessionRefusal,
+  );
+  const runningTour = tour.running;
+  const tourIsShown =
+    runningTour !== null &&
+    allCards.some((summary) => summary.card.id === runningTour.cardId) &&
+    spaces?.some((known) => known.id === runningTour.spaceId) === true;
   const openSessionList = (highlightedSessionId: string | null) => {
     setPickerOpen(false);
     setSessionListRequest({ highlightedSessionId });
@@ -354,7 +375,7 @@ export function Workbench() {
           onSessionRefusal={setSessionRefusal}
         />
         {view === 'dashboard' && (
-          <main className="view view-scroll">
+          <main className="view view-scroll" data-tour="dashboard">
             <DashboardView
               cards={loadedSpaceCards}
               sessions={spaceSessions}
@@ -385,6 +406,7 @@ export function Workbench() {
                 onToggle: notifications.toggle,
                 unavailableReason: notifications.unavailableReason,
               }}
+              onTakeTour={tour.openWelcome}
             />
           </main>
         )}
@@ -443,6 +465,17 @@ export function Workbench() {
             onClose={() => {
               setPickerOpen(false);
             }}
+          />
+        )}
+        {tour.welcomeShown && (
+          <WelcomeDialog onTakeTour={tour.takeTour} onClose={tour.closeWelcome} />
+        )}
+        {tourIsShown && (
+          <GuidedTour
+            cardId={runningTour.cardId}
+            layout={phone ? 'phone' : 'desktop'}
+            navigation={tour.navigation}
+            onEnd={tour.endTour}
           />
         )}
         {sessionRefusal !== null && (

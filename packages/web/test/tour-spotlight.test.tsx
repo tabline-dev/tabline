@@ -117,7 +117,7 @@ describe('TourSpotlight', () => {
     act(() => {
       document.querySelector<HTMLElement>('[data-tour="first"]')?.focus();
     });
-    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Finish' }));
   });
 
   it('skips a stop whose target never shows up', async () => {
@@ -153,8 +153,9 @@ describe('TourSpotlight', () => {
       ...stopsOf(null, 'after').slice(1),
     ];
     renderTour(stops);
-    await screen.findByText('1 of 2');
-    expect(document.querySelectorAll('.tour-blocker')).toHaveLength(4);
+    await waitFor(() => {
+      expect(document.querySelectorAll('.tour-blocker')).toHaveLength(4);
+    });
     await userEvent.click(target);
     await waitFor(() => {
       expect(heading()).toBe('Stop 2');

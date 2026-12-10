@@ -100,4 +100,40 @@ describe('the tour popover', () => {
       left: 12,
     });
   });
+
+  it('docks to the bottom of a phone under a target near the top, leaving the page between visible', () => {
+    const phone = { width: 390, height: 844 };
+    expect(
+      popoverPlacement(
+        { top: 40, left: 210, width: 60, height: 50 },
+        { width: 366, height: 180 },
+        phone,
+        true,
+      ),
+    ).toEqual({ side: 'docked-bottom', top: 652, left: 12 });
+  });
+
+  it('docks to the top of a phone over a target near the bottom', () => {
+    const phone = { width: 390, height: 844 };
+    expect(
+      popoverPlacement(
+        { top: 780, left: 300, width: 60, height: 56 },
+        { width: 366, height: 180 },
+        phone,
+        true,
+      ),
+    ).toEqual({ side: 'docked-top', top: 12, left: 12 });
+  });
+
+  it('does not dock over a target that fills the phone', () => {
+    const phone = { width: 390, height: 844 };
+    expect(
+      popoverPlacement(
+        { top: 0, left: 0, width: 390, height: 844 },
+        { width: 366, height: 180 },
+        phone,
+        true,
+      ).side,
+    ).toBe('inside');
+  });
 });

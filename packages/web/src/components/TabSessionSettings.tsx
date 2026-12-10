@@ -11,9 +11,14 @@ import { SessionTelegramSection } from './SessionTelegramSection.tsx';
 export interface TabSessionSettingsProps {
   readonly summary: CardSummary;
   readonly onRefusal: (message: string) => void;
+  readonly tourTarget?: string | null;
 }
 
-export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsProps) {
+export function TabSessionSettings({
+  summary,
+  onRefusal,
+  tourTarget = null,
+}: TabSessionSettingsProps) {
   const { card, currentSession, latestSession } = summary;
   const permissions = useDevicePermissions();
   const namedSession = currentSession ?? latestSession;
@@ -28,6 +33,7 @@ export function TabSessionSettings({ summary, onRefusal }: TabSessionSettingsPro
   return (
     <SessionSettings
       cardTitle={card.title}
+      tourTarget={tourTarget}
       autoSend={card.autoSend}
       pauseAtPercent={card.pauseAtPercent}
       pausable={sessionLive && !sessionPaused && currentSession !== null}

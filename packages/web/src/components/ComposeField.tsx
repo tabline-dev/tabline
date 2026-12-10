@@ -27,6 +27,7 @@ export interface ComposeFieldProps {
   ) => Promise<void>;
   readonly onUpload: UploadFile | undefined;
   readonly ref: Ref<HTMLTextAreaElement>;
+  readonly tourTarget?: string;
 }
 
 export function ComposeField({
@@ -38,6 +39,7 @@ export function ComposeField({
   onAdd,
   onUpload,
   ref,
+  tourTarget,
 }: ComposeFieldProps) {
   const phone = usePhoneScreen();
   const touch = useCoarsePointer();
@@ -128,6 +130,7 @@ export function ComposeField({
     return (
       <form
         className="compose compose-phone"
+        data-tour={tourTarget}
         onSubmit={(event) => {
           event.preventDefault();
           add();
@@ -156,6 +159,7 @@ export function ComposeField({
   return (
     <form
       className="compose"
+      data-tour={tourTarget}
       onSubmit={(event) => {
         event.preventDefault();
         add();

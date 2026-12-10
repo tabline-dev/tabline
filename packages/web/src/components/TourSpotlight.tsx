@@ -41,6 +41,7 @@ export interface TourSpotlightProps {
   readonly onFinish: () => void;
   readonly targetWaitMs?: number;
   readonly pollMs?: number;
+  readonly docked?: boolean;
 }
 
 type Direction = 1 | -1;
@@ -130,6 +131,7 @@ export function TourSpotlight({
   onFinish,
   targetWaitMs = 2000,
   pollMs = 200,
+  docked = false,
 }: TourSpotlightProps) {
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState<Direction>(1);
@@ -190,6 +192,13 @@ export function TourSpotlight({
     };
   }, [stop, targetWaitMs, pollMs]);
   useEffect(() => {
+    if (target === null) return;
+    target.setAttribute('data-tour-current', '');
+    return () => {
+      target.removeAttribute('data-tour-current');
+    };
+  }, [target]);
+  useEffect(() => {
     if (stop?.watchForProgress === undefined || target === null) return;
     const progressed = stop.watchForProgress();
     const timer = window.setInterval(() => {
@@ -229,7 +238,8 @@ export function TourSpotlight({
     const next = event.target;
     if (!(next instanceof Node) || popover.current?.contains(next) === true) return;
     if (stop?.watchForProgress !== undefined && target?.contains(next) === true) return;
-    focusablesOf(popover.current)[0]?.focus();
+    const buttons = focusablesOf(popover.current);
+    (buttons.find((button) => button.dataset['primary'] === 'true') ?? buttons[0])?.focus();
   });
   const followKeys = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.key === 'Escape') {
@@ -275,7 +285,7 @@ export function TourSpotlight({
     }
   };
   const cutout = stop.target === null ? null : box;
-  const placement: PopoverPlacement = popoverPlacement(cutout, popoverSize, viewportSize());
+  const placement: PopoverPlacement = popoverPlacement(cutout, popoverSize, viewportSize(), docked);
   const interactive = stop.watchForProgress !== undefined && cutout !== null;
   return createPortal(
     <div className="tour" data-searching={searching ? 'true' : undefined}>

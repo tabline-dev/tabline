@@ -33,6 +33,7 @@ export interface SessionSettingsProps {
   readonly icon: string | null;
   readonly onIconChange: ((icon: string | null) => void) | null;
   readonly children?: ReactNode;
+  readonly tourTarget?: string | null;
 }
 
 function thresholdOf(draft: string): number | null {
@@ -82,6 +83,7 @@ export function SessionSettings({
   icon,
   onIconChange,
   children,
+  tourTarget = null,
 }: SessionSettingsProps) {
   const phone = usePhoneScreen();
   const closable = useNarrowScreen();
@@ -143,6 +145,7 @@ export function SessionSettings({
         ref={toggle}
         type="button"
         className="pane-button session-settings-toggle"
+        data-tour={tourTarget ?? undefined}
         aria-label={`Session settings of ${cardTitle}`}
         title={autoSend ? 'Session settings (Auto-send is on)' : 'Session settings'}
         aria-haspopup="dialog"

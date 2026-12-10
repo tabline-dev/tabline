@@ -35,6 +35,14 @@ export const settingEntries: readonly SettingEntry[] = [
     description: 'Language the microphone button listens for.',
   },
   {
+    id: 'tour',
+    category: 'appearance',
+    label: 'Guided tour',
+    description:
+      'Walk through sessions, the plan, Remote Access and Telegram bots on a demo space that runs no real Claude.',
+    keywords: ['tour', 'demo', 'welcome', 'help', 'onboarding'],
+  },
+  {
     id: 'desktop-notifications',
     category: 'notifications',
     label: 'Desktop notifications',

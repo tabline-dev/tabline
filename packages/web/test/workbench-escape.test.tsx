@@ -24,6 +24,10 @@ const client = vi.hoisted(() => ({
     }),
   ),
   getCard: vi.fn(),
+  getTour: vi.fn(() => Promise.resolve({ welcomeDismissed: true, demo: null })),
+  saveWelcomeDismissed: vi.fn(),
+  startTourDemo: vi.fn(),
+  removeTourDemo: vi.fn(),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));

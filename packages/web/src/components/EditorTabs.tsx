@@ -154,6 +154,7 @@ export function EditorTabs({
                 {markedGap === index && insertionMarker}
                 <span
                   role="presentation"
+                  data-tour={active ? 'session-tab' : undefined}
                   className={`editor-tab${active ? ' editor-tab-active' : ''}${drag?.cardId === tab.cardId ? ' editor-tab-dragged' : ''}`}
                   onPointerDown={(event) => {
                     if (event.button !== primaryButton) return;
@@ -221,7 +222,11 @@ export function EditorTabs({
                     )}
                   </button>
                   {tab.summary !== null && (
-                    <TabSessionSettings summary={tab.summary} onRefusal={onSessionRefusal} />
+                    <TabSessionSettings
+                      summary={tab.summary}
+                      onRefusal={onSessionRefusal}
+                      tourTarget={active ? 'session-settings' : null}
+                    />
                   )}
                   <button
                     type="button"

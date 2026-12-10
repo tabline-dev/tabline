@@ -99,6 +99,7 @@ function SendOpenStepsButton({ sendable, unsendableReason, onSend }: SendOpenSte
     <button
       type="button"
       className="pane-button send-all-button"
+      data-tour="send-open-steps"
       aria-label="Send open steps"
       aria-disabled={!sendable}
       title={sendable ? 'Send every open step to the session' : unsendableReason}
@@ -400,7 +401,13 @@ export function CardEditor({
         cardId={card.id}
         sessionIcon={sessionIcon}
         phoneHeading={
-          <h2 className="card-editor-heading" tabIndex={-1} ref={heading} aria-label={card.title}>
+          <h2
+            className="card-editor-heading"
+            data-tour="session-switch"
+            tabIndex={-1}
+            ref={heading}
+            aria-label={card.title}
+          >
             <SessionSwitchButton
               ref={sessionSwitch}
               title={card.title}

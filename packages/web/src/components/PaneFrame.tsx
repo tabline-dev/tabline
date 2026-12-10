@@ -163,6 +163,7 @@ export function PaneFrame({
   return (
     <section
       ref={ref}
+      data-tour={`pane-${name}`}
       className={`pane pane-${name}${dragging ? ' pane-dragged' : ''}${movable ? '' : ' pane-fixed'}`}
       aria-label={`${title} pane`}
       hidden={hidden}

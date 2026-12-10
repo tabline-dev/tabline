@@ -53,6 +53,7 @@ import {
 import { settingsCategoryIcons } from './SettingsCategoryIcons.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
+import { TourSetting } from './Tour.tsx';
 
 const themeLabels: Readonly<Record<Theme, string>> = {
   system: 'System',
@@ -326,6 +327,7 @@ export interface SettingsViewProps {
   readonly projects: readonly Project[] | null;
   readonly spaces: readonly Space[] | null;
   readonly notifications: NotificationsToggle;
+  readonly onTakeTour: () => void;
 }
 
 type SettingControls = Readonly<Record<string, (ids: SettingIds) => ReactNode>>;
@@ -334,6 +336,7 @@ function settingControlsOf({
   projects,
   spaces,
   notifications,
+  onTakeTour,
 }: SettingsViewProps): SettingControls {
   return {
     theme: (ids) => (
@@ -380,6 +383,7 @@ function settingControlsOf({
     'session-states': () => <SessionStateLegend />,
     'pane-layout': (ids) => <LayoutSetting ids={ids} />,
     shortcuts: () => <ShortcutList />,
+    tour: () => <TourSetting onTakeTour={onTakeTour} />,
   };
 }
 
