@@ -84,6 +84,18 @@ describe('TourSpotlight', () => {
     });
   });
 
+  it('places the popover beside the column its stop names', async () => {
+    placeTarget('first');
+    const column = placeTarget('column');
+    column.getBoundingClientRect = () => new DOMRect(0, 50, 400, 500);
+    renderTour([{ ...stopAt(0, 'first'), beside: 'column' }]);
+    await waitFor(() => {
+      const popover = screen.getByRole('dialog');
+      expect(popover.className).toContain('tour-popover-right');
+      expect(popover.style.left).toBe('412px');
+    });
+  });
+
   it('skips the tour with Escape and with Skip tour', async () => {
     placeTarget('first');
     const { onSkip } = renderTour(stopsOf('first'));

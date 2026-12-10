@@ -60,11 +60,26 @@ function dockedPlacement(
     : null;
 }
 
+function besidePlacement(
+  column: Box,
+  top: number,
+  popover: Size,
+  viewport: Size,
+): PopoverPlacement | null {
+  const right = column.left + column.width + popoverGap;
+  if (right + popover.width <= viewport.width - viewportMargin) {
+    return { side: 'right', top, left: right };
+  }
+  const left = column.left - popoverGap - popover.width;
+  return left >= viewportMargin ? { side: 'left', top, left } : null;
+}
+
 export function popoverPlacement(
   cutout: Box | null,
   popover: Size,
   viewport: Size,
   docked = false,
+  beside: Box | null = null,
 ): PopoverPlacement {
   const highestLeft = viewport.width - viewportMargin - popover.width;
   const highestTop = viewport.height - viewportMargin - popover.height;
@@ -90,6 +105,8 @@ export function popoverPlacement(
     viewportMargin,
     highestTop,
   );
+  const besideAt = beside === null ? null : besidePlacement(beside, alignedTop, popover, viewport);
+  if (besideAt !== null) return besideAt;
   if (bottom + popoverGap + popover.height <= viewport.height - viewportMargin) {
     return { side: 'below', top: bottom + popoverGap, left: alignedLeft };
   }

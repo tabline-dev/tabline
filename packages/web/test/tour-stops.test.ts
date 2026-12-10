@@ -40,6 +40,13 @@ describe('the tour stops', () => {
     expect(stops.at(-1)).toMatchObject({ closing: true, target: null, title: 'You’re set' });
   });
 
+  it('put the send stop beside the plan on a desktop, so the step stays readable', () => {
+    expect(tourStopsFor('desktop').find((stop) => stop.id === 'send-step')?.beside).toBe(
+      'pane-card',
+    );
+    expect(tourStopsFor('phone').find((stop) => stop.id === 'send-step')?.beside).toBeNull();
+  });
+
   it('keep every body short', () => {
     for (const layout of ['desktop', 'phone'] as const) {
       for (const stop of tourStopsFor(layout)) {

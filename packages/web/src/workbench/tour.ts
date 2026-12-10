@@ -23,6 +23,7 @@ export type TourSetUp = 'remote-access' | 'telegram';
 interface TourStopText {
   readonly target: string | null;
   readonly body: string;
+  readonly beside?: string;
 }
 
 export interface TourStopDefinition {
@@ -41,6 +42,7 @@ export interface TourStop {
   readonly title: string;
   readonly body: string;
   readonly target: string | null;
+  readonly beside: string | null;
   readonly place: TourPlace;
   readonly interaction: TourInteraction | null;
   readonly setUp: TourSetUp | null;
@@ -105,10 +107,13 @@ export const tourStopDefinitions: readonly TourStopDefinition[] = [
     id: 'send-step',
     title: 'Send it to the session',
     place: { kind: 'demo-card', pane: 'card' },
-    desktop: same(
-      'send-step',
-      'Click the arrow to send this step. Watch the session start it, then check it off.',
-    ),
+    desktop: {
+      ...same(
+        'send-step',
+        'Click the arrow to send this step. Watch the session start it, then check it off.',
+      ),
+      beside: 'pane-card',
+    },
     phone: same(
       'send-open-steps',
       'Tap to send the open steps. Watch the session start one, then check it off.',
@@ -221,6 +226,7 @@ export function tourStopsFor(
         title: definition.title,
         body: text.body,
         target: text.target,
+        beside: text.beside ?? null,
         place: definition.place,
         interaction: definition.interaction ?? null,
         setUp: definition.setUp ?? null,

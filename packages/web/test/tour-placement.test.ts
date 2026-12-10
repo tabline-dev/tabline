@@ -136,4 +136,32 @@ describe('the tour popover', () => {
       ).side,
     ).toBe('inside');
   });
+
+  describe('beside a column', () => {
+    const sendArrow = { top: 292, left: 506, width: 50, height: 40 };
+    const sendPopover = { width: 372, height: 180 };
+
+    it('sits to the right of the column, level with the target', () => {
+      const plan = { top: 90, left: 48, width: 557, height: 540 };
+      expect(popoverPlacement(sendArrow, sendPopover, viewport, false, plan)).toEqual({
+        side: 'right',
+        top: 222,
+        left: 617,
+      });
+    });
+
+    it('sits to the left of the column when there is no room on its right', () => {
+      const plan = { top: 90, left: 420, width: 900, height: 540 };
+      expect(popoverPlacement(sendArrow, sendPopover, viewport, false, plan)).toEqual({
+        side: 'left',
+        top: 222,
+        left: 36,
+      });
+    });
+
+    it('falls back to the target alone when the column leaves no room on either side', () => {
+      const plan = { top: 90, left: 100, width: 1240, height: 540 };
+      expect(popoverPlacement(sendArrow, sendPopover, viewport, false, plan).side).toBe('below');
+    });
+  });
 });

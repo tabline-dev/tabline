@@ -29,6 +29,7 @@ export interface SpotlightStop {
   readonly title: string;
   readonly body: string;
   readonly target: string | null;
+  readonly beside?: string | null;
   readonly watchForProgress?: () => () => boolean;
   readonly action?: SpotlightAction;
   readonly closing?: ReactNode;
@@ -285,7 +286,14 @@ export function TourSpotlight({
     }
   };
   const cutout = stop.target === null ? null : box;
-  const placement: PopoverPlacement = popoverPlacement(cutout, popoverSize, viewportSize(), docked);
+  const besideElement = stop.beside == null ? null : visibleTarget(stop.beside);
+  const placement: PopoverPlacement = popoverPlacement(
+    cutout,
+    popoverSize,
+    viewportSize(),
+    docked,
+    besideElement === null ? null : boxOf(besideElement),
+  );
   const interactive = stop.watchForProgress !== undefined && cutout !== null;
   return createPortal(
     <div className="tour" data-searching={searching ? 'true' : undefined}>
