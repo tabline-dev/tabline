@@ -10,6 +10,7 @@ import {
   textSizes,
   themes,
 } from '../workbench/appearance.ts';
+import { useDevicePermissions } from '../workbench/device-access.ts';
 import { type DictationLanguage, dictationLanguages } from '../workbench/dictation.ts';
 import { defaultPaneLayout } from '../workbench/pane-layout.ts';
 import {
@@ -474,12 +475,19 @@ function SearchIcon() {
 }
 
 export function SettingsView(props: SettingsViewProps) {
-  const [category, chooseCategory] = useAddressedCategory(settingsAddress, 'appearance');
+  const [addressedCategory, chooseCategory] = useAddressedCategory(settingsAddress, 'appearance');
   const [query, setQuery] = useState('');
+  const permissions = useDevicePermissions();
+  const fullAccess = permissions === null || permissions.access === 'full';
+  const shownCategories: readonly SettingsCategory[] = fullAccess
+    ? settingsCategories
+    : settingsCategories.filter((candidate) => candidate !== 'network');
+  const shownEntries = settingEntries.filter((entry) => shownCategories.includes(entry.category));
+  const category = shownCategories.includes(addressedCategory) ? addressedCategory : 'appearance';
   const searching = query.trim() !== '';
   const groups: readonly SettingsGroup[] = searching
-    ? matchingSettings(settingEntries, query)
-    : [{ category, entries: settingEntries.filter((entry) => entry.category === category) }];
+    ? matchingSettings(shownEntries, query)
+    : [{ category, entries: shownEntries.filter((entry) => entry.category === category) }];
   const controls = settingControlsOf(props);
   const select = (next: SettingsCategory) => {
     setQuery('');
@@ -488,7 +496,7 @@ export function SettingsView(props: SettingsViewProps) {
   return (
     <CategoryEditor
       title="Settings"
-      categories={settingsCategories}
+      categories={shownCategories}
       titles={settingsCategoryTitles}
       icons={settingsCategoryIcons}
       selected={category}

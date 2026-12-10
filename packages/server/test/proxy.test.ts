@@ -97,6 +97,14 @@ describe('proxySettingFrom', () => {
   });
 });
 
+describe('a proxy password without a user name', () => {
+  it('is refused', () => {
+    expect(() => proxySettingFrom({ url: 'http://:pw@proxy.lan:3128' }, null)).toThrow(
+      'A proxy password needs a user name',
+    );
+  });
+});
+
 describe('proxyViewOf', () => {
   it('shows the URL without its password and says whether it has one', () => {
     expect(proxyViewOf({ url: 'http://ada:secret@proxy.lan:3128', noProxy: 'localhost' })).toEqual({

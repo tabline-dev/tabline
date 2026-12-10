@@ -216,7 +216,7 @@ describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => 
     expect(response.status).toBe(201);
     expect(await launchSeen()).toEqual({
       proxy: 'http://other.lan:8080',
-      noProxy: 'unset',
+      noProxy: '',
       args: `--resume ${sessionId}`,
     });
   });

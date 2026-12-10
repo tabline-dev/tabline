@@ -233,6 +233,8 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
     'http_proxy',
     'NO_PROXY',
     'no_proxy',
+    'ALL_PROXY',
+    'all_proxy',
   ]);
 
   async function proxyVariablesSeen(proxy: Launch['proxy']): Promise<Record<string, string>> {
@@ -247,6 +249,8 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
       http_proxy: 'http://outer.lan:1',
       NO_PROXY: 'outer.lan',
       no_proxy: undefined,
+      ALL_PROXY: 'socks5://outer.lan:2',
+      all_proxy: undefined,
     });
     launchSession(
       tmux,
@@ -286,24 +290,36 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
       http_proxy: url,
       NO_PROXY: 'localhost,127.0.0.1',
       no_proxy: 'localhost,127.0.0.1',
+      ALL_PROXY: '',
+      all_proxy: '',
     });
   });
 
-  it('leaves the no proxy hosts of the board alone when the proxy names none', async () => {
+  it('empties the no proxy hosts of the board when the proxy names none', async () => {
     const seen = await proxyVariablesSeen({
       kind: 'through',
       proxy: { url: 'http://proxy.lan:3128', noProxy: '' },
     });
-    expect(seen['HTTPS_PROXY']).toBe('http://proxy.lan:3128');
-    expect(seen['NO_PROXY']).toBe('outer.lan');
+    expect(seen).toEqual({
+      HTTPS_PROXY: 'http://proxy.lan:3128',
+      HTTP_PROXY: 'http://proxy.lan:3128',
+      https_proxy: 'http://proxy.lan:3128',
+      http_proxy: 'http://proxy.lan:3128',
+      NO_PROXY: '',
+      no_proxy: '',
+      ALL_PROXY: '',
+      all_proxy: '',
+    });
   });
 
-  it('empties every proxy variable when the proxy is off, so a proxy of the board is not used', async () => {
+  it('empties every proxy variable but the no proxy hosts when the proxy is off', async () => {
     expect(await proxyVariablesSeen({ kind: 'off' })).toEqual({
       HTTPS_PROXY: '',
       HTTP_PROXY: '',
       https_proxy: '',
       http_proxy: '',
+      ALL_PROXY: '',
+      all_proxy: '',
       NO_PROXY: 'outer.lan',
     });
   });
@@ -338,6 +354,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
       HTTPS_PROXY: 'http://outer.lan:1',
       http_proxy: 'http://outer.lan:1',
       NO_PROXY: 'outer.lan',
+      ALL_PROXY: 'socks5://outer.lan:2',
     };
     expect(await proxyVariablesSeen(undefined)).toEqual(inherited);
     expect(await proxyVariablesSeen({ kind: 'inherit' })).toEqual(inherited);

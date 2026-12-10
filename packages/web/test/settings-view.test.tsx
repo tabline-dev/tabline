@@ -55,6 +55,7 @@ vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
 }));
 
 const { SettingsView } = await import('../src/components/SettingsView.tsx');
+const { DeviceAccessContext, fullAccess } = await import('../src/workbench/device-access.ts');
 const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
 const { settingsHashOf } = await import('../src/workbench/view.ts');
 
@@ -106,6 +107,27 @@ describe('SettingsView', () => {
     systemTerminal.state = { status: 'ready', theme: recordedSystemTheme };
     getTelegramStatus.mockReset();
     getTelegramStatus.mockReturnValue(new Promise(() => undefined));
+  });
+
+  it('hides the Network category and its settings from a device with limited access', () => {
+    openCategory('network');
+    render(
+      <DeviceAccessContext.Provider value={{ ...fullAccess, access: 'limited' }}>
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />
+      </DeviceAccessContext.Provider>,
+    );
+    expect(within(tree()).queryByRole('treeitem', { name: 'Network' })).toBeNull();
+    expect(sectionTitles()).toEqual(['Appearance']);
+  });
+
+  it('does not find the proxy setting by search on a device with limited access', async () => {
+    render(
+      <DeviceAccessContext.Provider value={{ ...fullAccess, access: 'limited' }}>
+        <SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />
+      </DeviceAccessContext.Provider>,
+    );
+    await userEvent.type(search(), 'proxy');
+    expect(screen.queryByRole('heading', { level: 2, name: 'Network' })).toBeNull();
   });
 
   it('lists the categories in a tree under the Settings title and shows Appearance first', () => {

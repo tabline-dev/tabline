@@ -29,6 +29,9 @@ function checkedProxyUrl(body: JsonObject): URL {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     throw new HttpError(400, 'The proxy URL must start with http:// or https://');
   }
+  if (parsed.username === '' && parsed.password !== '') {
+    throw new HttpError(400, 'A proxy password needs a user name');
+  }
   if (parsed.hostname === '') throw new HttpError(400, 'The proxy URL has no host');
   if (
     (parsed.pathname !== '/' && parsed.pathname !== '') ||

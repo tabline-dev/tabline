@@ -189,15 +189,18 @@ export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 const proxyUrlVariables = ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'] as const;
+const allProxyVariables = ['ALL_PROXY', 'all_proxy'] as const;
 const noProxyVariables = ['NO_PROXY', 'no_proxy'] as const;
 
 function proxyEnvironment(proxy: LaunchProxy | undefined): string[] {
   if (proxy === undefined || proxy.kind === 'inherit') return [];
   const url = proxy.kind === 'off' ? '' : proxy.proxy.url;
-  const noProxy = proxy.kind === 'off' ? '' : proxy.proxy.noProxy;
   return [
     ...proxyUrlVariables.map((name) => `${name}=${url}`),
-    ...(noProxy === '' ? [] : noProxyVariables.map((name) => `${name}=${noProxy}`)),
+    ...allProxyVariables.map((name) => `${name}=`),
+    ...(proxy.kind === 'off'
+      ? []
+      : noProxyVariables.map((name) => `${name}=${proxy.proxy.noProxy}`)),
   ].flatMap((assignment) => ['-e', assignment]);
 }
 
