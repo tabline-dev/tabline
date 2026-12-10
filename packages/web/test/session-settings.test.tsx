@@ -39,6 +39,14 @@ describe('SessionSettings', () => {
     expect(document.activeElement).toBe(gear());
   });
 
+  it('stays open when a click inside it lands on text that cannot take focus', async () => {
+    renderSettings();
+    await userEvent.click(gear());
+    await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
+    await userEvent.click(screen.getByText('Pause when usage reaches'));
+    expect(screen.getByRole('dialog', { name: 'Session settings' })).toBeDefined();
+  });
+
   it('marks the gear while Auto-send is on', () => {
     renderSettings({ autoSend: true });
     expect(gear().querySelector('.pane-button-mark')).not.toBeNull();

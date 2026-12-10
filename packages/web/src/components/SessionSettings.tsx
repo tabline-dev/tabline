@@ -160,6 +160,7 @@ export function SessionSettings({
         <div
           ref={popup}
           role="dialog"
+          tabIndex={-1}
           aria-label="Session settings"
           className={phone ? 'session-settings-popup sheet' : 'session-settings-popup'}
           onBlur={(event) => {

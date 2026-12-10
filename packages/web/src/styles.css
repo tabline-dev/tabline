@@ -4848,6 +4848,10 @@ button.status-item:hover {
   display: flex;
 }
 
+.session-settings-popup:focus {
+  outline: none;
+}
+
 .session-settings-popup {
   position: fixed;
   z-index: 20;
