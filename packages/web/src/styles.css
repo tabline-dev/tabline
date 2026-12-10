@@ -3799,8 +3799,21 @@ button.session-file-row:focus-visible {
   font-size: 0.8125rem;
 }
 
+.session-file-meta > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .session-file-failed {
   color: var(--danger);
+}
+
+.session-file-meta > .session-file-session {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-file-offer {

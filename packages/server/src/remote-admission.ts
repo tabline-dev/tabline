@@ -7,6 +7,7 @@ export const remoteRefusal = 'Remote access needs a paired device';
 export const deviceNotPaired = 'This device is not paired with the board any more';
 export const deviceNotPairedReason = 'device-not-paired';
 export const claimPath = '/api/remote/claim';
+export const ticketDownloadPath = '/api/files/download';
 
 const routesNeedingDevice = ['/api', '/events', '/term'];
 
@@ -26,7 +27,8 @@ export function isUnderDeviceRoutes(pathname: string): boolean {
 
 function isOpenToAnyone(method: string, pathname: string): boolean {
   if (method === 'POST') return pathname === claimPath;
-  return (method === 'GET' || method === 'HEAD') && !isUnderDeviceRoutes(pathname);
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  return pathname === ticketDownloadPath || !isUnderDeviceRoutes(pathname);
 }
 
 function bearerOf(headers: HeaderList): string | null {

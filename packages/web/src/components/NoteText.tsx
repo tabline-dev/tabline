@@ -44,7 +44,7 @@ function SharedFileLink({ title, fileId }: { readonly title: string; readonly fi
       onClick={(event) => {
         event.stopPropagation();
         setFailed(false);
-        downloadSessionFile(fileId, title).catch(() => {
+        downloadSessionFile(fileId).catch(() => {
           setFailed(true);
         });
       }}

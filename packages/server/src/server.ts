@@ -1,11 +1,10 @@
-import { appendFileSync, createReadStream } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
 import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import {
   AttachmentNotFound,
@@ -52,6 +51,11 @@ import {
   stopClaudeProcess,
 } from './claude-process.ts';
 import { createDeviceAccess, type DeviceAccess } from './device-access.ts';
+import {
+  createDownloadTickets,
+  type DownloadTickets,
+  defaultDownloadTicketLifetimeMs,
+} from './download-tickets.ts';
 import { createGuard, type Guard, type Requester, requesterOf } from './guard.ts';
 import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './http-json.ts';
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
@@ -73,8 +77,9 @@ import {
   type RemoteAdmission,
 } from './remote-admission.ts';
 import { onlyOnBoardMachine } from './remote-api.ts';
-import { findRoute, type RouteAccess, type ServedFile } from './routes.ts';
+import { findRoute, type RouteAccess } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
+import { streamServedFile } from './served-file.ts';
 import {
   type DeviceLaunches,
   forgetLaunchesOutsideReach,
@@ -136,6 +141,7 @@ export interface ServerOptions {
   readonly resolveDomain?: DomainResolver;
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
+  readonly downloadTicketLifetimeMs?: number;
 }
 
 export interface RunningServer {
@@ -172,6 +178,7 @@ interface Setup {
   readonly relayServer: RelayServer;
   readonly account: AccountService;
   readonly proxyCheckTarget: ProxyCheckTarget;
+  readonly downloadTickets: DownloadTickets;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -343,6 +350,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     relayServer,
     account,
     proxyCheckTarget: options.proxyCheckTarget ?? anthropicCheckTarget,
+    downloadTickets: createDownloadTickets({
+      lifetimeMs: options.downloadTicketLifetimeMs ?? defaultDownloadTicketLifetimeMs,
+    }),
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -393,15 +403,6 @@ function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {
   } catch {
     return null;
   }
-}
-
-async function streamFile(
-  response: ServerResponse,
-  status: number,
-  file: ServedFile,
-): Promise<void> {
-  response.writeHead(status, { ...file.headers, 'content-length': String(file.size) });
-  await pipeline(createReadStream(file.path), response);
 }
 
 function startBoardHeartbeat(home: string): () => void {
@@ -601,12 +602,13 @@ async function dispatch(
     reach,
     account: setup.account,
     proxyCheckTarget: setup.proxyCheckTarget,
+    downloadTickets: setup.downloadTickets,
   });
   if (result.notModified !== undefined) {
     response.writeHead(304, result.notModified.headers);
     response.end();
   } else if (result.servedFile !== undefined)
-    await streamFile(response, result.status, result.servedFile);
+    await streamServedFile(response, result.status, result.servedFile);
   else if (result.file === undefined) sendJson(response, result.status, result.body);
   else sendFile(response, result.status, result.file);
   if (match.route.changesData) setup.announceChange();

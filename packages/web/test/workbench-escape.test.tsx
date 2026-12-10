@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
 
 const client = vi.hoisted(() => ({
-  listSessionFiles: vi.fn(() => Promise.resolve([])),
+  listCardFiles: vi.fn(() => Promise.resolve([])),
   downloadSessionFile: vi.fn(),
   listCards: vi.fn(),
   listProjects: vi.fn(),

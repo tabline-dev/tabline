@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { SessionFileEntry } from '@tracker/core/types';
+import type { CardFileEntry } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilesPane } from '../src/components/FilesPane.tsx';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
@@ -11,9 +11,13 @@ vi.mock('../src/api/token.ts', () => ({
 }));
 
 const sessionId = '11111111-1111-4111-8111-111111111111';
+const otherSessionId = '22222222-2222-4222-8222-222222222222';
+const cardId = 5;
 
-function entry(overrides: Partial<SessionFileEntry>): SessionFileEntry {
+function entry(overrides: Partial<CardFileEntry>): CardFileEntry {
   return {
+    sessionId,
+    sessionTitle: null,
     id: 1,
     name: 'report.pdf',
     dir: '',
@@ -27,34 +31,36 @@ function entry(overrides: Partial<SessionFileEntry>): SessionFileEntry {
 }
 
 const fetchMock = vi.fn();
-const downloadedNames: string[] = [];
+const navigations: { readonly href: string; readonly download: string | null }[] = [];
 
-function answerWith(files: readonly SessionFileEntry[]) {
+function answerWith(files: readonly CardFileEntry[]) {
   fetchMock.mockImplementation((url: string) => {
     if (url.endsWith('/files')) {
       return Promise.resolve(new Response(JSON.stringify(files), { status: 200 }));
     }
-    return Promise.resolve(
-      new Response('content', {
-        status: 200,
-        headers: {
-          'content-disposition': `attachment; filename="_____.txt"; filename*=UTF-8''${encodeURIComponent('отчёт.txt')}`,
-        },
-      }),
-    );
+    const ticketOf = /^\/api\/files\/(\d+)\/ticket$/.exec(url);
+    if (ticketOf !== null) {
+      return Promise.resolve(
+        new Response(JSON.stringify({ url: `/api/files/download?ticket=t${ticketOf[1] ?? ''}` }), {
+          status: 200,
+        }),
+      );
+    }
+    return Promise.resolve(new Response('null', { status: 404 }));
   });
 }
 
 beforeEach(() => {
   fetchMock.mockReset();
-  downloadedNames.length = 0;
+  navigations.length = 0;
   vi.stubGlobal('fetch', fetchMock);
-  URL.createObjectURL = vi.fn(() => 'blob:file');
-  URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
     this: HTMLAnchorElement,
   ) {
-    downloadedNames.push(this.download);
+    navigations.push({
+      href: this.getAttribute('href') ?? '',
+      download: this.getAttribute('download'),
+    });
   });
 });
 
@@ -69,46 +75,60 @@ describe('FilesPane', () => {
       entry({ id: 2, name: 'q3.pdf', offered: true, title: 'Quarterly report' }),
       entry({ id: 1, name: 'plan.md', dir: 'docs', size: 300 }),
     ]);
-    render(<FilesPane sessionId={sessionId} />);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
     const rows = await screen.findAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
       'q3.pdf2 KB5 min agoShared as Quarterly report',
       'plan.mddocs300 B5 min ago',
     ]);
     expect(fetchMock).toHaveBeenCalledWith(
-      `/api/sessions/${sessionId}/files`,
+      `/api/cards/${String(cardId)}/files`,
       expect.objectContaining({ method: 'GET' }),
     );
   });
 
-  it('downloads a file on click under the name the board gives it', async () => {
+  it('names the session of each file when the card has more than one session', async () => {
+    answerWith([
+      entry({ id: 2, name: 'b.txt', sessionId: otherSessionId, sessionTitle: 'Second go' }),
+      entry({ id: 1, name: 'a.txt' }),
+    ]);
+    render(<FilesPane cardId={cardId} labelsSessions />);
+    const rows = await screen.findAllByRole('listitem');
+    expect(within(rows[0] as HTMLElement).getByText('Second go').className).toBe(
+      'session-file-session',
+    );
+    expect(within(rows[1] as HTMLElement).getByText('Session 11111111')).toBeDefined();
+  });
+
+  it('downloads a file on click by letting the browser open a one-time download link', async () => {
     answerWith([entry({ id: 7, name: 'отчёт.txt' })]);
-    render(<FilesPane sessionId={sessionId} />);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Download отчёт.txt' }));
     await waitFor(() => {
-      expect(downloadedNames).toEqual(['отчёт.txt']);
+      expect(navigations).toEqual([{ href: '/api/files/download?ticket=t7', download: '' }]);
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/files/7/download', {
+    const ticketCall = fetchMock.mock.calls.find(([url]) => url === '/api/files/7/ticket');
+    expect(ticketCall?.[1]).toMatchObject({
+      method: 'POST',
       headers: { authorization: 'Bearer secret' },
-      cache: 'no-store',
     });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
+      '/api/files/download?ticket=t7',
+    );
   });
 
   it('marks a deleted file as gone and does not offer to download it', async () => {
     answerWith([entry({ name: 'old.log', exists: false, size: null })]);
-    render(<FilesPane sessionId={sessionId} />);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
     const row = await screen.findByRole('listitem');
     expect(within(row).getByText('Deleted')).toBeDefined();
     expect(within(row).queryByRole('button')).toBeNull();
   });
 
-  it('says where files come from while there are none, and without a session', async () => {
+  it('says where files come from while there are none', async () => {
     answerWith([]);
-    const { unmount } = render(<FilesPane sessionId={sessionId} />);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
     expect(await screen.findByText('Files the session writes appear here.')).toBeDefined();
-    unmount();
-    render(<FilesPane sessionId={null} />);
-    expect(screen.getByText('Files the session writes appear here.')).toBeDefined();
   });
 });
 
@@ -131,9 +151,8 @@ describe('a shared file in a note', () => {
     expect(screen.queryByText(/trk-file/)).toBeNull();
     await userEvent.click(link);
     await waitFor(() => {
-      expect(downloadedNames).toEqual(['отчёт.txt']);
+      expect(navigations).toEqual([{ href: '/api/files/download?ticket=t7', download: '' }]);
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/files/7/download', expect.anything());
   });
 
   it('leaves any other markdown link as plain text', () => {

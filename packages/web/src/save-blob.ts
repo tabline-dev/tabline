@@ -8,13 +8,3 @@ export function saveBlob(blob: Blob, name: string): void {
     URL.revokeObjectURL(url);
   }, 60_000);
 }
-
-export function fileNameOfDisposition(disposition: string | null): string | null {
-  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? '')?.[1];
-  if (encoded === undefined) return null;
-  try {
-    return decodeURIComponent(encoded.trim());
-  } catch {
-    return null;
-  }
-}

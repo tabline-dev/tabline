@@ -4,6 +4,7 @@ import type { Viewer } from '@tracker/core/types';
 import type { AccountService } from './account.ts';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { DeviceAccess } from './device-access.ts';
+import type { DownloadTickets } from './download-tickets.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
@@ -50,6 +51,7 @@ export interface RouteContext {
   readonly reach: Reach;
   readonly account: AccountService;
   readonly proxyCheckTarget: ProxyCheckTarget;
+  readonly downloadTickets: DownloadTickets;
 }
 
 export interface ServedFile {

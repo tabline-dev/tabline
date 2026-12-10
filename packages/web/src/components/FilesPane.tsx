@@ -1,6 +1,6 @@
-import { fileSizeText, type SessionFileEntry } from '@tracker/core/types';
+import { type CardFileEntry, fileSizeText } from '@tracker/core/types';
 import { useState } from 'react';
-import { downloadSessionFile, listSessionFiles } from '../api/client.ts';
+import { downloadSessionFile, listCardFiles } from '../api/client.ts';
 import { useLive } from '../api/use-live.ts';
 import { dateTime, timeSince } from '../time.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
@@ -9,35 +9,47 @@ import { LiveStatus } from './LiveStatus.tsx';
 
 export const noFilesYet = 'Files the session writes appear here.';
 
-export function FilesPane({ sessionId }: { readonly sessionId: string | null }) {
+export function FilesPane({
+  cardId,
+  labelsSessions,
+}: {
+  readonly cardId: number;
+  readonly labelsSessions: boolean;
+}) {
+  const files = useLive(`files:card:${String(cardId)}`, () => listCardFiles(cardId));
+  const now = useMinuteClock();
   return (
     <div className="files-pane">
-      {sessionId === null ? (
+      {files.status !== 'ready' ? (
+        <LiveStatus live={files} />
+      ) : files.value.length === 0 ? (
         <p className="muted">{noFilesYet}</p>
       ) : (
-        <SessionFiles key={sessionId} sessionId={sessionId} />
+        <ul className="session-files">
+          {files.value.map((file) => (
+            <li key={file.id} className="session-file">
+              <SessionFileRow file={file} now={now} labelsSession={labelsSessions} />
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
-function SessionFiles({ sessionId }: { readonly sessionId: string }) {
-  const files = useLive(`files:${sessionId}`, () => listSessionFiles(sessionId));
-  const now = useMinuteClock();
-  if (files.status !== 'ready') return <LiveStatus live={files} />;
-  if (files.value.length === 0) return <p className="muted">{noFilesYet}</p>;
-  return (
-    <ul className="session-files">
-      {files.value.map((file) => (
-        <li key={file.id} className="session-file">
-          <SessionFileRow file={file} now={now} />
-        </li>
-      ))}
-    </ul>
-  );
+function sessionNameOf(file: CardFileEntry): string {
+  return file.sessionTitle ?? `Session ${file.sessionId.slice(0, 8)}`;
 }
 
-function SessionFileRow({ file, now }: { readonly file: SessionFileEntry; readonly now: number }) {
+function SessionFileRow({
+  file,
+  now,
+  labelsSession,
+}: {
+  readonly file: CardFileEntry;
+  readonly now: number;
+  readonly labelsSession: boolean;
+}) {
   const [failed, setFailed] = useState(false);
   const details = (
     <>
@@ -52,6 +64,7 @@ function SessionFileRow({ file, now }: { readonly file: SessionFileEntry; readon
         <span className="session-file-line session-file-meta">
           <span>{file.size === null ? 'Deleted' : fileSizeText(file.size)}</span>
           <span title={dateTime(file.lastChangedAt)}>{timeSince(file.lastChangedAt, now)}</span>
+          {labelsSession && <span className="session-file-session">{sessionNameOf(file)}</span>}
           {failed && <span className="session-file-failed">The download failed</span>}
         </span>
         {file.offered && (
@@ -69,7 +82,7 @@ function SessionFileRow({ file, now }: { readonly file: SessionFileEntry; readon
       title={`Download ${file.name}`}
       onClick={() => {
         setFailed(false);
-        downloadSessionFile(file.id, file.name).catch(() => {
+        downloadSessionFile(file.id).catch(() => {
           setFailed(true);
         });
       }}

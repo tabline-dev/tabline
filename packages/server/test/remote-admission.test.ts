@@ -57,3 +57,18 @@ describe('admitting requests that come through the tunnel', () => {
     expect(admits(open('POST', '/api/remote/claim/x'))).toBe(false);
   });
 });
+
+describe('admitting a ticket download through the tunnel', () => {
+  it('lets a GET of the ticket download through without a device token', () => {
+    expect(admits(open('GET', '/api/files/download?ticket=abc'))).toBe(true);
+    expect(admits(open('HEAD', '/api/files/download?ticket=abc'))).toBe(true);
+  });
+
+  it('keeps every other file route and method behind the device token', () => {
+    expect(admits(open('POST', '/api/files/download?ticket=abc'))).toBe(false);
+    expect(admits(open('GET', '/api/files/download/x'))).toBe(false);
+    expect(admits(open('GET', '/api/files/1/download'))).toBe(false);
+    expect(admits(open('POST', '/api/files/1/ticket'))).toBe(false);
+    expect(admits(open('GET', '/api/files/download?ticket=abc', [], true))).toBe(false);
+  });
+});

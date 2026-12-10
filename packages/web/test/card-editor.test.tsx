@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emulateScreenWidth } from './screen-width.ts';
 
 const client = vi.hoisted(() => ({
-  listSessionFiles: vi.fn(() => Promise.resolve([])),
+  listCardFiles: vi.fn(() => Promise.resolve([])),
   downloadSessionFile: vi.fn(),
   getCard: vi.fn(),
   updateCard: vi.fn(),
@@ -1020,7 +1020,10 @@ describe('CardEditor references', () => {
   const noteRow = (id: number) => notesPane().querySelector(`[data-note-id="${String(id)}"]`);
   const clientCallsBesidesLoading = () =>
     Object.entries(client)
-      .filter(([name]) => !['getCard', 'listSessionCopies', 'getSessionProcess'].includes(name))
+      .filter(
+        ([name]) =>
+          !['getCard', 'listSessionCopies', 'getSessionProcess', 'listCardFiles'].includes(name),
+      )
       .flatMap(([, mock]) => mock.mock.calls);
 
   it('highlights the step a note links to, changing nothing', async () => {

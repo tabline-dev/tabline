@@ -23,7 +23,7 @@ const fullAccessView: AccessView = {
 };
 
 const client = vi.hoisted(() => ({
-  listSessionFiles: vi.fn(() => Promise.resolve([])),
+  listCardFiles: vi.fn(() => Promise.resolve([])),
   downloadSessionFile: vi.fn(),
   listCards: vi.fn(),
   listProjects: vi.fn(),

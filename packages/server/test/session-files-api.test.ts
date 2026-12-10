@@ -2,12 +2,14 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  attachSessionToCard,
+  createCard,
   ensureProject,
   offerSessionFile,
   recordSession,
   recordSessionFileChange,
 } from '@tracker/core';
-import type { DevicePermissions, SessionFileEntry } from '@tracker/core/types';
+import type { CardFileEntry, DevicePermissions, SessionFileEntry } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
 import { rawRequest, startTestServer, type TestServer } from './harness.ts';
 import { boardBehindRelay, pairDevice, remoteFetch } from './paired-device-harness.ts';
@@ -15,6 +17,7 @@ import { tempFolder } from './temp-folder.ts';
 
 const sessionId = '11111111-1111-4111-8111-111111111111';
 const otherSessionId = '22222222-2222-4222-8222-222222222222';
+const thirdSessionId = '33333333-3333-4333-8333-333333333333';
 
 function seedSession(db: DatabaseSync, id: string, folder: string): void {
   recordSession(db, {
@@ -107,6 +110,56 @@ describe('listing the files of a session', () => {
     const { board } = await boardWithSession();
     const { status } = await board.api('GET', `/api/sessions/${otherSessionId}/files`);
     expect(status).toBe(404);
+  });
+});
+
+function cardWithSessions(db: DatabaseSync, folder: string, sessionIds: readonly string[]): number {
+  const card = createCard(db, {
+    projectId: ensureProject(db, folder).id,
+    title: 'Report',
+    createdBy: 'user',
+  });
+  for (const id of sessionIds) {
+    seedSession(db, id, folder);
+    attachSessionToCard(db, id, card.id);
+  }
+  return card.id;
+}
+
+describe('listing the files of a card', () => {
+  it('lists the files of every session of the card, newest change first, with their session', async () => {
+    const board = await startTestServer();
+    const folder = tempFolder('trk-files-');
+    const cardId = cardWithSessions(board.seed, folder, [sessionId, otherSessionId]);
+    board.seed.prepare('UPDATE session SET title = ? WHERE id = ?').run('First go', sessionId);
+    const oldest = written(board.seed, join(folder, 'a.txt'), 'a', sessionId);
+    backdate(board.seed, oldest, '2026-01-01T00:00:00.000Z');
+    const middle = written(board.seed, join(folder, 'b.txt'), 'b', otherSessionId);
+    backdate(board.seed, middle, '2026-02-01T00:00:00.000Z');
+    const newest = written(board.seed, join(folder, 'docs', 'c.txt'), 'c', sessionId);
+    seedSession(board.seed, thirdSessionId, folder);
+    written(board.seed, join(folder, 'elsewhere.txt'), 'x', thirdSessionId);
+    const { status, body } = await board.api('GET', `/api/cards/${String(cardId)}/files`);
+    expect(status).toBe(200);
+    expect(
+      (body as CardFileEntry[]).map((file) => [
+        file.id,
+        file.dir,
+        file.sessionId,
+        file.sessionTitle,
+      ]),
+    ).toEqual([
+      [newest, 'docs', sessionId, 'First go'],
+      [middle, '', otherSessionId, null],
+      [oldest, '', sessionId, 'First go'],
+    ]);
+  });
+
+  it('answers an empty list for a card without sessions and not found for an unknown card', async () => {
+    const board = await startTestServer();
+    const cardId = cardWithSessions(board.seed, tempFolder('trk-files-'), []);
+    expect((await board.api('GET', `/api/cards/${String(cardId)}/files`)).body).toEqual([]);
+    expect((await board.api('GET', '/api/cards/999/files')).status).toBe(404);
   });
 });
 
@@ -228,5 +281,182 @@ describe('session files and a paired device', () => {
     );
     expect(response.status).toBe(404);
     expect(await response.text()).not.toContain('hidden.txt');
+  });
+
+  it('lists only the files of the sessions of a card it sees', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    const cardId = cardWithSessions(paired.board.seed, folder, [sessionId, otherSessionId]);
+    const seen = written(paired.board.seed, join(folder, 'seen.txt'), 'seen', sessionId);
+    written(paired.board.seed, join(folder, 'hidden.txt'), 'hidden', otherSessionId);
+    const hiddenCard = cardWithSessions(paired.board.seed, folder, [thirdSessionId]);
+    const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
+    const list = await remoteFetch(paired.relay, `/api/cards/${String(cardId)}/files`, token);
+    expect(list.status).toBe(200);
+    expect(((await list.json()) as CardFileEntry[]).map((file) => file.id)).toEqual([seen]);
+    const hidden = await remoteFetch(paired.relay, `/api/cards/${String(hiddenCard)}/files`, token);
+    expect(hidden.status).toBe(404);
+  });
+
+  it('downloads through the relay with a ticket it took with its token', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    seedSession(paired.board.seed, sessionId, folder);
+    const fileId = written(paired.board.seed, join(folder, 'big.bin'), 'large artefact');
+    const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
+    const issued = await remoteFetch(paired.relay, `/api/files/${String(fileId)}/ticket`, token, {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(issued.status).toBe(200);
+    const { url } = (await issued.json()) as { url: string };
+    const response = await remoteFetch(paired.relay, url, null);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe('large artefact');
+    expect((await remoteFetch(paired.relay, url, null)).status).toBe(404);
+  });
+
+  it('gets no ticket for a file of a session it does not see', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    seedSession(paired.board.seed, sessionId, folder);
+    seedSession(paired.board.seed, otherSessionId, folder);
+    const hidden = written(paired.board.seed, join(folder, 'hidden.txt'), 'hidden', otherSessionId);
+    const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
+    const issued = await remoteFetch(paired.relay, `/api/files/${String(hidden)}/ticket`, token, {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(issued.status).toBe(404);
+  });
+
+  it('refuses a device ticket once the device no longer sees the session or is unpaired', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    seedSession(paired.board.seed, sessionId, folder);
+    seedSession(paired.board.seed, otherSessionId, folder);
+    const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'out');
+    const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
+    const takeTicket = async () => {
+      const issued = await remoteFetch(paired.relay, `/api/files/${String(fileId)}/ticket`, token, {
+        method: 'POST',
+        body: '{}',
+      });
+      return ((await issued.json()) as { url: string }).url;
+    };
+    const hiddenLater = await takeTicket();
+    const revokedLater = await takeTicket();
+    const devices = (await paired.board.api('GET', '/api/remote/devices')).body as { id: number }[];
+    const deviceId = devices[0]?.id ?? 0;
+    await paired.board.api('PUT', `/api/remote/devices/${String(deviceId)}/permissions`, {
+      ...ownOnly,
+      selectedSessionIds: [otherSessionId],
+    });
+    expect((await remoteFetch(paired.relay, hiddenLater, null)).status).toBe(404);
+    await paired.board.api('PUT', `/api/remote/devices/${String(deviceId)}/permissions`, ownOnly);
+    await paired.board.api('DELETE', `/api/remote/devices/${String(deviceId)}`);
+    expect((await remoteFetch(paired.relay, revokedLater, null)).status).toBe(404);
+  });
+
+  it('keeps a device ticket and a board ticket each on its own side of the relay', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    seedSession(paired.board.seed, sessionId, folder);
+    const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'out');
+    const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
+    const issued = await remoteFetch(paired.relay, `/api/files/${String(fileId)}/ticket`, token, {
+      method: 'POST',
+      body: '{}',
+    });
+    const deviceUrl = ((await issued.json()) as { url: string }).url;
+    expect((await rawRequest(paired.board.url, { path: deviceUrl })).status).toBe(404);
+    const boardUrl = await ticketUrl(paired.board, fileId);
+    expect((await remoteFetch(paired.relay, boardUrl, null)).status).toBe(404);
+  });
+});
+
+async function ticketUrl(board: TestServer, fileId: number): Promise<string> {
+  const { status, body } = await board.api('POST', `/api/files/${String(fileId)}/ticket`);
+  expect(status).toBe(200);
+  return (body as { url: string }).url;
+}
+
+function fetchWithoutToken(board: TestServer, path: string) {
+  return rawRequest(board.url, { path });
+}
+
+describe('downloading a session file with a ticket', () => {
+  it('streams the file to a request that carries only the ticket', async () => {
+    const { board, folder } = await boardWithSession();
+    const fileId = written(board.seed, join(folder, 'report.txt'), 'quarterly numbers');
+    const url = await ticketUrl(board, fileId);
+    expect(url).toMatch(/^\/api\/files\/download\?ticket=[A-Za-z0-9_-]{22,}$/);
+    const response = await fetchWithoutToken(board, url);
+    expect(response.status).toBe(200);
+    expect(response.body).toBe('quarterly numbers');
+    expect(response.headers['content-disposition']).toBe(
+      `attachment; filename="report.txt"; filename*=UTF-8''report.txt`,
+    );
+    expect(response.headers['content-length']).toBe('17');
+  });
+
+  it('serves a ticket only once', async () => {
+    const { board, folder } = await boardWithSession();
+    const fileId = written(board.seed, join(folder, 'once.txt'), 'once');
+    const url = await ticketUrl(board, fileId);
+    expect((await fetchWithoutToken(board, url)).status).toBe(200);
+    const again = await fetchWithoutToken(board, url);
+    expect(again.status).toBe(404);
+    expect(again.body).not.toContain('once');
+  });
+
+  it('refuses a ticket after it expires', async () => {
+    const board = await startTestServer({ downloadTicketLifetimeMs: 30 });
+    const folder = tempFolder('trk-files-');
+    seedSession(board.seed, sessionId, folder);
+    const fileId = written(board.seed, join(folder, 'late.txt'), 'late');
+    const url = await ticketUrl(board, fileId);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    expect((await fetchWithoutToken(board, url)).status).toBe(404);
+  });
+
+  it('serves the file its ticket was issued for and nothing for a made-up or missing ticket', async () => {
+    const { board, folder } = await boardWithSession();
+    const first = written(board.seed, join(folder, 'first.txt'), 'first');
+    const second = written(board.seed, join(folder, 'second.txt'), 'second');
+    const secondUrl = await ticketUrl(board, second);
+    const firstUrl = await ticketUrl(board, first);
+    expect((await fetchWithoutToken(board, secondUrl)).body).toBe('second');
+    expect((await fetchWithoutToken(board, firstUrl)).body).toBe('first');
+    for (const path of [
+      '/api/files/download?ticket=AAAAAAAAAAAAAAAAAAAAAA',
+      '/api/files/download?ticket=',
+      '/api/files/download',
+      `/api/files/download?ticket=${String(first)}`,
+    ]) {
+      expect({ path, status: (await fetchWithoutToken(board, path)).status }).toEqual({
+        path,
+        status: 404,
+      });
+    }
+  });
+
+  it('answers not found when the file is gone by the time the ticket is used', async () => {
+    const { board, folder } = await boardWithSession();
+    const fileId = written(board.seed, join(folder, 'brief.txt'), 'brief');
+    const url = await ticketUrl(board, fileId);
+    rmSync(join(folder, 'brief.txt'));
+    expect((await fetchWithoutToken(board, url)).status).toBe(404);
+  });
+
+  it('issues a ticket only to a signed-in requester and only for a known file', async () => {
+    const { board, folder } = await boardWithSession();
+    const fileId = written(board.seed, join(folder, 'secret.txt'), 'secret');
+    const unsigned = await rawRequest(board.url, {
+      method: 'POST',
+      path: `/api/files/${String(fileId)}/ticket`,
+    });
+    expect(unsigned.status).toBe(401);
+    expect((await board.api('POST', '/api/files/999/ticket')).status).toBe(404);
   });
 });

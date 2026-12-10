@@ -5,6 +5,7 @@ import type {
   BoardProxy,
   BotMenuCommand,
   BotProfileQueue,
+  CardFileEntry,
   CardStatus,
   CardSummary,
   CardView,
@@ -25,7 +26,6 @@ import type {
   RemoteView,
   ServerCheck,
   Session,
-  SessionFileEntry,
   SessionProxy,
   SessionSummary,
   SessionTelegram,
@@ -39,7 +39,6 @@ import type {
   UsageSnapshot,
 } from '@tracker/core/types';
 import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
-import { fileNameOfDisposition, saveBlob } from '../save-blob.ts';
 import type { ProxyRequest } from '../workbench/proxy-field.ts';
 import { currentToken, rejectToken } from './token.ts';
 
@@ -600,21 +599,21 @@ export async function fetchAttachment(attachmentId: number): Promise<Blob> {
   return response.blob();
 }
 
-export function listSessionFiles(sessionId: string): Promise<readonly SessionFileEntry[]> {
-  return request('GET', `${sessionPath(sessionId)}/files`) as Promise<readonly SessionFileEntry[]>;
+export function listCardFiles(cardId: number): Promise<readonly CardFileEntry[]> {
+  return request('GET', `/api/cards/${String(cardId)}/files`) as Promise<readonly CardFileEntry[]>;
 }
 
-export async function downloadSessionFile(fileId: number, fallbackName: string): Promise<void> {
-  const token = currentToken();
-  const response = await fetch(`/api/files/${String(fileId)}/download`, {
-    headers: token === '' ? {} : { authorization: `Bearer ${token}` },
-    cache: 'no-store',
-  });
-  if (response.status === 401) rejectToken(token);
-  if (!response.ok)
-    throw new ApiError(response.status, `The server answered ${String(response.status)}`);
-  const name = fileNameOfDisposition(response.headers.get('content-disposition'));
-  saveBlob(await response.blob(), name ?? fallbackName);
+export async function downloadSessionFile(fileId: number): Promise<void> {
+  const { url } = (await request('POST', `/api/files/${String(fileId)}/ticket`, {})) as {
+    url: string;
+  };
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', '');
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
 }
 
 export interface Launched {

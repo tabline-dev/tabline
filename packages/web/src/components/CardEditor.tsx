@@ -514,7 +514,7 @@ export function CardEditor({
             {undoToastIn('notes')}
           </div>
         }
-        filesPane={<FilesPane sessionId={(currentSession ?? sessions[0] ?? null)?.id ?? null} />}
+        filesPane={<FilesPane cardId={cardId} labelsSessions={sessions.length > 1} />}
         terminalPane={(shown) => (
           <TerminalPane
             cardId={cardId}

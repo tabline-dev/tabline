@@ -50,6 +50,7 @@ export interface TestServerOptions {
   readonly resolveDomain?: (name: string) => Promise<readonly string[]>;
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
+  readonly downloadTicketLifetimeMs?: number;
 }
 
 const unreachableCheckTarget: ProxyCheckTarget = {
@@ -104,6 +105,9 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.resumeCheckMs === undefined ? {} : { resumeCheckMs: options.resumeCheckMs }),
     ...(options.remoteCheckMs === undefined ? {} : { remoteCheckMs: options.remoteCheckMs }),
     ...(options.admitsRemote === undefined ? {} : { admitsRemote: options.admitsRemote }),
+    ...(options.downloadTicketLifetimeMs === undefined
+      ? {}
+      : { downloadTicketLifetimeMs: options.downloadTicketLifetimeMs }),
     claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
     ...(options.machineScanWaitMs === undefined
       ? {}

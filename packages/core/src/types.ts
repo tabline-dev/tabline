@@ -141,6 +141,11 @@ export interface SessionFileEntry {
   readonly title: string | null;
 }
 
+export interface CardFileEntry extends SessionFileEntry {
+  readonly sessionId: string;
+  readonly sessionTitle: string | null;
+}
+
 export interface SharedFileLink {
   readonly start: number;
   readonly end: number;
