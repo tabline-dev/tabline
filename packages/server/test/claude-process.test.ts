@@ -119,6 +119,14 @@ describe('the tour stand-in', () => {
     expect(runsProgram(['/usr/bin/node', '/elsewhere/tour-session.ts', 'id'], program)).toBe(false);
     expect(isClaudeCommandLine(['/usr/bin/node', '/elsewhere/tour-session.ts'])).toBe(false);
   });
+
+  it('is only node running the stand-in, not another program opening its file', () => {
+    const program = '/opt/tracker/tour-session.ts';
+    expect(runsProgram(['vim', program], program)).toBe(false);
+    expect(runsProgram(['/usr/bin/less', program, 'id'], program)).toBe(false);
+    expect(runsProgram(['/home/a b/.nvm/bin/node', program, 'id'], program)).toBe(true);
+    expect(runsProgram(['/home/a', 'b/.nvm/bin/node', program, 'id'], program)).toBe(true);
+  });
 });
 
 describe('resumedSessionOf', () => {

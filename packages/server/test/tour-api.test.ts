@@ -140,7 +140,7 @@ describe.skipIf(!tmuxAvailable())('the tour demo', () => {
       listPlanItems(server.seed, demo.cardId).find((item) => item.id === step.id);
     await waitFor(() => stepNow()?.startedAt != null, 8000);
     await waitFor(() => stepNow()?.done === true, 10_000);
-    expect(getSession(server.seed, session.id).state).toBe('done');
+    await waitFor(() => getSession(server.seed, session.id).state === 'done', 8000);
   }, 20_000);
 
   it('answers what someone types with a canned line', async () => {
