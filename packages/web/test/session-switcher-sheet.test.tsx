@@ -10,6 +10,7 @@ vi.mock('../src/api/client.ts', () => ({
   setSessionIcon: vi.fn(),
   updateCard: vi.fn(),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
+  getSessionProxy: vi.fn(() => new Promise(() => undefined)),
   getTelegramStatus: vi.fn(() => new Promise(() => undefined)),
 }));
 

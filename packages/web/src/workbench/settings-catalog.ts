@@ -41,6 +41,14 @@ export const settingEntries: readonly SettingEntry[] = [
     description: 'Show a desktop notification when a session needs you.',
   },
   {
+    id: 'proxy',
+    category: 'network',
+    label: 'Proxy',
+    description:
+      'The HTTP or HTTPS proxy Claude Code uses in sessions the board starts. A session reads it when it starts, and can choose its own in its settings.',
+    keywords: ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'],
+  },
+  {
     id: 'spaces',
     category: 'spaces',
     label: 'Spaces',

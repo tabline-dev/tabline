@@ -47,6 +47,7 @@ vi.mock('../src/api/client.ts', () => ({
   getRemoteStatus: () => Promise.resolve(remoteStatus),
   setRemoteEnabled: () => Promise.resolve(remoteStatus),
   getRelayServer: () => new Promise(() => undefined),
+  getBoardProxy: () => new Promise(() => undefined),
   listSshKeys: () => new Promise(() => undefined),
 }));
 vi.mock('../src/workbench/use-system-terminal-theme.ts', () => ({
@@ -117,6 +118,7 @@ describe('SettingsView', () => {
     ).toEqual([
       'Appearance',
       'Notifications',
+      'Network',
       'Spaces',
       'Projects',
       'Session states',
@@ -276,6 +278,13 @@ describe('SettingsView', () => {
     expect(
       [...group('Notifications').querySelectorAll('mark')].map((mark) => mark.textContent),
     ).toContain('notification');
+  });
+
+  it('finds the proxy setting by the word proxy', async () => {
+    render(<SettingsView projects={projects} spaces={spaces} notifications={idleNotifications} />);
+    await userEvent.type(search(), 'proxy');
+    expect(sectionTitles()).toEqual(['Network']);
+    expect(within(group('Network')).getByText('Proxy', { selector: 'mark' })).toBeDefined();
   });
 
   it('narrows a category to the settings that match', async () => {

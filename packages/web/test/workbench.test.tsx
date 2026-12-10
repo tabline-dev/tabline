@@ -38,6 +38,7 @@ const client = vi.hoisted(() => ({
   endSession: vi.fn(),
   getTelegramStatus: vi.fn(),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
+  getSessionProxy: vi.fn(() => new Promise(() => undefined)),
   getRemoteStatus: vi.fn(() =>
     Promise.resolve({
       configured: false,

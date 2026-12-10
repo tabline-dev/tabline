@@ -24,6 +24,13 @@ export const settingsCategoryIcons: Readonly<Record<SettingsCategory, ReactNode>
       <path d="M10 21h4" />
     </CategoryIcon>
   ),
+  network: (
+    <CategoryIcon>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17" />
+      <path d="M12 3.5c2.5 2.4 3.5 5.2 3.5 8.5s-1 6.1-3.5 8.5c-2.5-2.4-3.5-5.2-3.5-8.5s1-6.1 3.5-8.5Z" />
+    </CategoryIcon>
+  ),
   spaces: (
     <CategoryIcon>
       <path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8Z" />

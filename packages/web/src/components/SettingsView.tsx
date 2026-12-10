@@ -38,6 +38,7 @@ import { CategoryEditor } from './CategoryEditor.tsx';
 import { type ChoiceCardShape, ChoiceCards } from './ChoiceCards.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { EmptyLine } from './Page.tsx';
+import { ProxySetting } from './ProxySetting.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import {
   DictationPreview,
@@ -372,6 +373,7 @@ function settingControlsOf({
     'desktop-notifications': (ids) => (
       <NotificationsSetting ids={ids} notifications={notifications} />
     ),
+    proxy: () => <ProxySetting />,
     spaces: () => <SpacesSetting spaces={spaces} />,
     projects: () => <ProjectsSetting projects={projects} />,
     'session-states': () => <SessionStateLegend />,

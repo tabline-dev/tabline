@@ -2,6 +2,7 @@ import type {
   AccessView,
   AccountView,
   Attachment,
+  BoardProxy,
   BotMenuCommand,
   BotProfileQueue,
   CardStatus,
@@ -23,6 +24,7 @@ import type {
   RemoteView,
   ServerCheck,
   Session,
+  SessionProxy,
   SessionSummary,
   SessionTelegram,
   Space,
@@ -33,6 +35,7 @@ import type {
   UsageSnapshot,
 } from '@tracker/core/types';
 import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
+import type { ProxyRequest } from '../workbench/proxy-field.ts';
 import { currentToken, rejectToken } from './token.ts';
 
 export class ApiError extends Error {
@@ -319,6 +322,44 @@ export function connectSessionTelegram(sessionId: string): Promise<Launched> {
 
 export function disconnectSessionTelegram(sessionId: string): Promise<Launched> {
   return restartForTelegram(sessionId, 'disconnect');
+}
+
+export function getBoardProxy(): Promise<BoardProxy> {
+  return request('GET', '/api/proxy') as Promise<BoardProxy>;
+}
+
+export function saveBoardProxy(proxy: ProxyRequest): Promise<BoardProxy> {
+  return request('PUT', '/api/proxy', proxy) as Promise<BoardProxy>;
+}
+
+export function clearBoardProxy(): Promise<BoardProxy> {
+  return request('DELETE', '/api/proxy') as Promise<BoardProxy>;
+}
+
+export type SessionProxyRequest =
+  | { readonly kind: 'board-default' }
+  | { readonly kind: 'off' }
+  | ({ readonly kind: 'custom' } & ProxyRequest);
+
+function sessionProxyPath(sessionId: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/proxy`;
+}
+
+export function getSessionProxy(sessionId: string): Promise<SessionProxy> {
+  return request('GET', sessionProxyPath(sessionId)) as Promise<SessionProxy>;
+}
+
+export function saveSessionProxy(
+  sessionId: string,
+  proxy: SessionProxyRequest,
+): Promise<SessionProxy> {
+  return request('PUT', sessionProxyPath(sessionId), proxy) as Promise<SessionProxy>;
+}
+
+export async function restartWithNewProxy(sessionId: string): Promise<Launched> {
+  const launched = await launch(`${sessionProxyPath(sessionId)}/restart`, {});
+  announceRelaunch(sessionId);
+  return launched;
 }
 
 export function getTerminalTheme(): Promise<SystemTerminalTheme> {

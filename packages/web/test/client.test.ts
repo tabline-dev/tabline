@@ -24,6 +24,7 @@ const {
   listFolders,
   listSessions,
   connectSessionTelegram,
+  restartWithNewProxy,
   moveSession,
   resumeMachineSession,
   startSession,
@@ -319,6 +320,19 @@ describe('client requests', () => {
       expect.objectContaining({ method: 'POST' }),
     );
     expect(notices).toEqual(['No bot']);
+    expect(relaunched).toEqual(['s1']);
+  });
+
+  it('announces the restart when it restarts a session with its new proxy', async () => {
+    const relaunched: string[] = [];
+    const stopRelaunches = listenToRelaunches((sessionId) => relaunched.push(sessionId));
+    answer(201, { target: 'trk-1', sessionId: 's1' });
+    await restartWithNewProxy('s1');
+    stopRelaunches();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/sessions/s1/proxy/restart',
+      expect.objectContaining({ method: 'POST' }),
+    );
     expect(relaunched).toEqual(['s1']);
   });
 });
