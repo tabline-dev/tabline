@@ -207,9 +207,13 @@ export interface NamedSession {
   readonly title: string;
 }
 
+export interface StaleSession extends NamedSession {
+  readonly outsideBoard: boolean;
+}
+
 export interface BoardProxy {
   readonly proxy: ProxyView | null;
-  readonly staleSessions: readonly NamedSession[];
+  readonly staleSessions: readonly StaleSession[];
 }
 
 export interface SessionRestart extends NamedSession {

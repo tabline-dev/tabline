@@ -1,6 +1,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { checkProxy, unreachableReasonOf } from '../src/proxy-check.ts';
-import { closedPort, fakeAnthropic, fakeProxy, localTarget, newSeen } from './fake-proxy.ts';
+import {
+  closedPort,
+  fakeAnthropic,
+  fakeProxy,
+  localTarget,
+  newSeen,
+  silentUpstream,
+} from './fake-proxy.ts';
 import {
   opensslIsInstalled,
   selfSignedCertificate,
@@ -47,6 +54,39 @@ describe.skipIf(!opensslIsInstalled())('checking a proxy against Anthropic', () 
       targetAt(upstream),
     );
     expect(check.outcome).toBe('reachable');
+  });
+
+  it('signs in with a password that holds a literal percent sign', async () => {
+    const seen = newSeen();
+    const upstream = await fakeAnthropic(certificate, 404, seen);
+    const proxy = await fakeProxy(seen, { credentials: 'ada:50%off' });
+    const check = await checkProxy(
+      `http://ada:50%off@127.0.0.1:${String(proxy)}`,
+      targetAt(upstream),
+    );
+    expect(check.outcome).toBe('reachable');
+  });
+
+  it('blames TLS to Anthropic, not the proxy, when the tunnel is open and the certificate is refused', async () => {
+    const seen = newSeen();
+    const upstream = await fakeAnthropic(certificate, 200, seen);
+    const proxy = await fakeProxy(seen);
+    const check = await checkProxy(`http://127.0.0.1:${String(proxy)}`, {
+      ...targetAt(upstream),
+      upstreamTls: {},
+    });
+    expect(check.outcome).toBe('unreachable');
+    expect(check.message).toMatch(/^Proxy answered, but TLS to Anthropic failed: \S+$/);
+  });
+
+  it('blames Anthropic, not the proxy, when the tunnel is open and nothing answers in time', async () => {
+    const seen = newSeen();
+    const upstream = await silentUpstream();
+    const proxy = await fakeProxy(seen);
+    expect(await checkProxy(`http://127.0.0.1:${String(proxy)}`, targetAt(upstream, 300))).toEqual({
+      outcome: 'unreachable',
+      message: 'Proxy answered, but Anthropic did not answer in time',
+    });
   });
 
   it('says the proxy needs a user name and password when it answers 407, without showing the password', async () => {

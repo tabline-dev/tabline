@@ -213,4 +213,39 @@ describe('SessionProxySection', () => {
       'SOCKS proxies are not supported by Claude Code, use an HTTP proxy',
     );
   });
+
+  it('keeps Check disabled while the custom proxy is being saved', async () => {
+    client.getSessionProxy.mockResolvedValue(
+      sessionProxy({
+        kind: 'custom',
+        custom: { url: 'http://other.lan:8080', noProxy: '', hasPassword: false },
+      }),
+    );
+    client.saveSessionProxy.mockReturnValue(new Promise(() => undefined));
+    render(<SessionProxySection sessionId="s1" />);
+    const check = within(await section()).getByRole<HTMLButtonElement>('button', {
+      name: 'Check',
+    });
+    expect(check.disabled).toBe(false);
+    await userEvent.click(screen.getByRole('button', { name: 'Save proxy' }));
+    expect(check.disabled).toBe(true);
+  });
+
+  it.each(['Proxy URL', 'No proxy for (optional)'])(
+    'drops the check result when %s is edited',
+    async (name) => {
+      client.getSessionProxy.mockResolvedValue(
+        sessionProxy({
+          kind: 'custom',
+          custom: { url: 'http://other.lan:8080', noProxy: '', hasPassword: false },
+        }),
+      );
+      client.checkProxy.mockResolvedValue({ outcome: 'reachable', message: 'Anthropic reachable' });
+      render(<SessionProxySection sessionId="s1" />);
+      await userEvent.click(within(await section()).getByRole('button', { name: 'Check' }));
+      expect(await screen.findByText('Anthropic reachable')).toBeDefined();
+      await userEvent.type(screen.getByRole('textbox', { name }), 'x');
+      expect(screen.queryByText('Anthropic reachable')).toBeNull();
+    },
+  );
 });

@@ -38,6 +38,18 @@ const needsCredentials: ProxyCheck = {
 
 const noAnswerInTime = 'no answer in time';
 
+const anthropicTimeout: ProxyCheck = {
+  outcome: 'unreachable',
+  message: 'Proxy answered, but Anthropic did not answer in time',
+};
+
+function tlsFailed(reason: string): ProxyCheck {
+  return {
+    outcome: 'unreachable',
+    message: `Proxy answered, but TLS to Anthropic failed: ${reason}`,
+  };
+}
+
 function unreachable(reason: string): ProxyCheck {
   return { outcome: 'unreachable', message: `Proxy unreachable: ${reason}` };
 }
@@ -57,9 +69,17 @@ export function unreachableReasonOf(error: unknown): string {
   return reasonsByCode[code] ?? code;
 }
 
+function decodedOrRaw(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 function proxyAuthorizationOf(proxy: URL): Record<string, string> {
   if (proxy.username === '') return {};
-  const credentials = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+  const credentials = `${decodedOrRaw(proxy.username)}:${decodedOrRaw(proxy.password)}`;
   return { 'proxy-authorization': `Basic ${Buffer.from(credentials).toString('base64')}` };
 }
 
@@ -111,6 +131,7 @@ export function checkProxy(
   return new Promise((resolve) => {
     const sockets: Socket[] = [];
     let settled = false;
+    let tunnelOpen = false;
     const request = tunnelRequest(proxy, target);
     const finish = (check: ProxyCheck) => {
       if (settled) return;
@@ -121,7 +142,7 @@ export function checkProxy(
       resolve(check);
     };
     const timer = setTimeout(() => {
-      finish(unreachable(noAnswerInTime));
+      finish(tunnelOpen ? anthropicTimeout : unreachable(noAnswerInTime));
     }, target.timeoutMs);
     const askAnthropic = (socket: Socket) => {
       const secure = tlsConnect({
@@ -133,7 +154,7 @@ export function checkProxy(
       sockets.push(secure);
       let head = '';
       secure.on('error', (error) => {
-        finish(unreachable(unreachableReasonOf(error)));
+        finish(tlsFailed(unreachableReasonOf(error)));
       });
       secure.on('secureConnect', () => {
         secure.write(modelsRequestOf(target.host));
@@ -153,7 +174,10 @@ export function checkProxy(
       if (response.statusCode === 407) finish(needsCredentials);
       else if (response.statusCode !== 200) {
         finish(unreachable(`the proxy answered ${String(response.statusCode)}`));
-      } else askAnthropic(socket);
+      } else {
+        tunnelOpen = true;
+        askAnthropic(socket);
+      }
     };
     request.on('connect', tunnelAnswered);
     request.on('response', (response: IncomingMessage) => {

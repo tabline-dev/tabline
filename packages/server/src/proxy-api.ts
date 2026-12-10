@@ -1,12 +1,12 @@
 import {
   boardProxy,
   launchProxyOf,
-  type NamedSession,
   type ProxySetting,
   type ProxyStatus,
   type SessionProxy,
   type SessionProxyChoice,
   type SessionRestart,
+  type StaleSession,
   sessionProxyChoice,
   sessionsFollowingBoardProxy,
   setBoardProxy,
@@ -40,11 +40,13 @@ function proxyStatusOfRun(
   return proxyStatusOf(run.environment, expected);
 }
 
-async function staleSessionsOf(context: RouteContext): Promise<NamedSession[]> {
-  const stale: NamedSession[] = [];
+async function staleSessionsOf(context: RouteContext): Promise<StaleSession[]> {
+  const stale: StaleSession[] = [];
   for (const session of sessionsFollowingBoardProxy(context.db)) {
     const run = await sessionRunOf(context, session.id);
-    if (proxyStatusOfRun(context, session.id, run)?.matchesSaved === false) stale.push(session);
+    if (proxyStatusOfRun(context, session.id, run)?.matchesSaved === false) {
+      stale.push({ ...session, outsideBoard: run.outsideBoard });
+    }
   }
   return stale;
 }
@@ -59,12 +61,13 @@ async function boardProxyAnswer(context: RouteContext): Promise<RouteResult> {
 
 async function restartStaleSessions(context: RouteContext): Promise<RouteResult> {
   const sessions: SessionRestart[] = [];
-  for (const session of await staleSessionsOf(context)) {
+  for (const { id, title, outsideBoard } of await staleSessionsOf(context)) {
+    if (outsideBoard) continue;
     try {
-      await restartWithNewProxy(context, session.id);
-      sessions.push({ ...session, error: null });
+      await restartWithNewProxy(context, id);
+      sessions.push({ id, title, error: null });
     } catch (error) {
-      sessions.push({ ...session, error: error instanceof Error ? error.message : String(error) });
+      sessions.push({ id, title, error: error instanceof Error ? error.message : String(error) });
     }
   }
   return ok({ sessions });

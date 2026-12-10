@@ -116,8 +116,8 @@ describe('ProxySetting', () => {
     client.saveBoardProxy.mockResolvedValue({
       proxy: { url: 'http://proxy.lan:3128', noProxy: '', hasPassword: false },
       staleSessions: [
-        { id: 's1', title: 'Fix login' },
-        { id: 's2', title: 'Video site does not load' },
+        { id: 's1', title: 'Fix login', outsideBoard: false },
+        { id: 's2', title: 'Video site does not load', outsideBoard: false },
       ],
     });
     client.restartStaleSessions.mockResolvedValue({
@@ -147,5 +147,85 @@ describe('ProxySetting', () => {
     ).toBeDefined();
     expect(screen.getByText('1 running session still uses the old proxy')).toBeDefined();
     expect(screen.queryByText('Fix login')).toBeNull();
+  });
+
+  it('forgets restart errors once a later save changes the list', async () => {
+    client.getBoardProxy.mockResolvedValue({ proxy: null, staleSessions: [] });
+    client.saveBoardProxy
+      .mockResolvedValueOnce({
+        proxy: { url: 'http://proxy.lan:3128', noProxy: '', hasPassword: false },
+        staleSessions: [{ id: 's1', title: 'Fix login', outsideBoard: false }],
+      })
+      .mockResolvedValueOnce({
+        proxy: { url: 'http://other.lan:3128', noProxy: '', hasPassword: false },
+        staleSessions: [],
+      });
+    client.restartStaleSessions.mockResolvedValue({
+      sessions: [{ id: 's1', title: 'Fix login', error: 'cannot restart' }],
+    });
+    render(<ProxySetting />);
+    const field = await urlField();
+    await userEvent.type(field, 'http://proxy.lan:3128');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Restart them' }));
+    expect(await screen.findByText('Fix login: cannot restart')).toBeDefined();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'http://other.lan:3128');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Proxy saved. It applies to sessions started from now on.');
+    expect(screen.queryByText('Fix login: cannot restart')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Sessions on the old proxy' })).toBeNull();
+  });
+
+  it('lists sessions started outside the board, counts them and leaves them out of the restart', async () => {
+    client.getBoardProxy.mockResolvedValue({
+      proxy: { url: 'http://proxy.lan:3128', noProxy: '', hasPassword: false },
+      staleSessions: [
+        { id: 's1', title: 'Fix login', outsideBoard: false },
+        { id: 's2', title: 'From my terminal', outsideBoard: true },
+      ],
+    });
+    client.restartStaleSessions.mockResolvedValue({
+      sessions: [{ id: 's1', title: 'Fix login', error: null }],
+    });
+    render(<ProxySetting />);
+    const stale = await screen.findByRole('group', { name: 'Sessions on the old proxy' });
+    expect(within(stale).getByText('2 running sessions still use the old proxy')).toBeDefined();
+    expect(
+      within(within(stale).getByText('From my terminal').closest('li') as HTMLElement).getByText(
+        'started outside the board, restart it there',
+      ),
+    ).toBeDefined();
+    expect(within(stale).getAllByText('started outside the board, restart it there')).toHaveLength(
+      1,
+    );
+    await userEvent.click(within(stale).getByRole('button', { name: 'Restart them' }));
+    expect(screen.queryByText('Fix login')).toBeNull();
+    expect(screen.getByText('From my terminal')).toBeDefined();
+    expect(screen.getByText('1 running session still uses the old proxy')).toBeDefined();
+  });
+
+  it('offers no restart when every stale session was started outside the board', async () => {
+    client.getBoardProxy.mockResolvedValue({
+      proxy: { url: 'http://proxy.lan:3128', noProxy: '', hasPassword: false },
+      staleSessions: [{ id: 's2', title: 'From my terminal', outsideBoard: true }],
+    });
+    render(<ProxySetting />);
+    await screen.findByRole('group', { name: 'Sessions on the old proxy' });
+    expect(screen.queryByRole('button', { name: 'Restart them' })).toBeNull();
+  });
+
+  it.each([
+    ['Proxy URL', 'x'],
+    ['No proxy for (optional)', 'x'],
+  ])('drops the check result when %s is edited', async (name, typed) => {
+    client.getBoardProxy.mockResolvedValue({ proxy: null, staleSessions: [] });
+    client.checkProxy.mockResolvedValue({ outcome: 'reachable', message: 'Anthropic reachable' });
+    render(<ProxySetting />);
+    await userEvent.type(await urlField(), 'http://proxy.lan:3128');
+    await userEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(await screen.findByText('Anthropic reachable')).toBeDefined();
+    await userEvent.type(screen.getByRole('textbox', { name }), typed);
+    expect(screen.queryByText('Anthropic reachable')).toBeNull();
   });
 });

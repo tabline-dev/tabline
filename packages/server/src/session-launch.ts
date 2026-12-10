@@ -424,6 +424,7 @@ export function saveSessionProxyChoice(
 export interface SessionRun {
   readonly running: boolean;
   readonly environment: readonly string[] | null;
+  readonly outsideBoard: boolean;
 }
 
 export async function sessionRunOf(context: RouteContext, sessionId: string): Promise<SessionRun> {
@@ -432,7 +433,11 @@ export async function sessionRunOf(context: RouteContext, sessionId: string): Pr
     copies
       .map((copy) => context.processes.environmentOf(copy.pid))
       .find((entries) => entries.length > 0) ?? null;
-  return { running: copies.length > 0, environment };
+  return {
+    running: copies.length > 0,
+    environment,
+    outsideBoard: copies.some((copy) => !runsInBoard(context, copy)),
+  };
 }
 
 export function restartWithNewProxy(

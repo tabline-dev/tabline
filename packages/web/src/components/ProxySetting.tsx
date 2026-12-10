@@ -1,4 +1,4 @@
-import type { BoardProxy, NamedSession, SessionRestart } from '@tracker/core/types';
+import type { BoardProxy, SessionRestart, StaleSession } from '@tracker/core/types';
 import { useEffect, useState } from 'react';
 import {
   clearBoardProxy,
@@ -24,6 +24,8 @@ function draftOf(board: BoardProxy): ProxyDraft {
     : { url: proxyFieldText(board.proxy), noProxy: board.proxy.noProxy };
 }
 
+const outsideBoardNote = 'started outside the board, restart it there';
+
 function staleCountText(count: number): string {
   return count === 1
     ? '1 running session still uses the old proxy'
@@ -32,39 +34,39 @@ function staleCountText(count: number): string {
 
 function StaleSessions({
   sessions,
+  failures,
   onRestarted,
 }: {
-  readonly sessions: readonly NamedSession[];
+  readonly sessions: readonly StaleSession[];
+  readonly failures: readonly SessionRestart[];
   readonly onRestarted: (failed: readonly SessionRestart[]) => void;
 }) {
-  const [failures, setFailures] = useState<readonly SessionRestart[]>([]);
   const { error, pending, perform } = useAction();
-  if (sessions.length === 0 && failures.length === 0) return null;
+  if (sessions.length === 0) return null;
   return (
     <fieldset className="proxy-stale" aria-label="Sessions on the old proxy">
-      {sessions.length > 0 && (
-        <>
-          <p className="setting-note">{staleCountText(sessions.length)}</p>
-          <ul className="proxy-stale-list">
-            {sessions.map((session) => (
-              <li key={session.id}>{session.title}</li>
-            ))}
-          </ul>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => {
-              perform(async () => {
-                const restart = await restartStaleSessions();
-                const failed = restart.sessions.filter((session) => session.error !== null);
-                setFailures(failed);
-                onRestarted(failed);
-              });
-            }}
-          >
-            Restart them
-          </button>
-        </>
+      <p className="setting-note">{staleCountText(sessions.length)}</p>
+      <ul className="proxy-stale-list">
+        {sessions.map((session) => (
+          <li key={session.id}>
+            {session.title}
+            {session.outsideBoard && <span className="setting-note"> {outsideBoardNote}</span>}
+          </li>
+        ))}
+      </ul>
+      {sessions.some((session) => !session.outsideBoard) && (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            perform(async () => {
+              const restart = await restartStaleSessions();
+              onRestarted(restart.sessions.filter((session) => session.error !== null));
+            });
+          }}
+        >
+          Restart them
+        </button>
       )}
       {failures.map((failure) => (
         <p key={failure.id} role="alert" className="error">
@@ -85,6 +87,7 @@ export function ProxySetting() {
   const [draft, setDraft] = useState<ProxyDraft>({ url: '', noProxy: '' });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [failures, setFailures] = useState<readonly SessionRestart[]>([]);
   const { error, pending, perform } = useAction();
   useEffect(() => {
     let current = true;
@@ -112,6 +115,7 @@ export function ProxySetting() {
   const show = (next: BoardProxy, note: string) => {
     setBoard(next);
     setDraft(draftOf(next));
+    setFailures([]);
     setSaved(note);
   };
   return (
@@ -161,6 +165,7 @@ export function ProxySetting() {
           Save
         </button>
         <ProxyCheckButton
+          key={`${draft.url}\n${draft.noProxy}`}
           disabled={pending}
           requestOf={() => proxyRequestOf(draft.url, draft.noProxy)}
         />
@@ -189,11 +194,14 @@ export function ProxySetting() {
       </p>
       <StaleSessions
         sessions={board.staleSessions}
+        failures={failures}
         onRestarted={(failed) => {
+          setFailures(failed);
           setBoard({
             ...board,
-            staleSessions: board.staleSessions.filter((session) =>
-              failed.some((failure) => failure.id === session.id),
+            staleSessions: board.staleSessions.filter(
+              (session) =>
+                session.outsideBoard || failed.some((failure) => failure.id === session.id),
             ),
           });
         }}

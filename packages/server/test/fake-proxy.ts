@@ -1,6 +1,12 @@
 import { createServer as createHttpServer, type Server } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import { type AddressInfo, connect, type Socket } from 'node:net';
+import {
+  type AddressInfo,
+  connect,
+  createServer as createNetServer,
+  type Server as NetServer,
+  type Socket,
+} from 'node:net';
 import { afterEach } from 'vitest';
 import type { ProxyCheckTarget } from '../src/proxy-check.ts';
 import type { TestCertificate } from './test-certificate.ts';
@@ -13,8 +19,20 @@ export interface Seen {
 const openServers: Server[] = [];
 const openSockets: Socket[] = [];
 
+const openNetServers: NetServer[] = [];
+
 afterEach(async () => {
   for (const socket of openSockets.splice(0)) socket.destroy();
+  await Promise.all(
+    openNetServers.splice(0).map(
+      (server) =>
+        new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        }),
+    ),
+  );
   await Promise.all(
     openServers.splice(0).map(
       (server) =>
@@ -30,6 +48,17 @@ afterEach(async () => {
 
 async function listening(server: Server): Promise<number> {
   openServers.push(server);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  return (server.address() as AddressInfo).port;
+}
+
+export async function silentUpstream(): Promise<number> {
+  const server = createNetServer((socket) => {
+    openSockets.push(socket);
+  });
+  openNetServers.push(server);
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', resolve);
   });

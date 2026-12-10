@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { recordSession } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { tmuxAvailable } from '../src/tmux.ts';
+import { type Tmux, tmuxAvailable } from '../src/tmux.ts';
 import { fakeAnthropic, fakeProxy, localTarget, newSeen } from './fake-proxy.ts';
 import { isolatedEnv, startTestServer, type TestServerOptions } from './harness.ts';
 import { claudeEntry, testProcesses } from './process-harness.ts';
@@ -191,6 +191,16 @@ function runningWith(environment: readonly string[]) {
   });
 }
 
+function runningInBoardPane(tmux: Tmux, options: { readonly splitsArguments?: boolean } = {}) {
+  tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '60']);
+  const panePid = Number(tmux.run(['list-panes', '-a', '-F', '#{pane_pid}']).trim());
+  return testProcesses({
+    fixed: new Map([[claudePid, { ...claudeEntry('--resume'), parentId: panePid }]]),
+    environments: new Map([[claudePid, ['PATH=/bin']]]),
+    ...options,
+  });
+}
+
 describe('the proxy a running session uses', () => {
   it('shows the proxy of the live process without its password when it is the saved one', async () => {
     const { server } = await boardWithSession(boardEnv(), {
@@ -250,9 +260,10 @@ describe('running sessions that still use an old board default', () => {
       claudeProcesses: runningWith(['PATH=/bin']),
     });
     const saved = await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
-    expect(saved.body).toMatchObject({ staleSessions: [{ id: sessionId, title: 'Fix login' }] });
+    const stale = { id: sessionId, title: 'Fix login', outsideBoard: true };
+    expect(saved.body).toMatchObject({ staleSessions: [stale] });
     expect((await server.api('GET', '/api/proxy')).body).toMatchObject({
-      staleSessions: [{ id: sessionId, title: 'Fix login' }],
+      staleSessions: [stale],
     });
     expect((await server.api('DELETE', '/api/proxy')).body).toEqual({
       proxy: null,
@@ -271,6 +282,32 @@ describe('running sessions that still use an old board default', () => {
     expect(
       (await server.api('PUT', '/api/proxy', { url: 'http://other.lan:3128' })).body,
     ).toMatchObject({ staleSessions: [] });
+  });
+
+  it.skipIf(!tmuxAvailable())(
+    'marks a stale session that runs in a board pane as inside the board',
+    async () => {
+      const { tmux, env } = privateTmux(boardEnv());
+      const { server } = await boardWithSession(env, {
+        claudeProcesses: runningInBoardPane(tmux),
+      });
+      expect(
+        (await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' })).body,
+      ).toMatchObject({
+        staleSessions: [{ id: sessionId, title: 'Fix login', outsideBoard: false }],
+      });
+    },
+  );
+
+  it('leaves a session started outside the board running when the stale ones are restarted', async () => {
+    const { server } = await boardWithSession(boardEnv(), {
+      claudeProcesses: runningWith(['PATH=/bin']),
+    });
+    await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
+    expect(await server.api('POST', '/api/proxy/restart-sessions', {})).toEqual({
+      status: 200,
+      body: { sessions: [] },
+    });
   });
 
   it('restarts nothing when no session is stale', async () => {
@@ -351,7 +388,7 @@ describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => 
     const claude = fakeClaude(
       `printf '%s\\n%s\\n%s\\n' "\${HTTPS_PROXY-unset}" "\${NO_PROXY-unset}" "$*" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
     );
-    const { env } = privateTmux({
+    const { env, tmux } = privateTmux({
       TRK_CLAUDE: claude,
       HTTPS_PROXY: undefined,
       HTTP_PROXY: undefined,
@@ -365,7 +402,7 @@ describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => 
       const [proxy = '', noProxy = '', args = ''] = readFileSync(seen, 'utf8').split('\n');
       return { proxy, noProxy, args };
     };
-    return { env, launchSeen };
+    return { env, tmux, launchSeen };
   }
 
   it('starts a new session through the board default proxy', async () => {
@@ -438,11 +475,8 @@ describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => 
   });
 
   it('restarts the running sessions that still use the old board default', async () => {
-    const { env, launchSeen } = claudeRecordingProxy();
-    const processes = testProcesses({
-      fixed: new Map([[claudePid, claudeEntry('--resume')]]),
-      environments: new Map([[claudePid, ['PATH=/bin']]]),
-    });
+    const { env, tmux, launchSeen } = claudeRecordingProxy();
+    const processes = runningInBoardPane(tmux);
     const { server } = await boardWithSession(env, { claudeProcesses: processes });
     await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
     expect(await server.api('POST', '/api/proxy/restart-sessions', {})).toEqual({
@@ -458,15 +492,13 @@ describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => 
   });
 
   it('reports a session it cannot restart and leaves it running', async () => {
-    const { env } = claudeRecordingProxy();
-    const processes = testProcesses({
-      fixed: new Map([[claudePid, claudeEntry('--resume')]]),
-      environments: new Map([[claudePid, ['PATH=/bin']]]),
-      splitsArguments: true,
-    });
+    const { env, tmux } = claudeRecordingProxy();
+    const processes = runningInBoardPane(tmux, { splitsArguments: true });
     const { server } = await boardWithSession(env, { claudeProcesses: processes });
-    await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
-    expect(await server.api('POST', '/api/proxy/restart-sessions', {})).toEqual({
+    await server.api('PUT', '/api/proxy', { url: 'http://ada:s3cret@proxy.lan:3128' });
+    const restarted = await server.api('POST', '/api/proxy/restart-sessions', {});
+    expect(JSON.stringify(restarted)).not.toContain('s3cret');
+    expect(restarted).toEqual({
       status: 200,
       body: {
         sessions: [

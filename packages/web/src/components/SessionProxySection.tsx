@@ -115,7 +115,11 @@ function CustomProxyFields({
         <button type="submit" disabled={pending}>
           Save proxy
         </button>
-        <ProxyCheckButton requestOf={() => ({ ...proxyRequestOf(url, noProxy), sessionId })} />
+        <ProxyCheckButton
+          key={`${url}\n${noProxy}`}
+          disabled={pending}
+          requestOf={() => ({ ...proxyRequestOf(url, noProxy), sessionId })}
+        />
       </div>
     </form>
   );
