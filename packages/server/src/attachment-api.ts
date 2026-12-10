@@ -11,9 +11,9 @@ import {
   userAuthor,
 } from '@tracker/core';
 import {
+  contentDisposition,
   displayFileName,
   mimeOfUpload,
-  safeFileName,
   sniffImage,
   storeUpload,
 } from './attachment-files.ts';
@@ -104,7 +104,7 @@ async function serveAttachment({ db, params, request }: RouteContext): Promise<R
         'content-type': image ?? 'application/octet-stream',
         'content-disposition': contentDisposition(
           image === null ? 'attachment' : 'inline',
-          attachment,
+          attachment.name,
         ),
         'x-content-type-options': 'nosniff',
         'content-security-policy': attachmentPolicy,
@@ -116,14 +116,6 @@ async function serveAttachment({ db, params, request }: RouteContext): Promise<R
 
 function mediaTypeOf(contentType: string | undefined): string {
   return (contentType ?? '').split(';', 1)[0]?.trim().toLowerCase() ?? '';
-}
-
-function contentDisposition(kind: 'inline' | 'attachment', attachment: Attachment): string {
-  const encoded = encodeURIComponent(attachment.name).replace(
-    /['()*!]/g,
-    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
-  return `${kind}; filename="${safeFileName(attachment.name)}"; filename*=UTF-8''${encoded}`;
 }
 
 export function attachmentIdsOf(body: JsonObject): number[] {

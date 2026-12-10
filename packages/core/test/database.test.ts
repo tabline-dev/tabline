@@ -51,7 +51,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutSessionProxy = 'ALTER TABLE session DROP COLUMN proxy;';
+const withoutSessionFiles = 'DROP TABLE session_file;';
+const withoutSessionProxy = `${withoutSessionFiles} ALTER TABLE session DROP COLUMN proxy;`;
 const withoutDevicePermissions = `
   ${withoutSessionProxy}
   DROP TABLE device_chosen_session;
@@ -160,6 +161,7 @@ describe('openDatabase', () => {
       'plan_item',
       'project',
       'session',
+      'session_file',
       'session_handoff',
       'session_question',
       'setting',
@@ -589,7 +591,7 @@ describe('upgrading a database from before spaces', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('note', 'session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT LIKE 'space%' AND tbl_name NOT IN ('note', 'session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -617,7 +619,7 @@ describe('upgrading a database from before session questions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'session', 'session_question', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -649,7 +651,7 @@ describe('upgrading a database from before Telegram bots', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'session', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'session', 'setting', 'telegram_bot', 'device', 'plan_item', 'attachment') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -694,7 +696,7 @@ describe('upgrading a database from before paired devices', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'attachment', 'device', 'plan_item', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'attachment', 'device', 'plan_item', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -728,7 +730,7 @@ describe('upgrading a database from before step rewording was recorded', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'attachment', 'plan_item', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'attachment', 'plan_item', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -758,7 +760,7 @@ describe('upgrading a database from before attachments', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -807,7 +809,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     const rowsBefore = before.prepare('SELECT * FROM attachment ORDER BY id').all();
     const otherTables = before
       .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
+        "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
       )
       .all();
     before.close();
@@ -825,7 +827,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     expect(
       after
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
         )
         .all(),
     ).toEqual(otherTables);
@@ -866,7 +868,7 @@ describe('upgrading a database from before session icons', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -894,7 +896,7 @@ describe('upgrading a database from before request ids on steps and notes', () =
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -927,7 +929,7 @@ describe('upgrading a database from before device permissions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session' ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name != 'session' ORDER BY name",
         )
         .all();
     const permissionSchemaOf = (db: DatabaseSync) =>
@@ -963,7 +965,7 @@ describe('upgrading a database from before session proxies', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name != 'session' ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_file') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -973,5 +975,32 @@ describe('upgrading a database from before session proxies', () => {
     expect(schemaOf(after)).toEqual(otherTables);
     expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
     expect(sessionProxyChoice(after, 's1')).toEqual({ kind: 'board-default' });
+  });
+});
+
+describe('upgrading a database from before session files', () => {
+  it('adds an empty session file table like a fresh one and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    before.exec(`${withoutSessionFiles} PRAGMA user_version = 24;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name != 'session_file' ORDER BY name",
+        )
+        .all();
+    const fileTableOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name = 'session_file' ORDER BY name",
+        )
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(fileTableOf(after)).toEqual(fileTableOf(tempDatabase()));
+    expect(after.prepare('SELECT count(*) AS count FROM session_file').get()).toEqual({ count: 0 });
   });
 });

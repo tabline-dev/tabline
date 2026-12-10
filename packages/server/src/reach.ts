@@ -10,8 +10,10 @@ import {
   getAttachment,
   getCard,
   getSession,
+  getSessionFile,
   liveSessionIdsOfCard,
   reachOfDevice,
+  SessionFileNotFound,
   SessionNotFound,
   sessionCreatedByDevice,
 } from '@tracker/core';
@@ -44,7 +46,8 @@ export type ReachAccess =
   | { readonly ownSession: number }
   | { readonly card: number }
   | { readonly cardWrite: number }
-  | { readonly attachment: number };
+  | { readonly attachment: number }
+  | { readonly sessionFile: number };
 
 export const everything: Reach = { kind: 'everything', deviceId: null };
 
@@ -111,6 +114,13 @@ export function guardReach(
     requireCard(reach, cardId);
     if (liveSessionIdsOfCard(db, cardId).some((sessionId) => !reach.sessionIds.has(sessionId))) {
       throw new HttpError(403, cardShared, 'card-shared');
+    }
+    return;
+  }
+  if ('sessionFile' in access) {
+    const fileId = Number(params[access.sessionFile]);
+    if (!reach.sessionIds.has(getSessionFile(db, fileId).sessionId)) {
+      throw new SessionFileNotFound(fileId);
     }
     return;
   }

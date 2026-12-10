@@ -118,6 +118,15 @@ export class ProjectNotFound extends TrackerError {
   }
 }
 
+export class SessionFileNotFound extends TrackerError {
+  readonly fileId: number;
+
+  constructor(fileId: number) {
+    super(`Session file ${String(fileId)} does not exist`);
+    this.fileId = fileId;
+  }
+}
+
 export class SessionNotFound extends TrackerError {
   readonly sessionId: string;
 

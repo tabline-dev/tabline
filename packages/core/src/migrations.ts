@@ -333,6 +333,18 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN proxy TEXT;
   `,
+  `
+  CREATE TABLE session_file (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT NOT NULL REFERENCES session (id) ON DELETE CASCADE,
+    path TEXT NOT NULL,
+    title TEXT,
+    offered_at TEXT,
+    first_seen_at TEXT NOT NULL DEFAULT (${nowSql}),
+    last_changed_at TEXT NOT NULL DEFAULT (${nowSql}),
+    UNIQUE (session_id, path)
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

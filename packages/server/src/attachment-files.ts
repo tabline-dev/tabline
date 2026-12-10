@@ -152,3 +152,11 @@ export async function storeUpload(
   }
   return { path, storedName: `${String(cardId)}/${fileName}`, size };
 }
+
+export function contentDisposition(kind: 'inline' | 'attachment', name: string): string {
+  const encoded = encodeURIComponent(name).replace(
+    /['()*!]/g,
+    (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${kind}; filename="${safeFileName(name)}"; filename*=UTF-8''${encoded}`;
+}

@@ -204,6 +204,7 @@ function sessionRoutes(sessionId: string): [string, string, unknown?][] {
     ['POST', `${session}/card`],
     ['POST', `${session}/move`],
     ['GET', `${session}/copies`],
+    ['GET', `${session}/files`],
     ['POST', `${session}/keep`],
     ['GET', `${session}/process`],
     ['PUT', `${session}/icon`, { icon: null }],

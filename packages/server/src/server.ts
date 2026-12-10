@@ -27,6 +27,7 @@ import {
   PlanItemNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
+  SessionFileNotFound,
   SessionNotFound,
   SessionQuestionNotFound,
   SpaceFolderInvalid,
@@ -665,6 +666,7 @@ function statusOf(error: unknown): number {
     error instanceof NoteNotFound ||
     error instanceof ProjectNotFound ||
     error instanceof SessionNotFound ||
+    error instanceof SessionFileNotFound ||
     error instanceof SessionQuestionNotFound ||
     error instanceof SpaceNotFound ||
     error instanceof DeviceNotFound

@@ -120,6 +120,60 @@ export function fileSizeText(bytes: number): string {
   return `${(bytes / megabyte).toFixed(1)} MB`;
 }
 
+export interface SessionFile {
+  readonly id: number;
+  readonly sessionId: string;
+  readonly path: string;
+  readonly title: string | null;
+  readonly offeredAt: string | null;
+  readonly firstSeenAt: string;
+  readonly lastChangedAt: string;
+}
+
+export interface SessionFileEntry {
+  readonly id: number;
+  readonly name: string;
+  readonly dir: string;
+  readonly size: number | null;
+  readonly exists: boolean;
+  readonly lastChangedAt: string;
+  readonly offered: boolean;
+  readonly title: string | null;
+}
+
+export interface SharedFileLink {
+  readonly start: number;
+  readonly end: number;
+  readonly title: string;
+  readonly fileId: number;
+}
+
+export const sharedFileTitleLimit = 200;
+
+export function sharedFileTitle(title: string): string {
+  return title
+    .replaceAll('[', '(')
+    .replaceAll(']', ')')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, sharedFileTitleLimit);
+}
+
+export function sharedFileNoteBody(title: string, fileId: number): string {
+  return `[${sharedFileTitle(title)}](trk-file:${String(fileId)})`;
+}
+
+const sharedFileLinkPattern = /\[([^\][\n]{1,200})\]\(trk-file:([1-9][0-9]{0,14})\)/g;
+
+export function sharedFileLinksOf(text: string): SharedFileLink[] {
+  return [...text.matchAll(sharedFileLinkPattern)].map((match) => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    title: match[1] ?? '',
+    fileId: Number(match[2]),
+  }));
+}
+
 export interface PlanItem {
   readonly id: number;
   readonly cardId: number;

@@ -1,7 +1,9 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  attachmentsFolderOf,
   type CardSummary,
   cardExists,
   claudeProjectsFolder,
@@ -14,6 +16,7 @@ import {
   type HandoffKey,
   inTransaction,
   listCardSummaries,
+  pathIsInsideFolder,
   pauseCheckOf,
   pauseSession,
   pidSightedLaterByAnotherSession,
@@ -24,6 +27,7 @@ import {
   recordIdlePrompt,
   recordQuestion,
   recordSession,
+  recordSessionFileChange,
   recordStop,
   recordToolActivity,
   type Session,
@@ -54,6 +58,7 @@ import {
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import type { HookInput } from './hook-input.ts';
 import { askOnTheCard, askUserQuestionTool } from './question-on-card.ts';
+import { writtenFileOf } from './written-file.ts';
 
 export const contextLimit = 10_000;
 
@@ -159,6 +164,7 @@ export async function handleHook(
     case 'permission-denied':
       if (input.toolUseId !== null) settleQuestionOfToolUse(db, input.toolUseId);
       recordToolActivity(db, input.sessionId, { endsAsking: input.agentId === null });
+      if (event === 'post-tool-use') recordWrittenFile(input, db, io.env);
       return;
     case 'subagent-stop':
       return;
@@ -188,6 +194,15 @@ export async function handleHook(
     default:
       throw new Error(`Unknown hook event: ${event}`);
   }
+}
+
+function recordWrittenFile(input: HookInput, db: DatabaseSync, env: NodeJS.ProcessEnv): void {
+  const written = writtenFileOf(input.toolName, input.toolInput);
+  if (written === null) return;
+  const path = resolve(input.cwd, written);
+  const home = resolve(trackerHome(env));
+  if (pathIsInsideFolder(path, home) || pathIsInsideFolder(path, attachmentsFolderOf(db))) return;
+  recordSessionFileChange(db, input.sessionId, path);
 }
 
 function startTool(input: HookInput, db: DatabaseSync, io: Io): void {

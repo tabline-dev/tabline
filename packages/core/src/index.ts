@@ -86,6 +86,7 @@ export {
   RemoteAccessNotSetUp,
   RemoteConfigInvalid,
   SessionAlreadyHasCard,
+  SessionFileNotFound,
   SessionNotFound,
   SessionNotOnCard,
   SessionQuestionClosed,
@@ -145,6 +146,12 @@ export {
   remoteConfigPath,
   writeRemoteConfig,
 } from './remote-config.ts';
+export {
+  getSessionFile,
+  offerSessionFile,
+  recordSessionFileChange,
+  sessionFilesOf,
+} from './session-files.ts';
 export {
   boardProxy,
   launchProxyOf,
