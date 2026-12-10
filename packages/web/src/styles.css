@@ -2982,6 +2982,28 @@ button.status-item:hover {
   text-decoration-thickness: 2px;
 }
 
+.shared-file-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.shared-file-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.shared-file-link-failed {
+  color: var(--danger);
+}
+
 .editable-linked-text .reference-link {
   pointer-events: auto;
 }
@@ -3700,6 +3722,98 @@ button.status-item:hover {
 
 .notes-pane {
   padding: 12px 20px 32px;
+}
+
+.files-pane {
+  padding: 12px 12px 32px;
+}
+
+.session-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-file-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+
+button.session-file-row:hover,
+button.session-file-row:focus-visible {
+  background: var(--row-hover);
+}
+
+.session-file-gone {
+  opacity: 0.6;
+}
+
+.session-file-icon {
+  display: inline-flex;
+  padding-top: 2px;
+  color: var(--muted);
+}
+
+.session-file-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.session-file-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.session-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.session-file-dir {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.session-file-meta {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.session-file-failed {
+  color: var(--danger);
+}
+
+.session-file-offer {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .send-status {

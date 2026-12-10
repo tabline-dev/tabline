@@ -12,7 +12,8 @@ import { tapKeepsRowHidden, useRevealedRow } from '../workbench/use-revealed-row
 import { useTouchLayout } from '../workbench/use-screen.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
-import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
+import { NoteText } from './NoteText.tsx';
+import { ReferenceFlash } from './ReferenceText.tsx';
 
 export interface NotesFeedProps {
   readonly notes: readonly Note[];
@@ -100,7 +101,7 @@ export function NotesFeed({
                   </button>
                 )}
               </div>
-              {linkedText(note.body, links) ?? note.body}
+              <NoteText body={note.body} links={links} />
               <AttachmentList attachments={note.attachments} />
               {flash !== null && number === flash.number && <ReferenceFlash key={flash.key} />}
             </li>

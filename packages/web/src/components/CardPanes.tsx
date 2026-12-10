@@ -42,6 +42,7 @@ import { Splitter } from './Splitter.tsx';
 const paneTitles: Readonly<Record<PaneName, string>> = {
   card: 'Plan',
   notes: 'Notes',
+  files: 'Files',
   terminal: 'Terminal',
 };
 
@@ -59,6 +60,12 @@ const paneIcons: Readonly<Record<PaneName, ReactNode>> = {
       <path d="M5 3.5h10l4 4v13H5z" />
       <path d="M15 3.5v4h4" />
       <path d="M8.5 12h7M8.5 16h5" />
+    </ActivityIcon>
+  ),
+  files: (
+    <ActivityIcon>
+      <path d="M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4.5l2 2.5h7.5a1.5 1.5 0 0 1 1.5 1.5v9.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z" />
+      <path d="M12 10.5v5.5M9.5 13.5l2.5 2.5 2.5-2.5" />
     </ActivityIcon>
   ),
   terminal: (
@@ -135,6 +142,7 @@ export interface CardPanesProps {
   readonly phoneHeading?: ReactNode;
   readonly phonePlanHeading?: ReactNode;
   readonly notesPane: ReactNode;
+  readonly filesPane: ReactNode;
   readonly terminalPane: (shown: boolean) => ReactNode;
   readonly sessionIcon?: string | null;
 }
@@ -174,6 +182,7 @@ export function CardPanes({
   phoneHeading,
   phonePlanHeading,
   notesPane,
+  filesPane,
   terminalPane,
   sessionIcon = null,
 }: CardPanesProps) {
@@ -313,6 +322,7 @@ export function CardPanes({
       <div ref={container} className={`card-panes${drag === null ? '' : ' card-panes-dragging'}`}>
         {frameOf('card', shownPanes.includes('card') ? cardPane : null)}
         {frameOf('notes', notesPane)}
+        {frameOf('files', filesPane)}
         {frameOf('terminal', terminalPane(shownPanes.includes('terminal')))}
         {splits.map((split) => (
           <Splitter

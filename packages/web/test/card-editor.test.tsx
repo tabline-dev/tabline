@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emulateScreenWidth } from './screen-width.ts';
 
 const client = vi.hoisted(() => ({
+  listSessionFiles: vi.fn(() => Promise.resolve([])),
+  downloadSessionFile: vi.fn(),
   getCard: vi.fn(),
   updateCard: vi.fn(),
   updateItem: vi.fn(),

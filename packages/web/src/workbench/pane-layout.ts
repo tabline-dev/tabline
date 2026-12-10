@@ -1,4 +1,4 @@
-export const paneNames = ['card', 'notes', 'terminal'] as const;
+export const paneNames = ['card', 'notes', 'files', 'terminal'] as const;
 export type PaneName = (typeof paneNames)[number];
 export type DropSide = 'left' | 'right' | 'top' | 'bottom';
 export type SplitDirection = 'row' | 'column';
@@ -36,10 +36,17 @@ export const minPercent = 20;
 export const maxPercent = 80;
 const evenPercent = 50;
 
+const notesBesideFiles: PaneSplit = {
+  direction: 'row',
+  firstPercent: 50,
+  first: 'notes',
+  second: 'files',
+};
+
 const defaultTree: PaneTree = {
   direction: 'row',
   firstPercent: 40,
-  first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+  first: { direction: 'column', firstPercent: 70, first: 'card', second: notesBesideFiles },
   second: 'terminal',
 };
 
@@ -88,16 +95,25 @@ export function panesOf(tree: PaneTree): PaneName[] {
   return typeof tree === 'string' ? [tree] : [...panesOf(tree.first), ...panesOf(tree.second)];
 }
 
-function holdsEveryPaneOnce(tree: PaneTree): boolean {
+function holdsEachPaneOnce(tree: PaneTree, expected: readonly PaneName[]): boolean {
   const panes = panesOf(tree);
-  return panes.length === paneNames.length && paneNames.every((pane) => panes.includes(pane));
+  return panes.length === expected.length && expected.every((pane) => panes.includes(pane));
+}
+
+const panesBeforeFiles = paneNames.filter((pane) => pane !== 'files');
+
+function withFilesPane(tree: PaneTree): PaneTree | null {
+  if (holdsEachPaneOnce(tree, paneNames)) return tree;
+  if (!holdsEachPaneOnce(tree, panesBeforeFiles)) return null;
+  return replacedPane(tree, 'notes', notesBesideFiles);
 }
 
 export function parseStoredPaneLayout(raw: string | null): PaneLayout {
   const parsed = raw === null ? null : parseJson(raw);
   if (!isRecord(parsed)) return defaultPaneLayout;
-  const tree = treeOf(parsed['tree']);
-  if (tree === null || !holdsEveryPaneOnce(tree)) return defaultPaneLayout;
+  const storedTree = treeOf(parsed['tree']);
+  const tree = storedTree === null ? null : withFilesPane(storedTree);
+  if (tree === null) return defaultPaneLayout;
   const { maximized } = parsed;
   return { tree, maximized: isPaneName(maximized) ? maximized : null };
 }

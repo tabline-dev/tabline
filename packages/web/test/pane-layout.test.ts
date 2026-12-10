@@ -24,29 +24,43 @@ const terminalOnTopTree: PaneSplit = {
   direction: 'column',
   firstPercent: 70,
   first: 'terminal',
-  second: { direction: 'row', firstPercent: 50, first: 'card', second: 'notes' },
+  second: {
+    direction: 'row',
+    firstPercent: 50,
+    first: 'card',
+    second: { direction: 'row', firstPercent: 50, first: 'notes', second: 'files' },
+  },
 };
 
 const terminalOnTop: PaneLayout = { tree: terminalOnTopTree, maximized: null };
 
+const notesBesideFiles: PaneSplit = {
+  direction: 'row',
+  firstPercent: 50,
+  first: 'notes',
+  second: 'files',
+};
+
 const defaultSplit: PaneSplit = {
   direction: 'row',
   firstPercent: 40,
-  first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+  first: { direction: 'column', firstPercent: 70, first: 'card', second: notesBesideFiles },
   second: 'terminal',
 };
 
+const cardNotesAndTerminal: PaneLayout = {
+  tree: {
+    direction: 'row',
+    firstPercent: 40,
+    first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+    second: 'terminal',
+  },
+  maximized: null,
+};
+
 describe('defaultPaneLayout', () => {
-  it('puts the card above the notes on the left at 40 percent and the terminal on the right', () => {
-    expect(defaultPaneLayout).toEqual({
-      tree: {
-        direction: 'row',
-        firstPercent: 40,
-        first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
-        second: 'terminal',
-      },
-      maximized: null,
-    });
+  it('puts the card above the notes and files on the left at 40 percent and the terminal on the right', () => {
+    expect(defaultPaneLayout).toEqual({ tree: defaultSplit, maximized: null });
   });
 });
 
@@ -59,6 +73,27 @@ describe('parseStoredPaneLayout', () => {
 
   it('reads a stored layout back', () => {
     expect(parseStoredPaneLayout(JSON.stringify(terminalOnTop))).toEqual(terminalOnTop);
+  });
+
+  it('adds the Files pane beside the Notes of a layout stored before it existed', () => {
+    const beforeFiles = {
+      tree: {
+        direction: 'column',
+        firstPercent: 60,
+        first: 'terminal',
+        second: { direction: 'row', firstPercent: 30, first: 'notes', second: 'card' },
+      },
+      maximized: 'notes',
+    };
+    expect(parseStoredPaneLayout(JSON.stringify(beforeFiles))).toEqual({
+      tree: {
+        direction: 'column',
+        firstPercent: 60,
+        first: 'terminal',
+        second: { direction: 'row', firstPercent: 30, first: notesBesideFiles, second: 'card' },
+      },
+      maximized: 'notes',
+    });
   });
 
   it('reads a layout stored by the two-pane board as the default', () => {
@@ -115,7 +150,7 @@ describe('parseStoredPaneLayout', () => {
 
 describe('layoutAfterDrop', () => {
   it('splits the target pane in a row with the dragged pane on its right', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'notes', 'terminal', 'right').tree).toEqual({
+    expect(layoutAfterDrop(cardNotesAndTerminal, 'notes', 'terminal', 'right').tree).toEqual({
       direction: 'row',
       firstPercent: 40,
       first: 'card',
@@ -124,20 +159,20 @@ describe('layoutAfterDrop', () => {
   });
 
   it('splits the target pane in a row with the dragged pane on its left', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'notes', 'terminal', 'left').tree).toMatchObject({
+    expect(layoutAfterDrop(cardNotesAndTerminal, 'notes', 'terminal', 'left').tree).toMatchObject({
       second: { direction: 'row', first: 'notes', second: 'terminal' },
     });
   });
 
   it('splits the target pane in a column with the dragged pane on top', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'card', 'terminal', 'top').tree).toMatchObject({
+    expect(layoutAfterDrop(cardNotesAndTerminal, 'card', 'terminal', 'top').tree).toMatchObject({
       first: 'notes',
       second: { direction: 'column', first: 'card', second: 'terminal' },
     });
   });
 
   it('splits the target pane in a column with the dragged pane below', () => {
-    expect(layoutAfterDrop(defaultPaneLayout, 'terminal', 'notes', 'bottom').tree).toEqual({
+    expect(layoutAfterDrop(cardNotesAndTerminal, 'terminal', 'notes', 'bottom').tree).toEqual({
       direction: 'column',
       firstPercent: 70,
       first: 'card',
@@ -157,13 +192,13 @@ describe('layoutAfterDrop', () => {
 
 describe('layoutAfterDock', () => {
   it('puts the pane along the chosen side of the whole board', () => {
-    expect(layoutAfterDock(defaultPaneLayout, 'terminal', 'bottom').tree).toEqual({
+    expect(layoutAfterDock(cardNotesAndTerminal, 'terminal', 'bottom').tree).toEqual({
       direction: 'column',
       firstPercent: 50,
       first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
       second: 'terminal',
     });
-    expect(layoutAfterDock(defaultPaneLayout, 'notes', 'left').tree).toEqual({
+    expect(layoutAfterDock(cardNotesAndTerminal, 'notes', 'left').tree).toEqual({
       direction: 'row',
       firstPercent: 50,
       first: 'notes',
@@ -218,7 +253,8 @@ describe('regions', () => {
   it('places each pane by the shares of the splits above it', () => {
     const regions = paneRegionsOf(defaultPaneLayout.tree);
     expect(regions.get('card')).toEqual({ left: 0, top: 0, width: 40, height: 70 });
-    expect(regions.get('notes')).toEqual({ left: 0, top: 70, width: 40, height: 30 });
+    expect(regions.get('notes')).toEqual({ left: 0, top: 70, width: 20, height: 30 });
+    expect(regions.get('files')).toEqual({ left: 20, top: 70, width: 20, height: 30 });
     expect(regions.get('terminal')).toEqual({ left: 40, top: 0, width: 60, height: 100 });
   });
 
@@ -228,6 +264,7 @@ describe('regions', () => {
     ).toEqual([
       { path: [], region: { left: 0, top: 0, width: 100, height: 100 } },
       { path: ['first'], region: { left: 0, top: 0, width: 40, height: 100 } },
+      { path: ['first', 'second'], region: { left: 0, top: 70, width: 40, height: 30 } },
     ]);
   });
 });
@@ -237,7 +274,12 @@ describe('stackedTree', () => {
     expect(stackedTree(defaultPaneLayout.tree)).toEqual({
       direction: 'column',
       firstPercent: 40,
-      first: { direction: 'column', firstPercent: 70, first: 'card', second: 'notes' },
+      first: {
+        direction: 'column',
+        firstPercent: 70,
+        first: 'card',
+        second: { ...notesBesideFiles, direction: 'column' },
+      },
       second: 'terminal',
     });
   });

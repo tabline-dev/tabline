@@ -15,11 +15,12 @@ import { emulateScreenWidth } from './screen-width.ts';
 
 const planPane = () => screen.getByRole('region', { name: 'Plan pane', hidden: true });
 const notesPane = () => screen.getByRole('region', { name: 'Notes pane', hidden: true });
+const filesPane = () => screen.getByRole('region', { name: 'Files pane', hidden: true });
 const terminalPane = () => screen.getByRole('region', { name: 'Terminal pane', hidden: true });
 const mainSplitter = () =>
-  screen.getByRole('separator', { name: 'Resize Plan and Notes against Terminal' });
+  screen.getByRole('separator', { name: 'Resize Plan, Notes and Files against Terminal' });
 const cardNotesSplitter = () =>
-  screen.getByRole('separator', { name: 'Resize Plan against Notes' });
+  screen.getByRole('separator', { name: 'Resize Plan against Notes and Files' });
 const storedLayout = (): unknown =>
   JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
 
@@ -61,6 +62,7 @@ function renderPanes() {
         </button>
       }
       notesPane={<p>notes body</p>}
+      filesPane={<p>files body</p>}
       terminalPane={(shown) => (
         <div data-testid="terminal-body" data-shown={String(shown)}>
           <input aria-label="terminal input" />
@@ -101,12 +103,14 @@ describe('CardPanes', () => {
     });
   });
 
-  it('shows the card above the notes on the left and the terminal on the right by default', () => {
+  it('shows the card above the notes and files on the left and the terminal on the right by default', () => {
     renderPanes();
     expect(within(planPane()).getByText('card body')).toBeDefined();
     expect(within(notesPane()).getByText('notes body')).toBeDefined();
     expect(regionOf(planPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '70%' });
-    expect(regionOf(notesPane())).toEqual({ left: '0%', top: '70%', width: '40%', height: '30%' });
+    expect(regionOf(notesPane())).toEqual({ left: '0%', top: '70%', width: '20%', height: '30%' });
+    expect(regionOf(filesPane())).toEqual({ left: '20%', top: '70%', width: '20%', height: '30%' });
+    expect(within(filesPane()).getByText('files body')).toBeDefined();
     expect(regionOf(terminalPane())).toEqual({
       left: '40%',
       top: '0%',
@@ -155,12 +159,12 @@ describe('CardPanes', () => {
       tree: {
         direction: 'row',
         firstPercent: 40,
-        first: 'card',
+        first: { direction: 'column', firstPercent: 70, first: 'card', second: 'files' },
         second: { direction: 'row', firstPercent: 50, first: 'terminal', second: 'notes' },
       },
       maximized: null,
     });
-    expect(regionOf(planPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '100%' });
+    expect(regionOf(planPane())).toEqual({ left: '0%', top: '0%', width: '40%', height: '70%' });
     expect(regionOf(notesPane())).toMatchObject({ left: '70%', width: '30%' });
   });
 
@@ -169,7 +173,11 @@ describe('CardPanes', () => {
     const bar = startDrag(terminalPane(), { clientX: 200, clientY: 10 });
     dropAt(bar, { clientX: 200, clientY: 10 });
     expect(storedLayout()).toMatchObject({
-      tree: { direction: 'column', first: { first: 'terminal', second: 'card' }, second: 'notes' },
+      tree: {
+        direction: 'column',
+        first: { first: 'terminal', second: 'card' },
+        second: { first: 'notes', second: 'files' },
+      },
     });
   });
 
@@ -291,7 +299,7 @@ describe('CardPanes', () => {
     });
     renderPanes();
     const outer = screen.getByRole('separator', {
-      name: 'Resize Terminal against Plan and Notes',
+      name: 'Resize Terminal against Plan, Notes and Files',
     });
     expect(outer.getAttribute('aria-orientation')).toBe('horizontal');
     expect(outer.getAttribute('aria-valuenow')).toBe('70');
@@ -414,15 +422,17 @@ describe('CardPanes', () => {
     const paneSwitch = (name: string) =>
       within(screen.getByRole('group', { name: 'Shown pane' })).getByRole('button', { name });
 
-    it('shows the plan pane alone at first, with a Plan, Notes and Terminal switch', () => {
+    it('shows the plan pane alone at first, with a Plan, Notes, Files and Terminal switch', () => {
       emulateScreenWidth(390);
       renderPanes();
       expect(paneSwitch('Plan').getAttribute('aria-pressed')).toBe('true');
       expect(paneSwitch('Notes').getAttribute('aria-pressed')).toBe('false');
+      expect(paneSwitch('Files').getAttribute('aria-pressed')).toBe('false');
       expect(paneSwitch('Terminal').getAttribute('aria-pressed')).toBe('false');
       expect(planPane().hidden).toBe(false);
       expect(screen.queryByRole('region', { name: 'Terminal pane' })).toBeNull();
       expect(screen.queryByRole('region', { name: 'Notes pane' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Files pane' })).toBeNull();
       expect(terminalShown()).toBe('false');
       expect(screen.queryByRole('separator')).toBeNull();
     });

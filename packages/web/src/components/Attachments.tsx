@@ -10,6 +10,7 @@ import {
 import { fetchAttachment } from '../api/client.ts';
 import { filesOf, type PendingUpload } from '../attachment-uploads.ts';
 import { moveFocusWithin } from '../menu-focus.ts';
+import { saveBlob } from '../save-blob.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 
 const thumbnailMimes: ReadonlySet<string> = new Set([
@@ -37,7 +38,7 @@ function PaperclipIcon() {
   );
 }
 
-function FileIcon() {
+export function FileIcon() {
   return (
     <svg
       width="14"
@@ -390,14 +391,7 @@ function useAttachmentUrl(attachmentId: number): { url: string | null; failed: b
 
 function downloadAttachment(attachment: Attachment): Promise<void> {
   return fetchAttachment(attachment.id).then((blob) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = attachment.name;
-    link.click();
-    setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 60_000);
+    saveBlob(blob, attachment.name);
   });
 }
 
