@@ -8,6 +8,8 @@
     "./claude-process": "./src/claude-process.ts",
     "./relay-enrollment": "./src/relay-enrollment.ts",
     "./session-bot": "./src/telegram/session-bot.ts",
+    "./session-file-share": "./src/session-file-share.ts",
+    "./telegram-bot-api": "./src/telegram/bot-api.ts",
     "./telegram-channel": "./src/telegram/telegram-channel.ts"
   },
   "dependencies": {

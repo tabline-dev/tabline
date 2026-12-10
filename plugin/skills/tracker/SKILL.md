@@ -28,6 +28,7 @@ All commands act on this session's card unless you pass `--card <id>`.
 - The plan's order is the order you work in: take the first open step next. The user may reorder steps on the board, and that order is binding. Going to do a step out of turn: `trk plan move <n> <to>` first, so the plan shows what comes next.
 - Need a decision or an answer from the user: ask it with the AskUserQuestion tool, never only as text in a reply, and run `trk plan start <n>` for the step it is about first. The board shows the question on that step, and the user may answer it there.
 - Learned something the user should know (a blocker, a decision, a surprise): `trk note "<text>"`. One or two sentences.
+- Made a file the user should get (a report, an export, an archive): `trk share <path> "<title>"`. The card gets a note with a download link named by the title, and the session's Telegram bot, if it has one, sends the file. Files you write with Write or Edit appear in the board's Files pane by themselves; share only what the user should take away.
 - `trk card show` prints the card if you lost track of it.
 - A step or note with `attachment: <path>` lines carries files from the user (screenshots, photos, documents). Read them with the Read tool, images too, when they matter for the step.
 - Mentioning a step or a note of the card in a reply: write `step N` or `note N` (in Russian, `пункт N` or `заметка N`), with N its number on the card, so the board turns it into a link.

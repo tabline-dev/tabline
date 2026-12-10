@@ -390,12 +390,16 @@ function telegramInstructionsContext(instructions: string): string {
   return `\n\nTelegram messages reach this session through the telegram channel. The user's instructions for them: ${instructions}`;
 }
 
+export const telegramFilesContext =
+  '\n\nIf the user sends /files in Telegram, run `trk share --list` and reply with that list; when they pick a file, run `trk share <path> "<title>"` to send it to them.';
+
 function telegramContextOf(db: DatabaseSync, sessionId: string): string {
   if (telegramBotOfSession(db, sessionId) === null) return '';
   const instructions = effectiveTelegramInstructions(db, sessionId).trim();
   return instructions === ''
-    ? ''
-    : telegramInstructionsContext(instructions.slice(0, telegramInstructionsLimit));
+    ? telegramFilesContext
+    : telegramFilesContext +
+        telegramInstructionsContext(instructions.slice(0, telegramInstructionsLimit));
 }
 
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {

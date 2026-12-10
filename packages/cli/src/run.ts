@@ -6,6 +6,7 @@ import { planUsage, runPlanCommand } from './commands/plan.ts';
 import { remoteUsage, runRemoteCommand } from './commands/remote.ts';
 import { runRunCommand, runUsage } from './commands/run.ts';
 import { runSessionCommand, sessionUsage } from './commands/session.ts';
+import { runShareCommand, shareUsage } from './commands/share.ts';
 import { runSpaceCommand, spaceUsage } from './commands/space.ts';
 import { openContext } from './context.ts';
 import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
@@ -19,6 +20,7 @@ const usage = [
   cardUsage,
   planUsage,
   noteUsage,
+  shareUsage,
   sessionUsage,
   spaceUsage,
   boardUsage,
@@ -48,6 +50,7 @@ export async function run(io: Io): Promise<number> {
     if (group === 'run') return await runRunCommand(rest, io);
     if (group === 'board') return await runBoardCommand(rest, io);
     if (group === 'remote') return await runRemoteCommand(rest, io);
+    if (group === 'share') return await runShareCommand(rest, io);
     if (group === 'statusline') return installStatusLine(rest, io);
     return runCommand(group, rest, io);
   } catch (error) {

@@ -118,6 +118,15 @@ export class ProjectNotFound extends TrackerError {
   }
 }
 
+export class SharedFileUnreadable extends TrackerError {
+  readonly path: string;
+
+  constructor(path: string) {
+    super(`${path} is not a file this session can read`);
+    this.path = path;
+  }
+}
+
 export class SessionFileNotFound extends TrackerError {
   readonly fileId: number;
 

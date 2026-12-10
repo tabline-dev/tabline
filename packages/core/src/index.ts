@@ -91,6 +91,7 @@ export {
   SessionNotOnCard,
   SessionQuestionClosed,
   SessionQuestionNotFound,
+  SharedFileUnreadable,
   SpaceFolderInvalid,
   SpaceNameMissing,
   SpaceNameTaken,

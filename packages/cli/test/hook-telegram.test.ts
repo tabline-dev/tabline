@@ -271,3 +271,38 @@ describe('Telegram reply instructions in the session-start context', () => {
     expect(botOf(sandbox, 's0')?.id).toBe(bot.id);
   });
 });
+
+const filesLine =
+  'If the user sends /files in Telegram, run `trk share --list` and reply with that list; when they pick a file, run `trk share <path> "<title>"` to send it to them.';
+
+describe('session files in the session-start context', () => {
+  it('tells a session with a board bot how to answer /files, before the reply instructions', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+    });
+    const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: botEnv(sandbox),
+    });
+    expect(
+      contextOf(result.stdout).endsWith(
+        `\n\n${filesLine}\n\n${instructionsLine('Answer briefly.')}`,
+      ),
+    ).toBe(true);
+  });
+
+  it('tells it even when the reply instructions are empty, and says nothing without a bot', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, ' ');
+    });
+    const withBot = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: botEnv(sandbox),
+    });
+    expect(contextOf(withBot.stdout).endsWith(`\n\n${filesLine}`)).toBe(true);
+    const withoutBot = sendHook(sandbox, 'session-start', 'session-start-startup', 's2');
+    expect(contextOf(withoutBot.stdout)).not.toContain('/files');
+  });
+});
