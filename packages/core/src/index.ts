@@ -252,11 +252,13 @@ export {
 export {
   ensureTourDemo,
   isTourSession,
+  recordTourStandIn,
   removeTourDemo,
   setWelcomeDismissed,
   type TourDemo,
   tourCardTitle,
   tourDemoOf,
+  tourStandInsOf,
   welcomeDismissed,
 } from './tour.ts';
 export { inTransaction } from './transaction.ts';

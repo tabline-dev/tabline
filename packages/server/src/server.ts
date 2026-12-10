@@ -104,7 +104,6 @@ import {
 } from './terminal-theme.ts';
 import { createTmux, type Tmux } from './tmux.ts';
 import { ensureToken } from './token.ts';
-import { seeingTourSessionsAsClaude } from './tour.ts';
 import { createTunnelMark } from './tunnel-mark.ts';
 
 export const defaultPort = 4477;
@@ -192,9 +191,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const changes = createChangeFeed(db, options.changePollMs ?? 500, (error) => {
     logFailure(options.home, error);
   });
-  const processes = seeingTourSessionsAsClaude(
-    options.claudeProcesses ?? processTableOfThisSystem(),
-  );
+  const processes = options.claudeProcesses ?? processTableOfThisSystem();
   const sends = createKeyedLock();
   const stepSender = { db, env, processes, sends };
   const autoSender = createAutoSender(db, {

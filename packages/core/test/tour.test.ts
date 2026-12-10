@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { cardExists, createCard } from '../src/cards.ts';
+import { cardExists, createCard, getCard } from '../src/cards.ts';
 import { listNotes } from '../src/notes.ts';
 import { listPlanItems } from '../src/plan.ts';
 import { ensureProject, listProjects } from '../src/projects.ts';
@@ -11,6 +11,7 @@ import { createSpace, getSpace, listSpaces } from '../src/spaces.ts';
 import {
   ensureTourDemo,
   isTourSession,
+  recordTourStandIn,
   removeTourDemo,
   setWelcomeDismissed,
   tourCardTitle,
@@ -86,10 +87,33 @@ describe('the tour demo', () => {
     expect(getSpace(db, ensureTourDemo(db, folder).spaceId).name).toBe('Tracker tour');
   });
 
-  it('knows the sessions of its card and no others', () => {
+  it('knows its stand-in sessions and not a real session linked to its card', () => {
     const db = tempDatabase();
     const demo = ensureTourDemo(db, tourFolder());
-    const other = createCard(db, {
+    const sighting = { tmuxTarget: null, tmuxSocket: null, tmuxServerPid: null };
+    recordSession(db, {
+      id: 'demo',
+      projectId: demo.projectId,
+      cardIdHint: demo.cardId,
+      ...sighting,
+    });
+    recordTourStandIn(db, 'demo');
+    recordSession(db, {
+      id: 'real',
+      projectId: demo.projectId,
+      cardIdHint: demo.cardId,
+      ...sighting,
+    });
+    expect(isTourSession(db, 'demo')).toBe(true);
+    expect(isTourSession(db, 'real')).toBe(false);
+    expect(isTourSession(db, 'unknown')).toBe(false);
+  });
+
+  it('removes its card, stand-in sessions, space and project, and leaves the rest', () => {
+    const db = tempDatabase();
+    const folder = tourFolder();
+    const demo = ensureTourDemo(db, folder);
+    const kept = createCard(db, {
       projectId: ensureProject(db, tmpdir()).id,
       title: 'Real work',
       createdBy: 'user',
@@ -101,42 +125,65 @@ describe('the tour demo', () => {
       cardIdHint: demo.cardId,
       ...sighting,
     });
+    recordTourStandIn(db, 'demo');
     recordSession(db, {
       id: 'real',
-      projectId: other.projectId,
-      cardIdHint: other.id,
-      ...sighting,
-    });
-    expect(isTourSession(db, 'demo')).toBe(true);
-    expect(isTourSession(db, 'real')).toBe(false);
-    expect(isTourSession(db, 'unknown')).toBe(false);
-  });
-
-  it('removes its card, sessions, space and project, and leaves the rest', () => {
-    const db = tempDatabase();
-    const folder = tourFolder();
-    const demo = ensureTourDemo(db, folder);
-    const kept = createCard(db, {
-      projectId: ensureProject(db, tmpdir()).id,
-      title: 'Real work',
-      createdBy: 'user',
-    });
-    recordSession(db, {
-      id: 'demo',
-      projectId: demo.projectId,
-      tmuxTarget: null,
-      tmuxSocket: null,
-      tmuxServerPid: null,
+      projectId: kept.projectId,
       cardIdHint: demo.cardId,
+      ...sighting,
     });
     expect(getSession(db, 'demo').cardId).toBe(demo.cardId);
     expect(removeTourDemo(db)).toEqual(demo);
     expect(tourDemoOf(db)).toBeNull();
     expect(cardExists(db, demo.cardId)).toBe(false);
     expect(isTracked(db, 'demo')).toBe(false);
+    expect(getSession(db, 'real').cardId).toBeNull();
     expect(listSpaces(db)).toEqual([]);
     expect(listProjects(db).map((project) => project.path)).toEqual([tmpdir()]);
     expect(cardExists(db, kept.id)).toBe(true);
+  });
+
+  it('leaves a space that took the id of its deleted space, and makes a new one', () => {
+    const db = tempDatabase();
+    const folder = tourFolder();
+    const first = ensureTourDemo(db, folder);
+    db.prepare('DELETE FROM space WHERE id = ?').run(first.spaceId);
+    const work = createSpace(db, { name: 'Work', folders: [tmpdir()] });
+    expect(work.id).toBe(first.spaceId);
+    const second = ensureTourDemo(db, folder);
+    expect(second.spaceId).not.toBe(work.id);
+    expect(getSpace(db, second.spaceId)).toMatchObject({ name: 'Tour', folders: [folder] });
+    removeTourDemo(db);
+    expect(listSpaces(db).map((space) => space.name)).toEqual(['Work']);
+  });
+
+  it('leaves a card that took the id of its deleted card, and makes a new one', () => {
+    const db = tempDatabase();
+    const folder = tourFolder();
+    const first = ensureTourDemo(db, folder);
+    db.prepare('DELETE FROM card WHERE id = ?').run(first.cardId);
+    const work = createCard(db, {
+      projectId: ensureProject(db, tmpdir()).id,
+      title: 'Real work',
+      createdBy: 'user',
+    });
+    expect(work.id).toBe(first.cardId);
+    expect(tourDemoOf(db)).toBeNull();
+    const second = ensureTourDemo(db, folder);
+    expect(second.cardId).not.toBe(work.id);
+    expect(getCard(db, second.cardId).title).toBe(tourCardTitle);
+    removeTourDemo(db);
+    expect(getCard(db, work.id).title).toBe('Real work');
+  });
+
+  it('keeps its space when only the card was deleted', () => {
+    const db = tempDatabase();
+    const folder = tourFolder();
+    const first = ensureTourDemo(db, folder);
+    db.prepare('DELETE FROM card WHERE id = ?').run(first.cardId);
+    const second = ensureTourDemo(db, folder);
+    expect(second.spaceId).toBe(first.spaceId);
+    expect(listSpaces(db).map((space) => space.name)).toEqual(['Tour']);
   });
 
   it('removes nothing when there is no demo', () => {

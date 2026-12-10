@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { realpathSync, rmSync } from 'node:fs';
+import { lstatSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
   ensureTourDemo,
+  getSession,
+  isTourSession,
+  isTracked,
   recordSession,
+  recordTourStandIn,
   removeTourDemo,
   type Session,
   sessionsOfCard,
@@ -12,10 +15,10 @@ import {
   setWelcomeDismissed,
   type TourDemo,
   tourDemoOf,
+  tourStandInsOf,
   welcomeDismissed,
 } from '@tracker/core';
 import type { TourState } from '@tracker/core/types';
-import type { ProcessTable } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
 import { created, ok, type Route, type RouteContext, type RouteResult } from './routes.ts';
 import { requireTmux } from './session-launch.ts';
@@ -28,19 +31,7 @@ import {
   paneOfSessionAsync,
   tmuxAt,
 } from './tmux.ts';
-
-export const tourProgramPath = fileURLToPath(new URL('./tour-session.ts', import.meta.url));
-
-export function seeingTourSessionsAsClaude(table: ProcessTable): ProcessTable {
-  return {
-    ...table,
-    read: (pid) => {
-      const entry = table.read(pid);
-      if (entry === null || entry.commandLine[1] !== tourProgramPath) return entry;
-      return { ...entry, commandLine: ['claude'] };
-    },
-  };
-}
+import { isTourStandInCommandLine, tourProgramPath } from './tour-program.ts';
 
 function tourFolderOf(home: string): string {
   return join(home, 'tour');
@@ -56,6 +47,7 @@ function tourStateOf(context: RouteContext): TourState {
 
 async function liveTourSession(context: RouteContext, cardId: number): Promise<Session | null> {
   for (const session of sessionsOfCard(context.db, cardId)) {
+    if (!isTourSession(context.db, session.id)) continue;
     if ((await livePaneOfSession(context.env, session)) !== null) return session;
   }
   return null;
@@ -96,6 +88,7 @@ async function launchTourSession(context: RouteContext, demo: TourDemo): Promise
     cwd: demo.folder,
     claudeArgs: [],
   });
+  recordTourStandIn(context.db, sessionId);
   setSessionState(context.db, sessionId, 'idle');
   return created({ target: name, sessionId });
 }
@@ -115,13 +108,28 @@ async function startTourDemo(context: RouteContext): Promise<RouteResult> {
   return created(tourStateOf(context));
 }
 
-async function endTourSessions(context: RouteContext, cardId: number): Promise<void> {
-  for (const session of sessionsOfCard(context.db, cardId)) {
-    const { tmuxTarget, tmuxSocket } = session;
+function runsStandIn(context: RouteContext, pid: number): boolean {
+  const entry = context.processes.read(pid);
+  return entry !== null && isTourStandInCommandLine(entry.commandLine);
+}
+
+async function endStandIns(context: RouteContext): Promise<void> {
+  for (const sessionId of tourStandInsOf(context.db)) {
+    if (!isTracked(context.db, sessionId)) continue;
+    const { tmuxTarget, tmuxSocket } = getSession(context.db, sessionId);
     if (tmuxTarget === null || tmuxSocket === null || !isBoardSessionName(tmuxTarget)) continue;
-    await tmuxAt(context.env, tmuxSocket)
-      .runAsync(['kill-session', '-t', exactTarget(tmuxTarget)])
-      .catch(() => undefined);
+    const tmux = tmuxAt(context.env, tmuxSocket);
+    const pane = await paneOfSessionAsync(tmux, tmuxTarget);
+    if (pane !== null && !runsStandIn(context, pane.pid)) continue;
+    await tmux.runAsync(['kill-session', '-t', exactTarget(tmuxTarget)]).catch(() => undefined);
+  }
+}
+
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
   }
 }
 
@@ -134,11 +142,17 @@ function isTourFolderOfBoard(folder: string, home: string): boolean {
 }
 
 async function removeDemo(context: RouteContext): Promise<RouteResult> {
-  const demo = tourDemoOf(context.db);
-  if (demo !== null) await endTourSessions(context, demo.cardId);
+  const tourFolder = tourFolderOf(context.home);
+  if (isLink(tourFolder)) {
+    throw new HttpError(
+      409,
+      `${tourFolder} is a link to another folder, so the board will not delete it`,
+    );
+  }
+  await endStandIns(context);
   const removed = removeTourDemo(context.db);
   if (removed !== null && isTourFolderOfBoard(removed.folder, context.home)) {
-    rmSync(removed.folder, { recursive: true, force: true });
+    rmSync(tourFolder, { recursive: true, force: true });
   }
   return ok(tourStateOf(context));
 }

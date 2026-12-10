@@ -7,6 +7,7 @@ export interface TestProcesses extends ProcessTable {
 
 export interface TestProcessOptions {
   readonly stubs?: readonly string[];
+  readonly unchanged?: readonly string[];
   readonly fixed?: ReadonlyMap<number, ProcessEntry>;
   readonly environments?: ReadonlyMap<number, readonly string[]>;
   readonly exitsOnTerm?: boolean;
@@ -21,16 +22,20 @@ export function claudeEntry(...args: string[]): ProcessEntry {
 
 export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
   const stubs = new Set(options.stubs ?? []);
+  const unchanged = new Set(options.unchanged ?? []);
+  const readsReal = stubs.size > 0 || unchanged.size > 0;
   const fixed = options.fixed ?? new Map<number, ProcessEntry>();
   const real = procProcessTable();
   const terminated: number[] = [];
   const continued: number[] = [];
   const gone = new Set<number>();
   const stubEntry = (pid: number): ProcessEntry | null => {
-    if (stubs.size === 0) return null;
+    if (!readsReal) return null;
     const entry = real.read(pid);
     const [, script, ...rest] = entry?.commandLine ?? [];
-    if (entry === null || script === undefined || !stubs.has(script)) return null;
+    if (entry === null || script === undefined) return null;
+    if (unchanged.has(script)) return entry;
+    if (!stubs.has(script)) return null;
     return { ...entry, commandLine: ['claude', ...rest] };
   };
   return {
@@ -38,7 +43,7 @@ export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
     ...(options.splitsArguments === undefined ? {} : { splitsArguments: options.splitsArguments }),
     terminated,
     continued,
-    list: () => [...(stubs.size === 0 ? [] : real.list()), ...fixed.keys()],
+    list: () => [...(readsReal ? real.list() : []), ...fixed.keys()],
     read: (pid) => (gone.has(pid) ? null : (fixed.get(pid) ?? stubEntry(pid))),
     environmentOf: (pid) =>
       options.environments?.get(pid) ?? (stubEntry(pid) === null ? [] : real.environmentOf(pid)),

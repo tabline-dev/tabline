@@ -11,6 +11,7 @@ import {
   resumedSessionOf,
   stopClaudeProcess,
 } from '../src/claude-process.ts';
+import { runsProgram, tourProgramPath } from '../src/tour-program.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const statusOf = (state: string, userId: number) =>
@@ -101,6 +102,22 @@ describe('isClaudeCommandLine', () => {
     [['/home/someone/.local/bin/claude', '--chrome-native-host']],
   ])('does not take %j for Claude Code', (commandLine) => {
     expect(isClaudeCommandLine(commandLine)).toBe(false);
+  });
+});
+
+describe('the tour stand-in', () => {
+  it('counts as the Claude Code of its session', () => {
+    expect(isClaudeCommandLine([process.execPath, tourProgramPath, 'session-id'])).toBe(true);
+    expect(resumedSessionOf([process.execPath, tourProgramPath, 'session-id'])).toBeNull();
+  });
+
+  it('is recognised when ps splits an install path with spaces into several arguments', () => {
+    const program = '/opt/my apps/tracker/tour-session.ts';
+    expect(
+      runsProgram(['/usr/bin/node', '/opt/my', 'apps/tracker/tour-session.ts', 'id'], program),
+    ).toBe(true);
+    expect(runsProgram(['/usr/bin/node', '/elsewhere/tour-session.ts', 'id'], program)).toBe(false);
+    expect(isClaudeCommandLine(['/usr/bin/node', '/elsewhere/tour-session.ts'])).toBe(false);
   });
 });
 

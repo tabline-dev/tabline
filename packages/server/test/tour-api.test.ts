@@ -1,13 +1,20 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getSession, listPlanItems, listSpaces, type Session } from '@tracker/core';
+import {
+  getCard,
+  getSession,
+  listPlanItems,
+  listSpaces,
+  recordSession,
+  type Session,
+} from '@tracker/core';
 import type { CardView } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
-import type { ProcessEntry, ProcessTable } from '../src/claude-process.ts';
-import { tmuxAvailable } from '../src/tmux.ts';
-import { seeingTourSessionsAsClaude, tourProgramPath } from '../src/tour.ts';
+import { newBoardSessionName, tmuxAvailable } from '../src/tmux.ts';
+import { tourProgramPath } from '../src/tour-program.ts';
 import { isolatedEnv, startTestServer } from './harness.ts';
 import { testProcesses } from './process-harness.ts';
+import { tempFolder } from './temp-folder.ts';
 import { privateTmux, waitFor } from './tmux-harness.ts';
 
 interface TourAnswer {
@@ -42,44 +49,11 @@ describe('the welcome of the tour', () => {
   });
 });
 
-function entryOf(...commandLine: string[]): ProcessEntry {
-  return { userId: 1000, parentId: 1, commandLine, stopped: false };
-}
-
-function tableOf(entries: ReadonlyMap<number, ProcessEntry>): ProcessTable {
-  return {
-    userId: 1000,
-    list: () => [...entries.keys()],
-    read: (pid) => entries.get(pid) ?? null,
-    environmentOf: () => [],
-    terminate: () => undefined,
-    continueProcess: () => undefined,
-  };
-}
-
-describe('the process table of the board', () => {
-  it('sees the tour stand-in as the Claude Code of its session and leaves other programs alone', () => {
-    const table = seeingTourSessionsAsClaude(
-      tableOf(
-        new Map([
-          [10, entryOf('/usr/bin/node', tourProgramPath, 'session-id')],
-          [11, entryOf('/usr/bin/node', '/elsewhere/tour-session.ts')],
-          [12, entryOf('claude', '--resume', 'abc')],
-        ]),
-      ),
-    );
-    expect(table.read(10)?.commandLine).toEqual(['claude']);
-    expect(table.read(11)?.commandLine).toEqual(['/usr/bin/node', '/elsewhere/tour-session.ts']);
-    expect(table.read(12)?.commandLine).toEqual(['claude', '--resume', 'abc']);
-    expect(table.read(13)).toBeNull();
-  });
-});
-
 async function boardForTheTour() {
   const { tmux, env } = privateTmux({ TRK_CLAUDE: '/nonexistent/claude' });
   const server = await startTestServer({
     env: { ...isolatedEnv(), ...env },
-    claudeProcesses: testProcesses({ stubs: [tourProgramPath] }),
+    claudeProcesses: testProcesses({ unchanged: [tourProgramPath] }),
   });
   const startDemo = async () => {
     const answer = await server.api('POST', '/api/tour/demo');
@@ -99,7 +73,25 @@ async function boardForTheTour() {
   };
   const paneText = (session: Session) =>
     tmux.run(['capture-pane', '-p', '-t', `=${session.tmuxTarget ?? ''}:`]);
-  return { server, tmux, startDemo, viewOf, liveSessionOf, paneText };
+  const linkRealSession = (cardId: number) => {
+    const name = newBoardSessionName();
+    tmux.run(['new-session', '-d', '-s', name, 'sleep', '600']);
+    const [serverPid = '', panePid = ''] = tmux
+      .run(['display-message', '-p', '-t', `=${name}:`, '#{pid}\t#{pane_pid}'])
+      .trim()
+      .split('\t');
+    recordSession(server.seed, {
+      id: 'real-claude',
+      projectId: getCard(server.seed, cardId).projectId,
+      tmuxTarget: name,
+      tmuxSocket: tmux.socketPath,
+      tmuxServerPid: Number(serverPid),
+      cardIdHint: cardId,
+      claudePid: Number(panePid),
+    });
+    return name;
+  };
+  return { server, tmux, startDemo, viewOf, liveSessionOf, paneText, linkRealSession };
 }
 
 describe.skipIf(!tmuxAvailable())('the tour demo', () => {
@@ -200,5 +192,28 @@ describe.skipIf(!tmuxAvailable())('the tour demo', () => {
     expect((await server.api('GET', `/api/cards/${String(demo.cardId)}`)).status).toBe(404);
     expect(listSpaces(server.seed)).toEqual([]);
     expect(existsSync(join(server.home, 'tour'))).toBe(false);
+  });
+
+  it('leaves a real session linked to the demo card running when the demo is removed', async () => {
+    const { server, tmux, startDemo, linkRealSession } = await boardForTheTour();
+    const demo = await startDemo();
+    const name = linkRealSession(demo.cardId);
+    const connect = await server.api('POST', '/api/sessions/real-claude/telegram/connect');
+    expect((connect.body as { reason?: string }).reason).not.toBe('tour-session');
+    expect((await server.api('DELETE', '/api/tour/demo')).status).toBe(200);
+    expect(() => tmux.run(['has-session', '-t', `=${name}`])).not.toThrow();
+    expect(getSession(server.seed, 'real-claude').cardId).toBeNull();
+  });
+
+  it('refuses to remove a tour folder that is a link to another folder', async () => {
+    const { server, startDemo } = await boardForTheTour();
+    const elsewhere = tempFolder('trk-tour-elsewhere-');
+    mkdirSync(elsewhere, { recursive: true });
+    writeFileSync(join(elsewhere, 'keep.txt'), 'keep');
+    symlinkSync(elsewhere, join(server.home, 'tour'));
+    await startDemo();
+    const removed = await server.api('DELETE', '/api/tour/demo');
+    expect(removed.status).toBe(409);
+    expect(existsSync(join(elsewhere, 'keep.txt'))).toBe(true);
   });
 });

@@ -14,6 +14,7 @@ import {
   getProject,
   type ItemPlacement,
   inTransaction,
+  isTourSession,
   latestUsage,
   listCardSummaries,
   listLiveSessions,
@@ -369,7 +370,9 @@ export const apiRoutes: readonly Route[] = [
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
       const tourDemo = tourDemoOf(db);
-      if (tourDemo?.cardId === cardId) return startTourSession(context, tourDemo);
+      if (tourDemo?.cardId === cardId && (resume === null || isTourSession(db, resume))) {
+        return startTourSession(context, tourDemo);
+      }
       if (resume === null) {
         return startWithinAllowance(context, cardId, project.path, () =>
           startCardSession(context, cardId, project.path, claudeArgs ?? []),

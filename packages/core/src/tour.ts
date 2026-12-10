@@ -1,6 +1,6 @@
 import { mkdirSync, realpathSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { cardExists, createCard } from './cards.ts';
+import { createCard } from './cards.ts';
 import * as column from './columns.ts';
 import { addNote } from './notes.ts';
 import { setPlanItemDone, startPlanItem } from './plan.ts';
@@ -11,6 +11,7 @@ import { userAuthor } from './types.ts';
 
 const welcomeDismissedKey = 'tour_welcome_dismissed';
 const tourDemoKey = 'tour_demo';
+const tourStandInsKey = 'tour_stand_ins';
 
 export const tourCardTitle = 'Try the tracker';
 
@@ -75,13 +76,24 @@ function storedTourDemo(db: DatabaseSync): TourDemo | null {
   return isTourDemo(parsed) ? parsed : null;
 }
 
-export function tourDemoOf(db: DatabaseSync): TourDemo | null {
-  const demo = storedTourDemo(db);
-  return demo !== null && cardExists(db, demo.cardId) ? demo : null;
+function isTourCard(db: DatabaseSync, demo: TourDemo): boolean {
+  const row = db
+    .prepare('SELECT 1 FROM card WHERE id = ? AND title = ? AND project_id = ?')
+    .get(demo.cardId, tourCardTitle, demo.projectId);
+  return row !== undefined;
 }
 
-function spaceExists(db: DatabaseSync, spaceId: number): boolean {
-  return db.prepare('SELECT 1 FROM space WHERE id = ?').get(spaceId) !== undefined;
+function isTourSpace(db: DatabaseSync, demo: TourDemo): boolean {
+  const folders = db
+    .prepare('SELECT path FROM space_folder WHERE space_id = ?')
+    .all(demo.spaceId)
+    .map((row) => column.text(row, 'path'));
+  return folders.length === 1 && folders[0] === demo.folder;
+}
+
+export function tourDemoOf(db: DatabaseSync): TourDemo | null {
+  const demo = storedTourDemo(db);
+  return demo !== null && isTourCard(db, demo) ? demo : null;
 }
 
 function freeSpaceName(db: DatabaseSync): string {
@@ -112,10 +124,11 @@ export function ensureTourDemo(db: DatabaseSync, folder: string): TourDemo {
   const realFolder = realpathSync(folder);
   return inTransaction(db, () => {
     const project = ensureProject(db, realFolder);
-    const stored = tourDemoOf(db);
-    const cardId = stored?.cardId ?? createTourCard(db, project.id);
+    const stored = storedTourDemo(db);
+    const cardId =
+      stored !== null && isTourCard(db, stored) ? stored.cardId : createTourCard(db, project.id);
     const spaceId =
-      stored !== null && spaceExists(db, stored.spaceId)
+      stored !== null && stored.folder === realFolder && isTourSpace(db, stored)
         ? stored.spaceId
         : createSpace(db, { name: freeSpaceName(db), folders: [realFolder] }).id;
     const demo: TourDemo = { spaceId, cardId, projectId: project.id, folder: realFolder };
@@ -124,28 +137,40 @@ export function ensureTourDemo(db: DatabaseSync, folder: string): TourDemo {
   });
 }
 
+export function tourStandInsOf(db: DatabaseSync): readonly string[] {
+  const stored = readSetting(db, tourStandInsKey);
+  if (stored === null) return [];
+  const parsed: unknown = JSON.parse(stored);
+  return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : [];
+}
+
+export function recordTourStandIn(db: DatabaseSync, sessionId: string): void {
+  const standIns = tourStandInsOf(db);
+  if (standIns.includes(sessionId)) return;
+  writeSetting(db, tourStandInsKey, JSON.stringify([...standIns, sessionId]));
+}
+
 export function isTourSession(db: DatabaseSync, sessionId: string): boolean {
-  const demo = tourDemoOf(db);
-  if (demo === null) return false;
-  const row = db.prepare('SELECT card_id FROM session WHERE id = ?').get(sessionId);
-  return row !== undefined && column.nullableInteger(row, 'card_id') === demo.cardId;
+  return tourStandInsOf(db).includes(sessionId);
 }
 
 export function removeTourDemo(db: DatabaseSync): TourDemo | null {
   return inTransaction(db, () => {
     const demo = storedTourDemo(db);
+    const standIns = JSON.stringify(tourStandInsOf(db));
+    db.prepare(
+      'DELETE FROM session_question WHERE session_id IN (SELECT value FROM json_each(?))',
+    ).run(standIns);
+    db.prepare('DELETE FROM session WHERE id IN (SELECT value FROM json_each(?))').run(standIns);
+    db.prepare('DELETE FROM setting WHERE key = ?').run(tourStandInsKey);
     if (demo === null) return null;
+    if (isTourCard(db, demo)) db.prepare('DELETE FROM card WHERE id = ?').run(demo.cardId);
+    if (isTourSpace(db, demo)) db.prepare('DELETE FROM space WHERE id = ?').run(demo.spaceId);
     db.prepare(
-      'DELETE FROM session_question WHERE session_id IN (SELECT id FROM session WHERE card_id = ?)',
-    ).run(demo.cardId);
-    db.prepare('DELETE FROM session WHERE card_id = ?').run(demo.cardId);
-    db.prepare('DELETE FROM card WHERE id = ?').run(demo.cardId);
-    db.prepare('DELETE FROM space WHERE id = ?').run(demo.spaceId);
-    db.prepare(
-      `DELETE FROM project WHERE id = ?1
+      `DELETE FROM project WHERE id = ?1 AND path = ?2
          AND NOT EXISTS (SELECT 1 FROM card WHERE project_id = ?1)
          AND NOT EXISTS (SELECT 1 FROM session WHERE project_id = ?1)`,
-    ).run(demo.projectId);
+    ).run(demo.projectId, demo.folder);
     db.prepare('DELETE FROM setting WHERE key = ?').run(tourDemoKey);
     return demo;
   });

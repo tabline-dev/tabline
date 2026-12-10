@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { isTourStandInCommandLine } from './tour-program.ts';
 
 export interface ProcessEntry {
   readonly userId: number;
@@ -184,6 +185,7 @@ export function claudeArgumentsOf(commandLine: readonly string[]): readonly stri
 }
 
 export function isClaudeCommandLine(commandLine: readonly string[]): boolean {
+  if (isTourStandInCommandLine(commandLine)) return true;
   const args = claudeArgumentsOf(commandLine);
   return args !== null && !args.includes('--chrome-native-host');
 }
