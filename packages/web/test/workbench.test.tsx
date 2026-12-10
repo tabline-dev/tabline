@@ -1102,6 +1102,7 @@ describe('Workbench views', () => {
 
   it('welcomes a full-access device on its first visit and walks it to the demo card', async () => {
     client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
+    client.saveWelcomeDismissed.mockResolvedValue({ welcomeDismissed: true, demo: null });
     client.startTourDemo.mockResolvedValue({
       welcomeDismissed: false,
       demo: { spaceId: 1, cardId: 1 },
@@ -1111,6 +1112,7 @@ describe('Workbench views', () => {
     const welcome = await screen.findByRole('dialog', { name: 'Welcome to tracker' });
     await userEvent.click(within(welcome).getByRole('button', { name: 'Take the tour' }));
     expect(client.startTourDemo).toHaveBeenCalledOnce();
+    expect(client.saveWelcomeDismissed).toHaveBeenCalledWith(true);
     expect(await screen.findByRole('heading', { name: 'Your demo session' })).toBeDefined();
     await waitFor(() => {
       expect(window.location.hash).toBe('#card/1');

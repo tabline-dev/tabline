@@ -54,10 +54,18 @@ describe('WelcomeDialog', () => {
     expect(client.saveWelcomeDismissed).toHaveBeenCalledWith(true);
   });
 
-  it('starts the tour, remembering a ticked box', async () => {
+  it('starts the tour and remembers a ticked box', async () => {
     const onTakeTour = vi.fn();
     render(<WelcomeDialog onTakeTour={onTakeTour} onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('checkbox', { name: 'Don’t show this again' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Take the tour' }));
+    expect(onTakeTour).toHaveBeenCalledOnce();
+    expect(client.saveWelcomeDismissed).toHaveBeenCalledWith(true);
+  });
+
+  it('remembers on the board that the tour was taken even without the box', async () => {
+    const onTakeTour = vi.fn();
+    render(<WelcomeDialog onTakeTour={onTakeTour} onClose={vi.fn()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Take the tour' }));
     expect(onTakeTour).toHaveBeenCalledOnce();
     expect(client.saveWelcomeDismissed).toHaveBeenCalledWith(true);

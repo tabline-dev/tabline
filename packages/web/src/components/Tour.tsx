@@ -65,11 +65,8 @@ export interface WelcomeDialogProps {
 export function WelcomeDialog({ onTakeTour, onClose }: WelcomeDialogProps) {
   const [dontShowAgain, setDontShowAgain] = useState(false);
   const titleId = useId();
-  const remember = () => {
-    if (dontShowAgain) saveWelcomeDismissed(true).catch(() => undefined);
-  };
   const notNow = () => {
-    remember();
+    if (dontShowAgain) saveWelcomeDismissed(true).catch(() => undefined);
     onClose();
   };
   const { dialogProps } = useModalPicker(notNow);
@@ -118,7 +115,7 @@ export function WelcomeDialog({ onTakeTour, onClose }: WelcomeDialogProps) {
               className="button-primary"
               ref={takeTour}
               onClick={() => {
-                remember();
+                saveWelcomeDismissed(true).catch(() => undefined);
                 onTakeTour();
               }}
             >
@@ -250,6 +247,7 @@ export function GuidedTour({ cardId, layout, navigation, onEnd, targetWaitMs }: 
         title: stop.title,
         body: stop.body,
         target: stop.target,
+        beside: stop.beside,
         ...(stop.interaction === 'sends-a-step' ? { watchForProgress: watchForStartedStep } : {}),
         ...(setUp === null
           ? {}
