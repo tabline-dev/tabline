@@ -1,0 +1,81 @@
+export interface Box {
+  readonly top: number;
+  readonly left: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+export type PopoverSide = 'below' | 'above' | 'right' | 'left' | 'inside' | 'center';
+
+export interface PopoverPlacement {
+  readonly side: PopoverSide;
+  readonly top: number;
+  readonly left: number;
+}
+
+const cutoutPadding = 6;
+const popoverGap = 12;
+const viewportMargin = 12;
+
+function clamped(value: number, lowest: number, highest: number): number {
+  return Math.max(lowest, Math.min(value, Math.max(lowest, highest)));
+}
+
+export function cutoutOf(target: Box, viewport: Size): Box {
+  const top = clamped(target.top - cutoutPadding, 0, viewport.height);
+  const left = clamped(target.left - cutoutPadding, 0, viewport.width);
+  const bottom = clamped(target.top + target.height + cutoutPadding, 0, viewport.height);
+  const right = clamped(target.left + target.width + cutoutPadding, 0, viewport.width);
+  return { top, left, width: right - left, height: bottom - top };
+}
+
+export function popoverPlacement(
+  cutout: Box | null,
+  popover: Size,
+  viewport: Size,
+): PopoverPlacement {
+  const highestLeft = viewport.width - viewportMargin - popover.width;
+  const highestTop = viewport.height - viewportMargin - popover.height;
+  const centredLeft = clamped((viewport.width - popover.width) / 2, viewportMargin, highestLeft);
+  if (cutout === null) {
+    return {
+      side: 'center',
+      top: clamped((viewport.height - popover.height) / 2, viewportMargin, highestTop),
+      left: centredLeft,
+    };
+  }
+  const bottom = cutout.top + cutout.height;
+  const right = cutout.left + cutout.width;
+  const alignedLeft = clamped(
+    cutout.left + cutout.width / 2 - popover.width / 2,
+    viewportMargin,
+    highestLeft,
+  );
+  const alignedTop = clamped(
+    cutout.top + cutout.height / 2 - popover.height / 2,
+    viewportMargin,
+    highestTop,
+  );
+  if (bottom + popoverGap + popover.height <= viewport.height - viewportMargin) {
+    return { side: 'below', top: bottom + popoverGap, left: alignedLeft };
+  }
+  if (cutout.top - popoverGap - popover.height >= viewportMargin) {
+    return { side: 'above', top: cutout.top - popoverGap - popover.height, left: alignedLeft };
+  }
+  if (right + popoverGap + popover.width <= viewport.width - viewportMargin) {
+    return { side: 'right', top: alignedTop, left: right + popoverGap };
+  }
+  if (cutout.left - popoverGap - popover.width >= viewportMargin) {
+    return { side: 'left', top: alignedTop, left: cutout.left - popoverGap - popover.width };
+  }
+  return {
+    side: 'inside',
+    top: clamped(bottom - viewportMargin - popover.height, viewportMargin, highestTop),
+    left: centredLeft,
+  };
+}
