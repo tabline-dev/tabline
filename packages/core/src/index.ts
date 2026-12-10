@@ -249,6 +249,16 @@ export {
   telegramBotReservationMinutes,
   telegramBotWithId,
 } from './telegram-bots.ts';
+export {
+  ensureTourDemo,
+  isTourSession,
+  removeTourDemo,
+  setWelcomeDismissed,
+  type TourDemo,
+  tourCardTitle,
+  tourDemoOf,
+  welcomeDismissed,
+} from './tour.ts';
 export { inTransaction } from './transaction.ts';
 export {
   claudeProjectsFolder,

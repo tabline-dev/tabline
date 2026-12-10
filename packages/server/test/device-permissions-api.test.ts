@@ -237,6 +237,10 @@ function ownerOnlyRoutes(sessionId: string): [string, string, unknown?][] {
     ['POST', `${session}/telegram/disconnect`],
     ['POST', `${session}/resume`],
     ['GET', '/api/sessions?scope=machine'],
+    ['GET', '/api/tour'],
+    ['PUT', '/api/tour/welcome', { dismissed: true }],
+    ['POST', '/api/tour/demo'],
+    ['DELETE', '/api/tour/demo'],
   ];
 }
 

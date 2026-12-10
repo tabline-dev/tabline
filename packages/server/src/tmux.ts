@@ -37,6 +37,12 @@ export interface Launch {
   readonly telegramStateDir?: string;
   readonly name?: string;
   readonly proxy?: LaunchProxy;
+  readonly standIn?: StandInProgram;
+}
+
+export interface StandInProgram {
+  readonly command: readonly [string, ...string[]];
+  readonly environment: readonly string[];
 }
 
 export function newBoardSessionName(): string {
@@ -227,9 +233,15 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       ? []
       : ['-e', `TELEGRAM_STATE_DIR=${launch.telegramStateDir}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
+  const command: readonly [string, ...string[]] = launch.standIn?.command ?? [
+    claude,
+    ...resume,
+    ...launch.claudeArgs,
+  ];
+  const standInEnv = (launch.standIn?.environment ?? []).flatMap((entry) => ['-e', entry]);
   return {
     name,
-    claude,
+    claude: command[0],
     create: [
       'new-session',
       '-d',
@@ -241,12 +253,11 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       ...argsEnv,
       ...telegramEnv,
       ...proxyEnvironment(launch.proxy),
+      ...standInEnv,
       '--',
       'env',
       '--',
-      claude,
-      ...resume,
-      ...launch.claudeArgs,
+      ...command,
     ],
     configure: [
       ['set-option', '-t', `${exactTarget(name)}:`, 'window-size', 'latest'],

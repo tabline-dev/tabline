@@ -1,5 +1,6 @@
 import {
   boardProxy,
+  isTourSession,
   launchProxyOf,
   type ProxySetting,
   type ProxyStatus,
@@ -43,6 +44,7 @@ function proxyStatusOfRun(
 async function staleSessionsOf(context: RouteContext): Promise<StaleSession[]> {
   const stale: StaleSession[] = [];
   for (const session of sessionsFollowingBoardProxy(context.db)) {
+    if (isTourSession(context.db, session.id)) continue;
     const run = await sessionRunOf(context, session.id);
     if (proxyStatusOfRun(context, session.id, run)?.matchesSaved === false) {
       stale.push({ ...session, outsideBoard: run.outsideBoard });

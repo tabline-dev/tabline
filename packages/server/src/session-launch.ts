@@ -47,6 +47,7 @@ import {
   tmuxAt,
   tmuxAvailableCached,
 } from './tmux.ts';
+import { refuseTourSession } from './tour-guard.ts';
 
 export function requireTmux(env: NodeJS.ProcessEnv): void {
   if (!tmuxAvailableCached(env)) {
@@ -176,6 +177,7 @@ async function launchResumed(
   session: Session,
   cardId: number | null,
 ): Promise<RouteResult> {
+  refuseTourSession(context.db, session.id);
   const folder = session.cwd ?? getProject(context.db, session.projectId).path;
   const telegram = await telegramOfResume(context, session, folder);
   const name = await launchInTmux(context, {
@@ -299,6 +301,7 @@ function stopRefusal(outcome: StopOutcome, pid: number, timeoutMs: number): stri
 }
 
 export function moveSession(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  refuseTourSession(context.db, sessionId);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
     const { session } = found;
@@ -379,6 +382,7 @@ export async function sessionLaunchFacts(
 
 export function connectTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
   requireTmux(context.env);
+  refuseTourSession(context.db, sessionId);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
     const { session, claudeArgs } = launchFactsOf(context, found);
@@ -398,6 +402,7 @@ export function connectTelegram(context: RouteContext, sessionId: string): Promi
 
 export function disconnectTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
   requireTmux(context.env);
+  refuseTourSession(context.db, sessionId);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
     const bot = telegramBotOfSession(context.db, sessionId);
@@ -445,6 +450,7 @@ export function restartWithNewProxy(
   sessionId: string,
 ): Promise<RouteResult> {
   requireTmux(context.env);
+  refuseTourSession(context.db, sessionId);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
     const { session, claudeArgs } = launchFactsOf(context, found);

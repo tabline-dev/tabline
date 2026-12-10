@@ -30,6 +30,7 @@ import {
   sessionsOfCard,
   setPlanItemDone,
   setSessionIcon,
+  tourDemoOf,
   updateCard,
   userAuthor,
 } from '@tracker/core';
@@ -93,6 +94,7 @@ import { askAboutStep } from './step-question.ts';
 import { botProfileRoutes } from './telegram/bot-profile-api.ts';
 import { sessionTelegramRoutes } from './telegram/session-telegram-api.ts';
 import { telegramRoutes } from './telegram/telegram-api.ts';
+import { startTourSession, tourRoutes } from './tour.ts';
 
 const id = '([1-9][0-9]{0,14})';
 const ofCard = { card: 0 } as const;
@@ -116,6 +118,7 @@ export const apiRoutes: readonly Route[] = [
   ...accountRoutes,
   ...relayServerRoutes,
   ...attachmentRoutes,
+  ...tourRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,
@@ -365,6 +368,8 @@ export const apiRoutes: readonly Route[] = [
       }
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
+      const tourDemo = tourDemoOf(db);
+      if (tourDemo?.cardId === cardId) return startTourSession(context, tourDemo);
       if (resume === null) {
         return startWithinAllowance(context, cardId, project.path, () =>
           startCardSession(context, cardId, project.path, claudeArgs ?? []),

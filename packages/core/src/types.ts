@@ -602,3 +602,8 @@ export interface AccountView {
   readonly pendingEmail: string | null;
   readonly viewer: Viewer;
 }
+
+export interface TourState {
+  readonly welcomeDismissed: boolean;
+  readonly demo: { readonly spaceId: number; readonly cardId: number } | null;
+}
