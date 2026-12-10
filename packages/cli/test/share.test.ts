@@ -110,6 +110,48 @@ describe('trk share', () => {
     expect(botApi.calls.map((call) => call.fields['caption'])).toEqual(['notes.txt']);
   });
 
+  it('notes a file once while sharing it again under the same title, yet sends it every time', async () => {
+    const sandbox = createSandbox();
+    const cardId = sessionOnCard(sandbox);
+    giveSessionABot(sandbox);
+    const botApi = await startFakeBotApi();
+    const path = fileIn(sandbox, 'q3.pdf');
+    await share(sandbox, [path, 'Q3'], botApi);
+    await share(sandbox, [path, 'Q3'], botApi);
+    fileIn(sandbox, 'plain.txt');
+    await share(sandbox, ['plain.txt'], botApi);
+    await share(sandbox, ['plain.txt'], botApi);
+    const files = inDatabase(sandbox, (db) => sessionFilesOf(db, 's1'));
+    const idOf = (name: string) => files.find((file) => file.path.endsWith(name))?.id ?? 0;
+    expect(inDatabase(sandbox, (db) => listNotes(db, cardId)).map((note) => note.body)).toEqual([
+      sharedFileNoteBody('Q3', idOf('q3.pdf')),
+      sharedFileNoteBody('plain.txt', idOf('plain.txt')),
+    ]);
+    expect(botApi.calls.map((call) => call.fields['caption'])).toEqual([
+      'Q3',
+      'Q3',
+      'plain.txt',
+      'plain.txt',
+    ]);
+  });
+
+  it('notes a file written earlier when it is first shared, and again when its title changes', async () => {
+    const sandbox = createSandbox();
+    const cardId = sessionOnCard(sandbox);
+    const path = fileIn(sandbox, 'draft.md');
+    sendHook(sandbox, 'post-tool-use', 'post-tool-use', 's1', {
+      overrides: { tool_name: 'Write', tool_input: { file_path: path } },
+    });
+    await share(sandbox, [path]);
+    await share(sandbox, [path, 'Final draft']);
+    await share(sandbox, [path, 'Final draft']);
+    const [file] = inDatabase(sandbox, (db) => sessionFilesOf(db, 's1'));
+    expect(inDatabase(sandbox, (db) => listNotes(db, cardId)).map((note) => note.body)).toEqual([
+      sharedFileNoteBody('draft.md', file?.id ?? 0),
+      sharedFileNoteBody('Final draft', file?.id ?? 0),
+    ]);
+  });
+
   it('tells the chat a file over 50 MB is too large for a bot instead of sending it', async () => {
     const sandbox = createSandbox();
     sessionOnCard(sandbox);

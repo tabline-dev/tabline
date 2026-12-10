@@ -9,6 +9,7 @@ import {
   offerSessionFile,
   type SessionFile,
   SharedFileUnreadable,
+  sessionFilesOf,
   sharedFileNoteBody,
   telegramBotFolder,
   telegramBotOfSession,
@@ -44,8 +45,13 @@ export async function shareSessionFile(
   const shownTitle = title ?? basename(request.path);
   const { file, cardId } = inTransaction(db, () => {
     const card = getSession(db, request.sessionId).cardId;
+    const earlier = sessionFilesOf(db, request.sessionId).find(
+      (known) => known.path === request.path,
+    );
     const offered = offerSessionFile(db, request.sessionId, request.path, title);
-    if (card !== null) {
+    const isNewOffer =
+      earlier === undefined || earlier.offeredAt === null || earlier.title !== title;
+    if (card !== null && isNewOffer) {
       addNote(db, card, request.sessionId, sharedFileNoteBody(shownTitle, offered.id));
     }
     return { file: offered, cardId: card };
