@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { recordSession } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
-import { startTestServer, type TestServerOptions } from './harness.ts';
+import { fakeAnthropic, fakeProxy, localTarget, newSeen } from './fake-proxy.ts';
+import { isolatedEnv, startTestServer, type TestServerOptions } from './harness.ts';
 import { claudeEntry, testProcesses } from './process-harness.ts';
 import { tempFolder } from './temp-folder.ts';
+import { opensslIsInstalled, selfSignedCertificate } from './test-certificate.ts';
 import { fakeClaude, privateTmux, waitFor } from './tmux-harness.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
@@ -34,7 +36,10 @@ async function boardWithSession(env?: NodeJS.ProcessEnv, options: TestServerOpti
 describe('the board default proxy', () => {
   it('has none until one is saved, and shows it without its password', async () => {
     const { server } = await boardWithSession();
-    expect(await server.api('GET', '/api/proxy')).toEqual({ status: 200, body: { proxy: null } });
+    expect(await server.api('GET', '/api/proxy')).toEqual({
+      status: 200,
+      body: { proxy: null, staleSessions: [] },
+    });
     const saved = await server.api('PUT', '/api/proxy', {
       url: 'http://ada:secret@proxy.lan:3128',
       noProxy: 'localhost, 127.0.0.1',
@@ -45,6 +50,7 @@ describe('the board default proxy', () => {
         noProxy: 'localhost,127.0.0.1',
         hasPassword: true,
       },
+      staleSessions: [],
     };
     expect(saved).toEqual({ status: 200, body: shown });
     expect(await server.api('GET', '/api/proxy')).toEqual({ status: 200, body: shown });
@@ -58,11 +64,11 @@ describe('the board default proxy', () => {
       url: 'http://ada@proxy.lan:8080',
       keepPassword: true,
     });
-    expect((await server.api('GET', '/api/proxy')).body).toEqual({
+    expect((await server.api('GET', '/api/proxy')).body).toMatchObject({
       proxy: { url: 'http://ada@proxy.lan:8080', noProxy: '', hasPassword: true },
     });
     await server.api('PUT', '/api/proxy', { url: 'http://ada@proxy.lan:8080' });
-    expect((await server.api('GET', '/api/proxy')).body).toEqual({
+    expect((await server.api('GET', '/api/proxy')).body).toMatchObject({
       proxy: { url: 'http://ada@proxy.lan:8080', noProxy: '', hasPassword: false },
     });
   });
@@ -84,9 +90,12 @@ describe('the board default proxy', () => {
     await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
     expect(await server.api('DELETE', '/api/proxy')).toEqual({
       status: 200,
-      body: { proxy: null },
+      body: { proxy: null, staleSessions: [] },
     });
-    expect((await server.api('GET', '/api/proxy')).body).toEqual({ proxy: null });
+    expect((await server.api('GET', '/api/proxy')).body).toEqual({
+      proxy: null,
+      staleSessions: [],
+    });
   });
 });
 
@@ -101,6 +110,7 @@ describe('the proxy of a session', () => {
         custom: null,
         boardDefault: { url: 'http://proxy.lan:3128', noProxy: '', hasPassword: false },
         running: false,
+        status: null,
       },
     });
   });
@@ -160,6 +170,178 @@ describe('the proxy of a session', () => {
     const server = await startTestServer();
     expect((await server.api('GET', sessionProxyPath)).status).toBe(404);
     expect((await server.api('PUT', sessionProxyPath, { kind: 'off' })).status).toBe(404);
+  });
+});
+
+const withoutProxyVariables = {
+  HTTPS_PROXY: undefined,
+  https_proxy: undefined,
+  HTTP_PROXY: undefined,
+  http_proxy: undefined,
+};
+
+function boardEnv(variables: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
+  return { ...isolatedEnv(), ...withoutProxyVariables, ...variables };
+}
+
+function runningWith(environment: readonly string[]) {
+  return testProcesses({
+    fixed: new Map([[claudePid, claudeEntry('--resume')]]),
+    environments: new Map([[claudePid, environment]]),
+  });
+}
+
+describe('the proxy a running session uses', () => {
+  it('shows the proxy of the live process without its password when it is the saved one', async () => {
+    const { server } = await boardWithSession(boardEnv(), {
+      claudeProcesses: runningWith(['PATH=/bin', 'HTTPS_PROXY=http://ada:secret@proxy.lan:3128']),
+    });
+    const saved = await server.api('PUT', sessionProxyPath, {
+      kind: 'custom',
+      url: 'http://ada:secret@proxy.lan:3128',
+    });
+    expect(saved.body).toMatchObject({
+      running: true,
+      status: { effective: { url: 'http://ada@proxy.lan:3128' }, matchesSaved: true },
+    });
+    expect(JSON.stringify(saved.body)).not.toContain('secret');
+  });
+
+  it('says the saved choice is not in effect when the process runs without it', async () => {
+    const { server } = await boardWithSession(boardEnv(), {
+      claudeProcesses: runningWith(['PATH=/bin', 'HTTPS_PROXY=http://proxy.lan:3128']),
+    });
+    expect((await server.api('PUT', sessionProxyPath, { kind: 'off' })).body).toMatchObject({
+      status: { effective: { url: 'http://proxy.lan:3128' }, matchesSaved: false },
+    });
+  });
+
+  it('says no proxy is in effect when the process runs with the proxy off', async () => {
+    const { server } = await boardWithSession(boardEnv(), {
+      claudeProcesses: runningWith(['PATH=/bin', 'HTTPS_PROXY=', 'HTTP_PROXY=']),
+    });
+    expect((await server.api('PUT', sessionProxyPath, { kind: 'off' })).body).toMatchObject({
+      status: { effective: null, matchesSaved: true },
+    });
+  });
+
+  it('shows a proxy the session inherited from the board environment as the one in effect', async () => {
+    const { server } = await boardWithSession(boardEnv({ HTTPS_PROXY: 'http://corp.lan:8080' }), {
+      claudeProcesses: runningWith(['PATH=/bin', 'HTTPS_PROXY=http://corp.lan:8080']),
+    });
+    expect((await server.api('GET', sessionProxyPath)).body).toMatchObject({
+      kind: 'board-default',
+      status: { effective: { url: 'http://corp.lan:8080' }, matchesSaved: true },
+    });
+  });
+
+  it('gives no status when the environment of the process cannot be read', async () => {
+    const { server } = await boardWithSession(boardEnv(), { claudeProcesses: runningWith([]) });
+    expect((await server.api('GET', sessionProxyPath)).body).toMatchObject({
+      running: true,
+      status: null,
+    });
+  });
+});
+
+describe('running sessions that still use an old board default', () => {
+  it('lists running sessions that follow the board default and do not use it yet', async () => {
+    const { server } = await boardWithSession(boardEnv(), {
+      claudeProcesses: runningWith(['PATH=/bin']),
+    });
+    const saved = await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
+    expect(saved.body).toMatchObject({ staleSessions: [{ id: sessionId, title: 'Fix login' }] });
+    expect((await server.api('GET', '/api/proxy')).body).toMatchObject({
+      staleSessions: [{ id: sessionId, title: 'Fix login' }],
+    });
+    expect((await server.api('DELETE', '/api/proxy')).body).toEqual({
+      proxy: null,
+      staleSessions: [],
+    });
+  });
+
+  it('leaves out sessions with a choice of their own and sessions already on the new default', async () => {
+    const { server } = await boardWithSession(boardEnv(), {
+      claudeProcesses: runningWith(['HTTPS_PROXY=http://proxy.lan:3128']),
+    });
+    expect(
+      (await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' })).body,
+    ).toMatchObject({ staleSessions: [] });
+    await server.api('PUT', sessionProxyPath, { kind: 'off' });
+    expect(
+      (await server.api('PUT', '/api/proxy', { url: 'http://other.lan:3128' })).body,
+    ).toMatchObject({ staleSessions: [] });
+  });
+
+  it('restarts nothing when no session is stale', async () => {
+    const { server } = await boardWithSession(boardEnv());
+    expect(await server.api('POST', '/api/proxy/restart-sessions', {})).toEqual({
+      status: 200,
+      body: { sessions: [] },
+    });
+  });
+});
+
+describe.skipIf(!opensslIsInstalled())('checking a proxy from the board', () => {
+  async function boardWithCheck() {
+    const certificate = selfSignedCertificate();
+    const seen = newSeen();
+    const upstream = await fakeAnthropic(certificate, 403, seen);
+    const proxyPort = await fakeProxy(seen, { credentials: 'ada:secret' });
+    const { server } = await boardWithSession(boardEnv(), {
+      proxyCheckTarget: localTarget(certificate, upstream),
+    });
+    return { server, proxyUrl: `http://ada@127.0.0.1:${String(proxyPort)}` };
+  }
+
+  const refused = {
+    outcome: 'network-refused',
+    message: 'Anthropic refuses this network (403). Use a proxy that exits in a supported country',
+  };
+
+  it('checks a typed proxy with its password', async () => {
+    const { server, proxyUrl } = await boardWithCheck();
+    expect(
+      await server.api('POST', '/api/proxy/check', {
+        url: proxyUrl.replace('ada@', 'ada:secret@'),
+      }),
+    ).toEqual({ status: 200, body: refused });
+  });
+
+  it('checks the board default with its stored password', async () => {
+    const { server, proxyUrl } = await boardWithCheck();
+    await server.api('PUT', '/api/proxy', { url: proxyUrl.replace('ada@', 'ada:secret@') });
+    expect(
+      await server.api('POST', '/api/proxy/check', { url: proxyUrl, keepPassword: true }),
+    ).toEqual({ status: 200, body: refused });
+  });
+
+  it('checks the proxy of a session with the password the session stored', async () => {
+    const { server, proxyUrl } = await boardWithCheck();
+    await server.api('PUT', sessionProxyPath, {
+      kind: 'custom',
+      url: proxyUrl.replace('ada@', 'ada:secret@'),
+    });
+    expect(
+      await server.api('POST', '/api/proxy/check', {
+        url: proxyUrl,
+        keepPassword: true,
+        sessionId,
+      }),
+    ).toEqual({ status: 200, body: refused });
+    expect(
+      (await server.api('POST', '/api/proxy/check', { url: proxyUrl, keepPassword: true })).body,
+    ).toEqual({ outcome: 'needs-credentials', message: 'Proxy needs a user name and password' });
+  });
+
+  it('refuses to check a proxy the board would not save', async () => {
+    const { server } = await boardWithCheck();
+    expect(
+      await server.api('POST', '/api/proxy/check', { url: 'socks5://proxy.lan:1080' }),
+    ).toEqual({
+      status: 400,
+      body: { error: 'SOCKS proxies are not supported by Claude Code, use an HTTP proxy' },
+    });
   });
 });
 
@@ -250,6 +432,51 @@ describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => 
       body: {
         error:
           'The board cannot tell how this session was started, so it cannot restart it with the new proxy',
+      },
+    });
+    expect(processes.terminated).toEqual([]);
+  });
+
+  it('restarts the running sessions that still use the old board default', async () => {
+    const { env, launchSeen } = claudeRecordingProxy();
+    const processes = testProcesses({
+      fixed: new Map([[claudePid, claudeEntry('--resume')]]),
+      environments: new Map([[claudePid, ['PATH=/bin']]]),
+    });
+    const { server } = await boardWithSession(env, { claudeProcesses: processes });
+    await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
+    expect(await server.api('POST', '/api/proxy/restart-sessions', {})).toEqual({
+      status: 200,
+      body: { sessions: [{ id: sessionId, title: 'Fix login', error: null }] },
+    });
+    expect(processes.terminated).toEqual([claudePid]);
+    expect(await launchSeen()).toEqual({
+      proxy: 'http://proxy.lan:3128',
+      noProxy: '',
+      args: `--resume ${sessionId}`,
+    });
+  });
+
+  it('reports a session it cannot restart and leaves it running', async () => {
+    const { env } = claudeRecordingProxy();
+    const processes = testProcesses({
+      fixed: new Map([[claudePid, claudeEntry('--resume')]]),
+      environments: new Map([[claudePid, ['PATH=/bin']]]),
+      splitsArguments: true,
+    });
+    const { server } = await boardWithSession(env, { claudeProcesses: processes });
+    await server.api('PUT', '/api/proxy', { url: 'http://proxy.lan:3128' });
+    expect(await server.api('POST', '/api/proxy/restart-sessions', {})).toEqual({
+      status: 200,
+      body: {
+        sessions: [
+          {
+            id: sessionId,
+            title: 'Fix login',
+            error:
+              'The board cannot tell how this session was started, so it cannot restart it with the new proxy',
+          },
+        ],
       },
     });
     expect(processes.terminated).toEqual([]);

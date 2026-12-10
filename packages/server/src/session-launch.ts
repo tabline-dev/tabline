@@ -421,8 +421,18 @@ export function saveSessionProxyChoice(
   });
 }
 
-export async function sessionRuns(context: RouteContext, sessionId: string): Promise<boolean> {
-  return (await copiesOf(context, sessionId)).copies.length > 0;
+export interface SessionRun {
+  readonly running: boolean;
+  readonly environment: readonly string[] | null;
+}
+
+export async function sessionRunOf(context: RouteContext, sessionId: string): Promise<SessionRun> {
+  const { copies } = await copiesOf(context, sessionId);
+  const environment =
+    copies
+      .map((copy) => context.processes.environmentOf(copy.pid))
+      .find((entries) => entries.length > 0) ?? null;
+  return { running: copies.length > 0, environment };
 }
 
 export function restartWithNewProxy(

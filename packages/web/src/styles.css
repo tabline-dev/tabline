@@ -6248,5 +6248,49 @@ button.status-item:hover {
 
 .proxy-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+
+.proxy-check {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.proxy-check-result {
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.proxy-check-failed {
+  color: var(--danger);
+}
+
+.session-proxy-active {
+  margin: 0;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.proxy-stale {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  align-self: stretch;
+}
+
+.proxy-stale-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }

@@ -202,8 +202,27 @@ export interface ProxyView {
   readonly hasPassword: boolean;
 }
 
+export interface NamedSession {
+  readonly id: string;
+  readonly title: string;
+}
+
 export interface BoardProxy {
   readonly proxy: ProxyView | null;
+  readonly staleSessions: readonly NamedSession[];
+}
+
+export interface SessionRestart extends NamedSession {
+  readonly error: string | null;
+}
+
+export interface StaleSessionsRestart {
+  readonly sessions: readonly SessionRestart[];
+}
+
+export interface ProxyStatus {
+  readonly effective: { readonly url: string } | null;
+  readonly matchesSaved: boolean;
 }
 
 export interface SessionProxy {
@@ -211,6 +230,21 @@ export interface SessionProxy {
   readonly custom: ProxyView | null;
   readonly boardDefault: ProxyView | null;
   readonly running: boolean;
+  readonly status: ProxyStatus | null;
+}
+
+export const proxyCheckOutcomes = [
+  'unreachable',
+  'needs-credentials',
+  'network-refused',
+  'reachable',
+] as const;
+
+export type ProxyCheckOutcome = (typeof proxyCheckOutcomes)[number];
+
+export interface ProxyCheck {
+  readonly outcome: ProxyCheckOutcome;
+  readonly message: string;
 }
 
 export const sessionIconLengthLimit = 16;

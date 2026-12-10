@@ -7,6 +7,7 @@ import type { DeviceAccess } from './device-access.ts';
 import type { JsonObject } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import type { MachineSessionScanner } from './machine-sessions.ts';
+import type { ProxyCheckTarget } from './proxy-check.ts';
 import type { Reach, ReachAccess } from './reach.ts';
 import type { RelayServer } from './relay-deploy/relay-server.ts';
 import type { RemoteAccess } from './remote-access.ts';
@@ -48,6 +49,7 @@ export interface RouteContext {
   readonly viewer: Viewer;
   readonly reach: Reach;
   readonly account: AccountService;
+  readonly proxyCheckTarget: ProxyCheckTarget;
 }
 
 export interface ServedFile {

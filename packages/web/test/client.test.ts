@@ -25,6 +25,8 @@ const {
   listSessions,
   connectSessionTelegram,
   restartWithNewProxy,
+  restartStaleSessions,
+  checkProxy,
   moveSession,
   resumeMachineSession,
   startSession,
@@ -334,6 +336,40 @@ describe('client requests', () => {
       expect.objectContaining({ method: 'POST' }),
     );
     expect(relaunched).toEqual(['s1']);
+  });
+
+  it('announces each session it restarted onto the new board default, not the ones that failed', async () => {
+    const relaunched: string[] = [];
+    const stopRelaunches = listenToRelaunches((sessionId) => relaunched.push(sessionId));
+    const sessions = [
+      { id: 's1', title: 'Fix login', error: null },
+      { id: 's2', title: 'Video', error: 'The board cannot tell how this session was started' },
+    ];
+    answer(200, { sessions });
+    expect(await restartStaleSessions()).toEqual({ sessions });
+    stopRelaunches();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/proxy/restart-sessions',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(relaunched).toEqual(['s1']);
+  });
+
+  it('asks the board to check a proxy', async () => {
+    answer(200, { outcome: 'reachable', message: 'Anthropic reachable through this proxy' });
+    await checkProxy({ url: 'http://p.lan:1', noProxy: '', keepPassword: false, sessionId: 's1' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/proxy/check',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          url: 'http://p.lan:1',
+          noProxy: '',
+          keepPassword: false,
+          sessionId: 's1',
+        }),
+      }),
+    );
   });
 });
 

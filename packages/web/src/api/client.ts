@@ -17,6 +17,7 @@ import type {
   MachineSessionList,
   PairingLink,
   Project,
+  ProxyCheck,
   QuestionAnswers,
   RelayJob,
   RelayServerSettings,
@@ -30,6 +31,7 @@ import type {
   Space,
   SpaceFolderCheck,
   SshKeyList,
+  StaleSessionsRestart,
   TelegramBotProfile,
   TelegramStatus,
   UsageSnapshot,
@@ -334,6 +336,24 @@ export function saveBoardProxy(proxy: ProxyRequest): Promise<BoardProxy> {
 
 export function clearBoardProxy(): Promise<BoardProxy> {
   return request('DELETE', '/api/proxy') as Promise<BoardProxy>;
+}
+
+export type ProxyCheckRequest = ProxyRequest & { readonly sessionId?: string };
+
+export function checkProxy(proxy: ProxyCheckRequest): Promise<ProxyCheck> {
+  return request('POST', '/api/proxy/check', proxy) as Promise<ProxyCheck>;
+}
+
+export async function restartStaleSessions(): Promise<StaleSessionsRestart> {
+  const restart = (await request(
+    'POST',
+    '/api/proxy/restart-sessions',
+    {},
+  )) as StaleSessionsRestart;
+  for (const session of restart.sessions) {
+    if (session.error === null) announceRelaunch(session.id);
+  }
+  return restart;
 }
 
 export type SessionProxyRequest =

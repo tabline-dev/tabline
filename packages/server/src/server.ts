@@ -56,6 +56,7 @@ import { HttpError, readJsonObject, readRawBody, sendFile, sendJson } from './ht
 import { createKeyedLock, type KeyedLock } from './keyed-lock.ts';
 import { loopback } from './loopback.ts';
 import { createMachineSessionScanner, type MachineSessionScanner } from './machine-sessions.ts';
+import { anthropicCheckTarget, type ProxyCheckTarget } from './proxy-check.ts';
 import { guardReach, type Reach, reachOfDeviceId, reachOfRequester, seesSession } from './reach.ts';
 import { startReconciling } from './reconcile.ts';
 import {
@@ -133,6 +134,7 @@ export interface ServerOptions {
   readonly botPoolWaits?: BotPoolWaits;
   readonly resolveDomain?: DomainResolver;
   readonly relayUrlOf?: (domain: string) => string;
+  readonly proxyCheckTarget?: ProxyCheckTarget;
 }
 
 export interface RunningServer {
@@ -168,6 +170,7 @@ interface Setup {
   readonly devices: DeviceAccess;
   readonly relayServer: RelayServer;
   readonly account: AccountService;
+  readonly proxyCheckTarget: ProxyCheckTarget;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -338,6 +341,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     devices,
     relayServer,
     account,
+    proxyCheckTarget: options.proxyCheckTarget ?? anthropicCheckTarget,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -595,6 +599,7 @@ async function dispatch(
     viewer: requester.kind === 'remote' ? 'remote' : 'local',
     reach,
     account: setup.account,
+    proxyCheckTarget: setup.proxyCheckTarget,
   });
   if (result.notModified !== undefined) {
     response.writeHead(304, result.notModified.headers);

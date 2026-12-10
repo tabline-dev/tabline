@@ -1,17 +1,28 @@
-import type { DatabaseSync } from 'node:sqlite';
 import {
   boardProxy,
+  launchProxyOf,
+  type NamedSession,
   type ProxySetting,
+  type ProxyStatus,
   type SessionProxy,
   type SessionProxyChoice,
+  type SessionRestart,
   sessionProxyChoice,
+  sessionsFollowingBoardProxy,
   setBoardProxy,
 } from '@tracker/core';
 import { sessionIdParam } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { proxySettingFrom, proxyViewOf } from './proxy.ts';
+import { checkProxy } from './proxy-check.ts';
+import { expectedProxyOf, proxyStatusOf } from './proxy-status.ts';
 import { ok, type Route, type RouteContext, type RouteResult } from './routes.ts';
-import { restartWithNewProxy, saveSessionProxyChoice, sessionRuns } from './session-launch.ts';
+import {
+  restartWithNewProxy,
+  type SessionRun,
+  saveSessionProxyChoice,
+  sessionRunOf,
+} from './session-launch.ts';
 
 const sessionProxyRoute = (suffix: string) => new RegExp(`^/api/sessions/([^/]+)/proxy${suffix}$`);
 
@@ -19,9 +30,56 @@ function sessionOf(context: RouteContext): string {
   return sessionIdParam(context.params, 0, 'session');
 }
 
-function boardProxyAnswer(db: DatabaseSync): RouteResult {
-  const proxy = boardProxy(db);
-  return ok({ proxy: proxy === null ? null : proxyViewOf(proxy) });
+function proxyStatusOfRun(
+  context: RouteContext,
+  sessionId: string,
+  run: SessionRun,
+): ProxyStatus | null {
+  if (run.environment === null) return null;
+  const expected = expectedProxyOf(launchProxyOf(context.db, sessionId), context.env);
+  return proxyStatusOf(run.environment, expected);
+}
+
+async function staleSessionsOf(context: RouteContext): Promise<NamedSession[]> {
+  const stale: NamedSession[] = [];
+  for (const session of sessionsFollowingBoardProxy(context.db)) {
+    const run = await sessionRunOf(context, session.id);
+    if (proxyStatusOfRun(context, session.id, run)?.matchesSaved === false) stale.push(session);
+  }
+  return stale;
+}
+
+async function boardProxyAnswer(context: RouteContext): Promise<RouteResult> {
+  const proxy = boardProxy(context.db);
+  return ok({
+    proxy: proxy === null ? null : proxyViewOf(proxy),
+    staleSessions: await staleSessionsOf(context),
+  });
+}
+
+async function restartStaleSessions(context: RouteContext): Promise<RouteResult> {
+  const sessions: SessionRestart[] = [];
+  for (const session of await staleSessionsOf(context)) {
+    try {
+      await restartWithNewProxy(context, session.id);
+      sessions.push({ ...session, error: null });
+    } catch (error) {
+      sessions.push({ ...session, error: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return ok({ sessions });
+}
+
+function storedProxyToCheck(context: RouteContext): ProxySetting | null {
+  const sessionId = context.body['sessionId'];
+  if (sessionId === undefined || sessionId === null) return boardProxy(context.db);
+  if (typeof sessionId !== 'string') throw new HttpError(400, 'sessionId must be a string');
+  return customOf(sessionProxyChoice(context.db, sessionId));
+}
+
+async function checkProxyOfBody(context: RouteContext): Promise<RouteResult> {
+  const proxy = proxySettingFrom(context.body, storedProxyToCheck(context));
+  return ok(await checkProxy(proxy.url, context.proxyCheckTarget));
 }
 
 function customOf(choice: SessionProxyChoice): ProxySetting | null {
@@ -45,11 +103,13 @@ async function sessionProxy(context: RouteContext, sessionId: string): Promise<R
   const choice = sessionProxyChoice(context.db, sessionId);
   const custom = customOf(choice);
   const board = boardProxy(context.db);
+  const run = await sessionRunOf(context, sessionId);
   const answer: SessionProxy = {
     kind: choice.kind,
     custom: custom === null ? null : proxyViewOf(custom),
     boardDefault: board === null ? null : proxyViewOf(board),
-    running: await sessionRuns(context, sessionId),
+    running: run.running,
+    status: proxyStatusOfRun(context, sessionId, run),
   };
   return ok(answer);
 }
@@ -60,16 +120,16 @@ export const proxyRoutes: readonly Route[] = [
     pattern: /^\/api\/proxy$/,
     changesData: false,
     access: 'full-access',
-    handle: ({ db }) => boardProxyAnswer(db),
+    handle: (context) => boardProxyAnswer(context),
   },
   {
     method: 'PUT',
     pattern: /^\/api\/proxy$/,
     changesData: false,
     access: 'full-access',
-    handle: ({ db, body }) => {
-      setBoardProxy(db, proxySettingFrom(body, boardProxy(db)));
-      return boardProxyAnswer(db);
+    handle: (context) => {
+      setBoardProxy(context.db, proxySettingFrom(context.body, boardProxy(context.db)));
+      return boardProxyAnswer(context);
     },
   },
   {
@@ -77,10 +137,24 @@ export const proxyRoutes: readonly Route[] = [
     pattern: /^\/api\/proxy$/,
     changesData: false,
     access: 'full-access',
-    handle: ({ db }) => {
-      setBoardProxy(db, null);
-      return boardProxyAnswer(db);
+    handle: (context) => {
+      setBoardProxy(context.db, null);
+      return boardProxyAnswer(context);
     },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/proxy\/check$/,
+    changesData: false,
+    access: 'full-access',
+    handle: (context) => checkProxyOfBody(context),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/proxy\/restart-sessions$/,
+    changesData: true,
+    access: 'full-access',
+    handle: (context) => restartStaleSessions(context),
   },
   {
     method: 'GET',

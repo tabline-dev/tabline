@@ -7,6 +7,7 @@ const client = vi.hoisted(() => ({
   getSessionProxy: vi.fn(),
   saveSessionProxy: vi.fn(),
   restartWithNewProxy: vi.fn(),
+  checkProxy: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -18,7 +19,14 @@ const { SessionProxySection } = await import('../src/components/SessionProxySect
 const boardDefault = { url: 'http://proxy.lan:3128', noProxy: '', hasPassword: false };
 
 function sessionProxy(proxy: Partial<SessionProxy>): SessionProxy {
-  return { kind: 'board-default', custom: null, boardDefault: null, running: false, ...proxy };
+  return {
+    kind: 'board-default',
+    custom: null,
+    boardDefault: null,
+    running: false,
+    status: null,
+    ...proxy,
+  };
 }
 
 const section = () => screen.findByRole('region', { name: 'Proxy' });
@@ -76,18 +84,119 @@ describe('SessionProxySection', () => {
     });
   });
 
-  it('asks for a restart after a change on a running session and restarts it', async () => {
-    client.getSessionProxy.mockResolvedValue(sessionProxy({ running: true }));
-    client.saveSessionProxy.mockResolvedValue(sessionProxy({ kind: 'off', running: true }));
+  it('asks for a restart when the running process does not use the saved choice, and restarts it', async () => {
+    const active = { effective: { url: 'http://proxy.lan:3128' }, matchesSaved: true };
+    client.getSessionProxy.mockResolvedValueOnce(sessionProxy({ running: true, status: active }));
+    client.saveSessionProxy.mockResolvedValue(
+      sessionProxy({
+        kind: 'off',
+        running: true,
+        status: { effective: { url: 'http://proxy.lan:3128' }, matchesSaved: false },
+      }),
+    );
     client.restartWithNewProxy.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    client.getSessionProxy.mockResolvedValueOnce(
+      sessionProxy({ kind: 'off', running: true, status: { effective: null, matchesSaved: true } }),
+    );
     render(<SessionProxySection sessionId="s1" />);
+    expect(await within(await section()).findByText('Active: http://proxy.lan:3128')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
     await userEvent.click(within(await section()).getByRole('radio', { name: 'Off' }));
     expect(await screen.findByText('Applies after restart')).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
     expect(client.restartWithNewProxy).toHaveBeenCalledWith('s1');
-    await vi.waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
+    expect(await screen.findByText('No proxy')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
+  });
+
+  it('offers a restart on load when the running process uses another proxy', async () => {
+    client.getSessionProxy.mockResolvedValue(
+      sessionProxy({
+        kind: 'off',
+        running: true,
+        status: { effective: { url: 'http://corp.lan:8080' }, matchesSaved: false },
+      }),
+    );
+    render(<SessionProxySection sessionId="s1" />);
+    expect(await within(await section()).findByText('Applies after restart')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Restart now' })).toBeDefined();
+  });
+
+  it('says nothing about the running proxy when the session is not running', async () => {
+    client.getSessionProxy.mockResolvedValue(sessionProxy({ boardDefault }));
+    render(<SessionProxySection sessionId="s1" />);
+    await section();
+    expect(screen.queryByText(/^Active:/)).toBeNull();
+    expect(screen.queryByText('No proxy')).toBeNull();
+    expect(screen.queryByText('Applies after restart')).toBeNull();
+  });
+
+  it('checks its own proxy as typed, with the stored password while the dots stay', async () => {
+    client.getSessionProxy.mockResolvedValue(
+      sessionProxy({
+        kind: 'custom',
+        custom: { url: 'http://ada@other.lan:8080', noProxy: '', hasPassword: true },
+      }),
+    );
+    let answerCheck: (check: unknown) => void = () => undefined;
+    client.checkProxy.mockReturnValue(
+      new Promise((resolve) => {
+        answerCheck = resolve;
+      }),
+    );
+    render(<SessionProxySection sessionId="s1" />);
+    await userEvent.click(within(await section()).getByRole('button', { name: 'Check' }));
+    expect(client.checkProxy).toHaveBeenCalledWith({
+      url: 'http://ada@other.lan:8080',
+      noProxy: '',
+      keepPassword: true,
+      sessionId: 's1',
     });
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check' }).disabled).toBe(true);
+    expect(screen.getByText('Checking…')).toBeDefined();
+    answerCheck({
+      outcome: 'network-refused',
+      message:
+        'Anthropic refuses this network (403). Use a proxy that exits in a supported country',
+    });
+    expect(
+      await screen.findByText(
+        'Anthropic refuses this network (403). Use a proxy that exits in a supported country',
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Check' }).disabled).toBe(false);
+  });
+
+  it('checks the board default proxy while the session follows it', async () => {
+    client.getSessionProxy.mockResolvedValue(
+      sessionProxy({
+        boardDefault: { url: 'http://ada@proxy.lan:3128', noProxy: 'localhost', hasPassword: true },
+      }),
+    );
+    client.checkProxy.mockResolvedValue({
+      outcome: 'reachable',
+      message: 'Anthropic reachable through this proxy',
+    });
+    render(<SessionProxySection sessionId="s1" />);
+    await userEvent.click(within(await section()).getByRole('button', { name: 'Check' }));
+    expect(client.checkProxy).toHaveBeenCalledWith({
+      url: 'http://ada@proxy.lan:3128',
+      noProxy: 'localhost',
+      keepPassword: true,
+    });
+    expect(await screen.findByText('Anthropic reachable through this proxy')).toBeDefined();
+  });
+
+  it('offers no check when the proxy is off or the board default is none', async () => {
+    client.getSessionProxy.mockResolvedValue(sessionProxy({}));
+    const { unmount } = render(<SessionProxySection sessionId="s1" />);
+    await section();
+    expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
+    unmount();
+    client.getSessionProxy.mockResolvedValue(sessionProxy({ kind: 'off', boardDefault }));
+    render(<SessionProxySection sessionId="s1" />);
+    await section();
+    expect(screen.queryByRole('button', { name: 'Check' })).toBeNull();
   });
 
   it('shows the refusal of the server in the section', async () => {

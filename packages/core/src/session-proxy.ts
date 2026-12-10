@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
 import { SessionNotFound } from './errors.ts';
-import type { LaunchProxy, ProxySetting, SessionProxyChoice } from './types.ts';
+import type { LaunchProxy, NamedSession, ProxySetting, SessionProxyChoice } from './types.ts';
 
 const boardProxyKey = 'session_proxy';
 
@@ -86,4 +86,25 @@ export function launchProxyOf(db: DatabaseSync, sessionId: string | null): Launc
   if (stored === null) return launchProxyOfBoard(db);
   const choice = choiceOf(stored);
   return choice.kind === 'custom' ? { kind: 'through', proxy: choice.proxy } : { kind: 'off' };
+}
+
+function displayTitleOf(row: column.Row): string {
+  const cardTitle = column.nullableText(row, 'card_title');
+  if (cardTitle !== null) return cardTitle;
+  const ownTitle = column.nullableText(row, 'title')?.trim() ?? '';
+  if (ownTitle !== '') return ownTitle;
+  const firstLine = column.nullableText(row, 'last_message')?.split('\n', 1)[0]?.trim() ?? '';
+  return firstLine === '' ? 'New session' : firstLine;
+}
+
+export function sessionsFollowingBoardProxy(db: DatabaseSync): NamedSession[] {
+  return db
+    .prepare(
+      `SELECT session.id, session.title, session.last_message, card.title AS card_title
+       FROM session LEFT JOIN card ON card.id = session.card_id
+       WHERE session.state != 'ended' AND session.proxy IS NULL
+       ORDER BY session.last_activity_at DESC, session.rowid DESC`,
+    )
+    .all()
+    .map((row) => ({ id: column.text(row, 'id'), title: displayTitleOf(row) }));
 }

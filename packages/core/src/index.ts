@@ -149,6 +149,7 @@ export {
   boardProxy,
   launchProxyOf,
   sessionProxyChoice,
+  sessionsFollowingBoardProxy,
   setBoardProxy,
   setSessionProxyChoice,
 } from './session-proxy.ts';

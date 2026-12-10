@@ -4,6 +4,7 @@ import { databasePath, openDatabase, TelegramRequestFailed } from '@tracker/core
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
+import type { ProxyCheckTarget } from '../src/proxy-check.ts';
 import type { RemoteAdmission } from '../src/remote-admission.ts';
 import type { BotPoolWaits } from '../src/telegram/bot-pool.ts';
 import type { TelegramConnector } from '../src/telegram/telegram-connection.ts';
@@ -48,7 +49,16 @@ export interface TestServerOptions {
   readonly botPoolWaits?: BotPoolWaits;
   readonly resolveDomain?: (name: string) => Promise<readonly string[]>;
   readonly relayUrlOf?: (domain: string) => string;
+  readonly proxyCheckTarget?: ProxyCheckTarget;
 }
+
+const unreachableCheckTarget: ProxyCheckTarget = {
+  host: '127.0.0.1',
+  port: 9,
+  upstreamTls: {},
+  proxyTls: {},
+  timeoutMs: 1000,
+};
 
 const telegramOutOfReach: TelegramConnector = () =>
   Promise.reject(
@@ -86,6 +96,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { terminalThemeSystem: options.terminalThemeSystem }),
     claudeProcesses: options.claudeProcesses ?? noProcesses(),
+    proxyCheckTarget: options.proxyCheckTarget ?? unreachableCheckTarget,
     ...(options.claudeStopTimeoutMs === undefined
       ? {}
       : { claudeStopTimeoutMs: options.claudeStopTimeoutMs }),

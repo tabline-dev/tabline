@@ -1,4 +1,4 @@
-import type { SessionProxy, SessionProxyKind } from '@tracker/core/types';
+import type { ProxyStatus, ProxyView, SessionProxy, SessionProxyKind } from '@tracker/core/types';
 import { useEffect, useId, useState } from 'react';
 import {
   getSessionProxy,
@@ -8,6 +8,7 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { proxyFieldText, proxyRequestOf } from '../workbench/proxy-field.ts';
+import { ProxyCheckButton } from './ProxyCheckButton.tsx';
 import { noProxyPlaceholder, proxyUrlPlaceholder } from './ProxySetting.tsx';
 
 export const proxyAppliesAfterRestart = 'Applies after restart';
@@ -63,10 +64,12 @@ function ProxyChoices({
 }
 
 function CustomProxyFields({
+  sessionId,
   proxy,
   pending,
   onSave,
 }: {
+  readonly sessionId: string;
   readonly proxy: SessionProxy;
   readonly pending: boolean;
   readonly onSave: (request: SessionProxyRequest) => void;
@@ -108,10 +111,35 @@ function CustomProxyFields({
           }}
         />
       </label>
-      <button type="submit" disabled={pending}>
-        Save proxy
-      </button>
+      <div className="proxy-actions">
+        <button type="submit" disabled={pending}>
+          Save proxy
+        </button>
+        <ProxyCheckButton requestOf={() => ({ ...proxyRequestOf(url, noProxy), sessionId })} />
+      </div>
     </form>
+  );
+}
+
+function RunningProxyLine({ status }: { readonly status: ProxyStatus }) {
+  return (
+    <p className="session-settings-hint session-proxy-active">
+      {status.effective === null ? 'No proxy' : `Active: ${status.effective.url}`}
+    </p>
+  );
+}
+
+function BoardDefaultCheck({ boardDefault }: { readonly boardDefault: ProxyView }) {
+  return (
+    <div className="proxy-actions">
+      <ProxyCheckButton
+        requestOf={() => ({
+          url: boardDefault.url,
+          noProxy: boardDefault.noProxy,
+          keepPassword: boardDefault.hasPassword,
+        })}
+      />
+    </div>
   );
 }
 
@@ -119,7 +147,6 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<SessionProxyKind | null>(null);
-  const [restartNeeded, setRestartNeeded] = useState(false);
   const save = useAction();
   const restart = useAction();
   const proxy = loaded?.sessionId === sessionId ? loaded.proxy : null;
@@ -130,7 +157,6 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
         if (!current) return;
         setLoaded({ sessionId, proxy: answer });
         setChosen(answer.kind);
-        setRestartNeeded(false);
       })
       .catch((cause: unknown) => {
         if (current) setLoadError(messageOf(cause));
@@ -156,7 +182,6 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
       const answer = await saveSessionProxy(sessionId, request);
       setLoaded({ sessionId, proxy: answer });
       setChosen(answer.kind);
-      setRestartNeeded(answer.running);
     });
   };
   const choose = (kind: SessionProxyKind) => {
@@ -165,9 +190,28 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
     if ((kind === 'board-default' || kind === 'off') && kind !== proxy.kind) store({ kind });
   };
   const error = save.error ?? restart.error;
+  const status = proxy.status;
   return (
     <section className="session-proxy" aria-label="Proxy">
       {heading}
+      {status?.matchesSaved === true && <RunningProxyLine status={status} />}
+      {status?.matchesSaved === false && (
+        <div className="session-proxy-restart">
+          <span className="session-settings-hint">{proxyAppliesAfterRestart}</span>
+          <button
+            type="button"
+            disabled={restart.pending}
+            onClick={() => {
+              restart.perform(async () => {
+                await restartWithNewProxy(sessionId);
+                setLoaded({ sessionId, proxy: await getSessionProxy(sessionId) });
+              });
+            }}
+          >
+            Restart now
+          </button>
+        </div>
+      )}
       <ProxyChoices
         proxy={proxy}
         chosen={chosen}
@@ -177,27 +221,14 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
       {chosen === 'custom' && (
         <CustomProxyFields
           key={proxy.custom?.url ?? ''}
+          sessionId={sessionId}
           proxy={proxy}
           pending={save.pending}
           onSave={store}
         />
       )}
-      {restartNeeded && (
-        <div className="session-proxy-restart">
-          <span className="session-settings-hint">{proxyAppliesAfterRestart}</span>
-          <button
-            type="button"
-            disabled={restart.pending}
-            onClick={() => {
-              restart.perform(async () => {
-                await restartWithNewProxy(sessionId);
-                setRestartNeeded(false);
-              });
-            }}
-          >
-            Restart now
-          </button>
-        </div>
+      {chosen === 'board-default' && proxy.boardDefault !== null && (
+        <BoardDefaultCheck boardDefault={proxy.boardDefault} />
       )}
       {error !== null && (
         <p role="alert" className="error">

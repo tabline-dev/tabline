@@ -8,6 +8,7 @@ export interface TestProcesses extends ProcessTable {
 export interface TestProcessOptions {
   readonly stubs?: readonly string[];
   readonly fixed?: ReadonlyMap<number, ProcessEntry>;
+  readonly environments?: ReadonlyMap<number, readonly string[]>;
   readonly exitsOnTerm?: boolean;
   readonly splitsArguments?: boolean;
 }
@@ -39,7 +40,8 @@ export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
     continued,
     list: () => [...(stubs.size === 0 ? [] : real.list()), ...fixed.keys()],
     read: (pid) => (gone.has(pid) ? null : (fixed.get(pid) ?? stubEntry(pid))),
-    environmentOf: (pid) => (stubEntry(pid) === null ? [] : real.environmentOf(pid)),
+    environmentOf: (pid) =>
+      options.environments?.get(pid) ?? (stubEntry(pid) === null ? [] : real.environmentOf(pid)),
     terminate: (pid) => {
       terminated.push(pid);
       if (options.exitsOnTerm ?? true) gone.add(pid);

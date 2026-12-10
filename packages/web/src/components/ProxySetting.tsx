@@ -1,8 +1,14 @@
-import type { BoardProxy } from '@tracker/core/types';
+import type { BoardProxy, NamedSession, SessionRestart } from '@tracker/core/types';
 import { useEffect, useState } from 'react';
-import { clearBoardProxy, getBoardProxy, saveBoardProxy } from '../api/client.ts';
+import {
+  clearBoardProxy,
+  getBoardProxy,
+  restartStaleSessions,
+  saveBoardProxy,
+} from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { proxyFieldText, proxyRequestOf } from '../workbench/proxy-field.ts';
+import { ProxyCheckButton } from './ProxyCheckButton.tsx';
 
 export const proxyUrlPlaceholder = 'http://proxy.example:3128';
 export const noProxyPlaceholder = 'localhost,127.0.0.1';
@@ -16,6 +22,62 @@ function draftOf(board: BoardProxy): ProxyDraft {
   return board.proxy === null
     ? { url: '', noProxy: '' }
     : { url: proxyFieldText(board.proxy), noProxy: board.proxy.noProxy };
+}
+
+function staleCountText(count: number): string {
+  return count === 1
+    ? '1 running session still uses the old proxy'
+    : `${String(count)} running sessions still use the old proxy`;
+}
+
+function StaleSessions({
+  sessions,
+  onRestarted,
+}: {
+  readonly sessions: readonly NamedSession[];
+  readonly onRestarted: (failed: readonly SessionRestart[]) => void;
+}) {
+  const [failures, setFailures] = useState<readonly SessionRestart[]>([]);
+  const { error, pending, perform } = useAction();
+  if (sessions.length === 0 && failures.length === 0) return null;
+  return (
+    <fieldset className="proxy-stale" aria-label="Sessions on the old proxy">
+      {sessions.length > 0 && (
+        <>
+          <p className="setting-note">{staleCountText(sessions.length)}</p>
+          <ul className="proxy-stale-list">
+            {sessions.map((session) => (
+              <li key={session.id}>{session.title}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => {
+              perform(async () => {
+                const restart = await restartStaleSessions();
+                const failed = restart.sessions.filter((session) => session.error !== null);
+                setFailures(failed);
+                onRestarted(failed);
+              });
+            }}
+          >
+            Restart them
+          </button>
+        </>
+      )}
+      {failures.map((failure) => (
+        <p key={failure.id} role="alert" className="error">
+          {`${failure.title}: ${failure.error ?? ''}`}
+        </p>
+      ))}
+      {error !== null && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  );
 }
 
 export function ProxySetting() {
@@ -98,6 +160,10 @@ export function ProxySetting() {
         <button type="submit" disabled={pending}>
           Save
         </button>
+        <ProxyCheckButton
+          disabled={pending}
+          requestOf={() => proxyRequestOf(draft.url, draft.noProxy)}
+        />
         {board.proxy !== null && (
           <button
             type="button"
@@ -121,6 +187,17 @@ export function ProxySetting() {
       <p role="status" className="setting-note">
         {saved}
       </p>
+      <StaleSessions
+        sessions={board.staleSessions}
+        onRestarted={(failed) => {
+          setBoard({
+            ...board,
+            staleSessions: board.staleSessions.filter((session) =>
+              failed.some((failure) => failure.id === session.id),
+            ),
+          });
+        }}
+      />
     </form>
   );
 }

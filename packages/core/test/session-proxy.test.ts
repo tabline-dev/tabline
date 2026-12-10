@@ -1,15 +1,17 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { createCard } from '../src/cards.ts';
 import { SessionNotFound } from '../src/errors.ts';
 import { ensureProject } from '../src/projects.ts';
 import {
   boardProxy,
   launchProxyOf,
   sessionProxyChoice,
+  sessionsFollowingBoardProxy,
   setBoardProxy,
   setSessionProxyChoice,
 } from '../src/session-proxy.ts';
-import { recordSession } from '../src/sessions.ts';
+import { recordSession, setSessionState } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
@@ -91,5 +93,39 @@ describe('the proxy a launch uses', () => {
       kind: 'through',
       proxy: boardDefault,
     });
+  });
+});
+
+describe('the sessions that follow the board default', () => {
+  it('lists every session not ended that has no choice of its own, titled as the board titles it', () => {
+    const db = withSession();
+    const projectId = ensureProject(db, '/work/app').id;
+    const card = createCard(db, { projectId, title: 'Fix login', createdBy: 'user' });
+    const sighting = (id: string, cardIdHint: number | null, title: string | null) => {
+      recordSession(db, {
+        id,
+        projectId,
+        tmuxTarget: null,
+        tmuxSocket: null,
+        tmuxServerPid: null,
+        cardIdHint,
+        title: title === null ? null : { text: title, kind: 'ai-title' },
+      });
+    };
+    sighting('1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', card.id, 'Own title');
+    sighting('2a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', null, 'Video site does not load');
+    sighting('3a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', null, null);
+    sighting('4a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', null, 'Off');
+    setSessionProxyChoice(db, '4a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', { kind: 'off' });
+    sighting('5a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', null, 'Ended');
+    setSessionState(db, '5a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', 'ended');
+    expect(
+      [...sessionsFollowingBoardProxy(db)].sort((left, right) => left.id.localeCompare(right.id)),
+    ).toEqual([
+      { id: sessionId, title: 'New session' },
+      { id: '1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', title: 'Fix login' },
+      { id: '2a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', title: 'Video site does not load' },
+      { id: '3a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d', title: 'New session' },
+    ]);
   });
 });
