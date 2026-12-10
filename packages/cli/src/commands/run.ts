@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
-import { getCard, getProject, getSession } from '@tracker/core';
+import { getCard, getProject, getSession, launchProxyOf } from '@tracker/core';
 import type { Launch, Tmux } from '@tracker/server';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { openContext } from '../context.ts';
@@ -123,6 +123,7 @@ function launchOf(
 ): Omit<Launch, 'keepExitedPane'> {
   const session = resume === null ? null : getSession(db, resume);
   const claudeArgs = givenArgs ?? session?.claudeArgs ?? [];
+  const proxy = launchProxyOf(db, resume);
   const card =
     cardOption === undefined
       ? null
@@ -133,10 +134,17 @@ function launchOf(
       cardId: card?.id ?? session.cardId,
       resume,
       claudeArgs,
+      proxy,
     };
   }
   if (card !== null) {
-    return { cwd: getProject(db, card.projectId).path, cardId: card.id, resume, claudeArgs };
+    return {
+      cwd: getProject(db, card.projectId).path,
+      cardId: card.id,
+      resume,
+      claudeArgs,
+      proxy,
+    };
   }
-  return { cwd, cardId: null, resume, claudeArgs };
+  return { cwd, cardId: null, resume, claudeArgs, proxy };
 }

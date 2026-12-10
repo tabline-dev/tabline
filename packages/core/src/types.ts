@@ -179,6 +179,40 @@ export interface Session {
   readonly icon: string | null;
 }
 
+export interface ProxySetting {
+  readonly url: string;
+  readonly noProxy: string;
+}
+
+export type SessionProxyChoice =
+  | { readonly kind: 'board-default' }
+  | { readonly kind: 'off' }
+  | { readonly kind: 'custom'; readonly proxy: ProxySetting };
+
+export type SessionProxyKind = SessionProxyChoice['kind'];
+
+export type LaunchProxy =
+  | { readonly kind: 'inherit' }
+  | { readonly kind: 'off' }
+  | { readonly kind: 'through'; readonly proxy: ProxySetting };
+
+export interface ProxyView {
+  readonly url: string;
+  readonly noProxy: string;
+  readonly hasPassword: boolean;
+}
+
+export interface BoardProxy {
+  readonly proxy: ProxyView | null;
+}
+
+export interface SessionProxy {
+  readonly kind: SessionProxyKind;
+  readonly custom: ProxyView | null;
+  readonly boardDefault: ProxyView | null;
+  readonly running: boolean;
+}
+
 export const sessionIconLengthLimit = 16;
 
 const emojiStart = /^\p{Emoji}/u;

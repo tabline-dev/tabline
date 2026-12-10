@@ -146,6 +146,13 @@ export {
   writeRemoteConfig,
 } from './remote-config.ts';
 export {
+  boardProxy,
+  launchProxyOf,
+  sessionProxyChoice,
+  setBoardProxy,
+  setSessionProxyChoice,
+} from './session-proxy.ts';
+export {
   answerSessionQuestion,
   askedQuestionsOf,
   maxQuestionsPerCall,

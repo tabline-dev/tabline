@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { replaceClaudeArgs } from '@tracker/core';
+import { replaceClaudeArgs, setBoardProxy, setSessionProxyChoice } from '@tracker/core';
 import { liveTargets, tmuxAvailable } from '@tracker/server';
 import { describe, expect, it } from 'vitest';
 import { tempFolder } from '../../server/test/temp-folder.ts';
@@ -147,6 +147,45 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').trim()).toBe(`--resume ${knownSessionId} --model sonnet`);
+  });
+
+  it('resumes a known session through the proxy the board chose for it', async () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId);
+    inDatabase(sandbox, (db) => {
+      setBoardProxy(db, { url: 'http://proxy.lan:3128', noProxy: '' });
+      setSessionProxyChoice(db, knownSessionId, {
+        kind: 'custom',
+        proxy: { url: 'http://other.lan:8080', noProxy: 'localhost' },
+      });
+    });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(`echo "$HTTPS_PROXY $NO_PROXY" > "${out}"; sleep 30`),
+    });
+    const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe('http://other.lan:8080 localhost');
+  });
+
+  it('starts a new session through the board default proxy', async () => {
+    const sandbox = createSandbox();
+    inDatabase(sandbox, (db) => {
+      setBoardProxy(db, { url: 'http://proxy.lan:3128', noProxy: '' });
+    });
+    const out = join(sandbox.root, 'seen');
+    const { env } = privateTmux({
+      TRK_CLAUDE: fakeClaude(`echo "$HTTPS_PROXY" > "${out}"; sleep 30`),
+    });
+    const result = sandbox.run(['run', '--detached'], {
+      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+    });
+    expect(result.status).toBe(0);
+    await waitFor(() => existsSync(out));
+    expect(readFileSync(out, 'utf8').trim()).toBe('http://proxy.lan:3128');
   });
 
   it('resumes a known session with the Claude arguments it was launched with', async () => {

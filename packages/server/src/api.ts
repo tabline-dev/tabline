@@ -59,6 +59,7 @@ import {
 import { folderRoutes } from './folder-api.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
+import { proxyRoutes } from './proxy-api.ts';
 import { questionRoutes } from './question-api.ts';
 import {
   cardSummaryWithinReach,
@@ -109,6 +110,7 @@ export const apiRoutes: readonly Route[] = [
   ...questionRoutes,
   ...telegramRoutes,
   ...sessionTelegramRoutes,
+  ...proxyRoutes,
   ...botProfileRoutes,
   ...remoteRoutes,
   ...accountRoutes,

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import type { LaunchProxy } from '@tracker/core';
 
 const execFileAsync = promisify(execFile);
 const tmuxTimeoutMs = 5000;
@@ -35,6 +36,7 @@ export interface Launch {
   readonly keepExitedPane: boolean;
   readonly telegramStateDir?: string;
   readonly name?: string;
+  readonly proxy?: LaunchProxy;
 }
 
 export function newBoardSessionName(): string {
@@ -186,6 +188,19 @@ export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   );
 }
 
+const proxyUrlVariables = ['HTTPS_PROXY', 'HTTP_PROXY', 'https_proxy', 'http_proxy'] as const;
+const noProxyVariables = ['NO_PROXY', 'no_proxy'] as const;
+
+function proxyEnvironment(proxy: LaunchProxy | undefined): string[] {
+  if (proxy === undefined || proxy.kind === 'inherit') return [];
+  const url = proxy.kind === 'off' ? '' : proxy.proxy.url;
+  const noProxy = proxy.kind === 'off' ? '' : proxy.proxy.noProxy;
+  return [
+    ...proxyUrlVariables.map((name) => `${name}=${url}`),
+    ...(noProxy === '' ? [] : noProxyVariables.map((name) => `${name}=${noProxy}`)),
+  ].flatMap((assignment) => ['-e', assignment]);
+}
+
 interface LaunchPlan {
   readonly name: string;
   readonly claude: string;
@@ -222,6 +237,7 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       ...cardEnv,
       ...argsEnv,
       ...telegramEnv,
+      ...proxyEnvironment(launch.proxy),
       '--',
       'env',
       '--',
@@ -459,9 +475,29 @@ function launchFailure(plan: LaunchPlan, live: LiveTargets | null, error: unknow
   return new ProgramExitedAtOnce(`${plan.claude} exited as soon as it started`, { cause: error });
 }
 
+function passwordHidden(url: string): string {
+  const { password } = new URL(url);
+  return password === '' ? url : url.replace(`:${password}@`, ':••••@');
+}
+
+function withoutProxyPassword(error: unknown, launch: Launch): unknown {
+  if (launch.proxy?.kind !== 'through' || !(error instanceof Error)) return error;
+  const { url } = launch.proxy.proxy;
+  const hidden = passwordHidden(url);
+  if (hidden === url) return error;
+  const redacted = new Error(error.message.replaceAll(url, hidden));
+  redacted.name = error.name;
+  redacted.stack = (error.stack ?? '').replaceAll(url, hidden);
+  return redacted;
+}
+
 export function launchSession(tmux: Tmux, launch: Launch, env: NodeJS.ProcessEnv): string {
   const plan = planLaunch(launch, env);
-  tmux.run(plan.create);
+  try {
+    tmux.run(plan.create);
+  } catch (error) {
+    throw withoutProxyPassword(error, launch);
+  }
   try {
     for (const command of plan.configure) tmux.run(command);
   } catch (error) {
@@ -476,7 +512,11 @@ export async function launchSessionAsync(
   env: NodeJS.ProcessEnv,
 ): Promise<string> {
   const plan = planLaunch(launch, env);
-  await tmux.runAsync(plan.create);
+  try {
+    await tmux.runAsync(plan.create);
+  } catch (error) {
+    throw withoutProxyPassword(error, launch);
+  }
   try {
     for (const command of plan.configure) await tmux.runAsync(command);
   } catch (error) {

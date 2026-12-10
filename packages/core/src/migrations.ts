@@ -330,6 +330,9 @@ const migrations: readonly string[] = [
   );
   CREATE INDEX device_created_session_by_device ON device_created_session (device_id);
   `,
+  `
+  ALTER TABLE session ADD COLUMN proxy TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

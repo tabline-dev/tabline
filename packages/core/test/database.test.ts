@@ -13,6 +13,7 @@ import { schemaVersion, userVersion } from '../src/migrations.ts';
 import { addNote, listNotes } from '../src/notes.ts';
 import { addPlanItem, deletePlanItem, listPlanItems, planItemOfRequest } from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
+import { sessionProxyChoice } from '../src/session-proxy.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
 import { inTransaction } from '../src/transaction.ts';
 import { openClosingDatabase, tempDatabase, tempDatabasePath } from './temp-database.ts';
@@ -50,7 +51,9 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
+const withoutSessionProxy = 'ALTER TABLE session DROP COLUMN proxy;';
 const withoutDevicePermissions = `
+  ${withoutSessionProxy}
   DROP TABLE device_chosen_session;
   DROP TABLE device_folder;
   DROP TABLE device_permission;
@@ -891,7 +894,7 @@ describe('upgrading a database from before request ids on steps and notes', () =
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('plan_item', 'note') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -924,7 +927,7 @@ describe('upgrading a database from before device permissions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session' ORDER BY name",
         )
         .all();
     const permissionSchemaOf = (db: DatabaseSync) =>
@@ -940,5 +943,35 @@ describe('upgrading a database from before device permissions', () => {
     expect(schemaOf(after)).toEqual(otherTables);
     expect(permissionSchemaOf(after)).toEqual(permissionSchemaOf(tempDatabase()));
     expect(devicePermissionsOf(after, device.id)).toEqual(fullAccess);
+  });
+});
+
+describe('upgrading a database from before session proxies', () => {
+  it('keeps every session following the board default, matches a fresh session table and leaves every other table as it was', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    recordSession(before, {
+      id: 's1',
+      projectId: project.id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.exec(`${withoutSessionProxy} PRAGMA user_version = 23;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name != 'session' ORDER BY name",
+        )
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
+    expect(sessionProxyChoice(after, 's1')).toEqual({ kind: 'board-default' });
   });
 });

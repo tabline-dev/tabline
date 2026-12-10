@@ -11,6 +11,7 @@ import {
   FolderMissing,
   hideStatusLine,
   isTmuxTarget,
+  type Launch,
   LaunchFailure,
   launchSession,
   launchSessionAsync,
@@ -223,6 +224,123 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
     );
     await waitFor(() => existsSync(out) && readFileSync(out, 'utf8') !== '');
     expect(JSON.parse(readFileSync(out, 'utf8'))).toEqual(['--channels', 'a b;', '#{pid}']);
+  });
+
+  const proxyVariables = new Set([
+    'HTTPS_PROXY',
+    'HTTP_PROXY',
+    'https_proxy',
+    'http_proxy',
+    'NO_PROXY',
+    'no_proxy',
+  ]);
+
+  async function proxyVariablesSeen(proxy: Launch['proxy']): Promise<Record<string, string>> {
+    const cwd = tempFolder('trk-run-');
+    const out = join(cwd, 'seen');
+    const claude = fakeClaude(`env > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`);
+    const { tmux, env } = privateTmux({
+      TRK_CLAUDE: claude,
+      HTTPS_PROXY: 'http://outer.lan:1',
+      HTTP_PROXY: undefined,
+      https_proxy: undefined,
+      http_proxy: 'http://outer.lan:1',
+      NO_PROXY: 'outer.lan',
+      no_proxy: undefined,
+    });
+    launchSession(
+      tmux,
+      {
+        cwd,
+        cardId: null,
+        resume: null,
+        claudeArgs: [],
+        keepExitedPane: false,
+        ...(proxy === undefined ? {} : { proxy }),
+      },
+      env,
+    );
+    await waitFor(() => existsSync(out));
+    return Object.fromEntries(
+      readFileSync(out, 'utf8')
+        .split('\n')
+        .map((line): [string, string] => [
+          line.slice(0, line.indexOf('=')),
+          line.slice(line.indexOf('=') + 1),
+        ])
+        .filter(([name]) => proxyVariables.has(name)),
+    );
+  }
+
+  it('hands Claude the proxy of the launch in every proxy variable', async () => {
+    const url = 'http://ada:secret@proxy.lan:3128';
+    expect(
+      await proxyVariablesSeen({
+        kind: 'through',
+        proxy: { url, noProxy: 'localhost,127.0.0.1' },
+      }),
+    ).toEqual({
+      HTTPS_PROXY: url,
+      HTTP_PROXY: url,
+      https_proxy: url,
+      http_proxy: url,
+      NO_PROXY: 'localhost,127.0.0.1',
+      no_proxy: 'localhost,127.0.0.1',
+    });
+  });
+
+  it('leaves the no proxy hosts of the board alone when the proxy names none', async () => {
+    const seen = await proxyVariablesSeen({
+      kind: 'through',
+      proxy: { url: 'http://proxy.lan:3128', noProxy: '' },
+    });
+    expect(seen['HTTPS_PROXY']).toBe('http://proxy.lan:3128');
+    expect(seen['NO_PROXY']).toBe('outer.lan');
+  });
+
+  it('empties every proxy variable when the proxy is off, so a proxy of the board is not used', async () => {
+    expect(await proxyVariablesSeen({ kind: 'off' })).toEqual({
+      HTTPS_PROXY: '',
+      HTTP_PROXY: '',
+      https_proxy: '',
+      http_proxy: '',
+      NO_PROXY: 'outer.lan',
+    });
+  });
+
+  it('keeps the proxy password out of the error when tmux refuses the launch', () => {
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const launch: Launch = {
+      cwd: tmpdir(),
+      cardId: null,
+      resume: null,
+      claudeArgs: [],
+      keepExitedPane: false,
+      name: 'trk-0a0b0c0d',
+      proxy: { kind: 'through', proxy: { url: 'http://ada:secret@proxy.lan:3128', noProxy: '' } },
+    };
+    launchSession(tmux, launch, env);
+    let refusal: unknown = null;
+    try {
+      launchSession(tmux, launch, env);
+    } catch (error) {
+      refusal = error;
+    }
+    expect(refusal).toBeInstanceOf(Error);
+    const shown = `${(refusal as Error).message}\n${(refusal as Error).stack ?? ''}`;
+    expect(shown).toContain('new-session');
+    expect(shown).toContain('http://ada:••••@proxy.lan:3128');
+    expect(shown).not.toContain('secret');
+  });
+
+  it('passes the proxy of the board environment on when the launch sets none', async () => {
+    const inherited = {
+      HTTPS_PROXY: 'http://outer.lan:1',
+      http_proxy: 'http://outer.lan:1',
+      NO_PROXY: 'outer.lan',
+    };
+    expect(await proxyVariablesSeen(undefined)).toEqual(inherited);
+    expect(await proxyVariablesSeen({ kind: 'inherit' })).toEqual(inherited);
   });
 
   it('sets no remain-on-exit on a session launched without keeping its pane, so it closes on exit', () => {

@@ -3,6 +3,7 @@ import {
   getProject,
   getSession,
   isTracked,
+  launchProxyOf,
   type MachineAdoptionResult,
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
@@ -10,6 +11,8 @@ import {
   rememberClaudeArgs,
   replaceClaudeArgs,
   type Session,
+  type SessionProxyChoice,
+  setSessionProxyChoice,
   setTelegramDeclined,
   type TelegramBot,
   telegramBotOfSession,
@@ -180,6 +183,7 @@ async function launchResumed(
     cardId,
     resume: session.id,
     claudeArgs: telegram.claudeArgs,
+    proxy: launchProxyOf(context.db, session.id),
     ...(telegram.telegramStateDir === undefined
       ? {}
       : { telegramStateDir: telegram.telegramStateDir }),
@@ -406,6 +410,40 @@ export function disconnectTelegram(context: RouteContext, sessionId: string): Pr
   });
 }
 
+export function saveSessionProxyChoice(
+  context: RouteContext,
+  sessionId: string,
+  choice: SessionProxyChoice,
+): Promise<void> {
+  return context.launches.hold(sessionKey(sessionId), () => {
+    setSessionProxyChoice(context.db, sessionId, choice);
+    return Promise.resolve();
+  });
+}
+
+export async function sessionRuns(context: RouteContext, sessionId: string): Promise<boolean> {
+  return (await copiesOf(context, sessionId)).copies.length > 0;
+}
+
+export function restartWithNewProxy(
+  context: RouteContext,
+  sessionId: string,
+): Promise<RouteResult> {
+  requireTmux(context.env);
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const found = await copiesOf(context, sessionId);
+    const { session, claudeArgs } = launchFactsOf(context, found);
+    if (claudeArgs === null) {
+      throw new HttpError(
+        409,
+        'The board cannot tell how this session was started, so it cannot restart it with the new proxy',
+      );
+    }
+    await stopOriginals(context, originalsOf(found));
+    return await launchResumed(context, session, session.cardId);
+  });
+}
+
 function rememberArgsOfOriginal(
   context: RouteContext,
   session: Session,
@@ -461,6 +499,7 @@ export function startCardSession(
         cardId,
         resume: null,
         claudeArgs: telegram.claudeArgs,
+        proxy: launchProxyOf(context.db, null),
         ...(telegram.given === null ? {} : { telegramStateDir: telegram.given.stateDir }),
       });
     } catch (error) {
