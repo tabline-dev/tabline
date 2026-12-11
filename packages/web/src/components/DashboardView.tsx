@@ -1,3 +1,4 @@
+import type { StepStatus } from '@tracker/core/step-status';
 import type { CardSummary, SessionSummary, UsageSnapshot } from '@tracker/core/types';
 import { type ReactNode, useId, useState } from 'react';
 import { useAction } from '../api/use-action.ts';
@@ -8,6 +9,7 @@ import {
   cardStepsOf,
   type DashboardPeriod,
   type DoneCard,
+  dashboardGroupOf,
   dashboardPeriodLabels,
   dashboardPeriodSetting,
   dashboardPeriods,
@@ -20,7 +22,7 @@ import {
   stepProgressOf,
 } from '../workbench/dashboard.ts';
 import type { DashboardWidgetId } from '../workbench/dashboard-order.ts';
-import { type GroupName, groupOf, groupTitles } from '../workbench/groups.ts';
+import { type GroupName, groupTitles } from '../workbench/groups.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
@@ -165,6 +167,14 @@ function StepBlock({
   );
 }
 
+const nextStepPrefixes: Readonly<Record<StepStatus, string>> = {
+  waiting: '',
+  'in-progress': 'Now: ',
+  'needs-you': 'Needs you: ',
+  paused: 'Paused: ',
+  done: '',
+};
+
 function PlanBlocks({ plan }: { readonly plan: PlanStory }) {
   const { done, moreDoneCount, next } = plan.steps;
   return (
@@ -188,9 +198,10 @@ function PlanBlocks({ plan }: { readonly plan: PlanStory }) {
           {next.map((step) => (
             <span
               key={step.id}
-              className={`work-card-line${step.started ? ' work-card-line-started' : ''}`}
+              className={`work-card-line${step.status === 'in-progress' ? ' work-card-line-started' : ''}`}
+              data-status={step.status}
             >
-              {step.started ? `Now: ${step.text}` : step.text}
+              {`${nextStepPrefixes[step.status]}${step.text}`}
             </span>
           ))}
         </StepBlock>
@@ -442,7 +453,7 @@ function workItemOfCard(
   story: CardStory | null,
   open: (cardId: number) => void,
 ): WorkItem {
-  const group = groupOf(summary);
+  const group = dashboardGroupOf(summary);
   return {
     key: `card-${String(summary.card.id)}`,
     title: summary.card.title,

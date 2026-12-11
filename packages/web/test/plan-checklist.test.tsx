@@ -39,6 +39,7 @@ const items = [
 
 const noHandlers = {
   sendable: false,
+  onSetStatus: vi.fn(),
   onSend: vi.fn(),
   onAsk: vi.fn(() => Promise.resolve()),
   onToggle: vi.fn(),
@@ -51,6 +52,7 @@ const noHandlers = {
 function renderChecklist() {
   const handlers = {
     sendable: false,
+    onSetStatus: vi.fn(),
     onSend: vi.fn(),
     onAsk: vi.fn(() => Promise.resolve()),
     onToggle: vi.fn(),
@@ -276,7 +278,13 @@ describe('PlanChecklist', () => {
 
   it('shows the pause icon instead of the spinner on a started step while the session is paused', () => {
     const started = [item(1, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z' })];
-    render(<PlanChecklist items={started} {...noHandlers} sessionPaused />);
+    render(
+      <PlanChecklist
+        items={started}
+        {...noHandlers}
+        session={{ state: 'paused', openQuestion: false }}
+      />,
+    );
     expect(document.querySelector('.indicator-spinner')).toBeNull();
     expect(document.querySelector('.indicator-paused')).not.toBeNull();
     expect(screen.getByText('Paused on this step')).toBeDefined();
@@ -362,6 +370,116 @@ describe('PlanChecklist', () => {
       expect(askButton().title).toBe('Start or open the session first');
       await userEvent.click(askButton());
       expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
+    });
+  });
+
+  describe('step status', () => {
+    const mixed = [
+      item(1, 'Reproduce', { done: true }),
+      item(2, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z' }),
+      item(3, 'Test', { pausedAt: '2026-12-03T10:05:00.000Z' }),
+      item(4, 'Ship'),
+    ];
+    const chip = (text: string) => screen.getByRole('button', { name: `Status of ${text}` });
+    const shownTexts = () =>
+      screen.queryAllByRole('listitem').map((row) => row.querySelector('.editable')?.textContent);
+
+    it('shows a status chip on every step', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} />);
+      expect(['Reproduce', 'Patch', 'Test', 'Ship'].map((text) => chip(text).textContent)).toEqual([
+        'Done',
+        'In progress',
+        'Paused',
+        'Waiting',
+      ]);
+      expect(chip('Patch').getAttribute('data-status')).toBe('in-progress');
+    });
+
+    it('keeps the in-progress spinner on the step alongside its chip', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} />);
+      const row = chip('Patch').closest('li');
+      expect(row?.querySelector('.step-check .indicator-spinner')).not.toBeNull();
+    });
+
+    it('opens a menu of the statuses the user can set, the current one checked', async () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} />);
+      await userEvent.click(chip('Ship'));
+      const menu = screen.getByRole('menu', { name: 'Set the status of Ship' });
+      const entries = within(menu).getAllByRole('menuitemradio');
+      expect(entries.map((entry) => entry.textContent)).toEqual([
+        'Waiting',
+        'In progress',
+        'Paused',
+        'Done',
+      ]);
+      expect(entries.map((entry) => entry.getAttribute('aria-checked'))).toEqual([
+        'true',
+        'false',
+        'false',
+        'false',
+      ]);
+      expect(document.activeElement).toBe(entries[0]);
+    });
+
+    it('sets the status the user picks and closes the menu', async () => {
+      const onSetStatus = vi.fn();
+      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
+      await userEvent.click(chip('Ship'));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Paused' }));
+      expect(onSetStatus).toHaveBeenCalledWith(40, 'paused');
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(chip('Ship'));
+    });
+
+    it('changes nothing when the user picks the current status', async () => {
+      const onSetStatus = vi.fn();
+      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
+      await userEvent.click(chip('Test'));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Paused' }));
+      expect(onSetStatus).not.toHaveBeenCalled();
+    });
+
+    it('works from the keyboard and closes with Escape', async () => {
+      const onSetStatus = vi.fn();
+      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
+      chip('Patch').focus();
+      await userEvent.keyboard('{Enter}');
+      expect(document.activeElement).toBe(
+        screen.getByRole('menuitemradio', { name: 'In progress' }),
+      );
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(chip('Patch'));
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(onSetStatus).toHaveBeenCalledWith(20, 'paused');
+    });
+
+    it('shows Needs you on the started step while the session asks, without offering it', async () => {
+      render(
+        <PlanChecklist
+          items={mixed}
+          {...noHandlers}
+          session={{ state: 'asking', openQuestion: true }}
+        />,
+      );
+      expect(chip('Patch').textContent).toBe('Needs you');
+      await userEvent.click(chip('Patch'));
+      const entries = screen.getAllByRole('menuitemradio');
+      expect(entries.map((entry) => entry.textContent)).not.toContain('Needs you');
+      expect(entries.every((entry) => entry.getAttribute('aria-checked') === 'false')).toBe(true);
+      expect(screen.getByText('The session asks about this step')).toBeDefined();
+    });
+
+    it('shows only the steps with the status the filter keeps', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} filter="paused" />);
+      expect(shownTexts()).toEqual(['Test']);
+    });
+
+    it('says so when no step has the status the filter keeps', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} filter="needs-you" />);
+      expect(shownTexts()).toEqual([]);
+      expect(screen.getByText('No steps need you.')).toBeDefined();
     });
   });
 
@@ -737,6 +855,14 @@ describe('PlanChecklist on a touch screen', () => {
     if (row === null) throw new Error(`no step ${text}`);
     return row;
   };
+
+  it('opens the status menu on a tap of the chip without revealing the step actions', async () => {
+    emulateTouchScreen(true);
+    renderChecklist();
+    await userEvent.click(screen.getByRole('button', { name: 'Status of Patch' }));
+    expect(screen.getByRole('menu', { name: 'Set the status of Patch' })).toBeDefined();
+    expect(stepRow('Patch').querySelector('.step-overlay')).toBeNull();
+  });
 
   it('keeps the step actions out of the row until it is tapped, so the text has the full width', () => {
     emulateTouchScreen(true);

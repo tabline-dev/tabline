@@ -1,3 +1,4 @@
+import { cardSessionFactsOf, stepStatusLabels } from '@tracker/core/step-status';
 import { cardStatuses } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -31,8 +32,8 @@ import { cardStatusLabels } from '../workbench/card-status.ts';
 import { cardGroupOf } from '../workbench/groups.ts';
 import type { Reference, ReferenceLinks } from '../workbench/references.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
-import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
-import type { StepOrder } from '../workbench/step-order.ts';
+import { paneLayoutSetting, stepFilterSetting, stepOrderSetting } from '../workbench/settings.ts';
+import { type StepFilter, type StepOrder, stepFilters } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
@@ -94,6 +95,51 @@ function StepOrderToggle() {
         />
       </svg>
     </button>
+  );
+}
+
+const stepFilterLabels: Readonly<Record<StepFilter, string>> = {
+  all: 'All steps',
+  ...stepStatusLabels,
+};
+
+function StepFilterChoice({ compact }: { readonly compact: boolean }) {
+  const filter = useStoredSetting(stepFilterSetting);
+  const filtered = filter !== 'all';
+  const choice = (
+    <select
+      className="step-filter"
+      aria-label="Show steps"
+      title={filtered ? `Showing ${stepFilterLabels[filter]} steps` : 'Show steps with this status'}
+      data-filtered={filtered}
+      value={filter}
+      onChange={(event) => {
+        const chosen = stepFilters.find((candidate) => candidate === event.target.value);
+        if (chosen !== undefined) stepFilterSetting.write(chosen);
+      }}
+    >
+      {stepFilters.map((each) => (
+        <option key={each} value={each}>
+          {stepFilterLabels[each]}
+        </option>
+      ))}
+    </select>
+  );
+  if (!compact) return choice;
+  return (
+    <span className="pane-button step-filter-compact" data-filtered={filtered}>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          d="M2.5 3h11l-4.25 5v4.5l-2.5 1.25V8z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {filtered && <span className="pane-button-mark" />}
+      {choice}
+    </span>
   );
 }
 
@@ -223,6 +269,7 @@ export function CardEditor({
     return maximized === null || maximized === 'terminal';
   });
   const stepOrder = useStoredSetting(stepOrderSetting);
+  const stepFilter = useStoredSetting(stepFilterSetting);
   const phone = usePhoneScreen();
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
@@ -323,6 +370,7 @@ export function CardEditor({
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
   const sessionPaused = currentSession?.state === 'paused';
+  const sessionFacts = cardSessionFactsOf({ sessions, question });
   const sessionLive = terminalActionOf(sessions).kind === 'open';
   const sendable = sessionLive && !sessionPaused;
   const unsendableReason = sessionPaused ? pausedSessionReason : noLiveSessionReason;
@@ -351,7 +399,7 @@ export function CardEditor({
       );
     });
   };
-  const hasOpenSteps = workingSteps.some((item) => !item.done);
+  const hasOpenSteps = workingSteps.some((item) => !item.done && item.pausedAt === null);
   const listOfReference = (reference: Reference) => {
     const wanted = reference.list?.toLocaleLowerCase();
     return wanted === undefined
@@ -502,6 +550,7 @@ export function CardEditor({
                 }}
               />
             )}
+            <StepFilterChoice compact={phone} />
             <StepOrderToggle />
             <RefreshStepsButton
               refreshable={sendable}
@@ -536,8 +585,9 @@ export function CardEditor({
               items={shownSteps}
               sendable={sendable}
               unsendableReason={unsendableReason}
-              sessionPaused={sessionPaused}
+              session={sessionFacts}
               order={stepOrder}
+              filter={stepFilter}
               question={questionForm}
               links={links}
               highlight={highlightOf(followed, 'step')}
@@ -545,6 +595,9 @@ export function CardEditor({
               onAsk={ask}
               onToggle={(itemId, done) => {
                 perform(() => updateItem(cardId, itemId, { done }));
+              }}
+              onSetStatus={(itemId, status) => {
+                perform(() => updateItem(cardId, itemId, { status }));
               }}
               onAdd={(text, attachmentIds, requestId) =>
                 performAndWait(() => addItem(cardId, text, attachmentIds, requestId, shownListId))

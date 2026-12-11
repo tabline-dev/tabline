@@ -166,8 +166,15 @@ export function doneInPeriod(
 
 const inactiveGroups: ReadonlySet<GroupName> = new Set(['done', 'backlog']);
 
-function urgencyOf(summary: CardSummary): number {
+export function dashboardGroupOf(summary: CardSummary): GroupName {
   const group = groupOf(summary);
+  if (inactiveGroups.has(group)) return group;
+  const stepNeedsYou = summary.nextSteps.some((step) => step.status === 'needs-you');
+  return stepNeedsYou ? 'needs-you' : group;
+}
+
+function urgencyOf(summary: CardSummary): number {
+  const group = dashboardGroupOf(summary);
   if (group === 'needs-you') return 0;
   if (group === 'working') return 1;
   return 2;
@@ -184,14 +191,15 @@ export function dashboardSectionsOf(
   now: Date,
 ): DashboardSections {
   const active = summaries
-    .filter((summary) => !inactiveGroups.has(groupOf(summary)))
+    .filter((summary) => !inactiveGroups.has(dashboardGroupOf(summary)))
     .toSorted(
       (left, right) => urgencyOf(left) - urgencyOf(right) || compareNewestFirst(left, right),
     );
   return {
-    needsYou: active.filter((summary) => groupOf(summary) === 'needs-you'),
+    needsYou: active.filter((summary) => dashboardGroupOf(summary) === 'needs-you'),
     upNext: active.filter(
-      (summary) => groupOf(summary) !== 'needs-you' && workedInPeriod(summary, period, now),
+      (summary) =>
+        dashboardGroupOf(summary) !== 'needs-you' && workedInPeriod(summary, period, now),
     ),
   };
 }

@@ -1,31 +1,50 @@
+import { type StepStatus, stepStatuses } from '@tracker/core/step-status';
 import type { PlanItem } from '@tracker/core/types';
 
 export type StepOrder = 'added' | 'state';
+
+export type StepFilter = 'all' | StepStatus;
+
+export const stepFilters: readonly StepFilter[] = ['all', ...stepStatuses];
+
+export type StatusOfStep = (item: PlanItem) => StepStatus;
 
 export function parseStepOrder(raw: string | null): StepOrder {
   return raw === 'state' ? 'state' : 'added';
 }
 
-function stateRank(item: PlanItem, sessionPaused: boolean): number {
-  if (item.done) return 3;
-  if (item.startedAt === null) return 2;
-  return sessionPaused ? 1 : 0;
+export function parseStepFilter(raw: string | null): StepFilter {
+  return stepFilters.find((filter) => filter === raw) ?? 'all';
 }
 
-export function stepsByState(items: readonly PlanItem[], sessionPaused: boolean): PlanItem[] {
-  return items.toSorted(
-    (left, right) => stateRank(left, sessionPaused) - stateRank(right, sessionPaused),
-  );
+const stateRanks: Readonly<Record<StepStatus, number>> = {
+  'needs-you': 0,
+  'in-progress': 0,
+  paused: 1,
+  waiting: 2,
+  done: 3,
+};
+
+export function stepsByState(items: readonly PlanItem[], statusOf: StatusOfStep): PlanItem[] {
+  return items.toSorted((left, right) => stateRanks[statusOf(left)] - stateRanks[statusOf(right)]);
 }
 
-export function stepGroupOf(item: PlanItem, order: StepOrder, sessionPaused: boolean): number {
-  return order === 'state' ? stateRank(item, sessionPaused) : 0;
+export function stepGroupOf(item: PlanItem, order: StepOrder, statusOf: StatusOfStep): number {
+  return order === 'state' ? stateRanks[statusOf(item)] : 0;
 }
 
 export function stepsInOrder(
   items: readonly PlanItem[],
   order: StepOrder,
-  sessionPaused: boolean,
+  statusOf: StatusOfStep,
 ): readonly PlanItem[] {
-  return order === 'state' ? stepsByState(items, sessionPaused) : items;
+  return order === 'state' ? stepsByState(items, statusOf) : items;
+}
+
+export function stepsWithStatus(
+  items: readonly PlanItem[],
+  filter: StepFilter,
+  statusOf: StatusOfStep,
+): readonly PlanItem[] {
+  return filter === 'all' ? items : items.filter((item) => statusOf(item) === filter);
 }

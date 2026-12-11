@@ -1,7 +1,7 @@
 import { parseScrollSpeed, parseTerminalLook, parseTextSize, parseTheme } from './appearance.ts';
 import { parseDictationLanguage } from './dictation.ts';
 import { parsePhonePanes, parseStoredPaneLayout } from './pane-layout.ts';
-import { parseStepOrder } from './step-order.ts';
+import { parseStepFilter, parseStepOrder } from './step-order.ts';
 import { createStoredSetting } from './stored-setting.ts';
 
 export const themeSetting = createStoredSetting('tracker.theme', parseTheme, (theme) => theme);
@@ -58,6 +58,12 @@ export const stepOrderSetting = createStoredSetting(
   'tracker.stepOrder',
   parseStepOrder,
   (order) => order,
+);
+
+export const stepFilterSetting = createStoredSetting(
+  'tracker.stepFilter',
+  parseStepFilter,
+  (filter) => filter,
 );
 
 export const dictationLanguageSetting = createStoredSetting(

@@ -25,7 +25,7 @@ const cards: CardSummary[] = [
     lastMessage: 'Benchmarks are in.',
     askingMessage: 'Redis or memcached?',
     recentDoneSteps: doneSteps(['Measure the hit rate'], todayAt('08:00')),
-    nextSteps: [{ id: 2, text: 'Choose the cache', started: false }],
+    nextSteps: [{ id: 2, text: 'Choose the cache', status: 'waiting' }],
     lastActivityAt: todayAt('07:00'),
   }),
   summaryOf(2, {
@@ -36,8 +36,8 @@ const cards: CardSummary[] = [
       ...doneSteps(['Sketch the limits'], yesterdayAt('15:00'), 20),
     ],
     nextSteps: [
-      { id: 30, text: 'Wire it into the router', started: true },
-      { id: 31, text: 'Load test it', started: false },
+      { id: 30, text: 'Wire it into the router', status: 'in-progress' },
+      { id: 31, text: 'Load test it', status: 'waiting' },
     ],
     doneCount: 7,
     itemCount: 12,
@@ -54,7 +54,7 @@ const cards: CardSummary[] = [
   summaryOf(4, {
     title: 'Later',
     status: 'backlog',
-    nextSteps: [{ id: 50, text: 'Plan it', started: false }],
+    nextSteps: [{ id: 50, text: 'Plan it', status: 'waiting' }],
   }),
   summaryOf(5, {
     title: 'Docs sweep',
@@ -224,6 +224,54 @@ describe('DashboardView', () => {
     expect(nextLines[0]?.classList.contains('work-card-line-started')).toBe(true);
   });
 
+  it('names a paused next step on a tile', () => {
+    renderDashboard({
+      cards: [
+        summaryOf(1, {
+          title: 'Cache',
+          sessionState: 'working',
+          lastActivityAt: todayAt('09:00'),
+          itemCount: 3,
+          nextSteps: [
+            { id: 5, text: 'Pick the store', status: 'in-progress' },
+            { id: 6, text: 'Load test it', status: 'waiting' },
+            { id: 7, text: 'Write the docs', status: 'paused' },
+          ],
+        }),
+      ],
+    });
+    const next = document.querySelector('.work-card-next');
+    const lines = [...(next?.querySelectorAll('.work-card-line') ?? [])];
+    expect(lines.map((line) => line.textContent)).toEqual([
+      'Now: Pick the store',
+      'Load test it',
+      'Paused: Write the docs',
+    ]);
+    expect(lines.map((line) => line.getAttribute('data-status'))).toEqual([
+      'in-progress',
+      'waiting',
+      'paused',
+    ]);
+  });
+
+  it('puts a card whose next step needs you in Needs you', () => {
+    renderDashboard({
+      cards: [
+        summaryOf(1, {
+          title: 'Cache',
+          sessionState: 'working',
+          lastActivityAt: todayAt('09:00'),
+          itemCount: 1,
+          nextSteps: [{ id: 5, text: 'Pick the store', status: 'needs-you' }],
+        }),
+      ],
+    });
+    expect(
+      within(panel('Needs you')).getByRole('button', { name: 'Cache, needs you' }),
+    ).toBeDefined();
+    expect(within(panel('Up next')).queryByRole('button', { name: /Cache/ })).toBeNull();
+  });
+
   it('counts the done steps a tile does not show', () => {
     renderDashboard({
       cards: [
@@ -254,7 +302,7 @@ describe('DashboardView', () => {
           itemCount: 3,
           recentDoneSteps: doneSteps(['Old step'], yesterdayAt('08:00')),
           latestDoneSteps: doneSteps(['Old step'], yesterdayAt('08:00')),
-          nextSteps: [{ id: 5, text: 'Keep going', started: false }],
+          nextSteps: [{ id: 5, text: 'Keep going', status: 'waiting' }],
         }),
       ],
       sessions: [],

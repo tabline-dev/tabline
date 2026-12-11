@@ -152,6 +152,7 @@ function renderPlan(items: readonly PlanItem[]) {
       onSend={vi.fn()}
       onAsk={vi.fn(() => Promise.resolve())}
       onToggle={vi.fn()}
+      onSetStatus={vi.fn()}
       onAdd={vi.fn(() => Promise.resolve())}
       onRename={vi.fn()}
       onMove={vi.fn()}

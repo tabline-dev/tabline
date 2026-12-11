@@ -1,3 +1,4 @@
+import type { SettableStepStatus } from '@tracker/core/step-status';
 import type {
   AccessView,
   AccountView,
@@ -68,6 +69,7 @@ export interface CardChanges {
 export interface ItemChanges {
   readonly text?: string;
   readonly done?: boolean;
+  readonly status?: SettableStepStatus;
 }
 
 export interface TerminalColors {

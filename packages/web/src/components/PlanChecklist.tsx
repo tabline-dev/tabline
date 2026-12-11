@@ -1,3 +1,9 @@
+import {
+  type CardSessionFacts,
+  type SettableStepStatus,
+  type StepStatus,
+  stepStatusOf,
+} from '@tracker/core/step-status';
 import { type ItemPlacement, type PlanItem, type PlanList, userAuthor } from '@tracker/core/types';
 import {
   type KeyboardEvent,
@@ -12,7 +18,13 @@ import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime, momentText } from '../time.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
-import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
+import {
+  type StepFilter,
+  type StepOrder,
+  stepGroupOf,
+  stepsInOrder,
+  stepsWithStatus,
+} from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import {
   type ReferenceHighlight,
@@ -26,8 +38,19 @@ import { EditableText } from './EditableText.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SendButton } from './SendButton.tsx';
+import { StepStatusMenu } from './StepStatusMenu.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
+
+const noSession: CardSessionFacts = { state: null, openQuestion: false };
+
+const emptyFilterTexts: Readonly<Record<StepStatus, string>> = {
+  waiting: 'No steps are waiting.',
+  'in-progress': 'No steps are in progress.',
+  'needs-you': 'No steps need you.',
+  paused: 'No steps are paused.',
+  done: 'No steps are done.',
+};
 
 const primaryButton = 0;
 const dragThresholdPixels = 4;
@@ -84,7 +107,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .session-question, .reference-link, .attachments',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-status-menu, .step-question, .session-question, .reference-link, .attachments',
     ) !== null
   );
 }
@@ -140,12 +163,14 @@ export interface PlanChecklistProps {
   readonly items: readonly PlanItem[];
   readonly sendable: boolean;
   readonly unsendableReason?: string;
-  readonly sessionPaused?: boolean;
+  readonly session?: CardSessionFacts;
   readonly order?: StepOrder;
+  readonly filter?: StepFilter;
   readonly question?: ReactNode;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
+  readonly onSetStatus: (itemId: number, status: SettableStepStatus) => void;
   readonly onAdd: (
     text: string,
     attachmentIds: readonly number[],
@@ -177,12 +202,14 @@ export function PlanChecklist({
   items,
   sendable,
   unsendableReason = noLiveSessionReason,
-  sessionPaused = false,
+  session = noSession,
   order = 'added',
+  filter = 'all',
   question = null,
   onSend,
   onAsk,
   onToggle,
+  onSetStatus,
   onAdd,
   onUpload,
   onRename,
@@ -194,10 +221,11 @@ export function PlanChecklist({
   highlight = null,
 }: PlanChecklistProps) {
   const movesToLists = otherLists.length > 0 && onMoveToList !== undefined;
-  const shown = stepsInOrder(items, order, sessionPaused);
+  const statusOf = (item: PlanItem) => stepStatusOf(item, session);
+  const shown = stepsWithStatus(stepsInOrder(items, order, statusOf), filter, statusOf);
   const firstWaitingStepId =
     items.find((item) => !item.done && item.startedAt === null)?.id ?? null;
-  const groupOf = (item: PlanItem) => stepGroupOf(item, order, sessionPaused);
+  const groupOf = (item: PlanItem) => stepGroupOf(item, order, statusOf);
   const sameGroup = (index: number, other: PlanItem | undefined) => {
     const moving = shown[index];
     return moving !== undefined && other !== undefined && groupOf(other) === groupOf(moving);
@@ -290,7 +318,9 @@ export function PlanChecklist({
       <ol ref={list} className={drag === null ? undefined : 'reordering'}>
         {shown.map((item, index) => {
           const next = shown[index + 1];
+          const status = statusOf(item);
           const started = item.startedAt !== null && !item.done;
+          const working = status === 'in-progress' || status === 'needs-you';
           const revealed = touch && revealedStepId === item.id;
           const grip = (
             <span className="step-grip" aria-hidden="true">
@@ -410,13 +440,13 @@ export function PlanChecklist({
                     onToggle(item.id, event.target.checked);
                   }}
                 />
-                {started && sessionPaused && (
+                {started && status === 'paused' && (
                   <>
                     <span className="indicator indicator-paused" aria-hidden="true" />
                     <span className="visually-hidden">Paused on this step</span>
                   </>
                 )}
-                {started && !sessionPaused && (
+                {started && working && (
                   <>
                     <span className="indicator indicator-spinner" aria-hidden="true" />
                     <span className="visually-hidden">Working on this step</span>
@@ -445,6 +475,13 @@ export function PlanChecklist({
               </div>
               <SessionRewordMark item={item} />
               {!touch && tools}
+              <StepStatusMenu
+                stepText={item.text}
+                status={status}
+                onSetStatus={(chosen) => {
+                  onSetStatus(item.id, chosen);
+                }}
+              />
               <AttachmentList attachments={item.attachments} className="step-attachments" />
               {askedStepId === item.id && !item.done && (
                 <StepQuestion
@@ -461,6 +498,9 @@ export function PlanChecklist({
           );
         })}
       </ol>
+      {shown.length === 0 && filter !== 'all' && items.length > 0 && (
+        <p className="empty-line step-filter-empty">{emptyFilterTexts[filter]}</p>
+      )}
       <p role="status" className="visually-hidden">
         {announcement}
       </p>

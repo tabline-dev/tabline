@@ -420,6 +420,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -453,6 +454,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -548,6 +550,114 @@ describe('CardEditor', () => {
     expect(screen.getByRole('region', { name: 'Notes pane' }).contains(undo)).toBe(true);
   });
 
+  describe('step statuses', () => {
+    afterEach(() => {
+      emulateScreenWidth(1200);
+    });
+    const step = (id: number, position: number, text: string, overrides: object = {}) => ({
+      id,
+      cardId: 1,
+      listId: 1,
+      position,
+      text,
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      startedAt: null,
+      pausedAt: null,
+      addedBy: 'user',
+      editedAt: null,
+      editedBy: null,
+      attachments: [],
+      ...overrides,
+    });
+    const titleBar = () => {
+      const bar = screen
+        .getByRole('region', { name: 'Plan pane' })
+        .querySelector('.pane-title-bar');
+      if (!(bar instanceof HTMLElement)) throw new Error('missing title bar');
+      return bar;
+    };
+    const stepTexts = () =>
+      screen
+        .queryAllByRole('listitem')
+        .map((row) => row.querySelector('.editable')?.textContent)
+        .filter((text) => text !== undefined);
+
+    it('filters the steps by status from the Plan title bar and remembers it', async () => {
+      renderEditor({
+        items: [
+          step(7, 1, 'Patch', { done: true, doneAt: '2026-11-27T10:00:00.000Z' }),
+          step(8, 2, 'Ship', { pausedAt: '2026-11-27T10:00:00.000Z' }),
+          step(9, 3, 'Announce'),
+        ] as never[],
+      });
+      await heading();
+      const filter = within(titleBar()).getByRole('combobox', { name: 'Show steps' });
+      expect(
+        within(filter)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['All steps', 'Waiting', 'In progress', 'Needs you', 'Paused', 'Done']);
+      expect(stepTexts()).toEqual(['Patch', 'Ship', 'Announce']);
+      await userEvent.selectOptions(filter, 'Paused');
+      expect(stepTexts()).toEqual(['Ship']);
+      expect(localStorage.getItem('tracker.stepFilter')).toBe('paused');
+      await userEvent.selectOptions(filter, 'All steps');
+      expect(stepTexts()).toEqual(['Patch', 'Ship', 'Announce']);
+    });
+
+    it('keeps the filter as a compact icon on a phone, still a choice of statuses', async () => {
+      emulateScreenWidth(390);
+      renderEditor({ items: [step(7, 1, 'Patch'), step(8, 2, 'Ship')] as never[] });
+      await heading();
+      const filter = within(titleBar()).getByRole('combobox', { name: 'Show steps' });
+      expect(filter.closest('.step-filter-compact')).not.toBeNull();
+      await userEvent.selectOptions(filter, 'Done');
+      expect(stepTexts()).toEqual([]);
+      expect(screen.getByText('No steps are done.')).toBeDefined();
+    });
+
+    it('opens with the filter the device remembers', async () => {
+      localStorage.setItem('tracker.stepFilter', 'done');
+      renderEditor({
+        items: [
+          step(7, 1, 'Patch', { done: true, doneAt: '2026-11-27T10:00:00.000Z' }),
+          step(8, 2, 'Ship'),
+        ] as never[],
+      });
+      await heading();
+      expect(stepTexts()).toEqual(['Patch']);
+    });
+
+    it('sets the status the user picks on a step chip', async () => {
+      client.updateItem.mockResolvedValue(view);
+      renderEditor({ items: [step(7, 1, 'Patch')] as never[] });
+      await heading();
+      await userEvent.click(screen.getByRole('button', { name: 'Status of Patch' }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'In progress' }));
+      expect(client.updateItem).toHaveBeenCalledWith(1, 7, { status: 'in-progress' });
+    });
+
+    it('shows Needs you on the started step while the session asks', async () => {
+      renderEditor({
+        sessions: [{ ...runningSession, state: 'asking' }],
+        items: [step(7, 1, 'Patch', { startedAt: '2026-11-27T10:00:00.000Z' })] as never[],
+      });
+      await heading();
+      expect(screen.getByRole('button', { name: 'Status of Patch' }).textContent).toBe('Needs you');
+    });
+
+    it('offers no Send open steps when every open step is paused', async () => {
+      renderEditor({
+        sessions: [runningSession],
+        items: [step(7, 1, 'Patch', { pausedAt: '2026-11-27T10:00:00.000Z' })] as never[],
+      });
+      await heading();
+      expect(within(titleBar()).queryByRole('button', { name: 'Send open steps' })).toBeNull();
+    });
+  });
+
   it('orders the steps by state from the order icon in the Plan title bar and remembers it', async () => {
     renderEditor({
       sessions: [runningSession],
@@ -561,6 +671,7 @@ describe('CardEditor', () => {
           done: true,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -574,6 +685,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -620,6 +732,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -670,6 +783,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -698,6 +812,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -727,6 +842,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -755,6 +871,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],
@@ -779,6 +896,7 @@ describe('CardEditor', () => {
           done: false,
           doneAt: null,
           doneBy: null,
+          pausedAt: null,
           editedAt: null,
           editedBy: null,
           attachments: [],

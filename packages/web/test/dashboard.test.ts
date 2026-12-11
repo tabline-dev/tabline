@@ -1,3 +1,4 @@
+import type { StepStatus } from '@tracker/core/step-status';
 import { describe, expect, it } from 'vitest';
 import {
   cardStepsOf,
@@ -120,7 +121,11 @@ describe('workedInPeriod', () => {
 });
 
 describe('cardStepsOf', () => {
-  const open = (id: number, started = false) => ({ id, text: `open ${String(id)}`, started });
+  const open = (id: number, status: StepStatus = 'waiting') => ({
+    id,
+    text: `open ${String(id)}`,
+    status,
+  });
 
   it('gives the steps done in the period newest first, three at most, and counts the rest', () => {
     const card = summaryOf(1, {
@@ -152,8 +157,12 @@ describe('cardStepsOf', () => {
   });
 
   it('gives the open steps as next, the one in progress first as the summary sends them', () => {
-    const card = summaryOf(1, { nextSteps: [open(5, true), open(2), open(3)] });
-    expect(cardStepsOf(card, 'today', now).next).toEqual([open(5, true), open(2), open(3)]);
+    const card = summaryOf(1, { nextSteps: [open(5, 'in-progress'), open(2), open(3)] });
+    expect(cardStepsOf(card, 'today', now).next).toEqual([
+      open(5, 'in-progress'),
+      open(2),
+      open(3),
+    ]);
   });
 
   it('gives nothing done when no step was checked in the period', () => {
@@ -245,7 +254,7 @@ describe('dashboardSectionsOf', () => {
 
   it('gives every active card, with or without an open step, and skips done and backlog cards', () => {
     const cards = [
-      summaryOf(1, { nextSteps: [{ id: 9, text: 'Write the migration', started: false }] }),
+      summaryOf(1, { nextSteps: [{ id: 9, text: 'Write the migration', status: 'waiting' }] }),
       summaryOf(2, { status: 'done' }),
       summaryOf(3, { status: 'backlog' }),
       summaryOf(4),
@@ -268,6 +277,20 @@ describe('dashboardSectionsOf', () => {
   it('shows every active card however many there are', () => {
     const cards = [1, 2, 3, 4, 5, 6, 7].map((id) => summaryOf(id));
     expect(dashboardSectionsOf(cards, 'all', now).upNext).toHaveLength(7);
+  });
+
+  it('puts a card in Needs you when a next step needs you, whatever its latest session does', () => {
+    const cards = [
+      summaryOf(1, {
+        sessionState: 'working',
+        nextSteps: [{ id: 9, text: 'Pick the cache', status: 'needs-you' }],
+      }),
+      summaryOf(2, {
+        sessionState: 'working',
+        nextSteps: [{ id: 8, text: 'Wire it', status: 'in-progress' }],
+      }),
+    ];
+    expect(idsOf(cards)).toEqual({ needsYou: [1], upNext: [2] });
   });
 
   it('keeps in Up next only the cards worked in the period but every card that needs you', () => {

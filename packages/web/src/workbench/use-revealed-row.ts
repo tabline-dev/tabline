@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-const ownTapTargets = 'input, textarea, a, .reference-link, .attachments, .step-check';
+const ownTapTargets =
+  'input, textarea, a, .reference-link, .attachments, .step-check, .step-status-menu';
 
 export function tapKeepsRowHidden(target: EventTarget): boolean {
   return target instanceof Element && target.closest(ownTapTargets) !== null;

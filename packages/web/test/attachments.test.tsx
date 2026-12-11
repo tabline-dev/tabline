@@ -106,6 +106,7 @@ const checklistHandlers = {
   onSend: vi.fn(),
   onAsk: vi.fn(() => Promise.resolve()),
   onToggle: vi.fn(),
+  onSetStatus: vi.fn(),
   onRename: vi.fn(),
   onMove: vi.fn(),
   onDelete: vi.fn(),
