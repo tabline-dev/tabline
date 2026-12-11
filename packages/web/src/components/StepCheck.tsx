@@ -15,13 +15,19 @@ export interface StepCheckProps {
 
 function StepProgressTooltip({
   id,
+  open,
   lines,
 }: {
   readonly id: string;
+  readonly open: boolean;
   readonly lines: readonly StepProgressLine[];
 }) {
   return (
-    <div role="tooltip" id={id} className="step-progress-tooltip">
+    <div
+      role={open ? 'tooltip' : undefined}
+      id={id}
+      className={open ? 'step-progress-tooltip' : 'visually-hidden'}
+    >
       {lines.map((line) => (
         <span key={line.label} className="step-progress-line">
           <span className="step-progress-label">{line.label}</span>
@@ -38,12 +44,12 @@ export function StepCheck({ item, status, touch, progressLinesOf, onToggle }: St
   const explained = started && progressLinesOf !== null;
   const [shown, setShown] = useState(false);
   const tooltipId = useId();
-  const label = useRef<HTMLLabelElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
   const visible = explained && shown;
   useEffect(() => {
     if (!visible || !touch) return;
     const hideOnTapElsewhere = (event: globalThis.PointerEvent) => {
-      if (event.target instanceof Node && label.current?.contains(event.target) === true) return;
+      if (event.target instanceof Node && anchor.current?.contains(event.target) === true) return;
       setShown(false);
     };
     document.addEventListener('pointerdown', hideOnTapElsewhere);
@@ -51,12 +57,22 @@ export function StepCheck({ item, status, touch, progressLinesOf, onToggle }: St
       document.removeEventListener('pointerdown', hideOnTapElsewhere);
     };
   }, [visible, touch]);
-  const showOnHover = (event: PointerEvent<HTMLLabelElement>) => {
+  useEffect(() => {
+    if (!visible || touch) return;
+    const hideOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShown(false);
+    };
+    document.addEventListener('keydown', hideOnEscape);
+    return () => {
+      document.removeEventListener('keydown', hideOnEscape);
+    };
+  }, [visible, touch]);
+  const showOnHover = (event: PointerEvent<HTMLSpanElement>) => {
     if (!touch && event.pointerType !== 'touch') setShown(true);
   };
-  const hideOnLeave = (event: PointerEvent<HTMLLabelElement>) => {
+  const hideOnLeave = (event: PointerEvent<HTMLSpanElement>) => {
     if (touch || event.pointerType === 'touch') return;
-    if (label.current?.contains(document.activeElement) === true) return;
+    if (anchor.current?.contains(document.activeElement) === true) return;
     setShown(false);
   };
   const firstTapExplains = (event: MouseEvent<HTMLSpanElement>) => {
@@ -65,17 +81,19 @@ export function StepCheck({ item, status, touch, progressLinesOf, onToggle }: St
     setShown(true);
   };
   return (
-    <>
+    <span
+      ref={anchor}
+      className="step-check-anchor"
+      onPointerEnter={showOnHover}
+      onPointerLeave={hideOnLeave}
+    >
       <label
-        ref={label}
         className={`step-check${started ? ' step-check-started' : ''}${explained && touch ? ' step-check-tappable' : ''}`}
-        onPointerEnter={showOnHover}
-        onPointerLeave={hideOnLeave}
       >
         <input
           type="checkbox"
           aria-label={`Done: ${item.text}`}
-          aria-describedby={visible ? tooltipId : undefined}
+          aria-describedby={explained ? tooltipId : undefined}
           checked={item.done}
           onChange={(event) => {
             setShown(false);
@@ -115,12 +133,13 @@ export function StepCheck({ item, status, touch, progressLinesOf, onToggle }: St
           </>
         )}
       </label>
-      {visible && (
+      {explained && (
         <StepProgressTooltip
           id={tooltipId}
-          lines={[...progressLinesOf(), ...(touch ? [tapAgainHint] : [])]}
+          open={visible}
+          lines={[...progressLinesOf(), ...(visible && touch ? [tapAgainHint] : [])]}
         />
       )}
-    </>
+    </span>
   );
 }

@@ -4384,6 +4384,11 @@ button.status-item:hover {
   cursor: not-allowed;
 }
 
+.step-check-anchor {
+  position: relative;
+  display: grid;
+}
+
 .step-check {
   position: relative;
   display: inline-grid;
@@ -4426,7 +4431,6 @@ button.status-item:hover {
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
   color: var(--text);
   font: 0.8125rem / 1.35 var(--font);
-  pointer-events: none;
 }
 
 .step-progress-line {
@@ -5427,7 +5431,6 @@ button.compose-send-outline:focus-visible {
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
   color: var(--text);
   font: 0.8125rem / 1.35 var(--font);
-  pointer-events: none;
 }
 
 .terminal-reference-tooltip[data-side="above"] {

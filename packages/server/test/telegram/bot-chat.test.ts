@@ -75,11 +75,34 @@ describe('opening the chat of a bot', () => {
     expect(logged).toEqual([]);
   });
 
-  it('confirms the updates that came before the /start too', async () => {
-    const { bot, botApi, open } = chatSetup();
+  it('keeps a message the user sends right after the /start for the session', async () => {
+    let lateBotApi: FakeBotApi | null = null;
+    const { bot, botApi, logged, open } = chatSetup({
+      startBot: () => {
+        lateBotApi?.queueUpdate(token, '/start board');
+        lateBotApi?.queueUpdate(token, 'hello from the user');
+        return Promise.resolve();
+      },
+    });
+    lateBotApi = botApi;
+    await open(bot);
+    expect(botApi.events).toEqual(['getUpdates from the start', 'getUpdates 102']);
+    expect(botApi.waitingUpdates(token).map((update) => update.text)).toEqual([
+      'hello from the user',
+    ]);
+    expect(logged).toEqual([]);
+  });
+
+  it('confirms nothing when a message came before the /start, so the message is not lost and the session sees the /start too', async () => {
+    const { bot, botApi, logged, open } = chatSetup();
     botApi.queueUpdate(token, 'hello');
     await open(bot);
-    expect(botApi.waitingUpdates(token)).toEqual([]);
+    expect(botApi.events).toEqual(['startBot trk_00000001_bot', 'getUpdates from the start']);
+    expect(botApi.waitingUpdates(token).map((update) => update.text)).toEqual([
+      'hello',
+      '/start board',
+    ]);
+    expect(logged).toEqual([]);
   });
 
   it('opens a chat only once', async () => {
@@ -161,29 +184,35 @@ describe('opening the chat of a bot', () => {
     expect(defaultBotChatWaits.updatesMs).toBe(10_000);
   });
 
-  it('forgets a /start that arrives after the wait, so the session does not answer it with pairing text', async () => {
-    const { bot, botApi, logged, open } = chatSetup({
-      startBot: () => Promise.resolve(),
-      waits: { startMs: 1000, updatesMs: 0 },
-    });
-    botApi.beforeUpdates = (call) => {
-      if (call === 2) botApi.queueUpdate(token, '/start board');
-    };
-    await open(bot);
-    expect(botApi.events).toEqual(['getUpdates from the start', 'getUpdates -1', 'getUpdates 102']);
-    expect(botApi.waitingUpdates(token)).toEqual([]);
-    expect(logged).toEqual([]);
-  });
-
-  it('still forgets whatever is waiting when the /start never arrives', async () => {
+  it('confirms nothing when the /start never arrives, so waiting messages reach the session', async () => {
     const { bot, botApi, logged, open } = chatSetup({
       startBot: () => Promise.resolve(),
       waits: { startMs: 1000, updatesMs: 0 },
     });
     botApi.queueUpdate(token, 'hello');
     await open(bot);
-    expect(botApi.events).toEqual(['getUpdates from the start', 'getUpdates -1', 'getUpdates 102']);
-    expect(botApi.waitingUpdates(token)).toEqual([]);
+    expect(botApi.events).toEqual(['getUpdates from the start']);
+    expect(botApi.waitingUpdates(token).map((update) => update.text)).toEqual(['hello']);
     expect(messagesOf(logged)[0]).toContain('no /start arrived within 0 ms');
   });
+
+  it('long-polls at least a second when less than a second of the wait is left', async () => {
+    const { bot, botApi, open } = chatSetup({
+      startBot: () => Promise.resolve(),
+      waits: { startMs: 1000, updatesMs: 50 },
+    });
+    await open(bot);
+    expect(botApi.pollWaits).toEqual([1]);
+  });
+
+  it('pauses between reads while unconfirmed messages make every poll return at once', async () => {
+    const { bot, botApi, open } = chatSetup({
+      startBot: () => Promise.resolve(),
+      waits: { startMs: 1000, updatesMs: 1500 },
+    });
+    botApi.queueUpdate(token, 'hello');
+    await open(bot);
+    expect(botApi.pollWaits.length).toBeLessThanOrEqual(3);
+    expect(botApi.waitingUpdates(token).map((update) => update.text)).toEqual(['hello']);
+  }, 5000);
 });

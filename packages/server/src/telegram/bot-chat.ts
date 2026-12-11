@@ -1,9 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { markTelegramBotChatOpened, type TelegramBot, telegramBotChatOpened } from '@tracker/core';
 import { type BotApi, type BotUpdate, withoutToken } from './bot-api.ts';
 
 export const boardStartParam = 'board';
-const latestUpdateOnly = -1;
+const unconfirmedPollPauseMs = 1000;
 
 export interface BotChatWaits {
   readonly startMs: number;
@@ -36,27 +37,24 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
     options.logFailure(new Error(`@${bot.username} ${what}: ${withoutToken(reason, bot.token)}`));
   };
 
-  const confirmStart = async (api: BotApi, token: string): Promise<boolean> => {
+  const awaitStart = async (api: BotApi, token: string): Promise<boolean> => {
     const deadline = Date.now() + waits.updatesMs;
-    let offset: number | null = null;
     for (;;) {
-      const waitSeconds = Math.max(Math.floor((deadline - Date.now()) / 1000), 0);
-      const updates = await api.getUpdates(token, offset, waitSeconds);
-      const last = updates.at(-1);
-      if (last !== undefined) offset = last.updateId + 1;
-      if (updates.some(isStartCommand)) {
-        await api.getUpdates(token, offset, 0);
+      const remainingMs = deadline - Date.now();
+      const waitSeconds = remainingMs > 0 ? Math.ceil(remainingMs / 1000) : 0;
+      const updates = await api.getUpdates(token, null, waitSeconds);
+      const startIndex = updates.findIndex(isStartCommand);
+      const start = updates[startIndex];
+      if (start !== undefined) {
+        if (updates.slice(0, startIndex).every(isStartCommand)) {
+          await api.getUpdates(token, start.updateId + 1, 0);
+        }
         return true;
       }
-      if (Date.now() >= deadline) return false;
+      const leftMs = deadline - Date.now();
+      if (leftMs <= 0) return false;
+      if (updates.length > 0) await sleep(Math.min(unconfirmedPollPauseMs, leftMs));
     }
-  };
-
-  const forgetWaitingUpdates = async (api: BotApi, token: string): Promise<boolean> => {
-    const [last] = await api.getUpdates(token, latestUpdateOnly, 0);
-    if (last === undefined) return false;
-    await api.getUpdates(token, last.updateId + 1, 0);
-    return isStartCommand(last);
   };
 
   const open = async (bot: TelegramBot) => {
@@ -69,8 +67,7 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
     markTelegramBotChatOpened(db, bot.id);
     try {
       const api = options.botApi();
-      if (await confirmStart(api, bot.token)) return;
-      if (await forgetWaitingUpdates(api, bot.token)) return;
+      if (await awaitStart(api, bot.token)) return;
       logFailureOf(
         bot,
         'could not confirm its /start in Telegram',

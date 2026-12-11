@@ -347,6 +347,35 @@ describe('PlanChecklist', () => {
       expect(screen.queryByRole('tooltip')).toBeNull();
     });
 
+    it('keeps the tooltip open while the pointer moves from the mark onto it', async () => {
+      renderInWork();
+      await userEvent.hover(markOf());
+      const tooltip = screen.getByRole('tooltip');
+      await userEvent.hover(tooltip);
+      expect(screen.getByRole('tooltip')).toBe(tooltip);
+      await userEvent.unhover(tooltip);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('hides the hovered tooltip on Escape without moving the pointer or the focus', async () => {
+      renderInWork();
+      await userEvent.hover(markOf());
+      expect(screen.getByRole('tooltip')).toBeDefined();
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('describes the checkbox before the tooltip opens, so a screen reader reads it on the first focus', () => {
+      renderInWork();
+      const describedBy = screen
+        .getByRole('checkbox', { name: 'Done: Patch' })
+        .getAttribute('aria-describedby');
+      expect(describedBy).not.toBeNull();
+      const description = document.getElementById(describedBy ?? '');
+      expect(description?.textContent).toContain('In work12 min');
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
     it('shows no tooltip on a step that is not in work', async () => {
       renderInWork();
       const ship = screen.getByRole('checkbox', { name: 'Done: Ship' }).closest('label');
