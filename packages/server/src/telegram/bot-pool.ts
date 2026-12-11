@@ -15,9 +15,11 @@ import {
   type TelegramBot,
   TelegramSignedOut,
   TelegramUnreachable,
+  telegramBotChatOpened,
   telegramBotFolder,
   telegramBotOfSession,
 } from '@tracker/core';
+import type { BotLaunchStage } from '@tracker/core/types';
 import type { StoredTelegramAccount } from './account-file.ts';
 import type { BotFather } from './bot-father.ts';
 import { writeBotFolder } from './bot-folder.ts';
@@ -82,8 +84,14 @@ export type BotGiving =
   | { readonly kind: 'none' }
   | { readonly kind: 'failed'; readonly notice: string };
 
+export type BotStageReport = (stage: BotLaunchStage) => void;
+
 export interface BotPool {
-  readonly reserveForLaunch: (launchName: string, displayName: string) => Promise<BotGiving>;
+  readonly reserveForLaunch: (
+    launchName: string,
+    displayName: string,
+    reportStage?: BotStageReport,
+  ) => Promise<BotGiving>;
   readonly giveToSession: (sessionId: string, displayName: string) => Promise<BotGiving>;
   readonly cancelReservation: (bot: TelegramBot) => void;
   readonly isReady: () => boolean;
@@ -110,6 +118,7 @@ interface QueuedConversation {
 
 interface Creation {
   readonly name: string;
+  readonly created: Promise<TelegramBot>;
   readonly bot: Promise<TelegramBot>;
 }
 
@@ -244,9 +253,11 @@ export function createBotPool(options: BotPoolOptions): BotPool {
 
   const startCreation = (name: string): Creation => {
     if (creation !== null) return creation;
+    const created = createBot(name);
     const started: Creation = {
       name,
-      bot: createBot(name)
+      created,
+      bot: created
         .then(async (bot) => {
           await openChat(bot);
           return bot;
@@ -293,18 +304,25 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     await waitWithin(renaming, waits.renameMs);
   };
 
-  const give = async (claim: (bot: TelegramBot) => void, displayName: string) => {
+  const give = async (
+    claim: (bot: TelegramBot) => void,
+    displayName: string,
+    reportStage: BotStageReport,
+  ) => {
     const account = options.account();
     if (account === null) return { kind: 'none' } as const;
+    reportStage('telegram');
     const name = profile.nameFor(displayName);
     const deadline = now() + waits.createMs;
     let bot = firstFree();
     let named = false;
+    let createdHere = false;
     while (bot === null) {
       const blocked = blockingError();
       if (blocked !== null) return failedBecause(reasonOf(blocked));
       const pending = startCreation(name);
-      const waited = await waitWithin(pending.bot, deadline - now());
+      reportStage('bot-father');
+      const waited = await waitWithin(pending.created, deadline - now());
       if (waited.kind === 'timeout') {
         return failedBecause(`BotFather did not create one within ${secondsOf(waits.createMs)}`);
       }
@@ -314,8 +332,10 @@ export function createBotPool(options: BotPoolOptions): BotPool {
       }
       bot = firstFree();
       named = bot?.id === waited.value.id && pending.name === name;
+      createdHere = bot?.id === waited.value.id;
     }
     claim(bot);
+    if (createdHere || !telegramBotChatOpened(db, bot.id)) reportStage('bot-chat');
     await openChat(bot);
     const stateDir = writeBotFolder(home, bot, account.userId);
     if (!named && !profile.isNamed(bot, name)) await rename(bot, name);
@@ -325,14 +345,22 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   };
 
   return {
-    reserveForLaunch: (launchName, displayName) =>
-      give((bot) => {
-        reserveTelegramBot(db, bot.id, launchName);
-      }, displayName),
+    reserveForLaunch: (launchName, displayName, reportStage = ignoreStage) =>
+      give(
+        (bot) => {
+          reserveTelegramBot(db, bot.id, launchName);
+        },
+        displayName,
+        reportStage,
+      ),
     giveToSession: (sessionId, displayName) =>
-      give((bot) => {
-        bindTelegramBot(db, bot.telegramBotId, sessionId);
-      }, displayName),
+      give(
+        (bot) => {
+          bindTelegramBot(db, bot.telegramBotId, sessionId);
+        },
+        displayName,
+        ignoreStage,
+      ),
     cancelReservation: (bot) => {
       cancelTelegramBotReservation(db, bot.id);
     },
@@ -361,6 +389,8 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     },
   };
 }
+
+const ignoreStage: BotStageReport = () => undefined;
 
 function isUsernameTaken(error: unknown): boolean {
   return error instanceof BotFatherRefused && /taken|occupied/i.test(error.reply);

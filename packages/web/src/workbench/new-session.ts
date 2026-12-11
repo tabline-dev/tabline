@@ -1,12 +1,5 @@
 import type { CardSummary, Project, Space } from '@tracker/core/types';
-import {
-  addProject,
-  createCard,
-  deleteEmptyCard,
-  startSession,
-  updateCard,
-} from '../api/client.ts';
-import { rememberCardLaunch } from './pending-launches.ts';
+import { addProject, createCard, deleteEmptyCard, updateCard } from '../api/client.ts';
 import { comparablePath } from './spaces.ts';
 
 export function projectAtFolder(projects: readonly Project[], folder: string): Project | null {
@@ -52,13 +45,11 @@ export function freshProgress(): NewSessionProgress {
   return { project: null };
 }
 
-export async function startNamedSession(
+export async function createSessionCard(
   folder: string,
   name: string,
   projects: readonly Project[],
   progress: NewSessionProgress,
-  claudeArgs: readonly string[] = [],
-  profileId: number | null = null,
 ): Promise<number> {
   const project =
     progress.project ?? projectAtFolder(projects, folder) ?? (await addProject(folder.trim()));
@@ -66,8 +57,6 @@ export async function startNamedSession(
   const cardId = (await createCard({ projectId: project.id, title: name })).card.id;
   try {
     await updateCard(cardId, { status: 'in_progress' });
-    const { target } = await startSession(cardId, null, claudeArgs, profileId);
-    rememberCardLaunch(cardId, target);
   } catch (error) {
     await deleteEmptyCard(cardId).catch(() => undefined);
     throw error;

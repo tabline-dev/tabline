@@ -8,6 +8,7 @@ import {
   useReducer,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { type Launched, moveSession, startSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
@@ -20,6 +21,12 @@ import {
   type TerminalState,
   terminalReducer,
 } from '../terminal-state.ts';
+import {
+  cardLaunchOf,
+  listenToCardLaunched,
+  retryCardLaunch,
+  subscribeToCardLaunches,
+} from '../workbench/card-launches.ts';
 import { claimMoveAttempt } from '../workbench/move-attempts.ts';
 import { forgetCardLaunch, pendingLaunchOf } from '../workbench/pending-launches.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
@@ -29,6 +36,7 @@ import { usePageVisible } from '../workbench/use-page-visible.ts';
 import { useSessionProcess } from '../workbench/use-session-process.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { CopiesWarning } from './CopiesWarning.tsx';
+import { LaunchProgress } from './LaunchProgress.tsx';
 import { PausedSessionNotice } from './PausedSessionNotice.tsx';
 import { type MoveState, SessionControls } from './SessionControls.tsx';
 import { StoppedProcessNotice } from './StoppedProcessNotice.tsx';
@@ -145,6 +153,14 @@ export function TerminalPane({
     dispatchTerminal({ type: 'attach', source: { sessionId }, launched: true });
   });
   useEffect(() => listenToRelaunches(attachRelaunched), []);
+  const cardLaunch = useSyncExternalStore(subscribeToCardLaunches, () => cardLaunchOf(cardId));
+  const attachLaunched = useEffectEvent((launchedCardId: number, target: string) => {
+    if (launchedCardId !== cardId || terminal.source !== null) return;
+    launchedHere.current = true;
+    setFocusOnAttach(true);
+    dispatchTerminal({ type: 'attach', source: { target }, launched: true });
+  });
+  useEffect(() => listenToCardLaunched(attachLaunched), []);
   const moveOnSight = useEffectEvent(moveHere);
   const movesByItself = openedByUser && pageVisible;
   const sessionToMove =
@@ -228,6 +244,18 @@ export function TerminalPane({
     currentSession?.state === 'paused' && sessionProcess.state !== 'stopped' ? (
       <PausedSessionNotice key={`paused:${currentSession.id}`} session={currentSession} />
     ) : null;
+  if (terminal.source === null && cardLaunch !== null) {
+    return (
+      <div className="terminal-pane terminal-pane-centered">
+        <LaunchProgress
+          launch={cardLaunch}
+          onRetry={() => {
+            retryCardLaunch(cardId);
+          }}
+        />
+      </div>
+    );
+  }
   if (terminal.source === null) {
     return (
       <div className="terminal-pane terminal-pane-centered">

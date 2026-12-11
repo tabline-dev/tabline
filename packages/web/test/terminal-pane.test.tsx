@@ -24,7 +24,9 @@ const {
   getSessionProcess,
   continueSession,
   unpauseSession,
+  getLaunchStages,
 } = vi.hoisted(() => ({
+  getLaunchStages: vi.fn(),
   startSession: vi.fn(),
   moveSession: vi.fn(),
   getTerminalTheme: vi.fn(),
@@ -40,6 +42,7 @@ const terminalMounts = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/api/client.ts', () => ({
+  getLaunchStages,
   startSession,
   moveSession,
   getTerminalTheme,
@@ -90,6 +93,7 @@ const { claimMoveAttempt, forgetAttemptedMoves } = await import(
 const { rememberCardLaunch, forgetCardLaunch } = await import(
   '../src/workbench/pending-launches.ts'
 );
+const { forgetCardLaunches, launchCardSession } = await import('../src/workbench/card-launches.ts');
 
 function session(overrides: Partial<Session> = {}): Session {
   return {
@@ -168,6 +172,9 @@ describe('TerminalPane', () => {
     continueSession.mockReset();
     forgetAttemptedMoves();
     forgetCardLaunch(1);
+    forgetCardLaunches();
+    getLaunchStages.mockReset();
+    getLaunchStages.mockResolvedValue({ stages: [] });
     setPageVisibility('visible');
     getTerminalTheme.mockResolvedValue(recordedSystemTheme);
     terminalMounts.sources = [];
@@ -621,5 +628,99 @@ describe('TerminalPane', () => {
     renderPane([session({ state: 'ended' })]);
     expect(getSessionProcess).not.toHaveBeenCalled();
     expect(screen.queryByText('The session ended')).toBeNull();
+  });
+});
+
+describe('TerminalPane during the launch of a new session', () => {
+  const request = { claudeArgs: [], profileId: null };
+
+  function heldStart() {
+    let finish: (value: { target: string; sessionId: null }) => void = () => undefined;
+    let fail: (error: Error) => void = () => undefined;
+    startSession.mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      }),
+    );
+    return {
+      finish: (target: string) => {
+        finish({ target, sessionId: null });
+      },
+      fail,
+    };
+  }
+
+  beforeEach(() => {
+    startSession.mockReset();
+    forgetCardLaunch(1);
+    forgetCardLaunches();
+    getLaunchStages.mockReset();
+    getLaunchStages.mockResolvedValue({ stages: ['telegram', 'bot-father'] });
+    getTerminalTheme.mockResolvedValue(recordedSystemTheme);
+    getSessionProcess.mockResolvedValue({ state: 'running' });
+    terminalMounts.sources = [];
+    localStorage.clear();
+  });
+
+  const stepsOf = (list: HTMLElement) =>
+    [...list.querySelectorAll('li')].map(
+      (item) =>
+        `${item.dataset['state'] ?? ''}${item.getAttribute('aria-current') === 'step' ? '*' : ''} ${item.textContent}`,
+    );
+
+  it('lists the stages of the launch with the current one marked, instead of Start', async () => {
+    heldStart();
+    void launchCardSession(1, request, 5);
+    renderPane([]);
+    const list = await screen.findByRole('list', { name: 'Starting the session' });
+    await waitFor(() => {
+      expect(stepsOf(list)).toEqual([
+        'done Creating the card',
+        'done Preparing a Telegram bot',
+        'current* Creating a new bot in BotFather',
+        'waiting Starting Claude Code',
+      ]);
+    });
+    expect(list.querySelector('[data-state="current"] .launch-stage-spinner')).not.toBeNull();
+    expect(screen.getByText('Closing this tab does not stop the launch.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull();
+  });
+
+  it('attaches the terminal of the session once the launch finishes', async () => {
+    const start = heldStart();
+    void launchCardSession(1, request, 5);
+    renderPane([]);
+    await screen.findByRole('list', { name: 'Starting the session' });
+    await act(async () => {
+      start.finish('trk-1');
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(terminalMounts.sources).toEqual([{ target: 'trk-1' }]);
+    });
+    expect(screen.queryByRole('list', { name: 'Starting the session' })).toBeNull();
+  });
+
+  it('shows why the launch failed at its stage and starts it again on Retry', async () => {
+    const start = heldStart();
+    void launchCardSession(1, request, 5);
+    renderPane([]);
+    const list = await screen.findByRole('list', { name: 'Starting the session' });
+    await waitFor(() => {
+      expect(stepsOf(list)).toContain('current* Creating a new bot in BotFather');
+    });
+    await act(async () => {
+      start.fail(new Error('tmux is not installed'));
+      await Promise.resolve();
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe('tmux is not installed');
+    expect(stepsOf(list)).toContain('failed Creating a new bot in BotFather');
+    startSession.mockReturnValue(new Promise(() => undefined));
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(startSession).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

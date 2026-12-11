@@ -8,6 +8,7 @@ import {
   databasePath,
   ensureProject,
   freeTelegramBots,
+  markTelegramBotChatOpened,
   openDatabase,
   recordSession,
   releaseTelegramBotOfSession,
@@ -608,5 +609,38 @@ describe('opening the chats of bots', () => {
     const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
     expect(bot.id).toBe(stored.id);
     expect(logged).toContainEqual(new Error('Telegram is away'));
+  });
+});
+
+describe('reporting the stages of giving a bot to a launch', () => {
+  it('reports BotFather and then the bot chat while it creates a bot', async () => {
+    const { pool } = poolWith();
+    const stages: string[] = [];
+    given(await pool.reserveForLaunch('trk-00000001', 'tracker', (stage) => stages.push(stage)));
+    expect(stages).toEqual(['telegram', 'bot-father', 'bot-chat']);
+  });
+
+  it('reports only the bot chat for a stored bot whose chat was never opened', async () => {
+    const { pool, db, botFather } = poolWith();
+    storedBot(db, botFather, 'trk_00000001_bot');
+    const stages: string[] = [];
+    given(await pool.reserveForLaunch('trk-00000001', 'tracker', (stage) => stages.push(stage)));
+    expect(stages).toEqual(['telegram', 'bot-chat']);
+  });
+
+  it('reports only the Telegram stage for a stored bot whose chat is already open', async () => {
+    const { pool, db, botFather } = poolWith();
+    markTelegramBotChatOpened(db, storedBot(db, botFather, 'trk_00000001_bot').id);
+    const stages: string[] = [];
+    given(await pool.reserveForLaunch('trk-00000001', 'tracker', (stage) => stages.push(stage)));
+    expect(stages).toEqual(['telegram']);
+  });
+
+  it('reports nothing when the account is not ready to give bots', async () => {
+    const setup = poolWith();
+    setup.signedIn = false;
+    const stages: string[] = [];
+    await setup.pool.reserveForLaunch('trk-00000001', 'tracker', (stage) => stages.push(stage));
+    expect(stages).toEqual([]);
   });
 });

@@ -5201,6 +5201,102 @@ button.compose-send-outline:focus-visible {
   text-align: center;
 }
 
+.launch-progress {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  width: min(22rem, 100%);
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: left;
+}
+
+.launch-stages {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.launch-stage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 20px;
+}
+
+.launch-stage[data-state="waiting"] {
+  color: var(--muted);
+}
+
+.launch-stage[data-state="current"] {
+  font-weight: 600;
+}
+
+.launch-stage[data-state="failed"] {
+  color: var(--danger);
+}
+
+.launch-stage-mark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+}
+
+.launch-stage[data-state="done"] .launch-stage-mark {
+  color: var(--ready);
+}
+
+.launch-stage-spinner {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: indicator-spin 0.9s linear infinite;
+}
+
+.launch-stage-waiting {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  opacity: 0.6;
+}
+
+.launch-progress-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.launch-progress-failure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.launch-progress-failure .error {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launch-stage-spinner {
+    animation-duration: 2.4s;
+  }
+}
+
 .terminal-pane-centered .warning {
   max-width: 420px;
 }

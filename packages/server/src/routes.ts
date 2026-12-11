@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Viewer } from '@tracker/core/types';
+import type { LaunchStage, Viewer } from '@tracker/core/types';
 import type { AccountService } from './account.ts';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
 import type { DeviceAccess } from './device-access.ts';
@@ -34,6 +34,7 @@ export interface RouteContext {
   readonly launches: KeyedLock;
   readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
+  readonly launchStages: Map<number, LaunchStage[]>;
   readonly deviceLaunches: DeviceLaunches;
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;

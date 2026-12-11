@@ -507,6 +507,63 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
   });
 });
 
+function heldBotFather() {
+  const botFather = fakeBotFather();
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const createBot = botFather.createBot;
+  const holding: FakeBotFather = {
+    ...botFather,
+    createBot: async (name, username) => {
+      await held;
+      return createBot(name, username);
+    },
+  };
+  return { botFather: holding, release };
+}
+
+function launchStagesOf(board: Board) {
+  return board.server.api('GET', `/api/cards/${String(board.cardId)}/launch`);
+}
+
+describe.skipIf(!tmuxAvailable())('the stages of a new session launch', () => {
+  it('reports the Telegram and BotFather stages while BotFather creates the bot', async () => {
+    const { botFather, release } = heldBotFather();
+    const board = await boardWithBots({ botFather });
+    const launching = startNewSession(board);
+    let shown = await launchStagesOf(board);
+    for (
+      let polls = 0;
+      polls < 100 && !JSON.stringify(shown.body).includes('bot-father');
+      polls++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      shown = await launchStagesOf(board);
+    }
+    expect(shown.body).toEqual({ stages: ['telegram', 'bot-father'] });
+    release();
+    const response = await launching;
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({
+      stages: ['telegram', 'bot-father', 'bot-chat', 'claude'],
+    });
+    expect((await launchStagesOf(board)).body).toEqual({ stages: [] });
+  });
+
+  it('reports only the Claude Code stage when the board gives no bot', async () => {
+    const board = await boardWithBots({ signedIn: false });
+    const response = await startNewSession(board);
+    expect(response.body).toMatchObject({ stages: ['claude'] });
+  });
+
+  it('reports no stages for a card with no launch running', async () => {
+    const board = await boardWithBots({ signedIn: false });
+    expect((await launchStagesOf(board)).body).toEqual({ stages: [] });
+  });
+});
+
 describe('the spare bot after sign-in', () => {
   it('creates a spare bot once the account signs in', async () => {
     const configFolder = tempFolder('trk-claude-config-');

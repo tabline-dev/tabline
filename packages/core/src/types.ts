@@ -474,6 +474,13 @@ export interface MachineSessionList {
   readonly home: string;
 }
 
+export type BotLaunchStage = 'telegram' | 'bot-father' | 'bot-chat';
+export type LaunchStage = BotLaunchStage | 'claude';
+
+export interface LaunchStages {
+  readonly stages: readonly LaunchStage[];
+}
+
 export const telegramStates = [
   'signed-out',
   'awaiting-code',

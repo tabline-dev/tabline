@@ -41,6 +41,7 @@ import {
   TooManyAttachments,
   TrackerError,
 } from '@tracker/core';
+import type { LaunchStage } from '@tracker/core/types';
 import { type AccountService, createAccountService } from './account.ts';
 import { apiRoutes } from './api.ts';
 import { sweepAttachments } from './attachment-sweep.ts';
@@ -175,6 +176,7 @@ interface Setup {
   readonly launches: KeyedLock;
   readonly sends: KeyedLock;
   readonly cardLaunches: Map<number, string>;
+  readonly launchStages: Map<number, LaunchStage[]>;
   readonly deviceLaunches: DeviceLaunches;
   readonly machineSessions: MachineSessionScanner;
   readonly machineScanWaitMs: number;
@@ -367,6 +369,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     launches: createKeyedLock(),
     sends,
     cardLaunches: new Map(),
+    launchStages: new Map(),
     deviceLaunches,
     machineSessions: createMachineSessionScanner(
       options.claudeProjectsFolder ?? claudeProjectsFolder(env, userHome),
@@ -607,6 +610,7 @@ async function dispatch(
     launches: setup.launches,
     sends: setup.sends,
     cardLaunches: setup.cardLaunches,
+    launchStages: setup.launchStages,
     deviceLaunches: setup.deviceLaunches,
     machineSessions: setup.machineSessions,
     machineScanWaitMs: setup.machineScanWaitMs,

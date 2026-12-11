@@ -387,6 +387,14 @@ export const apiRoutes: readonly Route[] = [
     },
   },
   {
+    method: 'GET',
+    pattern: cardRoute('/launch'),
+    changesData: false,
+    access: ofCard,
+    handle: ({ launchStages, params }) =>
+      ok({ stages: [...(launchStages.get(numberParam(params, 0)) ?? [])] }),
+  },
+  {
     method: 'POST',
     pattern: cardRoute('/sessions'),
     changesData: true,

@@ -25,6 +25,7 @@ import {
   tmuxSocketsInUse,
   undoMachineAdoption,
 } from '@tracker/core';
+import type { LaunchStage } from '@tracker/core/types';
 import { launchArgsFromCommandLine } from './claude-launch-args.ts';
 import { isClaudeOfUser, type StopOutcome } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
@@ -36,6 +37,7 @@ import {
   findSessionCopies,
   paneShowsTarget,
 } from './session-copies.ts';
+import type { BotStageReport } from './telegram/bot-pool.ts';
 import {
   botDisplayNameOf,
   botDisplayNameOfSession,
@@ -597,42 +599,67 @@ export function startCardSession(
         `Claude Code for this card already runs (process ${String(elsewhere.pid)}); continue it there`,
       );
     }
-    const launchName = newBoardSessionName();
-    const card = getCard(context.db, cardId);
-    const sessionName = botDisplayNameOf({
-      cardTitle: card.title,
-      sessionTitle: null,
-      folder: cwd,
-    });
-    const telegram = hasTelegramChannel(profile?.args ?? [])
-      ? { claudeArgs, given: null }
-      : await telegramOfNewSession(context, launchName, sessionName, claudeArgs);
-    let name: string;
+    const stages: LaunchStage[] = [];
+    context.launchStages.set(cardId, stages);
     try {
-      name = await launchInTmux(context, {
-        name: launchName,
-        cwd,
-        cardId,
-        resume: null,
-        claudeArgs: telegram.claudeArgs,
-        proxy: launchProxyOf(context.db, null),
-        profile,
-        ...(telegram.given === null ? {} : { telegramStateDir: telegram.given.stateDir }),
-      });
-    } catch (error) {
-      if (telegram.given !== null) context.bots.cancelReservation(telegram.given.bot);
-      throw error;
+      return await launchNewCardSession(context, { cardId, cwd, claudeArgs, profile }, stages);
+    } finally {
+      context.launchStages.delete(cardId);
     }
-    context.cardLaunches.set(cardId, name);
-    if (telegram.given !== null) {
-      context.greetings.greet(telegram.given.bot, {
-        sessionName,
-        folder: cwd,
-        card: { id: cardId, title: card.title },
-      });
-    }
-    return created({ target: name, sessionId: null, ...noticeOf(telegram) });
   });
+}
+
+interface NewCardSession {
+  readonly cardId: number;
+  readonly cwd: string;
+  readonly claudeArgs: readonly string[];
+  readonly profile: LaunchProfile | null;
+}
+
+async function launchNewCardSession(
+  context: RouteContext,
+  { cardId, cwd, claudeArgs, profile }: NewCardSession,
+  stages: LaunchStage[],
+): Promise<RouteResult> {
+  const reportStage = (stage: LaunchStage) => {
+    stages.push(stage);
+  };
+  const launchName = newBoardSessionName();
+  const card = getCard(context.db, cardId);
+  const sessionName = botDisplayNameOf({
+    cardTitle: card.title,
+    sessionTitle: null,
+    folder: cwd,
+  });
+  const telegram = hasTelegramChannel(profile?.args ?? [])
+    ? { claudeArgs, given: null }
+    : await telegramOfNewSession(context, launchName, sessionName, claudeArgs, reportStage);
+  reportStage('claude');
+  let name: string;
+  try {
+    name = await launchInTmux(context, {
+      name: launchName,
+      cwd,
+      cardId,
+      resume: null,
+      claudeArgs: telegram.claudeArgs,
+      proxy: launchProxyOf(context.db, null),
+      profile,
+      ...(telegram.given === null ? {} : { telegramStateDir: telegram.given.stateDir }),
+    });
+  } catch (error) {
+    if (telegram.given !== null) context.bots.cancelReservation(telegram.given.bot);
+    throw error;
+  }
+  context.cardLaunches.set(cardId, name);
+  if (telegram.given !== null) {
+    context.greetings.greet(telegram.given.bot, {
+      sessionName,
+      folder: cwd,
+      card: { id: cardId, title: card.title },
+    });
+  }
+  return created({ target: name, sessionId: null, ...noticeOf(telegram), stages: [...stages] });
 }
 
 interface TelegramOfNewSession extends TelegramOfLaunch {
@@ -644,8 +671,9 @@ async function telegramOfNewSession(
   launchName: string,
   displayName: string,
   claudeArgs: readonly string[],
+  reportStage: BotStageReport,
 ): Promise<TelegramOfNewSession> {
-  const giving = await context.bots.reserveForLaunch(launchName, displayName);
+  const giving = await context.bots.reserveForLaunch(launchName, displayName, reportStage);
   if (giving.kind === 'given') {
     return { claudeArgs: withTelegramChannel(claudeArgs), given: giving };
   }

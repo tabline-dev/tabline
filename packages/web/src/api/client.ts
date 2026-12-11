@@ -16,6 +16,7 @@ import type {
   HostKeyView,
   ItemPlacement,
   LaunchProfileView,
+  LaunchStages,
   ListedDevice,
   MachineSessionList,
   PairingLink,
@@ -740,6 +741,10 @@ export function startSession(
           ...(profileId === null ? {} : { profileId }),
         };
   return launch(`${cardPath(cardId)}/sessions`, body);
+}
+
+export function getLaunchStages(cardId: number): Promise<LaunchStages> {
+  return request('GET', `${cardPath(cardId)}/launch`) as Promise<LaunchStages>;
 }
 
 function sessionPath(sessionId: string): string {

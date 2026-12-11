@@ -17,6 +17,7 @@ const client = vi.hoisted(() => ({
   createCard: vi.fn(),
   updateCard: vi.fn(),
   startSession: vi.fn(),
+  getLaunchStages: vi.fn(),
   deleteEmptyCard: vi.fn(),
   listMachineSessions: vi.fn(),
   resumeMachineSession: vi.fn(),
@@ -26,6 +27,7 @@ const client = vi.hoisted(() => ({
 vi.mock('../src/api/client.ts', () => client);
 
 const { SessionPicker } = await import('../src/components/SessionPicker.tsx');
+const { cardLaunchOf, forgetCardLaunches } = await import('../src/workbench/card-launches.ts');
 
 const sessions: SessionSummary[] = [
   sessionSummaryOf('loose', {
@@ -482,7 +484,9 @@ describe('SessionPicker new session form', () => {
     client.createCard.mockResolvedValue({ card: { id: 12 } });
     client.updateCard.mockResolvedValue({ card: { id: 12 } });
     client.startSession.mockResolvedValue({ target: 'trk-12' });
+    client.getLaunchStages.mockResolvedValue({ stages: [] });
     client.getLaunchProfiles.mockResolvedValue({ profiles: [] });
+    forgetCardLaunches();
   });
 
   const folder = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Folder' });
@@ -730,69 +734,77 @@ describe('SessionPicker new session form', () => {
     expect(client.createCard).toHaveBeenCalledWith({ projectId: 7, title: 'Spike' });
   });
 
-  it('makes one card when Start is pressed twice', async () => {
-    let finishStart: (value: { target: string }) => void = () => undefined;
-    client.startSession.mockReturnValue(
-      new Promise((resolve) => {
-        finishStart = resolve;
-      }),
-    );
+  it('makes one card and one launch when Start is pressed twice', async () => {
+    client.startSession.mockReturnValue(new Promise(() => undefined));
     const { onOpenCard } = renderPicker();
     await openForm();
     await userEvent.type(name(), 'Twice');
-    fireEvent.click(start());
-    fireEvent.click(start());
-    await waitFor(() => {
-      expect(client.startSession).toHaveBeenCalledOnce();
-    });
-    await act(async () => {
-      finishStart({ target: 'trk-12' });
-      await Promise.resolve();
-    });
+    const button = start();
+    fireEvent.click(button);
+    fireEvent.click(button);
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledOnce();
     });
     expect(client.createCard).toHaveBeenCalledOnce();
+    expect(client.startSession).toHaveBeenCalledOnce();
   });
 
-  it('shows why the start failed and removes the card it made', async () => {
-    client.startSession.mockRejectedValueOnce(new Error('tmux is not installed'));
-    client.deleteEmptyCard.mockResolvedValue(undefined);
+  it('opens the tab of the new card at once and leaves the launch running there', async () => {
+    client.startSession.mockReturnValue(new Promise(() => undefined));
     const { onOpenCard } = renderPicker();
     await openForm();
-    await userEvent.type(name(), 'Retry');
-    await userEvent.click(start());
-    expect((await screen.findByRole('alert')).textContent).toBe('tmux is not installed');
-    expect(client.deleteEmptyCard).toHaveBeenCalledWith(12);
-    expect(onOpenCard).not.toHaveBeenCalled();
+    await userEvent.type(name(), 'Long start');
     await userEvent.click(start());
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
     });
-    expect(client.createCard).toHaveBeenCalledTimes(2);
+    expect(cardLaunchOf(12)).toEqual({ kind: 'running', stages: [] });
   });
 
-  it('leaves no card behind when the user goes back after a failed start', async () => {
-    client.startSession.mockRejectedValueOnce(new Error('tmux is not installed'));
-    client.deleteEmptyCard.mockResolvedValue(undefined);
-    renderPicker();
+  it('shows Start busy while the card is made and keeps going after Back', async () => {
+    let finishCard: (value: { card: { id: number } }) => void = () => undefined;
+    client.createCard.mockReturnValue(
+      new Promise((resolve) => {
+        finishCard = resolve;
+      }),
+    );
+    const { onOpenCard } = renderPicker();
     await openForm();
-    await userEvent.type(name(), 'Abandon');
+    await userEvent.type(name(), 'Slow card');
     await userEvent.click(start());
-    await screen.findByRole('alert');
+    const busy = screen.getByRole('button', { name: 'Starting…' });
+    expect(busy.hasAttribute('disabled')).toBe(true);
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(
+      screen.getByText('Closing this keeps the session starting in the background.'),
+    ).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
-    expect(client.createCard).toHaveBeenCalledOnce();
-    expect(client.deleteEmptyCard).toHaveBeenCalledWith(12);
+    expect(input()).toBeDefined();
+    await act(async () => {
+      finishCard({ card: { id: 12 } });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(12);
+    });
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [], null);
   });
 
-  it('shows the start failure even when the card it made cannot be removed', async () => {
+  it('keeps the card of a session that failed to start, for Retry in its tab', async () => {
     client.startSession.mockRejectedValueOnce(new Error('tmux is not installed'));
-    client.deleteEmptyCard.mockRejectedValue(new Error('Card #12 is not empty'));
-    renderPicker();
+    const { onOpenCard } = renderPicker();
     await openForm();
-    await userEvent.type(name(), 'Kept');
+    await userEvent.type(name(), 'Retry');
     await userEvent.click(start());
-    expect((await screen.findByRole('alert')).textContent).toBe('tmux is not installed');
+    await waitFor(() => {
+      expect(cardLaunchOf(12)).toEqual({
+        kind: 'failed',
+        stages: [],
+        error: 'tmux is not installed',
+      });
+    });
+    expect(onOpenCard).toHaveBeenCalledWith(12);
+    expect(client.deleteEmptyCard).not.toHaveBeenCalled();
   });
 
   it('shows why a folder could not be added', async () => {

@@ -334,8 +334,11 @@ describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
     ]);
     expect(responses.map((response) => response.status).sort()).toEqual([200, 201]);
     expect(sessionNames(board.tmux)).toHaveLength(1);
-    const [first, second] = responses.map((response) => response.body);
-    expect(first).toEqual(second);
+    const [first, second] = responses.map(
+      (response) => response.body as { target: string; sessionId: string | null },
+    );
+    expect(first?.target).toBe(second?.target);
+    expect(first?.sessionId).toBe(second?.sessionId);
   });
 
   it('attaches Start to the board pane already running Claude Code for the card', async () => {

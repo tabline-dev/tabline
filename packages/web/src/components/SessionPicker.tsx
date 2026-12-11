@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { getLaunchProfiles, resumeMachineSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { launchCardSession } from '../workbench/card-launches.ts';
 import {
   rememberClaudeArguments,
   rememberedClaudeArgumentsOf,
@@ -28,7 +29,7 @@ import {
 } from '../workbench/device-access.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { rememberedProfileIdOf, rememberProfileId } from '../workbench/launch-profiles.ts';
-import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
+import { createSessionCard, freshProgress } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
 import {
   ancestorKeysOf,
@@ -133,16 +134,10 @@ function NewSessionForm({
     starting.current = true;
     launch.perform(async () => {
       try {
-        const cardId = await startNamedSession(
-          folder,
-          title,
-          projects ?? [],
-          progress.current,
-          args,
-          shownProfileId,
-        );
+        const cardId = await createSessionCard(folder, title, projects ?? [], progress.current);
         rememberClaudeArguments(folder, argumentsText);
         rememberProfileId(folder, shownProfileId);
+        void launchCardSession(cardId, { claudeArgs: args, profileId: shownProfileId });
         onStarted(cardId);
       } finally {
         starting.current = false;
@@ -257,12 +252,17 @@ function NewSessionForm({
           {problem}
         </p>
       )}
+      {launch.pending && (
+        <p className="picker-note new-session-busy">
+          Closing this keeps the session starting in the background.
+        </p>
+      )}
       <div className="new-session-actions">
         <button type="button" onClick={onBack}>
           Back
         </button>
-        <button type="submit" disabled={launch.pending}>
-          Start
+        <button type="submit" disabled={launch.pending} aria-busy={launch.pending}>
+          {launch.pending ? 'Starting…' : 'Start'}
         </button>
       </div>
     </form>
