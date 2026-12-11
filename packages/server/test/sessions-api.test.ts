@@ -500,7 +500,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     );
     expect(response).toEqual({
       status: 409,
-      body: { error: `Folder ${setup.folder} does not exist` },
+      body: { error: `Folder ${setup.folder} does not exist`, stages: ['claude'] },
     });
   });
 
@@ -526,7 +526,10 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     const { server, cardId } = await withProjectCard(env);
     const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {});
     expect(response.status).toBe(409);
-    expect(response.body).toEqual({ error: `${claude} exited as soon as it started` });
+    expect(response.body).toEqual({
+      error: `${claude} exited as soon as it started`,
+      stages: ['claude'],
+    });
   });
 });
 

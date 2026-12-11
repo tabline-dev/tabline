@@ -10,6 +10,7 @@ vi.mock('../src/api/client.ts', () => client);
 
 const {
   cardLaunchOf,
+  dismissCardLaunch,
   forgetCardLaunches,
   launchCardSession,
   listenToCardLaunched,
@@ -132,6 +133,36 @@ describe('the launch of a new card session', () => {
     expect(client.startSession).toHaveBeenLastCalledWith(7, null, ['--model', 'opus'], 3);
   });
 
+  it('takes the stages a failed launch reached from the board answer, not from the last poll', async () => {
+    const start = heldStart();
+    const running = launchCardSession(7, request, 60_000);
+    start.fail(
+      Object.assign(new Error('Claude Code exited'), {
+        payload: {
+          error: 'Claude Code exited',
+          stages: ['telegram', 'bot-chat', 'claude', 'bogus'],
+        },
+      }),
+    );
+    await running;
+    expect(cardLaunchOf(7)).toEqual({
+      kind: 'failed',
+      stages: ['telegram', 'bot-chat', 'claude'],
+      error: 'Claude Code exited',
+    });
+  });
+
+  it('forgets a failed launch when dismissed, so the card offers Start again', async () => {
+    const start = heldStart();
+    const running = launchCardSession(7, request, 60_000);
+    start.fail(new Error('tmux is gone'));
+    await running;
+    dismissCardLaunch(7);
+    expect(cardLaunchOf(7)).toBeNull();
+    retryCardLaunch(7);
+    expect(cardLaunchOf(7)).toBeNull();
+  });
+
   it('tells subscribers each time the launch changes', async () => {
     const changes = vi.fn();
     const stop = subscribeToCardLaunches(changes);
@@ -143,10 +174,10 @@ describe('the launch of a new card session', () => {
 });
 
 describe('stageRowsOf', () => {
-  it('shows the card made and Claude Code starting before the board reports a stage', () => {
+  it('shows the card being made, Claude Code still to come, until the board reports a stage', () => {
     expect(stageRowsOf({ kind: 'running', stages: [] })).toEqual([
-      { stage: 'card', state: 'done' },
-      { stage: 'claude', state: 'current' },
+      { stage: 'card', state: 'current' },
+      { stage: 'claude', state: 'waiting' },
     ]);
   });
 

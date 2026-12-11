@@ -142,6 +142,31 @@ describe('the look of session settings', () => {
     expect(icon.closest('.session-row')?.lastElementChild).toBe(icon);
   });
 
+  it('names the threshold field by the label it shows', async () => {
+    const dialog = await openFullSettings();
+    const field = within(dialog).getByRole('spinbutton', { name: 'Pause threshold' });
+    expect(field.closest('.session-row')?.querySelector('.session-row-label')?.textContent).toBe(
+      'Pause threshold',
+    );
+  });
+
+  it('names each section by its visible title rather than a copy of it', async () => {
+    const dialog = await openFullSettings();
+    for (const section of dialog.querySelectorAll('.session-settings-section')) {
+      expect(section.hasAttribute('aria-label')).toBe(false);
+      const title = section.querySelector('.session-settings-section-title');
+      expect(section.getAttribute('aria-labelledby')).toBe(title?.id);
+    }
+    expect(within(dialog).getByRole('region', { name: 'Automation' })).toBeDefined();
+  });
+
+  it('keeps the bot name on one line, cut with an ellipsis, with the full name in its title', async () => {
+    const dialog = await openFullSettings();
+    const bot = within(dialog).getByRole('link', { name: '@trk_00000001_bot' });
+    expect(bot.classList.contains('session-bot-link')).toBe(true);
+    expect(bot.title).toBe('@trk_00000001_bot');
+  });
+
   it('keeps the Claude arguments field named by its block title', async () => {
     const dialog = await openFullSettings();
     await waitFor(() => {

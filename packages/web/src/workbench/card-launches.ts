@@ -89,6 +89,18 @@ function followStages(cardId: number, pollMs: number): () => void {
   };
 }
 
+function isLaunchStage(value: unknown): value is LaunchStage {
+  return typeof value === 'string' && value !== 'card' && value in stageLabels;
+}
+
+function stagesOfFailure(error: unknown): readonly LaunchStage[] | null {
+  if (!(error instanceof Error) || !('payload' in error)) return null;
+  const { payload } = error;
+  if (typeof payload !== 'object' || payload === null || !('stages' in payload)) return null;
+  const { stages } = payload;
+  return Array.isArray(stages) ? stages.filter(isLaunchStage) : null;
+}
+
 export async function launchCardSession(
   cardId: number,
   request: LaunchRequest,
@@ -109,10 +121,16 @@ export async function launchCardSession(
     stopFollowing();
     publish(cardId, {
       kind: 'failed',
-      stages: launches.get(cardId)?.stages ?? [],
+      stages: stagesOfFailure(error) ?? launches.get(cardId)?.stages ?? [],
       error: messageOf(error),
     });
   }
+}
+
+export function dismissCardLaunch(cardId: number): void {
+  if (launches.get(cardId)?.kind !== 'failed') return;
+  requests.delete(cardId);
+  publish(cardId, null);
 }
 
 export function retryCardLaunch(cardId: number): void {
@@ -129,7 +147,11 @@ export function forgetCardLaunches(): void {
 export function stageRowsOf(launch: CardLaunch): StageRow[] {
   const endState: StageState = launch.kind === 'failed' ? 'failed' : 'current';
   const reached: readonly ShownStage[] =
-    launch.stages.length === 0 ? ['card', 'claude'] : ['card', ...launch.stages];
+    launch.stages.length === 0
+      ? launch.kind === 'failed'
+        ? ['card', 'claude']
+        : ['card']
+      : ['card', ...launch.stages];
   const rows = reached.map(
     (stage, index): StageRow => ({
       stage,

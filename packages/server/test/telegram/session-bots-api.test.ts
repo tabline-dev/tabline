@@ -45,6 +45,7 @@ interface BoardSetup {
   readonly claudeScript?: string;
   readonly originalArgs?: readonly string[];
   readonly botApiFailure?: Error;
+  readonly claudeMissing?: boolean;
 }
 
 function installPrerequisites(configFolder: string, bunFolder: string): void {
@@ -77,7 +78,7 @@ async function boardWithBots(setup: BoardSetup = {}) {
     `printf '%s\\n%s\\n%s\\n' "$TELEGRAM_STATE_DIR" "$TRK_CLAUDE_ARGS" "$*" > "${seen}"; ${setup.claudeScript ?? 'sleep 30'}`,
   );
   const { env } = privateTmux({
-    TRK_CLAUDE: claude,
+    TRK_CLAUDE: setup.claudeMissing === true ? '/nonexistent/claude' : claude,
     CLAUDE_CONFIG_DIR: configFolder,
     HOME: tempFolder('trk-user-home-'),
     PATH: `${bunFolder}:${process.env['PATH'] ?? ''}`,
@@ -556,6 +557,17 @@ describe.skipIf(!tmuxAvailable())('the stages of a new session launch', () => {
     const board = await boardWithBots({ signedIn: false });
     const response = await startNewSession(board);
     expect(response.body).toMatchObject({ stages: ['claude'] });
+  });
+
+  it('answers a failed launch with the stages it reached, the failed one last', async () => {
+    const board = await boardWithBots({ claudeMissing: true });
+    const response = await startNewSession(board);
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({
+      error: '/nonexistent/claude exited as soon as it started',
+      stages: ['telegram', 'bot-chat', 'claude'],
+    });
+    expect((await launchStagesOf(board)).body).toEqual({ stages: [] });
   });
 
   it('reports no stages for a card with no launch running', async () => {

@@ -50,12 +50,19 @@ import { currentToken, rejectToken } from './token.ts';
 export class ApiError extends Error {
   readonly status: number;
   readonly reason: string | null;
+  readonly payload: unknown;
 
-  constructor(status: number, message: string, reason: string | null = null) {
+  constructor(
+    status: number,
+    message: string,
+    reason: string | null = null,
+    payload: unknown = null,
+  ) {
     super(message);
     this.name = new.target.name;
     this.status = status;
     this.reason = reason;
+    this.payload = payload;
   }
 }
 
@@ -101,7 +108,7 @@ async function request(method: string, path: string, body?: unknown): Promise<un
 
 function payloadOf({ status, payload }: Answer): unknown {
   if (status < 200 || status > 299) {
-    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
+    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload), payload);
   }
   return payload;
 }
@@ -277,7 +284,7 @@ export async function saveBotProfile(fields: BotProfileFields): Promise<BotProfi
   const problems = status === 400 ? problemsOf(payload) : null;
   if (problems !== null) return { kind: 'refused', problems };
   if (status < 200 || status > 299) {
-    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
+    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload), payload);
   }
   return { kind: 'saved', state: payload as BotProfileState };
 }
@@ -859,7 +866,7 @@ export async function createCardForSession(sessionId: string): Promise<CardView>
   const { status, payload } = await send('POST', path, {});
   if (status === sessionHasCardStatus && isCardView(payload)) return payload;
   if (status < 200 || status > 299) {
-    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload));
+    throw new ApiError(status, errorMessageOf(payload, status), errorReasonOf(payload), payload);
   }
   return payload as CardView;
 }

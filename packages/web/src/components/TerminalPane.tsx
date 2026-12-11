@@ -23,6 +23,7 @@ import {
 } from '../terminal-state.ts';
 import {
   cardLaunchOf,
+  dismissCardLaunch,
   listenToCardLaunched,
   retryCardLaunch,
   subscribeToCardLaunches,
@@ -251,6 +252,9 @@ export function TerminalPane({
           launch={cardLaunch}
           onRetry={() => {
             retryCardLaunch(cardId);
+          }}
+          onDismiss={() => {
+            dismissCardLaunch(cardId);
           }}
         />
       </div>

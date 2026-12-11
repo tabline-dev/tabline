@@ -90,6 +90,7 @@ import {
   forgetLaunchesOutsideReach,
   launchedTargetInReach,
 } from './session-allowance.ts';
+import { CardLaunchFailed } from './session-launch.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
@@ -532,7 +533,8 @@ async function handleRequest(
 ): Promise<void> {
   try {
     await dispatch(setup, request, response);
-  } catch (error) {
+  } catch (thrown) {
+    const error = thrown instanceof CardLaunchFailed ? thrown.cause : thrown;
     const status = statusOf(error);
     if (status === 500) logFailure(setup.home, error);
     if (response.headersSent) {
@@ -543,6 +545,7 @@ async function handleRequest(
     sendJson(response, status, {
       error: status === 500 || !(error instanceof Error) ? 'Internal error' : error.message,
       ...(error instanceof HttpError && error.reason !== null ? { reason: error.reason } : {}),
+      ...(thrown instanceof CardLaunchFailed ? { stages: thrown.stages } : {}),
     });
   }
 }

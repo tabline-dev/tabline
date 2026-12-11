@@ -169,7 +169,13 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           bot === null ? (
             'No bot'
           ) : (
-            <a href={`https://t.me/${bot.username}`} target="_blank" rel="noreferrer">
+            <a
+              className="session-bot-link"
+              href={`https://t.me/${bot.username}`}
+              title={`@${bot.username}`}
+              target="_blank"
+              rel="noreferrer"
+            >
               @{bot.username}
             </a>
           )

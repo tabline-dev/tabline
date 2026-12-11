@@ -299,8 +299,9 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   const give = async (
     claim: (bot: TelegramBot) => void,
     displayName: string,
-    reportStage: BotStageReport,
+    reportAnyStage: BotStageReport,
   ) => {
+    const reportStage = reportingEachStageOnce(reportAnyStage);
     const account = options.account();
     if (account === null) return { kind: 'none' } as const;
     reportStage('telegram');
@@ -383,6 +384,15 @@ export function createBotPool(options: BotPoolOptions): BotPool {
 }
 
 const ignoreStage: BotStageReport = () => undefined;
+
+function reportingEachStageOnce(report: BotStageReport): BotStageReport {
+  let last: BotLaunchStage | null = null;
+  return (stage) => {
+    if (stage === last) return;
+    last = stage;
+    report(stage);
+  };
+}
 
 function isUsernameTaken(error: unknown): boolean {
   return error instanceof BotFatherRefused && /taken|occupied/i.test(error.reply);

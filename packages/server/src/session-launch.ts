@@ -566,6 +566,16 @@ function rememberArgsOfOriginal(
   return session;
 }
 
+export class CardLaunchFailed extends Error {
+  readonly stages: readonly LaunchStage[];
+
+  constructor(cause: unknown, stages: readonly LaunchStage[]) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = new.target.name;
+    this.stages = [...stages];
+  }
+}
+
 export function startCardSession(
   context: RouteContext,
   cardId: number,
@@ -603,6 +613,8 @@ export function startCardSession(
     context.launchStages.set(cardId, stages);
     try {
       return await launchNewCardSession(context, { cardId, cwd, claudeArgs, profile }, stages);
+    } catch (error) {
+      throw new CardLaunchFailed(error, stages);
     } finally {
       context.launchStages.delete(cardId);
     }

@@ -643,6 +643,18 @@ describe('reporting the stages of giving a bot to a launch', () => {
     expect(stages).toEqual(['telegram']);
   });
 
+  it('reports BotFather once for a launch that waits out a creation another launch took', async () => {
+    const { pool } = poolWith();
+    const firstStages: string[] = [];
+    const secondStages: string[] = [];
+    await Promise.all([
+      pool.reserveForLaunch('trk-00000001', 'one', (stage) => firstStages.push(stage)),
+      pool.reserveForLaunch('trk-00000002', 'two', (stage) => secondStages.push(stage)),
+    ]);
+    expect(firstStages).toEqual(['telegram', 'bot-father', 'bot-chat']);
+    expect(secondStages).toEqual(['telegram', 'bot-father', 'bot-chat']);
+  });
+
   it('reports nothing when the account is not ready to give bots', async () => {
     const setup = poolWith();
     setup.signedIn = false;

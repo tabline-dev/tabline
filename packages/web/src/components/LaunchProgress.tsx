@@ -9,6 +9,7 @@ import { LineIcon } from './LineIcon.tsx';
 export interface LaunchProgressProps {
   readonly launch: CardLaunch;
   readonly onRetry: () => void;
+  readonly onDismiss: () => void;
 }
 
 function StageMark({ state }: { readonly state: StageState }) {
@@ -30,7 +31,7 @@ function StageMark({ state }: { readonly state: StageState }) {
   return <span className="launch-stage-waiting" aria-hidden="true" />;
 }
 
-export function LaunchProgress({ launch, onRetry }: LaunchProgressProps) {
+export function LaunchProgress({ launch, onRetry, onDismiss }: LaunchProgressProps) {
   return (
     <div className="launch-progress" aria-live="polite">
       <ol className="launch-stages" aria-label="Starting the session">
@@ -53,9 +54,14 @@ export function LaunchProgress({ launch, onRetry }: LaunchProgressProps) {
           <p role="alert" className="error">
             {launch.error}
           </p>
-          <button type="button" onClick={onRetry}>
-            Retry
-          </button>
+          <div className="launch-progress-actions">
+            <button type="button" onClick={onRetry}>
+              Retry
+            </button>
+            <button type="button" onClick={onDismiss}>
+              Dismiss
+            </button>
+          </div>
         </div>
       ) : (
         <p className="launch-progress-hint">Closing this tab does not stop the launch.</p>

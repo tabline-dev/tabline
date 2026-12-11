@@ -702,6 +702,21 @@ describe('TerminalPane during the launch of a new session', () => {
     expect(screen.queryByRole('list', { name: 'Starting the session' })).toBeNull();
   });
 
+  it('goes back to the Start view when a failed launch is dismissed', async () => {
+    const start = heldStart();
+    void launchCardSession(1, request, 5);
+    renderPane([]);
+    await screen.findByRole('list', { name: 'Starting the session' });
+    await act(async () => {
+      start.fail(new Error('tmux is not installed'));
+      await Promise.resolve();
+    });
+    await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('list', { name: 'Starting the session' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Start session' })).toBeDefined();
+  });
+
   it('shows why the launch failed at its stage and starts it again on Retry', async () => {
     const start = heldStart();
     void launchCardSession(1, request, 5);

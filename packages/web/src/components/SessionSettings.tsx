@@ -105,6 +105,7 @@ export function SessionSettings({
   const hintId = useId();
   const problemId = useId();
   const pauseReasonId = useId();
+  const thresholdLabelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -211,11 +212,11 @@ export function SessionSettings({
                     );
                   }}
                 />
-                <SessionRow label="Usage share">
+                <SessionRow label="Pause threshold" labelId={thresholdLabelId}>
                   <span className="session-settings-threshold">
                     <input
                       type="number"
-                      aria-label="Pause threshold"
+                      aria-labelledby={thresholdLabelId}
                       min={lowestPauseAtPercent}
                       max={highestPauseAtPercent}
                       step={1}
