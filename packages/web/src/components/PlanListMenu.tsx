@@ -1,6 +1,13 @@
 import type { PlanItem, PlanList } from '@tracker/core/types';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { moveFocusWithin } from '../menu-focus.ts';
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { LineIcon } from './LineIcon.tsx';
 
 export interface PlanListMenuProps {
   readonly lists: readonly PlanList[];
@@ -10,18 +17,17 @@ export interface PlanListMenuProps {
   readonly onAdd: (name: string) => Promise<void>;
   readonly onRename: (listId: number, name: string) => void;
   readonly onMakeWorking: (listId: number) => void;
-  readonly onMove: (listId: number, to: number) => void;
   readonly onDelete: (listId: number, withSteps: boolean) => void;
 }
 
 type Popup =
   | { readonly kind: 'closed' }
-  | { readonly kind: 'menu' }
-  | { readonly kind: 'confirm-delete'; readonly stepCount: number };
-
-type Naming = 'none' | 'new' | 'rename';
+  | { readonly kind: 'menu'; readonly focusListId: number | null }
+  | { readonly kind: 'confirm-delete'; readonly list: PlanList; readonly stepCount: number };
 
 const workingListTitle = 'Working list: the session works from it';
+const rowSelector = '.plan-list-choice, .plan-list-new';
+const windowMargin = 8;
 
 interface NameFieldProps {
   readonly label: string;
@@ -71,19 +77,6 @@ function NameField({ label, initial, onSave, onCancel }: NameFieldProps) {
   );
 }
 
-interface MenuActionProps {
-  readonly label: string;
-  readonly onChoose: () => void;
-}
-
-function MenuAction({ label, onChoose }: MenuActionProps) {
-  return (
-    <button type="button" role="menuitem" tabIndex={-1} onClick={onChoose}>
-      {label}
-    </button>
-  );
-}
-
 function stepWord(count: number): string {
   return count === 1 ? 'step' : 'steps';
 }
@@ -122,6 +115,96 @@ function CheckMark() {
   );
 }
 
+function PlusIcon() {
+  return (
+    <LineIcon className="plan-list-new-icon" size={14}>
+      <path d="M12 5v14M5 12h14" />
+    </LineIcon>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <LineIcon className="plan-list-row-icon" size={14}>
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4zM13.5 6.5l4 4" />
+    </LineIcon>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <LineIcon className="plan-list-row-icon" size={14}>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3" />
+    </LineIcon>
+  );
+}
+
+function WorkingIcon() {
+  return (
+    <LineIcon className="plan-list-row-icon" size={14}>
+      <circle cx="12" cy="12" r="7" />
+      <circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" />
+    </LineIcon>
+  );
+}
+
+interface RowActionProps {
+  readonly label: string;
+  readonly danger?: boolean;
+  readonly onChoose: () => void;
+  readonly children: ReactNode;
+}
+
+function RowAction({ label, danger = false, onChoose, children }: RowActionProps) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      tabIndex={-1}
+      className={danger ? 'plan-list-row-action plan-list-row-danger' : 'plan-list-row-action'}
+      aria-label={label}
+      title={label}
+      onClick={onChoose}
+    >
+      {children}
+    </button>
+  );
+}
+
+function focusRowOf(menu: HTMLElement | null, listId: number) {
+  menu?.querySelector<HTMLElement>(`[data-list-id="${String(listId)}"] .plan-list-choice`)?.focus();
+}
+
+function moveAlongRows(menu: HTMLElement, key: string): boolean {
+  const rows = [...menu.querySelectorAll<HTMLElement>(rowSelector)];
+  const active = document.activeElement;
+  const activeRow = active instanceof HTMLElement ? active.closest('.plan-list-row') : null;
+  const current = rows.findIndex((row) => row === active || activeRow?.contains(row) === true);
+  const targets: Readonly<Record<string, number>> = {
+    ArrowDown: (current + 1) % rows.length,
+    ArrowUp: (current - 1 + rows.length) % rows.length,
+    Home: 0,
+    End: rows.length - 1,
+  };
+  const target = targets[key];
+  if (target === undefined) return false;
+  rows[target]?.focus();
+  return true;
+}
+
+function moveWithinRow(key: string, backwards: boolean): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return false;
+  const row = active.closest('.plan-list-row');
+  if (row === null) return false;
+  const stops = [...row.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  const index = stops.indexOf(active);
+  const next = stops[backwards ? index - 1 : index + 1];
+  if (next === undefined) return key !== 'Tab';
+  next.focus();
+  return true;
+}
+
 export function PlanListMenu({
   lists,
   items,
@@ -130,32 +213,44 @@ export function PlanListMenu({
   onAdd,
   onRename,
   onMakeWorking,
-  onMove,
   onDelete,
 }: PlanListMenuProps) {
   const [popup, setPopup] = useState<Popup>({ kind: 'closed' });
-  const [naming, setNaming] = useState<Naming>('none');
+  const [addingList, setAddingList] = useState(false);
+  const [renamedListId, setRenamedListId] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const focusButtonWhenShown = useRef(false);
+  useLayoutEffect(() => {
+    const opened = menu.current;
+    if (popup.kind === 'closed' || opened === null) return;
+    opened.style.left = '';
+    const overflow = opened.getBoundingClientRect().right - (window.innerWidth - windowMargin);
+    if (overflow > 0) opened.style.left = `${String(-Math.round(overflow))}px`;
+  }, [popup.kind]);
   useEffect(() => {
     if (popup.kind === 'menu') {
+      if (popup.focusListId !== null) {
+        focusRowOf(menu.current, popup.focusListId);
+        return;
+      }
       const checked = menu.current?.querySelector<HTMLElement>('[aria-checked="true"]');
-      (checked ?? menu.current?.querySelector<HTMLElement>('[role^="menuitem"]'))?.focus();
+      (checked ?? menu.current?.querySelector<HTMLElement>(rowSelector))?.focus();
     }
     if (popup.kind === 'confirm-delete')
       menu.current?.querySelector<HTMLElement>('button')?.focus();
   }, [popup]);
   useEffect(() => {
-    if (naming !== 'none' || !focusButtonWhenShown.current) return;
+    if (addingList || !focusButtonWhenShown.current) return;
     focusButtonWhenShown.current = false;
     menuButton.current?.focus();
-  }, [naming]);
+  }, [addingList]);
   useEffect(() => {
     if (popup.kind === 'closed') return;
     const closeOnOutsidePointer = (event: PointerEvent) => {
       if (event.target instanceof Node && root.current?.contains(event.target) !== true) {
+        setRenamedListId(null);
         setPopup({ kind: 'closed' });
       }
     };
@@ -166,7 +261,9 @@ export function PlanListMenu({
   }, [popup.kind]);
   const shown = lists.find((list) => list.id === shownListId) ?? lists[0];
   if (shown === undefined) return null;
+  const deletable = lists.length > 1;
   const closeAndRefocus = () => {
+    setRenamedListId(null);
     setPopup({ kind: 'closed' });
     menuButton.current?.focus();
   };
@@ -174,62 +271,153 @@ export function PlanListMenu({
     closeAndRefocus();
     action();
   };
-  const startNaming = (kind: Exclude<Naming, 'none'>) => {
+  const startAddingList = () => {
     setPopup({ kind: 'closed' });
-    setNaming(kind);
+    setAddingList(true);
   };
-  const stopNaming = () => {
+  const stopAddingList = () => {
     focusButtonWhenShown.current = true;
-    setNaming('none');
+    setAddingList(false);
   };
-  const askToDelete = () => {
-    const stepCount = items.filter((item) => item.listId === shown.id).length;
-    if (stepCount > 0) {
-      setPopup({ kind: 'confirm-delete', stepCount });
-      return;
+  const stopRenaming = (listId: number) => {
+    setRenamedListId(null);
+    setPopup({ kind: 'menu', focusListId: listId });
+  };
+  const askToDelete = (list: PlanList) => {
+    if (!deletable) return;
+    setRenamedListId(null);
+    const stepCount = items.filter((item) => item.listId === list.id).length;
+    setPopup({ kind: 'confirm-delete', list, stepCount });
+  };
+  const listOfRow = (target: EventTarget) => {
+    if (!(target instanceof HTMLElement) || !target.classList.contains('plan-list-choice')) {
+      return undefined;
     }
-    closeThen(() => {
-      onDelete(shown.id, false);
-    });
+    const id = Number(target.closest<HTMLElement>('[data-list-id]')?.dataset['listId']);
+    return lists.find((list) => list.id === id);
   };
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLInputElement) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
       closeAndRefocus();
       return;
     }
-    if (event.key === 'Tab') {
-      setPopup({ kind: 'closed' });
+    const focusedList = listOfRow(event.target);
+    if (event.key === 'F2' && focusedList !== undefined) {
+      event.preventDefault();
+      setRenamedListId(focusedList.id);
       return;
     }
-    if (menu.current !== null && moveFocusWithin(menu.current, event.key)) event.preventDefault();
+    if (event.key === 'Delete' && focusedList !== undefined) {
+      event.preventDefault();
+      askToDelete(focusedList);
+      return;
+    }
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'Tab') {
+      const backwards = event.key === 'ArrowLeft' || (event.key === 'Tab' && event.shiftKey);
+      if (moveWithinRow(event.key, backwards)) {
+        event.preventDefault();
+        return;
+      }
+      if (event.key === 'Tab') closeAndRefocus();
+      return;
+    }
+    if (menu.current !== null && moveAlongRows(menu.current, event.key)) event.preventDefault();
   };
-  const nameField =
-    naming === 'rename' ? (
-      <NameField
-        label={`Name of list ${shown.name}`}
-        initial={shown.name}
-        onSave={(name) => {
-          stopNaming();
-          onRename(shown.id, name);
-        }}
-        onCancel={stopNaming}
-      />
-    ) : (
-      <NameField
-        label="New list name"
-        initial=""
-        onSave={(name) => {
-          stopNaming();
-          onAdd(name).catch(() => undefined);
-        }}
-        onCancel={stopNaming}
-      />
-    );
+  const rowOf = (list: PlanList) => (
+    <fieldset key={list.id} aria-label={list.name} className="plan-list-row" data-list-id={list.id}>
+      {renamedListId === list.id ? (
+        <NameField
+          label={`Name of list ${list.name}`}
+          initial={list.name}
+          onSave={(name) => {
+            stopRenaming(list.id);
+            onRename(list.id, name);
+          }}
+          onCancel={() => {
+            stopRenaming(list.id);
+          }}
+        />
+      ) : (
+        <button
+          type="button"
+          role="menuitemradio"
+          tabIndex={-1}
+          className="plan-list-choice"
+          aria-checked={list.id === shown.id}
+          aria-label={list.working ? `${list.name}, working list` : list.name}
+          aria-keyshortcuts={deletable ? 'F2 Delete' : 'F2'}
+          title={list.working ? workingListTitle : undefined}
+          onClick={() => {
+            closeThen(() => {
+              onShow(list.id);
+            });
+          }}
+        >
+          <span className="plan-list-check-slot">{list.id === shown.id && <CheckMark />}</span>
+          <span className="plan-list-choice-name">{list.name}</span>
+          {list.working && (
+            <span className="plan-list-choice-hint">
+              <WorkingMark />
+              Working list
+            </span>
+          )}
+        </button>
+      )}
+      <span className="plan-list-row-actions">
+        {!list.working && (
+          <RowAction
+            label={`Make ${list.name} the working list`}
+            onChoose={() => {
+              closeThen(() => {
+                onMakeWorking(list.id);
+              });
+            }}
+          >
+            <WorkingIcon />
+          </RowAction>
+        )}
+        <RowAction
+          label={`Rename list ${list.name}`}
+          onChoose={() => {
+            setRenamedListId(list.id);
+          }}
+        >
+          <PencilIcon />
+        </RowAction>
+        {deletable && (
+          <RowAction
+            label={`Delete list ${list.name}`}
+            danger
+            onChoose={() => {
+              askToDelete(list);
+            }}
+          >
+            <TrashIcon />
+          </RowAction>
+        )}
+      </span>
+    </fieldset>
+  );
+  const confirmQuestion = (list: PlanList, stepCount: number) =>
+    stepCount === 0
+      ? `Delete ${list.name}?`
+      : `Delete ${list.name} and its ${String(stepCount)} ${stepWord(stepCount)}?`;
   return (
     <div className="plan-lists" ref={root}>
-      {naming === 'none' ? (
+      {addingList ? (
+        <NameField
+          label="New list name"
+          initial=""
+          onSave={(name) => {
+            stopAddingList();
+            onAdd(name).catch(() => undefined);
+          }}
+          onCancel={stopAddingList}
+        />
+      ) : (
         <button
           ref={menuButton}
           type="button"
@@ -240,117 +428,58 @@ export function PlanListMenu({
           aria-haspopup="menu"
           aria-expanded={popup.kind === 'menu'}
           onClick={() => {
-            setPopup(popup.kind === 'closed' ? { kind: 'menu' } : { kind: 'closed' });
+            setPopup(
+              popup.kind === 'closed' ? { kind: 'menu', focusListId: null } : { kind: 'closed' },
+            );
           }}
           onKeyDown={(event) => {
             if (event.key !== 'ArrowDown') return;
             event.preventDefault();
-            setPopup({ kind: 'menu' });
+            setPopup({ kind: 'menu', focusListId: null });
           }}
         >
           {shown.working && <WorkingMark />}
           <span className="plan-list-button-name">{shown.name}</span>
           <Caret />
         </button>
-      ) : (
-        nameField
       )}
       {popup.kind === 'menu' && (
         <div
           ref={menu}
           role="menu"
           aria-label="Plan lists"
-          className="pane-menu-popup plan-list-popup"
+          className="plan-list-popup-frame"
           tabIndex={-1}
           onKeyDown={onMenuKey}
         >
-          {lists.map((list) => (
-            <button
-              key={list.id}
-              type="button"
-              role="menuitemradio"
-              tabIndex={-1}
-              className="plan-list-choice"
-              aria-checked={list.id === shown.id}
-              aria-label={list.working ? `${list.name}, working list` : list.name}
-              title={list.working ? workingListTitle : undefined}
-              onClick={() => {
-                closeThen(() => {
-                  onShow(list.id);
-                });
-              }}
-            >
-              <span className="plan-list-check-slot">{list.id === shown.id && <CheckMark />}</span>
-              <span className="plan-list-choice-name">{list.name}</span>
-              {list.working && (
-                <span className="plan-list-choice-hint">
-                  <WorkingMark />
-                  Working list
-                </span>
-              )}
-            </button>
-          ))}
-          <hr className="plan-list-separator" />
-          <MenuAction
-            label="New list…"
-            onChoose={() => {
-              startNaming('new');
-            }}
-          />
-          <MenuAction
-            label="Rename…"
-            onChoose={() => {
-              startNaming('rename');
-            }}
-          />
-          {!shown.working && (
-            <MenuAction
-              label="Make working list"
-              onChoose={() => {
-                closeThen(() => {
-                  onMakeWorking(shown.id);
-                });
-              }}
-            />
-          )}
-          {shown.position > 1 && (
-            <MenuAction
-              label="Move up"
-              onChoose={() => {
-                closeThen(() => {
-                  onMove(shown.id, shown.position - 1);
-                });
-              }}
-            />
-          )}
-          {shown.position < lists.length && (
-            <MenuAction
-              label="Move down"
-              onChoose={() => {
-                closeThen(() => {
-                  onMove(shown.id, shown.position + 1);
-                });
-              }}
-            />
-          )}
-          {lists.length > 1 && <MenuAction label="Delete list…" onChoose={askToDelete} />}
+          <button
+            type="button"
+            role="menuitem"
+            tabIndex={-1}
+            className="picker-new-session plan-list-new"
+            onClick={startAddingList}
+          >
+            <PlusIcon />
+            New list
+          </button>
+          <div className="pane-menu-popup plan-list-popup">{lists.map(rowOf)}</div>
         </div>
       )}
       {popup.kind === 'confirm-delete' && (
         <div
           ref={menu}
           role="alertdialog"
-          aria-label={`Delete ${shown.name} and its ${String(popup.stepCount)} ${stepWord(popup.stepCount)}?`}
+          aria-label={confirmQuestion(popup.list, popup.stepCount)}
           className="pane-menu-popup plan-list-popup plan-list-confirm"
           onKeyDown={onMenuKey}
         >
-          <p>
-            Delete {shown.name} and its {popup.stepCount} {stepWord(popup.stepCount)}?
-          </p>
-          <p className="plan-list-confirm-note">
-            The {popup.stepCount} {stepWord(popup.stepCount)} {popup.stepCount === 1 ? 'is' : 'are'}{' '}
-            deleted for good.
-          </p>
+          <p>{confirmQuestion(popup.list, popup.stepCount)}</p>
+          {popup.stepCount > 0 && (
+            <p className="plan-list-confirm-note">
+              The {popup.stepCount} {stepWord(popup.stepCount)}{' '}
+              {popup.stepCount === 1 ? 'is' : 'are'} deleted for good.
+            </p>
+          )}
           <div className="plan-list-confirm-actions">
             <button type="button" onClick={closeAndRefocus}>
               Cancel
@@ -359,12 +488,13 @@ export function PlanListMenu({
               type="button"
               className="button-danger"
               onClick={() => {
+                const { list, stepCount } = popup;
                 closeThen(() => {
-                  onDelete(shown.id, true);
+                  onDelete(list.id, stepCount > 0);
                 });
               }}
             >
-              Delete list and steps
+              {popup.stepCount === 0 ? 'Delete list' : 'Delete list and steps'}
             </button>
           </div>
         </div>

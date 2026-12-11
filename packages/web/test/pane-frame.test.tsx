@@ -123,7 +123,6 @@ describe('PaneFrame', () => {
         onAdd={vi.fn(() => Promise.resolve())}
         onRename={vi.fn()}
         onMakeWorking={vi.fn()}
-        onMove={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
@@ -134,6 +133,29 @@ describe('PaneFrame', () => {
     expect(delivered).toBe(true);
     expect(onDragStart).not.toHaveBeenCalled();
     expect(screen.getByRole('menu', { name: 'Plan lists' })).toBeDefined();
+  });
+
+  it('starts no pane drag from a press between the rows of the open plan list menu', () => {
+    const onDragStart = renderFrame(
+      <PlanListMenu
+        lists={[
+          { id: 1, cardId: 1, name: 'Main', position: 1, working: true },
+          { id: 2, cardId: 1, name: 'Bugs', position: 2, working: false },
+        ]}
+        items={[]}
+        shownListId={1}
+        onShow={vi.fn()}
+        onAdd={vi.fn(() => Promise.resolve())}
+        onRename={vi.fn()}
+        onMakeWorking={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Plan list: Main' }));
+    const row = screen.getByRole('group', { name: 'Bugs' });
+    fireEvent.pointerDown(row, { button: 0, pointerId: 1 });
+    fireEvent.pointerMove(row, { pointerId: 1, clientX: 80, clientY: 80 });
+    expect(onDragStart).not.toHaveBeenCalled();
   });
 
   it('starts a pane drag from the bare title bar', () => {

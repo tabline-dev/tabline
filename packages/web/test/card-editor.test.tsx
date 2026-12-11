@@ -32,7 +32,6 @@ const client = vi.hoisted(() => ({
   fetchAttachment: vi.fn(),
   addPlanList: vi.fn(),
   updatePlanList: vi.fn(),
-  movePlanList: vi.fn(),
   deletePlanList: vi.fn(),
   moveItemToList: vi.fn(),
 }));
@@ -1351,12 +1350,11 @@ describe('CardEditor plan lists', () => {
     expect(client.addItem).toHaveBeenCalledWith(1, 'Freeze', [], expect.any(String), 2);
   });
 
-  it('makes the shown list the working one', async () => {
+  it('makes a list the working one from its row in the list menu', async () => {
     renderEditor(withLists);
     await heading();
-    await showList('Bugs');
     await userEvent.click(listButton());
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Make working list' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Make Bugs the working list' }));
     expect(client.updatePlanList).toHaveBeenCalledWith(1, 2, { working: true });
   });
 
@@ -1433,7 +1431,7 @@ describe('CardEditor plan lists', () => {
     await heading();
     expect(listButton().getAttribute('aria-label')).toBe('Plan list: Main');
     await userEvent.click(listButton());
-    await userEvent.click(screen.getByRole('menuitem', { name: 'New list…' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New list' }));
     await userEvent.type(
       within(planTitleBar()).getByRole('textbox', { name: 'New list name' }),
       'Bugs{Enter}',

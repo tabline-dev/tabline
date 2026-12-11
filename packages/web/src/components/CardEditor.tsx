@@ -13,7 +13,6 @@ import {
   getCard,
   moveItem,
   moveItemToList,
-  movePlanList,
   refreshPlan,
   releaseQuestion,
   restoreItem,
@@ -474,9 +473,6 @@ export function CardEditor({
       }}
       onMakeWorking={(listId) => {
         perform(() => updatePlanList(cardId, listId, { working: true }));
-      }}
-      onMove={(listId, to) => {
-        perform(() => movePlanList(cardId, listId, to));
       }}
       onDelete={(listId, withSteps) => {
         perform(() => deletePlanList(cardId, listId, withSteps));

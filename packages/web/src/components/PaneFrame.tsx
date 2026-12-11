@@ -134,7 +134,7 @@ export interface PaneFrameProps {
 }
 
 const headerControls =
-  'button, input, select, option, textarea, a[href], label, [contenteditable], [role="button"], [role="switch"], [role="checkbox"], [role="combobox"], [role="menuitem"], [role="option"], [role="slider"], [role="tab"], [role="textbox"]';
+  'button, input, select, option, textarea, a[href], label, [contenteditable], [role="button"], [role="switch"], [role="checkbox"], [role="combobox"], [role="menu"], [role="menuitem"], [role="option"], [role="slider"], [role="tab"], [role="textbox"]';
 
 function pressesHeaderControl(target: EventTarget): boolean {
   return target instanceof Element && target.closest(headerControls) !== null;

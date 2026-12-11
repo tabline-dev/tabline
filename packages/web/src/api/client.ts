@@ -539,10 +539,6 @@ export function updatePlanList(
   return request('PATCH', listPath(cardId, listId), changes) as Promise<CardView>;
 }
 
-export function movePlanList(cardId: number, listId: number, to: number): Promise<CardView> {
-  return request('POST', `${listPath(cardId, listId)}/move`, { to }) as Promise<CardView>;
-}
-
 export function deletePlanList(
   cardId: number,
   listId: number,

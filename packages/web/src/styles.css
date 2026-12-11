@@ -4155,11 +4155,107 @@ button.status-item:hover {
   max-width: min(320px, calc(100vw - 16px));
 }
 
+.plan-list-popup-frame {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  outline: none;
+}
+
+.plan-list-popup-frame > .plan-list-popup {
+  position: static;
+  min-width: 240px;
+  border-top-left-radius: 0;
+}
+
+.plan-list-popup-frame > .plan-list-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 0;
+  margin: 0 0 -1px;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  font-size: 0.875rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.plan-list-new:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.plan-list-new-icon {
+  flex: none;
+}
+
+.plan-list-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.plan-list-row > .plan-list-choice {
+  flex: 1;
+  min-width: 0;
+}
+
+.plan-list-row > .plan-list-name-field {
+  flex: 1;
+  margin: 2px 0;
+  border-radius: 4px;
+  font-size: 0.875rem;
+}
+
 .plan-list-popup .plan-list-choice {
   display: flex;
   align-items: center;
   gap: 6px;
   padding-left: 6px;
+}
+
+.plan-list-row-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+}
+
+.plan-list-row:hover .plan-list-row-actions,
+.plan-list-row:focus-within .plan-list-row-actions {
+  opacity: 1;
+}
+
+.pane-menu-popup .plan-list-row-action {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+}
+
+.pane-menu-popup .plan-list-row-action:hover,
+.pane-menu-popup .plan-list-row-action:focus {
+  color: var(--text);
+}
+
+.pane-menu-popup .plan-list-row-danger:hover,
+.pane-menu-popup .plan-list-row-danger:focus {
+  color: var(--danger);
 }
 
 .plan-list-check-slot {
@@ -6587,6 +6683,19 @@ button.compose-send-outline:focus-visible {
 
   .plan-list-popup [role^="menuitem"],
   .plan-list-confirm button {
+    min-height: 44px;
+  }
+
+  .plan-list-row-actions {
+    opacity: 1;
+  }
+
+  .pane-menu-popup .plan-list-row-action {
+    width: 44px;
+    height: 44px;
+  }
+
+  .plan-list-popup-frame > .plan-list-new {
     min-height: 44px;
   }
 
