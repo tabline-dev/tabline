@@ -1,29 +1,36 @@
 import { type CSSProperties, type KeyboardEvent, memo } from 'react';
 import { timeSince } from '../time.ts';
+import type { GroupName } from '../workbench/groups.ts';
 import type { VisibleTreeRow } from '../workbench/session-tree.ts';
 import { SessionIcon } from './SessionIcon.tsx';
-import { SessionIndicator } from './SessionIndicator.tsx';
+import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 
 export interface SessionTreeEntry {
   readonly title: string;
   readonly icon: string | null;
   readonly lastActivityAt: string;
-  readonly paused: boolean;
+  readonly group: GroupName | null;
   readonly running: boolean;
   readonly makesCard: boolean;
+  readonly closable?: boolean;
 }
 
 export interface SessionTreeProps {
   readonly id: string;
   readonly rows: readonly VisibleTreeRow<SessionTreeEntry>[];
   readonly activeIndex: number;
+  readonly selectedKey?: string | null;
+  readonly followsPointer?: boolean;
   readonly rowId: (index: number) => string;
   readonly now: number;
   readonly pending: boolean;
   readonly onActivate: (index: number) => void;
   readonly onPick: (index: number) => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  readonly onClose?: (index: number) => void;
 }
+
+const middleButton = 1;
 
 function countOf(sessionCount: number): string {
   return sessionCount === 1 ? '1 session' : `${String(sessionCount)} sessions`;
@@ -32,8 +39,8 @@ function countOf(sessionCount: number): string {
 export function rowLabelOf(row: VisibleTreeRow<SessionTreeEntry>, now: number): string {
   const { node } = row;
   if (node.kind === 'folder') return `${node.label}, ${countOf(node.sessionCount)}`;
-  const { title, paused, running, lastActivityAt } = node.item;
-  const state = paused ? ', paused' : running ? '' : ', not running';
+  const { title, group, running, lastActivityAt } = node.item;
+  const state = group !== null ? `, ${groupStateNames[group]}` : running ? '' : ', not running';
   return `${title}${state}, ${timeSince(lastActivityAt, now)}`;
 }
 
@@ -42,10 +49,13 @@ interface SessionTreeRowProps {
   readonly index: number;
   readonly id: string;
   readonly active: boolean;
+  readonly selected: boolean;
+  readonly followsPointer: boolean;
   readonly now: number;
   readonly pending: boolean;
   readonly onActivate: (index: number) => void;
   readonly onPick: (index: number) => void;
+  readonly onClose: ((index: number) => void) | undefined;
 }
 
 const SessionTreeRow = memo(function SessionTreeRow({
@@ -53,18 +63,23 @@ const SessionTreeRow = memo(function SessionTreeRow({
   index,
   id,
   active,
+  selected,
+  followsPointer,
   now,
   pending,
   onActivate,
   onPick,
+  onClose,
 }: SessionTreeRowProps) {
   const { node } = row;
+  const closeRow = node.kind === 'session' && node.item.closable === true ? onClose : undefined;
   const classes = [
     'picker-row',
     'tree-row',
     node.kind === 'folder' ? 'tree-folder' : 'tree-session',
     node.kind === 'session' && !node.item.running ? 'tree-session-history' : '',
     active ? 'picker-row-active' : '',
+    selected ? 'tree-row-selected' : '',
   ];
   return (
     <div
@@ -75,7 +90,7 @@ const SessionTreeRow = memo(function SessionTreeRow({
       aria-level={row.level}
       aria-setsize={row.setSize}
       aria-posinset={row.position}
-      aria-selected={active}
+      aria-selected={selected}
       aria-expanded={row.expanded ?? undefined}
       aria-disabled={node.kind === 'session' && node.item.makesCard && pending ? true : undefined}
       className={classes.filter((name) => name !== '').join(' ')}
@@ -85,7 +100,10 @@ const SessionTreeRow = memo(function SessionTreeRow({
         event.preventDefault();
       }}
       onMouseMove={() => {
-        if (!active) onActivate(index);
+        if (followsPointer && !active) onActivate(index);
+      }}
+      onAuxClick={(event) => {
+        if (event.button === middleButton) closeRow?.(index);
       }}
       onClick={() => {
         onActivate(index);
@@ -107,8 +125,8 @@ const SessionTreeRow = memo(function SessionTreeRow({
         </>
       ) : (
         <>
-          {node.item.paused ? (
-            <SessionIndicator group="paused" />
+          {node.item.group !== null ? (
+            <SessionIndicator group={node.item.group} />
           ) : (
             <span className="tree-leaf-mark" aria-hidden="true" />
           )}
@@ -119,6 +137,20 @@ const SessionTreeRow = memo(function SessionTreeRow({
           <span className="picker-aside picker-time" aria-hidden="true">
             {timeSince(node.item.lastActivityAt, now)}
           </span>
+          {closeRow !== undefined && (
+            <button
+              type="button"
+              className="tree-row-close"
+              aria-label={`Close ${node.item.title}`}
+              tabIndex={-1}
+              onClick={(event) => {
+                event.stopPropagation();
+                closeRow(index);
+              }}
+            >
+              ×
+            </button>
+          )}
         </>
       )}
     </div>
@@ -129,12 +161,15 @@ export function SessionTree({
   id,
   rows,
   activeIndex,
+  selectedKey,
+  followsPointer = true,
   rowId,
   now,
   pending,
   onActivate,
   onPick,
   onKeyDown,
+  onClose,
 }: SessionTreeProps) {
   return (
     <div
@@ -153,10 +188,15 @@ export function SessionTree({
           index={index}
           id={rowId(index)}
           active={index === activeIndex}
+          selected={
+            selectedKey === undefined ? index === activeIndex : row.node.key === selectedKey
+          }
+          followsPointer={followsPointer}
           now={now}
           pending={pending}
           onActivate={onActivate}
           onPick={onPick}
+          onClose={onClose}
         />
       ))}
     </div>

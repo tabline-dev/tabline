@@ -1,0 +1,266 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { summaryOf } from './card-summaries.ts';
+import { sessionSummaryOf } from './session-summaries.ts';
+
+const client = vi.hoisted(() => ({ createCardForSession: vi.fn() }));
+
+vi.mock('../src/api/client.ts', () => client);
+
+const { SessionExplorer } = await import('../src/components/SessionExplorer.tsx');
+
+const projects: readonly Project[] = [
+  { id: 1, name: 'tracker', path: '/home/someone/Projects/tracker' },
+  { id: 2, name: 'infra', path: '/srv/infra' },
+];
+
+const openCards: readonly CardSummary[] = [
+  summaryOf(1, {
+    title: 'Board',
+    sessionState: 'working',
+    lastActivityAt: '2026-12-01T11:00:00.000Z',
+  }),
+  summaryOf(2, {
+    title: 'Relay',
+    sessionState: 'asking',
+    projectId: 2,
+    lastActivityAt: '2026-12-01T10:00:00.000Z',
+  }),
+  summaryOf(3, {
+    title: 'Web',
+    sessionState: 'paused',
+    cwd: '/home/someone/Projects/tracker/packages/web',
+    icon: '🚀',
+    lastActivityAt: '2026-12-01T09:00:00.000Z',
+  }),
+];
+
+interface ExplorerOptions {
+  readonly activeCardId?: number | null;
+  readonly sessions?: readonly SessionSummary[];
+}
+
+function renderExplorer(options: ExplorerOptions = {}) {
+  const handlers = {
+    onActivate: vi.fn(),
+    onOpenCard: vi.fn(),
+    onCloseTab: vi.fn(),
+    onHide: vi.fn(),
+  };
+  const view = render(
+    <SessionExplorer
+      openCards={openCards}
+      sessions={options.sessions ?? []}
+      projects={projects}
+      activeCardId={options.activeCardId === undefined ? 1 : options.activeCardId}
+      userHome="/home/someone"
+      width={260}
+      {...handlers}
+    />,
+  );
+  return { ...handlers, view };
+}
+
+const tree = () => screen.getByRole('tree', { name: 'Sessions' });
+const rowNames = () =>
+  within(tree())
+    .getAllByRole('treeitem')
+    .map((row) => row.getAttribute('aria-label')?.split(',')[0]);
+const row = (name: RegExp) => within(tree()).getByRole('treeitem', { name });
+
+describe('SessionExplorer', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    client.createCardForSession.mockReset();
+  });
+
+  it('shows the open sessions as a folder tree in a titled Explorer panel', () => {
+    renderExplorer();
+    const panel = screen.getByRole('complementary', { name: 'Explorer' });
+    expect(within(panel).getByRole('heading', { name: 'Explorer' })).toBeDefined();
+    expect(rowNames()).toEqual([
+      '~/Projects/tracker',
+      'Board',
+      'packages/web',
+      'Web',
+      '/srv/infra',
+      'Relay',
+    ]);
+  });
+
+  it('marks each session with its state and its icon', () => {
+    renderExplorer();
+    expect(row(/^Board/).getAttribute('aria-label')).toMatch(/^Board, working, /);
+    expect(row(/^Relay/).getAttribute('aria-label')).toMatch(/^Relay, needs you, /);
+    expect(row(/^Web/).querySelector('.indicator-paused')).not.toBeNull();
+    expect(row(/^Web/).textContent).toContain('🚀');
+  });
+
+  it('selects the session of the active tab', () => {
+    renderExplorer({ activeCardId: 2 });
+    expect(row(/^Relay/).getAttribute('aria-selected')).toBe('true');
+    expect(row(/^Board/).getAttribute('aria-selected')).toBe('false');
+    expect(tree().getAttribute('aria-activedescendant')).toBe(row(/^Relay/).id);
+  });
+
+  it('remembers a folder closed by a click', async () => {
+    renderExplorer({ activeCardId: 1 });
+    await userEvent.click(row(/^packages\/web/));
+    expect(rowNames()).not.toContain('Web');
+    expect(JSON.parse(localStorage.getItem('tracker.explorerCollapsed') ?? '[]')).toEqual([
+      '/home/someone/Projects/tracker/packages/web',
+    ]);
+  });
+
+  it('lets the folder holding the active session be closed by hand', async () => {
+    renderExplorer({ activeCardId: 3 });
+    await userEvent.click(row(/^packages\/web/));
+    expect(rowNames()).toEqual([
+      '~/Projects/tracker',
+      'Board',
+      'packages/web',
+      '/srv/infra',
+      'Relay',
+    ]);
+  });
+
+  it('reveals the active session inside a collapsed folder, and again when another tab turns active', () => {
+    localStorage.setItem(
+      'tracker.explorerCollapsed',
+      JSON.stringify(['/home/someone/Projects/tracker', '/srv/infra']),
+    );
+    const { view, ...handlers } = renderExplorer({ activeCardId: 3 });
+    expect(rowNames()).toEqual([
+      '~/Projects/tracker',
+      'Board',
+      'packages/web',
+      'Web',
+      '/srv/infra',
+    ]);
+    expect(row(/^Web/).getAttribute('aria-selected')).toBe('true');
+    view.rerender(
+      <SessionExplorer
+        openCards={openCards}
+        sessions={[]}
+        projects={projects}
+        activeCardId={2}
+        userHome="/home/someone"
+        width={260}
+        {...handlers}
+      />,
+    );
+    expect(rowNames()).toContain('Relay');
+    expect(row(/^Relay/).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps folders closed by hand closed across renders', () => {
+    localStorage.setItem('tracker.explorerCollapsed', JSON.stringify(['/srv/infra']));
+    renderExplorer();
+    expect(rowNames()).toEqual([
+      '~/Projects/tracker',
+      'Board',
+      'packages/web',
+      'Web',
+      '/srv/infra',
+    ]);
+  });
+
+  it('activates the tab of a clicked session', async () => {
+    const { onActivate } = renderExplorer();
+    await userEvent.click(row(/^Relay/));
+    expect(onActivate).toHaveBeenCalledWith(2);
+  });
+
+  it('opens a live session that has no tab, making a card for it when it has none', async () => {
+    client.createCardForSession.mockResolvedValue({ card: { id: 9 } });
+    const { onOpenCard } = renderExplorer({
+      sessions: [
+        sessionSummaryOf('carded', {
+          cardId: 7,
+          cardTitle: 'Elsewhere',
+          projectPath: '/srv/infra',
+        }),
+        sessionSummaryOf('loose', { title: 'Loose', projectPath: '/srv/infra' }),
+      ],
+    });
+    await userEvent.click(row(/^Elsewhere/));
+    expect(onOpenCard).toHaveBeenCalledWith(7);
+    await userEvent.click(row(/^Loose/));
+    expect(client.createCardForSession).toHaveBeenCalledWith('loose');
+    await vi.waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(9);
+    });
+  });
+
+  it('closes the tab, not the session, from the hover × and with the middle button', async () => {
+    const { onCloseTab, onActivate } = renderExplorer({
+      sessions: [sessionSummaryOf('loose', { title: 'Loose', projectPath: '/srv/infra' })],
+    });
+    await userEvent.click(within(row(/^Relay/)).getByRole('button', { name: 'Close Relay' }));
+    expect(onCloseTab).toHaveBeenCalledWith(2);
+    expect(onActivate).not.toHaveBeenCalled();
+    fireEvent(row(/^Board/), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    expect(onCloseTab).toHaveBeenCalledWith(1);
+    expect(within(row(/^Loose/)).queryByRole('button')).toBeNull();
+  });
+
+  it('moves with the arrows, closes and opens folders and opens a session with Enter', async () => {
+    const { onActivate } = renderExplorer({ activeCardId: 1 });
+    tree().focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(tree().getAttribute('aria-activedescendant')).toBe(row(/^packages\/web/).id);
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(rowNames()).not.toContain('Web');
+    await userEvent.keyboard('{ArrowRight}');
+    expect(rowNames()).toContain('Web');
+    await userEvent.keyboard('{ArrowRight}{Enter}');
+    expect(onActivate).toHaveBeenCalledWith(3);
+    await userEvent.keyboard('{ArrowLeft}{ArrowLeft}{ArrowLeft}');
+    expect(tree().getAttribute('aria-activedescendant')).toBe(row(/^~\/Projects\/tracker/).id);
+  });
+
+  it('filters the sessions by title and by folder', async () => {
+    renderExplorer();
+    const filter = screen.getByRole('searchbox', { name: 'Filter sessions' });
+    await userEvent.type(filter, 'rel');
+    expect(rowNames()).toEqual(['/srv/infra', 'Relay']);
+    await userEvent.clear(filter);
+    await userEvent.type(filter, 'packages');
+    expect(rowNames()).toEqual(['~/Projects/tracker/packages/web', 'Web']);
+    await userEvent.clear(filter);
+    await userEvent.type(filter, 'nothing like it');
+    expect(screen.getByText('No matching sessions')).toBeDefined();
+  });
+
+  it('collapses every folder with Collapse all, the one holding the active session too', async () => {
+    renderExplorer({ activeCardId: 3 });
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(rowNames()).toEqual(['~/Projects/tracker', '/srv/infra']);
+  });
+
+  it('hides itself from its header', async () => {
+    const { onHide } = renderExplorer();
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the Explorer' }));
+    expect(onHide).toHaveBeenCalledOnce();
+  });
+
+  it('says when there are no sessions to show', () => {
+    render(
+      <SessionExplorer
+        openCards={[]}
+        sessions={[]}
+        projects={projects}
+        activeCardId={null}
+        userHome={null}
+        width={260}
+        onActivate={vi.fn()}
+        onOpenCard={vi.fn()}
+        onCloseTab={vi.fn()}
+        onHide={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('No sessions in this space')).toBeDefined();
+  });
+});

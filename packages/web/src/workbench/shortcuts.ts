@@ -4,6 +4,7 @@ export type Shortcut =
   | { readonly kind: 'session-settings' }
   | { readonly kind: 'tab'; readonly index: number }
   | { readonly kind: 'next-waiting' }
+  | { readonly kind: 'toggle-explorer' }
   | { readonly kind: 'move-tab'; readonly offset: -1 | 1 };
 
 export type ShortcutKeys = Pick<
@@ -29,6 +30,7 @@ const altShortcuts: Readonly<Record<string, Shortcut>> = {
   KeyW: { kind: 'close-tab' },
   Comma: { kind: 'session-settings' },
   KeyN: { kind: 'next-waiting' },
+  KeyE: { kind: 'toggle-explorer' },
 };
 
 function letterOf({ key, code }: ShortcutKeys): string | null {
@@ -80,5 +82,6 @@ export const shortcutReference: readonly { readonly keys: string; readonly actio
   { keys: 'Alt+,', action: 'Session settings of the tab' },
   { keys: 'Alt+1…9', action: 'Go to tab' },
   { keys: 'Alt+N', action: 'Next card that needs you' },
+  { keys: 'Alt+E', action: 'Show or hide the Explorer' },
   { keys: 'Alt+Shift+←/→', action: 'Move tab' },
 ];

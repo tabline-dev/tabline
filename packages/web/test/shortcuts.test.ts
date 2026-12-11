@@ -52,6 +52,15 @@ describe('shortcutOf', () => {
     });
   });
 
+  it('shows or hides the Explorer with Alt+E, by its physical key', () => {
+    expect(shortcutOf({ ...plain, key: 'e', code: 'KeyE', altKey: true })).toEqual({
+      kind: 'toggle-explorer',
+    });
+    expect(shortcutOf({ ...plain, key: '´', code: 'KeyE', altKey: true }, 'terminal')).toEqual({
+      kind: 'toggle-explorer',
+    });
+  });
+
   it('opens the session settings of the tab with Alt+comma', () => {
     expect(shortcutOf({ ...plain, key: ',', code: 'Comma', altKey: true })).toEqual({
       kind: 'session-settings',

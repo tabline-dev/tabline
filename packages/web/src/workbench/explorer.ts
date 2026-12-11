@@ -1,0 +1,170 @@
+import type { CardSummary, Project, SessionState, SessionSummary } from '@tracker/core/types';
+import { type GroupName, groupOf } from './groups.ts';
+import { iconOfSessions } from './session-icon.ts';
+import { sessionTitleOf } from './session-list.ts';
+import { ancestorKeysOf, shownPathOf, type TreeLeafInput, type TreeNode } from './session-tree.ts';
+import { createStoredSetting } from './stored-setting.ts';
+
+export interface ExplorerItem {
+  readonly title: string;
+  readonly icon: string | null;
+  readonly lastActivityAt: string;
+  readonly group: GroupName;
+  readonly running: true;
+  readonly makesCard: false;
+  readonly closable: boolean;
+  readonly cardId: number | null;
+  readonly session: SessionSummary | null;
+}
+
+export const defaultExplorerWidth = 260;
+export const minExplorerWidth = 180;
+export const maxExplorerWidth = 560;
+
+export function explorerKeyOfCard(cardId: number): string {
+  return `card:${String(cardId)}`;
+}
+
+function explorerKeyOfSession(sessionId: string): string {
+  return `session:${sessionId}`;
+}
+
+const sessionGroups: Readonly<Record<SessionState, GroupName>> = {
+  asking: 'needs-you',
+  working: 'working',
+  paused: 'paused',
+  done: 'ready',
+  idle: 'idle',
+  ended: 'idle',
+};
+
+function cardLeaf(summary: CardSummary, projects: readonly Project[]): TreeLeafInput<ExplorerItem> {
+  const session = summary.currentSession ?? summary.latestSession;
+  const projectPath = projects.find((project) => project.id === summary.card.projectId)?.path;
+  return {
+    key: explorerKeyOfCard(summary.card.id),
+    folder: session?.cwd ?? projectPath ?? '',
+    item: {
+      title: summary.card.title,
+      icon: iconOfSessions(summary.currentSession, summary.latestSession),
+      lastActivityAt: summary.latestSession?.lastActivityAt ?? summary.card.updatedAt,
+      group: groupOf(summary),
+      running: true,
+      makesCard: false,
+      closable: true,
+      cardId: summary.card.id,
+      session: null,
+    },
+  };
+}
+
+function sessionLeaf(summary: SessionSummary): TreeLeafInput<ExplorerItem> {
+  const { session } = summary;
+  return {
+    key: explorerKeyOfSession(session.id),
+    folder: session.cwd ?? summary.projectPath,
+    item: {
+      title: sessionTitleOf(summary),
+      icon: session.icon,
+      lastActivityAt: session.lastActivityAt,
+      group: sessionGroups[session.state],
+      running: true,
+      makesCard: false,
+      closable: false,
+      cardId: session.cardId,
+      session: summary,
+    },
+  };
+}
+
+function newestFirst(
+  left: TreeLeafInput<ExplorerItem>,
+  right: TreeLeafInput<ExplorerItem>,
+): number {
+  const leftAt = Date.parse(left.item.lastActivityAt);
+  const rightAt = Date.parse(right.item.lastActivityAt);
+  return rightAt - leftAt;
+}
+
+export function explorerLeavesOf(
+  openCards: readonly CardSummary[],
+  sessions: readonly SessionSummary[],
+  projects: readonly Project[],
+): readonly TreeLeafInput<ExplorerItem>[] {
+  const openCardIds = new Set(openCards.map((summary) => summary.card.id));
+  return [
+    ...openCards.map((summary) => cardLeaf(summary, projects)),
+    ...sessions
+      .filter(
+        (summary) => summary.session.cardId === null || !openCardIds.has(summary.session.cardId),
+      )
+      .map(sessionLeaf),
+  ].sort(newestFirst);
+}
+
+export function leavesMatching(
+  leaves: readonly TreeLeafInput<ExplorerItem>[],
+  query: string,
+  home: string | null,
+): readonly TreeLeafInput<ExplorerItem>[] {
+  const wanted = query.trim().toLowerCase();
+  if (wanted === '') return leaves;
+  return leaves.filter(
+    (leaf) =>
+      leaf.item.title.toLowerCase().includes(wanted) ||
+      shownPathOf(leaf.folder, home).toLowerCase().includes(wanted),
+  );
+}
+
+export function folderKeysOf<T>(nodes: readonly TreeNode<T>[]): readonly string[] {
+  return nodes.flatMap((node) =>
+    node.kind === 'folder' ? [node.key, ...folderKeysOf(node.children)] : [],
+  );
+}
+
+export function withRevealed<T>(
+  collapsed: readonly string[],
+  nodes: readonly TreeNode<T>[],
+  activeKey: string | null,
+): readonly string[] {
+  if (activeKey === null) return collapsed;
+  const ancestors = new Set(ancestorKeysOf(nodes, activeKey));
+  if (!collapsed.some((key) => ancestors.has(key))) return collapsed;
+  return collapsed.filter((key) => !ancestors.has(key));
+}
+
+export function parseExplorerWidth(raw: string | null): number {
+  const width = Number(raw ?? '');
+  if (raw === null || raw.trim() === '' || !Number.isFinite(width)) return defaultExplorerWidth;
+  return Math.min(maxExplorerWidth, Math.max(minExplorerWidth, Math.round(width)));
+}
+
+export function parseCollapsedFolders(raw: string | null): readonly string[] {
+  if (raw === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((entry): entry is string => typeof entry === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export const explorerShownSetting = createStoredSetting(
+  'tracker.explorer',
+  (raw) => raw !== 'hidden',
+  (shown) => (shown ? 'shown' : 'hidden'),
+);
+
+export const explorerWidthSetting = createStoredSetting(
+  'tracker.explorerWidth',
+  parseExplorerWidth,
+  (width) => String(width),
+);
+
+export const explorerCollapsedSetting = createStoredSetting(
+  'tracker.explorerCollapsed',
+  parseCollapsedFolders,
+  (collapsed) => JSON.stringify(collapsed),
+);

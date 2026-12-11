@@ -3,6 +3,7 @@ import {
   Fragment,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type Ref,
   useEffect,
   useRef,
@@ -32,6 +33,7 @@ export interface EditorTabsProps {
   readonly onAddSession: () => void;
   readonly onMove: (cardId: number, toIndex: number) => void;
   readonly onSessionRefusal: (message: string) => void;
+  readonly leading?: ReactNode;
   readonly ref?: Ref<HTMLDivElement>;
 }
 
@@ -97,6 +99,7 @@ export function EditorTabs({
   onAddSession,
   onMove,
   onSessionRefusal,
+  leading,
   ref,
 }: EditorTabsProps) {
   const press = useRef<TabPress | null>(null);
@@ -144,6 +147,7 @@ export function EditorTabs({
   };
   return (
     <div className="tab-bar">
+      {leading}
       {tabs.length > 0 && (
         <div className="tab-strip" role="tablist" aria-label="Open cards" ref={ref}>
           {tabs.map((tab, index) => {

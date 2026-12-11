@@ -18,6 +18,7 @@ import {
 } from '../workbench/attention.ts';
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { allViews, DeviceAccessContext, viewsAllowedBy } from '../workbench/device-access.ts';
+import { explorerShownSetting } from '../workbench/explorer.ts';
 import { groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
 import { type PaneName, withEntryPane, withPhonePane } from '../workbench/pane-layout.ts';
@@ -342,6 +343,10 @@ export function Workbench() {
         moveCard(active, toIndex);
         return true;
       }
+      case 'toggle-explorer':
+        if (phone || view !== 'sessions') return false;
+        explorerShownSetting.write(!explorerShownSetting.read());
+        return true;
     }
   });
   return (
@@ -371,6 +376,9 @@ export function Workbench() {
         <SessionsView
           hidden={view !== 'sessions'}
           tabs={tabs}
+          sessions={spaceSessions}
+          projects={knownProjects}
+          userHome={userHome}
           openedByUser={openedByUser}
           editorTabOf={editorTabOf}
           editorTakesFocus={editorTakesFocus}
@@ -382,6 +390,9 @@ export function Workbench() {
           onActivate={(cardId) => {
             setEditorTakesFocus(false);
             openCard(cardId);
+          }}
+          onOpenCard={(cardId) => {
+            openInEditor(cardId, 'terminal');
           }}
           onClose={closeFromTab}
           onMissing={closeCard}

@@ -26,6 +26,7 @@ export interface SummaryOptions {
   readonly nextSteps?: readonly OpenStep[];
   readonly lastNote?: NotePreview | null;
   readonly updatedAt?: string;
+  readonly cwd?: string | null;
 }
 
 export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary {
@@ -69,7 +70,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             pauseReason: sessionState === 'paused' ? 'usage' : null,
             contextPercent: null,
             costUsd: null,
-            cwd: null,
+            cwd: options.cwd ?? null,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',

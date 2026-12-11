@@ -205,11 +205,88 @@ describe('Workbench', () => {
     expect(systemTheme.startLoadingSystemTerminalTheme).toHaveBeenCalledOnce();
   });
 
-  it('has no sidebar', async () => {
+  const explorer = () => screen.queryByRole('complementary', { name: 'Explorer' });
+  const explorerRows = () =>
+    within(screen.getByRole('tree', { name: 'Sessions' }))
+      .getAllByRole('treeitem')
+      .map((row) => row.getAttribute('aria-label')?.split(',')[0]);
+
+  it('shows the Explorer beside the tabs by default with a resizable edge', async () => {
+    startWithTabs([1, 3], 3);
     render(<Workbench />);
     await cardsLoaded();
-    expect(screen.queryByRole('complementary')).toBeNull();
-    expect(screen.queryByRole('separator')).toBeNull();
+    expect(explorer()).not.toBeNull();
+    expect(explorerRows()).toEqual(['/a', 'Alpha asking', 'Alpha working']);
+    expect(screen.getByRole('separator', { name: 'Resize the Explorer' })).toBeDefined();
+    expect(
+      within(explorer() as HTMLElement)
+        .getByRole('treeitem', { name: /^Alpha working/ })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
+  it('shows in the Explorer only the tabs and live sessions of the chosen space', async () => {
+    startWithTabs([1, 2, 3], 1);
+    localStorage.setItem('tracker.space', '1');
+    client.listSessions.mockResolvedValue([
+      sessionSummaryOf('alpha-loose', {
+        title: 'Alpha loose',
+        projectPath: '/a',
+        lastActivityAt: '2026-12-01T10:30:00.000Z',
+      }),
+      sessionSummaryOf('beta-loose', { title: 'Beta loose', projectPath: '/b' }),
+    ]);
+    render(<Workbench />);
+    await screen.findByRole('button', { name: 'Space: Work' });
+    await waitFor(() => {
+      expect(explorerRows()).toEqual(['/a', 'Alpha asking', 'Alpha loose', 'Alpha working']);
+    });
+  });
+
+  it('switches tabs and closes them from the Explorer', async () => {
+    startWithTabs([1, 3], 1);
+    render(<Workbench />);
+    await cardsLoaded();
+    const panel = explorer() as HTMLElement;
+    await userEvent.click(within(panel).getByRole('treeitem', { name: /^Alpha working/ }));
+    expect(cardEditor().textContent).toContain('editing card 3');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Close Alpha working' }));
+    expect(tabNames()).toEqual(['Alpha asking, needs you']);
+  });
+
+  it('hides and shows the Explorer from the tab bar, its header and Alt+E, remembering it', async () => {
+    startWithTabs([1], 1);
+    const { unmount } = render(<Workbench />);
+    await cardsLoaded();
+    const toggle = within(editor()).getByRole('button', { name: 'Explorer' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    await userEvent.click(screen.getByRole('button', { name: 'Hide the Explorer' }));
+    expect(explorer()).toBeNull();
+    expect(screen.queryByRole('separator', { name: 'Resize the Explorer' })).toBeNull();
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(localStorage.getItem('tracker.explorer')).toBe('hidden');
+    unmount();
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(explorer()).toBeNull();
+    await userEvent.click(within(editor()).getByRole('button', { name: 'Explorer' }));
+    expect(explorer()).not.toBeNull();
+    expect(press({ key: 'e', code: 'KeyE', altKey: true })).toBe(false);
+    expect(explorer()).toBeNull();
+    press({ key: 'e', code: 'KeyE', altKey: true });
+    expect(explorer()).not.toBeNull();
+  });
+
+  it('remembers the width the Explorer is dragged or stepped to', async () => {
+    render(<Workbench />);
+    await cardsLoaded();
+    const edge = screen.getByRole('separator', { name: 'Resize the Explorer' });
+    expect(edge.getAttribute('aria-valuenow')).toBe('260');
+    edge.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(edge.getAttribute('aria-valuenow')).toBe('280');
+    expect(localStorage.getItem('tracker.explorerWidth')).toBe('280');
+    expect((explorer() as HTMLElement).style.width).toBe('280px');
   });
 
   it('opens a tab for every card that needs you or works on the first visit, without taking focus', async () => {
@@ -1493,6 +1570,16 @@ describe('Workbench on a phone', () => {
   const openSwitcher = async () => {
     await userEvent.click(within(editor()).getByRole('button', { name: 'Switch session' }));
   };
+
+  it('shows no Explorer on a phone, even when it is shown on the desktop', async () => {
+    startWithTabs([1, 3], 1);
+    localStorage.setItem('tracker.explorer', 'shown');
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(screen.queryByRole('complementary', { name: 'Explorer' })).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(press({ key: 'e', code: 'KeyE', altKey: true })).toBe(true);
+  });
 
   it('shows no tab strip on a phone', async () => {
     startWithTabs([1, 3], 1);
