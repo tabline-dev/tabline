@@ -12,6 +12,7 @@ export interface HookInput {
   readonly toolName: string | null;
   readonly toolUseId: string | null;
   readonly toolInput: unknown;
+  readonly durationMs: number | null;
 }
 
 export function parseHookInput(raw: string): HookInput {
@@ -31,6 +32,7 @@ export function parseHookInput(raw: string): HookInput {
     toolName: optionalString(data, 'tool_name'),
     toolUseId: optionalString(data, 'tool_use_id'),
     toolInput: data['tool_input'] ?? null,
+    durationMs: optionalDuration(data, 'duration_ms'),
   };
 }
 
@@ -49,4 +51,9 @@ function requiredString(data: Record<string, unknown>, field: string): string {
 function optionalString(data: Record<string, unknown>, field: string): string | null {
   const value = data[field];
   return typeof value === 'string' ? value : null;
+}
+
+function optionalDuration(data: Record<string, unknown>, field: string): number | null {
+  const value = data[field];
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 }

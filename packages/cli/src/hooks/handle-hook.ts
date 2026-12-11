@@ -31,6 +31,7 @@ import {
   recordSessionFileChange,
   recordStop,
   recordToolActivity,
+  recordToolRunStart,
   type Session,
   SessionNotFound,
   sessionLaunchProfileId,
@@ -38,6 +39,7 @@ import {
   settleQuestionOfToolUse,
   settleQuestionsOfSession,
   takeHandoff,
+  takeToolRunStart,
   telegramBotIdOfFolder,
   telegramBotOfSession,
   trackerHome,
@@ -58,8 +60,10 @@ import {
   usagePromptBlockReason,
 } from '../statusline/usage-text.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
+import { type ChangedFile, changedFileAt, filesChangedUnder } from './changed-files.ts';
 import type { HookInput } from './hook-input.ts';
 import { askOnTheCard, askUserQuestionTool } from './question-on-card.ts';
+import { shellOutputPathsOf } from './shell-output-paths.ts';
 import { writtenFileOf } from './written-file.ts';
 
 export const contextLimit = 10_000;
@@ -80,6 +84,11 @@ export const continueInProgressInstruction =
   '\n\nCards already in progress in this project. If you are continuing one of them, run `trk card take <id>` instead of creating a new card:';
 
 const lastMessageLimit = 500;
+const shellTool = 'Bash';
+const shellScanBudgetMs = 150;
+const shellScanMaxEntries = 20_000;
+const shellFilesPerRunLimit = 50;
+const fileClockToleranceMs = 20;
 const handoffMaxAgeSeconds = 60;
 
 const askingNotificationTypes: ReadonlySet<string> = new Set([
@@ -168,6 +177,12 @@ export async function handleHook(
       if (input.toolUseId !== null) settleQuestionOfToolUse(db, input.toolUseId);
       recordToolActivity(db, input.sessionId, { endsAsking: input.agentId === null });
       if (event === 'post-tool-use') recordWrittenFile(input, db, io.env);
+      if (input.toolName === shellTool) {
+        const startedAtMs = shellRunStartOf(input, db);
+        if (event !== 'permission-denied' && startedAtMs !== null) {
+          recordShellWrittenFiles(input, db, io.env, startedAtMs);
+        }
+      }
       return;
     case 'subagent-stop':
       return;
@@ -203,15 +218,61 @@ function recordWrittenFile(input: HookInput, db: DatabaseSync, env: NodeJS.Proce
   const written = writtenFileOf(input.toolName, input.toolInput);
   if (written === null) return;
   const path = resolve(input.cwd, written);
-  const home = resolve(trackerHome(env));
-  if (pathIsInsideFolder(path, home) || pathIsInsideFolder(path, attachmentsFolderOf(db))) return;
+  if (isTrackerFile(path, db, env)) return;
   recordSessionFileChange(db, input.sessionId, path);
+}
+
+function isTrackerFile(path: string, db: DatabaseSync, env: NodeJS.ProcessEnv): boolean {
+  return (
+    pathIsInsideFolder(path, resolve(trackerHome(env))) ||
+    pathIsInsideFolder(path, attachmentsFolderOf(db))
+  );
+}
+
+function shellRunKeyOf(input: HookInput): string {
+  return input.toolUseId ?? '';
+}
+
+function shellRunStartOf(input: HookInput, db: DatabaseSync): number | null {
+  const recorded = takeToolRunStart(db, input.sessionId, shellRunKeyOf(input));
+  if (recorded !== null) return recorded;
+  return input.durationMs === null ? null : Date.now() - input.durationMs;
+}
+
+function shellCommandOf(toolInput: unknown): string {
+  if (typeof toolInput !== 'object' || toolInput === null) return '';
+  const command: unknown = (toolInput as Record<string, unknown>)['command'];
+  return typeof command === 'string' ? command : '';
+}
+
+function recordShellWrittenFiles(
+  input: HookInput,
+  db: DatabaseSync,
+  env: NodeJS.ProcessEnv,
+  startedAtMs: number,
+): void {
+  const sinceMs = startedAtMs - fileClockToleranceMs;
+  const budget = { deadlineMs: Date.now() + shellScanBudgetMs, maxEntries: shellScanMaxEntries };
+  const named = shellOutputPathsOf(shellCommandOf(input.toolInput))
+    .map((path) => changedFileAt(resolve(input.cwd, path), sinceMs))
+    .filter((file): file is ChangedFile => file !== null);
+  const scanned = filesChangedUnder(projectRootOf(input.cwd), sinceMs, budget);
+  const newestFirst = [...new Map([...scanned, ...named].map((file) => [file.path, file])).values()]
+    .filter((file) => !isTrackerFile(file.path, db, env))
+    .sort((left, right) => right.changedAtMs - left.changedAtMs)
+    .slice(0, shellFilesPerRunLimit);
+  newestFirst.forEach((file) => {
+    recordSessionFileChange(db, input.sessionId, file.path);
+  });
 }
 
 function startTool(input: HookInput, db: DatabaseSync, io: Io): void {
   const abandonedQuestion = input.agentId === null && settleQuestionsOfSession(db, input.sessionId);
   if (deniedWhilePaused(input, db, io)) return;
   recordToolActivity(db, input.sessionId, { endsAsking: abandonedQuestion });
+  if (input.toolName === shellTool) {
+    recordToolRunStart(db, input.sessionId, shellRunKeyOf(input), Date.now());
+  }
 }
 
 function recordNotification(input: HookInput, db: DatabaseSync, io: Io): void {

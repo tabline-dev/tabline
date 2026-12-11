@@ -396,6 +396,14 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE telegram_bot ADD COLUMN chat_opened_at TEXT;
   `,
+  `
+  CREATE TABLE tool_run (
+    session_id TEXT NOT NULL REFERENCES session (id) ON DELETE CASCADE,
+    tool_use_id TEXT NOT NULL,
+    started_at_ms INTEGER NOT NULL,
+    PRIMARY KEY (session_id, tool_use_id)
+  );
+  `,
 ];
 
 export const schemaVersion = migrations.length;

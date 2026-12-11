@@ -327,6 +327,7 @@ export {
   telegramBotReservationMinutes,
   telegramBotWithId,
 } from './telegram-bots.ts';
+export { recordToolRunStart, takeToolRunStart } from './tool-runs.ts';
 export {
   ensureTourDemo,
   isTourSession,
