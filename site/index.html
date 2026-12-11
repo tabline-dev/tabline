@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabline: a board for many Claude Code sessions, with a plan for every task</title>
+<meta name="description" content="A source-available board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, apart from the sessions that work on it.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161615">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="assets/shots/board-1440.webp" imagesrcset="assets/shots/board-1440.webp 1440w, assets/shots/board.webp 2880w" imagesizes="(min-width: 1280px) 1200px, 100vw" media="(min-width: 641px)">
+<link rel="stylesheet" href="styles.css">
+<script src="main.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="#top" aria-label="Tabline home">
+      <img src="assets/mark.svg" alt="" width="28" height="28">
+      <span>Tabline</span>
+    </a>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>
+      <a href="https://github.com/tabline-dev/tabline#readme">Docs</a>
+      <a href="#faq">FAQ</a>
+      <a class="nav-only-menu" href="https://github.com/tabline-dev/tabline">GitHub</a>
+      <a class="nav-only-menu" href="#install">Install</a>
+    </nav>
+    <div class="header-actions">
+      <a class="link-quiet" href="https://github.com/tabline-dev/tabline">
+        <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <a class="button button-primary button-small header-install" href="#install">Install</a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <div class="wrap hero-copy">
+    <p class="pill">Source-available, for Claude Code</p>
+    <h1>The plan lives outside the session.</h1>
+    <p class="lead">A board for dozens of Claude Code sessions, where every task keeps its own plan.</p>
+    <div class="actions" id="install">
+      <div class="command" data-command="npm i -g tabline &amp;&amp; tabline board">
+        <code><span class="prompt" aria-hidden="true">$</span> npm i -g tabline <span class="joiner">&amp;&amp;</span> tabline board</code>
+        <button class="copy" type="button">Copy</button>
+      </div>
+      <a class="button" href="https://github.com/tabline-dev/tabline">View on GitHub</a>
+    </div>
+    <p class="fineprint">Runs on your machine in tmux. No account.</p>
+  </div>
+  <div class="wrap">
+    <figure class="window hero-shot">
+      <picture>
+        <source media="(max-width: 640px)" srcset="assets/shots/mobile-board-top.webp" width="780" height="1240">
+        <img src="assets/shots/board-1440.webp" srcset="assets/shots/board-1440.webp 1440w, assets/shots/board.webp 2880w" sizes="(min-width: 1280px) 1200px, 100vw" width="1440" height="880" alt="The Tabline board: five sessions in tabs, the Landing page card with its plan on the left, step 4 in progress, and the session's terminal on the right." fetchpriority="high">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="problem-title">
+  <div class="wrap">
+    <div class="heading">
+      <h2 id="problem-title">Ten tabs. Where did the plan go?</h2>
+      <p class="lead">In a chat, the plan scrolls away. On a card, it stays put.</p>
+    </div>
+    <div class="compare">
+      <figure class="compare-side">
+        <figcaption>Without Tabline</figcaption>
+        <div class="window chat-mock" role="img" aria-label="Ten terminal tabs all named claude. The terminal asks: what was step 4 again? The plan is 140 messages up.">
+          <div class="mock-tabs">
+            <span>claude</span><span>claude</span><span>claude</span><span class="on">claude</span><span>claude</span><span>claude</span><span>claude</span><span>claude</span><span>claude</span><span>claude</span>
+          </div>
+          <div class="mock-terminal">
+            <p class="faded">● Updated src/sync/retry.ts with 12 additions</p>
+            <p class="faded">● Bash(npm test)</p>
+            <p class="faded">  ⎿ 214 passed</p>
+            <p class="faded">● The retry logic is in place. Want me to move on?</p>
+            <p class="faded">&gt; yes, and then the thing from the plan</p>
+            <p class="faded">● Which part of the plan do you mean?</p>
+            <p class="ask">&gt; what was step 4 again?</p>
+            <p class="lost">the plan is 140 messages up</p>
+          </div>
+        </div>
+      </figure>
+      <figure class="compare-side">
+        <figcaption>With Tabline</figcaption>
+        <div class="window">
+          <img src="assets/shots/plan.webp" width="1018" height="880" loading="lazy" decoding="async" alt="The plan of the Landing page card: three steps done, step 4 in progress, steps 5 and 6 queued for the session, step 7 waiting.">
+        </div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="block" id="features" aria-labelledby="flow-title">
+  <div class="wrap">
+    <div class="heading">
+      <h2 id="flow-title">Write steps. Send. Get a report.</h2>
+      <p class="lead">Steps go to one or more sessions. Each session checks off its step and writes a report on the card.</p>
+    </div>
+    <ol class="flow">
+      <li>
+        <div class="window flow-shot"><img src="assets/shots/plan-typing.webp" width="1018" height="880" loading="lazy" decoding="async" alt="A new step being typed into the plan: Check the mobile menu."></div>
+        <h3><span class="flow-number">1</span>Write the steps</h3>
+        <p>Type or dictate them on the card.</p>
+      </li>
+      <li>
+        <div class="window flow-shot"><img src="assets/shots/terminal-step.webp" width="1018" height="880" loading="lazy" decoding="async" alt="The session terminal receives step 4 of the card, edits Pricing.astro and runs the build."></div>
+        <h3><span class="flow-number">2</span>Send to a session</h3>
+        <p>One step or several, to one session or more.</p>
+      </li>
+      <li>
+        <div class="window flow-shot"><img src="assets/shots/notes-files.webp" width="1018" height="564" loading="lazy" decoding="async" alt="Notes and files on the card: your note, the session report that the header is done, and the files the session changed."></div>
+        <h3><span class="flow-number">3</span>It reports back</h3>
+        <p>The session checks the step and leaves a note.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="status-title">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2 id="status-title">See every step as it moves.</h2>
+      <p class="lead">Queued, in progress, done or paused. Hover a step to see how long it has been running.</p>
+      <div class="live-row" aria-hidden="true">
+        <span class="live-icon">
+          <span class="live-queued"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+          <span class="live-working"></span>
+          <span class="live-done"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor"/><path d="M4.5 8.2l2.3 2.3 4.7-4.8" fill="none" stroke="#161615" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </span>
+        <span class="live-number">4</span>
+        <span class="live-text">Write the pricing block</span>
+        <span class="live-state"><span class="live-queued">queued</span><span class="live-working">in progress</span><span class="live-done">done 17:42</span></span>
+      </div>
+      <ul class="legend" aria-label="Step states">
+        <li><span class="dot dot-waiting"></span>Queued</li>
+        <li><span class="dot dot-working"></span>In progress</li>
+        <li><span class="dot dot-asking"></span>Needs you</li>
+        <li><span class="dot dot-paused"></span>Paused</li>
+        <li><span class="dot dot-done"></span>Done</li>
+      </ul>
+    </div>
+    <figure class="window split-shot">
+      <img src="assets/shots/plan-tooltip.webp" width="1018" height="880" loading="lazy" decoding="async" alt="Hovering step 4 shows: in work 12 minutes, session working, last activity just now, 2 queued and 3 open in Main.">
+    </figure>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="dashboard-title">
+  <div class="wrap">
+    <div class="heading">
+      <h2 id="dashboard-title">Done today, and what comes next.</h2>
+      <p class="lead">In the evening you see what got done, without going through tabs.</p>
+    </div>
+    <figure class="window">
+      <picture>
+        <source media="(max-width: 640px)" srcset="assets/shots/mobile-dashboard-top.webp" width="780" height="1240">
+        <img src="assets/shots/dashboard-1440.webp" srcset="assets/shots/dashboard-1440.webp 1440w, assets/shots/dashboard.webp 2880w" sizes="(min-width: 1280px) 1200px, 100vw" width="1440" height="720" loading="lazy" decoding="async" alt="The dashboard: one session needs you, four cards with their next step, usage of the 5-hour and 7-day windows, and the cards with steps done today.">
+      </picture>
+    </figure>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="phone-title">
+  <div class="wrap split split-phone">
+    <div class="split-copy">
+      <h2 id="phone-title">Your sessions, from your phone.</h2>
+      <p class="lead">Open the board through a relay, pair a phone by QR code, or message a session's Telegram bot.</p>
+      <ul class="points">
+        <li>
+          <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="11" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="11" width="5.5" height="5.5" rx="1"/><path d="M11 11h2.2v2.2H11zM14.3 14.3h2.2v2.2h-2.2z"/></svg>
+          <div><strong>Pair by QR</strong><span>Scan once, the phone opens your board.</span></div>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="9" r="7.2"/><path d="M1.8 9h14.4M9 1.8c2.8 3 2.8 11.4 0 14.4M9 1.8c-2.8 3-2.8 11.4 0 14.4"/></svg>
+          <div><strong>Your own relay, free</strong><span>Deploy it from the board. A hosted relay is planned.</span></div>
+        </li>
+        <li>
+          <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8.2L16.2 2.2l-2.6 13.4-4.2-3.6-2.6 2.6v-4l6.4-5.8"/></svg>
+          <div><strong>A bot per session</strong><span>Write in Telegram, the session answers.</span></div>
+        </li>
+      </ul>
+      <figure class="window bot-shot">
+        <img src="assets/shots/bot-picker.webp" width="1120" height="1082" loading="lazy" decoding="async" alt="Choose a bot: this session's bot, bots of two other sessions, one reserved and two free.">
+      </figure>
+    </div>
+    <div class="phones">
+      <figure class="phone">
+        <img src="assets/shots/mobile-board.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The board on a phone: the Landing page plan with step 4 in progress.">
+      </figure>
+      <figure class="phone telegram" role="img" aria-label="A Telegram chat with the landing page session's bot. You add a step and ask how the pricing block is going; the bot confirms and reports.">
+        <div class="tg-bar">
+          <span class="tg-back" aria-hidden="true">‹</span>
+          <span class="tg-avatar" aria-hidden="true">L</span>
+          <span class="tg-title"><b>Landing page</b><small>bot</small></span>
+        </div>
+        <div class="tg-chat">
+          <p class="tg-day">Today</p>
+          <p class="tg-out">Add a step: check the mobile menu<small>17:14</small></p>
+          <p class="tg-in">Added as step 8 on Landing page.<small>17:14</small></p>
+          <p class="tg-out">How is the pricing block going?<small>17:38</small></p>
+          <p class="tg-in">Done. Three columns, email capture for Pro and Team, the build passes. Starting step 5: Add the FAQ.<small>17:39</small></p>
+          <p class="tg-in tg-file"><span class="tg-file-icon" aria-hidden="true"></span><span><b>pricing.png</b><small>1440 × 900, 214 KB</small></span><small>17:39</small></p>
+        </div>
+        <div class="tg-input"><span>Message</span></div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="details-title">
+  <div class="wrap split split-details">
+    <figure class="window settings-shot">
+      <img src="assets/shots/session-settings.webp" width="632" height="1072" loading="lazy" decoding="async" alt="Session settings: name and icon, auto-send on, pause when usage reaches 85 percent, pause now and end session.">
+    </figure>
+    <div class="split-copy">
+      <h2 id="details-title">Small things that save time.</h2>
+      <p class="lead">The details you start to notice around the tenth session.</p>
+      <ul class="details">
+        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9a6 6 0 0012 0M10 15v3"/></svg><h3>Voice input</h3><p>Dictate a step instead of typing it.</p></li>
+        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg><h3>Pause at the limit</h3><p>Holds a session near the usage limit, resumes after the reset.</p></li>
+        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2" fill="#161615"/><circle cx="13" cy="14" r="2" fill="#161615"/></svg><h3>Launch profiles</h3><p>Start sessions with saved settings in one click.</p></li>
+        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="7" height="6" rx="1"/><rect x="11" y="3" width="7" height="6" rx="1"/><rect x="2" y="11" width="7" height="6" rx="1"/><rect x="11" y="11" width="7" height="6" rx="1"/></svg><h3>Spaces</h3><p>Keep Work and Home projects apart.</p></li>
+        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M14 7l-6 6a2 2 0 01-3-3l7-7a3.5 3.5 0 015 5l-7 7"/></svg><h3>Attachments</h3><p>Add files or a phone photo to a step.</p></li>
+        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M7.5 8a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.2M10 14.5v.5"/></svg><h3>Ask about a step</h3><p>Send the session a question about one step.</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="block" aria-labelledby="source-title">
+  <div class="wrap split">
+    <div class="split-copy">
+      <h2 id="source-title">Source-available. Runs on your machine.</h2>
+      <p class="lead">Free to use, modify and self-host. No account. No limits on cards or sessions.</p>
+      <ul class="checks">
+        <li>Cards, plans and sessions stay on your computer</li>
+        <li>The board listens on 127.0.0.1 only</li>
+        <li>Your own relay for remote access</li>
+      </ul>
+      <p class="license">License FSL-1.1-MIT: use it for anything except a competing product or service. Each version becomes MIT two years after release.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/tabline-dev/tabline">View on GitHub</a>
+        <a class="button button-ghost" href="https://github.com/tabline-dev/tabline#readme">Read the docs</a>
+      </div>
+    </div>
+    <figure class="window terminal-mock" role="img" aria-label="Installing Tabline: npm i -g tabline, then tabline board prints the board address on 127.0.0.1.">
+      <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="terminal-lines">
+        <p><span class="prompt">$</span> npm i -g tabline</p>
+        <p class="muted">added 1 package in 3s</p>
+        <p><span class="prompt">$</span> tabline board</p>
+        <p class="muted">Board: <span class="accent">http://127.0.0.1:4477</span></p>
+        <p class="muted">Open the link, add a folder, start a session.</p>
+        <p><span class="prompt">$</span> <span class="cursor"></span></p>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<section class="block" id="pricing" aria-labelledby="pricing-title">
+  <div class="wrap">
+    <div class="heading">
+      <h2 id="pricing-title">Free for you. Pay for our servers.</h2>
+      <p class="lead">Pro will pay for hosted services, not unlock features. Today everything is free.</p>
+    </div>
+    <div class="plans">
+      <article class="plan plan-free">
+        <h3>Free</h3>
+        <p class="price"><b>$0</b><span>forever</span></p>
+        <p class="plan-note">Everything that runs on your machine.</p>
+        <ul>
+          <li>Board, cards, plans, notes, files</li>
+          <li>Unlimited sessions in tmux</li>
+          <li>Dashboard, terminals, voice input</li>
+          <li>Mobile layout and QR pairing</li>
+          <li>Your own relay and Telegram bots</li>
+          <li>Pause at the usage limit</li>
+        </ul>
+        <a class="button button-primary" href="#install">Install</a>
+      </article>
+      <article class="plan">
+        <h3>Pro <span class="badge">Planned</span></h3>
+        <p class="price"><b>Price at launch</b><span>1, 3 or 12 months</span></p>
+        <p class="plan-note">We run the servers for you.</p>
+        <ul>
+          <li>Hosted relay, no server of your own</li>
+          <li>Push notifications to your phone</li>
+          <li>Cloud backup and sync</li>
+          <li>Several machines, one account</li>
+          <li>Hosted Telegram bot</li>
+        </ul>
+        <form class="signup" action="#" method="post">
+          <label class="visually-hidden" for="pro-email">Email for Pro news</label>
+          <input id="pro-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+          <button class="button" type="submit">Notify me</button>
+          <p class="signup-reply" role="status"></p>
+        </form>
+      </article>
+      <article class="plan">
+        <h3>Team <span class="badge">Coming soon</span></h3>
+        <p class="price"><b>Per seat</b><span>price later</span></p>
+        <p class="plan-note">For teams that share the work.</p>
+        <ul>
+          <li>Shared boards and cards</li>
+          <li>Roles</li>
+          <li>Log of agent actions</li>
+          <li>Launch policies</li>
+          <li>SSO</li>
+        </ul>
+        <form class="signup" action="#" method="post">
+          <label class="visually-hidden" for="team-email">Work email for Team news</label>
+          <input id="team-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required>
+          <button class="button" type="submit">I want Team</button>
+          <p class="signup-reply" role="status"></p>
+        </form>
+      </article>
+    </div>
+    <p class="promise">Features in Free will never become paid. If our hosting ever shuts down, you can run every hosted part yourself.</p>
+  </div>
+</section>
+
+<section class="block" id="faq" aria-labelledby="faq-title">
+  <div class="wrap faq">
+    <h2 id="faq-title">Questions</h2>
+    <div class="faq-list">
+      <details open><summary>Do I need an account?</summary><p>No. The board runs locally without one. An account will only be needed for hosted services.</p></details>
+      <details><summary>Where do my code and data live?</summary><p>On your machine. The board listens on 127.0.0.1. A relay only forwards traffic to devices you paired.</p></details>
+      <details><summary>Does it work offline?</summary><p>The board does. Claude Code still needs its own connection, and remote access needs the internet.</p></details>
+      <details><summary>How is it different from Claude Code Desktop and agent view?</summary><p>There a task and a session are one thing. Here the plan lives on a card and outlasts the sessions working on it.</p></details>
+      <details><summary>What does source-available mean here?</summary><p>The code is public under FSL-1.1-MIT. Use, change and self-host it freely; just do not sell it as a competing product or service. Every version turns MIT two years after release.</p></details>
+      <details><summary>What if your hosting shuts down?</summary><p>Everything local keeps working. Every hosted part can run on your own server.</p></details>
+      <details><summary>Is Tabline made by Anthropic?</summary><p>No. Tabline is an independent project, not affiliated with Anthropic.</p></details>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="24" height="24"><span>Tabline</span></a>
+      <p>A board for many Claude Code sessions, with a plan for every task.</p>
+    </div>
+    <nav aria-label="Product"><h2>Product</h2><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="https://github.com/tabline-dev/tabline#readme">Docs</a></nav>
+    <nav aria-label="Project"><h2>Project</h2><a href="https://github.com/tabline-dev/tabline">GitHub</a><a href="https://github.com/tabline-dev/tabline/releases">Changelog</a><a href="https://github.com/tabline-dev/tabline/issues">Contact</a></nav>
+    <nav aria-label="Legal"><h2>Legal</h2><a href="https://github.com/tabline-dev/tabline/blob/main/LICENSE">License</a><a href="#terms">Terms of service</a><a href="#privacy">Privacy</a></nav>
+  </div>
+  <div class="wrap footer-bottom">
+    <p>FSL-1.1-MIT. Tabline is an independent project, not affiliated with Anthropic. Claude and Claude Code are trademarks of Anthropic.</p>
+  </div>
+</footer>
+</body>
+</html>
