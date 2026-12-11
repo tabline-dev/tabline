@@ -1,15 +1,18 @@
 import {
   addTelegramBot,
+  attachSessionToCard,
   bindTelegramBot,
+  createCard,
   databasePath,
   ensureProject,
   getSession,
   openDatabase,
   recordSession,
   telegramBotOfSession,
+  updateCard,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { releaseSessionBot } from '../../src/telegram/session-bot.ts';
+import { botSessionNameOf, releaseSessionBot } from '../../src/telegram/session-bot.ts';
 import { telegramChannel } from '../../src/telegram/telegram-channel.ts';
 import { tempFolder } from '../temp-folder.ts';
 
@@ -55,5 +58,34 @@ describe('releaseSessionBot', () => {
     const db = sessionWithArgs(['--channels', telegramChannel]);
     expect(releaseSessionBot(db, sessionId, '7000000001')).toBeNull();
     expect(getSession(db, sessionId).claudeArgs).toEqual([]);
+  });
+});
+
+describe('botSessionNameOf', () => {
+  it('names the bot after the card of the session, and follows a renamed card', () => {
+    const db = sessionWithArgs([]);
+    db.prepare("UPDATE session SET title = 'Claude summary', title_kind = 'ai-title'").run();
+    const { projectId } = getSession(db, sessionId);
+    const card = createCard(db, { projectId, title: 'test', createdBy: 'user' });
+    attachSessionToCard(db, sessionId, card.id);
+    expect(botSessionNameOf(db, sessionId)).toBe('test');
+    updateCard(db, card.id, { title: 'renamed' });
+    expect(botSessionNameOf(db, sessionId)).toBe('renamed');
+  });
+
+  it('names the bot after the session title when the session has no card', () => {
+    const db = sessionWithArgs([]);
+    db.prepare("UPDATE session SET title = 'My session', title_kind = 'custom-title'").run();
+    expect(botSessionNameOf(db, sessionId)).toBe('My session');
+  });
+
+  it('falls back to the folder name only when the session has no title and no card', () => {
+    const db = sessionWithArgs([]);
+    expect(botSessionNameOf(db, sessionId)).toBe('app');
+  });
+
+  it('has no name for a session it does not know', () => {
+    const db = sessionWithArgs([]);
+    expect(botSessionNameOf(db, 'missing')).toBeNull();
   });
 });

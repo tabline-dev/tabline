@@ -1,5 +1,5 @@
-import { basename } from 'node:path';
 import {
+  getCard,
   getLaunchProfile,
   getProject,
   getSession,
@@ -36,7 +36,11 @@ import {
   findSessionCopies,
   paneShowsTarget,
 } from './session-copies.ts';
-import { releaseSessionBot } from './telegram/session-bot.ts';
+import {
+  botDisplayNameOf,
+  botDisplayNameOfSession,
+  releaseSessionBot,
+} from './telegram/session-bot.ts';
 import { hasTelegramChannel, withTelegramChannel } from './telegram/telegram-channel.ts';
 import {
   closeDeadBoardSession,
@@ -156,7 +160,7 @@ interface TelegramOfLaunch {
 async function telegramOfResume(
   context: RouteContext,
   session: Session,
-  folder: string,
+  cardId: number | null,
 ): Promise<TelegramOfLaunch> {
   const storedArgs = session.claudeArgs ?? [];
   const stateDir = context.bots.stateDirOfSession(session.id);
@@ -169,7 +173,10 @@ async function telegramOfResume(
   ) {
     return { claudeArgs: storedArgs };
   }
-  const giving = await context.bots.giveToSession(session.id, session.title ?? basename(folder));
+  const giving = await context.bots.giveToSession(
+    session.id,
+    botDisplayNameOfSession(context.db, session, cardId),
+  );
   if (giving.kind === 'failed') return { claudeArgs: storedArgs, telegramNotice: giving.notice };
   if (giving.kind === 'none') return { claudeArgs: storedArgs };
   const claudeArgs = withTelegramChannel(storedArgs);
@@ -188,7 +195,7 @@ async function launchResumed(
 ): Promise<RouteResult> {
   refuseTourSession(context.db, session.id);
   const folder = session.cwd ?? getProject(context.db, session.projectId).path;
-  const telegram = await telegramOfResume(context, session, folder);
+  const telegram = await telegramOfResume(context, session, cardId);
   const name = await launchInTmux(context, {
     cwd: folder,
     cardId,
@@ -577,7 +584,16 @@ export function startCardSession(
     const launchName = newBoardSessionName();
     const telegram = hasTelegramChannel(profile?.args ?? [])
       ? { claudeArgs, given: null }
-      : await telegramOfNewSession(context, launchName, cwd, claudeArgs);
+      : await telegramOfNewSession(
+          context,
+          launchName,
+          botDisplayNameOf({
+            cardTitle: getCard(context.db, cardId).title,
+            sessionTitle: null,
+            folder: cwd,
+          }),
+          claudeArgs,
+        );
     let name: string;
     try {
       name = await launchInTmux(context, {
@@ -606,10 +622,10 @@ interface TelegramOfNewSession extends TelegramOfLaunch {
 async function telegramOfNewSession(
   context: RouteContext,
   launchName: string,
-  cwd: string,
+  displayName: string,
   claudeArgs: readonly string[],
 ): Promise<TelegramOfNewSession> {
-  const giving = await context.bots.reserveForLaunch(launchName, basename(cwd));
+  const giving = await context.bots.reserveForLaunch(launchName, displayName);
   if (giving.kind === 'given') {
     return { claudeArgs: withTelegramChannel(claudeArgs), given: giving };
   }

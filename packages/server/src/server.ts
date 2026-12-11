@@ -2,7 +2,6 @@ import { appendFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { homedir, hostname } from 'node:os';
-import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +19,6 @@ import {
   databasePath,
   ensureSchemaNotNewer,
   errorLogPath,
-  getProject,
   getSession,
   InvalidSessionIcon,
   LaunchProfileNotFound,
@@ -100,6 +98,7 @@ import {
   type ProfileUpdater,
   profileHooksOf,
 } from './telegram/profile-updater.ts';
+import { botSessionNameOf } from './telegram/session-bot.ts';
 import {
   createTelegramAccount,
   defaultSessionCheckWaitMs,
@@ -287,7 +286,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     run: bots.runBotFather,
     busyUntil: bots.busyUntil,
     isReady: bots.isReady,
-    sessionNameOf: (sessionId) => sessionNameOf(db, sessionId),
+    sessionNameOf: (sessionId) => botSessionNameOf(db, sessionId),
     logFailure: (error) => {
       logFailure(options.home, error);
     },
@@ -402,15 +401,6 @@ const connectThroughTeleproto: TelegramConnector = async (credentials, session, 
   const { connectTeleproto } = await import('./telegram/teleproto-connection.ts');
   return connectTeleproto(credentials, session, proxy);
 };
-
-function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {
-  try {
-    const session = getSession(db, sessionId);
-    return session.title ?? basename(session.cwd ?? getProject(db, session.projectId).path);
-  } catch {
-    return null;
-  }
-}
 
 function startBoardHeartbeat(home: string): () => void {
   const beat = () => {

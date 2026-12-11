@@ -201,6 +201,27 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     ]);
   });
 
+  it('names the bot of a new session after its card, not its folder', async () => {
+    const board = await boardWithBots();
+    await startNewSession(board);
+    await board.launchSeen();
+    const reserved = board.server.seed
+      .prepare('SELECT username FROM telegram_bot WHERE reserved_for IS NOT NULL')
+      .get() as { username: string };
+    expect(board.botFather.bots.get(reserved.username)?.name).toBe('Fix login');
+  });
+
+  it('names the bot given at resume after the card of the session', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, []);
+    await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    await board.launchSeen();
+    const bot = telegramBotOfSession(board.server.seed, sessionId);
+    expect(board.botFather.bots.get(bot?.username ?? '')?.name).toBe('Fix login');
+  });
+
   it('creates a spare bot after the board starts signed in and another after a give-out', async () => {
     const board = await boardWithBots();
     await waitFor(() => countTelegramBots(board.server.seed) === 1);

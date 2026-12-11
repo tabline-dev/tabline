@@ -1,10 +1,14 @@
+import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   bindTelegramBot,
+  getCard,
+  getProject,
   getSession,
   inTransaction,
   releaseTelegramBotOfSession,
   replaceClaudeArgs,
+  type Session,
   type TelegramBot,
   telegramBotOfSession,
   telegramBotWithId,
@@ -47,4 +51,38 @@ export function bindLaunchedBot(
     if (bound !== null && predecessorId !== null) dropTelegramChannel(db, predecessorId);
     return bound;
   });
+}
+
+export interface BotNameSources {
+  readonly cardTitle: string | null;
+  readonly sessionTitle: string | null;
+  readonly folder: string;
+}
+
+export function botDisplayNameOf(sources: BotNameSources): string {
+  const cardTitle = sources.cardTitle?.trim() ?? '';
+  if (cardTitle !== '') return cardTitle;
+  const sessionTitle = sources.sessionTitle?.trim() ?? '';
+  if (sessionTitle !== '') return sessionTitle;
+  return basename(sources.folder);
+}
+
+export function botDisplayNameOfSession(
+  db: DatabaseSync,
+  session: Session,
+  cardId: number | null = session.cardId,
+): string {
+  return botDisplayNameOf({
+    cardTitle: cardId === null ? null : getCard(db, cardId).title,
+    sessionTitle: session.title,
+    folder: session.cwd ?? getProject(db, session.projectId).path,
+  });
+}
+
+export function botSessionNameOf(db: DatabaseSync, sessionId: string): string | null {
+  try {
+    return botDisplayNameOfSession(db, getSession(db, sessionId));
+  } catch {
+    return null;
+  }
 }
