@@ -78,4 +78,26 @@ describe('launchArgsFromCommandLine', () => {
   ])('stores nothing for %s', (_name, commandLine) => {
     expect(launchArgsFromCommandLine(commandLine)).toBeNull();
   });
+
+  it('leaves out the arguments a launch profile added once, keeping a repeat the board added', () => {
+    const profileArgs = ['--channels', 'plugin:telegram@official', '--unknown-to-board'];
+    expect(
+      launchArgsFromCommandLine(
+        [
+          'claude',
+          '--channels',
+          'plugin:telegram@official',
+          '--unknown-to-board',
+          '--resume',
+          id,
+          '--model',
+          'opus',
+        ],
+        profileArgs,
+      ),
+    ).toEqual(['--model', 'opus']);
+    expect(launchArgsFromCommandLine(['claude', '--verbose', '--verbose'], ['--verbose'])).toEqual([
+      '--verbose',
+    ]);
+  });
 });

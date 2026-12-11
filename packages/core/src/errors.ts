@@ -415,3 +415,19 @@ export class AccountFileInvalid extends TrackerError {
     this.path = path;
   }
 }
+
+export class LaunchProfileNotFound extends TrackerError {
+  constructor(reference: number | string) {
+    super(
+      typeof reference === 'number'
+        ? `Launch profile ${String(reference)} does not exist`
+        : `No launch profile named ${reference}`,
+    );
+  }
+}
+
+export class LaunchProfileNameTaken extends TrackerError {
+  constructor(name: string) {
+    super(`A launch profile named ${name} already exists`);
+  }
+}

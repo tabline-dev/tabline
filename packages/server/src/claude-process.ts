@@ -197,14 +197,15 @@ export function isClaudeOfUser(table: ProcessTable, entry: ProcessEntry | null):
 export function resumedSessionOf(commandLine: readonly string[]): string | null {
   if (!isClaudeCommandLine(commandLine)) return null;
   const args = claudeArgumentsOf(commandLine) ?? [];
+  let resumed: string | null = null;
   for (const [index, argument] of args.entries()) {
-    if (argument.startsWith('--resume=')) return nonEmpty(argument.slice('--resume='.length));
+    if (argument.startsWith('--resume=')) resumed = nonEmpty(argument.slice('--resume='.length));
     if (argument === '--resume' || argument === '-r') {
       const next = args[index + 1];
-      return next === undefined || next.startsWith('-') ? null : next;
+      resumed = next === undefined || next.startsWith('-') ? null : next;
     }
   }
-  return null;
+  return resumed;
 }
 
 function nonEmpty(value: string): string | null {

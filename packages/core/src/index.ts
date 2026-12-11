@@ -80,6 +80,8 @@ export {
   DeviceNotFound,
   InvalidSessionIcon,
   LastPlanList,
+  LaunchProfileNameTaken,
+  LaunchProfileNotFound,
   NoteNotFound,
   PlanItemAlreadyDone,
   PlanItemNotFound,
@@ -115,6 +117,19 @@ export {
   UsageStillAtLimit,
 } from './errors.ts';
 export { type HandoffKey, recordHandoff, takeHandoff } from './handoff.ts';
+export {
+  createLaunchProfile,
+  deleteLaunchProfile,
+  getLaunchProfile,
+  launchProfileNamed,
+  launchProfileOfSession,
+  listLaunchProfiles,
+  recordLaunchedProfile,
+  sessionCountOfLaunchProfile,
+  sessionLaunchProfileId,
+  setSessionLaunchProfile,
+  updateLaunchProfile,
+} from './launch-profiles.ts';
 export { schemaVersion } from './migrations.ts';
 export { addNote, deleteNote, listNotes, noteOfRequest, restoreNote } from './notes.ts';
 export {

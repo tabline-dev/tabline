@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { LaunchProxy } from '@tracker/core';
+import type { LaunchProfile, LaunchProxy } from '@tracker/core';
+import { launchCommandOf } from './launch-command.ts';
 
 const execFileAsync = promisify(execFile);
 const tmuxTimeoutMs = 5000;
@@ -37,6 +38,7 @@ export interface Launch {
   readonly telegramStateDir?: string;
   readonly name?: string;
   readonly proxy?: LaunchProxy;
+  readonly profile?: LaunchProfile | null;
   readonly standIn?: StandInProgram;
 }
 
@@ -186,6 +188,7 @@ const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
   'TRK_SESSION_ID',
   'TRK_CLAUDE_ARGS',
   'TRK_LAUNCH_NAME',
+  'TRK_LAUNCH_PROFILE',
 ]);
 
 export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -217,10 +220,39 @@ interface LaunchPlan {
   readonly configure: readonly (readonly string[])[];
 }
 
+function programOf(profile: LaunchProfile | null, env: NodeJS.ProcessEnv): string {
+  if (profile === null) return env['TRK_CLAUDE'] ?? 'claude';
+  const command = launchCommandOf(profile.command, env);
+  if (!command.found) throw new LaunchFailure(command.problem);
+  return command.path;
+}
+
+function variableNameOf(assignment: string): string {
+  return assignment.slice(0, assignment.indexOf('='));
+}
+
+function assignmentsOf(environment: readonly string[]): string[] {
+  return environment.filter((entry, index) => index % 2 === 1);
+}
+
+function profileEnvironment(
+  profile: LaunchProfile | null,
+  boardEnvironment: readonly string[],
+): string[] {
+  if (profile === null) return [];
+  const boardNames = new Set(assignmentsOf(boardEnvironment).map(variableNameOf));
+  return [
+    ...Object.entries(profile.environment)
+      .filter(([name]) => !boardNames.has(name))
+      .map(([name, value]) => `${name}=${value}`),
+    `TRK_LAUNCH_PROFILE=${String(profile.id)}`,
+  ].flatMap((assignment) => ['-e', assignment]);
+}
+
 function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   if (!isDirectory(launch.cwd)) throw new FolderMissing(`Folder ${launch.cwd} does not exist`);
   const name = launch.name ?? newBoardSessionName();
-  const claude = env['TRK_CLAUDE'] ?? 'claude';
+  const profile = launch.standIn === undefined ? (launch.profile ?? null) : null;
   const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
   const argsEnv = [
     '-e',
@@ -234,11 +266,19 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       : ['-e', `TELEGRAM_STATE_DIR=${launch.telegramStateDir}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
   const command: readonly [string, ...string[]] = launch.standIn?.command ?? [
-    claude,
+    programOf(profile, env),
+    ...(profile?.args ?? []),
     ...resume,
     ...launch.claudeArgs,
   ];
   const standInEnv = (launch.standIn?.environment ?? []).flatMap((entry) => ['-e', entry]);
+  const boardEnv = [
+    ...cardEnv,
+    ...argsEnv,
+    ...telegramEnv,
+    ...proxyEnvironment(launch.proxy),
+    ...standInEnv,
+  ];
   return {
     name,
     claude: command[0],
@@ -249,11 +289,8 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
       name,
       '-c',
       launch.cwd.replaceAll('#', '##'),
-      ...cardEnv,
-      ...argsEnv,
-      ...telegramEnv,
-      ...proxyEnvironment(launch.proxy),
-      ...standInEnv,
+      ...profileEnvironment(profile, boardEnv),
+      ...boardEnv,
       '--',
       'env',
       '--',
@@ -494,14 +531,30 @@ function passwordHidden(url: string): string {
   return password === '' ? url : url.replace(`:${password}@`, ':••••@');
 }
 
-function withoutProxyPassword(error: unknown, launch: Launch): unknown {
-  if (launch.proxy?.kind !== 'through' || !(error instanceof Error)) return error;
-  const { url } = launch.proxy.proxy;
-  const hidden = passwordHidden(url);
-  if (hidden === url) return error;
-  const redacted = new Error(error.message.replaceAll(url, hidden));
+const hiddenValue = '••••';
+const shortestHiddenValue = 3;
+
+function secretsOf(launch: Launch): [string, string][] {
+  const proxySecret: [string, string][] = [];
+  if (launch.proxy?.kind === 'through') {
+    const { url } = launch.proxy.proxy;
+    const hidden = passwordHidden(url);
+    if (hidden !== url) proxySecret.push([url, hidden]);
+  }
+  const profileSecrets = Object.entries(launch.profile?.environment ?? {})
+    .filter(([, value]) => value.length >= shortestHiddenValue)
+    .map(([, value]): [string, string] => [value, hiddenValue]);
+  return [...proxySecret, ...profileSecrets];
+}
+
+function withoutSecrets(error: unknown, launch: Launch): unknown {
+  const secrets = secretsOf(launch);
+  if (secrets.length === 0 || !(error instanceof Error)) return error;
+  const hide = (text: string) =>
+    secrets.reduce((shown, [secret, hidden]) => shown.replaceAll(secret, hidden), text);
+  const redacted = new Error(hide(error.message));
   redacted.name = error.name;
-  redacted.stack = (error.stack ?? '').replaceAll(url, hidden);
+  redacted.stack = hide(error.stack ?? '');
   return redacted;
 }
 
@@ -510,7 +563,7 @@ export function launchSession(tmux: Tmux, launch: Launch, env: NodeJS.ProcessEnv
   try {
     tmux.run(plan.create);
   } catch (error) {
-    throw withoutProxyPassword(error, launch);
+    throw withoutSecrets(error, launch);
   }
   try {
     for (const command of plan.configure) tmux.run(command);
@@ -529,7 +582,7 @@ export async function launchSessionAsync(
   try {
     await tmux.runAsync(plan.create);
   } catch (error) {
-    throw withoutProxyPassword(error, launch);
+    throw withoutSecrets(error, launch);
   }
   try {
     for (const command of plan.configure) await tmux.runAsync(command);

@@ -28,9 +28,22 @@ function passesThroughTmux(argument: string): boolean {
   return !argument.endsWith(';');
 }
 
-export function launchArgsFromCommandLine(commandLine: readonly string[]): string[] | null {
+function withoutFirstRun(args: readonly string[], run: readonly string[]): readonly string[] {
+  if (run.length === 0) return args;
+  for (let start = 0; start + run.length <= args.length; start += 1) {
+    if (run.every((argument, offset) => args[start + offset] === argument)) {
+      return [...args.slice(0, start), ...args.slice(start + run.length)];
+    }
+  }
+  return args;
+}
+
+export function launchArgsFromCommandLine(
+  commandLine: readonly string[],
+  profileArgs: readonly string[] = [],
+): string[] | null {
   if (!isClaudeCommandLine(commandLine)) return null;
-  const args = claudeArgumentsOf(commandLine) ?? [];
+  const args = withoutFirstRun(claudeArgumentsOf(commandLine) ?? [], profileArgs);
   const kept: string[] = [];
   let index = 0;
   while (index < args.length) {

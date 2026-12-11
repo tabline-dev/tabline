@@ -266,6 +266,44 @@ export type LaunchProxy =
   | { readonly kind: 'off' }
   | { readonly kind: 'through'; readonly proxy: ProxySetting };
 
+export interface LaunchProfileFields {
+  readonly name: string;
+  readonly command: string;
+  readonly environment: Readonly<Record<string, string>>;
+  readonly args: readonly string[];
+}
+
+export interface LaunchProfile extends LaunchProfileFields {
+  readonly id: number;
+  readonly createdAt: string;
+}
+
+export interface LaunchProfileVariableView {
+  readonly name: string;
+  readonly value: string | null;
+}
+
+export interface LaunchProfileView {
+  readonly id: number;
+  readonly name: string;
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly environment: readonly LaunchProfileVariableView[];
+  readonly sessionCount: number;
+}
+
+export interface LaunchProfileChoice {
+  readonly id: number;
+  readonly name: string;
+}
+
+export interface SessionLaunchProfile {
+  readonly profileId: number | null;
+  readonly profiles: readonly LaunchProfileChoice[];
+  readonly running: boolean;
+  readonly appliesAfterRestart: boolean;
+}
+
 export interface ProxyView {
   readonly url: string;
   readonly noProxy: string;

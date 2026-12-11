@@ -3,11 +3,14 @@ import { join } from 'node:path';
 import {
   addNote,
   createCard,
+  createLaunchProfile,
   deleteNote,
   ensureProject,
   replaceClaudeArgs,
+  sessionLaunchProfileId,
   setCardStatus,
   setPlanItemDone,
+  setSessionLaunchProfile,
   userAuthor,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
@@ -150,6 +153,57 @@ describe('trk hook session-start', () => {
       });
       expect(result.status).toBe(0);
       expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'idle', claudeArgs: null });
+    },
+  );
+
+  it('records the launch profile a new launch carried', () => {
+    const sandbox = createSandbox();
+    const profileId = inDatabase(
+      sandbox,
+      (db) =>
+        createLaunchProfile(db, {
+          name: 'Issue',
+          command: 'claude-issue',
+          environment: {},
+          args: [],
+        }).id,
+    );
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_LAUNCH_PROFILE: String(profileId) },
+    });
+    expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(profileId);
+  });
+
+  it('keeps the profile chosen in the board when a running session starts again from a compaction', () => {
+    const sandbox = createSandbox();
+    const [issue, nomina] = inDatabase(sandbox, (db) => [
+      createLaunchProfile(db, { name: 'Issue', command: 'claude-issue', environment: {}, args: [] })
+        .id,
+      createLaunchProfile(db, {
+        name: 'Nomina',
+        command: 'claude-nomina',
+        environment: {},
+        args: [],
+      }).id,
+    ]);
+    const launched = { TRK_LAUNCH_PROFILE: String(issue) };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: launched });
+    inDatabase(sandbox, (db) => {
+      setSessionLaunchProfile(db, 's1', nomina);
+    });
+    sendHook(sandbox, 'session-start', 'session-start-compact', 's1', { env: launched });
+    expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(nomina);
+  });
+
+  it.each(['', 'x', '0', '99'])(
+    'starts the session on the Default profile from a TRK_LAUNCH_PROFILE of %j',
+    (value) => {
+      const sandbox = createSandbox();
+      const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+        env: { TRK_LAUNCH_PROFILE: value },
+      });
+      expect(result.status).toBe(0);
+      expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBeNull();
     },
   );
 

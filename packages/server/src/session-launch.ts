@@ -1,8 +1,11 @@
 import { basename } from 'node:path';
 import {
+  getLaunchProfile,
   getProject,
   getSession,
   isTracked,
+  type LaunchProfile,
+  launchProfileOfSession,
   launchProxyOf,
   type MachineAdoptionResult,
   pidRecordedByAnotherSession,
@@ -12,6 +15,7 @@ import {
   replaceClaudeArgs,
   type Session,
   type SessionProxyChoice,
+  setSessionLaunchProfile,
   setSessionProxyChoice,
   setTelegramDeclined,
   type TelegramBot,
@@ -186,6 +190,7 @@ async function launchResumed(
     resume: session.id,
     claudeArgs: telegram.claudeArgs,
     proxy: launchProxyOf(context.db, session.id),
+    profile: launchProfileOfSession(context.db, session.id),
     ...(telegram.telegramStateDir === undefined
       ? {}
       : { telegramStateDir: telegram.telegramStateDir }),
@@ -445,23 +450,52 @@ export async function sessionRunOf(context: RouteContext, sessionId: string): Pr
   };
 }
 
-export function restartWithNewProxy(
+function restartSession(
   context: RouteContext,
   sessionId: string,
+  unreadableRefusal: string,
 ): Promise<RouteResult> {
   requireTmux(context.env);
   refuseTourSession(context.db, sessionId);
   return context.launches.hold(sessionKey(sessionId), async () => {
     const found = await copiesOf(context, sessionId);
     const { session, claudeArgs } = launchFactsOf(context, found);
-    if (claudeArgs === null) {
-      throw new HttpError(
-        409,
-        'The board cannot tell how this session was started, so it cannot restart it with the new proxy',
-      );
-    }
+    if (claudeArgs === null) throw new HttpError(409, unreadableRefusal);
     await stopOriginals(context, originalsOf(found));
     return await launchResumed(context, session, session.cardId);
+  });
+}
+
+export function restartWithNewProxy(
+  context: RouteContext,
+  sessionId: string,
+): Promise<RouteResult> {
+  return restartSession(
+    context,
+    sessionId,
+    'The board cannot tell how this session was started, so it cannot restart it with the new proxy',
+  );
+}
+
+export function restartWithNewProfile(
+  context: RouteContext,
+  sessionId: string,
+): Promise<RouteResult> {
+  return restartSession(
+    context,
+    sessionId,
+    'The board cannot tell how this session was started, so it cannot restart it with the new launch profile',
+  );
+}
+
+export function saveSessionLaunchProfile(
+  context: RouteContext,
+  sessionId: string,
+  profileId: number | null,
+): Promise<void> {
+  return context.launches.hold(sessionKey(sessionId), () => {
+    setSessionLaunchProfile(context.db, sessionId, profileId);
+    return Promise.resolve();
   });
 }
 
@@ -471,10 +505,11 @@ function rememberArgsOfOriginal(
   pids: readonly number[],
 ): Session {
   if (context.processes.splitsArguments === true) return session;
+  const profileArgs = launchProfileOfSession(context.db, session.id)?.args ?? [];
   for (const pid of pids) {
     const entry = context.processes.read(pid);
     if (entry === null || !isClaudeOfUser(context.processes, entry)) continue;
-    const claudeArgs = launchArgsFromCommandLine(entry.commandLine);
+    const claudeArgs = launchArgsFromCommandLine(entry.commandLine, profileArgs);
     if (claudeArgs !== null) return rememberClaudeArgs(context.db, session.id, claudeArgs);
   }
   return session;
@@ -485,8 +520,11 @@ export function startCardSession(
   cardId: number,
   cwd: string,
   claudeArgs: readonly string[],
+  profileId: number | null = null,
 ): Promise<RouteResult> {
   requireTmux(context.env);
+  const profile: LaunchProfile | null =
+    profileId === null ? null : getLaunchProfile(context.db, profileId);
   return context.launches.hold(`card:${String(cardId)}`, async () => {
     const remembered = context.cardLaunches.get(cardId);
     if (remembered !== undefined) {
@@ -521,6 +559,7 @@ export function startCardSession(
         resume: null,
         claudeArgs: telegram.claudeArgs,
         proxy: launchProxyOf(context.db, null),
+        profile,
         ...(telegram.given === null ? {} : { telegramStateDir: telegram.given.stateDir }),
       });
     } catch (error) {
