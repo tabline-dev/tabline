@@ -280,7 +280,7 @@ const pathField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'P
 
 async function openNewSpace() {
   await userEvent.click(menuButton('All spaces'));
-  await userEvent.click(screen.getByRole('menuitem', { name: 'New space…' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'New space' }));
 }
 
 function renderAddProjectForm(onAdded = vi.fn(), onCancel = vi.fn()) {
@@ -342,7 +342,7 @@ describe('SpaceMenu', () => {
       'false',
       'true',
     ]);
-    expect(screen.getByRole('menuitem', { name: 'New space…' })).toBeDefined();
+    expect(screen.getByRole('menuitem', { name: 'New space' })).toBeDefined();
   });
 
   it('reports the chosen space and null for all spaces, closing the menu', async () => {
@@ -385,10 +385,22 @@ describe('SpaceMenu', () => {
     await userEvent.keyboard('{ArrowDown}');
     expect(document.activeElement?.textContent).toBe('alpha');
     await userEvent.keyboard('{ArrowUp}{ArrowUp}');
-    expect(document.activeElement?.textContent).toBe('New space…');
+    expect(document.activeElement?.textContent).toBe('New space');
   });
 
-  it('creates a space from New space… and switches to it', async () => {
+  it('draws New space as the same tab as New list and New session, above the spaces', async () => {
+    render(<SpaceMenu spaces={spaces} spaceId={null} onChange={vi.fn()} />);
+    await userEvent.click(menuButton('All spaces'));
+    const newSpace = screen.getByRole('menuitem', { name: 'New space' });
+    expect(newSpace.classList.contains('picker-new-session')).toBe(true);
+    expect(newSpace.classList.contains('plan-list-new')).toBe(true);
+    expect(newSpace.querySelector('svg')).not.toBeNull();
+    expect(newSpace.compareDocumentPosition(screen.getAllByRole('menuitemradio')[0] as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it('creates a space from New space and switches to it', async () => {
     createSpace.mockResolvedValue({ id: 9, name: 'gamma', folders: ['/g'], createdAt: '' });
     const onChange = vi.fn();
     render(<SpaceMenu spaces={spaces} spaceId={null} onChange={onChange} />);

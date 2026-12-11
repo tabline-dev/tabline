@@ -1,6 +1,7 @@
 import type { Space } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { moveFocusWithin } from '../menu-focus.ts';
+import { NewItemTab } from './NewItemTab.tsx';
 import { SpaceForm } from './SpaceForm.tsx';
 
 type MenuState = 'closed' | 'choosing' | 'adding';
@@ -21,7 +22,7 @@ export function SpaceMenu({ spaces, spaceId, onChange }: SpaceMenuProps) {
   const currentName = spaces.find((space) => space.id === spaceId)?.name ?? allSpacesName;
   useEffect(() => {
     if (state === 'choosing')
-      menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+      menu.current?.querySelector<HTMLElement>('[role="menuitemradio"]')?.focus();
   }, [state]);
   useEffect(() => {
     if (state === 'closed') return;
@@ -68,7 +69,7 @@ export function SpaceMenu({ spaces, spaceId, onChange }: SpaceMenuProps) {
           ref={menu}
           role="menu"
           aria-label="Spaces"
-          className="space-menu-popup"
+          className="space-menu-frame"
           tabIndex={-1}
           onBlur={(event) => {
             const next = event.relatedTarget;
@@ -87,30 +88,28 @@ export function SpaceMenu({ spaces, spaceId, onChange }: SpaceMenuProps) {
             }
           }}
         >
-          {options.map((option) => (
-            <button
-              key={option.id ?? 'all'}
-              type="button"
-              role="menuitemradio"
-              aria-checked={option.id === spaceId}
-              tabIndex={-1}
-              onClick={() => {
-                choose(option.id);
-              }}
-            >
-              {option.name}
-            </button>
-          ))}
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
+          <NewItemTab
+            label="New space"
+            onChoose={() => {
               setState('adding');
             }}
-          >
-            New space…
-          </button>
+          />
+          <div className="space-menu-popup">
+            {options.map((option) => (
+              <button
+                key={option.id ?? 'all'}
+                type="button"
+                role="menuitemradio"
+                aria-checked={option.id === spaceId}
+                tabIndex={-1}
+                onClick={() => {
+                  choose(option.id);
+                }}
+              >
+                {option.name}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {state === 'adding' && (

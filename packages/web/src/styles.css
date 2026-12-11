@@ -3099,6 +3099,17 @@ button.status-item:hover {
   position: relative;
 }
 
+.space-menu-frame {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  outline: none;
+}
+
 .space-menu-popup {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -3114,6 +3125,11 @@ button.status-item:hover {
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
   font-size: 1rem;
   color: var(--text);
+}
+
+.space-menu-frame > .space-menu-popup {
+  position: static;
+  border-top-left-radius: 0;
 }
 
 .space-menu-popup [role^="menuitem"] {
@@ -3139,13 +3155,6 @@ button.status-item:hover {
   content: "✓";
   position: absolute;
   left: 8px;
-}
-
-.space-menu-popup [role="menuitem"] {
-  margin-top: 4px;
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 4px 4px;
-  color: var(--muted);
 }
 
 .add-project {
@@ -4172,7 +4181,8 @@ button.status-item:hover {
   border-top-left-radius: 0;
 }
 
-.plan-list-popup-frame > .plan-list-new {
+.plan-list-popup-frame > .plan-list-new,
+.space-menu-frame > .plan-list-new {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -6891,7 +6901,8 @@ button.compose-send-outline:focus-visible {
     height: 44px;
   }
 
-  .plan-list-popup-frame > .plan-list-new {
+  .plan-list-popup-frame > .plan-list-new,
+  .space-menu-frame > .plan-list-new {
     min-height: 44px;
   }
 

@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { LineIcon } from './LineIcon.tsx';
+import { NewItemTab } from './NewItemTab.tsx';
 
 export interface PlanListMenuProps {
   readonly lists: readonly PlanList[];
@@ -112,14 +113,6 @@ function CheckMark() {
         strokeLinejoin="round"
       />
     </svg>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <LineIcon className="plan-list-new-icon" size={14}>
-      <path d="M12 5v14M5 12h14" />
-    </LineIcon>
   );
 }
 
@@ -475,16 +468,7 @@ export function PlanListMenu({
           tabIndex={-1}
           onKeyDown={onMenuKey}
         >
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className="picker-new-session plan-list-new"
-            onClick={startAddingList}
-          >
-            <PlusIcon />
-            New list
-          </button>
+          <NewItemTab label="New list" onChoose={startAddingList} />
           <div className="pane-menu-popup plan-list-popup">{lists.map(rowOf)}</div>
         </div>
       )}
