@@ -1,6 +1,6 @@
 import type { StepStatus } from '@tracker/core/step-status';
 import type { CardSummary, SessionSummary, UsageSnapshot } from '@tracker/core/types';
-import { type ReactNode, useId, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useAction } from '../api/use-action.ts';
 import { singleLine } from '../single-line.ts';
 import { questionOf, waitingSessionsWithoutCard } from '../workbench/attention.ts';
@@ -14,14 +14,19 @@ import {
   dashboardPeriodSetting,
   dashboardPeriods,
   dashboardSectionsOf,
+  doneHeadlineOf,
   doneInPeriod,
+  type Headline,
+  headlineTextOf,
   nothingCheckedTexts,
   nothingDoneTexts,
   nothingWorkedTexts,
+  rowsWithinLimit,
   type StepProgress,
   stepProgressOf,
+  upNextHeadlineOf,
 } from '../workbench/dashboard.ts';
-import type { DashboardWidgetId } from '../workbench/dashboard-order.ts';
+import { type DashboardWidgetId, dashboardWidgetTitles } from '../workbench/dashboard-order.ts';
 import { type GroupName, groupTitles } from '../workbench/groups.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
@@ -62,71 +67,131 @@ interface WorkItem {
   readonly open: () => void;
 }
 
-function WidgetIcon({ children }: { readonly children: ReactNode }) {
+function Widget({
+  frame,
+  children,
+}: {
+  readonly frame: WidgetFrame;
+  readonly children: ReactNode;
+}) {
   return (
-    <LineIcon className="widget-icon" size={16}>
-      {children}
+    <section
+      id={`dashboard-${frame.widget}`}
+      data-widget-id={frame.widget}
+      className={`widget${frame.dragged ? ' widget-dragged' : ''}`}
+      aria-label={dashboardWidgetTitles[frame.widget]}
+    >
+      {frame.grip}
+      <div className="widget-body">{children}</div>
+    </section>
+  );
+}
+
+function ChevronIcon() {
+  return (
+    <LineIcon className="dashboard-row-chevron" size={16}>
+      <path d="m9 6 6 6-6 6" />
     </LineIcon>
   );
 }
 
-const needsYouIcon = (
-  <WidgetIcon>
-    <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15Z" />
-    <path d="M10 21h4" />
-  </WidgetIcon>
-);
-
-const upNextIcon = (
-  <WidgetIcon>
-    <path d="M4 12h14" />
-    <path d="m13 6 6 6-6 6" />
-  </WidgetIcon>
-);
-
-const doneIcon = (
-  <WidgetIcon>
-    <circle cx="12" cy="12" r="8.5" />
-    <path d="m8.5 12.5 2.5 2.5 4.5-5" />
-  </WidgetIcon>
-);
-
-const usageIcon = (
-  <WidgetIcon>
-    <path d="M4 18a8 8 0 1 1 16 0" />
-    <path d="m12 18 4-5" />
-  </WidgetIcon>
-);
-
-function Widget({
-  frame,
-  title,
-  icon,
+function DashboardRow({
+  name,
+  lead,
+  headline,
+  headlineTail = null,
+  tag,
+  toggleLabel,
+  onOpen,
   children,
 }: {
-  readonly frame: WidgetFrame;
-  readonly title: string;
-  readonly icon: ReactNode;
+  readonly name: string;
+  readonly lead?: ReactNode;
+  readonly headline: string;
+  readonly headlineTail?: string | null;
+  readonly tag?: ReactNode;
+  readonly toggleLabel: string;
+  readonly onOpen: () => void;
   readonly children: ReactNode;
 }) {
-  const id = `dashboard-${frame.widget}`;
-  const headingId = `${id}-heading`;
+  const [expanded, setExpanded] = useState(false);
+  const bodyId = useId();
   return (
-    <section
-      id={id}
-      data-widget-id={frame.widget}
-      className={`widget${frame.dragged ? ' widget-dragged' : ''}`}
-      aria-labelledby={headingId}
-    >
-      <div className="widget-header">
-        {icon}
-        <h2 id={headingId} className="widget-title">
-          {title}
-        </h2>
-        {frame.grip}
+    <li className={`dashboard-row${expanded ? ' dashboard-row-expanded' : ''}`}>
+      <div className="dashboard-row-head">
+        {lead}
+        <button type="button" className="dashboard-row-name" onClick={onOpen}>
+          {name}
+        </button>
+        <button
+          type="button"
+          className="dashboard-row-toggle"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          aria-label={toggleLabel}
+          onClick={() => {
+            setExpanded(!expanded);
+          }}
+        >
+          <span className="dashboard-row-headline">{headline}</span>
+          {headlineTail !== null && (
+            <span className="dashboard-row-tail">{`, ${headlineTail}`}</span>
+          )}
+          {tag}
+          <ChevronIcon />
+        </button>
       </div>
-      <div className="widget-body">{children}</div>
-    </section>
+      {expanded && (
+        <div id={bodyId} className="dashboard-row-body">
+          {children}
+        </div>
+      )}
+    </li>
+  );
+}
+
+function DashboardRows<Row>({
+  rows,
+  keyOf,
+  renderRow,
+}: {
+  readonly rows: readonly Row[];
+  readonly keyOf: (row: Row) => string;
+  readonly renderRow: (row: Row) => ReactNode;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  const revealedFrom = useRef<number | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const { shown, hiddenCount } = rowsWithinLimit(rows, showAll);
+
+  useEffect(() => {
+    if (revealedFrom.current === null) return;
+    list.current
+      ?.querySelectorAll<HTMLElement>('.dashboard-row-name')
+      [revealedFrom.current]?.focus();
+    revealedFrom.current = null;
+  });
+
+  return (
+    <>
+      <ul ref={list} className="dashboard-rows">
+        {shown.map((row) => (
+          <Fragment key={keyOf(row)}>{renderRow(row)}</Fragment>
+        ))}
+      </ul>
+      {hiddenCount > 0 && (
+        <button
+          type="button"
+          className="dashboard-show-more"
+          onClick={() => {
+            revealedFrom.current = shown.length;
+            setShowAll(true);
+          }}
+        >
+          {`Show ${String(hiddenCount)} more`}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -215,7 +280,15 @@ function StoryOf({ story }: { readonly story: CardStory }) {
   return <PlanBlocks plan={story.plan} />;
 }
 
-function WorkCard({ item, disabled }: { readonly item: WorkItem; readonly disabled: boolean }) {
+function WorkCard({
+  item,
+  disabled,
+  titled = true,
+}: {
+  readonly item: WorkItem;
+  readonly disabled: boolean;
+  readonly titled?: boolean;
+}) {
   const id = useId();
   const contextId = `${id}-context`;
   const detailsId = `${id}-details`;
@@ -236,10 +309,12 @@ function WorkCard({ item, disabled }: { readonly item: WorkItem; readonly disabl
           </span>
           <StatePill group={item.group} />
         </span>
-        <span className="work-card-title">
-          <SessionIcon icon={item.icon} />
-          {item.title}
-        </span>
+        {titled && (
+          <span className="work-card-title">
+            <SessionIcon icon={item.icon} />
+            {item.title}
+          </span>
+        )}
         <span id={detailsId} className="work-card-details">
           {item.message !== null && (
             <span className="work-card-message">{singleLine(item.message)}</span>
@@ -293,7 +368,7 @@ function NeedsYouWidget({
   readonly error: string | null;
 }) {
   return (
-    <Widget frame={frame} title="Needs you" icon={needsYouIcon}>
+    <Widget frame={frame}>
       <WorkGrid items={items} disabled={pending} />
       {error !== null && (
         <p role="alert" className="error">
@@ -331,36 +406,12 @@ function PeriodFilter({
   );
 }
 
-function stepCountText(count: number): string {
-  return `${String(count)} ${count === 1 ? 'step' : 'steps'}`;
-}
-
-function DoneCardItem({
-  done,
-  onOpenCard,
-}: {
-  readonly done: DoneCard;
-  readonly onOpenCard: (cardId: number) => void;
-}) {
+function DoneSteps({ done }: { readonly done: DoneCard }) {
   const [expanded, setExpanded] = useState(false);
-  const { card } = done.summary;
   const shownSteps = expanded ? done.steps : done.steps.slice(0, shownStepLimit);
   const hiddenCount = done.steps.length - shownSteps.length;
   return (
-    <li className="dashboard-done">
-      <div className="dashboard-done-header">
-        <button
-          type="button"
-          className="dashboard-done-title"
-          onClick={() => {
-            onOpenCard(card.id);
-          }}
-        >
-          {card.title}
-        </button>
-        <span className="dashboard-done-count">{stepCountText(done.steps.length)}</span>
-        {done.cardFinished && <span className="dashboard-finished">Card finished</span>}
-      </div>
+    <>
       <ul className="dashboard-steps">
         {shownSteps.map((step) => (
           <li key={step.id} className="dashboard-step">
@@ -379,8 +430,13 @@ function DoneCardItem({
           {`and ${String(hiddenCount)} more`}
         </button>
       )}
-    </li>
+    </>
   );
+}
+
+function doneToggleLabel(done: DoneCard): string {
+  const label = `${done.summary.card.title}, ${doneHeadlineOf(done.steps.length)}`;
+  return done.cardFinished ? `${label}, card finished` : label;
 }
 
 function DoneWidget({
@@ -398,19 +454,27 @@ function DoneWidget({
 }) {
   const doneCards = doneInPeriod(cards, period, now);
   return (
-    <Widget frame={frame} title="Done" icon={doneIcon}>
+    <Widget frame={frame}>
       {doneCards.length === 0 ? (
         <EmptyLine>{nothingDoneTexts[period]}</EmptyLine>
       ) : (
-        <ul className="dashboard-done-list">
-          {doneCards.map((done) => (
-            <DoneCardItem
-              key={`${period}-${String(done.summary.card.id)}`}
-              done={done}
-              onOpenCard={onOpenCard}
-            />
-          ))}
-        </ul>
+        <DashboardRows
+          rows={doneCards}
+          keyOf={(done) => `${period}-${String(done.summary.card.id)}`}
+          renderRow={(done) => (
+            <DashboardRow
+              name={done.summary.card.title}
+              headline={doneHeadlineOf(done.steps.length)}
+              tag={done.cardFinished && <span className="dashboard-finished">Card finished</span>}
+              toggleLabel={doneToggleLabel(done)}
+              onOpen={() => {
+                onOpenCard(done.summary.card.id);
+              }}
+            >
+              <DoneSteps done={done} />
+            </DashboardRow>
+          )}
+        />
       )}
     </Widget>
   );
@@ -426,7 +490,7 @@ function UsageWidget({
   readonly now: number;
 }) {
   return (
-    <Widget frame={frame} title="Usage" icon={usageIcon}>
+    <Widget frame={frame}>
       <UsageBars usage={usage} now={now} />
     </Widget>
   );
@@ -481,18 +545,49 @@ function upNextEmptyText(
   return othersNeedYou ? 'Nothing else is open.' : 'No active cards.';
 }
 
+interface UpNextRow {
+  readonly item: WorkItem;
+  readonly headline: Headline;
+}
+
 function UpNextWidget({
   frame,
-  items,
+  rows,
   emptyText,
 }: {
   readonly frame: WidgetFrame;
-  readonly items: readonly WorkItem[];
+  readonly rows: readonly UpNextRow[];
   readonly emptyText: string;
 }) {
   return (
-    <Widget frame={frame} title="Up next" icon={upNextIcon}>
-      {items.length === 0 ? <EmptyLine>{emptyText}</EmptyLine> : <WorkGrid items={items} />}
+    <Widget frame={frame}>
+      {rows.length === 0 ? (
+        <EmptyLine>{emptyText}</EmptyLine>
+      ) : (
+        <DashboardRows
+          rows={rows}
+          keyOf={(row) => row.item.key}
+          renderRow={({ item, headline }) => (
+            <DashboardRow
+              name={item.title}
+              lead={
+                <>
+                  <SessionIndicator group={item.group} />
+                  <SessionIcon icon={item.icon} />
+                </>
+              }
+              headline={headline.text}
+              headlineTail={headline.tail}
+              toggleLabel={`${item.title}, ${groupStateNames[item.group]}, ${headlineTextOf(headline)}`}
+              onOpen={item.open}
+            >
+              <ul className="work-grid dashboard-row-tile">
+                <WorkCard item={item} disabled={false} titled={false} />
+              </ul>
+            </DashboardRow>
+          )}
+        />
+      )}
     </Widget>
   );
 }
@@ -545,16 +640,17 @@ export function DashboardView({ cards, sessions, usage, onOpenCard }: DashboardV
       },
     })),
   ];
-  const upNextItems = sections.upNext.map((summary) =>
-    workItemOfCard(summary, storyOfCard(summary, period, now), onOpenCard),
-  );
+  const upNextRows = sections.upNext.map((summary) => ({
+    item: workItemOfCard(summary, storyOfCard(summary, period, now), onOpenCard),
+    headline: upNextHeadlineOf(summary),
+  }));
   const renderers: (readonly [DashboardWidgetId, WidgetRenderer])[] = [
     [
       'up-next',
       (frame) => (
         <UpNextWidget
           frame={frame}
-          items={upNextItems}
+          rows={upNextRows}
           emptyText={upNextEmptyText(period, activeCount, waitingItems.length > 0)}
         />
       ),

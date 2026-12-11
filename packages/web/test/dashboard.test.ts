@@ -3,11 +3,16 @@ import { describe, expect, it } from 'vitest';
 import {
   cardStepsOf,
   type DashboardPeriod,
+  dashboardRowLimit,
   dashboardSectionsOf,
+  doneHeadlineOf,
   doneInPeriod,
+  headlineTextOf,
   parseDashboardPeriod,
   periodBoundsOf,
+  rowsWithinLimit,
   stepProgressOf,
+  upNextHeadlineOf,
   workedInPeriod,
 } from '../src/workbench/dashboard.ts';
 import { summaryOf } from './card-summaries.ts';
@@ -320,5 +325,73 @@ describe('stepProgressOf', () => {
 
   it('gives no progress to a card without a plan', () => {
     expect(stepProgressOf(summaryOf(1))).toBeNull();
+  });
+});
+
+describe('rowsWithinLimit', () => {
+  const rows = [1, 2, 3, 4, 5, 6, 7, 8];
+
+  it('shows five rows and counts the rest', () => {
+    expect(dashboardRowLimit).toBe(5);
+    expect(rowsWithinLimit(rows, false)).toEqual({ shown: [1, 2, 3, 4, 5], hiddenCount: 3 });
+  });
+
+  it('shows every row once the rest is asked for', () => {
+    expect(rowsWithinLimit(rows, true)).toEqual({ shown: rows, hiddenCount: 0 });
+  });
+
+  it('hides nothing when the rows fit', () => {
+    expect(rowsWithinLimit([1, 2, 3, 4, 5], false)).toEqual({
+      shown: [1, 2, 3, 4, 5],
+      hiddenCount: 0,
+    });
+  });
+});
+
+describe('doneHeadlineOf', () => {
+  it('counts the steps done', () => {
+    expect(doneHeadlineOf(12)).toBe('12 steps done');
+    expect(doneHeadlineOf(1)).toBe('1 step done');
+  });
+});
+
+describe('upNextHeadlineOf', () => {
+  it('names the first open step and counts the other open steps of the plan', () => {
+    const summary = summaryOf(1, {
+      doneCount: 3,
+      itemCount: 9,
+      nextSteps: [
+        { id: 5, text: 'Wire it', status: 'in-progress' },
+        { id: 6, text: 'Test it', status: 'waiting' },
+      ],
+    });
+    expect(upNextHeadlineOf(summary)).toEqual({ text: 'next: Wire it', tail: '5 more' });
+    expect(headlineTextOf(upNextHeadlineOf(summary))).toBe('next: Wire it, 5 more');
+  });
+
+  it('names only the step when it is the last open one', () => {
+    const summary = summaryOf(1, {
+      doneCount: 1,
+      itemCount: 2,
+      nextSteps: [{ id: 5, text: 'Ship it', status: 'waiting' }],
+    });
+    expect(upNextHeadlineOf(summary)).toEqual({ text: 'next: Ship it', tail: null });
+    expect(headlineTextOf(upNextHeadlineOf(summary))).toBe('next: Ship it');
+  });
+
+  it('falls back to the last note on one line, or says there is no plan yet', () => {
+    expect(
+      upNextHeadlineOf(
+        summaryOf(1, { lastNote: { body: 'Rewrite the\nintro', createdAt: '2026-12-05T09:00Z' } }),
+      ),
+    ).toEqual({ text: 'Rewrite the intro', tail: null });
+    expect(upNextHeadlineOf(summaryOf(1))).toEqual({ text: 'No plan yet', tail: null });
+  });
+
+  it('says every step is done when a plan has no open step', () => {
+    expect(upNextHeadlineOf(summaryOf(1, { doneCount: 4, itemCount: 4 }))).toEqual({
+      text: 'all 4 steps done',
+      tail: null,
+    });
   });
 });

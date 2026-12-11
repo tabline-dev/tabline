@@ -1,4 +1,5 @@
 import type { CardSummary, DoneStep, OpenStep } from '@tracker/core/types';
+import { singleLine } from '../single-line.ts';
 import { compareNewestFirst, type GroupName, groupOf } from './groups.ts';
 import { createStoredSetting } from './stored-setting.ts';
 
@@ -219,6 +220,53 @@ export function stepProgressOf(summary: CardSummary): StepProgress | null {
     totalCount: itemCount,
     percent: Math.round((doneCount / itemCount) * 100),
     text: `${String(doneCount)} / ${String(itemCount)} ${itemCount === 1 ? 'step' : 'steps'}`,
+  };
+}
+
+export const dashboardRowLimit = 5;
+
+export interface LimitedRows<Row> {
+  readonly shown: readonly Row[];
+  readonly hiddenCount: number;
+}
+
+export function rowsWithinLimit<Row>(rows: readonly Row[], showAll: boolean): LimitedRows<Row> {
+  const shown = showAll ? rows : rows.slice(0, dashboardRowLimit);
+  return { shown, hiddenCount: rows.length - shown.length };
+}
+
+function stepsText(count: number): string {
+  return `${String(count)} ${count === 1 ? 'step' : 'steps'}`;
+}
+
+export function doneHeadlineOf(stepCount: number): string {
+  return `${stepsText(stepCount)} done`;
+}
+
+export interface Headline {
+  readonly text: string;
+  readonly tail: string | null;
+}
+
+export function headlineTextOf(headline: Headline): string {
+  return headline.tail === null ? headline.text : `${headline.text}, ${headline.tail}`;
+}
+
+export function upNextHeadlineOf(summary: CardSummary): Headline {
+  const [first] = summary.nextSteps;
+  if (first !== undefined) {
+    const openCount = Math.max(summary.nextSteps.length, summary.itemCount - summary.doneCount);
+    const moreCount = openCount - 1;
+    return {
+      text: `next: ${first.text}`,
+      tail: moreCount > 0 ? `${String(moreCount)} more` : null,
+    };
+  }
+  if (summary.itemCount > 0)
+    return { text: `all ${stepsText(summary.itemCount)} done`, tail: null };
+  return {
+    text: summary.lastNote === null ? 'No plan yet' : singleLine(summary.lastNote.body),
+    tail: null,
   };
 }
 

@@ -96,7 +96,30 @@ function renderDashboard(
 }
 
 function cardNamesIn(region: HTMLElement): (string | null)[] {
-  return [...region.querySelectorAll('.dashboard-done-title')].map((title) => title.textContent);
+  return [...region.querySelectorAll('.dashboard-row-name')].map((title) => title.textContent);
+}
+
+function rowToggleOf(region: HTMLElement, title: string): HTMLElement {
+  const toggle = [...region.querySelectorAll<HTMLElement>('.dashboard-row-toggle')].find(
+    (button) => button.closest('li')?.querySelector('.dashboard-row-name')?.textContent === title,
+  );
+  if (toggle === undefined) throw new Error(`no row named ${title}`);
+  return toggle;
+}
+
+function expandRow(region: HTMLElement, title: string): void {
+  const toggle = rowToggleOf(region, title);
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+}
+
+function upNextTile(name: string): HTMLElement {
+  const up = panel('Up next');
+  expandRow(up, name.slice(0, name.lastIndexOf(', ')));
+  return within(up).getByRole('button', { name });
+}
+
+function expandEveryRow(region: HTMLElement): void {
+  for (const title of cardNamesIn(region)) expandRow(region, title ?? '');
 }
 
 function tilesIn(region: HTMLElement): HTMLElement[] {
@@ -132,11 +155,32 @@ describe('DashboardView', () => {
   it('lays the page out as Needs you, Up next, Usage and Done widgets, each a named region', () => {
     renderDashboard();
     expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
-    expect(
-      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
     for (const name of ['Needs you', 'Up next', 'Usage', 'Done']) {
       expect(panel(name).classList.contains('widget')).toBe(true);
+      expect(panel(name).getAttribute('aria-label')).toBe(name);
+    }
+  });
+
+  it('shows no title on any widget, naming each only for screen readers', () => {
+    const { container } = renderDashboard({ usage });
+    expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
+    expect(container.querySelector('.widget-header')).toBeNull();
+    expect(container.querySelector('.widget-title')).toBeNull();
+    for (const name of ['Needs you', 'Up next', 'Usage', 'Done']) {
+      expect(
+        within(panel(name)).queryByText(name, { selector: 'h2, h3, .widget-title' }),
+      ).toBeNull();
+      expect(panel(name).hasAttribute('aria-labelledby')).toBe(false);
+    }
+  });
+
+  it('keeps the move handle of a widget in its corner, outside the content', () => {
+    renderDashboard();
+    for (const name of ['Needs you', 'Up next', 'Usage', 'Done']) {
+      const grip = within(panel(name)).getByRole('button', { name: `Move ${name}` });
+      expect(grip.parentElement).toBe(panel(name));
+      expect(grip.classList.contains('widget-grip')).toBe(true);
+      expect(panel(name).querySelector('.widget-body')?.contains(grip)).toBe(false);
     }
   });
 
@@ -171,13 +215,13 @@ describe('DashboardView', () => {
 
   it('shows in Up next only the cards worked on in the chosen period', async () => {
     renderDashboard();
-    expect(tileNamesIn(panel('Up next'))).toEqual(['Rate limiter, working']);
+    expect(cardNamesIn(panel('Up next'))).toEqual(['Rate limiter']);
     await choosePeriod('Yesterday');
-    expect(tileNamesIn(panel('Up next'))).toEqual(['Rate limiter, working', 'Docs sweep, ready']);
+    expect(cardNamesIn(panel('Up next'))).toEqual(['Rate limiter', 'Docs sweep']);
     await choosePeriod('Today');
-    expect(tileNamesIn(panel('Up next'))).not.toContain('Docs sweep, ready');
+    expect(cardNamesIn(panel('Up next'))).not.toContain('Docs sweep');
     await choosePeriod('All');
-    expect(tileNamesIn(panel('Up next'))).toEqual(['Rate limiter, working', 'Docs sweep, ready']);
+    expect(cardNamesIn(panel('Up next'))).toEqual(['Rate limiter', 'Docs sweep']);
   });
 
   it('keeps every card that needs you whatever the period', async () => {
@@ -208,7 +252,7 @@ describe('DashboardView', () => {
 
   it('shows on a tile the steps done in the period and the steps next, the one in progress first', () => {
     renderDashboard();
-    const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });
+    const tile = upNextTile('Rate limiter, working');
     const done = tile.querySelector('.work-card-done');
     expect(done?.querySelector('.work-card-block-label')?.textContent).toBe('Done');
     expect(
@@ -240,6 +284,7 @@ describe('DashboardView', () => {
         }),
       ],
     });
+    expandRow(panel('Up next'), 'Cache');
     const next = document.querySelector('.work-card-next');
     const lines = [...(next?.querySelectorAll('.work-card-line') ?? [])];
     expect(lines.map((line) => line.textContent)).toEqual([
@@ -286,7 +331,7 @@ describe('DashboardView', () => {
       ],
       sessions: [],
     });
-    const tile = within(panel('Up next')).getByRole('button', { name: 'Busy, working' });
+    const tile = upNextTile('Busy, working');
     expect(tile.querySelectorAll('.work-card-done .work-card-line')).toHaveLength(3);
     expect(tile.querySelector('.work-card-done .work-card-more')?.textContent).toBe('+2 more');
   });
@@ -307,7 +352,7 @@ describe('DashboardView', () => {
       ],
       sessions: [],
     });
-    const tile = () => within(panel('Up next')).getByRole('button', { name: 'Slow, working' });
+    const tile = () => upNextTile('Slow, working');
     expect(tile().querySelector('.work-card-done .work-card-empty')?.textContent).toBe(
       'Nothing checked off today',
     );
@@ -322,7 +367,7 @@ describe('DashboardView', () => {
       ],
       sessions: [],
     });
-    const tile = within(panel('Up next')).getByRole('button', { name: 'Bare, working' });
+    const tile = upNextTile('Bare, working');
     expect(tile.querySelector('.work-card-done')).toBeNull();
   });
 
@@ -339,9 +384,9 @@ describe('DashboardView', () => {
       ],
       sessions: [],
     });
-    const noted = within(panel('Up next')).getByRole('button', { name: 'Docs sweep, ready' });
+    const noted = upNextTile('Docs sweep, ready');
     expect(noted.querySelector('.work-card-note')?.textContent).toBe('Rewrite the intro first');
-    const bare = within(panel('Up next')).getByRole('button', { name: 'Bare, working' });
+    const bare = upNextTile('Bare, working');
     expect(bare.querySelector('.work-card-note')?.textContent).toBe('No plan yet');
   });
 
@@ -420,12 +465,14 @@ describe('DashboardView', () => {
     });
   });
 
-  it('shows the steps done today by card, newest card first, with their count', () => {
+  it('shows the steps done today as one row per card, newest card first, with their count', () => {
     renderDashboard();
     const done = panel('Done');
     expect(cardNamesIn(done)).toEqual(['Rate limiter', 'Pick a cache']);
-    expect(within(done).getByText('2 steps')).toBeDefined();
-    expect(within(done).getByText('1 step')).toBeDefined();
+    expect(within(done).getByText('2 steps done')).toBeDefined();
+    expect(within(done).getByText('1 step done')).toBeDefined();
+    expect(within(done).queryByText('Write the token bucket')).toBeNull();
+    expandRow(done, 'Rate limiter');
     expect(within(done).getByText('Write the token bucket')).toBeDefined();
     expect(within(done).queryByText('Sketch the limits')).toBeNull();
   });
@@ -434,6 +481,7 @@ describe('DashboardView', () => {
     renderDashboard();
     await choosePeriod('Yesterday');
     expect(cardNamesIn(panel('Done'))).toEqual(['Ship the release', 'Rate limiter']);
+    expandRow(panel('Done'), 'Rate limiter');
     expect(within(panel('Done')).getByText('Sketch the limits')).toBeDefined();
     await choosePeriod('This week');
     expect(cardNamesIn(panel('Done'))).toEqual([
@@ -449,7 +497,7 @@ describe('DashboardView', () => {
     expect(within(done).queryByText('Card finished')).toBeNull();
     await choosePeriod('Yesterday');
     const tag = within(panel('Done')).getByText('Card finished');
-    expect(tag.closest('li')?.querySelector('.dashboard-done-title')?.textContent).toBe(
+    expect(tag.closest('li')?.querySelector('.dashboard-row-name')?.textContent).toBe(
       'Ship the release',
     );
   });
@@ -465,7 +513,8 @@ describe('DashboardView', () => {
       sessions: [],
     });
     const done = panel('Done');
-    expect(within(done).getByText('5 steps')).toBeDefined();
+    expect(within(done).getByText('5 steps done')).toBeDefined();
+    expandRow(done, 'Big day');
     expect(within(done).getByText('Three')).toBeDefined();
     expect(within(done).queryByText('Four')).toBeNull();
     await userEvent.click(within(done).getByRole('button', { name: 'and 2 more' }));
@@ -493,10 +542,14 @@ describe('DashboardView', () => {
 
   it('shows every other active card worked on today as a tile with its state and project', () => {
     renderDashboard();
+    expandEveryRow(panel('Up next'));
     const tiles = tilesIn(panel('Up next'));
     expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual(['Rate limiter, working']);
     const [tile] = tiles;
-    expect(tile?.querySelector('.work-card-title')?.textContent).toBe('Rate limiter');
+    expect(tile?.querySelector('.work-card-title')).toBeNull();
+    expect(
+      tile?.closest('li.dashboard-row')?.querySelector('.dashboard-row-name')?.textContent,
+    ).toBe('Rate limiter');
     expect(tile?.querySelector('.work-card-context')?.textContent).toBe('alpha');
     expect(tile?.querySelector('.state-pill')?.textContent).toBe('Working');
     expect(tile?.querySelector('.state-pill .indicator-spinner')).not.toBeNull();
@@ -514,9 +567,8 @@ describe('DashboardView', () => {
       ],
       sessions: [sessionSummaryOf('waiting', { state: 'asking', title: 'Loose', icon: '🦄' })],
     });
-    const [card] = tilesIn(panel('Up next'));
-    expect(card?.getAttribute('aria-label')).toBe('Iconic, working');
-    const icon = card?.querySelector('.work-card-title .session-icon');
+    const row = rowToggleOf(panel('Up next'), 'Iconic').closest('li');
+    const icon = row?.querySelector('.dashboard-row-head .session-icon');
     expect(icon?.textContent).toBe('🧪');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
     const [session] = tilesIn(panel('Needs you'));
@@ -525,7 +577,7 @@ describe('DashboardView', () => {
 
   it('shows the progress of the plan as a bar and a count of done steps', () => {
     renderDashboard();
-    const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });
+    const tile = upNextTile('Rate limiter, working');
     expect(tile.querySelector('.work-card-count')?.textContent).toBe('7 / 12 steps');
     expect(tile.querySelector<HTMLElement>('.work-card-bar-fill')?.style.width).toBe('58%');
     expect(tile.getAttribute('aria-describedby')).not.toBeNull();
@@ -545,7 +597,7 @@ describe('DashboardView', () => {
       ],
       sessions: [],
     });
-    const tile = within(panel('Up next')).getByRole('button', { name: 'Bare, paused' });
+    const tile = upNextTile('Bare, paused');
     expect(tile.querySelector('.work-card-bar')).toBeNull();
     expect(tile.querySelector('.work-card-next')).toBeNull();
     expect(tile.querySelector('.state-pill .indicator-paused')).not.toBeNull();
@@ -554,7 +606,7 @@ describe('DashboardView', () => {
   it('opens a card from its tile with Enter', async () => {
     const onOpenCard = vi.fn();
     renderDashboard({ onOpenCard });
-    within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' }).focus();
+    upNextTile('Rate limiter, working').focus();
     await userEvent.keyboard('{Enter}');
     expect(onOpenCard).toHaveBeenCalledWith(2);
   });
@@ -567,7 +619,7 @@ describe('DashboardView', () => {
 
   it('describes each tile with its project as well as its progress', () => {
     renderDashboard();
-    const tile = within(panel('Up next')).getByRole('button', { name: 'Rate limiter, working' });
+    const tile = upNextTile('Rate limiter, working');
     const description = (tile.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent)
@@ -596,8 +648,162 @@ describe('DashboardView', () => {
   });
 });
 
-const widgetTitles = () =>
-  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+function busyBoard(): CardSummary[] {
+  return Array.from({ length: 8 }, (_, index) => {
+    const id = index + 1;
+    const hour = String(index + 1).padStart(2, '0');
+    return summaryOf(id, {
+      title: `Card ${String(id)}`,
+      sessionState: 'working',
+      lastActivityAt: todayAt(`${hour}:30`),
+      doneCount: 3,
+      itemCount: 9,
+      recentDoneSteps: doneSteps(
+        [`Step ${String(id)}a`, `Step ${String(id)}b`, `Step ${String(id)}c`],
+        todayAt(`${hour}:00`),
+        id * 100,
+      ),
+      nextSteps: [
+        { id: id * 100 + 50, text: `Open ${String(id)}a`, status: 'in-progress' },
+        { id: id * 100 + 51, text: `Open ${String(id)}b`, status: 'waiting' },
+      ],
+    });
+  });
+}
+
+describe('DashboardView rows', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives each card one row in Done and Up next, saying what was done and what is next', () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    const done = rowToggleOf(panel('Done'), 'Card 8');
+    expect(done.textContent).toContain('3 steps done');
+    expect(done.getAttribute('aria-label')).toBe('Card 8, 3 steps done');
+    const next = rowToggleOf(panel('Up next'), 'Card 8');
+    expect(next.querySelector('.dashboard-row-headline')?.textContent).toBe('next: Open 8a');
+    expect(next.querySelector('.dashboard-row-tail')?.textContent).toBe(', 5 more');
+    expect(next.getAttribute('aria-label')).toBe('Card 8, working, next: Open 8a, 5 more');
+    expect(panel('Done').querySelectorAll('.dashboard-step')).toHaveLength(0);
+    expect(tilesIn(panel('Up next'))).toEqual([]);
+  });
+
+  it('orders Done by the latest step done and keeps the order of Up next', () => {
+    const cards = [
+      summaryOf(1, {
+        title: 'Early',
+        sessionState: 'working',
+        lastActivityAt: todayAt('09:50'),
+        recentDoneSteps: doneSteps(['A'], todayAt('07:00'), 10),
+      }),
+      summaryOf(2, {
+        title: 'Late',
+        sessionState: 'working',
+        lastActivityAt: todayAt('08:00'),
+        recentDoneSteps: doneSteps(['B'], todayAt('09:00'), 20),
+      }),
+    ];
+    renderDashboard({ cards, sessions: [] });
+    expect(cardNamesIn(panel('Done'))).toEqual(['Late', 'Early']);
+    expect(cardNamesIn(panel('Up next'))).toEqual(['Early', 'Late']);
+  });
+
+  it('shows five cards in a block and the rest in place on Show more', async () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    for (const name of ['Done', 'Up next']) {
+      const region = panel(name);
+      expect(cardNamesIn(region)).toEqual(['Card 8', 'Card 7', 'Card 6', 'Card 5', 'Card 4']);
+      await userEvent.click(within(region).getByRole('button', { name: 'Show 3 more' }));
+      expect(cardNamesIn(region)).toEqual([
+        'Card 8',
+        'Card 7',
+        'Card 6',
+        'Card 5',
+        'Card 4',
+        'Card 3',
+        'Card 2',
+        'Card 1',
+      ]);
+      expect(within(region).queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
+    }
+  });
+
+  it('moves focus to the first card Show more reveals', async () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    await userEvent.click(within(panel('Done')).getByRole('button', { name: 'Show 3 more' }));
+    expect(document.activeElement).toBe(
+      within(panel('Done')).getByRole('button', { name: 'Card 3' }),
+    );
+  });
+
+  it('offers no Show more when five cards or fewer fit', () => {
+    renderDashboard({ cards: busyBoard().slice(0, 5), sessions: [] });
+    expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
+  it('expands and collapses a row from the keyboard, naming what it controls', async () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    const toggle = rowToggleOf(panel('Done'), 'Card 8');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const steps = document.getElementById(toggle.getAttribute('aria-controls') ?? '');
+    expect(
+      [...(steps?.querySelectorAll('.dashboard-step') ?? [])].map((step) => step.textContent),
+    ).toEqual(['Step 8a', 'Step 8b', 'Step 8c']);
+    await userEvent.keyboard(' ');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(panel('Done')).queryByText('Step 8a')).toBeNull();
+  });
+
+  it('shows the tile of an Up next card with its step statuses once its row is expanded', async () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    const toggle = rowToggleOf(panel('Up next'), 'Card 8');
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const tile = within(panel('Up next')).getByRole('button', { name: 'Card 8, working' });
+    const lines = [...tile.querySelectorAll('.work-card-next .work-card-line')];
+    expect(lines.map((line) => line.getAttribute('data-status'))).toEqual([
+      'in-progress',
+      'waiting',
+    ]);
+    expect(tile.querySelector('.state-pill .indicator-spinner')).not.toBeNull();
+  });
+
+  it('opens the card from its name in a row without expanding it', async () => {
+    const onOpenCard = vi.fn();
+    renderDashboard({ cards: busyBoard(), sessions: [], onOpenCard });
+    for (const name of ['Done', 'Up next']) {
+      await userEvent.click(within(panel(name)).getByRole('button', { name: 'Card 7' }));
+      expect(onOpenCard).toHaveBeenLastCalledWith(7);
+      expect(rowToggleOf(panel(name), 'Card 7').getAttribute('aria-expanded')).toBe('false');
+    }
+  });
+
+  it('forgets expanded rows and Show more on reload', async () => {
+    const first = renderDashboard({ cards: busyBoard(), sessions: [] });
+    await userEvent.click(rowToggleOf(panel('Done'), 'Card 8'));
+    await userEvent.click(within(panel('Up next')).getByRole('button', { name: 'Show 3 more' }));
+    first.unmount();
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    expect(rowToggleOf(panel('Done'), 'Card 8').getAttribute('aria-expanded')).toBe('false');
+    expect(cardNamesIn(panel('Up next'))).toHaveLength(5);
+    expect(Object.keys(localStorage)).toEqual([]);
+  });
+});
+
+const widgetTitlesIn = (root: ParentNode) =>
+  [...root.querySelectorAll('[data-widget-id]')].map((widget) => widget.getAttribute('aria-label'));
+
+const widgetTitles = () => widgetTitlesIn(document);
 
 const storedOrder = () => {
   const raw = localStorage.getItem('tracker.dashboardOrder');
@@ -649,13 +855,7 @@ describe('DashboardView widget order', () => {
     const { container } = renderDashboard();
     expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
     const side = container.querySelector('.dashboard-side');
-    expect(
-      side === null
-        ? []
-        : within(side as HTMLElement)
-            .getAllByRole('heading')
-            .map((h) => h.textContent),
-    ).toEqual(['Usage', 'Done']);
+    expect(side === null ? [] : widgetTitlesIn(side)).toEqual(['Usage', 'Done']);
     expect(storedOrder()).toBeNull();
   });
 
@@ -1034,6 +1234,7 @@ describe('DashboardView widget order', () => {
       ],
       sessions: [],
     });
+    expandRow(panel('Done'), 'Big day');
     await userEvent.click(within(panel('Done')).getByRole('button', { name: 'and 2 more' }));
     handle('Usage').focus();
     await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');

@@ -443,8 +443,10 @@ body {
   user-select: none;
 }
 
-.widget-grip {
-  margin: -5px -6px -5px auto;
+.widget > .widget-grip {
+  position: absolute;
+  top: 8px;
+  right: 6px;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -469,8 +471,10 @@ body {
 }
 
 @media (pointer: coarse) {
-  .widget-grip {
-    margin: -11px -14px -11px auto;
+  .widget > .widget-grip {
+    top: 2px;
+    right: 0;
+    padding: 11px 9px;
   }
 
   .dashboard-reset {
@@ -511,46 +515,17 @@ body {
 }
 
 .widget {
+  position: relative;
   min-width: 0;
-  padding: 14px 18px 18px;
+  padding: 12px 34px 14px 18px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
 }
 
-.widget-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.widget-icon {
-  flex: none;
-  color: var(--muted);
-}
-
-#dashboard-needs-you .widget-icon {
-  color: var(--waiting);
-}
-
-.widget-title {
-  margin: 0;
-  font-size: 0.9375rem;
-  font-weight: 600;
-}
-
 .widget .empty-line {
   margin: 4px 0;
   text-align: left;
-}
-
-.dashboard-done-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 .work-grid {
@@ -782,30 +757,144 @@ body {
   color: var(--muted);
 }
 
-.dashboard-done {
-  padding: 10px 0;
+.dashboard-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.dashboard-done + .dashboard-done {
+.dashboard-row + .dashboard-row {
   border-top: 1px solid var(--line);
 }
 
-.dashboard-done:first-child {
-  padding-top: 0;
-}
-
-.dashboard-done:last-child {
-  padding-bottom: 0;
-}
-
-.dashboard-done-header {
+.dashboard-row-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-.dashboard-done-count,
+.dashboard-row-head > :not(button) {
+  flex: none;
+}
+
+.dashboard-row-name,
+.dashboard-row-toggle,
+.dashboard-show-more {
+  border: none;
+  background: none;
+  text-align: left;
+}
+
+.dashboard-row-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  padding: 8px 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-row-name:hover {
+  color: var(--accent);
+}
+
+.dashboard-row-toggle {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.dashboard-row-toggle:hover {
+  color: var(--text);
+}
+
+.dashboard-row-headline {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-row-headline::before {
+  content: "· ";
+}
+
+.dashboard-row-tail {
+  flex: none;
+  white-space: nowrap;
+}
+
+.dashboard-row-chevron {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+  box-sizing: content-box;
+  transition: transform 120ms ease;
+}
+
+.dashboard-row-expanded .dashboard-row-chevron {
+  transform: rotate(90deg);
+}
+
+.dashboard-row-body {
+  padding: 0 0 10px;
+}
+
+.dashboard-row-tile {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dashboard-show-more {
+  margin-top: 6px;
+  padding: 4px 0;
+  color: var(--accent);
+  font-size: 0.875rem;
+}
+
+.dashboard-show-more:hover {
+  text-decoration: underline;
+}
+
+.dashboard-row-name:focus-visible,
+.dashboard-row-toggle:focus-visible,
+.dashboard-show-more:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@container (max-width: 520px) {
+  .dashboard-row-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 8px;
+  }
+
+  .dashboard-row-name {
+    flex: 1 1 0;
+    max-width: none;
+    padding: 0;
+  }
+
+  .dashboard-row-toggle {
+    flex-basis: 100%;
+    padding-top: 2px;
+  }
+
+  .dashboard-row-headline::before {
+    content: none;
+  }
+}
+
 .dashboard-step,
 .dashboard-more {
   color: var(--muted);
@@ -818,7 +907,6 @@ body {
   text-overflow: ellipsis;
 }
 
-.dashboard-done-title,
 .dashboard-more {
   padding: 0;
   border: none;
@@ -826,17 +914,9 @@ body {
   text-align: left;
 }
 
-.dashboard-done-title {
-  min-width: 0;
-  color: var(--text);
-  font-weight: 600;
-}
-
-.dashboard-done-title:hover {
-  color: var(--accent);
-}
-
 .dashboard-finished {
+  flex: none;
+  margin-left: 8px;
   padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -845,7 +925,7 @@ body {
 }
 
 .dashboard-steps {
-  margin: 6px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
