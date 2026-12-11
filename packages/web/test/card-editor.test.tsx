@@ -30,6 +30,11 @@ const client = vi.hoisted(() => ({
   endSession: vi.fn(),
   uploadAttachment: vi.fn(),
   fetchAttachment: vi.fn(),
+  addPlanList: vi.fn(),
+  updatePlanList: vi.fn(),
+  movePlanList: vi.fn(),
+  deletePlanList: vi.fn(),
+  moveItemToList: vi.fn(),
 }));
 
 vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
@@ -60,7 +65,8 @@ const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
 const view = {
   card: { id: 1, title: 'Card one', description: '', status: 'backlog', pauseAtPercent: null },
   project: { id: 1, name: 'proj', path: '/p' },
-  items: [],
+  lists: [{ id: 1, cardId: 1, name: 'Main', position: 1, working: true }] as unknown[],
+  items: [] as unknown[],
   notes: [],
   sessions: [] as unknown[],
   question: null as unknown,
@@ -347,7 +353,7 @@ describe('CardEditor', () => {
     renderEditor();
     await heading();
     await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Write tests{Enter}');
-    expect(client.addItem).toHaveBeenCalledWith(1, 'Write tests', [], expect.any(String));
+    expect(client.addItem).toHaveBeenCalledWith(1, 'Write tests', [], expect.any(String), 1);
   });
 
   it('uploads a file chosen for a note to this card and writes the note with it', async () => {
@@ -396,6 +402,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -428,6 +435,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -456,6 +464,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -484,6 +493,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -531,6 +541,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: true,
@@ -543,6 +554,7 @@ describe('CardEditor', () => {
         {
           id: 8,
           cardId: 1,
+          listId: 1,
           position: 2,
           text: 'Ship',
           done: false,
@@ -588,6 +600,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -637,6 +650,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -664,6 +678,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -692,6 +707,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -719,6 +735,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -742,6 +759,7 @@ describe('CardEditor', () => {
         {
           id: 7,
           cardId: 1,
+          listId: 1,
           position: 1,
           text: 'Patch',
           done: false,
@@ -973,6 +991,7 @@ describe('CardEditor references', () => {
   const step = (id: number, position: number, text: string) => ({
     id,
     cardId: 1,
+    listId: 1,
     position,
     text,
     done: false,
@@ -1081,5 +1100,126 @@ describe('CardEditor references', () => {
       references.follow({ kind: 'note', number: 2 });
     });
     expect(noteRow(9)?.querySelector('.reference-flash')).not.toBeNull();
+  });
+});
+
+describe('CardEditor plan lists', () => {
+  const listed = (id: number, listId: number, position: number, text: string, done = false) => ({
+    id,
+    cardId: 1,
+    listId,
+    position,
+    text,
+    done,
+    doneAt: null,
+    doneBy: null,
+    startedAt: null,
+    addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
+    attachments: [],
+  });
+  const withLists = {
+    lists: [
+      { id: 1, cardId: 1, name: 'Main', position: 1, working: true },
+      { id: 2, cardId: 1, name: 'Bugs', position: 2, working: false },
+    ],
+    items: [
+      listed(10, 1, 1, 'Reproduce', true),
+      listed(11, 1, 2, 'Patch'),
+      listed(20, 2, 1, 'Crash on save'),
+    ],
+  };
+  const stepTexts = () =>
+    screen
+      .getAllByRole('checkbox', { name: /^Done: / })
+      .map((box) => box.getAttribute('aria-label'));
+  const planPane = () => screen.getByRole('region', { name: 'Plan pane', hidden: true });
+
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    localStorage.clear();
+    client.addItem.mockResolvedValue({ ...view, ...withLists });
+    client.updatePlanList.mockResolvedValue({ ...view, ...withLists });
+    client.moveItemToList.mockResolvedValue({ ...view, ...withLists });
+    client.listCardFiles.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    emulateScreenWidth(1200);
+  });
+
+  it('shows the working list first and the steps of another list when its tab is chosen', async () => {
+    renderEditor(withLists);
+    await heading();
+    expect(stepTexts()).toEqual(['Done: Reproduce', 'Done: Patch']);
+    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    expect(stepTexts()).toEqual(['Done: Crash on save']);
+  });
+
+  it('keeps the list tabs in the Plan pane title bar on a wide screen', async () => {
+    renderEditor(withLists);
+    await heading();
+    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
+    expect(
+      within(bar ?? document.body).getByRole('tab', { name: 'Main, working list' }),
+    ).toBeDefined();
+  });
+
+  it('puts the list tabs in a strip of their own under the Plan title bar on a phone', async () => {
+    emulateScreenWidth(390);
+    renderEditor(withLists);
+    await heading();
+    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
+    expect(bar?.querySelector('[role="tablist"]')).toBeNull();
+    const strip = planPane().querySelector<HTMLElement>('.plan-lists-strip');
+    expect(within(strip ?? document.body).getByRole('tab', { name: 'Bugs' })).toBeDefined();
+  });
+
+  it('adds a step to the list shown', async () => {
+    renderEditor(withLists);
+    await heading();
+    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Freeze{Enter}');
+    expect(client.addItem).toHaveBeenCalledWith(1, 'Freeze', [], expect.any(String), 2);
+  });
+
+  it('makes the shown list the working one', async () => {
+    renderEditor(withLists);
+    await heading();
+    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'List actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Make working' }));
+    expect(client.updatePlanList).toHaveBeenCalledWith(1, 2, { working: true });
+  });
+
+  it('moves a step to another list', async () => {
+    renderEditor(withLists);
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Move step Patch to another list' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Bugs' }));
+    expect(client.moveItemToList).toHaveBeenCalledWith(1, 11, 2);
+  });
+
+  it('offers Send open steps from the open steps of the working list only', async () => {
+    renderEditor({
+      ...withLists,
+      items: [listed(10, 1, 1, 'Reproduce', true), listed(20, 2, 1, 'Crash on save')],
+    });
+    await heading();
+    expect(screen.queryByRole('button', { name: 'Send open steps' })).toBeNull();
+  });
+
+  it('links step numbers of the session to the working list and shows it to follow one', async () => {
+    renderEditor({ ...withLists, sessions: [runningSession] });
+    await screen.findByTestId('terminal-view');
+    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    const references = terminalReferences.current;
+    if (references === null) throw new Error('the terminal got no references');
+    expect(references.exists({ kind: 'step', number: 2 })).toBe(true);
+    act(() => {
+      references.follow({ kind: 'step', number: 2 });
+    });
+    expect(stepTexts()).toEqual(['Done: Reproduce', 'Done: Patch']);
   });
 });

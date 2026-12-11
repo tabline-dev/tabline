@@ -1030,4 +1030,56 @@ describe('PlanChecklist dictation', () => {
     });
     expect(field.value).toBe('');
   });
+
+  describe('moving a step to another list', () => {
+    const otherLists = [
+      { id: 2, cardId: 1, name: 'Bugs', position: 2, working: false },
+      { id: 3, cardId: 1, name: 'Ideas', position: 3, working: false },
+    ];
+
+    it('moves a step to the list chosen from its menu', async () => {
+      const onMoveToList = vi.fn();
+      render(
+        <PlanChecklist
+          items={items}
+          {...noHandlers}
+          otherLists={otherLists}
+          onMoveToList={onMoveToList}
+        />,
+      );
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Move step Patch to another list' }),
+      );
+      const menu = screen.getByRole('menu', { name: 'Move Patch to' });
+      expect(
+        within(menu)
+          .getAllByRole('menuitem')
+          .map((entry) => entry.textContent),
+      ).toEqual(['Bugs', 'Ideas']);
+      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Ideas' }));
+      expect(onMoveToList).toHaveBeenCalledWith(20, 3);
+      expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('offers no move when the card has no other list', () => {
+      render(<PlanChecklist items={items} {...noHandlers} />);
+      expect(screen.queryByRole('button', { name: 'Move step Patch to another list' })).toBeNull();
+    });
+
+    it('closes the move menu with Escape', async () => {
+      render(
+        <PlanChecklist
+          items={items}
+          {...noHandlers}
+          otherLists={otherLists}
+          onMoveToList={vi.fn()}
+        />,
+      );
+      const button = screen.getByRole('button', { name: 'Move step Test to another list' });
+      await userEvent.click(button);
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('menu')).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+  });
 });

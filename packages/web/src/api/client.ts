@@ -442,12 +442,54 @@ export function addItem(
   text: string,
   attachmentIds: readonly number[] = [],
   requestId?: string,
+  listId?: number,
 ): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/items`, {
     text,
     ...withAttachments(attachmentIds),
     ...withRequestId(requestId),
+    ...(listId === undefined ? {} : { listId }),
   }) as Promise<CardView>;
+}
+
+export function moveItemToList(cardId: number, itemId: number, listId: number): Promise<CardView> {
+  return request('POST', `${cardPath(cardId)}/items/${String(itemId)}/list`, {
+    listId,
+  }) as Promise<CardView>;
+}
+
+function listPath(cardId: number, listId: number): string {
+  return `${cardPath(cardId)}/lists/${String(listId)}`;
+}
+
+export interface PlanListChanges {
+  readonly name?: string;
+  readonly working?: true;
+}
+
+export function addPlanList(cardId: number, name: string): Promise<CardView> {
+  return request('POST', `${cardPath(cardId)}/lists`, { name }) as Promise<CardView>;
+}
+
+export function updatePlanList(
+  cardId: number,
+  listId: number,
+  changes: PlanListChanges,
+): Promise<CardView> {
+  return request('PATCH', listPath(cardId, listId), changes) as Promise<CardView>;
+}
+
+export function movePlanList(cardId: number, listId: number, to: number): Promise<CardView> {
+  return request('POST', `${listPath(cardId, listId)}/move`, { to }) as Promise<CardView>;
+}
+
+export function deletePlanList(
+  cardId: number,
+  listId: number,
+  withSteps: boolean,
+): Promise<CardView> {
+  const query = withSteps ? '?withSteps=1' : '';
+  return request('DELETE', `${listPath(cardId, listId)}${query}`) as Promise<CardView>;
 }
 
 export function updateItem(

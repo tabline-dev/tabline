@@ -49,6 +49,7 @@ describe('Workbench with the card editor', () => {
     client.getCard.mockResolvedValue({
       card: { id: 1, title: 'Open card', description: '', status: 'in_progress' },
       project: { id: 1, name: 'alpha', path: '/a' },
+      lists: [{ id: 1, cardId: 1, name: 'Main', position: 1, working: true }],
       items: [],
       notes: [],
       sessions: [],

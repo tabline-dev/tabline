@@ -174,7 +174,7 @@ export function PaneFrame({
           className="pane-title-bar"
           onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
             if (!movable || event.button !== 0) return;
-            if (event.target instanceof Element && event.target.closest('button') !== null) {
+            if (event.target instanceof Element && event.target.closest('button, input') !== null) {
               return;
             }
             event.preventDefault();

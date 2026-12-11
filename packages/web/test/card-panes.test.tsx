@@ -57,9 +57,12 @@ function renderPanes() {
       phoneHeading={<span>card heading</span>}
       phonePlanHeading={<span>card details</span>}
       planTools={
-        <button type="button" aria-label="Plan tool">
-          tool
-        </button>
+        <>
+          <button type="button" aria-label="Plan tool">
+            tool
+          </button>
+          <input aria-label="Plan field" />
+        </>
       }
       notesPane={<p>notes body</p>}
       filesPane={<p>files body</p>}
@@ -206,6 +209,15 @@ describe('CardPanes', () => {
     fireEvent.pointerDown(maximize, { button: 0, pointerId: 1, clientX: 600, clientY: 10 });
     fireEvent.pointerMove(titleBarOf(terminalPane()), { pointerId: 1, clientX: 20, clientY: 300 });
     expect(planPane().querySelector('[data-drop-side]')).toBeNull();
+  });
+
+  it('does not start a drag from a text field in the title bar', () => {
+    renderPanes();
+    placeDefaultPanes();
+    const field = within(planPane()).getByRole('textbox', { name: 'Plan field' });
+    fireEvent.pointerDown(field, { button: 0, pointerId: 1, clientX: 100, clientY: 10 });
+    fireEvent.pointerMove(titleBarOf(planPane()), { pointerId: 1, clientX: 900, clientY: 300 });
+    expect(terminalPane().querySelector('[data-drop-side]')).toBeNull();
   });
 
   it('tells the terminal pane whether it is shown', async () => {

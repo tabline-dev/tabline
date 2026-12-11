@@ -3,12 +3,16 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import {
   addItem,
   addNote,
+  addPlanList,
   answerQuestion,
   askAboutStep,
   deleteItem,
   deleteNote,
+  deletePlanList,
   getCard,
   moveItem,
+  moveItemToList,
+  movePlanList,
   refreshPlan,
   releaseQuestion,
   restoreItem,
@@ -17,6 +21,7 @@ import {
   sendSteps,
   updateCard,
   updateItem,
+  updatePlanList,
   uploadAttachment,
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
@@ -36,6 +41,7 @@ import { FilesPane } from './FilesPane.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
+import { PlanLists } from './PlanLists.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
@@ -217,6 +223,7 @@ export function CardEditor({
   const phone = usePhoneScreen();
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
+  const [chosenListId, setChosenListId] = useState<number | null>(null);
   const followCount = useRef(0);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
@@ -293,7 +300,12 @@ export function CardEditor({
       </div>
     );
   }
-  const { card, project, items, notes, sessions, question } = view.value;
+  const { card, project, lists, items, notes, sessions, question } = view.value;
+  const workingList = lists.find((list) => list.working) ?? lists[0];
+  const shownList = lists.find((list) => list.id === chosenListId) ?? workingList;
+  const shownListId = shownList?.id ?? 0;
+  const workingSteps = items.filter((item) => item.listId === workingList?.id);
+  const shownSteps = items.filter((item) => item.listId === shownListId);
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
   const sessionPaused = currentSession?.state === 'paused';
@@ -325,14 +337,15 @@ export function CardEditor({
       );
     });
   };
-  const hasOpenSteps = items.some((item) => !item.done);
+  const hasOpenSteps = workingSteps.some((item) => !item.done);
   const links: ReferenceLinks = {
     exists: ({ kind, number }) =>
       kind === 'step'
-        ? items.some((item) => item.position === number)
+        ? workingSteps.some((item) => item.position === number)
         : number >= 1 && number <= notes.length,
     follow: (reference) => {
       panes.current?.show(reference.kind === 'step' ? 'card' : 'notes');
+      if (reference.kind === 'step') setChosenListId(null);
       followCount.current += 1;
       setFollowed({ reference, key: followCount.current });
     },
@@ -388,6 +401,33 @@ export function CardEditor({
     </select>
   );
   const group = cardGroupOf(card, sessions[0] ?? null);
+  const planLists = (
+    <PlanLists
+      lists={lists}
+      items={items}
+      shownListId={shownListId}
+      onShow={setChosenListId}
+      onAdd={(name) =>
+        performAndWait(async () => {
+          const added = await addPlanList(cardId, name);
+          const newList = added.lists.find((list) => list.name === name);
+          if (newList !== undefined) setChosenListId(newList.id);
+        })
+      }
+      onRename={(listId, name) => {
+        perform(() => updatePlanList(cardId, listId, { name }));
+      }}
+      onMakeWorking={(listId) => {
+        perform(() => updatePlanList(cardId, listId, { working: true }));
+      }}
+      onMove={(listId, to) => {
+        perform(() => movePlanList(cardId, listId, to));
+      }}
+      onDelete={(listId, withSteps) => {
+        perform(() => deletePlanList(cardId, listId, withSteps));
+      }}
+    />
+  );
   return (
     <div className="card-editor">
       {!phone && (
@@ -426,6 +466,7 @@ export function CardEditor({
         }
         planTools={
           <>
+            {!phone && planLists}
             <StepOrderToggle />
             <RefreshStepsButton
               refreshable={sendable}
@@ -453,8 +494,9 @@ export function CardEditor({
                 {error}
               </p>
             )}
+            {phone && <div className="plan-lists-strip">{planLists}</div>}
             <PlanChecklist
-              items={items}
+              items={shownSteps}
               sendable={sendable}
               unsendableReason={unsendableReason}
               sessionPaused={sessionPaused}
@@ -468,8 +510,12 @@ export function CardEditor({
                 perform(() => updateItem(cardId, itemId, { done }));
               }}
               onAdd={(text, attachmentIds, requestId) =>
-                performAndWait(() => addItem(cardId, text, attachmentIds, requestId))
+                performAndWait(() => addItem(cardId, text, attachmentIds, requestId, shownListId))
               }
+              otherLists={lists.filter((list) => list.id !== shownListId)}
+              onMoveToList={(itemId, listId) => {
+                perform(() => moveItemToList(cardId, itemId, listId));
+              }}
               onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
               onRename={(itemId, text) => {
                 perform(() => updateItem(cardId, itemId, { text }));

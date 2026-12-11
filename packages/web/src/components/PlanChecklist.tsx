@@ -1,4 +1,4 @@
-import { type ItemPlacement, type PlanItem, userAuthor } from '@tracker/core/types';
+import { type ItemPlacement, type PlanItem, type PlanList, userAuthor } from '@tracker/core/types';
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -23,6 +23,7 @@ import { useTouchLayout } from '../workbench/use-screen.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
+import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SendButton } from './SendButton.tsx';
 
@@ -71,18 +72,19 @@ function pressesWithoutGrip(event: PointerEvent<HTMLElement>): boolean {
   return !(event.target instanceof Element && event.target.closest('.step-grip') !== null);
 }
 
-function stepActionCount(item: PlanItem): number {
+function stepActionCount(item: PlanItem, movesToLists: boolean): number {
   const gripCount = 1;
   const deleteCount = 1;
+  const moveCount = movesToLists ? 1 : 0;
   const openStepCount = item.done ? 0 : 2;
-  return gripCount + deleteCount + openStepCount;
+  return gripCount + deleteCount + moveCount + openStepCount;
 }
 
 function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .step-question, .session-question, .reference-link, .attachments',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .session-question, .reference-link, .attachments',
     ) !== null
   );
 }
@@ -153,6 +155,8 @@ export interface PlanChecklistProps {
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
+  readonly otherLists?: readonly PlanList[];
+  readonly onMoveToList?: (itemId: number, listId: number) => void;
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
 }
@@ -184,9 +188,12 @@ export function PlanChecklist({
   onRename,
   onMove,
   onDelete,
+  otherLists = [],
+  onMoveToList,
   links,
   highlight = null,
 }: PlanChecklistProps) {
+  const movesToLists = otherLists.length > 0 && onMoveToList !== undefined;
   const shown = stepsInOrder(items, order, sessionPaused);
   const firstWaitingStepId =
     items.find((item) => !item.done && item.startedAt === null)?.id ?? null;
@@ -322,6 +329,15 @@ export function PlanChecklist({
                   ?
                 </button>
               )}
+              {movesToLists && (
+                <MoveToListMenu
+                  stepText={item.text}
+                  lists={otherLists}
+                  onMove={(listId) => {
+                    onMoveToList(item.id, listId);
+                  }}
+                />
+              )}
               <button
                 type="button"
                 className="delete-button"
@@ -409,7 +425,7 @@ export function PlanChecklist({
               </label>
               <div
                 className="step-body"
-                data-actions={revealed ? stepActionCount(item) : undefined}
+                data-actions={revealed ? stepActionCount(item, movesToLists) : undefined}
               >
                 {revealed && (
                   <span className="step-overlay">
