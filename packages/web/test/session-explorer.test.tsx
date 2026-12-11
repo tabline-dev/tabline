@@ -4,6 +4,7 @@ import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
+import { expectSidePanelLook } from './side-panel-look.ts';
 
 const client = vi.hoisted(() => ({ createCardForSession: vi.fn() }));
 
@@ -88,6 +89,13 @@ describe('SessionExplorer', () => {
       '/srv/infra',
       'Relay',
     ]);
+  });
+
+  it('draws itself as the shared side panel with a titled header, a filter and side panel rows', () => {
+    renderExplorer({ activeCardId: 3 });
+    const panel = screen.getByRole('complementary', { name: 'Explorer' });
+    expectSidePanelLook(panel, 'Explorer');
+    expect(within(panel).getAllByRole('searchbox')).toHaveLength(1);
   });
 
   it('marks each session with its state and its icon', () => {

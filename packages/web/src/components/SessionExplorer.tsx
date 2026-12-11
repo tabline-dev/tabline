@@ -25,6 +25,7 @@ import { buildSessionTree, treeKeyAction, visibleTreeRows } from '../workbench/s
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { SessionTree } from './SessionTree.tsx';
+import { SidePanelFilter, SidePanelHeader } from './SidePanel.tsx';
 
 export interface SessionExplorerProps {
   readonly openCards: readonly CardSummary[];
@@ -178,12 +179,15 @@ export function SessionExplorer({
   };
 
   return (
-    <aside className="explorer" aria-label="Explorer" style={{ width: `${String(width)}px` }}>
-      <div className="explorer-header">
-        <h2 className="explorer-title">Explorer</h2>
+    <aside
+      className="explorer side-panel"
+      aria-label="Explorer"
+      style={{ width: `${String(width)}px` }}
+    >
+      <SidePanelHeader title="Explorer" level={2}>
         <button
           type="button"
-          className="explorer-tool"
+          className="side-panel-tool"
           aria-label={foldLabel}
           title={foldLabel}
           onClick={() => {
@@ -203,23 +207,19 @@ export function SessionExplorer({
         </button>
         <button
           type="button"
-          className="explorer-tool"
+          className="side-panel-tool"
           aria-label="Hide the Explorer"
           title="Hide the Explorer (Alt+E)"
           onClick={onHide}
         >
           ×
         </button>
-      </div>
-      <input
-        type="search"
-        className="explorer-filter"
-        aria-label="Filter sessions"
+      </SidePanelHeader>
+      <SidePanelFilter
+        label="Filter sessions"
         placeholder="Filter by name or folder"
         value={query}
-        onChange={(event) => {
-          setQuery(event.target.value);
-        }}
+        onChange={setQuery}
       />
       {error !== null && (
         <p role="alert" className="picker-error error">
@@ -248,6 +248,7 @@ export function SessionExplorer({
         onPick={pick}
         onKeyDown={followKey}
         onClose={closeTab}
+        inSidePanel
       />
     </aside>
   );

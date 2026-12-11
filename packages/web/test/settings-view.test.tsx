@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
 import { chooseFolder, emptyListingAt } from './folder-choice.ts';
+import { expectSidePanelLook } from './side-panel-look.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
 const {
@@ -217,7 +218,7 @@ describe('SettingsView', () => {
     expect(sectionTitles()).toEqual(['Appearance']);
   });
 
-  it('marks the chosen category with the same current-item look as the activity bar', async () => {
+  it('marks the chosen category with the selected look of the shared side panel', async () => {
     render(
       <SettingsView
         projects={projects}
@@ -229,14 +230,28 @@ describe('SettingsView', () => {
     const current = () =>
       within(tree())
         .getAllByRole('treeitem')
-        .filter((item) => item.classList.contains('side-nav-item-current'))
+        .filter((item) => item.classList.contains('side-panel-item-selected'))
         .map((item) => item.textContent);
     expect(current()).toEqual(['Appearance']);
     for (const item of within(tree()).getAllByRole('treeitem')) {
-      expect(item.classList.contains('side-nav-item')).toBe(true);
+      expect(item.classList.contains('side-panel-item')).toBe(true);
     }
     await userEvent.click(category('Layout'));
     expect(current()).toEqual(['Layout']);
+  });
+
+  it('draws its categories as the shared side panel with a titled header, a filter and side panel rows', () => {
+    render(
+      <SettingsView
+        projects={projects}
+        spaces={spaces}
+        notifications={idleNotifications}
+        onTakeTour={takeTour}
+      />,
+    );
+    const panel = screen.getByRole('navigation', { name: 'Settings' });
+    expectSidePanelLook(panel, 'Settings');
+    expect(within(panel).getAllByRole('searchbox')).toHaveLength(1);
   });
 
   it('shows the category the address names', () => {

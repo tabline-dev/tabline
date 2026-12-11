@@ -38,7 +38,6 @@ import { AddProjectForm } from './AddProjectForm.tsx';
 import { CategoryEditor } from './CategoryEditor.tsx';
 import { type ChoiceCardShape, ChoiceCards } from './ChoiceCards.tsx';
 import { LaunchProfilesSetting } from './LaunchProfilesSetting.tsx';
-import { LineIcon } from './LineIcon.tsx';
 import { EmptyLine } from './Page.tsx';
 import { ProxySetting } from './ProxySetting.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
@@ -53,6 +52,7 @@ import {
 } from './SettingPreviews.tsx';
 import { settingsCategoryIcons } from './SettingsCategoryIcons.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
+import { SidePanelFilter } from './SidePanel.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
 import { TourSetting } from './Tour.tsx';
 
@@ -471,15 +471,6 @@ function SettingsSection({
   );
 }
 
-function SearchIcon() {
-  return (
-    <LineIcon className="category-search-icon" size={16}>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 4.5 4.5" />
-    </LineIcon>
-  );
-}
-
 export function SettingsView(props: SettingsViewProps) {
   const [addressedCategory, chooseCategory] = useAddressedCategory(settingsAddress, 'appearance');
   const [query, setQuery] = useState('');
@@ -509,25 +500,18 @@ export function SettingsView(props: SettingsViewProps) {
       matched={searching ? new Set(groups.map((group) => group.category)) : null}
       onSelect={select}
       search={
-        <>
-          <SearchIcon />
-          <input
-            type="search"
-            className="category-search-input"
-            aria-label="Search settings"
-            placeholder="Search"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape' || query === '') return;
-              event.preventDefault();
-              event.stopPropagation();
-              setQuery('');
-            }}
-          />
-        </>
+        <SidePanelFilter
+          label="Search settings"
+          placeholder="Search"
+          value={query}
+          onChange={setQuery}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || query === '') return;
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery('');
+          }}
+        />
       }
     >
       {groups.length === 0 ? (

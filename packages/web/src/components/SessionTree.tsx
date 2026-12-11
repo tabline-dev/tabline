@@ -28,6 +28,7 @@ export interface SessionTreeProps {
   readonly onPick: (index: number) => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   readonly onClose?: (index: number) => void;
+  readonly inSidePanel?: boolean;
 }
 
 const middleButton = 1;
@@ -56,6 +57,7 @@ interface SessionTreeRowProps {
   readonly onActivate: (index: number) => void;
   readonly onPick: (index: number) => void;
   readonly onClose: ((index: number) => void) | undefined;
+  readonly inSidePanel: boolean;
 }
 
 function sameRow(
@@ -111,6 +113,7 @@ function sameRowProps(previous: SessionTreeRowProps, next: SessionTreeRowProps):
     previous.onActivate === next.onActivate &&
     previous.onPick === next.onPick &&
     previous.onClose === next.onClose &&
+    previous.inSidePanel === next.inSidePanel &&
     sameRow(previous.row, next.row)
   );
 }
@@ -127,6 +130,7 @@ const SessionTreeRow = memo(function SessionTreeRow({
   onActivate,
   onPick,
   onClose,
+  inSidePanel,
 }: SessionTreeRowProps) {
   const { node } = row;
   const closeRow = node.kind === 'session' && node.item.closable === true ? onClose : undefined;
@@ -137,6 +141,8 @@ const SessionTreeRow = memo(function SessionTreeRow({
     node.kind === 'session' && !node.item.running ? 'tree-session-history' : '',
     active ? 'picker-row-active' : '',
     selected ? 'tree-row-selected' : '',
+    inSidePanel ? 'side-panel-item' : '',
+    inSidePanel && selected ? 'side-panel-item-selected' : '',
   ];
   return (
     <div
@@ -227,6 +233,7 @@ export function SessionTree({
   onPick,
   onKeyDown,
   onClose,
+  inSidePanel = false,
 }: SessionTreeProps) {
   return (
     <div
@@ -254,6 +261,7 @@ export function SessionTree({
           onActivate={onActivate}
           onPick={onPick}
           onClose={onClose}
+          inSidePanel={inSidePanel}
         />
       ))}
     </div>

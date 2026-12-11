@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef } from 'react';
 import type { StatusTone } from '../workbench/remote-status.ts';
+import { SidePanelHeader } from './SidePanel.tsx';
 
 export interface CategoryStatus {
   readonly tone: StatusTone;
@@ -58,8 +59,8 @@ function CategoryTree<Category extends string>({
         const status = statuses?.[category];
         const classes = [
           'category-tree-item',
-          'side-nav-item',
-          isSelected ? 'category-tree-item-selected side-nav-item-current' : '',
+          'side-panel-item',
+          isSelected ? 'category-tree-item-selected side-panel-item-selected' : '',
           matched !== null && !matched.has(category) ? 'category-tree-item-unmatched' : '',
         ];
         return (
@@ -130,11 +131,9 @@ export function CategoryEditor<Category extends string>({
   return (
     <div className="category-frame">
       <div className="category-editor">
-        <nav className="category-nav" aria-labelledby={titleId}>
-          <h1 id={titleId} className="category-editor-title">
-            {title}
-          </h1>
-          {search !== undefined && <div className="category-search">{search}</div>}
+        <nav className="category-nav side-panel" aria-labelledby={titleId}>
+          <SidePanelHeader title={title} titleId={titleId} level={1} />
+          {search}
           <CategoryTree
             label={`${title} categories`}
             categories={categories}

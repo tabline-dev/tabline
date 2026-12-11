@@ -3,6 +3,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ListedDevice, PairingLink, RemoteView, TelegramStatus } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { expectSidePanelLook } from './side-panel-look.ts';
 
 const {
   getRemoteStatus,
@@ -611,6 +612,12 @@ describe('RemoteView', () => {
     listDevices.mockResolvedValue([]);
     getTelegramStatus.mockReset();
     getTelegramStatus.mockResolvedValue(signedOut);
+  });
+
+  it('draws its categories as the shared side panel with a titled header and side panel rows', () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    expectSidePanelLook(screen.getByRole('navigation', { name: 'Remote' }), 'Remote');
   });
 
   it('lists remote access, the own server and Telegram under the Remote title and shows Remote access first', async () => {
