@@ -2,7 +2,6 @@ import {
   type CardSessionFacts,
   type SettableStepStatus,
   type StepQueueMark,
-  type StepStatus,
   stepStatusOf,
 } from '@tracker/core/step-status';
 import { type ItemPlacement, type PlanItem, type PlanList, userAuthor } from '@tracker/core/types';
@@ -21,13 +20,7 @@ import { singleLine } from '../single-line.ts';
 import { clockTime, dateTime, momentText, timeSinceOrDate } from '../time.ts';
 import { type DoneHighlights, doneHighlights } from '../workbench/done-highlights.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
-import {
-  type StepFilter,
-  type StepOrder,
-  stepGroupOf,
-  stepsInOrder,
-  stepsWithStatus,
-} from '../workbench/step-order.ts';
+import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import {
@@ -105,14 +98,6 @@ function StepMark({
     </span>
   );
 }
-
-const emptyFilterTexts: Readonly<Record<StepStatus, string>> = {
-  waiting: 'No steps are waiting.',
-  'in-progress': 'No steps are in progress.',
-  'needs-you': 'No steps need you.',
-  paused: 'No steps are paused.',
-  done: 'No steps are done.',
-};
 
 const primaryButton = 0;
 const dragThresholdPixels = 4;
@@ -228,7 +213,6 @@ export interface PlanChecklistProps {
   readonly session?: CardSessionFacts;
   readonly queueMarks?: ReadonlyMap<number, StepQueueMark>;
   readonly order?: StepOrder;
-  readonly filter?: StepFilter;
   readonly question?: ReactNode;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
@@ -311,7 +295,6 @@ export function PlanChecklist({
   session = noSession,
   queueMarks = noQueueMarks,
   order = 'added',
-  filter = 'all',
   question = null,
   onSend,
   onAsk,
@@ -334,7 +317,7 @@ export function PlanChecklist({
   }, [items, highlights]);
   const movesToLists = otherLists.length > 0 && onMoveToList !== undefined;
   const statusOf = (item: PlanItem) => stepStatusOf(item, session);
-  const shown = stepsWithStatus(stepsInOrder(items, order, statusOf), filter, statusOf);
+  const shown = stepsInOrder(items, order, statusOf);
   const firstWaitingStepId =
     items.find((item) => !item.done && item.startedAt === null)?.id ?? null;
   const groupOf = (item: PlanItem) => stepGroupOf(item, order, statusOf);
@@ -613,9 +596,6 @@ export function PlanChecklist({
           );
         })}
       </ol>
-      {shown.length === 0 && filter !== 'all' && items.length > 0 && (
-        <p className="empty-line step-filter-empty">{emptyFilterTexts[filter]}</p>
-      )}
       <p role="status" className="visually-hidden">
         {announcement}
       </p>

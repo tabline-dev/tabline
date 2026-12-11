@@ -383,8 +383,6 @@ describe('PlanChecklist', () => {
       item(3, 'Test', { pausedAt: '2026-12-03T10:05:00.000Z' }),
       item(4, 'Ship'),
     ];
-    const shownTexts = () =>
-      screen.queryAllByRole('listitem').map((row) => row.querySelector('.editable')?.textContent);
     const rowOf = (text: string): HTMLElement => {
       const row = screen.getByText(text).closest('li');
       if (row === null) throw new Error(`no step ${text}`);
@@ -479,17 +477,6 @@ describe('PlanChecklist', () => {
     it('offers no pause on a done step', () => {
       render(<PlanChecklist items={mixed} {...noHandlers} />);
       expect(screen.queryByRole('button', { name: 'Pause step Reproduce' })).toBeNull();
-    });
-
-    it('shows only the steps with the status the filter keeps', () => {
-      render(<PlanChecklist items={mixed} {...noHandlers} filter="paused" />);
-      expect(shownTexts()).toEqual(['Test']);
-    });
-
-    it('says so when no step has the status the filter keeps', () => {
-      render(<PlanChecklist items={mixed} {...noHandlers} filter="needs-you" />);
-      expect(shownTexts()).toEqual([]);
-      expect(screen.getByText('No steps need you.')).toBeDefined();
     });
   });
 

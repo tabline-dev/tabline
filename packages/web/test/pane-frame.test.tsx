@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaneFrame } from '../src/components/PaneFrame.tsx';
+import { PlanListMenu } from '../src/components/PlanListMenu.tsx';
 
 function renderFrame(tools: ReactNode) {
   const onDragStart = vi.fn();
@@ -32,16 +33,16 @@ function renderFrame(tools: ReactNode) {
 const headerControls: readonly (readonly [string, ReactNode, () => HTMLElement])[] = [
   [
     'a status select',
-    <select key="select" aria-label="Show steps">
-      <option>All steps</option>
+    <select key="select" aria-label="Status">
+      <option>In progress</option>
       <option>Done</option>
     </select>,
-    () => screen.getByRole('combobox', { name: 'Show steps' }),
+    () => screen.getByRole('combobox', { name: 'Status' }),
   ],
   [
     'an option of a select',
-    <select key="select" aria-label="Show steps" size={2}>
-      <option>All steps</option>
+    <select key="select" aria-label="Status" size={2}>
+      <option>In progress</option>
       <option>Done</option>
     </select>,
     () => screen.getByRole('option', { name: 'Done' }),
@@ -111,6 +112,29 @@ describe('PaneFrame', () => {
       expect(delivered).toBe(true);
     },
   );
+
+  it('opens the plan list menu on a press and click of its button without starting a pane drag', () => {
+    const onDragStart = renderFrame(
+      <PlanListMenu
+        lists={[{ id: 1, cardId: 1, name: 'Main', position: 1, working: true }]}
+        items={[]}
+        shownListId={1}
+        onShow={vi.fn()}
+        onAdd={vi.fn(() => Promise.resolve())}
+        onRename={vi.fn()}
+        onMakeWorking={vi.fn()}
+        onMove={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Plan list: Main' });
+    const delivered = fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(button, { button: 0, pointerId: 1 });
+    fireEvent.click(button);
+    expect(delivered).toBe(true);
+    expect(onDragStart).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu', { name: 'Plan lists' })).toBeDefined();
+  });
 
   it('starts a pane drag from the bare title bar', () => {
     const onDragStart = renderFrame(null);

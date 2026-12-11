@@ -587,41 +587,7 @@ describe('CardEditor', () => {
         .map((row) => row.querySelector('.editable')?.textContent)
         .filter((text) => text !== undefined);
 
-    it('filters the steps by status from the Plan title bar and remembers it', async () => {
-      renderEditor({
-        items: [
-          step(7, 1, 'Patch', { done: true, doneAt: '2026-11-27T10:00:00.000Z' }),
-          step(8, 2, 'Ship', { pausedAt: '2026-11-27T10:00:00.000Z' }),
-          step(9, 3, 'Announce'),
-        ] as never[],
-      });
-      await heading();
-      const filter = within(titleBar()).getByRole('combobox', { name: 'Show steps' });
-      expect(
-        within(filter)
-          .getAllByRole('option')
-          .map((option) => option.textContent),
-      ).toEqual(['All steps', 'Waiting', 'In progress', 'Needs you', 'Paused', 'Done']);
-      expect(stepTexts()).toEqual(['Patch', 'Ship', 'Announce']);
-      await userEvent.selectOptions(filter, 'Paused');
-      expect(stepTexts()).toEqual(['Ship']);
-      expect(localStorage.getItem('tracker.stepFilter')).toBe('paused');
-      await userEvent.selectOptions(filter, 'All steps');
-      expect(stepTexts()).toEqual(['Patch', 'Ship', 'Announce']);
-    });
-
-    it('keeps the filter as a compact icon on a phone, still a choice of statuses', async () => {
-      emulateScreenWidth(390);
-      renderEditor({ items: [step(7, 1, 'Patch'), step(8, 2, 'Ship')] as never[] });
-      await heading();
-      const filter = within(titleBar()).getByRole('combobox', { name: 'Show steps' });
-      expect(filter.closest('.step-filter-compact')).not.toBeNull();
-      await userEvent.selectOptions(filter, 'Done');
-      expect(stepTexts()).toEqual([]);
-      expect(screen.getByText('No steps are done.')).toBeDefined();
-    });
-
-    it('opens with the filter the device remembers', async () => {
+    it('offers no step status filter and ignores a filter the device stored before', async () => {
       localStorage.setItem('tracker.stepFilter', 'done');
       renderEditor({
         items: [
@@ -630,7 +596,8 @@ describe('CardEditor', () => {
         ] as never[],
       });
       await heading();
-      expect(stepTexts()).toEqual(['Patch']);
+      expect(within(titleBar()).queryByRole('combobox')).toBeNull();
+      expect(stepTexts()).toEqual(['Patch', 'Ship']);
     });
 
     it('pauses a step from its actions and resumes it from the same place', async () => {
@@ -1319,6 +1286,16 @@ describe('CardEditor plan lists', () => {
       .getAllByRole('checkbox', { name: /^Done: / })
       .map((box) => box.getAttribute('aria-label'));
   const planPane = () => screen.getByRole('region', { name: 'Plan pane', hidden: true });
+  const planTitleBar = () => {
+    const bar = planPane().querySelector('.pane-title-bar');
+    if (!(bar instanceof HTMLElement)) throw new Error('missing title bar');
+    return bar;
+  };
+  const listButton = () => within(planTitleBar()).getByRole('button', { name: /^Plan list: / });
+  const showList = async (name: string) => {
+    await userEvent.click(listButton());
+    await userEvent.click(screen.getByRole('menuitemradio', { name }));
+  };
 
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
@@ -1333,37 +1310,37 @@ describe('CardEditor plan lists', () => {
     emulateScreenWidth(1200);
   });
 
-  it('shows the working list first and the steps of another list when its tab is chosen', async () => {
+  it('shows the working list first and the steps of another list chosen in the list menu', async () => {
     renderEditor(withLists);
     await heading();
     expect(stepTexts()).toEqual(['Done: Reproduce', 'Done: Patch']);
-    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await showList('Bugs');
     expect(stepTexts()).toEqual(['Done: Crash on save']);
+    expect(listButton().getAttribute('aria-label')).toBe('Plan list: Bugs');
   });
 
-  it('keeps the list tabs in the Plan pane title bar on a wide screen', async () => {
+  it('puts one list menu right after the Plan title instead of list tabs', async () => {
     renderEditor(withLists);
     await heading();
-    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
-    expect(
-      within(bar ?? document.body).getByRole('tab', { name: 'Main, working list' }),
-    ).toBeDefined();
+    const bar = planTitleBar();
+    expect(bar.querySelector('[role="tablist"]')).toBeNull();
+    expect(bar.querySelector('.pane-name')?.nextElementSibling?.contains(listButton())).toBe(true);
+    expect(listButton().textContent).toBe('Main');
   });
 
-  it('puts the list tabs in a strip of their own under the Plan title bar on a phone', async () => {
+  it('keeps the same list menu in the Plan title bar on a phone, with no list strip', async () => {
     emulateScreenWidth(390);
     renderEditor(withLists);
     await heading();
-    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
-    expect(bar?.querySelector('[role="tablist"]')).toBeNull();
-    const strip = planPane().querySelector<HTMLElement>('.plan-lists-strip');
-    expect(within(strip ?? document.body).getByRole('tab', { name: 'Bugs' })).toBeDefined();
+    expect(planPane().querySelector('.plan-lists-strip')).toBeNull();
+    await showList('Bugs');
+    expect(stepTexts()).toEqual(['Done: Crash on save']);
   });
 
   it('adds a step to the list shown', async () => {
     renderEditor(withLists);
     await heading();
-    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await showList('Bugs');
     await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Freeze{Enter}');
     expect(client.addItem).toHaveBeenCalledWith(1, 'Freeze', [], expect.any(String), 2);
   });
@@ -1371,9 +1348,9 @@ describe('CardEditor plan lists', () => {
   it('makes the shown list the working one', async () => {
     renderEditor(withLists);
     await heading();
-    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
-    await userEvent.click(screen.getByRole('button', { name: 'List actions' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Make working' }));
+    await showList('Bugs');
+    await userEvent.click(listButton());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Make working list' }));
     expect(client.updatePlanList).toHaveBeenCalledWith(1, 2, { working: true });
   });
 
@@ -1397,7 +1374,7 @@ describe('CardEditor plan lists', () => {
   it('links step numbers of the session to the working list and shows it to follow one', async () => {
     renderEditor({ ...withLists, sessions: [runningSession] });
     await screen.findByTestId('terminal-view');
-    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await showList('Bugs');
     const references = terminalReferences.current;
     if (references === null) throw new Error('the terminal got no references');
     expect(references.exists({ kind: 'step', number: 2 })).toBe(true);
@@ -1421,26 +1398,15 @@ describe('CardEditor plan lists', () => {
     expect(stepTexts()).toEqual(['Done: Crash on save']);
   });
 
-  it('shows no list tabs for a card with one list, only a New list button in the Plan title bar', async () => {
-    renderEditor();
-    await heading();
-    expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'List actions' })).toBeNull();
-    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
-    expect(within(bar ?? document.body).getByRole('button', { name: 'New list' })).toBeDefined();
-  });
-
-  it('keeps a one-list card on a phone free of a list strip until a list is being added', async () => {
-    emulateScreenWidth(390);
+  it('shows the name of a single list on the list menu, which offers New list', async () => {
     client.addPlanList.mockResolvedValue({ ...view, ...withLists });
     renderEditor();
     await heading();
-    expect(planPane().querySelector('.plan-lists-strip')).toBeNull();
-    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
-    await userEvent.click(within(bar ?? document.body).getByRole('button', { name: 'New list' }));
-    const strip = planPane().querySelector<HTMLElement>('.plan-lists-strip');
+    expect(listButton().getAttribute('aria-label')).toBe('Plan list: Main');
+    await userEvent.click(listButton());
+    await userEvent.click(screen.getByRole('menuitem', { name: 'New list…' }));
     await userEvent.type(
-      within(strip ?? document.body).getByRole('textbox', { name: 'New list name' }),
+      within(planTitleBar()).getByRole('textbox', { name: 'New list name' }),
       'Bugs{Enter}',
     );
     expect(client.addPlanList).toHaveBeenCalledWith(1, 'Bugs');
@@ -1450,7 +1416,7 @@ describe('CardEditor plan lists', () => {
     client.deleteItem.mockResolvedValue({ ...view, ...withLists, sessionNotice: 'none' });
     renderEditor(withLists);
     await heading();
-    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await showList('Bugs');
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Crash on save' }));
     const undo = await screen.findByRole('button', { name: 'Undo delete' });
     client.getCard.mockResolvedValue({ ...view, lists: withLists.lists.slice(0, 1), items: [] });
@@ -1472,7 +1438,7 @@ describe('CardEditor plan lists', () => {
     );
     renderEditor(withLists);
     await heading();
-    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await showList('Bugs');
     await userEvent.click(screen.getByRole('button', { name: 'Delete step Crash on save' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Undo delete' }));
     expect((await screen.findByRole('alert')).textContent).toBe(

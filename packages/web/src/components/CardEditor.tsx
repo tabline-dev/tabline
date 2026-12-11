@@ -1,8 +1,4 @@
-import {
-  cardSessionFactsOf,
-  stepQueueMarksOfView,
-  stepStatusLabels,
-} from '@tracker/core/step-status';
+import { cardSessionFactsOf, stepQueueMarksOfView } from '@tracker/core/step-status';
 import { cardStatuses } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -36,8 +32,8 @@ import { cardStatusLabels } from '../workbench/card-status.ts';
 import { cardGroupOf } from '../workbench/groups.ts';
 import type { Reference, ReferenceLinks } from '../workbench/references.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
-import { paneLayoutSetting, stepFilterSetting, stepOrderSetting } from '../workbench/settings.ts';
-import { type StepFilter, type StepOrder, stepFilters } from '../workbench/step-order.ts';
+import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
+import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
@@ -46,7 +42,7 @@ import { FilesPane } from './FilesPane.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
-import { NewListButton, PlanLists } from './PlanLists.tsx';
+import { PlanListMenu } from './PlanListMenu.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
@@ -99,51 +95,6 @@ function StepOrderToggle() {
         />
       </svg>
     </button>
-  );
-}
-
-const stepFilterLabels: Readonly<Record<StepFilter, string>> = {
-  all: 'All steps',
-  ...stepStatusLabels,
-};
-
-function StepFilterChoice({ compact }: { readonly compact: boolean }) {
-  const filter = useStoredSetting(stepFilterSetting);
-  const filtered = filter !== 'all';
-  const choice = (
-    <select
-      className="step-filter"
-      aria-label="Show steps"
-      title={filtered ? `Showing ${stepFilterLabels[filter]} steps` : 'Show steps with this status'}
-      data-filtered={filtered}
-      value={filter}
-      onChange={(event) => {
-        const chosen = stepFilters.find((candidate) => candidate === event.target.value);
-        if (chosen !== undefined) stepFilterSetting.write(chosen);
-      }}
-    >
-      {stepFilters.map((each) => (
-        <option key={each} value={each}>
-          {stepFilterLabels[each]}
-        </option>
-      ))}
-    </select>
-  );
-  if (!compact) return choice;
-  return (
-    <span className="pane-button step-filter-compact" data-filtered={filtered}>
-      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-        <path
-          d="M2.5 3h11l-4.25 5v4.5l-2.5 1.25V8z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.3"
-          strokeLinejoin="round"
-        />
-      </svg>
-      {filtered && <span className="pane-button-mark" />}
-      {choice}
-    </span>
   );
 }
 
@@ -273,12 +224,10 @@ export function CardEditor({
     return maximized === null || maximized === 'terminal';
   });
   const stepOrder = useStoredSetting(stepOrderSetting);
-  const stepFilter = useStoredSetting(stepFilterSetting);
   const phone = usePhoneScreen();
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
   const [chosenListId, setChosenListId] = useState<number | null>(null);
-  const [addingListOnPhone, setAddingListOnPhone] = useState(false);
   const followCount = useRef(0);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
@@ -482,8 +431,8 @@ export function CardEditor({
     </select>
   );
   const group = cardGroupOf(card, sessions[0] ?? null);
-  const planLists = (
-    <PlanLists
+  const planListMenu = (
+    <PlanListMenu
       lists={lists}
       items={items}
       shownListId={shownListId}
@@ -506,11 +455,6 @@ export function CardEditor({
       }}
       onDelete={(listId, withSteps) => {
         perform(() => deletePlanList(cardId, listId, withSteps));
-      }}
-      withAddButton={!phone || lists.length > 1}
-      addingAtStart={phone && addingListOnPhone}
-      onAddingEnd={() => {
-        setAddingListOnPhone(false);
       }}
     />
   );
@@ -552,15 +496,7 @@ export function CardEditor({
         }
         planTools={
           <>
-            {!phone && planLists}
-            {phone && lists.length === 1 && !addingListOnPhone && (
-              <NewListButton
-                onClick={() => {
-                  setAddingListOnPhone(true);
-                }}
-              />
-            )}
-            <StepFilterChoice compact={phone} />
+            {planListMenu}
             <StepOrderToggle />
             <RefreshStepsButton
               refreshable={sendable}
@@ -588,9 +524,6 @@ export function CardEditor({
                 {error}
               </p>
             )}
-            {phone && (lists.length > 1 || addingListOnPhone) && (
-              <div className="plan-lists-strip">{planLists}</div>
-            )}
             <PlanChecklist
               items={shownSteps}
               sendable={sendable}
@@ -598,7 +531,6 @@ export function CardEditor({
               session={sessionFacts}
               queueMarks={queueMarks}
               order={stepOrder}
-              filter={stepFilter}
               question={questionForm}
               links={links}
               highlight={highlightOf(followed, 'step')}

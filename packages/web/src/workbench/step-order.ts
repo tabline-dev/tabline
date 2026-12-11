@@ -1,20 +1,12 @@
-import { type StepStatus, stepStatuses } from '@tracker/core/step-status';
+import type { StepStatus } from '@tracker/core/step-status';
 import type { PlanItem } from '@tracker/core/types';
 
 export type StepOrder = 'added' | 'state';
-
-export type StepFilter = 'all' | StepStatus;
-
-export const stepFilters: readonly StepFilter[] = ['all', ...stepStatuses];
 
 export type StatusOfStep = (item: PlanItem) => StepStatus;
 
 export function parseStepOrder(raw: string | null): StepOrder {
   return raw === 'state' ? 'state' : 'added';
-}
-
-export function parseStepFilter(raw: string | null): StepFilter {
-  return stepFilters.find((filter) => filter === raw) ?? 'all';
 }
 
 const stateRanks: Readonly<Record<StepStatus, number>> = {
@@ -39,12 +31,4 @@ export function stepsInOrder(
   statusOf: StatusOfStep,
 ): readonly PlanItem[] {
   return order === 'state' ? stepsByState(items, statusOf) : items;
-}
-
-export function stepsWithStatus(
-  items: readonly PlanItem[],
-  filter: StepFilter,
-  statusOf: StatusOfStep,
-): readonly PlanItem[] {
-  return filter === 'all' ? items : items.filter((item) => statusOf(item) === filter);
 }

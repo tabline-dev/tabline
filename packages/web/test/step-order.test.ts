@@ -1,13 +1,7 @@
 import { type CardSessionFacts, stepStatusOf } from '@tracker/core/step-status';
 import type { PlanItem } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
-import {
-  parseStepFilter,
-  parseStepOrder,
-  stepsByState,
-  stepsInOrder,
-  stepsWithStatus,
-} from '../src/workbench/step-order.ts';
+import { parseStepOrder, stepsByState, stepsInOrder } from '../src/workbench/step-order.ts';
 
 type StepState = 'open' | 'started' | 'paused' | 'done';
 
@@ -81,35 +75,11 @@ describe('stepsInOrder', () => {
   });
 });
 
-describe('stepsWithStatus', () => {
-  const steps = [...mixed, step(6, 'paused')];
-
-  it('keeps every step for All', () => {
-    expect(stepsWithStatus(steps, 'all', statusWith(working))).toBe(steps);
-  });
-
-  it('keeps only the steps with the chosen status', () => {
-    expect(positionsOf(stepsWithStatus(steps, 'waiting', statusWith(working)))).toEqual([2, 5]);
-    expect(positionsOf(stepsWithStatus(steps, 'done', statusWith(working)))).toEqual([1, 4]);
-    expect(positionsOf(stepsWithStatus(steps, 'paused', statusWith(working)))).toEqual([6]);
-    expect(positionsOf(stepsWithStatus(steps, 'paused', statusWith(paused)))).toEqual([3, 6]);
-  });
-});
-
 describe('parseStepOrder', () => {
   it('reads the stored order and falls back to as added', () => {
     expect(parseStepOrder('state')).toBe('state');
     expect(parseStepOrder('added')).toBe('added');
     expect(parseStepOrder(null)).toBe('added');
     expect(parseStepOrder('sideways')).toBe('added');
-  });
-});
-
-describe('parseStepFilter', () => {
-  it('reads the stored filter and falls back to All', () => {
-    expect(parseStepFilter('needs-you')).toBe('needs-you');
-    expect(parseStepFilter('in-progress')).toBe('in-progress');
-    expect(parseStepFilter(null)).toBe('all');
-    expect(parseStepFilter('someday')).toBe('all');
   });
 });
