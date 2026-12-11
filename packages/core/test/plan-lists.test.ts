@@ -15,6 +15,7 @@ import {
   deletePlanItem,
   editPlanItem,
   listPlanItems,
+  markStepsSent,
   movePlanItem,
   moveStepToList,
   positionBeside,
@@ -260,6 +261,18 @@ describe('steps in several lists', () => {
     expect(stepsAwaitingSend(db, card.id).map((item) => item.text)).toEqual(['Ship', 'Crash']);
     setWorkingList(db, card.id, bugs.id);
     expect(stepsAwaitingSend(db, card.id)).toEqual([]);
+  });
+
+  it('does not queue a moved step for auto-send once it was started or sent', () => {
+    const { db, card, bugs } = cardWithBugs();
+    updateCard(db, card.id, { autoSend: true });
+    addPlanItem(db, card.id, 'Leak', 'user', { listId: bugs.id });
+    const [crash, typo, leak] = stepsOfList(db, card.id, bugs.id);
+    startPlanItem(db, card.id, 1, 'only-this', bugs.id);
+    markStepsSent(db, card.id, [typo?.id ?? 0]);
+    const main = workingListIdOf(db, card.id);
+    for (const step of [crash, typo, leak]) moveStepToList(db, card.id, step?.id ?? 0, main);
+    expect(stepsAwaitingSend(db, card.id).map((item) => item.text)).toEqual(['Leak']);
   });
 
   it('shows every list and step in the card view', () => {

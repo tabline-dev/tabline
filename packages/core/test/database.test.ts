@@ -18,7 +18,7 @@ import {
   planItemOfRequest,
   stepsOfList,
 } from '../src/plan.ts';
-import { listPlanLists, workingListIdOf } from '../src/plan-lists.ts';
+import { addPlanList, listPlanLists, setWorkingList, workingListIdOf } from '../src/plan-lists.ts';
 import { ensureProject } from '../src/projects.ts';
 import { sessionProxyChoice } from '../src/session-proxy.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
@@ -59,7 +59,9 @@ const withWaitingForYouState = `
   CREATE INDEX session_by_card ON session (card_id);
 `;
 const withoutPlanLists = `
+  DROP INDEX plan_item_by_list;
   DROP INDEX shown_plan_item_position;
+  ALTER TABLE plan_item DROP COLUMN sent_at;
   ALTER TABLE plan_item DROP COLUMN list_id;
   CREATE UNIQUE INDEX shown_plan_item_position ON plan_item (card_id, position) WHERE deleted_at IS NULL;
   ALTER TABLE card DROP COLUMN working_list_id;
@@ -1097,5 +1099,70 @@ describe('upgrading a database from before plan lists', () => {
     expect(
       after.prepare('SELECT count(*) AS orphans FROM plan_item WHERE list_id IS NULL').get(),
     ).toEqual({ orphans: 0 });
+  });
+});
+
+describe('opening a database an older board wrote to after plan lists came', () => {
+  function olderBoardWrites(path: string) {
+    const db = new DatabaseSync(path);
+    const projectId = column(db, 'SELECT id FROM project');
+    const cardId = column(db, 'SELECT id FROM card');
+    const insertStep = db.prepare(
+      `INSERT INTO plan_item (card_id, position, text)
+       VALUES (?, (SELECT coalesce(max(position), 0) + 1 FROM plan_item WHERE card_id = ? AND deleted_at IS NULL), ?)`,
+    );
+    insertStep.run(cardId, cardId, 'Older one');
+    insertStep.run(cardId, cardId, 'Older two');
+    const older = db
+      .prepare(
+        "INSERT INTO card (project_id, title, created_by) VALUES (?, 'Older card', 'user') RETURNING id",
+      )
+      .get(projectId);
+    const olderCardId = Number(older?.['id']);
+    insertStep.run(olderCardId, olderCardId, 'Lonely');
+    db.close();
+    return { cardId, olderCardId };
+  }
+
+  function column(db: DatabaseSync, sql: string): number {
+    return Number(Object.values(db.prepare(sql).get() ?? {})[0]);
+  }
+
+  it('puts steps without a list at the end of the working list, numbered on from it', () => {
+    const path = tempDatabasePath();
+    const first = openClosingDatabase(path);
+    const card = createCard(first, {
+      projectId: ensureProject(first, '/work/app').id,
+      title: 'Fix',
+      createdBy: 'user',
+      items: ['Reproduce'],
+    });
+    const bugs = addPlanList(first, card.id, 'Bugs');
+    addPlanItem(first, card.id, 'Crash', 'user', { listId: bugs.id });
+    addPlanItem(first, card.id, 'Typo', 'user', { listId: bugs.id });
+    setWorkingList(first, card.id, bugs.id);
+    first.close();
+    const { olderCardId } = olderBoardWrites(path);
+    const after = openClosingDatabase(path);
+    expect(stepsOfList(after, card.id, bugs.id).map((item) => [item.position, item.text])).toEqual([
+      [1, 'Crash'],
+      [2, 'Typo'],
+      [3, 'Older one'],
+      [4, 'Older two'],
+    ]);
+    expect(listPlanLists(after, olderCardId)).toMatchObject([{ name: 'Main', working: true }]);
+    expect(listPlanItems(after, olderCardId).map((item) => [item.position, item.text])).toEqual([
+      [1, 'Lonely'],
+    ]);
+  });
+});
+
+describe('the plan step index', () => {
+  it('finds the steps of a card by list and number', () => {
+    expect(
+      tempDatabase()
+        .prepare("SELECT sql FROM sqlite_master WHERE name = 'plan_item_by_list'")
+        .get(),
+    ).toEqual({ sql: 'CREATE INDEX plan_item_by_list ON plan_item (card_id, list_id, position)' });
   });
 });

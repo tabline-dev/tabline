@@ -367,6 +367,8 @@ const migrations: readonly string[] = [
   UPDATE plan_item SET list_id = (SELECT working_list_id FROM card WHERE card.id = plan_item.card_id);
   DROP INDEX shown_plan_item_position;
   CREATE UNIQUE INDEX shown_plan_item_position ON plan_item (list_id, position) WHERE deleted_at IS NULL;
+  CREATE INDEX plan_item_by_list ON plan_item (card_id, list_id, position);
+  ALTER TABLE plan_item ADD COLUMN sent_at TEXT;
   `,
 ];
 

@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DatabaseNewerThanThisTrk } from './errors.ts';
 import { migrate, schemaVersion, userVersion } from './migrations.ts';
+import { adoptStepsWithoutList } from './plan-list-repair.ts';
 
 export function schemaIsNewer(db: DatabaseSync): boolean {
   return userVersion(db) > schemaVersion;
@@ -21,6 +22,7 @@ export function openDatabase(path: string): DatabaseSync {
     db.exec('PRAGMA journal_mode = WAL');
     db.exec('PRAGMA foreign_keys = ON');
     migrate(db);
+    adoptStepsWithoutList(db);
   } catch (error) {
     db.close();
     throw error;

@@ -210,7 +210,7 @@ export function stepsAwaitingSend(db: DatabaseSync, cardId: number): PlanItem[] 
 
 export function markStepsSent(db: DatabaseSync, cardId: number, itemIds: readonly number[]): void {
   const markSent = db.prepare(
-    'UPDATE plan_item SET awaiting_send = 0 WHERE card_id = ? AND id = ?',
+    `UPDATE plan_item SET awaiting_send = 0, sent_at = ${nowSql} WHERE card_id = ? AND id = ?`,
   );
   inTransaction(db, () => {
     for (const itemId of itemIds) markSent.run(cardId, itemId);
@@ -321,6 +321,7 @@ export function moveStepToList(
       `UPDATE plan_item SET list_id = ?1,
          position = (SELECT coalesce(max(position), 0) + 1 FROM plan_item WHERE list_id = ?1 AND deleted_at IS NULL),
          awaiting_send = (SELECT card.auto_send = 1 AND card.working_list_id = ?1 AND plan_item.done = 0
+             AND plan_item.started_at IS NULL AND plan_item.sent_at IS NULL
            FROM card WHERE card.id = plan_item.card_id)
        WHERE id = ?2`,
     ).run(listId, itemId);
