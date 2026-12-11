@@ -19,11 +19,18 @@ import {
   type StepProgress,
   stepProgressOf,
 } from '../workbench/dashboard.ts';
+import type { DashboardWidgetId } from '../workbench/dashboard-order.ts';
 import { type GroupName, groupOf, groupTitles } from '../workbench/groups.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { ensureCardOfSession, sessionTitleOf } from '../workbench/session-list.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
+import {
+  DashboardWidgets,
+  ResetLayoutButton,
+  type WidgetFrame,
+  type WidgetRenderer,
+} from './DashboardLayout.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { EmptyLine, Page } from './Page.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
@@ -90,24 +97,31 @@ const usageIcon = (
 );
 
 function Widget({
-  id,
+  frame,
   title,
   icon,
   children,
 }: {
-  readonly id: string;
+  readonly frame: WidgetFrame;
   readonly title: string;
   readonly icon: ReactNode;
   readonly children: ReactNode;
 }) {
+  const id = `dashboard-${frame.widget}`;
   const headingId = `${id}-heading`;
   return (
-    <section id={id} className="widget" aria-labelledby={headingId}>
+    <section
+      id={id}
+      data-widget-id={frame.widget}
+      className={`widget${frame.dragged ? ' widget-dragged' : ''}`}
+      aria-labelledby={headingId}
+    >
       <div className="widget-header">
         {icon}
         <h2 id={headingId} className="widget-title">
           {title}
         </h2>
+        {frame.grip}
       </div>
       <div className="widget-body">{children}</div>
     </section>
@@ -257,16 +271,18 @@ function WorkGrid({
 }
 
 function NeedsYouWidget({
+  frame,
   items,
   pending,
   error,
 }: {
+  readonly frame: WidgetFrame;
   readonly items: readonly WorkItem[];
   readonly pending: boolean;
   readonly error: string | null;
 }) {
   return (
-    <Widget id="dashboard-needs-you" title="Needs you" icon={needsYouIcon}>
+    <Widget frame={frame} title="Needs you" icon={needsYouIcon}>
       <WorkGrid items={items} disabled={pending} />
       {error !== null && (
         <p role="alert" className="error">
@@ -357,11 +373,13 @@ function DoneCardItem({
 }
 
 function DoneWidget({
+  frame,
   cards,
   period,
   now,
   onOpenCard,
 }: {
+  readonly frame: WidgetFrame;
   readonly cards: readonly CardSummary[];
   readonly period: DashboardPeriod;
   readonly now: Date;
@@ -369,7 +387,7 @@ function DoneWidget({
 }) {
   const doneCards = doneInPeriod(cards, period, now);
   return (
-    <Widget id="dashboard-done" title="Done" icon={doneIcon}>
+    <Widget frame={frame} title="Done" icon={doneIcon}>
       {doneCards.length === 0 ? (
         <EmptyLine>{nothingDoneTexts[period]}</EmptyLine>
       ) : (
@@ -388,14 +406,16 @@ function DoneWidget({
 }
 
 function UsageWidget({
+  frame,
   usage,
   now,
 }: {
+  readonly frame: WidgetFrame;
   readonly usage: UsageSnapshot | null;
   readonly now: number;
 }) {
   return (
-    <Widget id="dashboard-usage" title="Usage" icon={usageIcon}>
+    <Widget frame={frame} title="Usage" icon={usageIcon}>
       <UsageBars usage={usage} now={now} />
     </Widget>
   );
@@ -451,14 +471,16 @@ function upNextEmptyText(
 }
 
 function UpNextWidget({
+  frame,
   items,
   emptyText,
 }: {
+  readonly frame: WidgetFrame;
   readonly items: readonly WorkItem[];
   readonly emptyText: string;
 }) {
   return (
-    <Widget id="dashboard-up-next" title="Up next" icon={upNextIcon}>
+    <Widget frame={frame} title="Up next" icon={upNextIcon}>
       {items.length === 0 ? <EmptyLine>{emptyText}</EmptyLine> : <WorkGrid items={items} />}
     </Widget>
   );
@@ -476,7 +498,12 @@ export function DashboardView({ cards, sessions, usage, onOpenCard }: DashboardV
   const now = new Date(clock);
   const period = useStoredSetting(dashboardPeriodSetting);
   const openingSession = useAction();
-  const filter = <PeriodFilter period={period} onChange={dashboardPeriodSetting.write} />;
+  const filter = (
+    <div className="dashboard-actions">
+      <ResetLayoutButton />
+      <PeriodFilter period={period} onChange={dashboardPeriodSetting.write} />
+    </div>
+  );
   if (cards === null) {
     return (
       <Page title="Dashboard" className="dashboard" width="full" actions={filter}>
@@ -510,25 +537,41 @@ export function DashboardView({ cards, sessions, usage, onOpenCard }: DashboardV
   const upNextItems = sections.upNext.map((summary) =>
     workItemOfCard(summary, storyOfCard(summary, period, now), onOpenCard),
   );
-  return (
-    <Page title="Dashboard" className="dashboard" width="full" actions={filter}>
-      <div className="dashboard-widgets">
-        {waitingItems.length > 0 && (
-          <NeedsYouWidget
-            items={waitingItems}
-            pending={openingSession.pending}
-            error={openingSession.error}
-          />
-        )}
+  const renderers: (readonly [DashboardWidgetId, WidgetRenderer])[] = [
+    [
+      'up-next',
+      (frame) => (
         <UpNextWidget
+          frame={frame}
           items={upNextItems}
           emptyText={upNextEmptyText(period, activeCount, waitingItems.length > 0)}
         />
-        <div className="dashboard-side">
-          <UsageWidget usage={usage} now={clock} />
-          <DoneWidget cards={cards} period={period} now={now} onOpenCard={onOpenCard} />
-        </div>
-      </div>
+      ),
+    ],
+    ['usage', (frame) => <UsageWidget frame={frame} usage={usage} now={clock} />],
+    [
+      'done',
+      (frame) => (
+        <DoneWidget frame={frame} cards={cards} period={period} now={now} onOpenCard={onOpenCard} />
+      ),
+    ],
+  ];
+  if (waitingItems.length > 0) {
+    renderers.push([
+      'needs-you',
+      (frame) => (
+        <NeedsYouWidget
+          frame={frame}
+          items={waitingItems}
+          pending={openingSession.pending}
+          error={openingSession.error}
+        />
+      ),
+    ]);
+  }
+  return (
+    <Page title="Dashboard" className="dashboard" width="full" actions={filter}>
+      <DashboardWidgets widgets={new Map(renderers)} />
     </Page>
   );
 }

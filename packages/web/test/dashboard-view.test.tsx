@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CardSummary, SessionSummary, UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,10 +99,14 @@ function cardNamesIn(region: HTMLElement): (string | null)[] {
   return [...region.querySelectorAll('.dashboard-done-title')].map((title) => title.textContent);
 }
 
-function tileNamesIn(region: HTMLElement): (string | null)[] {
+function tilesIn(region: HTMLElement): HTMLElement[] {
   return within(region)
     .queryAllByRole('button')
-    .map((tile) => tile.getAttribute('aria-label'));
+    .filter((button) => button.classList.contains('work-card-button'));
+}
+
+function tileNamesIn(region: HTMLElement): (string | null)[] {
+  return tilesIn(region).map((tile) => tile.getAttribute('aria-label'));
 }
 
 const choosePeriod = (name: string) => userEvent.click(screen.getByRole('radio', { name }));
@@ -311,7 +315,7 @@ describe('DashboardView', () => {
 
   it('shows each card and card-less session that waits for you as a tile with its question', () => {
     renderDashboard();
-    const tiles = within(panel('Needs you')).getAllByRole('button');
+    const tiles = tilesIn(panel('Needs you'));
     expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual([
       'Pick a cache, needs you',
       'May I delete the cache?, needs you',
@@ -441,7 +445,7 @@ describe('DashboardView', () => {
 
   it('shows every other active card worked on today as a tile with its state and project', () => {
     renderDashboard();
-    const tiles = within(panel('Up next')).getAllByRole('button');
+    const tiles = tilesIn(panel('Up next'));
     expect(tiles.map((tile) => tile.getAttribute('aria-label'))).toEqual(['Rate limiter, working']);
     const [tile] = tiles;
     expect(tile?.querySelector('.work-card-title')?.textContent).toBe('Rate limiter');
@@ -462,12 +466,12 @@ describe('DashboardView', () => {
       ],
       sessions: [sessionSummaryOf('waiting', { state: 'asking', title: 'Loose', icon: '🦄' })],
     });
-    const [card] = within(panel('Up next')).getAllByRole('button');
+    const [card] = tilesIn(panel('Up next'));
     expect(card?.getAttribute('aria-label')).toBe('Iconic, working');
     const icon = card?.querySelector('.work-card-title .session-icon');
     expect(icon?.textContent).toBe('🧪');
     expect(icon?.getAttribute('aria-hidden')).toBe('true');
-    const [session] = within(panel('Needs you')).getAllByRole('button');
+    const [session] = tilesIn(panel('Needs you'));
     expect(session?.querySelector('.work-card-title .session-icon')?.textContent).toBe('🦄');
   });
 
@@ -541,5 +545,334 @@ describe('DashboardView', () => {
   it('says it is loading until the cards arrive', () => {
     renderDashboard({ cards: null });
     expect(screen.getByRole('status').textContent).toBe('Loading…');
+  });
+});
+
+const widgetTitles = () =>
+  screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+
+const storedOrder = () => {
+  const raw = localStorage.getItem('tracker.dashboardOrder');
+  return raw === null ? null : (JSON.parse(raw) as unknown);
+};
+
+const handle = (title: string) => screen.getByRole('button', { name: `Move ${title}` });
+
+const announcement = () => document.querySelector('.dashboard-announcement')?.textContent;
+
+function stackWidgetsVertically() {
+  return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+    this: Element,
+  ) {
+    const widgets = [...document.querySelectorAll('[data-widget-id]')];
+    const index = widgets.indexOf(this);
+    const top = index < 0 ? 0 : index * 100;
+    return DOMRect.fromRect({ x: 0, y: top, width: 400, height: index < 0 ? 0 : 90 });
+  });
+}
+
+function stubReducedMotion(reduced: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: reduced && query === '(prefers-reduced-motion: reduce)',
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+describe('DashboardView widget order', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(Element.prototype, 'animate');
+  });
+
+  it('keeps the default layout: Needs you on its own row, Usage and Done stacked beside Up next', () => {
+    const { container } = renderDashboard();
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    const side = container.querySelector('.dashboard-side');
+    expect(
+      side === null
+        ? []
+        : within(side as HTMLElement)
+            .getAllByRole('heading')
+            .map((h) => h.textContent),
+    ).toEqual(['Usage', 'Done']);
+    expect(storedOrder()).toBeNull();
+  });
+
+  it('gives every widget a move handle named after it', () => {
+    renderDashboard();
+    for (const title of ['Needs you', 'Up next', 'Usage', 'Done']) {
+      expect(within(panel(title)).getByRole('button', { name: `Move ${title}` })).toBeDefined();
+    }
+  });
+
+  it('shows the stored order', () => {
+    localStorage.setItem('tracker.dashboardOrder', '["done","usage","needs-you","up-next"]');
+    renderDashboard();
+    expect(widgetTitles()).toEqual(['Done', 'Usage', 'Needs you', 'Up next']);
+  });
+
+  it('cleans a stored order of unknown ids and adds the missing widgets', () => {
+    localStorage.setItem('tracker.dashboardOrder', '["bogus","done","usage"]');
+    renderDashboard();
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Done', 'Usage']);
+  });
+
+  it('moves a widget with the keyboard, announces its position and stores the order on drop', async () => {
+    renderDashboard();
+    handle('Up next').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(announcement()).toBe('Up next picked up, position 2 of 4');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(widgetTitles()).toEqual(['Needs you', 'Usage', 'Up next', 'Done']);
+    expect(announcement()).toBe('Up next, position 3 of 4');
+    expect(document.activeElement).toBe(handle('Up next'));
+    expect(storedOrder()).toBeNull();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(announcement()).toBe('Up next, position 4 of 4');
+    await userEvent.keyboard(' ');
+    expect(storedOrder()).toEqual(['needs-you', 'usage', 'done', 'up-next']);
+    expect(announcement()).toBe('Up next dropped, position 4 of 4');
+    await userEvent.keyboard('{ArrowUp}');
+    expect(widgetTitles()).toEqual(['Needs you', 'Usage', 'Done', 'Up next']);
+  });
+
+  it('picks up and drops a widget on a click without a pointer, as screen readers send', () => {
+    renderDashboard();
+    fireEvent.click(handle('Usage'));
+    expect(announcement()).toBe('Usage picked up, position 3 of 4');
+    fireEvent.keyDown(handle('Usage'), { key: 'ArrowDown' });
+    fireEvent.click(handle('Usage'));
+    expect(storedOrder()).toEqual(['needs-you', 'up-next', 'done', 'usage']);
+  });
+
+  it('ignores a mouse click on the handle', () => {
+    renderDashboard();
+    fireEvent.click(handle('Usage'), { detail: 1 });
+    expect(handle('Usage').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('puts a widget back where it was when the keyboard move is cancelled with Escape', async () => {
+    renderDashboard();
+    handle('Done').focus();
+    await userEvent.keyboard(' ');
+    await userEvent.keyboard('{ArrowUp}{ArrowLeft}');
+    expect(widgetTitles()).toEqual(['Needs you', 'Done', 'Up next', 'Usage']);
+    await userEvent.keyboard('{Escape}');
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    expect(announcement()).toBe('Done move cancelled, position 4 of 4');
+    expect(storedOrder()).toBeNull();
+  });
+
+  it('counts positions among the widgets shown, keeping a hidden one in its slot', async () => {
+    localStorage.setItem('tracker.dashboardOrder', '["up-next","needs-you","usage","done"]');
+    renderDashboard({ sessions: [], cards: cards.filter((summary) => summary.card.id !== 1) });
+    expect(widgetTitles()).toEqual(['Up next', 'Usage', 'Done']);
+    handle('Done').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(announcement()).toBe('Done picked up, position 3 of 3');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{Enter}');
+    expect(storedOrder()).toEqual(['done', 'needs-you', 'up-next', 'usage']);
+  });
+
+  it('drags a widget with the mouse, showing it where it will land, and stores the drop', () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    const title = 'Done';
+    const grip = handle(title);
+    fireEvent.pointerDown(grip, {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 112,
+    });
+    expect(widgetTitles()).toEqual(['Needs you', 'Done', 'Up next', 'Usage']);
+    expect(panel('Done').classList.contains('widget-dragged')).toBe(true);
+    expect(storedOrder()).toBeNull();
+    fireEvent.pointerUp(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 112,
+    });
+    expect(storedOrder()).toEqual(['needs-you', 'done', 'up-next', 'usage']);
+    expect(panel('Done').classList.contains('widget-dragged')).toBe(false);
+  });
+
+  it('ignores a mouse press on the handle that moves less than 4 pixels', () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    const title = 'Needs you';
+    const grip = handle(title);
+    fireEvent.pointerDown(grip, {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 13,
+    });
+    fireEvent.pointerUp(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 13,
+    });
+    expect(panel('Needs you').classList.contains('widget-dragged')).toBe(false);
+    expect(storedOrder()).toBeNull();
+  });
+
+  it('puts the widget back when the pointer drag is cancelled', () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    const title = 'Done';
+    const grip = handle(title);
+    fireEvent.pointerDown(grip, {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 112,
+    });
+    fireEvent.pointerCancel(handle(title), { pointerId: 1, pointerType: 'mouse' });
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    expect(storedOrder()).toBeNull();
+  });
+
+  it('starts a touch drag only after a long press on the handle', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
+    stackWidgetsVertically();
+    renderDashboard();
+    const title = 'Usage';
+    const grip = handle(title);
+    fireEvent.pointerDown(grip, {
+      button: 0,
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 210,
+    });
+    act(() => {
+      vi.advanceTimersByTime(299);
+    });
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    fireEvent.pointerUp(handle(title), {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerDown(grip, {
+      button: 0,
+      pointerId: 3,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 210,
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(panel('Usage').classList.contains('widget-dragged')).toBe(true);
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 3,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 10,
+    });
+    fireEvent.pointerUp(handle(title), {
+      pointerId: 3,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 10,
+    });
+    expect(storedOrder()).toEqual(['usage', 'needs-you', 'up-next', 'done']);
+  });
+
+  it('lets a touch that moves before the long press scroll the page instead', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
+    stackWidgetsVertically();
+    renderDashboard();
+    const title = 'Usage';
+    const grip = handle(title);
+    fireEvent.pointerDown(grip, {
+      button: 0,
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 210,
+    });
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 240,
+    });
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(panel('Usage').classList.contains('widget-dragged')).toBe(false);
+  });
+
+  it('animates the widgets that shift, unless motion is reduced', () => {
+    stackWidgetsVertically();
+    const animate = vi.fn();
+    Element.prototype.animate = animate;
+    stubReducedMotion(false);
+    renderDashboard();
+    handle('Usage').focus();
+    fireEvent.keyDown(handle('Usage'), { key: 'Enter' });
+    fireEvent.keyDown(handle('Usage'), { key: 'ArrowUp' });
+    expect(animate).toHaveBeenCalled();
+    animate.mockClear();
+    stubReducedMotion(true);
+    fireEvent.keyDown(handle('Usage'), { key: 'ArrowUp' });
+    expect(widgetTitles()).toEqual(['Usage', 'Needs you', 'Up next', 'Done']);
+    expect(animate).not.toHaveBeenCalled();
+  });
+
+  it('restores the default layout from Reset layout', async () => {
+    localStorage.setItem('tracker.dashboardOrder', '["done","usage","needs-you","up-next"]');
+    renderDashboard();
+    await userEvent.click(screen.getByRole('button', { name: 'Reset layout' }));
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    expect(storedOrder()).toEqual(['needs-you', 'up-next', 'usage', 'done']);
+    expect(screen.getByRole('button', { name: 'Reset layout' }).hasAttribute('disabled')).toBe(
+      true,
+    );
   });
 });
