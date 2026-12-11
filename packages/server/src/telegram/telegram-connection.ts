@@ -24,4 +24,5 @@ export interface TelegramConnection {
 export type TelegramConnector = (
   credentials: TelegramCredentials,
   session: string,
+  proxy: URL | null,
 ) => Promise<TelegramConnection>;

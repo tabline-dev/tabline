@@ -213,7 +213,10 @@ describe('Telegram API', () => {
     telegram.world.unreachable = true;
     expect(await server.api('POST', '/api/telegram/sign-in', signInBody)).toEqual({
       status: 400,
-      body: { error: 'Could not reach Telegram. Check the internet connection and try again.' },
+      body: {
+        error:
+          'Could not reach Telegram directly. This network may block Telegram; set a proxy in Settings > Network > Proxy.',
+      },
     });
   });
 
@@ -228,8 +231,8 @@ describe('Telegram API', () => {
 
   it('answers a sign-in that fails for a reason other than Telegram with a plain 500 and logs the original error', async () => {
     const telegram = fakeTelegram();
-    const broken: TelegramConnector = async (credentials, session) => ({
-      ...(await telegram.connect(credentials, session)),
+    const broken: TelegramConnector = async (credentials, session, proxy) => ({
+      ...(await telegram.connect(credentials, session, proxy)),
       sendCode: () =>
         Promise.reject(
           new TypeError("Cannot read properties of undefined (reading 'phoneCodeHash')"),

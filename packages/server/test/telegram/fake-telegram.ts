@@ -20,6 +20,7 @@ export interface FakeTelegramWorld {
   mostOpenConnections: number;
   stuck: Set<StuckCall>;
   botFather: BotFather | null;
+  readonly connectProxies: (string | null)[];
 }
 
 export type StuckCall = 'connect' | 'sendCode' | 'signIn' | 'currentUser' | 'logOut' | 'close';
@@ -49,10 +50,12 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
     mostOpenConnections: 0,
     stuck: new Set(),
     botFather: null,
+    connectProxies: [],
     ...overrides,
   };
   let sessionCount = 0;
-  const connect: TelegramConnector = (credentials, session) => {
+  const connect: TelegramConnector = (credentials, session, proxy) => {
+    world.connectProxies.push(proxy === null ? null : proxy.href);
     if (world.unreachable) return Promise.reject(unreachable('connect ECONNREFUSED'));
     if (world.stuck.has('connect')) return never();
     world.openConnections += 1;

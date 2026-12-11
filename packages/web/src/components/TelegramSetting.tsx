@@ -49,6 +49,28 @@ function ErrorLine({ error }: { readonly error: string | null }) {
   );
 }
 
+function SubmitButton({
+  busy,
+  label,
+  busyLabel,
+}: {
+  readonly busy: boolean;
+  readonly label: string;
+  readonly busyLabel: string;
+}) {
+  return (
+    <button
+      type="submit"
+      className="telegram-submit"
+      disabled={busy}
+      {...(busy ? { 'aria-busy': true } : {})}
+    >
+      {busy && <span className="indicator indicator-spinner" aria-hidden="true" />}
+      {busy ? busyLabel : label}
+    </button>
+  );
+}
+
 function submitted(event: SyntheticEvent, work: () => void): void {
   event.preventDefault();
   work();
@@ -126,9 +148,7 @@ function SignInForm({ onStatus }: { readonly onStatus: StatusChange }) {
       </label>
       <ErrorLine error={problem ?? error} />
       <div className="telegram-actions">
-        <button type="submit" disabled={pending}>
-          Send code
-        </button>
+        <SubmitButton busy={pending} label="Send code" busyLabel="Sending code…" />
       </div>
     </form>
   );
@@ -175,7 +195,7 @@ function SecretStep({ label, hidden, submit, onStatus }: SecretStepProps) {
       <div className="telegram-actions">
         <button
           type="button"
-          disabled={startOver.pending}
+          disabled={startOver.pending || pending}
           onClick={() => {
             startOver.perform(async () => {
               onStatus(await cancelTelegramSignIn());
@@ -184,9 +204,7 @@ function SecretStep({ label, hidden, submit, onStatus }: SecretStepProps) {
         >
           Start over
         </button>
-        <button type="submit" disabled={pending}>
-          Sign in
-        </button>
+        <SubmitButton busy={pending} label="Sign in" busyLabel="Signing in…" />
       </div>
     </form>
   );

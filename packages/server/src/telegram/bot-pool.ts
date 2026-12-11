@@ -14,6 +14,7 @@ import {
   reserveTelegramBot,
   type TelegramBot,
   TelegramSignedOut,
+  TelegramUnreachable,
   telegramBotFolder,
   telegramBotOfSession,
 } from '@tracker/core';
@@ -375,6 +376,7 @@ function reasonOf(error: unknown): string {
   if (error instanceof BotFatherSilent) return 'BotFather did not answer';
   if (error instanceof BotFatherRefused) return 'BotFather refused to create one';
   if (error instanceof TelegramSignedOut) return 'the Telegram account is signed out';
+  if (error instanceof TelegramUnreachable) return error.message;
   return 'Telegram could not be reached';
 }
 

@@ -12,6 +12,7 @@ import {
   recordSession,
   releaseTelegramBotOfSession,
   type TelegramBot,
+  TelegramUnreachable,
   telegramBotOfSession,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -296,6 +297,17 @@ describe('giving a bot to a launch', () => {
     expect(await pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
       kind: 'failed',
       notice: 'Started without a Telegram bot: BotFather asks to wait 42 seconds',
+    });
+  });
+
+  it('says Telegram is out of reach in the words the account chose', async () => {
+    const message = 'Could not reach Telegram through the proxy http://127.0.0.1:10808.';
+    const { pool } = poolWith({
+      withBotFather: () => Promise.reject(new TelegramUnreachable(message)),
+    });
+    expect(await pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
+      kind: 'failed',
+      notice: `Started without a Telegram bot: ${message}`,
     });
   });
 

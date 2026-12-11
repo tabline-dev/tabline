@@ -126,6 +126,63 @@ describe('TelegramSetting', () => {
     expect(screen.getByLabelText('Login code')).toBeDefined();
   });
 
+  it('shows the code is being sent, ignores more clicks, and shows why it failed', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('signed-out'));
+    let refuse: (error: Error) => void = () => undefined;
+    telegram.signInToTelegram.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        refuse = reject;
+      }),
+    );
+    render(<TelegramSetting />);
+    await userEvent.type(await screen.findByLabelText('api_id'), '12345');
+    await userEvent.type(screen.getByLabelText('api_hash'), 'abc123hash');
+    await userEvent.type(screen.getByLabelText('Phone number'), '+15550001111');
+    await userEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    const busy = await screen.findByRole('button', { name: 'Sending code…' });
+    expect(busy).toHaveProperty('disabled', true);
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect(busy.querySelector('.indicator-spinner')).not.toBeNull();
+    await userEvent.click(busy);
+    await userEvent.type(screen.getByLabelText('Phone number'), '{Enter}');
+    expect(telegram.signInToTelegram).toHaveBeenCalledTimes(1);
+    const message =
+      'Could not reach Telegram directly. This network may block Telegram; set a proxy in Settings > Network > Proxy.';
+    await act(async () => {
+      refuse(new Error(message));
+      await Promise.resolve();
+    });
+    expect((await screen.findByRole('alert')).textContent).toBe(message);
+    const again = screen.getByRole('button', { name: 'Send code' });
+    expect(again).toHaveProperty('disabled', false);
+    expect(again.hasAttribute('aria-busy')).toBe(false);
+  });
+
+  it('shows the code or password is being checked and ignores more clicks until it ends', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('awaiting-code'));
+    let answer: (next: TelegramStatus) => void = () => undefined;
+    telegram.sendTelegramCode.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<TelegramSetting />);
+    await userEvent.type(await screen.findByLabelText('Login code'), '24680');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    const busy = await screen.findByRole('button', { name: 'Signing in…' });
+    expect(busy).toHaveProperty('disabled', true);
+    expect(busy.querySelector('.indicator-spinner')).not.toBeNull();
+    await userEvent.click(busy);
+    await userEvent.type(screen.getByLabelText('Login code'), '{Enter}');
+    expect(telegram.sendTelegramCode).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      answer(status('awaiting-password'));
+      await Promise.resolve();
+    });
+    expect(await screen.findByLabelText('Two-step password')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveProperty('disabled', false);
+  });
+
   it('refuses an api_id that is not a number before asking the server', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('signed-out'));
     render(<TelegramSetting />);

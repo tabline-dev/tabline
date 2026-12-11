@@ -2668,6 +2668,23 @@ label.setting-text {
   gap: 8px;
 }
 
+.telegram-submit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.telegram-submit:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.telegram-submit .indicator-spinner {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+}
+
 .settings-space-form {
   max-width: 32rem;
 }

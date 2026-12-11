@@ -14,6 +14,7 @@ import type { TestCertificate } from './test-certificate.ts';
 export interface Seen {
   readonly requests: { url: string; authorization: string | null; apiKey: string | null }[];
   readonly proxyAuthorizations: (string | null)[];
+  readonly tunnels: string[];
 }
 
 const openServers: Server[] = [];
@@ -110,6 +111,7 @@ export function fakeProxy(seen: Seen, options: FakeProxyOptions = {}): Promise<n
     openSockets.push(client);
     const authorization = request.headers['proxy-authorization'] ?? null;
     seen.proxyAuthorizations.push(authorization);
+    seen.tunnels.push(request.url ?? '');
     if (options.silent === true) return;
     if (
       options.credentials !== undefined &&
@@ -139,7 +141,7 @@ export function fakeProxy(seen: Seen, options: FakeProxyOptions = {}): Promise<n
 }
 
 export function newSeen(): Seen {
-  return { requests: [], proxyAuthorizations: [] };
+  return { requests: [], proxyAuthorizations: [], tunnels: [] };
 }
 
 export function localTarget(

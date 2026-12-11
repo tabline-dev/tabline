@@ -53,8 +53,8 @@ export const settingEntries: readonly SettingEntry[] = [
     category: 'network',
     label: 'Proxy',
     description:
-      'The HTTP or HTTPS proxy Claude Code uses in sessions the board starts. A session reads it when it starts, and can choose its own in its settings.',
-    keywords: ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'],
+      'The HTTP or HTTPS proxy Claude Code uses in sessions the board starts. A session reads it when it starts, and can choose its own in its settings. The board reaches Telegram through it too.',
+    keywords: ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'Telegram'],
   },
   {
     id: 'launch-profiles',

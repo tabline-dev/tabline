@@ -335,6 +335,8 @@ export class TelegramRequestFailed extends TrackerError {
 
 export class TelegramSignInRefused extends TrackerError {}
 
+export class TelegramUnreachable extends TrackerError {}
+
 export class TelegramSignInNotWaiting extends TrackerError {
   constructor(expected: 'code' | 'password') {
     super(`No Telegram sign-in is waiting for a ${expected}; start signing in again`);

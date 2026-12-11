@@ -1,0 +1,170 @@
+import { writeFileSync } from 'node:fs';
+import { createServer as createHttpServer, type IncomingMessage } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
+import { BotApiRefused, botApiOf } from '../../src/telegram/bot-api.ts';
+import { fetchThroughProxy } from '../../src/telegram/proxied-fetch.ts';
+import { closedPort, fakeProxy, newSeen } from '../fake-proxy.ts';
+import { tempFolder } from '../temp-folder.ts';
+import {
+  opensslIsInstalled,
+  selfSignedCertificate,
+  type TestCertificate,
+} from '../test-certificate.ts';
+
+interface BotApiCall {
+  readonly path: string;
+  readonly contentType: string;
+  readonly body: string;
+}
+
+function collected(request: IncomingMessage): Promise<string> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    request.on('data', (chunk: Buffer) => chunks.push(chunk));
+    request.on('end', () => {
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+  });
+}
+
+async function fakeBotApi(
+  calls: BotApiCall[],
+  certificate: TestCertificate | null = null,
+): Promise<number> {
+  const handle = (request: IncomingMessage, response: import('node:http').ServerResponse) => {
+    void collected(request).then((body) => {
+      calls.push({
+        path: request.url ?? '',
+        contentType: request.headers['content-type'] ?? '',
+        body,
+      });
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify({ ok: true, result: {} }));
+    });
+  };
+  const server =
+    certificate === null ? createHttpServer(handle) : createHttpsServer(certificate, handle);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  onTestFinished(
+    () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => {
+          resolve();
+        });
+      }),
+  );
+  return (server.address() as AddressInfo).port;
+}
+
+describe('the Bot API through a proxy', () => {
+  it('sends a message straight to the Bot API when no proxy applies', async () => {
+    const calls: BotApiCall[] = [];
+    const port = await fakeBotApi(calls);
+    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    await api.sendMessage('123:token', '42', 'hello');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.path).toBe('/bot123:token/sendMessage');
+  });
+
+  it('sends a message and a file through the board proxy with its credentials', async () => {
+    const calls: BotApiCall[] = [];
+    const seen = newSeen();
+    const port = await fakeBotApi(calls);
+    const proxy = await fakeProxy(seen, { credentials: 'ann:secret' });
+    const file = join(tempFolder('trk-bot-api-'), 'notes.txt');
+    writeFileSync(file, 'file body');
+    const api = botApiOf(
+      { TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
+      { url: `http://ann:secret@127.0.0.1:${String(proxy)}`, noProxy: '' },
+    );
+    await api.sendMessage('123:token', '42', 'hello');
+    await api.sendDocument('123:token', '42', file, 'Notes');
+    expect(seen.tunnels).toEqual([`127.0.0.1:${String(port)}`, `127.0.0.1:${String(port)}`]);
+    expect(calls.map((call) => call.path)).toEqual([
+      '/bot123:token/sendMessage',
+      '/bot123:token/sendDocument',
+    ]);
+    expect(calls[0]?.contentType).toMatch(/^multipart\/form-data; boundary=/);
+    expect(calls[0]?.body).toContain('hello');
+    expect(calls[1]?.body).toContain('file body');
+    expect(calls[1]?.body).toContain('filename="notes.txt"');
+  });
+
+  it('takes the proxy from the environment and skips it for a host NO_PROXY lists', async () => {
+    const calls: BotApiCall[] = [];
+    const seen = newSeen();
+    const port = await fakeBotApi(calls);
+    const proxy = await fakeProxy(seen);
+    const env = {
+      TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}`,
+      HTTPS_PROXY: `http://127.0.0.1:${String(proxy)}`,
+    };
+    await botApiOf(env, null).sendMessage('123:token', '42', 'through');
+    await botApiOf({ ...env, NO_PROXY: '127.0.0.0/8' }, null).sendMessage(
+      '123:token',
+      '42',
+      'direct',
+    );
+    expect(seen.tunnels).toHaveLength(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('says it went direct when Telegram cannot be reached without a proxy', async () => {
+    const port = await closedPort();
+    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(
+      new BotApiRefused(
+        'Could not reach Telegram directly. This network may block Telegram; set a proxy in Settings > Network > Proxy.',
+      ),
+    );
+  });
+
+  it('names the proxy without its credentials when Telegram cannot be reached through it', async () => {
+    const seen = newSeen();
+    const proxy = await fakeProxy(seen, { answer: 502 });
+    const api = botApiOf(
+      { TRK_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
+      { url: `http://ann:secret@127.0.0.1:${String(proxy)}`, noProxy: '' },
+    );
+    await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(
+      new BotApiRefused(
+        `Could not reach Telegram through the proxy http://127.0.0.1:${String(proxy)}.`,
+      ),
+    );
+    expect(seen.tunnels).toEqual(['api.telegram.org:443']);
+  });
+});
+
+describe.skipIf(!opensslIsInstalled())('a proxied fetch to an HTTPS host', () => {
+  let certificate: TestCertificate;
+  beforeAll(() => {
+    certificate = selfSignedCertificate();
+  });
+
+  it('speaks TLS to the host inside the tunnel', async () => {
+    const calls: BotApiCall[] = [];
+    const seen = newSeen();
+    const port = await fakeBotApi(calls, certificate);
+    const proxy = await fakeProxy(seen);
+    const form = new FormData();
+    form.append('text', 'secure');
+    const post = fetchThroughProxy(new URL(`http://127.0.0.1:${String(proxy)}`), {
+      ca: certificate.cert,
+    });
+    const response = await post(`https://127.0.0.1:${String(port)}/botX/sendMessage`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(5000),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, result: {} });
+    expect(seen.tunnels).toEqual([`127.0.0.1:${String(port)}`]);
+    expect(calls[0]?.body).toContain('secure');
+  });
+});

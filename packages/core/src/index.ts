@@ -113,6 +113,7 @@ export {
   TelegramSignedOut,
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
+  TelegramUnreachable,
   TooManyAttachments,
   TrackerError,
   UsageStillAtLimit,

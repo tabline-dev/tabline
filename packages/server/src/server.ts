@@ -11,6 +11,7 @@ import {
   AttachmentNotPending,
   beatBoardHeartbeat,
   boardHeartbeatMs,
+  boardProxy,
   CardNotFound,
   claudeProjectsFolder,
   DatabaseNewerThanThisTrk,
@@ -105,6 +106,7 @@ import {
   type TelegramAccount,
 } from './telegram/telegram-account.ts';
 import type { TelegramConnector } from './telegram/telegram-connection.ts';
+import { mtprotoHost, telegramProxyOf } from './telegram/telegram-proxy.ts';
 import { createTerminals, type Terminals } from './terminal.ts';
 import {
   createSystemAccess,
@@ -254,6 +256,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const telegram = createTelegramAccount({
     home: options.home,
     connect: options.telegramConnector ?? connectThroughTeleproto,
+    proxy: () => telegramProxyOf(boardProxy(db), env, mtprotoHost),
     logFailure: (error) => {
       logFailure(options.home, error);
     },
@@ -395,9 +398,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   };
 }
 
-const connectThroughTeleproto: TelegramConnector = async (credentials, session) => {
+const connectThroughTeleproto: TelegramConnector = async (credentials, session, proxy) => {
   const { connectTeleproto } = await import('./telegram/teleproto-connection.ts');
-  return connectTeleproto(credentials, session);
+  return connectTeleproto(credentials, session, proxy);
 };
 
 function sessionNameOf(db: DatabaseSync, sessionId: string): string | null {

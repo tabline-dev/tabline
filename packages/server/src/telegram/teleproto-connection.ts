@@ -1,5 +1,5 @@
 import { type TelegramAccountSummary, TelegramRequestFailed } from '@tracker/core';
-import { Api, TelegramClient } from 'teleproto';
+import { Api, HttpProxyTransport, SocksTransport, TelegramClient, type Transport } from 'teleproto';
 import { RPCError } from 'teleproto/errors';
 import { Logger, LogLevel } from 'teleproto/extensions/Logger';
 import { computeCheck } from 'teleproto/Password';
@@ -17,15 +17,50 @@ import {
 
 const connectDeadlineMs = 15_000;
 const checkDeadlineMs = 15_000;
+const proxyHandshakeSeconds = 10;
 
 export interface TeleprotoClient {
   readonly client: TelegramClient;
   readonly session: StringSession;
 }
 
+export function teleprotoTransportOf(proxy: URL): Transport {
+  const host = proxy.hostname.replace(/^\[(.*)\]$/, '$1');
+  const credentials =
+    proxy.username === ''
+      ? {}
+      : { username: decodedOrRaw(proxy.username), password: decodedOrRaw(proxy.password) };
+  if (proxy.protocol.startsWith('socks')) {
+    return new SocksTransport({
+      host,
+      port: proxy.port === '' ? 1080 : Number(proxy.port),
+      version: proxy.protocol.startsWith('socks4') ? 4 : 5,
+      timeout: proxyHandshakeSeconds,
+      ...credentials,
+    });
+  }
+  const tls = proxy.protocol === 'https:';
+  return new HttpProxyTransport({
+    host,
+    port: proxy.port === '' ? (tls ? 443 : 80) : Number(proxy.port),
+    tls,
+    timeout: proxyHandshakeSeconds,
+    ...credentials,
+  });
+}
+
+function decodedOrRaw(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export async function openTeleprotoClient(
   credentials: TelegramCredentials,
   session: string,
+  proxy: URL | null,
 ): Promise<TeleprotoClient> {
   const stringSession = new StringSession(session);
   const client = new TelegramClient(stringSession, credentials.apiId, credentials.apiHash, {
@@ -34,6 +69,7 @@ export async function openTeleprotoClient(
     requestRetries: 2,
     floodSleepThreshold: 0,
     baseLogger: new Logger(LogLevel.NONE),
+    ...(proxy === null ? {} : { transport: teleprotoTransportOf(proxy) }),
   });
   try {
     const connected = await withinDeadline(client.connect(), connectDeadlineMs);
@@ -52,8 +88,9 @@ export async function openTeleprotoClient(
 export async function connectTeleproto(
   credentials: TelegramCredentials,
   session: string,
+  proxy: URL | null,
 ): Promise<TelegramConnection> {
-  const { client, session: stringSession } = await openTeleprotoClient(credentials, session);
+  const { client, session: stringSession } = await openTeleprotoClient(credentials, session, proxy);
   let botFather: BotFather | null = null;
   return {
     sendCode: (phone) =>

@@ -6,6 +6,7 @@ import {
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
   type TelegramState,
+  TelegramUnreachable,
 } from '@tracker/core';
 import {
   deleteTelegramAccount,
@@ -19,6 +20,7 @@ import type {
   TelegramConnector,
   TelegramCredentials,
 } from './telegram-connection.ts';
+import { telegramUnreachableMessage } from './telegram-proxy.ts';
 
 export const sessionCheckIntervalMs = 60_000;
 export const defaultSessionCheckWaitMs = 3000;
@@ -70,6 +72,7 @@ export interface TelegramAccount {
 export interface TelegramAccountOptions {
   readonly home: string;
   readonly connect: TelegramConnector;
+  readonly proxy?: () => URL | null;
   readonly logFailure: (error: unknown) => void;
   readonly now?: () => number;
   readonly checkWaitMs?: number;
@@ -84,6 +87,7 @@ interface SharedConnection {
 
 interface LoginInProgress {
   readonly connection: TelegramConnection;
+  readonly proxy: URL | null;
   readonly request: SignInRequest;
   readonly phoneCodeHash: string;
   stage: 'awaiting-code' | 'awaiting-password';
@@ -96,9 +100,16 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   const deadlines = options.deadlines ?? defaultTelegramDeadlines;
   const closeQuietly = (connection: TelegramConnection) =>
     quietly(() => withinDeadline(connection.close(), deadlines.closeMs));
-  const connect = (credentials: TelegramCredentials, session: string, deadlineMs: number) =>
-    connectWithin(options.connect, credentials, session, deadlineMs, closeQuietly);
+  const proxyNow = options.proxy ?? (() => null);
+  const connect = (
+    credentials: TelegramCredentials,
+    session: string,
+    deadlineMs: number,
+    proxy: URL | null,
+  ) => connectWithin(() => options.connect(credentials, session, proxy), deadlineMs, closeQuietly);
   let login: LoginInProgress | null = null;
+  let sendingCode: { readonly request: SignInRequest; readonly sending: Promise<void> } | null =
+    null;
   let expiredSession: string | null = null;
   let lastCheckAt: number | null = null;
   let runningCheck: Promise<void> | null = null;
@@ -151,18 +162,21 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     if (!(error instanceof TelegramRequestFailed)) logFailure(error);
   };
 
-  const refusingInPlainWords = async <T>(request: () => Promise<T>): Promise<T> => {
+  const refusingInPlainWords = async <T>(
+    proxy: URL | null,
+    request: () => Promise<T>,
+  ): Promise<T> => {
     try {
       return await request();
     } catch (error) {
       if (!(error instanceof TelegramRequestFailed)) throw error;
       if (error.code === 'UNREACHABLE') logFailure(error.cause ?? error);
-      throw new TelegramSignInRefused(plainReasonOf(error));
+      throw new TelegramSignInRefused(plainReasonOf(error, proxy));
     }
   };
 
-  const signInStep = <T>(request: () => Promise<T>) =>
-    refusingInPlainWords(() => withinDeadline(request(), deadlines.signInMs));
+  const signInStep = <T>(proxy: URL | null, request: () => Promise<T>) =>
+    refusingInPlainWords(proxy, () => withinDeadline(request(), deadlines.signInMs));
 
   const dropShared = async () => {
     clearTimeout(idleTimer);
@@ -180,7 +194,7 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   const connectionFor = async (stored: StoredTelegramAccount) => {
     if (shared?.session === stored.session) return shared.connection;
     await dropShared();
-    const connection = await connect(stored, stored.session, deadlines.checkMs);
+    const connection = await connect(stored, stored.session, deadlines.checkMs, proxyNow());
     shared = { session: stored.session, connection };
     return connection;
   };
@@ -258,28 +272,39 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
         account: summaryOf(stored),
       };
     },
-    startSignIn: (request) =>
-      inTurn(async () => {
+    startSignIn: (request) => {
+      if (sendingCode !== null) {
+        return sameSignIn(sendingCode.request, request)
+          ? sendingCode.sending
+          : Promise.reject(new TelegramSignInRefused(stillSendingCode));
+      }
+      const sending = inTurn(async () => {
         const stored = readTelegramAccount(home);
         if (stored !== null && expiredSession !== stored.session) {
           throw new TelegramAlreadySignedIn();
         }
         await abandonLogin();
-        const connection = await refusingInPlainWords(() =>
-          connect(request, '', deadlines.signInMs),
+        const proxy = proxyNow();
+        const connection = await refusingInPlainWords(proxy, () =>
+          connect(request, '', deadlines.signInMs, proxy),
         );
         try {
-          const phoneCodeHash = await signInStep(() => connection.sendCode(request.phone));
-          login = { connection, request, phoneCodeHash, stage: 'awaiting-code' };
+          const phoneCodeHash = await signInStep(proxy, () => connection.sendCode(request.phone));
+          login = { connection, proxy, request, phoneCodeHash, stage: 'awaiting-code' };
         } catch (error) {
           await closeQuietly(connection);
           throw error;
         }
-      }),
+      }).finally(() => {
+        sendingCode = null;
+      });
+      sendingCode = { request, sending };
+      return sending;
+    },
     submitCode: (code) =>
       inTurn(async () => {
         const current = loginWaitingFor('awaiting-code');
-        const outcome = await signInStep(() =>
+        const outcome = await signInStep(current.proxy, () =>
           current.connection.signIn(current.request.phone, current.phoneCodeHash, code),
         );
         if (outcome === 'password-needed') {
@@ -292,7 +317,9 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     submitPassword: (password) =>
       inTurn(async () => {
         const current = loginWaitingFor('awaiting-password');
-        const user = await signInStep(() => current.connection.checkPassword(password));
+        const user = await signInStep(current.proxy, () =>
+          current.connection.checkPassword(password),
+        );
         await finishLogin(current, user);
       }),
     cancelSignIn: abandonLogin,
@@ -310,7 +337,8 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
       if (sharedBefore !== null && taken === undefined) await closeQuietly(sharedBefore.connection);
       if (stored === null) return;
       try {
-        const connection = taken ?? (await connect(stored, stored.session, deadlines.checkMs));
+        const connection =
+          taken ?? (await connect(stored, stored.session, deadlines.checkMs, proxyNow()));
         try {
           await withinDeadline(connection.logOut(), deadlines.checkMs);
         } finally {
@@ -328,13 +356,28 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     withBotFather: (work) => {
       const stored = readyAccount();
       if (stored === null) return Promise.reject(new TelegramSignedOut());
-      return onSharedConnection(stored, (connection) => work(connection.botFather()));
+      return onSharedConnection(stored, (connection) => work(connection.botFather())).catch(
+        (error: unknown) => {
+          if (error instanceof TelegramRequestFailed && error.code === 'UNREACHABLE') {
+            throw new TelegramUnreachable(telegramUnreachableMessage(proxyNow()), {
+              cause: error,
+            });
+          }
+          throw error;
+        },
+      );
     },
     close: async () => {
       await abandonLogin();
       await dropShared();
     },
   };
+}
+
+const stillSendingCode = 'Telegram is still sending a login code. Wait for it to arrive.';
+
+function sameSignIn(sent: SignInRequest, asked: SignInRequest): boolean {
+  return sent.apiId === asked.apiId && sent.apiHash === asked.apiHash && sent.phone === asked.phone;
 }
 
 function summaryOf(stored: StoredTelegramAccount): TelegramAccountSummary {
@@ -372,14 +415,12 @@ async function withinDeadline<T>(work: Promise<T>, deadlineMs: number): Promise<
 }
 
 async function connectWithin(
-  connector: TelegramConnector,
-  credentials: TelegramCredentials,
-  session: string,
+  open: () => Promise<TelegramConnection>,
   deadlineMs: number,
   closeLate: (connection: TelegramConnection) => Promise<void>,
 ): Promise<TelegramConnection> {
   let gaveUp = false;
-  const connecting = connector(credentials, session).then(async (connection) => {
+  const connecting = open().then(async (connection) => {
     if (gaveUp) await closeLate(connection);
     return connection;
   });
@@ -414,10 +455,10 @@ const plainReasons: Readonly<Record<string, string>> = {
   PHONE_CODE_EXPIRED: 'The code has expired. Start signing in again to get a new one.',
   PASSWORD_HASH_INVALID: 'The password is wrong. Try again.',
   PHONE_NUMBER_UNOCCUPIED: 'This phone number has no Telegram account.',
-  UNREACHABLE: 'Could not reach Telegram. Check the internet connection and try again.',
 };
 
-function plainReasonOf(error: TelegramRequestFailed): string {
+function plainReasonOf(error: TelegramRequestFailed, proxy: URL | null): string {
+  if (error.code === 'UNREACHABLE') return telegramUnreachableMessage(proxy);
   if (error.waitSeconds !== null) {
     return `Telegram asks to wait ${String(error.waitSeconds)} seconds before trying again.`;
   }

@@ -1,6 +1,6 @@
 import { basename, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { sessionFilesOf, trackerHome } from '@tracker/core';
+import { boardProxy, sessionFilesOf, trackerHome } from '@tracker/core';
 import { parseOrExplain } from '../args.ts';
 import { type Context, openContext, requireSessionId } from '../context.ts';
 import { UsageError } from '../errors.ts';
@@ -50,7 +50,7 @@ async function share(context: Context, path: string, title: string | null): Prom
     context.db,
     trackerHome(io.env),
     { sessionId, path, title },
-    botApiOf(io.env),
+    botApiOf(io.env, boardProxy(context.db)),
   );
   const named = title === null ? basename(path) : `${basename(path)} as "${title}"`;
   io.out(

@@ -91,7 +91,10 @@ function hostOf(proxy: URL): string {
   return proxy.hostname.replace(/^\[(.*)\]$/, '$1');
 }
 
-function tunnelRequest(proxy: URL, target: ProxyCheckTarget): ClientRequest {
+export function tunnelRequest(
+  proxy: URL,
+  target: Pick<ProxyCheckTarget, 'host' | 'port' | 'proxyTls'>,
+): ClientRequest {
   const authority = `${target.host}:${String(target.port)}`;
   const options = {
     host: hostOf(proxy),

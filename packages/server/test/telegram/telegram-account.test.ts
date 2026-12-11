@@ -5,6 +5,7 @@ import {
   TelegramSignedOut,
   TelegramSignInNotWaiting,
   TelegramSignInRefused,
+  TelegramUnreachable,
   telegramAccountPath,
   telegramFolder,
 } from '@tracker/core';
@@ -28,12 +29,20 @@ interface Setup {
 
 const shortDeadlines = { signInMs: 40, checkMs: 40, closeMs: 20 };
 
-function setUp(telegram: FakeTelegram = fakeTelegram(), home = tempFolder('trk-telegram-')): Setup {
+const directlyOutOfReach =
+  'Could not reach Telegram directly. This network may block Telegram; set a proxy in Settings > Network > Proxy.';
+
+function setUp(
+  telegram: FakeTelegram = fakeTelegram(),
+  home = tempFolder('trk-telegram-'),
+  proxy: URL | null = null,
+): Setup {
   const clock = { now: 1_000_000 };
   const failures: unknown[] = [];
   const account = createTelegramAccount({
     home,
     connect: telegram.connect,
+    proxy: () => proxy,
     logFailure: (error) => {
       failures.push(error);
     },
@@ -258,9 +267,7 @@ describe('Telegram account', () => {
     const setup = setUp();
     setup.telegram.world.stuck.add('sendCode');
     await expect(setup.account.startSignIn(credentials)).rejects.toThrow(
-      new TelegramSignInRefused(
-        'Could not reach Telegram. Check the internet connection and try again.',
-      ),
+      new TelegramSignInRefused(directlyOutOfReach),
     );
     setup.telegram.world.stuck.clear();
     await setup.account.startSignIn(credentials);
@@ -278,9 +285,75 @@ describe('Telegram account', () => {
     const setup = setUp();
     setup.telegram.world.unreachable = true;
     await expect(setup.account.startSignIn(credentials)).rejects.toThrow(
+      new TelegramSignInRefused(directlyOutOfReach),
+    );
+  });
+
+  it('connects through the proxy that applies to Telegram', async () => {
+    const setup = setUp(fakeTelegram(), undefined, new URL('http://127.0.0.1:10808'));
+    await signIn(setup);
+    await setup.account.checkStoredSession();
+    expect(setup.telegram.world.connectProxies).toEqual([
+      'http://127.0.0.1:10808/',
+      'http://127.0.0.1:10808/',
+    ]);
+  });
+
+  it('connects directly when no proxy applies to Telegram', async () => {
+    const setup = setUp();
+    await setup.account.startSignIn(credentials);
+    expect(setup.telegram.world.connectProxies).toEqual([null]);
+  });
+
+  it('names the proxy without its credentials when Telegram cannot be reached through it', async () => {
+    const setup = setUp(fakeTelegram(), undefined, new URL('http://ann:secret@127.0.0.1:10808'));
+    setup.telegram.world.unreachable = true;
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(
       new TelegramSignInRefused(
-        'Could not reach Telegram. Check the internet connection and try again.',
+        'Could not reach Telegram through the proxy http://127.0.0.1:10808.',
       ),
+    );
+  });
+
+  it('sends one code when the same sign-in is asked for again while the code is on its way', async () => {
+    const setup = setUp();
+    const first = setup.account.startSignIn(credentials);
+    const second = setup.account.startSignIn(credentials);
+    await Promise.all([first, second]);
+    expect(setup.telegram.world.connectProxies).toHaveLength(1);
+    expect(setup.telegram.world.mostOpenConnections).toBe(1);
+    await setup.account.submitCode('24680');
+    expect((await setup.account.status()).state).toBe('signed-in');
+  });
+
+  it('refuses another sign-in while a code is on its way', async () => {
+    const setup = setUp();
+    setup.telegram.world.stuck.add('sendCode');
+    const first = setup.account.startSignIn(credentials);
+    await expect(
+      setup.account.startSignIn({ ...credentials, phone: '+15550002222' }),
+    ).rejects.toThrow(
+      new TelegramSignInRefused('Telegram is still sending a login code. Wait for it to arrive.'),
+    );
+    await expect(first).rejects.toThrow(TelegramSignInRefused);
+    expect(setup.telegram.world.connectProxies).toHaveLength(1);
+  });
+
+  it('lets a new sign-in start once the earlier one has failed', async () => {
+    const setup = setUp();
+    setup.telegram.world.stuck.add('sendCode');
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(TelegramSignInRefused);
+    setup.telegram.world.stuck.clear();
+    await setup.account.startSignIn(credentials);
+    expect((await setup.account.status()).state).toBe('awaiting-code');
+  });
+
+  it('says whether a proxy was used when BotFather work cannot reach Telegram', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.unreachable = true;
+    await expect(setup.account.withBotFather(() => Promise.resolve('never'))).rejects.toThrow(
+      new TelegramUnreachable(directlyOutOfReach),
     );
   });
 
@@ -304,8 +377,8 @@ describe('Telegram account', () => {
   it('passes on a failure that is not Telegram refusing or out of reach instead of blaming the network', async () => {
     const telegram = fakeTelegram();
     const bug = new TypeError("Cannot read properties of undefined (reading 'phoneCodeHash')");
-    const broken: TelegramConnector = async (given, session) => ({
-      ...(await telegram.connect(given, session)),
+    const broken: TelegramConnector = async (given, session, proxy) => ({
+      ...(await telegram.connect(given, session, proxy)),
       sendCode: () => Promise.reject(bug),
     });
     const setup = setUp({ world: telegram.world, connect: broken });
@@ -319,8 +392,8 @@ describe('Telegram account', () => {
     const home = tempFolder('trk-telegram-');
     await signIn(setUp(telegram, home));
     const bug = new TypeError('user.id.toString is not a function');
-    const broken: TelegramConnector = async (given, session) => ({
-      ...(await telegram.connect(given, session)),
+    const broken: TelegramConnector = async (given, session, proxy) => ({
+      ...(await telegram.connect(given, session, proxy)),
       currentUser: () => Promise.reject(bug),
     });
     const setup = setUp({ world: telegram.world, connect: broken }, home);
