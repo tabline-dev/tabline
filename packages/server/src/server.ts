@@ -54,6 +54,7 @@ import {
   type StopOutcome,
   stopClaudeProcess,
 } from './claude-process.ts';
+import { type ClientErrorLog, createClientErrorLog } from './client-error-log.ts';
 import { createDeviceAccess, type DeviceAccess } from './device-access.ts';
 import {
   createDownloadTickets,
@@ -191,6 +192,7 @@ interface Setup {
   readonly account: AccountService;
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
+  readonly clientErrors: ClientErrorLog;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -388,6 +390,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     downloadTickets: createDownloadTickets({
       lifetimeMs: options.downloadTicketLifetimeMs ?? defaultDownloadTicketLifetimeMs,
     }),
+    clientErrors: createClientErrorLog({ home: options.home }),
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -631,6 +634,7 @@ async function dispatch(
     account: setup.account,
     proxyCheckTarget: setup.proxyCheckTarget,
     downloadTickets: setup.downloadTickets,
+    clientErrors: setup.clientErrors,
   });
   if (result.notModified !== undefined) {
     response.writeHead(304, result.notModified.headers);

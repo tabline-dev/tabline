@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { LaunchStage, Viewer } from '@tracker/core/types';
 import type { AccountService } from './account.ts';
 import type { ProcessTable, StopOutcome } from './claude-process.ts';
+import type { ClientErrorLog } from './client-error-log.ts';
 import type { DeviceAccess } from './device-access.ts';
 import type { DownloadTickets } from './download-tickets.ts';
 import type { JsonObject } from './http-json.ts';
@@ -55,6 +56,7 @@ export interface RouteContext {
   readonly account: AccountService;
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
+  readonly clientErrors: ClientErrorLog;
 }
 
 export interface ServedFile {

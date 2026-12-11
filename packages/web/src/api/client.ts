@@ -139,6 +139,12 @@ function errorMessageOf(payload: unknown, status: number): string {
 
 const cardPath = (cardId: number) => `/api/cards/${String(cardId)}`;
 
+export type ClientErrorSource = 'dictation';
+
+export async function reportClientError(source: ClientErrorSource, code: string): Promise<void> {
+  await request('POST', '/api/client-errors', { source, code });
+}
+
 export function listProjects(): Promise<readonly Project[]> {
   return request('GET', '/api/projects') as Promise<readonly Project[]>;
 }

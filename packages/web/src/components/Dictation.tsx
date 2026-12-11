@@ -47,6 +47,13 @@ export function keepFocusWhereItIs(event: MouseEvent<HTMLElement>): void {
   event.preventDefault();
 }
 
+const reconnectingLabel = 'Reconnecting…';
+
+function dictateButtonStateClass(dictation: Dictation): string {
+  if (dictation.reconnecting) return ' dictate-button-listening dictate-button-reconnecting';
+  return dictation.listening ? ' dictate-button-listening' : '';
+}
+
 export interface DictateButtonProps {
   readonly dictation: Dictation;
   readonly keepsFieldFocused?: boolean;
@@ -57,9 +64,9 @@ export function DictateButton({ dictation, keepsFieldFocused = false }: DictateB
   return (
     <button
       type="button"
-      className={`compose-tool dictate-button${dictation.listening ? ' dictate-button-listening' : ''}`}
+      className={`compose-tool dictate-button${dictateButtonStateClass(dictation)}`}
       aria-label={label}
-      title={label}
+      title={dictation.reconnecting ? reconnectingLabel : label}
       onClick={dictation.toggle}
       {...(keepsFieldFocused
         ? { onPointerDown: keepFocusWhereItIs, onMouseDown: keepFocusWhereItIs }
@@ -73,8 +80,11 @@ export function DictateButton({ dictation, keepsFieldFocused = false }: DictateB
 
 export function DictationNotice({ dictation }: { readonly dictation: Dictation }) {
   return (
-    <p className="dictation-notice" role="status">
-      {dictation.message}
+    <p
+      className={`dictation-notice${dictation.reconnecting ? ' dictation-notice-quiet' : ''}`}
+      role="status"
+    >
+      {dictation.reconnecting ? reconnectingLabel : dictation.message}
     </p>
   );
 }

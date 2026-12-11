@@ -62,6 +62,14 @@ export function recognitionLanguageOf(
 
 export const silenceLimitMs = 8_000;
 
+export const reconnectDelaysMs: readonly number[] = [300, 800, 1500];
+
+const silentEnds: ReadonlySet<string> = new Set(['aborted', 'no-speech']);
+
+export function isWorthReporting(error: string): boolean {
+  return !silentEnds.has(error);
+}
+
 export function appendSpoken(text: string, spoken: string): string {
   const words = spoken.trim();
   if (words === '') return text;

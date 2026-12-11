@@ -1,7 +1,15 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { dictationLanguageSetting } from '../src/workbench/settings.ts';
-import { useDictation } from '../src/workbench/use-dictation.ts';
+
+const reportClientError = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('../src/api/client.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/api/client.ts')>()),
+  reportClientError,
+}));
+
+const { dictationLanguageSetting } = await import('../src/workbench/settings.ts');
+const { useDictation } = await import('../src/workbench/use-dictation.ts');
+
 import { FakeRecognition, latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 
 function renderDictation(initial = '') {
@@ -21,6 +29,7 @@ function renderDictation(initial = '') {
 }
 
 beforeEach(() => {
+  reportClientError.mockClear();
   offerSpeechRecognition();
   localStorage.clear();
 });
@@ -212,7 +221,6 @@ describe('useDictation', () => {
   it.each([
     ['not-allowed', 'Microphone access is blocked for this page.'],
     ['service-not-allowed', 'Microphone access is blocked for this page.'],
-    ['network', 'Dictation needs a network connection.'],
     ['audio-capture', 'No microphone was found.'],
     ['language-not-supported', 'Dictation does not support the chosen language.'],
     ['something-new', 'Dictation stopped because of an error.'],
@@ -245,7 +253,7 @@ describe('useDictation', () => {
       hook.result.current.toggle();
     });
     act(() => {
-      latestRecognition().fail('network');
+      latestRecognition().fail('audio-capture');
     });
     act(() => {
       hook.result.current.interrupt();
@@ -297,6 +305,168 @@ describe('useDictation', () => {
       hook.result.current.toggle();
     });
     expect(latestRecognition().lang).toBe('ru-RU');
+  });
+
+  it('reconnects after a network error, keeping the words heard so far without repeating them', () => {
+    vi.useFakeTimers();
+    const { hook, text, rerender } = renderDictation('Note');
+    act(() => {
+      hook.result.current.toggle();
+    });
+    const first = latestRecognition();
+    act(() => {
+      first.hear([{ transcript: 'buy milk', isFinal: true }]);
+    });
+    rerender();
+    act(() => {
+      first.hear([{ transcript: 'and bre', isFinal: false }]);
+    });
+    act(() => {
+      first.fail('network');
+    });
+    rerender();
+    expect(hook.result.current.reconnecting).toBe(true);
+    expect(hook.result.current.listening).toBe(true);
+    expect(hook.result.current.message).toBeNull();
+    expect(hook.result.current.interim).toBe('');
+    expect(text()).toBe('Note buy milk and bre');
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    const second = latestRecognition();
+    expect(second).not.toBe(first);
+    expect(second.started).toBe(true);
+    expect(hook.result.current.reconnecting).toBe(false);
+    act(() => {
+      second.hear([{ transcript: 'bread', isFinal: true }]);
+    });
+    rerender();
+    expect(text()).toBe('Note buy milk and bre bread');
+  });
+
+  it('waits 300, 800 and 1500 ms between reconnects and then gives up with the network message', () => {
+    vi.useFakeTimers();
+    const { hook } = renderDictation();
+    act(() => {
+      hook.result.current.toggle();
+    });
+    for (const backoffMs of [300, 800, 1500]) {
+      const failing = latestRecognition();
+      act(() => {
+        failing.fail('network');
+      });
+      act(() => {
+        vi.advanceTimersByTime(backoffMs - 1);
+      });
+      expect(latestRecognition()).toBe(failing);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(latestRecognition()).not.toBe(failing);
+    }
+    act(() => {
+      latestRecognition().fail('network');
+    });
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(FakeRecognition.created).toHaveLength(4);
+    expect(hook.result.current.message).toBe('Dictation needs a network connection.');
+    expect(hook.result.current.listening).toBe(false);
+    expect(hook.result.current.reconnecting).toBe(false);
+  });
+
+  it('gives the reconnects back once a restarted recognition hears speech', () => {
+    vi.useFakeTimers();
+    const { hook } = renderDictation();
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      latestRecognition().fail('network');
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    act(() => {
+      latestRecognition().hear([{ transcript: 'hello', isFinal: false }]);
+    });
+    const heard = latestRecognition();
+    act(() => {
+      heard.fail('network');
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(latestRecognition()).not.toBe(heard);
+  });
+
+  it('stops reconnecting when the user stops dictation during the wait', () => {
+    vi.useFakeTimers();
+    const { hook } = renderDictation();
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      latestRecognition().fail('network');
+    });
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(FakeRecognition.created).toHaveLength(1);
+    expect(hook.result.current.listening).toBe(false);
+    expect(hook.result.current.reconnecting).toBe(false);
+  });
+
+  it('does not reconnect after the input goes away', () => {
+    vi.useFakeTimers();
+    const { hook } = renderDictation();
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      latestRecognition().fail('network');
+    });
+    hook.unmount();
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(FakeRecognition.created).toHaveLength(1);
+  });
+
+  it('reports each dictation error to the board, but not a silent end', () => {
+    vi.useFakeTimers();
+    const { hook } = renderDictation();
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      latestRecognition().fail('network');
+    });
+    expect(reportClientError).toHaveBeenLastCalledWith('dictation', 'network');
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    act(() => {
+      latestRecognition().fail('audio-capture');
+    });
+    expect(reportClientError).toHaveBeenLastCalledWith('dictation', 'audio-capture');
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      latestRecognition().fail('no-speech');
+    });
+    act(() => {
+      hook.result.current.toggle();
+    });
+    act(() => {
+      latestRecognition().fail('aborted');
+    });
+    expect(reportClientError).toHaveBeenCalledTimes(2);
   });
 
   it('aborts the recognition when the input goes away', () => {

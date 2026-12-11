@@ -4688,6 +4688,20 @@ button.session-file-row:focus-visible {
   font-size: 0.8125rem;
 }
 
+.dictation-notice-quiet {
+  color: var(--muted);
+}
+
+.dictate-button-reconnecting,
+.dictate-button-reconnecting:hover {
+  color: var(--muted);
+}
+
+.dictate-button-reconnecting::after {
+  border-style: dashed;
+  border-color: var(--muted);
+}
+
 .dictation-notice:empty {
   margin: 0;
 }
@@ -5008,6 +5022,10 @@ button.session-file-row:focus-visible {
 
 .compose-phone .dictate-button-listening {
   color: var(--danger);
+}
+
+.compose-phone .dictate-button-reconnecting {
+  color: var(--muted);
 }
 
 .compose-phone .attach-button[aria-expanded="true"] {

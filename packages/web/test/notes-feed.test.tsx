@@ -316,6 +316,7 @@ describe('NotesFeed references', () => {
 describe('NotesFeed dictation', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it('has no microphone where the browser cannot recognise speech', () => {
@@ -371,6 +372,30 @@ describe('NotesFeed dictation', () => {
     expect(screen.getByText('Microphone access is blocked for this page.')).toBeDefined();
     await userEvent.type(screen.getByRole('textbox', { name: 'New note' }), 'x');
     expect(screen.queryByText('Microphone access is blocked for this page.')).toBeNull();
+  });
+
+  it('shows Reconnecting… on the microphone while dictation reconnects after a network drop', async () => {
+    offerSpeechRecognition();
+    render(<NotesFeed notes={[]} onAdd={vi.fn()} onDelete={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dictate' }));
+    vi.useFakeTimers();
+    act(() => {
+      latestRecognition().fail('network');
+    });
+    const microphone = screen.getByRole('button', { name: 'Stop dictation' });
+    expect(microphone.classList.contains('dictate-button-reconnecting')).toBe(true);
+    expect(microphone.title).toBe('Reconnecting…');
+    expect(screen.getByRole('status').textContent).toBe('Reconnecting…');
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    vi.useRealTimers();
+    expect(
+      screen
+        .getByRole('button', { name: 'Stop dictation' })
+        .classList.contains('dictate-button-reconnecting'),
+    ).toBe(false);
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 
   it('stops listening once the note is added, so late words do not start the next note', async () => {

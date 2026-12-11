@@ -39,6 +39,7 @@ import {
 } from '@tracker/core';
 import { accountRoutes } from './account-api.ts';
 import { attachmentIdsOf, attachmentRoutes, noteBodyOf, stepTextOf } from './attachment-api.ts';
+import { clientErrorRoutes } from './client-error-log.ts';
 import {
   absolutePath,
   itemPlacementOf,
@@ -130,6 +131,7 @@ export const apiRoutes: readonly Route[] = [
   ...sessionFileRoutes,
   ...tourRoutes,
   ...planListRoutes,
+  ...clientErrorRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,
