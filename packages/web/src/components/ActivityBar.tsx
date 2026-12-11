@@ -72,6 +72,7 @@ function ProfileAvatar() {
         strokeWidth="1.8"
         strokeLinecap="round"
         strokeLinejoin="round"
+        aria-hidden="true"
       >
         <circle cx="12" cy="9" r="3.5" />
         <path d="M5.5 20c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5" />
