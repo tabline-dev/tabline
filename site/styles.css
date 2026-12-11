@@ -981,8 +981,13 @@ h2 {
 
 .clip-frame {
   position: relative;
-  border-color: var(--line-strong);
-  aspect-ratio: 1280 / 800;
+  border: 0;
+  box-shadow: 0 0 0 1px var(--line-strong);
+  aspect-ratio: 1200 / 800;
+}
+
+.clip-phone .clip-frame {
+  aspect-ratio: 874 / 640;
 }
 
 .clip-video {
@@ -1531,7 +1536,7 @@ h2 {
   }
 
   .clip-crop {
-    aspect-ratio: 662 / 800;
+    aspect-ratio: 576 / 800;
   }
 
   .clip-crop .clip-video {
