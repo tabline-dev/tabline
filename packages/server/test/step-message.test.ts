@@ -5,6 +5,7 @@ import {
   stepCancelledMessage,
   stepQuestionMessage,
   stepsMessage,
+  workingListChangedMessage,
 } from '../src/step-message.ts';
 
 function step(position: number, text: string): PlanItem {
@@ -136,6 +137,21 @@ describe('messages about a step outside the working list', () => {
   it('quotes a list name the shell would split', () => {
     expect(stepsMessage(6, [step(1, 'Patch')], 'chosen-steps', "Bob's ideas")).toContain(
       "`trk plan start <n> --list 'Bob'\\''s ideas'`",
+    );
+  });
+
+  it('quotes a list name of several words where it names the step', () => {
+    expect(stepsMessage(6, [step(1, 'Patch')], 'chosen-steps', 'Bug fixes')).toContain(
+      'Work on step 1 of list "Bug fixes" of tracker card #6',
+    );
+  });
+
+  it('tells the session which list bare step numbers mean after the working list changes', () => {
+    expect(workingListChangedMessage(6, 'Bugs', 'Main')).toBe(
+      'The working list of card #6 is now Bugs: `trk card show` and `trk plan` without `--list` now act on it. Steps you were given without a list are in list Main, so pass `--list Main` for them. Do not start new work because of this; reply with one short line.',
+    );
+    expect(workingListChangedMessage(6, 'Bug fixes', null)).toBe(
+      'The working list of card #6 is now "Bug fixes": `trk card show` and `trk plan` without `--list` now act on it. The previous working list was deleted with its steps, so stop any work on them. Do not start new work because of this; reply with one short line.',
     );
   });
 

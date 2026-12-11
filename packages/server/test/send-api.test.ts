@@ -7,12 +7,14 @@ import {
   errorLogPath,
   getCard,
   listPlanItems,
+  planListNamed,
   recordSession,
   setPlanItemDone,
   setSessionState,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { procProcessTable } from '../src/claude-process.ts';
+import { workingListChangedMessage } from '../src/step-message.ts';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer } from './harness.ts';
 import { testProcesses } from './process-harness.ts';
@@ -50,9 +52,51 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     setPlanItemDone(server.seed, cardId, 1, true, 'user');
     await server.api('POST', sendPath, { itemIds: [] });
     const expected = pasted(
-      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on the open steps of list Main of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n> --list Main\` when you begin a step and \`trk plan check <n> --list Main\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
+  });
+
+  it('names the working list once the card has several, so a later switch keeps the numbers it sent on that list', async () => {
+    const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
+    const bugs = addPlanList(server.seed, cardId, 'Bugs');
+    for (const text of ['Crash', 'Typo', 'Leak']) {
+      addPlanItem(server.seed, cardId, text, 'user', { listId: bugs.id });
+    }
+    await server.api('POST', sendPath, { itemIds: [stepId('Ship')] });
+    const sent = pasted(
+      `Work on step 3 of list Main of tracker card #${String(cardId)} and keep the card current: Ship\nRun \`trk plan start <n> --list Main\` when you begin a step and \`trk plan check <n> --list Main\` when it is done.`,
+    );
+    await waitFor(() => recorder.received() === sent);
+    const switched = await server.api(
+      'PATCH',
+      `/api/cards/${String(cardId)}/lists/${String(bugs.id)}`,
+      {
+        working: true,
+      },
+    );
+    expect(switched.status).toBe(200);
+    await waitFor(
+      () =>
+        recorder.received() ===
+        `${sent}${pasted(workingListChangedMessage(cardId, 'Bugs', 'Main'))}`,
+    );
+    const main = planListNamed(server.seed, cardId, 'Main');
+    expect(setPlanItemDone(server.seed, cardId, 3, true, sessionId, main.id).text).toBe('Ship');
+  });
+
+  it('tells the session when its working list is deleted', async () => {
+    const { server, cardId, recorder, pasted } = await boardWithSessionInTmux();
+    addPlanList(server.seed, cardId, 'Bugs');
+    const main = planListNamed(server.seed, cardId, 'Main');
+    const deleted = await server.api(
+      'DELETE',
+      `/api/cards/${String(cardId)}/lists/${String(main.id)}?withSteps=1`,
+    );
+    expect(deleted.status).toBe(200);
+    await waitFor(
+      () => recorder.received() === pasted(workingListChangedMessage(cardId, 'Bugs', null)),
+    );
   });
 
   it('sends a step of another list naming the list for trk plan', async () => {

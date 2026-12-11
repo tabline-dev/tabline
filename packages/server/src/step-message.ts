@@ -35,19 +35,24 @@ function numbered(steps: readonly PlanItem[]): string {
 
 const shellSafeName = /^[\p{L}\p{N}_.-]+$/u;
 
-function listOption(otherList: string | null): string {
-  if (otherList === null) return '';
-  const name = pastableText(otherList);
+function listOption(listName: string | null): string {
+  if (listName === null) return '';
+  const name = pastableText(listName);
   const quoted = shellSafeName.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
   return ` --list ${quoted}`;
 }
 
-function ofList(otherList: string | null): string {
-  return otherList === null ? '' : ` of list ${pastableText(otherList)}`;
+function spokenListName(listName: string): string {
+  const name = pastableText(listName);
+  return shellSafeName.test(name) ? name : `"${name}"`;
 }
 
-function progressRequest(otherList: string | null): string {
-  const option = listOption(otherList);
+function ofList(listName: string | null): string {
+  return listName === null ? '' : ` of list ${spokenListName(listName)}`;
+}
+
+function progressRequest(listName: string | null): string {
+  const option = listOption(listName);
   return `Run \`trk plan start <n>${option}\` when you begin a step and \`trk plan check <n>${option}\` when it is done.`;
 }
 
@@ -55,10 +60,10 @@ function workRequest(
   cardId: number,
   steps: readonly PlanItem[],
   choice: StepsChoice,
-  otherList: string | null,
+  listName: string | null,
 ): string {
   const card = `tracker card #${String(cardId)}`;
-  const list = ofList(otherList);
+  const list = ofList(listName);
   const [onlyStep] = steps;
   if (choice === 'chosen-steps' && steps.length === 1 && onlyStep !== undefined) {
     return withAttachments(
@@ -74,28 +79,40 @@ export function stepsMessage(
   cardId: number,
   steps: readonly PlanItem[],
   choice: StepsChoice,
-  otherList: string | null = null,
+  listName: string | null = null,
 ): string {
-  return `${workRequest(cardId, steps, choice, otherList)}\n${progressRequest(otherList)}`;
+  return `${workRequest(cardId, steps, choice, listName)}\n${progressRequest(listName)}`;
 }
 
 export function stepCancelledMessage(
   cardId: number,
   step: PlanItem,
-  otherList: string | null = null,
+  listName: string | null = null,
 ): string {
-  return `The user cancelled step ${String(step.position)}${ofList(otherList)} "${pastableText(step.text)}" on card #${String(cardId)}. Stop working on it and do not redo it.`;
+  return `The user cancelled step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}. Stop working on it and do not redo it.`;
 }
 
 export function stepQuestionMessage(
   cardId: number,
   step: PlanItem,
   question: string,
-  otherList: string | null = null,
+  listName: string | null = null,
 ): string {
-  return `Question about step ${String(step.position)}${ofList(otherList)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; do not start work on the step.`;
+  return `Question about step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; do not start work on the step.`;
 }
 
 export function planRefreshMessage(cardId: number): string {
   return `Review our conversation so far against the plan of card #${String(cardId)} (\`trk card show\`). Update the plan with trk so it matches what we have agreed and done: add missing steps (\`trk plan add\`), reword steps whose scope changed (\`trk plan edit\`), check finished ones (\`trk plan check\`), remove steps that were dropped (\`trk plan remove\`), keep the order as the order of work (\`trk plan move\`). Do not start new work; reply with one short line saying what you changed.`;
+}
+
+export function workingListChangedMessage(
+  cardId: number,
+  workingList: string,
+  previousList: string | null,
+): string {
+  const previous =
+    previousList === null
+      ? 'The previous working list was deleted with its steps, so stop any work on them.'
+      : `Steps you were given without a list are in list ${spokenListName(previousList)}, so pass \`${listOption(previousList).trim()}\` for them.`;
+  return `The working list of card #${String(cardId)} is now ${spokenListName(workingList)}: \`trk card show\` and \`trk plan\` without \`--list\` now act on it. ${previous} Do not start new work because of this; reply with one short line.`;
 }

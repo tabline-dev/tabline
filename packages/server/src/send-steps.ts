@@ -3,6 +3,7 @@ import {
   getCard,
   getPlanList,
   listPlanItems,
+  listPlanLists,
   markStepsSent,
   type PlanItem,
   PlanItemNotFound,
@@ -21,9 +22,13 @@ export interface SentSteps {
   readonly queued: boolean;
 }
 
-export function otherListOf(db: DatabaseSync, cardId: number, step: PlanItem): string | null {
-  const list = getPlanList(db, cardId, step.listId);
-  return list.working ? null : list.name;
+export function listNameForSession(
+  db: DatabaseSync,
+  cardId: number,
+  step: PlanItem,
+): string | null {
+  if (listPlanLists(db, cardId).length === 1) return null;
+  return getPlanList(db, cardId, step.listId).name;
 }
 
 export function currentSessionOfCard(db: DatabaseSync, cardId: number): Session | undefined {
@@ -52,7 +57,7 @@ export function refuseUnverifiable(reason: string): never {
   );
 }
 
-async function deliverMessage(
+export async function deliverMessage(
   sender: StepSender,
   session: Session,
   message: string,
@@ -72,8 +77,8 @@ export async function deliverSteps(
   choice: StepsChoice,
 ): Promise<Delivery> {
   const [first] = steps;
-  const otherList = first === undefined ? null : otherListOf(sender.db, cardId, first);
-  return await deliverMessage(sender, session, stepsMessage(cardId, steps, choice, otherList));
+  const listName = first === undefined ? null : listNameForSession(sender.db, cardId, first);
+  return await deliverMessage(sender, session, stepsMessage(cardId, steps, choice, listName));
 }
 
 function refuseUndelivered(

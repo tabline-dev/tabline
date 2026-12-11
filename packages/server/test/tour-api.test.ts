@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  addPlanItem,
+  addPlanList,
   getCard,
   getSession,
   listPlanItems,
@@ -141,6 +143,33 @@ describe.skipIf(!tmuxAvailable())('the tour demo', () => {
     await waitFor(() => stepNow()?.startedAt != null, 8000);
     await waitFor(() => stepNow()?.done === true, 10_000);
     await waitFor(() => getSession(server.seed, session.id).state === 'done', 8000);
+  }, 20_000);
+
+  it('works on a step of the list the message names, not the step with that number in another list', async () => {
+    const { server, startDemo, liveSessionOf, paneText } = await boardForTheTour();
+    const demo = await startDemo();
+    const session = await liveSessionOf(demo.cardId);
+    await waitFor(() => paneText(session).includes('Demo session'), 8000);
+    const ideas = addPlanList(server.seed, demo.cardId, 'Later ideas');
+    const idea = addPlanItem(server.seed, demo.cardId, 'Try dark mode', 'user', {
+      listId: ideas.id,
+    });
+    const mainBefore = listPlanItems(server.seed, demo.cardId).filter(
+      (item) => item.listId !== ideas.id,
+    );
+    const sent = await server.api('POST', `/api/cards/${String(demo.cardId)}/send`, {
+      itemIds: [idea.id],
+    });
+    expect(sent.status).toBe(200);
+    await waitFor(() => paneText(session).includes('Working on: Try dark mode'), 8000);
+    const ideaNow = () =>
+      listPlanItems(server.seed, demo.cardId).find((item) => item.id === idea.id);
+    await waitFor(() => ideaNow()?.done === true, 10_000);
+    expect(
+      listPlanItems(server.seed, demo.cardId)
+        .filter((item) => item.listId !== ideas.id)
+        .map((item) => [item.id, item.done]),
+    ).toEqual(mainBefore.map((item) => [item.id, item.done]));
   }, 20_000);
 
   it('answers what someone types with a canned line', async () => {
