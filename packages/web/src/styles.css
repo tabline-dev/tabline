@@ -1014,15 +1014,9 @@ body {
   container-type: inline-size;
 }
 
-.raised-frame {
-  padding: 8px;
-}
-
 .raised-panel {
   min-width: 0;
   min-height: 0;
-  border: 1px solid var(--line);
-  border-radius: 16px;
   background: var(--surface);
 }
 
@@ -1239,7 +1233,6 @@ body {
 .category-main {
   display: flex;
   flex-direction: column;
-  margin: 8px;
 }
 
 .category-content {
@@ -3381,20 +3374,16 @@ button.status-item:hover {
 }
 
 .step-mark-label {
-  padding: 1px 7px;
-  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 35%, transparent);
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
   color: var(--tone, var(--muted));
   font-variant-numeric: tabular-nums;
-  line-height: 1.4;
+  line-height: 1;
 }
 
 .step-mark-label[data-queue="queued"] {
   --tone: var(--working);
-}
-
-.step-mark-label[data-queue="up-next"] {
-  border-style: dashed;
 }
 
 .step-mark-label[data-queue="not-taken"] {
@@ -6837,19 +6826,6 @@ button.compose-send-outline:focus-visible {
   .category-frame,
   .raised-frame {
     background: var(--surface);
-  }
-
-  .raised-frame {
-    padding: 0;
-  }
-
-  .raised-panel {
-    border: none;
-    border-radius: 0;
-  }
-
-  .category-main {
-    margin: 0;
   }
 
   .category-content {

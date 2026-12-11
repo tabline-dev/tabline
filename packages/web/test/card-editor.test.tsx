@@ -627,10 +627,14 @@ describe('CardEditor', () => {
       });
       await heading();
       const markOf = (text: string) =>
-        screen.getByText(text).closest('li')?.querySelector('.step-mark')?.textContent;
+        screen
+          .getByText(text)
+          .closest('li')
+          ?.querySelector('.step-mark [aria-label]')
+          ?.getAttribute('aria-label');
       expect(['Patch', 'Ship', 'Announce'].map(markOf)).toEqual([
-        'Queued · 2',
-        'Queued · 1',
+        'Queued, number 2',
+        'Queued, number 1',
         'Up next',
       ]);
     });
@@ -641,7 +645,7 @@ describe('CardEditor', () => {
         items: [step(7, 1, 'Patch', { sentAt: '2026-11-27T10:03:00.000Z' })] as never[],
       });
       await heading();
-      expect(screen.getByText('Sent, not taken')).toBeDefined();
+      expect(screen.getByLabelText('Sent, not taken')).toBeDefined();
     });
 
     it('shows a step sent to a live session out of reach as plainly queued, without a place', async () => {
@@ -652,9 +656,10 @@ describe('CardEditor', () => {
       });
       await heading();
       const mark = screen.getByText('Patch').closest('li')?.querySelector('.step-mark [title]');
-      expect(mark?.textContent).toBe('Queued');
+      expect(mark?.textContent).toBe('');
+      expect(mark?.getAttribute('aria-label')).toBe('Queued');
       expect(mark?.getAttribute('title')).toBe('Sent to the session, waiting for its turn');
-      expect(screen.queryByText('Sent, not taken')).toBeNull();
+      expect(screen.queryByLabelText('Sent, not taken')).toBeNull();
     });
 
     it('offers Send open steps for a step whose pause is missing', async () => {

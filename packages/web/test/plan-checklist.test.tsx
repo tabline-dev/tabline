@@ -416,8 +416,11 @@ describe('PlanChecklist', () => {
           queueMarks={queueMarks}
         />,
       );
-      expect(markOf('Patch')?.textContent).toBe('Queued · 2');
-      expect(markOf('Ship')?.textContent).toBe('Queued · 1');
+      expect(markOf('Patch')?.textContent).toBe('2');
+      expect(markOf('Ship')?.textContent).toBe('1');
+      expect(markOf('Ship')?.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(
+        'Queued, number 1',
+      );
       expect(markOf('Ship')?.querySelector('[title]')?.getAttribute('title')).toBe(
         'Sent to the session, waiting for its turn',
       );
@@ -427,7 +430,8 @@ describe('PlanChecklist', () => {
       const queueMarks = new Map([[40, { kind: 'up-next' } as const]]);
       render(<PlanChecklist items={[item(4, 'Ship')]} {...noHandlers} queueMarks={queueMarks} />);
       const mark = markOf('Ship')?.querySelector('[title]');
-      expect(mark?.textContent).toBe('Up next');
+      expect(mark?.textContent).toBe('');
+      expect(mark?.getAttribute('aria-label')).toBe('Up next');
       expect(mark?.getAttribute('data-queue')).toBe('up-next');
       expect(mark?.getAttribute('title')).toBe(
         'Auto-send will hand this to the session when it is free',
@@ -437,7 +441,10 @@ describe('PlanChecklist', () => {
     it('says a step sent to an earlier run of the session was not taken', () => {
       const queueMarks = new Map([[40, { kind: 'not-taken' } as const]]);
       render(<PlanChecklist items={[item(4, 'Ship')]} {...noHandlers} queueMarks={queueMarks} />);
-      expect(markOf('Ship')?.textContent).toBe('Sent, not taken');
+      expect(markOf('Ship')?.textContent).toBe('');
+      expect(markOf('Ship')?.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(
+        'Sent, not taken',
+      );
       expect(markOf('Ship')?.querySelector('[title]')?.getAttribute('title')).toMatch(
         /send it again/,
       );
@@ -445,7 +452,10 @@ describe('PlanChecklist', () => {
 
     it('marks a step paused by hand', () => {
       render(<PlanChecklist items={mixed} {...noHandlers} />);
-      expect(markOf('Test')?.textContent).toBe('Paused');
+      expect(markOf('Test')?.textContent).toBe('');
+      expect(markOf('Test')?.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(
+        'Paused',
+      );
     });
 
     it('pauses an open step from its actions', async () => {

@@ -33,6 +33,7 @@ import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
+import { LineIcon } from './LineIcon.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SendButton } from './SendButton.tsx';
@@ -49,11 +50,32 @@ const queueMarkTitles: Readonly<Record<StepQueueMark['kind'], string>> = {
   'not-taken': 'Sent to an earlier run of the session, which never took it; send it again',
 };
 
-function queueMarkText(mark: StepQueueMark): string {
+function queueMarkLabel(mark: StepQueueMark): string {
   if (mark.kind === 'queued') {
-    return mark.place === null ? 'Queued' : `Queued · ${String(mark.place)}`;
+    return mark.place === null ? 'Queued' : `Queued, number ${String(mark.place)}`;
   }
   return mark.kind === 'up-next' ? 'Up next' : 'Sent, not taken';
+}
+
+function QueueGlyph({ kind }: { readonly kind: StepQueueMark['kind'] | 'paused' }) {
+  return (
+    <LineIcon className="step-mark-icon" size={13}>
+      {kind === 'queued' && (
+        <>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5V12l3 2" />
+        </>
+      )}
+      {kind === 'up-next' && <path d="M5 12h12M13 7l5 5-5 5" />}
+      {kind === 'not-taken' && (
+        <>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M12 7.5v5.5M12 16.5v.01" />
+        </>
+      )}
+      {kind === 'paused' && <path d="M9 6.5v11M15 6.5v11" />}
+    </LineIcon>
+  );
 }
 
 function StepMark({
@@ -81,18 +103,23 @@ function StepMark({
         <span
           className="step-mark-label"
           data-queue="paused"
-          title="Send open steps and auto-send skip this step"
+          role="img"
+          aria-label="Paused"
+          title="Paused: Send open steps and auto-send skip this step"
         >
-          Paused
+          <QueueGlyph kind="paused" />
         </span>
       )}
       {!pausedByHand && queueMark !== undefined && (
         <span
           className="step-mark-label"
           data-queue={queueMark.kind}
+          role="img"
+          aria-label={queueMarkLabel(queueMark)}
           title={queueMarkTitles[queueMark.kind]}
         >
-          {queueMarkText(queueMark)}
+          <QueueGlyph kind={queueMark.kind} />
+          {queueMark.kind === 'queued' && queueMark.place !== null && String(queueMark.place)}
         </span>
       )}
     </span>
