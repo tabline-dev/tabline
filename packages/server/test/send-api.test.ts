@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import {
   addPlanItem,
+  addPlanList,
   createCard,
   ensureProject,
   errorLogPath,
@@ -40,6 +41,38 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
       `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
+  });
+
+  it('sends only the open steps of the working list', async () => {
+    const { server, cardId, recorder, sendPath, pasted } = await boardWithSessionInTmux();
+    const bugs = addPlanList(server.seed, cardId, 'Bugs');
+    addPlanItem(server.seed, cardId, 'Crash', 'user', { listId: bugs.id });
+    setPlanItemDone(server.seed, cardId, 1, true, 'user');
+    await server.api('POST', sendPath, { itemIds: [] });
+    const expected = pasted(
+      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+    );
+    await waitFor(() => recorder.received() === expected);
+  });
+
+  it('sends a step of another list naming the list for trk plan', async () => {
+    const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
+    const bugs = addPlanList(server.seed, cardId, 'Bugs');
+    addPlanItem(server.seed, cardId, 'Crash', 'user', { listId: bugs.id });
+    await server.api('POST', sendPath, { itemIds: [stepId('Crash')] });
+    const expected = pasted(
+      `Work on step 1 of list Bugs of tracker card #${String(cardId)} and keep the card current: Crash\nRun \`trk plan start <n> --list Bugs\` when you begin a step and \`trk plan check <n> --list Bugs\` when it is done.`,
+    );
+    await waitFor(() => recorder.received() === expected);
+  });
+
+  it('refuses chosen steps from different lists', async () => {
+    const { server, cardId, stepId, sendPath } = await boardWithSessionInTmux();
+    const bugs = addPlanList(server.seed, cardId, 'Bugs');
+    addPlanItem(server.seed, cardId, 'Crash', 'user', { listId: bugs.id });
+    expect(
+      (await server.api('POST', sendPath, { itemIds: [stepId('Patch'), stepId('Crash')] })).status,
+    ).toBe(400);
   });
 
   it('says the message waits in the queue of a working session', async () => {

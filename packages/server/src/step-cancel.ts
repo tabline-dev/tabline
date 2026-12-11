@@ -1,6 +1,6 @@
 import { setTimeout as waitMs } from 'node:timers/promises';
 import { deletePlanItem, forgetStepStart, type PlanItem, type Session } from '@tracker/core';
-import { currentSessionOfCard, type StepSender } from './send-steps.ts';
+import { currentSessionOfCard, otherListOf, type StepSender } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
 import { stepCancelledMessage } from './step-message.ts';
 import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
@@ -22,6 +22,7 @@ async function tellSessionStepCancelled(
   if (session.state === 'paused') return 'not-told';
   const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
   if (pane.kind !== 'session-pane') return 'not-told';
+  const message = stepCancelledMessage(cardId, step, otherListOf(sender.db, cardId, step));
   try {
     await sendKeyToPane(pane.tmux, pane.paneId, 'Escape');
   } catch {
@@ -29,7 +30,7 @@ async function tellSessionStepCancelled(
   }
   await waitMs(interruptSettleMs);
   try {
-    const pasted = await pasteIntoPane(pane.tmux, pane.paneId, stepCancelledMessage(cardId, step));
+    const pasted = await pasteIntoPane(pane.tmux, pane.paneId, message);
     return pasted === 'submitted' ? 'told' : 'interrupted';
   } catch {
     return 'interrupted';

@@ -24,6 +24,8 @@ import {
   NoteNotFound,
   openDatabase,
   PlanItemNotFound,
+  PlanListNameInvalid,
+  PlanListNotFound,
   ProjectNotFound,
   QuestionAnswersInvalid,
   SessionFileNotFound,
@@ -665,6 +667,7 @@ function statusOf(error: unknown): number {
     error instanceof AttachmentNotFound ||
     error instanceof CardNotFound ||
     error instanceof PlanItemNotFound ||
+    error instanceof PlanListNotFound ||
     error instanceof NoteNotFound ||
     error instanceof ProjectNotFound ||
     error instanceof SessionNotFound ||
@@ -680,6 +683,7 @@ function statusOf(error: unknown): number {
     error instanceof TooManyAttachments ||
     error instanceof SpaceFolderInvalid ||
     error instanceof SpaceNameMissing ||
+    error instanceof PlanListNameInvalid ||
     error instanceof SpaceNeedsFolder ||
     error instanceof TelegramSignInRefused ||
     error instanceof QuestionAnswersInvalid ||

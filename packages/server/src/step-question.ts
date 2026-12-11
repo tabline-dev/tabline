@@ -2,6 +2,7 @@ import { listPlanItems, type PlanItem, PlanItemNotFound } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import {
   currentSessionOfCard,
+  otherListOf,
   refuseUnverifiable,
   type SentSteps,
   type StepSender,
@@ -40,7 +41,12 @@ async function pasteQuestion(
     );
   }
   if (pane.kind === 'no-pane') refuseWithoutLiveSession();
-  await pasteIntoPane(pane.tmux, pane.paneId, stepQuestionMessage(cardId, step, question));
+  const otherList = otherListOf(sender.db, cardId, step);
+  await pasteIntoPane(
+    pane.tmux,
+    pane.paneId,
+    stepQuestionMessage(cardId, step, question, otherList),
+  );
   return { queued: session.state === 'working' };
 }
 

@@ -1,6 +1,11 @@
 import type { PlanItem } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { planRefreshMessage, stepQuestionMessage, stepsMessage } from '../src/step-message.ts';
+import {
+  planRefreshMessage,
+  stepCancelledMessage,
+  stepQuestionMessage,
+  stepsMessage,
+} from '../src/step-message.ts';
 
 function step(position: number, text: string): PlanItem {
   return {
@@ -114,6 +119,32 @@ describe('planRefreshMessage', () => {
   it('asks the session to bring the plan of the card up to date with the conversation and start nothing new', () => {
     expect(planRefreshMessage(6)).toBe(
       'Review our conversation so far against the plan of card #6 (`trk card show`). Update the plan with trk so it matches what we have agreed and done: add missing steps (`trk plan add`), reword steps whose scope changed (`trk plan edit`), check finished ones (`trk plan check`), remove steps that were dropped (`trk plan remove`), keep the order as the order of work (`trk plan move`). Do not start new work; reply with one short line saying what you changed.',
+    );
+  });
+});
+
+describe('messages about a step outside the working list', () => {
+  it('names the list and asks the agent to pass it to trk plan', () => {
+    expect(stepsMessage(6, [step(2, 'Crash on save')], 'chosen-steps', 'Bugs')).toBe(
+      'Work on step 2 of list Bugs of tracker card #6 and keep the card current: Crash on save\nRun `trk plan start <n> --list Bugs` when you begin a step and `trk plan check <n> --list Bugs` when it is done.',
+    );
+    expect(stepsMessage(6, [step(1, 'A'), step(2, 'B')], 'chosen-steps', 'Bugs')).toContain(
+      'Work on these steps of list Bugs of tracker card #6, in order',
+    );
+  });
+
+  it('quotes a list name the shell would split', () => {
+    expect(stepsMessage(6, [step(1, 'Patch')], 'chosen-steps', "Bob's ideas")).toContain(
+      "`trk plan start <n> --list 'Bob'\\''s ideas'`",
+    );
+  });
+
+  it('names the list in a cancel and in a question', () => {
+    expect(stepCancelledMessage(6, step(2, 'Patch'), 'Bugs')).toBe(
+      'The user cancelled step 2 of list Bugs "Patch" on card #6. Stop working on it and do not redo it.',
+    );
+    expect(stepQuestionMessage(6, step(2, 'Patch'), 'Why?', 'Bugs')).toBe(
+      'Question about step 2 of list Bugs "Patch" on card #6: Why. Answer it; do not start work on the step.',
     );
   });
 });

@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   getCard,
+  getPlanList,
   listPlanItems,
   markStepsSent,
   type PlanItem,
   PlanItemNotFound,
   type Session,
   sessionsOfCard,
+  workingListIdOf,
 } from '@tracker/core';
 import type { ProcessTable } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
@@ -17,6 +19,11 @@ import { pasteIntoPane } from './tmux.ts';
 
 export interface SentSteps {
   readonly queued: boolean;
+}
+
+export function otherListOf(db: DatabaseSync, cardId: number, step: PlanItem): string | null {
+  const list = getPlanList(db, cardId, step.listId);
+  return list.working ? null : list.name;
 }
 
 export function currentSessionOfCard(db: DatabaseSync, cardId: number): Session | undefined {
@@ -64,7 +71,9 @@ export async function deliverSteps(
   steps: readonly PlanItem[],
   choice: StepsChoice,
 ): Promise<Delivery> {
-  return await deliverMessage(sender, session, stepsMessage(cardId, steps, choice));
+  const [first] = steps;
+  const otherList = first === undefined ? null : otherListOf(sender.db, cardId, first);
+  return await deliverMessage(sender, session, stepsMessage(cardId, steps, choice, otherList));
 }
 
 function refuseUndelivered(
@@ -91,8 +100,15 @@ function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[
     if (item === undefined) throw new PlanItemNotFound(cardId, itemId, 'id');
     if (item.done) throw new HttpError(409, `Step ${String(item.position)} is already done`);
   }
-  if (itemIds.length === 0) return items.filter((item) => !item.done);
-  return items.filter((item) => itemIds.includes(item.id));
+  if (itemIds.length === 0) {
+    const workingListId = workingListIdOf(db, cardId);
+    return items.filter((item) => !item.done && item.listId === workingListId);
+  }
+  const chosen = items.filter((item) => itemIds.includes(item.id));
+  if (new Set(chosen.map((item) => item.listId)).size > 1) {
+    throw new HttpError(400, 'Chosen steps must come from one plan list');
+  }
+  return chosen;
 }
 
 async function sendChosenSteps(

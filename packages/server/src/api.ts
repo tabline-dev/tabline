@@ -20,10 +20,11 @@ import {
   listLiveSessions,
   listProjects,
   movePlanItem,
+  moveStepToList,
   noteOfRequest,
+  placeOfItem,
   planItemOfRequest,
   positionBeside,
-  positionOfItem,
   restoreNote,
   restorePlanItem,
   SessionAlreadyHasCard,
@@ -61,6 +62,7 @@ import {
 import { folderRoutes } from './folder-api.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
+import { planListRoutes } from './plan-list-api.ts';
 import { proxyRoutes } from './proxy-api.ts';
 import { questionRoutes } from './question-api.ts';
 import {
@@ -122,6 +124,7 @@ export const apiRoutes: readonly Route[] = [
   ...attachmentRoutes,
   ...sessionFileRoutes,
   ...tourRoutes,
+  ...planListRoutes,
   {
     method: 'GET',
     pattern: /^\/api\/projects$/,
@@ -209,10 +212,16 @@ export const apiRoutes: readonly Route[] = [
       const attachmentIds = attachmentIdsOf(body);
       requireAttachmentsWithinReach(db, reach, cardId, attachmentIds);
       const requestId = optionalRequestId(body, 'requestId') ?? null;
+      const listId =
+        body['listId'] === undefined ? undefined : requiredPositiveInteger(body, 'listId');
       inTransaction(db, () => {
         if (requestId !== null && planItemOfRequest(db, cardId, requestId) !== null) return;
         const text = stepTextOf(db, cardId, body, attachmentIds);
-        addPlanItem(db, cardId, text, userAuthor, { attachmentIds, requestId });
+        addPlanItem(db, cardId, text, userAuthor, {
+          attachmentIds,
+          requestId,
+          ...(listId === undefined ? {} : { listId }),
+        });
       });
       return created(viewOf(db, reach, cardId));
     },
@@ -229,9 +238,9 @@ export const apiRoutes: readonly Route[] = [
       const done = optionalBoolean(body, 'done');
       requireSomeChange({ text, done });
       inTransaction(db, () => {
-        const position = positionOfItem(db, cardId, itemId);
-        if (text !== undefined) editPlanItem(db, cardId, position, text, userAuthor);
-        if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor);
+        const { listId, position } = placeOfItem(db, cardId, itemId);
+        if (text !== undefined) editPlanItem(db, cardId, position, text, userAuthor, listId);
+        if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor, listId);
       });
       return ok(viewOf(db, reach, cardId));
     },
@@ -247,8 +256,20 @@ export const apiRoutes: readonly Route[] = [
       const placement = itemPlacementOf(body);
       inTransaction(db, () => {
         const to = positionOfPlacement(db, cardId, itemId, placement);
-        movePlanItem(db, cardId, positionOfItem(db, cardId, itemId), to);
+        const { listId, position } = placeOfItem(db, cardId, itemId);
+        movePlanItem(db, cardId, position, to, listId);
       });
+      return ok(viewOf(db, reach, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute(`/items/${id}/list`),
+    changesData: true,
+    access: ofCardWrite,
+    handle: ({ db, reach, params, body }) => {
+      const cardId = numberParam(params, 0);
+      moveStepToList(db, cardId, numberParam(params, 1), requiredPositiveInteger(body, 'listId'));
       return ok(viewOf(db, reach, cardId));
     },
   },
