@@ -130,7 +130,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: center;
+  justify-content: space-between;
   background: var(--surface-sunk);
   border-right: 1px solid var(--line);
 }
@@ -150,11 +150,53 @@ body {
   position: relative;
 }
 
-.activity-sign-out {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
+.activity-views,
+.activity-account {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.activity-account {
+  padding-bottom: 6px;
+}
+
+.activity-profile {
+  color: var(--muted);
+}
+
+.activity-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  transition:
+    color 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.activity-profile:hover .activity-avatar {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 30%, transparent);
+}
+
+.activity-profile:focus-visible {
+  outline: none;
+}
+
+.activity-profile:focus-visible .activity-avatar {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.activity-profile-current .activity-avatar {
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .side-nav-item {

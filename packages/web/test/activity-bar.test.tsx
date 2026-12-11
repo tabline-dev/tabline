@@ -31,6 +31,44 @@ describe('ActivityBar', () => {
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
+  it('stacks the main views at the top and pins the profile to the bottom on its own', () => {
+    render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
+    const top = views().querySelector('.activity-views');
+    expect(top).not.toBeNull();
+    expect(
+      within(top as HTMLElement)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings']);
+    const profile = screen.getByRole('button', { name: 'Profile' });
+    expect(top?.contains(profile)).toBe(false);
+    expect(profile.closest('.activity-account')).not.toBeNull();
+  });
+
+  it('draws the profile as a round avatar marked with a ring instead of the current bar', () => {
+    const { rerender } = render(
+      <ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />,
+    );
+    const profile = () => screen.getByRole('button', { name: 'Profile' });
+    expect(profile().classList.contains('activity-profile')).toBe(true);
+    expect(profile().querySelector('.activity-avatar svg')).not.toBeNull();
+    expect(profile().classList.contains('activity-profile-current')).toBe(false);
+    rerender(<ActivityBar view="profile" waitingCount={0} onSelect={vi.fn()} />);
+    expect(profile().getAttribute('aria-current')).toBe('page');
+    expect(profile().classList.contains('activity-profile-current')).toBe(true);
+    expect(profile().classList.contains('side-nav-item-current')).toBe(false);
+  });
+
+  it('keeps sign out under the profile at the bottom', () => {
+    render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} onSignOut={vi.fn()} />);
+    const account = views().querySelector('.activity-account');
+    expect(
+      within(account as HTMLElement)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Profile', 'Sign out']);
+  });
+
   it('marks only the current view as the current page', () => {
     render(<ActivityBar view="dashboard" waitingCount={0} onSelect={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(

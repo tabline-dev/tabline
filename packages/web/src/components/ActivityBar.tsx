@@ -60,6 +60,44 @@ export interface ActivityBarProps {
   readonly onSignOut?: (() => void) | null;
 }
 
+function ProfileAvatar() {
+  return (
+    <span className="activity-avatar" aria-hidden="true">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="12" cy="9" r="3.5" />
+        <path d="M5.5 20c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5" />
+      </svg>
+    </span>
+  );
+}
+
+function SignOutButton({ onSignOut }: { readonly onSignOut: () => void }) {
+  return (
+    <button
+      type="button"
+      className="activity-item side-nav-item activity-sign-out"
+      title="Sign out"
+      aria-label="Sign out"
+      onClick={onSignOut}
+    >
+      <ActivityIcon>
+        <path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14" />
+        <path d="M10 8l-4 4 4 4" />
+        <path d="M6 12h9.5" />
+      </ActivityIcon>
+    </button>
+  );
+}
+
 export function ActivityBar({
   view,
   waitingCount,
@@ -69,43 +107,58 @@ export function ActivityBar({
   onSignOut = null,
 }: ActivityBarProps) {
   const phone = usePhoneScreen();
+  const viewButton = (name: ViewName) => {
+    const badged = name === 'sessions' && waitingCount > 0;
+    const title = viewTitles[name];
+    const current = name === view;
+    const avatar = !phone && name === 'profile';
+    const className = avatar
+      ? `activity-item activity-profile${current ? ' activity-profile-current' : ''}`
+      : `activity-item side-nav-item${current ? ' side-nav-item-current' : ''}`;
+    return (
+      <button
+        key={name}
+        type="button"
+        data-tour={`activity-${name}`}
+        className={className}
+        title={title}
+        aria-label={badged ? `${title}, ${String(waitingCount)} need you` : title}
+        aria-current={current ? 'page' : undefined}
+        onClick={() => {
+          onSelect(name);
+        }}
+      >
+        {avatar ? <ProfileAvatar /> : viewIcons[name]}
+        {phone && (
+          <span className="activity-label" aria-hidden="true">
+            {title}
+          </span>
+        )}
+        {badged && (
+          <span className="activity-badge" aria-hidden="true">
+            {waitingCount}
+          </span>
+        )}
+      </button>
+    );
+  };
+  if (!phone) {
+    return (
+      <nav className="activity-bar" aria-label="Views">
+        <div className="activity-views">
+          {views.filter((name) => name !== 'profile').map(viewButton)}
+        </div>
+        <div className="activity-account">
+          {views.includes('profile') && viewButton('profile')}
+          {onSignOut !== null && <SignOutButton onSignOut={onSignOut} />}
+        </div>
+      </nav>
+    );
+  }
   return (
-    <nav className={phone ? 'activity-bar activity-bar-bottom' : 'activity-bar'} aria-label="Views">
-      {views.map((name) => {
-        const badged = name === 'sessions' && waitingCount > 0;
-        const title = viewTitles[name];
-        return (
-          <button
-            key={name}
-            type="button"
-            data-tour={`activity-${name}`}
-            className={
-              name === view
-                ? 'activity-item side-nav-item side-nav-item-current'
-                : 'activity-item side-nav-item'
-            }
-            title={title}
-            aria-label={badged ? `${title}, ${String(waitingCount)} need you` : title}
-            aria-current={name === view ? 'page' : undefined}
-            onClick={() => {
-              onSelect(name);
-            }}
-          >
-            {viewIcons[name]}
-            {phone && (
-              <span className="activity-label" aria-hidden="true">
-                {title}
-              </span>
-            )}
-            {badged && (
-              <span className="activity-badge" aria-hidden="true">
-                {waitingCount}
-              </span>
-            )}
-          </button>
-        );
-      })}
-      {phone && onOpenPicker !== undefined && (
+    <nav className="activity-bar activity-bar-bottom" aria-label="Views">
+      {views.map(viewButton)}
+      {onOpenPicker !== undefined && (
         <button
           type="button"
           className="activity-item side-nav-item"
@@ -123,21 +176,7 @@ export function ActivityBar({
           </span>
         </button>
       )}
-      {onSignOut !== null && (
-        <button
-          type="button"
-          className="activity-item side-nav-item activity-sign-out"
-          title="Sign out"
-          aria-label="Sign out"
-          onClick={onSignOut}
-        >
-          <ActivityIcon>
-            <path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14" />
-            <path d="M10 8l-4 4 4 4" />
-            <path d="M6 12h9.5" />
-          </ActivityIcon>
-        </button>
-      )}
+      {onSignOut !== null && <SignOutButton onSignOut={onSignOut} />}
     </nav>
   );
 }
