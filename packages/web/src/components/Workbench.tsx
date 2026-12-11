@@ -38,6 +38,7 @@ import { spaceKeyOf } from '../workbench/tabs.ts';
 import { useGuidedTour } from '../workbench/use-guided-tour.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useSharedList } from '../workbench/use-shared-list.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { cardIdFromHash, useTabs } from '../workbench/use-tabs.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
@@ -199,7 +200,8 @@ export function Workbench() {
   }, [spaces, keepSpaces]);
   const spaceCards = cardsInSpace(allCards, knownProjects, space);
   const loadedSpaceCards = loadedCards === null ? null : spaceCards;
-  const spaceSessions = loadedSessions === null ? null : sessionsInSpace(loadedSessions, space);
+  const sharedSpaceSessions = useSharedList(sessionsInSpace(loadedSessions ?? [], space));
+  const spaceSessions = loadedSessions === null ? null : sharedSpaceSessions;
   const waiting = waitingCards(spaceCards);
   const waitingWithoutCard = waitingSessionsWithoutCard(spaceSessions ?? []);
   const needYouCount = waiting.length + waitingWithoutCard.length;

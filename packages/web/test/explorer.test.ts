@@ -3,12 +3,15 @@ import {
   type ExplorerItem,
   explorerKeyOfCard,
   explorerLeavesOf,
+  explorerWidthLimit,
+  fitExplorerWidth,
   folderKeysOf,
   leavesMatching,
   parseCollapsedFolders,
   parseExplorerWidth,
   withRevealed,
 } from '../src/workbench/explorer.ts';
+import { groupOf } from '../src/workbench/groups.ts';
 import {
   buildSessionTree,
   type TreeLeafInput,
@@ -190,4 +193,32 @@ describe('explorer settings', () => {
     expect(parseCollapsedFolders('{')).toEqual([]);
     expect(parseCollapsedFolders(null)).toEqual([]);
   });
+});
+
+describe('fitExplorerWidth', () => {
+  it('keeps the stored width while the editor keeps its minimum', () => {
+    expect(fitExplorerWidth(560, 1400)).toBe(560);
+    expect(fitExplorerWidth(260, 900)).toBe(260);
+  });
+
+  it('shrinks the displayed width on a narrow window, never below the floor', () => {
+    expect(fitExplorerWidth(560, 700)).toBe(340);
+    expect(fitExplorerWidth(560, 500)).toBe(180);
+  });
+
+  it('does not limit the width while the container is unmeasured', () => {
+    expect(fitExplorerWidth(560, null)).toBe(560);
+    expect(explorerWidthLimit(null)).toBe(560);
+    expect(explorerWidthLimit(700)).toBe(340);
+  });
+});
+
+describe('explorer session states', () => {
+  it.each(['idle', 'working', 'asking', 'paused', 'done', 'ended'] as const)(
+    'shows a %s session as the tabs do',
+    (state) => {
+      const [leaf] = explorerLeavesOf([], [sessionSummaryOf('s', { state, title: 'S' })], projects);
+      expect(leaf?.item.group).toBe(groupOf(summaryOf(1, { sessionState: state })));
+    },
+  );
 });

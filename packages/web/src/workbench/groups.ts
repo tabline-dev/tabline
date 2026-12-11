@@ -1,4 +1,4 @@
-import type { Card, CardSummary, Session } from '@tracker/core/types';
+import type { Card, CardSummary, Session, SessionState } from '@tracker/core/types';
 
 export type GroupName = 'needs-you' | 'working' | 'paused' | 'ready' | 'idle' | 'backlog' | 'done';
 
@@ -27,13 +27,18 @@ export interface CardGroup {
   readonly cards: readonly CardSummary[];
 }
 
+export function groupOfSessionState(state: SessionState | undefined): GroupName | null {
+  if (state === 'asking') return 'needs-you';
+  if (state === 'working') return 'working';
+  if (state === 'paused') return 'paused';
+  if (state === 'done') return 'ready';
+  return null;
+}
+
 export function cardGroupOf(card: Card, latestSession: Session | null): GroupName {
   if (card.status === 'done') return 'done';
-  const sessionState = latestSession?.state;
-  if (sessionState === 'asking') return 'needs-you';
-  if (sessionState === 'working') return 'working';
-  if (sessionState === 'paused') return 'paused';
-  if (sessionState === 'done') return 'ready';
+  const sessionGroup = groupOfSessionState(latestSession?.state);
+  if (sessionGroup !== null) return sessionGroup;
   if (card.status === 'in_progress') return 'idle';
   return 'backlog';
 }

@@ -1,5 +1,5 @@
 import type { CardSummary, Project, SessionState, SessionSummary } from '@tracker/core/types';
-import { type GroupName, groupOf } from './groups.ts';
+import { type GroupName, groupOf, groupOfSessionState } from './groups.ts';
 import { iconOfSessions } from './session-icon.ts';
 import { sessionTitleOf } from './session-list.ts';
 import { ancestorKeysOf, shownPathOf, type TreeLeafInput, type TreeNode } from './session-tree.ts';
@@ -20,6 +20,16 @@ export interface ExplorerItem {
 export const defaultExplorerWidth = 260;
 export const minExplorerWidth = 180;
 export const maxExplorerWidth = 560;
+export const minEditorWidth = 360;
+
+export function explorerWidthLimit(containerWidth: number | null): number {
+  if (containerWidth === null) return maxExplorerWidth;
+  return Math.max(minExplorerWidth, Math.min(maxExplorerWidth, containerWidth - minEditorWidth));
+}
+
+export function fitExplorerWidth(width: number, containerWidth: number | null): number {
+  return Math.max(minExplorerWidth, Math.min(width, explorerWidthLimit(containerWidth)));
+}
 
 export function explorerKeyOfCard(cardId: number): string {
   return `card:${String(cardId)}`;
@@ -29,14 +39,9 @@ function explorerKeyOfSession(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
-const sessionGroups: Readonly<Record<SessionState, GroupName>> = {
-  asking: 'needs-you',
-  working: 'working',
-  paused: 'paused',
-  done: 'ready',
-  idle: 'idle',
-  ended: 'idle',
-};
+function groupOfSession(state: SessionState): GroupName {
+  return groupOfSessionState(state) ?? 'idle';
+}
 
 function cardLeaf(summary: CardSummary, projects: readonly Project[]): TreeLeafInput<ExplorerItem> {
   const session = summary.currentSession ?? summary.latestSession;
@@ -67,7 +72,7 @@ function sessionLeaf(summary: SessionSummary): TreeLeafInput<ExplorerItem> {
       title: sessionTitleOf(summary),
       icon: session.icon,
       lastActivityAt: session.lastActivityAt,
-      group: sessionGroups[session.state],
+      group: groupOfSession(session.state),
       running: true,
       makesCard: false,
       closable: false,

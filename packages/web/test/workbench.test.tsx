@@ -250,7 +250,8 @@ describe('Workbench', () => {
     const panel = explorer() as HTMLElement;
     await userEvent.click(within(panel).getByRole('treeitem', { name: /^Alpha working/ }));
     expect(cardEditor().textContent).toContain('editing card 3');
-    await userEvent.click(within(panel).getByRole('button', { name: 'Close Alpha working' }));
+    const row = within(panel).getByRole('treeitem', { name: /^Alpha working/ });
+    await userEvent.click(row.querySelector('.tree-row-close') as Element);
     expect(tabNames()).toEqual(['Alpha asking, needs you']);
   });
 

@@ -7,6 +7,7 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import { useAction } from '../api/use-action.ts';
@@ -55,6 +56,7 @@ export function SessionExplorer({
   const [query, setQuery] = useState('');
   const collapsed = useStoredSetting(explorerCollapsedSetting);
   const { error, pending, perform } = useAction();
+  const [ignoredWhilePending, setIgnoredWhilePending] = useState(false);
   const activeKey = activeCardId === null ? null : explorerKeyOfCard(activeCardId);
   const [cursorKey, setCursorKey] = useState<string | null>(activeKey);
   const [cursorFollows, setCursorFollows] = useState(activeKey);
@@ -116,7 +118,11 @@ export function SessionExplorer({
         onOpenCard(session.session.cardId);
         return;
       }
-      if (pending) return;
+      if (pending) {
+        setIgnoredWhilePending(true);
+        return;
+      }
+      setIgnoredWhilePending(false);
       perform(async () => {
         onOpenCard(await ensureCardOfSession(session));
       });
@@ -124,34 +130,40 @@ export function SessionExplorer({
     [onActivate, onOpenCard, pending, perform],
   );
 
+  const latest = useRef({ rows, open, filtering, onCloseTab });
+  useLayoutEffect(() => {
+    latest.current = { rows, open, filtering, onCloseTab };
+  });
+
   const pick = useCallback(
     (index: number) => {
-      const row = rows[index];
+      const current = latest.current;
+      const row = current.rows[index];
       if (row === undefined) return;
-      if (row.node.kind === 'session') open(row.node.item);
-      else if (!filtering) setExpanded(row.node.key, row.expanded !== true);
+      if (row.node.kind === 'session') current.open(row.node.item);
+      else if (!current.filtering) setExpanded(row.node.key, row.expanded !== true);
     },
-    [rows, open, filtering, setExpanded],
+    [setExpanded],
   );
 
-  const moveCursor = useCallback(
-    (index: number) => {
-      setCursorKey(rows[index]?.node.key ?? null);
-    },
-    [rows],
-  );
+  const moveCursor = useCallback((index: number) => {
+    setCursorKey(latest.current.rows[index]?.node.key ?? null);
+  }, []);
 
-  const closeTab = useCallback(
-    (index: number) => {
-      const row = rows[index];
-      if (row?.node.kind === 'session' && row.node.item.cardId !== null) {
-        onCloseTab(row.node.item.cardId);
-      }
-    },
-    [rows, onCloseTab],
-  );
+  const closeTab = useCallback((index: number) => {
+    const current = latest.current;
+    const row = current.rows[index];
+    if (row?.node.kind === 'session' && row.node.item.closable && row.node.item.cardId !== null) {
+      current.onCloseTab(row.node.item.cardId);
+    }
+  }, []);
 
   const followKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      closeTab(activeIndex);
+      return;
+    }
     const action = treeKeyAction(rows, activeIndex, event.key);
     if (action === null) return;
     event.preventDefault();
@@ -202,6 +214,11 @@ export function SessionExplorer({
       {error !== null && (
         <p role="alert" className="picker-error error">
           {error}
+        </p>
+      )}
+      {pending && ignoredWhilePending && (
+        <p role="alert" className="picker-error error">
+          Still opening the previous session
         </p>
       )}
       {leaves.length === 0 && <p className="explorer-note">No sessions in this space</p>}

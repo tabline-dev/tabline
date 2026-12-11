@@ -58,6 +58,63 @@ interface SessionTreeRowProps {
   readonly onClose: ((index: number) => void) | undefined;
 }
 
+function sameRow(
+  left: VisibleTreeRow<SessionTreeEntry>,
+  right: VisibleTreeRow<SessionTreeEntry>,
+): boolean {
+  if (left === right) return true;
+  const leftNode = left.node;
+  const rightNode = right.node;
+  if (
+    left.level !== right.level ||
+    left.setSize !== right.setSize ||
+    left.position !== right.position ||
+    left.expanded !== right.expanded ||
+    left.parentKey !== right.parentKey ||
+    leftNode.key !== rightNode.key ||
+    leftNode.kind !== rightNode.kind
+  ) {
+    return false;
+  }
+  if (leftNode.kind === 'folder' && rightNode.kind === 'folder') {
+    return (
+      leftNode.label === rightNode.label &&
+      leftNode.path === rightNode.path &&
+      leftNode.sessionCount === rightNode.sessionCount
+    );
+  }
+  if (leftNode.kind === 'session' && rightNode.kind === 'session') {
+    const a = leftNode.item;
+    const b = rightNode.item;
+    return (
+      a.title === b.title &&
+      a.icon === b.icon &&
+      a.lastActivityAt === b.lastActivityAt &&
+      a.group === b.group &&
+      a.running === b.running &&
+      a.makesCard === b.makesCard &&
+      a.closable === b.closable
+    );
+  }
+  return false;
+}
+
+function sameRowProps(previous: SessionTreeRowProps, next: SessionTreeRowProps): boolean {
+  return (
+    previous.index === next.index &&
+    previous.id === next.id &&
+    previous.active === next.active &&
+    previous.selected === next.selected &&
+    previous.followsPointer === next.followsPointer &&
+    previous.now === next.now &&
+    previous.pending === next.pending &&
+    previous.onActivate === next.onActivate &&
+    previous.onPick === next.onPick &&
+    previous.onClose === next.onClose &&
+    sameRow(previous.row, next.row)
+  );
+}
+
 const SessionTreeRow = memo(function SessionTreeRow({
   row,
   index,
@@ -141,7 +198,7 @@ const SessionTreeRow = memo(function SessionTreeRow({
             <button
               type="button"
               className="tree-row-close"
-              aria-label={`Close ${node.item.title}`}
+              aria-hidden="true"
               tabIndex={-1}
               onClick={(event) => {
                 event.stopPropagation();
@@ -155,7 +212,7 @@ const SessionTreeRow = memo(function SessionTreeRow({
       )}
     </div>
   );
-});
+}, sameRowProps);
 
 export function SessionTree({
   id,

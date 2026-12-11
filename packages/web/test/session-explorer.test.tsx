@@ -198,12 +198,71 @@ describe('SessionExplorer', () => {
     const { onCloseTab, onActivate } = renderExplorer({
       sessions: [sessionSummaryOf('loose', { title: 'Loose', projectPath: '/srv/infra' })],
     });
-    await userEvent.click(within(row(/^Relay/)).getByRole('button', { name: 'Close Relay' }));
+    const cross = row(/^Relay/).querySelector('.tree-row-close');
+    expect(cross).not.toBeNull();
+    await userEvent.click(cross as Element);
     expect(onCloseTab).toHaveBeenCalledWith(2);
     expect(onActivate).not.toHaveBeenCalled();
     fireEvent(row(/^Board/), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
     expect(onCloseTab).toHaveBeenCalledWith(1);
-    expect(within(row(/^Loose/)).queryByRole('button')).toBeNull();
+    expect(row(/^Loose/).querySelector('.tree-row-close')).toBeNull();
+  });
+
+  it('keeps the × out of the accessibility tree and the tab order', () => {
+    renderExplorer();
+    const cross = row(/^Relay/).querySelector('.tree-row-close');
+    expect(cross?.getAttribute('aria-hidden')).toBe('true');
+    expect(cross?.getAttribute('tabindex')).toBe('-1');
+    expect(within(tree()).queryAllByRole('button')).toEqual([]);
+  });
+
+  it('closes the tab of the cursor row with Delete, and not a loose session', async () => {
+    const { onCloseTab } = renderExplorer({
+      activeCardId: 1,
+      sessions: [sessionSummaryOf('loose', { title: 'Loose', projectPath: '/srv/infra' })],
+    });
+    tree().focus();
+    await userEvent.keyboard('{Delete}');
+    expect(onCloseTab).toHaveBeenCalledWith(1);
+    onCloseTab.mockClear();
+    await userEvent.keyboard('{ArrowDown}');
+    await userEvent.keyboard('{Delete}');
+    expect(onCloseTab).not.toHaveBeenCalled();
+    await userEvent.click(row(/^Loose/));
+    await userEvent.keyboard('{Delete}');
+    expect(onCloseTab).not.toHaveBeenCalled();
+  });
+
+  it('says so when a click is ignored while another session is still opening', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    client.createCardForSession.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderExplorer({
+      sessions: [
+        sessionSummaryOf('one', { title: 'One', projectPath: '/srv/infra' }),
+        sessionSummaryOf('two', { title: 'Two', projectPath: '/srv/infra' }),
+      ],
+    });
+    await userEvent.click(row(/^One/));
+    await userEvent.click(row(/^Two/));
+    expect(client.createCardForSession).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('alert').textContent).toMatch(/still opening/i);
+    finish({ card: { id: 9 } });
+    await vi.waitFor(() => {
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+  });
+
+  it('shows the failure of opening a session above the tree', async () => {
+    client.createCardForSession.mockRejectedValue(new Error('no card'));
+    renderExplorer({
+      sessions: [sessionSummaryOf('one', { title: 'One', projectPath: '/srv/infra' })],
+    });
+    await userEvent.click(row(/^One/));
+    expect((await screen.findByRole('alert')).textContent).toBe('no card');
   });
 
   it('moves with the arrows, closes and opens folders and opens a session with Enter', async () => {

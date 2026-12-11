@@ -1,16 +1,18 @@
 import type { CardSummary, Project, SessionSummary } from '@tracker/core/types';
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { type Ref, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   defaultExplorerWidth,
   explorerShownSetting,
+  explorerWidthLimit,
   explorerWidthSetting,
-  maxExplorerWidth,
+  fitExplorerWidth,
   minExplorerWidth,
 } from '../workbench/explorer.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import type { ShownTabs } from '../workbench/tabs.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useSharedList } from '../workbench/use-shared-list.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
 import { SessionExplorer } from './SessionExplorer.tsx';
@@ -123,6 +125,8 @@ export interface SessionsViewProps {
   readonly onSessionRefusal: (message: string) => void;
 }
 
+const noSessions: readonly SessionSummary[] = [];
+
 export function SessionsView({
   hidden,
   tabs,
@@ -156,16 +160,30 @@ export function SessionsView({
   const explorerShown = useStoredSetting(explorerShownSetting) && !phone;
   const storedWidth = useStoredSetting(explorerWidthSetting);
   const [draggedWidth, setDraggedWidth] = useState<number | null>(null);
-  const explorerWidth = draggedWidth ?? storedWidth;
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
+  const explorerWidth = fitExplorerWidth(draggedWidth ?? storedWidth, containerWidth);
   const { active } = tabs;
   useEffect(() => {
     if (tabFocusRequest === 0) return;
     focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);
   }, [tabFocusRequest]);
-  const openCards = tabs.open.flatMap((cardId) => {
-    const { summary } = editorTabOf(cardId);
-    return summary === null ? [] : [summary];
-  }) satisfies CardSummary[];
+  useLayoutEffect(() => {
+    const measure = () => {
+      const width = view.current?.getBoundingClientRect().width ?? 0;
+      setContainerWidth(width > 0 ? width : null);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  const openCards = useSharedList(
+    tabs.open.flatMap((cardId) => {
+      const { summary } = editorTabOf(cardId);
+      return summary === null ? [] : [summary];
+    }) satisfies CardSummary[],
+  );
   return (
     <div className="view sessions-view" hidden={hidden} ref={view}>
       {explorerShown && (
@@ -173,7 +191,7 @@ export function SessionsView({
           <SessionExplorer
             width={explorerWidth}
             openCards={openCards}
-            sessions={sessions ?? []}
+            sessions={sessions ?? noSessions}
             projects={projects}
             activeCardId={active}
             userHome={userHome}
@@ -191,7 +209,7 @@ export function SessionsView({
             style={{ left: `${String(explorerWidth)}px`, top: 0, height: '100%' }}
             value={explorerWidth}
             min={minExplorerWidth}
-            max={maxExplorerWidth}
+            max={explorerWidthLimit(containerWidth)}
             step={20}
             toValue={(pointer) => pointer.x - (view.current?.getBoundingClientRect().left ?? 0)}
             onChange={setDraggedWidth}
