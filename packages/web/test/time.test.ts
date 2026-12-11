@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockTime, dateTime, momentText, timeSince } from '../src/time.ts';
+import { clockTime, dateTime, momentText, timeSince, timeSinceOrDate } from '../src/time.ts';
 
 describe('time formatting', () => {
   it('shows a clock time as hours and minutes', () => {
@@ -51,5 +51,21 @@ describe('timeSince', () => {
 
   it('says just now for a time slightly ahead of the clock', () => {
     expect(timeSince('2026-12-02T12:00:05.000Z', now)).toBe('just now');
+  });
+});
+
+describe('timeSinceOrDate', () => {
+  const now = new Date(2026, 11, 11, 12, 0).getTime();
+
+  it('says how long ago within the last day', () => {
+    expect(timeSinceOrDate(new Date(2026, 11, 11, 9, 30).toISOString(), now)).toBe('2 h ago');
+  });
+
+  it('gives the day and month for an older date this year', () => {
+    expect(timeSinceOrDate(new Date(2026, 10, 8, 9, 30).toISOString(), now)).toBe('8 Nov');
+  });
+
+  it('adds the year for a date in an earlier year', () => {
+    expect(timeSinceOrDate(new Date(2025, 11, 30, 9, 30).toISOString(), now)).toBe('30 Dec 2025');
   });
 });

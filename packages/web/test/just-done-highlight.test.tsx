@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, render } from '@testing-library/react';
 import type { PlanItem } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,8 @@ import {
   doneHighlightWaitMs,
 } from '../src/workbench/done-highlights.ts';
 import { emulateReducedMotion } from './screen-width.ts';
+
+const stylesheet = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
 
 const openedAt = Date.parse('2026-12-11T10:00:00.000Z');
 
@@ -71,10 +74,17 @@ class FakeIntersectionObserver {
   }
 }
 
-function showRow(row: Element, ratio: number) {
+function showRow(row: Element, ratio: number, visibleHeight = 0) {
   act(() => {
     for (const observer of observers.filter((each) => each.targets.includes(row))) {
-      observer.callback([{ target: row, isIntersecting: ratio > 0, intersectionRatio: ratio }]);
+      observer.callback([
+        {
+          target: row,
+          isIntersecting: ratio > 0,
+          intersectionRatio: ratio,
+          intersectionRect: DOMRectReadOnly.fromRect({ height: visibleHeight }),
+        },
+      ]);
     }
   });
 }
@@ -104,6 +114,7 @@ function renderPlan(highlights: DoneHighlights, items: readonly PlanItem[]) {
   );
   return {
     container: rendered.container,
+    unmount: rendered.unmount,
     show: (next: readonly PlanItem[]) => {
       rendered.rerender(<PlanChecklist items={next} {...handlers} doneHighlights={highlights} />);
     },
@@ -196,6 +207,81 @@ describe('the just done highlight', () => {
     expect(highlightOf(container, 1)).toBeNull();
   });
 
+  it('skips a step seen open that was done long ago while another list was shown', () => {
+    const highlights = new DoneHighlights(openedAt);
+    const { container, show } = renderPlan(highlights, [step(1, 'Patch')]);
+    act(() => {
+      vi.advanceTimersByTime(4 * 3_600_000);
+    });
+    show([
+      step(1, 'Patch', {
+        done: true,
+        doneAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+        doneBy: 'user',
+      }),
+    ]);
+    showRow(rowOf(container, 1), 1);
+    expect(highlightOf(container, 1)).toBeNull();
+  });
+
+  it('counts the 30 minute wait from when a step seen open was done, not from when the tab noticed', () => {
+    const highlights = new DoneHighlights(openedAt);
+    const { container, show } = renderPlan(highlights, [step(1, 'Patch')]);
+    act(() => {
+      vi.advanceTimersByTime(3_600_000);
+    });
+    show([
+      step(1, 'Patch', {
+        done: true,
+        doneAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+        doneBy: 'user',
+      }),
+    ]);
+    act(() => {
+      vi.advanceTimersByTime(11 * 60_000);
+    });
+    showRow(rowOf(container, 1), 1);
+    expect(highlightOf(container, 1)).toBeNull();
+  });
+
+  it('plays again when the row went away before the highlight had shown for two seconds', () => {
+    const highlights = new DoneHighlights(openedAt);
+    const first = renderPlan(highlights, [step(1, 'Patch')]);
+    first.show([doneStep(1, 'Patch')]);
+    showRow(rowOf(first.container, 1), 1);
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    first.unmount();
+    const second = renderPlan(highlights, [doneStep(1, 'Patch')]);
+    showRow(rowOf(second.container, 1), 1);
+    expect(highlightOf(second.container, 1)).not.toBeNull();
+  });
+
+  it('counts as played once the highlight has shown for two seconds, even if the row goes away', () => {
+    const highlights = new DoneHighlights(openedAt);
+    const first = renderPlan(highlights, [step(1, 'Patch')]);
+    first.show([doneStep(1, 'Patch')]);
+    showRow(rowOf(first.container, 1), 1);
+    act(() => {
+      vi.advanceTimersByTime(2_100);
+    });
+    first.unmount();
+    const second = renderPlan(highlights, [doneStep(1, 'Patch')]);
+    showRow(rowOf(second.container, 1), 1);
+    expect(highlightOf(second.container, 1)).toBeNull();
+  });
+
+  it('plays on a row taller than the screen once it fills a good part of the screen', () => {
+    const highlights = new DoneHighlights(openedAt);
+    const { container, show } = renderPlan(highlights, [step(1, 'Patch')]);
+    show([doneStep(1, 'Patch')]);
+    showRow(rowOf(container, 1), 0.3, window.innerHeight * 0.2);
+    expect(highlightOf(container, 1)).toBeNull();
+    showRow(rowOf(container, 1), 0.3, window.innerHeight * 0.45);
+    expect(highlightOf(container, 1)).not.toBeNull();
+  });
+
   it('does not play on a step that was already done when the board opened', () => {
     const highlights = new DoneHighlights(openedAt);
     const old = step(1, 'Patch', {
@@ -237,5 +323,9 @@ describe('the just done highlight', () => {
     const { container } = renderPlan(highlights, [doneStep(1, 'Patch')]);
     showRow(rowOf(container, 1), 1);
     expect(highlightOf(container, 1)?.getAttribute('data-motion')).toBe('full');
+  });
+
+  it('keeps the done time clear of the highlight border', () => {
+    expect(stylesheet).toMatch(/\.step-done-time\s*\{[^}]*padding-right:\s*6px/);
   });
 });

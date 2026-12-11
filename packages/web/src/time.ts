@@ -4,6 +4,11 @@ const clock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+const dayOfYear = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
 
 export function clockTime(iso: string): string {
   return clock.format(new Date(iso));
@@ -34,5 +39,8 @@ export function timeSince(iso: string, now: number): string {
 }
 
 export function timeSinceOrDate(iso: string, now: number): string {
-  return now - Date.parse(iso) < dayLength ? timeSince(iso, now) : day.format(new Date(iso));
+  if (now - Date.parse(iso) < dayLength) return timeSince(iso, now);
+  const date = new Date(iso);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return (sameYear ? day : dayOfYear).format(date);
 }

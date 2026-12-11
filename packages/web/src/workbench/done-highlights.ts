@@ -6,6 +6,10 @@ export const doneHighlightWaitMs = 30 * 60_000;
 
 type StepDoneFacts = Pick<PlanItem, 'id' | 'done' | 'doneAt'>;
 
+function earliestKnown(now: number, doneAt: number): number {
+  return Number.isNaN(doneAt) ? now : Math.min(now, doneAt);
+}
+
 export class DoneHighlights {
   readonly #openedAt: number;
   readonly #seenOpen = new Set<number>();
@@ -25,7 +29,7 @@ export class DoneHighlights {
       }
       if (this.#doneSince.has(step.id)) continue;
       const doneAt = step.doneAt === null ? Number.NaN : Date.parse(step.doneAt);
-      if (this.#seenOpen.has(step.id)) this.#doneSince.set(step.id, now);
+      if (this.#seenOpen.has(step.id)) this.#doneSince.set(step.id, earliestKnown(now, doneAt));
       else if (doneAt >= this.#openedAt) this.#doneSince.set(step.id, doneAt);
     }
   }

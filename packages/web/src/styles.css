@@ -3627,6 +3627,7 @@ button.status-item:hover {
 }
 
 .step-done-time {
+  padding-right: 6px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
