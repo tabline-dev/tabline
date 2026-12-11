@@ -296,3 +296,20 @@ describe('statuses of next steps in card summaries', () => {
     expect(nextSteps[0]).toMatchObject({ text: 'Patch', status: 'paused' });
   });
 });
+
+describe('the completion time of a step', () => {
+  it('records when a step was checked and forgets it when the step is unchecked', () => {
+    const { db, card } = cardWithPlan();
+    const before = new Date().toISOString();
+    const checked = setPlanItemDone(db, card.id, 1, true, sessionId);
+    expect(checked.doneAt !== null && checked.doneAt >= before).toBe(true);
+    expect(setPlanItemDone(db, card.id, 1, false, 'user').doneAt).toBeNull();
+  });
+
+  it('records it when the board marks a step done and forgets it when the step reopens', () => {
+    const { db, card } = cardWithPlan();
+    const itemId = itemIdAt(db, card.id, 2);
+    expect(setStepStatus(db, card.id, itemId, 'done', 'user').doneAt).not.toBeNull();
+    expect(setStepStatus(db, card.id, itemId, 'in-progress', 'user').doneAt).toBeNull();
+  });
+});

@@ -3373,6 +3373,7 @@ button.status-item:hover {
   align-items: center;
   justify-content: flex-end;
   min-height: var(--step-line-box);
+  padding-right: 4px;
   color: var(--muted);
   font-size: 0.75rem;
   white-space: nowrap;
@@ -3623,6 +3624,60 @@ button.status-item:hover {
   color: var(--muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+}
+
+.step-done-time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-highlight-anchor {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.step-just-done {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 3px 0 0 var(--ready),
+    inset 0 0 0 1px color-mix(in srgb, var(--ready) 45%, transparent);
+  background: color-mix(in srgb, var(--ready) 14%, transparent);
+}
+
+.step-just-done[data-motion="full"] {
+  animation: step-just-done 16s ease-out forwards;
+}
+
+@keyframes step-just-done {
+  0% {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+
+  2% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  6% {
+    background: color-mix(in srgb, var(--ready) 26%, transparent);
+  }
+
+  12% {
+    background: color-mix(in srgb, var(--ready) 14%, transparent);
+  }
+
+  94% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 .reference-flash {

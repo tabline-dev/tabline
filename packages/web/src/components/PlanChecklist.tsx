@@ -11,13 +11,15 @@ import {
   type PointerEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import type { UploadFile } from '../attachment-uploads.ts';
 import { authorName } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
-import { clockTime, momentText } from '../time.ts';
+import { clockTime, dateTime, momentText, timeSinceOrDate } from '../time.ts';
+import { type DoneHighlights, doneHighlights } from '../workbench/done-highlights.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import {
   type StepFilter,
@@ -27,6 +29,7 @@ import {
   stepsWithStatus,
 } from '../workbench/step-order.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
+import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import {
   type ReferenceHighlight,
   useReferenceHighlight,
@@ -36,6 +39,7 @@ import { useTouchLayout } from '../workbench/use-screen.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
+import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SendButton } from './SendButton.tsx';
@@ -60,13 +64,24 @@ function queueMarkText(mark: StepQueueMark): string {
 function StepMark({
   item,
   queueMark,
+  now,
 }: {
   readonly item: PlanItem;
   readonly queueMark: StepQueueMark | undefined;
+  readonly now: number;
 }) {
   const pausedByHand = !item.done && (item.pausedAt ?? null) !== null;
   return (
     <span className="step-mark">
+      {item.done && item.doneAt !== null && (
+        <time
+          className="step-done-time"
+          dateTime={item.doneAt}
+          title={`Done ${dateTime(item.doneAt)}`}
+        >
+          {timeSinceOrDate(item.doneAt, now)}
+        </time>
+      )}
       {pausedByHand && (
         <span
           className="step-mark-label"
@@ -230,6 +245,7 @@ export interface PlanChecklistProps {
   readonly onMoveToList?: (itemId: number, listId: number) => void;
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
+  readonly doneHighlights?: DoneHighlights;
 }
 
 function PauseStepButton({
@@ -308,7 +324,12 @@ export function PlanChecklist({
   onMoveToList,
   links,
   highlight = null,
+  doneHighlights: highlights = doneHighlights,
 }: PlanChecklistProps) {
+  const now = useMinuteClock();
+  useLayoutEffect(() => {
+    highlights.observe(items, Date.now());
+  }, [items, highlights]);
   const movesToLists = otherLists.length > 0 && onMoveToList !== undefined;
   const statusOf = (item: PlanItem) => stepStatusOf(item, session);
   const shown = stepsWithStatus(stepsInOrder(items, order, statusOf), filter, statusOf);
@@ -572,7 +593,8 @@ export function PlanChecklist({
               </div>
               <SessionRewordMark item={item} />
               {!touch && tools}
-              <StepMark item={item} queueMark={queueMarks.get(item.id)} />
+              <StepMark item={item} queueMark={queueMarks.get(item.id)} now={now} />
+              {item.done && <JustDoneHighlight stepId={item.id} highlights={highlights} />}
               <AttachmentList attachments={item.attachments} className="step-attachments" />
               {askedStepId === item.id && !item.done && (
                 <StepQuestion

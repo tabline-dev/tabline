@@ -32,3 +32,7 @@ export function timeSince(iso: string, now: number): string {
   if (elapsed < dayLength) return `${String(Math.floor(elapsed / hour))} h ago`;
   return `${String(Math.floor(elapsed / dayLength))} d ago`;
 }
+
+export function timeSinceOrDate(iso: string, now: number): string {
+  return now - Date.parse(iso) < dayLength ? timeSince(iso, now) : day.format(new Date(iso));
+}

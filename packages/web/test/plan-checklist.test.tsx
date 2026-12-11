@@ -492,6 +492,41 @@ describe('PlanChecklist', () => {
     });
   });
 
+  describe('completion time', () => {
+    const hour = 3_600_000;
+    const doneAgo = (milliseconds: number) =>
+      item(1, 'Reproduce', {
+        done: true,
+        doneAt: new Date(Date.now() - milliseconds).toISOString(),
+        doneBy: 'user',
+      });
+    const timeOf = () => screen.getByText('Reproduce').closest('li')?.querySelector('time');
+
+    it('shows how long ago a step was done, with the exact time in the tooltip', () => {
+      const step = doneAgo(2 * hour + 60_000);
+      render(<PlanChecklist items={[step]} {...noHandlers} />);
+      expect(timeOf()?.textContent).toBe('2 h ago');
+      expect(timeOf()?.getAttribute('title')).toBe(`Done ${dateTime(step.doneAt ?? '')}`);
+      expect(timeOf()?.getAttribute('datetime')).toBe(step.doneAt);
+    });
+
+    it('shows the date of a step done more than a day ago', () => {
+      const step = doneAgo(3 * 24 * hour);
+      render(<PlanChecklist items={[step]} {...noHandlers} />);
+      expect(timeOf()?.textContent).toBe(dateTime(step.doneAt ?? '').split(',')[0]);
+    });
+
+    it('shows no time on a step done before completion times were kept', () => {
+      render(<PlanChecklist items={[item(1, 'Reproduce', { done: true })]} {...noHandlers} />);
+      expect(timeOf()).toBeNull();
+    });
+
+    it('shows no time on an open step', () => {
+      render(<PlanChecklist items={[item(1, 'Reproduce')]} {...noHandlers} />);
+      expect(timeOf()).toBeNull();
+    });
+  });
+
   describe('ordered by state', () => {
     const mixed = [
       item(1, 'Reproduce', { done: true }),
