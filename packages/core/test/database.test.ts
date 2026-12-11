@@ -6,7 +6,7 @@ import { recordPendingAttachment } from '../src/attachments.ts';
 import { createCard, getCard } from '../src/cards.ts';
 import { ensureSchemaNotNewer, openDatabase } from '../src/database.ts';
 import { devicePermissionsOf, fullAccess } from '../src/device-permissions.ts';
-import { addDevice } from '../src/devices.ts';
+import { addDevice, listDevices } from '../src/devices.ts';
 import { DatabaseNewerThanThisTrk } from '../src/errors.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
@@ -51,7 +51,9 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutSessionFiles = 'DROP TABLE session_file;';
+const withoutDeviceStates =
+  'ALTER TABLE device DROP COLUMN paired_at; ALTER TABLE device DROP COLUMN signed_out_at;';
+const withoutSessionFiles = `${withoutDeviceStates} DROP TABLE session_file;`;
 const withoutSessionProxy = `${withoutSessionFiles} ALTER TABLE session DROP COLUMN proxy;`;
 const withoutDevicePermissions = `
   ${withoutSessionProxy}
@@ -710,7 +712,16 @@ describe('upgrading a database from before paired devices', () => {
         .prepare('SELECT name FROM pragma_table_info(?) ORDER BY cid')
         .all('device')
         .map((row) => row['name']),
-    ).toEqual(['id', 'name', 'token_hash', 'created_at', 'last_seen_at', 'revoked_at']);
+    ).toEqual([
+      'id',
+      'name',
+      'token_hash',
+      'created_at',
+      'last_seen_at',
+      'revoked_at',
+      'paired_at',
+      'signed_out_at',
+    ]);
     expect(getCard(after, 1).title).toBe('Fix login');
   });
 });
@@ -730,7 +741,7 @@ describe('upgrading a database from before step rewording was recorded', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'attachment', 'plan_item', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'attachment', 'plan_item', 'session', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -760,7 +771,7 @@ describe('upgrading a database from before attachments', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -809,7 +820,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     const rowsBefore = before.prepare('SELECT * FROM attachment ORDER BY id').all();
     const otherTables = before
       .prepare(
-        "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
+        "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence', 'device') ORDER BY name",
       )
       .all();
     before.close();
@@ -827,7 +838,7 @@ describe('upgrading a database whose attachment ids could be reused', () => {
     expect(
       after
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('note', 'plan_item', 'attachment', 'session', 'sqlite_sequence', 'device') ORDER BY name",
         )
         .all(),
     ).toEqual(otherTables);
@@ -868,7 +879,7 @@ describe('upgrading a database from before session icons', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('session', 'plan_item', 'note', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -896,7 +907,7 @@ describe('upgrading a database from before request ids on steps and notes', () =
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('session', 'plan_item', 'note') ORDER BY name",
+          "SELECT name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name NOT IN ('session', 'plan_item', 'note', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -929,7 +940,7 @@ describe('upgrading a database from before device permissions', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name != 'session_file' AND tbl_name != 'session' ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE substr(tbl_name, 1, 7) != 'device_' AND tbl_name NOT IN ('session_file', 'session', 'device') ORDER BY name",
         )
         .all();
     const permissionSchemaOf = (db: DatabaseSync) =>
@@ -965,7 +976,7 @@ describe('upgrading a database from before session proxies', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_file') ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'session_file', 'device') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -986,7 +997,7 @@ describe('upgrading a database from before session files', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name != 'session_file' ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session_file', 'device') ORDER BY name",
         )
         .all();
     const fileTableOf = (db: DatabaseSync) =>
@@ -1002,5 +1013,29 @@ describe('upgrading a database from before session files', () => {
     expect(schemaOf(after)).toEqual(otherTables);
     expect(fileTableOf(after)).toEqual(fileTableOf(tempDatabase()));
     expect(after.prepare('SELECT count(*) AS count FROM session_file').get()).toEqual({ count: 0 });
+  });
+});
+
+describe('upgrading a database from before devices could sign out', () => {
+  it('keeps every device paired when it was created and not signed out', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const device = addDevice(before, { name: 'Phone', tokenHash: 'a'.repeat(64) });
+    before.exec(`${withoutDeviceStates} PRAGMA user_version = 25;`);
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name != 'device' ORDER BY name",
+        )
+        .all();
+    const otherTables = schemaOf(before);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(schemaOf(after)).toEqual(otherTables);
+    expect(columnsOf(after, 'device')).toEqual(columnsOf(tempDatabase(), 'device'));
+    expect(listDevices(after)).toEqual([
+      { ...device, pairedAt: device.createdAt, signedOutAt: null },
+    ]);
   });
 });

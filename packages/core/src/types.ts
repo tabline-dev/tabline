@@ -541,8 +541,14 @@ export interface Device {
   readonly id: number;
   readonly name: string;
   readonly createdAt: string;
+  readonly pairedAt: string;
   readonly lastSeenAt: string | null;
+  readonly signedOutAt: string | null;
   readonly permissions: DevicePermissions;
+}
+
+export interface ListedDevice extends Device {
+  readonly linkExpiresAt: string | null;
 }
 
 export interface AccessView {

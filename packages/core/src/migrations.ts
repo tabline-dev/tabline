@@ -345,6 +345,11 @@ const migrations: readonly string[] = [
     UNIQUE (session_id, path)
   );
   `,
+  `
+  ALTER TABLE device ADD COLUMN paired_at TEXT;
+  ALTER TABLE device ADD COLUMN signed_out_at TEXT;
+  UPDATE device SET paired_at = created_at;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

@@ -63,7 +63,9 @@ export {
   type DeviceInput,
   listDevices,
   markDeviceSeen,
+  replaceDeviceToken,
   revokeDevice,
+  signOutDevice,
 } from './devices.ts';
 export {
   AttachmentNotFound,
