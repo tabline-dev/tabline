@@ -21,10 +21,12 @@ import {
   recordTelegramBotName,
   recordTelegramInstructionsAtStart,
   reserveTelegramBot,
+  setCardStatus,
   telegramBotChatOpened,
   telegramBotGreeted,
   telegramBotOfSession,
   telegramBotWithId,
+  telegramDeclined,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { writeTelegramAccount } from '../../src/telegram/account-file.ts';
@@ -1417,5 +1419,228 @@ describe('choosing the bot of a session from a paired device', () => {
         .status,
     ).toBe(403);
     expect((await post(`${telegramPath}/bots`, {})).status).toBe(403);
+  });
+});
+
+const finishedIds = [
+  '2c3d4e5f-2c3d-4e5f-8a2c-3d4e5f2c3d4e',
+  '3d4e5f6a-3d4e-4f6a-9b3d-4e5f6a3d4e5f',
+] as const;
+
+interface FinishedSession {
+  readonly id: string;
+  readonly username: string;
+  readonly title: string;
+  readonly idleDays: number;
+  readonly cardStatus?: 'done' | 'in_progress' | null;
+  readonly pid?: number;
+}
+
+async function finishedSessionWithBot(board: Board, finished: FinishedSession) {
+  let cardId: number | null = null;
+  if (finished.cardStatus !== null) {
+    const card = await board.server.api('POST', '/api/cards', {
+      projectId: board.projectId,
+      title: finished.title,
+    });
+    cardId = (card.body as { card: { id: number } }).card.id;
+  }
+  recordSession(board.server.seed, {
+    id: finished.id,
+    projectId: board.projectId,
+    tmuxTarget: null,
+    tmuxSocket: null,
+    tmuxServerPid: null,
+    cardIdHint: cardId,
+    claudePid: finished.pid ?? null,
+    claudeArgs: ['--channels', telegramChannel],
+  });
+  if (cardId !== null) setCardStatus(board.server.seed, cardId, finished.cardStatus ?? 'done');
+  if (cardId === null) {
+    board.server.seed
+      .prepare('UPDATE session SET title = ? WHERE id = ?')
+      .run(finished.title, finished.id);
+  }
+  board.server.seed
+    .prepare(
+      `UPDATE session SET last_activity_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' days') WHERE id = ?`,
+    )
+    .run(finished.idleDays, finished.id);
+  const botId = String(6_100_000_000 + countTelegramBots(board.server.seed));
+  const token = `${botId}:${'C'.repeat(35)}`;
+  board.botFather.bots.set(finished.username, {
+    botId,
+    token,
+    name: finished.title,
+    description: '',
+    about: '',
+    userpic: null,
+    commands: [],
+  });
+  const bot = addTelegramBot(board.server.seed, {
+    telegramBotId: botId,
+    username: finished.username,
+    token,
+  });
+  bindTelegramBot(board.server.seed, botId, finished.id);
+  markTelegramBotGreeted(board.server.seed, bot.id);
+  return bot;
+}
+
+async function boardWithBusyBotFather(setup: BoardSetup = {}) {
+  const botFather = fakeBotFather();
+  botFather.busyForSeconds = 30;
+  const board = await boardWithBots({ ...setup, botFather });
+  await waitFor(() => board.botFatherCalls() > 0);
+  return board;
+}
+
+const busyNotice = 'Started without a Telegram bot: BotFather asks to wait 30 seconds';
+
+describe.skipIf(!tmuxAvailable())('taking a bot back from a finished session', () => {
+  it('takes the bot of the finished session idle longest when BotFather asks to wait', async () => {
+    const board = await boardWithBusyBotFather();
+    const older = await finishedSessionWithBot(board, {
+      id: finishedIds[0],
+      username: 'trk_old00001_bot',
+      title: 'Old work',
+      idleDays: 3,
+    });
+    await finishedSessionWithBot(board, {
+      id: finishedIds[1],
+      username: 'trk_old00002_bot',
+      title: 'Newer work',
+      idleDays: 1,
+    });
+    const response = await startNewSession(board);
+    expect(response).toMatchObject({
+      status: 201,
+      body: { telegramNotice: 'Took @trk_old00001_bot from «Old work» (card done)' },
+    });
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', older.telegramBotId));
+    expect(args).toBe(`--channels ${telegramChannel}`);
+    expect(telegramBotOfSession(board.server.seed, finishedIds[0])).toBeNull();
+    expect(telegramBotOfSession(board.server.seed, finishedIds[1])?.username).toBe(
+      'trk_old00002_bot',
+    );
+    await waitFor(() => board.sent.length === 1);
+    expect(board.sent[0]?.token).toBe(older.token);
+  });
+
+  it('leaves the bot of a finished session that still runs', async () => {
+    const board = await boardWithBusyBotFather({ originalArgs: ['--resume', finishedIds[0]] });
+    await finishedSessionWithBot(board, {
+      id: finishedIds[0],
+      username: 'trk_old00001_bot',
+      title: 'Still running',
+      idleDays: 3,
+      pid: claudePid,
+    });
+    await finishedSessionWithBot(board, {
+      id: finishedIds[1],
+      username: 'trk_old00002_bot',
+      title: 'Stopped work',
+      idleDays: 1,
+    });
+    const response = await startNewSession(board);
+    expect(response.body).toMatchObject({
+      telegramNotice: 'Took @trk_old00002_bot from «Stopped work» (card done)',
+    });
+    expect(telegramBotOfSession(board.server.seed, finishedIds[0])?.username).toBe(
+      'trk_old00001_bot',
+    );
+  });
+
+  it('leaves the bot of a session whose card is still open', async () => {
+    const board = await boardWithBusyBotFather();
+    await finishedSessionWithBot(board, {
+      id: finishedIds[0],
+      username: 'trk_old00001_bot',
+      title: 'Open work',
+      idleDays: 3,
+      cardStatus: 'in_progress',
+    });
+    const response = await startNewSession(board);
+    expect(response.body).toMatchObject({ telegramNotice: busyNotice });
+    expect((await board.launchSeen()).stateDir).toBe('');
+    expect(telegramBotOfSession(board.server.seed, finishedIds[0])?.username).toBe(
+      'trk_old00001_bot',
+    );
+  });
+
+  it('leaves the bot of a session without a card', async () => {
+    const board = await boardWithBusyBotFather();
+    await finishedSessionWithBot(board, {
+      id: finishedIds[0],
+      username: 'trk_old00001_bot',
+      title: 'Loose work',
+      idleDays: 3,
+      cardStatus: null,
+    });
+    const response = await startNewSession(board);
+    expect(response.body).toMatchObject({ telegramNotice: busyNotice });
+    expect(telegramBotOfSession(board.server.seed, finishedIds[0])?.username).toBe(
+      'trk_old00001_bot',
+    );
+  });
+
+  it('gives two launches started together two different bots', async () => {
+    const board = await boardWithBusyBotFather();
+    for (const [index, id] of finishedIds.entries()) {
+      await finishedSessionWithBot(board, {
+        id,
+        username: `trk_old0000${String(index + 1)}_bot`,
+        title: `Old work ${String(index + 1)}`,
+        idleDays: 3 - index,
+      });
+    }
+    const second = await board.server.api('POST', '/api/cards', {
+      projectId: board.projectId,
+      title: 'Second card',
+    });
+    const secondCardId = (second.body as { card: { id: number } }).card.id;
+    const responses = await Promise.all([
+      startNewSession(board),
+      board.server.api('POST', `/api/cards/${String(secondCardId)}/sessions`, {}),
+    ]);
+    const notices = responses.map(
+      (response) => (response.body as { telegramNotice?: string }).telegramNotice,
+    );
+    expect(notices.sort()).toEqual([
+      'Took @trk_old00001_bot from «Old work 1» (card done)',
+      'Took @trk_old00002_bot from «Old work 2» (card done)',
+    ]);
+  });
+
+  it('gives the finished session a bot again when it is resumed', async () => {
+    const board = await boardWithBusyBotFather();
+    const taken = await finishedSessionWithBot(board, {
+      id: finishedIds[0],
+      username: 'trk_old00001_bot',
+      title: 'Old work',
+      idleDays: 3,
+    });
+    await startNewSession(board);
+    await board.launchSeen();
+    expect(telegramBotOfSession(board.server.seed, finishedIds[0])).toBeNull();
+    expect(telegramDeclined(board.server.seed, finishedIds[0])).toBe(false);
+    const spare = boardBot(board, 'trk_spare001_bot');
+    expect(spare.id).not.toBe(taken.id);
+    const session = getSession(board.server.seed, finishedIds[0]);
+    const response = await board.server.api(
+      'POST',
+      `/api/cards/${String(session.cardId)}/sessions`,
+      { resume: finishedIds[0] },
+    );
+    expect(response.status).toBe(201);
+    expect(response.body).not.toHaveProperty('telegramNotice');
+    expect(telegramBotOfSession(board.server.seed, finishedIds[0])?.username).toBe(
+      'trk_spare001_bot',
+    );
+    expect(getSession(board.server.seed, finishedIds[0]).claudeArgs).toEqual([
+      '--channels',
+      telegramChannel,
+    ]);
   });
 });

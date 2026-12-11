@@ -77,10 +77,26 @@ export interface BotPoolOptions {
   readonly newUsername?: () => string;
   readonly profile?: BotProfileHooks;
   readonly openChat?: (bot: TelegramBot) => Promise<void>;
+  readonly reclaim?: BotReclaim;
 }
 
+export interface ReclaimedBot {
+  readonly bot: TelegramBot;
+  readonly holderName: string;
+}
+
+export type BotReclaim = (
+  requesterSessionId: string | null,
+  claim: (bot: TelegramBot) => void,
+) => Promise<ReclaimedBot | null>;
+
 export type BotGiving =
-  | { readonly kind: 'given'; readonly bot: TelegramBot; readonly stateDir: string }
+  | {
+      readonly kind: 'given';
+      readonly bot: TelegramBot;
+      readonly stateDir: string;
+      readonly notice?: string;
+    }
   | { readonly kind: 'none' }
   | { readonly kind: 'failed'; readonly notice: string };
 
@@ -123,6 +139,15 @@ interface Creation {
   readonly created: Promise<TelegramBot>;
 }
 
+type FoundBot =
+  | {
+      readonly kind: 'found';
+      readonly bot: TelegramBot;
+      readonly named: boolean;
+      readonly createdHere: boolean;
+    }
+  | { readonly kind: 'missing'; readonly reason: string; readonly reclaimable: boolean };
+
 type Waited<T> =
   | { readonly kind: 'done'; readonly value: T }
   | { readonly kind: 'failed'; readonly error: unknown }
@@ -153,6 +178,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   let busyBlock: CreationBlock | null = null;
   let limitBlock: CreationBlock | null = null;
   let spareCheck: Promise<void> = Promise.resolve();
+  let reclaiming: Promise<unknown> = Promise.resolve();
   let closed = false;
 
   const startNext = () => {
@@ -306,45 +332,98 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     await waitWithin(renaming, waits.renameMs);
   };
 
-  const give = async (
+  const reclaimFor = (
+    requesterSessionId: string | null,
     claim: (bot: TelegramBot) => void,
-    displayName: string,
-    reportAnyStage: BotStageReport,
-  ) => {
-    const reportStage = reportingEachStageOnce(reportAnyStage);
-    const account = options.account();
-    if (account === null) return { kind: 'none' } as const;
-    reportStage('telegram');
-    const name = profile.nameFor(displayName);
+  ): Promise<ReclaimedBot | null> => {
+    const { reclaim } = options;
+    if (reclaim === undefined) return Promise.resolve(null);
+    const turn = reclaiming.then(() =>
+      reclaim(requesterSessionId, claim).catch((error: unknown) => {
+        options.logFailure(error);
+        return null;
+      }),
+    );
+    reclaiming = turn;
+    return turn;
+  };
+
+  const claimFreeOrNewBot = async (
+    claim: (bot: TelegramBot) => void,
+    name: string,
+    reportStage: BotStageReport,
+  ): Promise<FoundBot> => {
     const deadline = now() + waits.createMs;
-    let bot = firstFree();
-    let named = false;
-    let createdHere = false;
-    while (bot === null) {
+    for (;;) {
+      const free = firstFree();
+      if (free !== null) {
+        claim(free);
+        return { kind: 'found', bot: free, named: false, createdHere: false };
+      }
       const blocked = blockingError();
-      if (blocked !== null) return failedBecause(reasonOf(blocked));
+      if (blocked !== null)
+        return { kind: 'missing', reason: reasonOf(blocked), reclaimable: true };
       const pending = startCreation(name);
       reportStage('bot-father');
       const waited = await waitWithin(pending.created, deadline - now());
       if (waited.kind === 'timeout') {
-        return failedBecause(`BotFather did not create one within ${secondsOf(waits.createMs)}`);
+        return {
+          kind: 'missing',
+          reason: `BotFather did not create one within ${secondsOf(waits.createMs)}`,
+          reclaimable: true,
+        };
       }
       if (waited.kind === 'failed') {
         const signedOut = options.account() === null;
-        return failedBecause(reasonOf(signedOut ? new TelegramSignedOut() : waited.error));
+        return {
+          kind: 'missing',
+          reason: reasonOf(signedOut ? new TelegramSignedOut() : waited.error),
+          reclaimable: !signedOut,
+        };
       }
-      bot = firstFree();
-      named = bot?.id === waited.value.id && pending.name === name;
-      createdHere = bot?.id === waited.value.id;
+      const bot = firstFree();
+      if (bot !== null) {
+        claim(bot);
+        const createdHere = bot.id === waited.value.id;
+        return { kind: 'found', bot, named: createdHere && pending.name === name, createdHere };
+      }
     }
-    claim(bot);
-    if (createdHere || !telegramBotChatOpened(db, bot.id)) reportStage('bot-chat');
+  };
+
+  const give = async (
+    claim: (bot: TelegramBot) => void,
+    displayName: string,
+    reportAnyStage: BotStageReport,
+    requesterSessionId: string | null,
+  ): Promise<BotGiving> => {
+    const reportStage = reportingEachStageOnce(reportAnyStage);
+    const account = options.account();
+    if (account === null) return { kind: 'none' };
+    reportStage('telegram');
+    const name = profile.nameFor(displayName);
+    const found = await claimFreeOrNewBot(claim, name, reportStage);
+    let bot: TelegramBot;
+    let named = false;
+    let notice: string | null = null;
+    if (found.kind === 'found') {
+      bot = found.bot;
+      named = found.named;
+      if (found.createdHere) reportStage('bot-chat');
+    } else {
+      const reclaimed = found.reclaimable ? await reclaimFor(requesterSessionId, claim) : null;
+      if (reclaimed === null) return failedBecause(found.reason);
+      bot = reclaimed.bot;
+      notice = `Took @${bot.username} from «${reclaimed.holderName}» (card done)`;
+    }
+    if (!telegramBotChatOpened(db, bot.id)) reportStage('bot-chat');
     await openChat(bot);
     const stateDir = writeBotFolder(home, bot, account.userId);
     if (!named && !profile.isNamed(bot, name)) await rename(bot, name);
     profile.onGiven(bot);
     keepSpare();
-    return { kind: 'given', bot, stateDir } as const;
+    return notice === null
+      ? { kind: 'given', bot, stateDir }
+      : { kind: 'given', bot, stateDir, notice };
   };
 
   return {
@@ -355,6 +434,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
         },
         displayName,
         reportStage,
+        null,
       ),
     giveToSession: (sessionId, displayName) =>
       give(
@@ -363,6 +443,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
         },
         displayName,
         ignoreStage,
+        sessionId,
       ),
     cancelReservation: (bot) => {
       cancelTelegramBotReservation(db, bot.id);

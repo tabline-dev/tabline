@@ -336,6 +336,7 @@ export {
   telegramBotOfSession,
   telegramBotReleaseRestSeconds,
   telegramBotReservationMinutes,
+  telegramBotsOfDoneCards,
   telegramBotWithId,
   telegramBotWithUsername,
 } from './telegram-bots.ts';

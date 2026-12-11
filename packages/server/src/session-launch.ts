@@ -74,7 +74,9 @@ export function requireTmux(env: NodeJS.ProcessEnv): void {
   }
 }
 
-async function panesInView(context: RouteContext): Promise<Pane[]> {
+export type SessionView = Pick<RouteContext, 'db' | 'env' | 'tmux' | 'processes'>;
+
+async function panesInView(context: SessionView): Promise<Pane[]> {
   const servers = new Map<string, Tmux>([[context.tmux.socketPath, context.tmux]]);
   for (const socketPath of tmuxSocketsInUse(context.db)) {
     if (!servers.has(socketPath)) servers.set(socketPath, tmuxAt(context.env, socketPath));
@@ -89,7 +91,7 @@ interface SessionCopies {
   readonly recordedPid: number | null;
 }
 
-async function copiesOf(context: RouteContext, sessionId: string): Promise<SessionCopies> {
+async function copiesOf(context: SessionView, sessionId: string): Promise<SessionCopies> {
   const session = getSession(context.db, sessionId);
   const panes = await panesInView(context);
   const recordedPid =
@@ -111,6 +113,17 @@ async function copiesOf(context: RouteContext, sessionId: string): Promise<Sessi
     shownPane,
     recordedPid,
   };
+}
+
+function runsAnywhere(found: SessionCopies): boolean {
+  return found.copies.length > 0 || found.shownPane !== null;
+}
+
+export async function sessionRunsAnywhere(
+  context: SessionView,
+  sessionId: string,
+): Promise<boolean> {
+  return runsAnywhere(await copiesOf(context, sessionId));
 }
 
 function isShown(copy: ClaudeCopy, shownPane: Pane | null): boolean {
@@ -188,7 +201,11 @@ async function telegramOfResume(
   if (giving.kind === 'none') return { claudeArgs: storedArgs };
   const claudeArgs = withTelegramChannel(storedArgs);
   replaceClaudeArgs(context.db, session.id, claudeArgs);
-  return { claudeArgs, telegramStateDir: giving.stateDir };
+  return {
+    claudeArgs,
+    telegramStateDir: giving.stateDir,
+    ...(giving.notice === undefined ? {} : { telegramNotice: giving.notice }),
+  };
 }
 
 function noticeOf(telegram: TelegramOfLaunch): { telegramNotice?: string } {
@@ -248,7 +265,7 @@ async function closeDeadPaneOf(context: RouteContext, session: Session): Promise
   await closeDeadBoardSession(context.tmux, tmuxTarget, tmuxServerPid);
 }
 
-function sessionKey(sessionId: string): string {
+export function sessionKey(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
@@ -529,7 +546,7 @@ export function chooseTelegramBot(
     const current = telegramBotOfSession(context.db, sessionId);
     const alreadyBound = current?.id === chosen.id;
     const found = await copiesOf(context, sessionId);
-    const running = found.copies.length > 0 || found.shownPane !== null;
+    const running = runsAnywhere(found);
     if (alreadyBound && running) return ok({ sessionId, unchanged: true });
     if (!alreadyBound) refuseUnlessHeldAsSeen(context, chosen, choice);
     const { session, claudeArgs } = launchFactsOf(context, found);
@@ -789,7 +806,11 @@ async function telegramOfNewSession(
 ): Promise<TelegramOfNewSession> {
   const giving = await context.bots.reserveForLaunch(launchName, displayName, reportStage);
   if (giving.kind === 'given') {
-    return { claudeArgs: withTelegramChannel(claudeArgs), given: giving };
+    return {
+      claudeArgs: withTelegramChannel(claudeArgs),
+      given: giving,
+      ...(giving.notice === undefined ? {} : { telegramNotice: giving.notice }),
+    };
   }
   return {
     claudeArgs,

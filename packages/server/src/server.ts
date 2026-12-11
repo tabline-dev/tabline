@@ -46,6 +46,7 @@ import { type AccountService, createAccountService } from './account.ts';
 import { apiRoutes } from './api.ts';
 import { sweepAttachments } from './attachment-sweep.ts';
 import { autoSendBatchMs, createAutoSender } from './auto-send.ts';
+import { reclaimBotOfDoneCard } from './bot-reclaim.ts';
 import { type ChangeFeed, createChangeFeed, rejectUpgrade } from './change-feed.ts';
 import {
   claudeStopTimeoutMs,
@@ -282,8 +283,12 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       logFailure(options.home, error);
     },
   });
+  const tmux = createTmux(env);
+  const launches = createKeyedLock();
   const bots = createBotPool({
     openChat: openBotChat,
+    reclaim: (requesterSessionId, claim) =>
+      reclaimBotOfDoneCard({ db, env, tmux, processes, launches }, requesterSessionId, claim),
     profile: profileHooksOf(db, () => {
       if (profileUpdater === null) throw new Error('The bot profile updater is not ready');
       return profileUpdater;
@@ -363,13 +368,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ),
     webRoot: options.webRoot,
     announceChange: changes.announce,
-    tmux: createTmux(env),
+    tmux,
     env,
     terminalTheme: createTerminalThemeCache(options.terminalThemeSystem ?? createSystemAccess(env)),
     stopClaude: (pid) => stopClaudeProcess(processes, pid, stopTimeoutMs),
     processes,
     claudeStopTimeoutMs: stopTimeoutMs,
-    launches: createKeyedLock(),
+    launches,
     sends,
     cardLaunches: new Map(),
     launchStages: new Map(),

@@ -8,6 +8,7 @@ import {
   databasePath,
   ensureProject,
   freeTelegramBots,
+  isTelegramBotReserved,
   markTelegramBotChatOpened,
   openDatabase,
   recordSession,
@@ -23,6 +24,7 @@ import {
   type BotGiving,
   type BotPool,
   type BotPoolOptions,
+  type BotReclaim,
   createBotPool,
 } from '../../src/telegram/bot-pool.ts';
 import { tempFolder } from '../temp-folder.ts';
@@ -661,5 +663,116 @@ describe('reporting the stages of giving a bot to a launch', () => {
     const stages: string[] = [];
     await setup.pool.reserveForLaunch('trk-00000001', 'tracker', (stage) => stages.push(stage));
     expect(stages).toEqual([]);
+  });
+});
+
+const finishedSessionId = '5e6f7a8b-5e6f-4a7b-8c9d-5e6f7a8b9c0d';
+
+function finishedSessionHolding(setup: PoolSetup, username: string): TelegramBot {
+  recordSession(setup.db, {
+    id: finishedSessionId,
+    projectId: ensureProject(setup.db, '/work/old').id,
+    tmuxTarget: null,
+    tmuxSocket: null,
+    tmuxServerPid: null,
+    cardIdHint: null,
+  });
+  const bot = storedBot(setup.db, setup.botFather, username);
+  bindTelegramBot(setup.db, bot.telegramBotId, finishedSessionId);
+  return bot;
+}
+
+function takingFrom(setup: () => PoolSetup, requesters: (string | null)[]): BotReclaim {
+  return async (requesterSessionId, claim) => {
+    requesters.push(requesterSessionId);
+    await Promise.resolve();
+    const { db } = setup();
+    const bot = releaseTelegramBotOfSession(db, finishedSessionId);
+    if (bot === null) return null;
+    claim(bot);
+    return { bot, holderName: 'Old work' };
+  };
+}
+
+describe('taking a bot back from a finished session', () => {
+  it('takes the bot of a finished session when BotFather asks to wait', async () => {
+    const requesters: (string | null)[] = [];
+    const setup: PoolSetup = poolWith({ reclaim: takingFrom(() => setup, requesters) });
+    const held = finishedSessionHolding(setup, 'trk_00000001_bot');
+    setup.botFather.busyForSeconds = 42;
+    const giving = await setup.pool.reserveForLaunch('trk-00000001', 'tracker');
+    expect(giving).toMatchObject({
+      kind: 'given',
+      bot: { id: held.id },
+      notice: 'Took @trk_00000001_bot from «Old work» (card done)',
+    });
+    expect(requesters).toEqual([null]);
+    expect(isTelegramBotReserved(setup.db, held.id)).toBe(true);
+    expect(telegramBotOfSession(setup.db, finishedSessionId)).toBeNull();
+  });
+
+  it('takes the bot of a finished session when BotFather fails to create one', async () => {
+    const requesters: (string | null)[] = [];
+    const setup: PoolSetup = poolWith({
+      reclaim: takingFrom(() => setup, requesters),
+      withBotFather: () => Promise.reject(new TelegramUnreachable('Telegram is out of reach')),
+    });
+    const held = finishedSessionHolding(setup, 'trk_00000001_bot');
+    const giving = await setup.pool.giveToSession(sessionId, 'tracker');
+    expect(given(giving).bot.id).toBe(held.id);
+    expect(telegramBotOfSession(setup.db, sessionId)?.id).toBe(held.id);
+    expect(requesters).toEqual([sessionId]);
+  });
+
+  it('takes a bot from a finished session without asking BotFather while its wait lasts', async () => {
+    const requesters: (string | null)[] = [];
+    let clock = 1_000_000;
+    const setup: PoolSetup = poolWith({
+      now: () => clock,
+      reclaim: takingFrom(() => setup, requesters),
+    });
+    setup.botFather.busyForSeconds = 42;
+    expect(await setup.pool.reserveForLaunch('trk-00000001', 'one')).toMatchObject({
+      kind: 'failed',
+    });
+    const asked = creations(setup.botFather);
+    finishedSessionHolding(setup, 'trk_00000001_bot');
+    clock += 10_000;
+    given(await setup.pool.reserveForLaunch('trk-00000002', 'two'));
+    expect(creations(setup.botFather)).toBe(asked);
+  });
+
+  it('starts without a bot as before when no finished session can give one', async () => {
+    const setup: PoolSetup = poolWith({ reclaim: () => Promise.resolve(null) });
+    setup.botFather.busyForSeconds = 42;
+    expect(await setup.pool.reserveForLaunch('trk-00000001', 'one')).toEqual({
+      kind: 'failed',
+      notice: 'Started without a Telegram bot: BotFather asks to wait 42 seconds',
+    });
+  });
+
+  it('looks for a bot to take back for one launch at a time', async () => {
+    let looking = 0;
+    let mostLooking = 0;
+    const requesters: (string | null)[] = [];
+    const setup: PoolSetup = poolWith({
+      reclaim: async (requester, claim) => {
+        looking += 1;
+        mostLooking = Math.max(mostLooking, looking);
+        try {
+          return await takingFrom(() => setup, requesters)(requester, claim);
+        } finally {
+          looking -= 1;
+        }
+      },
+    });
+    finishedSessionHolding(setup, 'trk_00000001_bot');
+    setup.botFather.busyForSeconds = 42;
+    const [first, second] = await Promise.all([
+      setup.pool.reserveForLaunch('trk-00000001', 'one'),
+      setup.pool.reserveForLaunch('trk-00000002', 'two'),
+    ]);
+    expect(mostLooking).toBe(1);
+    expect([first.kind, second.kind].sort()).toEqual(['failed', 'given']);
   });
 });

@@ -183,6 +183,23 @@ export function releaseTelegramBotOfSession(
   return telegramBotWithId(db, bot.telegramBotId);
 }
 
+export function telegramBotsOfDoneCards(
+  db: DatabaseSync,
+  exceptSessionId: string | null,
+): TelegramBot[] {
+  return db
+    .prepare(
+      `SELECT telegram_bot.*
+       FROM telegram_bot
+       JOIN session ON session.id = telegram_bot.session_id
+       JOIN card ON card.id = session.card_id
+       WHERE card.status = 'done' AND session.id IS NOT ?
+       ORDER BY session.last_activity_at, telegram_bot.id`,
+    )
+    .all(exceptSessionId)
+    .map(toTelegramBot);
+}
+
 export function telegramBotGreeted(db: DatabaseSync, botId: number): boolean {
   const row = db.prepare('SELECT greeted_at FROM telegram_bot WHERE id = ?').get(botId);
   return row !== undefined && column.nullableText(row, 'greeted_at') !== null;
