@@ -41,7 +41,7 @@ import { FilesPane } from './FilesPane.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
-import { PlanLists } from './PlanLists.tsx';
+import { NewListButton, PlanLists } from './PlanLists.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
@@ -58,6 +58,8 @@ const stepDeletedMessages: Readonly<Record<SessionNotice, string>> = {
   interrupted: 'Step deleted; the session was interrupted but not told why',
 };
 const pausedSessionReason = 'The session is paused; resume it first';
+const stepListGoneMessage = 'Its list was deleted, so the step cannot be brought back';
+const stepGoneMessage = 'The step can no longer be brought back';
 
 function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
@@ -178,6 +180,7 @@ interface Deletion {
   readonly message: string;
   readonly restore: () => Promise<unknown>;
   readonly returnFocus: () => void;
+  readonly listId: number | null;
 }
 
 async function cardOrNull(cardId: number) {
@@ -224,6 +227,7 @@ export function CardEditor({
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
   const [chosenListId, setChosenListId] = useState<number | null>(null);
+  const [addingListOnPhone, setAddingListOnPhone] = useState(false);
   const followCount = useRef(0);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
@@ -250,6 +254,7 @@ export function CardEditor({
     remove: () => Promise<Removed>,
     restore: () => Promise<unknown>,
     returnFocus: () => void,
+    listId: number | null = null,
   ) => {
     performAndWait(async () => {
       const removed = await remove();
@@ -260,6 +265,7 @@ export function CardEditor({
         message: messageOf(removed),
         restore,
         returnFocus,
+        listId,
       });
     }).catch(() => undefined);
   };
@@ -269,6 +275,14 @@ export function CardEditor({
         key={deletion.key}
         message={deletion.message}
         onUndo={() => {
+          const listGone =
+            deletion.listId !== null &&
+            loaded?.lists.some((list) => list.id === deletion.listId) === false;
+          if (listGone) {
+            setDeletion(null);
+            perform(() => Promise.reject(new Error(stepListGoneMessage)));
+            return;
+          }
           perform(deletion.restore);
         }}
         onDismiss={dismissDeletion}
@@ -338,14 +352,23 @@ export function CardEditor({
     });
   };
   const hasOpenSteps = workingSteps.some((item) => !item.done);
+  const listOfReference = (reference: Reference) => {
+    const wanted = reference.list?.toLocaleLowerCase();
+    return wanted === undefined
+      ? workingList
+      : lists.find((list) => list.name.toLocaleLowerCase() === wanted);
+  };
   const links: ReferenceLinks = {
-    exists: ({ kind, number }) =>
-      kind === 'step'
-        ? workingSteps.some((item) => item.position === number)
-        : number >= 1 && number <= notes.length,
+    exists: (reference) => {
+      if (reference.kind === 'note') {
+        return reference.number >= 1 && reference.number <= notes.length;
+      }
+      const list = listOfReference(reference);
+      return items.some((item) => item.listId === list?.id && item.position === reference.number);
+    },
     follow: (reference) => {
       panes.current?.show(reference.kind === 'step' ? 'card' : 'notes');
-      if (reference.kind === 'step') setChosenListId(null);
+      if (reference.kind === 'step') setChosenListId(listOfReference(reference)?.id ?? null);
       followCount.current += 1;
       setFollowed({ reference, key: followCount.current });
     },
@@ -426,6 +449,11 @@ export function CardEditor({
       onDelete={(listId, withSteps) => {
         perform(() => deletePlanList(cardId, listId, withSteps));
       }}
+      withAddButton={!phone || lists.length > 1}
+      addingAtStart={phone && addingListOnPhone}
+      onAddingEnd={() => {
+        setAddingListOnPhone(false);
+      }}
     />
   );
   return (
@@ -467,6 +495,13 @@ export function CardEditor({
         planTools={
           <>
             {!phone && planLists}
+            {phone && lists.length === 1 && !addingListOnPhone && (
+              <NewListButton
+                onClick={() => {
+                  setAddingListOnPhone(true);
+                }}
+              />
+            )}
             <StepOrderToggle />
             <RefreshStepsButton
               refreshable={sendable}
@@ -494,7 +529,9 @@ export function CardEditor({
                 {error}
               </p>
             )}
-            {phone && <div className="plan-lists-strip">{planLists}</div>}
+            {phone && (lists.length > 1 || addingListOnPhone) && (
+              <div className="plan-lists-strip">{planLists}</div>
+            )}
             <PlanChecklist
               items={shownSteps}
               sendable={sendable}
@@ -528,8 +565,16 @@ export function CardEditor({
                   'card',
                   ({ sessionNotice }) => stepDeletedMessages[sessionNotice],
                   () => deleteItem(cardId, itemId),
-                  () => restoreItem(cardId, itemId),
+                  async () => {
+                    try {
+                      return await restoreItem(cardId, itemId);
+                    } catch (cause) {
+                      if (isNotFound(cause)) throw new Error(stepGoneMessage);
+                      throw cause;
+                    }
+                  },
                   returnFocus,
+                  items.find((item) => item.id === itemId)?.listId ?? null,
                 );
               }}
             />

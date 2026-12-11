@@ -1,5 +1,5 @@
 import type { PlanItem, PlanList } from '@tracker/core/types';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { moveFocusWithin } from '../menu-focus.ts';
 
 export interface PlanListsProps {
@@ -12,6 +12,58 @@ export interface PlanListsProps {
   readonly onMakeWorking: (listId: number) => void;
   readonly onMove: (listId: number, to: number) => void;
   readonly onDelete: (listId: number, withSteps: boolean) => void;
+  readonly addingAtStart?: boolean;
+  readonly withAddButton?: boolean;
+  readonly onAddingEnd?: () => void;
+}
+
+type TabOverflow = 'before' | 'after' | 'both' | null;
+
+function overflowOf(tabs: HTMLElement): TabOverflow {
+  const before = tabs.scrollLeft > 1;
+  const after = tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1;
+  if (before && after) return 'both';
+  if (before) return 'before';
+  return after ? 'after' : null;
+}
+
+function useTabOverflow(tabs: HTMLElement | null) {
+  const [overflow, setOverflow] = useState<TabOverflow>(null);
+  const measure = useCallback(() => {
+    if (tabs !== null) setOverflow(overflowOf(tabs));
+  }, [tabs]);
+  useEffect(() => {
+    if (tabs === null) return;
+    const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    resizes?.observe(tabs);
+    const changes = new MutationObserver(measure);
+    changes.observe(tabs, { childList: true, subtree: true, characterData: true });
+    return () => {
+      resizes?.disconnect();
+      changes.disconnect();
+    };
+  }, [tabs, measure]);
+  return { overflow, measure };
+}
+
+interface NewListButtonProps {
+  readonly onClick: () => void;
+}
+
+export function NewListButton({ onClick }: NewListButtonProps) {
+  return (
+    <button
+      type="button"
+      className="pane-button plan-list-add"
+      aria-label="New list"
+      title="New list"
+      onClick={onClick}
+    >
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+        <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+      </svg>
+    </button>
+  );
 }
 
 type Popup =
@@ -81,9 +133,19 @@ export function PlanLists({
   onMakeWorking,
   onMove,
   onDelete,
+  addingAtStart = false,
+  withAddButton = true,
+  onAddingEnd,
 }: PlanListsProps) {
   const [popup, setPopup] = useState<Popup>({ kind: 'closed' });
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(addingAtStart);
+  const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
+  const { overflow, measure } = useTabOverflow(tabs);
+  const tabsShown = lists.length > 1;
+  const stopAdding = () => {
+    setAdding(false);
+    onAddingEnd?.();
+  };
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -135,98 +197,103 @@ export function PlanLists({
     }
     if (menu.current !== null && moveFocusWithin(menu.current, event.key)) event.preventDefault();
   };
+  const newListField = adding && (
+    <NameField
+      label="New list name"
+      initial=""
+      onSave={(name) => {
+        stopAdding();
+        onAdd(name).catch(() => undefined);
+      }}
+      onCancel={stopAdding}
+    />
+  );
   return (
-    <div className="plan-lists" ref={root}>
-      <div className="plan-list-tabs" role="tablist" aria-label="Plan lists">
-        {lists.map((list) =>
-          renamingId === list.id ? (
-            <NameField
-              key={list.id}
-              label={`Name of list ${list.name}`}
-              initial={list.name}
-              onSave={(name) => {
-                setRenamingId(null);
-                onRename(list.id, name);
-              }}
-              onCancel={() => {
-                setRenamingId(null);
-              }}
+    <div className="plan-lists" ref={root} data-overflow={overflow ?? undefined}>
+      {tabsShown ? (
+        <div
+          ref={setTabs}
+          className="plan-list-tabs"
+          role="tablist"
+          aria-label="Plan lists"
+          onScroll={measure}
+        >
+          {lists.map((list) =>
+            renamingId === list.id ? (
+              <NameField
+                key={list.id}
+                label={`Name of list ${list.name}`}
+                initial={list.name}
+                onSave={(name) => {
+                  setRenamingId(null);
+                  onRename(list.id, name);
+                }}
+                onCancel={() => {
+                  setRenamingId(null);
+                }}
+              />
+            ) : (
+              <button
+                key={list.id}
+                type="button"
+                role="tab"
+                className="plan-list-tab"
+                aria-selected={list.id === shownListId}
+                aria-label={list.working ? `${list.name}, working list` : list.name}
+                title={list.working ? 'Working list: the session works from it' : undefined}
+                onClick={() => {
+                  onShow(list.id);
+                }}
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  onShow(list.id);
+                  setPopup({ kind: 'menu', listId: list.id });
+                }}
+              >
+                {list.working && <span className="plan-list-working" aria-hidden="true" />}
+                {list.name}
+              </button>
+            ),
+          )}
+          {newListField}
+        </div>
+      ) : (
+        newListField
+      )}
+      {tabsShown && (
+        <button
+          ref={menuButton}
+          type="button"
+          className="pane-button plan-list-menu-button"
+          aria-label="List actions"
+          title="List actions"
+          aria-haspopup="menu"
+          aria-expanded={popup.kind === 'menu'}
+          onClick={() => {
+            setPopup(
+              popup.kind === 'closed' ? { kind: 'menu', listId: shownListId } : { kind: 'closed' },
+            );
+          }}
+        >
+          <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+            <path
+              d="M4 6l4 4 4-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             />
-          ) : (
-            <button
-              key={list.id}
-              type="button"
-              role="tab"
-              className="plan-list-tab"
-              aria-selected={list.id === shownListId}
-              aria-label={list.working ? `${list.name}, working list` : list.name}
-              title={list.working ? 'Working list: the session works from it' : undefined}
-              onClick={() => {
-                onShow(list.id);
-              }}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                onShow(list.id);
-                setPopup({ kind: 'menu', listId: list.id });
-              }}
-            >
-              {list.working && <span className="plan-list-working" aria-hidden="true" />}
-              {list.name}
-            </button>
-          ),
-        )}
-        {adding && (
-          <NameField
-            label="New list name"
-            initial=""
-            onSave={(name) => {
-              setAdding(false);
-              onAdd(name).catch(() => undefined);
-            }}
-            onCancel={() => {
-              setAdding(false);
-            }}
-          />
-        )}
-      </div>
-      <button
-        ref={menuButton}
-        type="button"
-        className="pane-button plan-list-menu-button"
-        aria-label="List actions"
-        title="List actions"
-        aria-haspopup="menu"
-        aria-expanded={popup.kind === 'menu'}
-        onClick={() => {
-          setPopup(
-            popup.kind === 'closed' ? { kind: 'menu', listId: shownListId } : { kind: 'closed' },
-          );
-        }}
-      >
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-          <path
-            d="M4 6l4 4 4-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-      <button
-        type="button"
-        className="pane-button plan-list-add"
-        aria-label="New list"
-        title="New list"
-        onClick={() => {
-          setAdding(true);
-        }}
-      >
-        <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-          <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-        </svg>
-      </button>
+          </svg>
+        </button>
+      )}
+      {withAddButton && !(adding && !tabsShown) && (
+        <NewListButton
+          onClick={() => {
+            setAdding(true);
+          }}
+        />
+      )}
       {popup.kind === 'menu' && target !== undefined && (
         <div
           ref={menu}
@@ -313,6 +380,10 @@ export function PlanLists({
         >
           <p>
             Delete {target.name} and its {popup.stepCount} {stepWord(popup.stepCount)}?
+          </p>
+          <p className="plan-list-confirm-note">
+            The {popup.stepCount} {stepWord(popup.stepCount)} {popup.stepCount === 1 ? 'is' : 'are'}{' '}
+            deleted for good.
           </p>
           <div className="plan-list-confirm-actions">
             <button type="button" onClick={closeAndRefocus}>

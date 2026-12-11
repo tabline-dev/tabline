@@ -216,6 +216,31 @@ describe('referenceSegments', () => {
     ]);
   });
 
+  it('reads the list a step is named in and links it with the step', () => {
+    expect(referenceSegments('Work on step 3 of list Bugs of card #6', anything)).toEqual([
+      { text: 'Work on ', reference: null },
+      { text: 'step 3 of list Bugs', reference: { kind: 'step', number: 3, list: 'Bugs' } },
+      { text: ' of card #6', reference: null },
+    ]);
+    expect(
+      linksOf(
+        referenceSegments('step 2 of list "Bug fixes" and steps 4, 5 of list Ideas', anything),
+      ),
+    ).toEqual(['step 2: step 2 of list "Bug fixes"', 'step 4: steps 4', 'step 5: 5 of list Ideas']);
+    expect(
+      referenceSegments('steps 4, 5 of list Ideas', anything).flatMap(({ reference }) =>
+        reference === null ? [] : [reference.list],
+      ),
+    ).toEqual(['Ideas', 'Ideas']);
+  });
+
+  it('asks whether a step exists in the list it names', () => {
+    const onlyInBugs = ({ number, list }: Reference) => list === 'Bugs' && number === 3;
+    expect(linksOf(referenceSegments('step 3 of list Bugs, step 3', onlyInBugs))).toEqual([
+      'step 3: step 3 of list Bugs',
+    ]);
+  });
+
   it('finds every reference in a longer text', () => {
     expect(
       linksOf(referenceSegments('Started step 2. Wrote note 1. Next, пункт 3 и шаг 4.', anything)),
@@ -227,5 +252,8 @@ describe('referenceLabel', () => {
   it('names where the link goes', () => {
     expect(referenceLabel({ kind: 'step', number: 57 })).toBe('Go to step 57');
     expect(referenceLabel({ kind: 'note', number: 3 })).toBe('Go to note 3');
+    expect(referenceLabel({ kind: 'step', number: 3, list: 'Bugs' })).toBe(
+      'Go to step 3 of list Bugs',
+    );
   });
 });

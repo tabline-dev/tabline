@@ -37,12 +37,23 @@ const client = vi.hoisted(() => ({
   moveItemToList: vi.fn(),
 }));
 
-vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
+const changeListeners = vi.hoisted(() => new Set<() => void>());
+vi.mock('../src/api/events.ts', () => ({
+  onChange: (listener: () => void) => {
+    changeListeners.add(listener);
+    return () => {
+      changeListeners.delete(listener);
+    };
+  },
+}));
+const liveRefresh = () => {
+  for (const listener of changeListeners) listener();
+};
 vi.mock('../src/api/client.ts', () => client);
 const terminalReferences = vi.hoisted(() => ({
   current: null as {
-    exists: (reference: { kind: 'step' | 'note'; number: number }) => boolean;
-    follow: (reference: { kind: 'step' | 'note'; number: number }) => void;
+    exists: (reference: { kind: 'step' | 'note'; number: number; list?: string }) => boolean;
+    follow: (reference: { kind: 'step' | 'note'; number: number; list?: string }) => void;
   } | null,
 }));
 
@@ -1221,5 +1232,78 @@ describe('CardEditor plan lists', () => {
       references.follow({ kind: 'step', number: 2 });
     });
     expect(stepTexts()).toEqual(['Done: Reproduce', 'Done: Patch']);
+  });
+
+  it('links a step of the list a reference names and shows that list to follow it', async () => {
+    renderEditor({ ...withLists, sessions: [runningSession] });
+    await screen.findByTestId('terminal-view');
+    const references = terminalReferences.current;
+    if (references === null) throw new Error('the terminal got no references');
+    expect(references.exists({ kind: 'step', number: 1, list: 'bugs' })).toBe(true);
+    expect(references.exists({ kind: 'step', number: 2, list: 'Bugs' })).toBe(false);
+    expect(references.exists({ kind: 'step', number: 1, list: 'Ideas' })).toBe(false);
+    act(() => {
+      references.follow({ kind: 'step', number: 1, list: 'Bugs' });
+    });
+    expect(stepTexts()).toEqual(['Done: Crash on save']);
+  });
+
+  it('shows no list tabs for a card with one list, only a New list button in the Plan title bar', async () => {
+    renderEditor();
+    await heading();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'List actions' })).toBeNull();
+    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
+    expect(within(bar ?? document.body).getByRole('button', { name: 'New list' })).toBeDefined();
+  });
+
+  it('keeps a one-list card on a phone free of a list strip until a list is being added', async () => {
+    emulateScreenWidth(390);
+    client.addPlanList.mockResolvedValue({ ...view, ...withLists });
+    renderEditor();
+    await heading();
+    expect(planPane().querySelector('.plan-lists-strip')).toBeNull();
+    const bar = planPane().querySelector<HTMLElement>('.pane-title-bar');
+    await userEvent.click(within(bar ?? document.body).getByRole('button', { name: 'New list' }));
+    const strip = planPane().querySelector<HTMLElement>('.plan-lists-strip');
+    await userEvent.type(
+      within(strip ?? document.body).getByRole('textbox', { name: 'New list name' }),
+      'Bugs{Enter}',
+    );
+    expect(client.addPlanList).toHaveBeenCalledWith(1, 'Bugs');
+  });
+
+  it('says the step cannot come back when its list was deleted before Undo', async () => {
+    client.deleteItem.mockResolvedValue({ ...view, ...withLists, sessionNotice: 'none' });
+    renderEditor(withLists);
+    await heading();
+    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Crash on save' }));
+    const undo = await screen.findByRole('button', { name: 'Undo delete' });
+    client.getCard.mockResolvedValue({ ...view, lists: withLists.lists.slice(0, 1), items: [] });
+    await act(async () => {
+      liveRefresh();
+      await Promise.resolve();
+    });
+    await userEvent.click(undo);
+    expect(client.restoreItem).not.toHaveBeenCalled();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Its list was deleted, so the step cannot be brought back',
+    );
+  });
+
+  it('says the step cannot come back when the board no longer has it', async () => {
+    client.deleteItem.mockResolvedValue({ ...view, ...withLists, sessionNotice: 'none' });
+    client.restoreItem.mockRejectedValue(
+      Object.assign(new Error('Card 1 has no step 20'), { status: 404 }),
+    );
+    renderEditor(withLists);
+    await heading();
+    await userEvent.click(screen.getByRole('tab', { name: 'Bugs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete step Crash on save' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Undo delete' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The step can no longer be brought back',
+    );
   });
 });

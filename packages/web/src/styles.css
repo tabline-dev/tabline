@@ -3750,6 +3750,24 @@ button.status-item:hover {
   display: none;
 }
 
+.plan-lists[data-overflow="after"] .plan-list-tabs {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.plan-lists[data-overflow="before"] .plan-list-tabs {
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+
+.plan-lists[data-overflow="both"] .plan-list-tabs {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 28px,
+    #000 calc(100% - 28px),
+    transparent
+  );
+}
+
 .plan-list-tab {
   flex: none;
   display: inline-flex;
@@ -3814,6 +3832,8 @@ button.status-item:hover {
 }
 
 .plan-list-confirm {
+  right: auto;
+  left: 0;
   gap: 8px;
   padding: 8px 10px;
   width: max-content;
@@ -3823,6 +3843,11 @@ button.status-item:hover {
 .plan-list-confirm p {
   margin: 0;
   white-space: normal;
+}
+
+.plan-list-confirm-note {
+  color: var(--muted);
+  font-size: 0.8125rem;
 }
 
 .plan-list-confirm-actions {
@@ -3842,7 +3867,7 @@ button.status-item:hover {
   border-bottom: 1px solid var(--line);
 }
 
-.pane-title-group > .plan-lists {
+.pane-title-group > .plan-lists:has(> .plan-list-tabs) {
   padding-right: 6px;
   border-right: 1px solid var(--line);
 }

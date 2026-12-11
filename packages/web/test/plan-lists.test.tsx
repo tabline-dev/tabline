@@ -86,13 +86,42 @@ describe('PlanLists', () => {
     expect(onMakeWorking).toHaveBeenCalledWith(2);
   });
 
-  it('offers no Make working for the working list and no delete for the last list', async () => {
-    renderLists([main], 1, []);
+  it('shows a single list as no tabs and no menu, only the New list button', async () => {
+    const { onAdd } = renderLists([main], 1, []);
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'List actions' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'New list' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'New list name' }), 'Bugs{Enter}');
+    expect(onAdd).toHaveBeenCalledWith('Bugs');
+  });
+
+  it('offers no Make working for the working list and no moves past either end', async () => {
+    renderLists([main, bugs], 1, []);
     const menu = await openMenu();
     expect(within(menu).queryByRole('menuitem', { name: 'Make working' })).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: 'Delete list' })).toBeNull();
     expect(within(menu).queryByRole('menuitem', { name: 'Move left' })).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: 'Move right' })).toBeNull();
+    expect(within(menu).getByRole('menuitem', { name: 'Move right' })).toBeDefined();
+  });
+
+  it('fades the edge of the tab row that has more tabs scrolled out of sight', () => {
+    renderLists();
+    const tabs = screen.getByRole('tablist');
+    const lists = tabs.parentElement;
+    Object.defineProperty(tabs, 'scrollWidth', { configurable: true, value: 500 });
+    Object.defineProperty(tabs, 'clientWidth', { configurable: true, value: 200 });
+    tabs.scrollLeft = 0;
+    fireEvent.scroll(tabs);
+    expect(lists?.dataset['overflow']).toBe('after');
+    tabs.scrollLeft = 150;
+    fireEvent.scroll(tabs);
+    expect(lists?.dataset['overflow']).toBe('both');
+    tabs.scrollLeft = 300;
+    fireEvent.scroll(tabs);
+    expect(lists?.dataset['overflow']).toBe('before');
+    Object.defineProperty(tabs, 'scrollWidth', { configurable: true, value: 200 });
+    tabs.scrollLeft = 0;
+    fireEvent.scroll(tabs);
+    expect(lists?.dataset['overflow']).toBeUndefined();
   });
 
   it('moves the shown list left or right', async () => {
@@ -123,6 +152,7 @@ describe('PlanLists', () => {
     await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Delete list' }));
     expect(onDelete).not.toHaveBeenCalled();
     const confirm = screen.getByRole('alertdialog', { name: 'Delete Bugs and its 2 steps?' });
+    expect(confirm.textContent).toContain('The 2 steps are deleted for good.');
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(onDelete).not.toHaveBeenCalled();
     await userEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Delete list' }));

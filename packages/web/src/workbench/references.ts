@@ -3,6 +3,7 @@ export type ReferenceKind = 'step' | 'note';
 export interface Reference {
   readonly kind: ReferenceKind;
   readonly number: number;
+  readonly list?: string;
 }
 
 export interface TextSegment {
@@ -24,6 +25,10 @@ const referenceStart = new RegExp(
   'giu',
 );
 const rangeEnd = new RegExp(`${space}*[-–]${space}*${numberAtEnd}`, 'uy');
+const namedList = new RegExp(
+  `${space}+(?:of${space}+list|списка)${space}+(?:"([^"\\n]+)"|([\\p{L}\\p{N}_]+(?:[.-][\\p{L}\\p{N}_]+)*))`,
+  'iuy',
+);
 const nextInList = new RegExp(
   `(?:${space}*,${space}*(?:(?:and|и)${space}+)?|${space}+(?:and|и)${space}+)#?${numberAtEnd}`,
   'iuy',
@@ -84,7 +89,20 @@ function referencesFrom(
     end = addWithRange(next.start, next);
     next = matchAt(nextInList, text, end);
   }
-  return { found, end };
+  if (kind !== 'step') return { found, end };
+  namedList.lastIndex = end;
+  const list = namedList.exec(text);
+  const name = list?.[1] ?? list?.[2];
+  if (list === null || name === undefined) return { found, end };
+  const listEnd = end + list[0].length;
+  return {
+    found: found.map((each, index) => ({
+      ...each,
+      end: index === found.length - 1 ? listEnd : each.end,
+      reference: { ...each.reference, list: name },
+    })),
+    end: listEnd,
+  };
 }
 
 function foundReferences(text: string): FoundReference[] {
@@ -114,7 +132,8 @@ export function referenceSegments(text: string, exists: ReferenceExists): TextSe
 }
 
 export function referenceLabel(reference: Reference): string {
-  return `Go to ${reference.kind} ${String(reference.number)}`;
+  const list = reference.list === undefined ? '' : ` of list ${reference.list}`;
+  return `Go to ${reference.kind} ${String(reference.number)}${list}`;
 }
 
 export interface ReferenceLinks {
