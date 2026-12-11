@@ -6,7 +6,9 @@ import {
   numberNotes,
   type PlanItem,
   type PlanList,
+  type StepQueueMark,
   type StepStatus,
+  stepQueueMarksOfView,
   stepStatusesOfView,
   userAuthor,
 } from '@tracker/core';
@@ -47,6 +49,7 @@ function planLines(view: CardView): string[] {
   const others = view.lists.filter((list) => list !== working);
   const doneCount = steps.filter((item) => item.done).length;
   const statuses = stepStatusesOfView(view);
+  const queueMarks = stepQueueMarksOfView(view);
   const title =
     others.length === 0 || working === undefined ? 'Plan' : `Plan, list ${working.name}`;
   return [
@@ -54,7 +57,7 @@ function planLines(view: CardView): string[] {
       ? `${title}: empty`
       : `${title} (${String(doneCount)}/${String(steps.length)} done):`,
     ...steps.flatMap((item) => [
-      `  ${formatStepWithStatus(item, statuses.get(item.id) ?? 'waiting')}`,
+      `  ${formatStepWithStatus(item, statuses.get(item.id) ?? 'waiting')}${queueSuffixOf(queueMarks.get(item.id))}`,
       ...attachmentLines(item.attachments, '    '),
     ]),
     ...(others.length === 0 ? [] : [otherListsLine(others, view.items)]),
@@ -81,6 +84,10 @@ const statusSuffixes: Readonly<Partial<Record<StepStatus, string>>> = {
 
 export function formatStepWithStatus(item: PlanItem, status: StepStatus): string {
   return `${formatPlanItem(item)}${statusSuffixes[status] ?? ''}`;
+}
+
+function queueSuffixOf(mark: StepQueueMark | undefined): string {
+  return mark?.kind === 'queued' ? ` (queued ${String(mark.place)})` : '';
 }
 
 function attachmentLines(attachments: readonly Attachment[], indent: string): string[] {

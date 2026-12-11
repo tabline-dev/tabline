@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createCard, ensureProject, recordSession, recordStop } from '@tracker/core';
+import { createCard, ensureProject, getSession, recordSession, recordStop } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { liveTargets, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer, type TestServerOptions } from './harness.ts';
@@ -471,6 +471,22 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     expect(response.status).toBe(201);
     await waitFor(() => existsSync(seen) && readFileSync(seen, 'utf8').trim() !== '');
     expect(readFileSync(seen, 'utf8').trim()).toBe(`--resume ${sessionId}`);
+  });
+
+  it('starts a new run of the session it resumes, so steps sent before read as not taken', async () => {
+    const claude = fakeClaude('sleep 30');
+    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const setup = await withProjectCard(env);
+    sessionOf(setup, sessionId, setup.cardId);
+    const earlier = '2026-01-01T00:00:00.000Z';
+    setup.server.seed
+      .prepare('UPDATE session SET run_started_at = ? WHERE id = ?')
+      .run(earlier, sessionId);
+    const response = await setup.server.api('POST', `/api/cards/${String(setup.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(response.status).toBe(201);
+    expect(getSession(setup.server.seed, sessionId).runStartedAt > earlier).toBe(true);
   });
 
   it('refuses to start a session in a project folder that no longer exists', async () => {

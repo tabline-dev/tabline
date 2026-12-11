@@ -81,6 +81,7 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
             cwd: options.cwd ?? null,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
+            runStartedAt: '2026-12-01T10:00:00.000Z',
             lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
             lastMessage: options.lastMessage ?? null,
             askingMessage: options.askingMessage ?? null,

@@ -20,6 +20,8 @@ function step(position: number, text: string): PlanItem {
     doneBy: null,
     startedAt: null,
     pausedAt: null,
+    sentAt: null,
+    awaitingSend: false,
     addedBy: 'user',
     editedAt: null,
     editedBy: null,

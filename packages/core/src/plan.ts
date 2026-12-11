@@ -131,7 +131,7 @@ export function setPlanItemDone(
     const row = done
       ? db
           .prepare(
-            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, paused_at = NULL, awaiting_send = 0 WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, paused_at = NULL, sent_at = NULL, awaiting_send = 0 WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
           )
           .get(by, cardId, listId, position)
       : db
@@ -168,7 +168,7 @@ export function startPlanItem(
     }
     const row = db
       .prepare(
-        `UPDATE plan_item SET started_at = ${nowSql}, paused_at = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+        `UPDATE plan_item SET started_at = ${nowSql}, paused_at = NULL, sent_at = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(cardId, listId, position);
     return toPlanItem(
@@ -402,6 +402,8 @@ function toPlanItem(db: DatabaseSync, row: column.Row): PlanItem {
     doneBy: column.nullableText(row, 'done_by'),
     startedAt: column.nullableText(row, 'started_at'),
     pausedAt: column.nullableText(row, 'paused_at'),
+    sentAt: column.nullableText(row, 'sent_at'),
+    awaitingSend: column.integer(row, 'awaiting_send') === 1,
     addedBy: column.text(row, 'added_by'),
     editedAt: column.nullableText(row, 'edited_at'),
     editedBy: column.nullableText(row, 'edited_by'),

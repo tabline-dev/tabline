@@ -14,12 +14,6 @@ export const stepStatusLabels: Readonly<Record<StepStatus, string>> = {
   done: 'Done',
 };
 
-export function stepStatusChoicesOf(status: StepStatus): readonly SettableStepStatus[] {
-  return status === 'done'
-    ? settableStepStatuses.filter((choice) => choice !== 'paused')
-    : settableStepStatuses;
-}
-
 export function isSettableStepStatus(value: unknown): value is SettableStepStatus {
   return settableStepStatuses.some((status) => status === value);
 }
@@ -79,4 +73,53 @@ export function stepStatusesOfView(
 ): ReadonlyMap<number, StepStatus> {
   const session = cardSessionFactsOf(view);
   return new Map(view.items.map((item) => [item.id, stepStatusOf(item, session)]));
+}
+
+export interface QueueStep extends StepFacts {
+  readonly id: number;
+  readonly sentAt: string | null;
+  readonly awaitingSend: boolean;
+}
+
+export type StepQueueMark =
+  | { readonly kind: 'queued'; readonly place: number }
+  | { readonly kind: 'up-next' }
+  | { readonly kind: 'not-taken' };
+
+function waitsForTheSession(step: QueueStep): boolean {
+  return !step.done && step.startedAt === null && (step.pausedAt ?? null) === null;
+}
+
+export function stepQueueMarksOf(
+  stepsInPlanOrder: readonly QueueStep[],
+  runStartedAt: string | null,
+): ReadonlyMap<number, StepQueueMark> {
+  const marks = new Map<number, StepQueueMark>();
+  const waiting = stepsInPlanOrder.filter(waitsForTheSession);
+  const sentInThisRun = (sentAt: string) => runStartedAt !== null && sentAt >= runStartedAt;
+  const queued = waiting
+    .filter((step) => step.sentAt !== null && sentInThisRun(step.sentAt))
+    .map((step, planIndex) => ({ step, planIndex, sentAt: step.sentAt ?? '' }))
+    .toSorted(
+      (left, right) => left.sentAt.localeCompare(right.sentAt) || left.planIndex - right.planIndex,
+    );
+  queued.forEach(({ step }, index) => {
+    marks.set(step.id, { kind: 'queued', place: index + 1 });
+  });
+  for (const step of waiting) {
+    if (marks.has(step.id)) continue;
+    if (step.sentAt !== null) marks.set(step.id, { kind: 'not-taken' });
+    else if (step.awaitingSend) marks.set(step.id, { kind: 'up-next' });
+  }
+  return marks;
+}
+
+export function runStartedAtOf(sessions: readonly Session[]): string | null {
+  return currentSessionOf(sessions)?.runStartedAt ?? null;
+}
+
+export function stepQueueMarksOfView(
+  view: Pick<CardView, 'items' | 'sessions'>,
+): ReadonlyMap<number, StepQueueMark> {
+  return stepQueueMarksOf(view.items, runStartedAtOf(view.sessions));
 }

@@ -19,6 +19,8 @@ function item(position: number, text: string, overrides: Partial<PlanItem> = {})
     doneBy: null,
     startedAt: null,
     pausedAt: null,
+    sentAt: null,
+    awaitingSend: false,
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
@@ -373,112 +375,109 @@ describe('PlanChecklist', () => {
     });
   });
 
-  describe('step status', () => {
+  describe('step markers', () => {
     const mixed = [
       item(1, 'Reproduce', { done: true }),
       item(2, 'Patch', { startedAt: '2026-12-03T10:00:00.000Z' }),
       item(3, 'Test', { pausedAt: '2026-12-03T10:05:00.000Z' }),
       item(4, 'Ship'),
     ];
-    const chip = (text: string) => screen.getByRole('button', { name: `Status of ${text}` });
     const shownTexts = () =>
       screen.queryAllByRole('listitem').map((row) => row.querySelector('.editable')?.textContent);
+    const rowOf = (text: string): HTMLElement => {
+      const row = screen.getByText(text).closest('li');
+      if (row === null) throw new Error(`no step ${text}`);
+      return row;
+    };
+    const markOf = (text: string) => rowOf(text).querySelector('.step-mark');
 
-    it('shows a status chip on every step', () => {
+    it('shows no status chip on any step', () => {
       render(<PlanChecklist items={mixed} {...noHandlers} />);
-      expect(['Reproduce', 'Patch', 'Test', 'Ship'].map((text) => chip(text).textContent)).toEqual([
-        'Done',
-        'In progress',
-        'Paused',
-        'Waiting',
-      ]);
-      expect(chip('Patch').getAttribute('data-status')).toBe('in-progress');
+      expect(screen.queryByRole('button', { name: /^Status of / })).toBeNull();
+      expect(screen.queryByText('Waiting')).toBeNull();
+      expect(screen.queryByText('In progress')).toBeNull();
+      expect(screen.queryByText('Done')).toBeNull();
     });
 
-    it('keeps the in-progress spinner on the step alongside its chip', () => {
+    it('keeps the in-progress spinner on the started step and no marker beside it', () => {
       render(<PlanChecklist items={mixed} {...noHandlers} />);
-      const row = chip('Patch').closest('li');
-      expect(row?.querySelector('.step-check .indicator-spinner')).not.toBeNull();
+      expect(rowOf('Patch').querySelector('.step-check .indicator-spinner')).not.toBeNull();
+      expect(markOf('Patch')?.textContent).toBe('');
     });
 
-    it('opens a menu of the statuses the user can set, the current one checked', async () => {
-      render(<PlanChecklist items={mixed} {...noHandlers} />);
-      await userEvent.click(chip('Ship'));
-      const menu = screen.getByRole('menu', { name: 'Set the status of Ship' });
-      const entries = within(menu).getAllByRole('menuitemradio');
-      expect(entries.map((entry) => entry.textContent)).toEqual([
-        'Waiting',
-        'In progress',
-        'Paused',
-        'Done',
+    it('numbers the queued steps and explains the queue in the tooltip', () => {
+      const queueMarks = new Map([
+        [20, { kind: 'queued', place: 2 } as const],
+        [40, { kind: 'queued', place: 1 } as const],
       ]);
-      expect(entries.map((entry) => entry.getAttribute('aria-checked'))).toEqual([
-        'true',
-        'false',
-        'false',
-        'false',
-      ]);
-      expect(document.activeElement).toBe(entries[0]);
-    });
-
-    it('does not offer Paused on a done step', async () => {
-      render(<PlanChecklist items={mixed} {...noHandlers} />);
-      await userEvent.click(chip('Reproduce'));
-      expect(screen.getAllByRole('menuitemradio').map((entry) => entry.textContent)).toEqual([
-        'Waiting',
-        'In progress',
-        'Done',
-      ]);
-    });
-
-    it('sets the status the user picks and closes the menu', async () => {
-      const onSetStatus = vi.fn();
-      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
-      await userEvent.click(chip('Ship'));
-      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Paused' }));
-      expect(onSetStatus).toHaveBeenCalledWith(40, 'paused');
-      expect(screen.queryByRole('menu')).toBeNull();
-      expect(document.activeElement).toBe(chip('Ship'));
-    });
-
-    it('changes nothing when the user picks the current status', async () => {
-      const onSetStatus = vi.fn();
-      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
-      await userEvent.click(chip('Test'));
-      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Paused' }));
-      expect(onSetStatus).not.toHaveBeenCalled();
-    });
-
-    it('works from the keyboard and closes with Escape', async () => {
-      const onSetStatus = vi.fn();
-      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
-      chip('Patch').focus();
-      await userEvent.keyboard('{Enter}');
-      expect(document.activeElement).toBe(
-        screen.getByRole('menuitemradio', { name: 'In progress' }),
-      );
-      await userEvent.keyboard('{Escape}');
-      expect(screen.queryByRole('menu')).toBeNull();
-      expect(document.activeElement).toBe(chip('Patch'));
-      await userEvent.keyboard('{Enter}');
-      await userEvent.keyboard('{ArrowDown}{Enter}');
-      expect(onSetStatus).toHaveBeenCalledWith(20, 'paused');
-    });
-
-    it('shows Needs you on the started step while the session asks, without offering it', async () => {
       render(
         <PlanChecklist
-          items={mixed}
+          items={[item(2, 'Patch'), item(4, 'Ship')]}
           {...noHandlers}
-          session={{ state: 'asking', openQuestion: true }}
+          queueMarks={queueMarks}
         />,
       );
-      expect(chip('Patch').textContent).toBe('Needs you');
-      await userEvent.click(chip('Patch'));
-      const entries = screen.getAllByRole('menuitemradio');
-      expect(entries.map((entry) => entry.textContent)).not.toContain('Needs you');
-      expect(entries.every((entry) => entry.getAttribute('aria-checked') === 'false')).toBe(true);
-      expect(screen.getByText('The session asks about this step')).toBeDefined();
+      expect(markOf('Patch')?.textContent).toBe('Queued · 2');
+      expect(markOf('Ship')?.textContent).toBe('Queued · 1');
+      expect(markOf('Ship')?.querySelector('[title]')?.getAttribute('title')).toBe(
+        'Sent to the session, waiting for its turn',
+      );
+    });
+
+    it('marks a step auto-send holds back as up next, apart from the queue', () => {
+      const queueMarks = new Map([[40, { kind: 'up-next' } as const]]);
+      render(<PlanChecklist items={[item(4, 'Ship')]} {...noHandlers} queueMarks={queueMarks} />);
+      const mark = markOf('Ship')?.querySelector('[title]');
+      expect(mark?.textContent).toBe('Up next');
+      expect(mark?.getAttribute('data-queue')).toBe('up-next');
+      expect(mark?.getAttribute('title')).toBe(
+        'Auto-send will hand this to the session when it is free',
+      );
+    });
+
+    it('says a step sent to an earlier run of the session was not taken', () => {
+      const queueMarks = new Map([[40, { kind: 'not-taken' } as const]]);
+      render(<PlanChecklist items={[item(4, 'Ship')]} {...noHandlers} queueMarks={queueMarks} />);
+      expect(markOf('Ship')?.textContent).toBe('Sent, not taken');
+      expect(markOf('Ship')?.querySelector('[title]')?.getAttribute('title')).toMatch(
+        /send it again/,
+      );
+    });
+
+    it('marks a step paused by hand', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} />);
+      expect(markOf('Test')?.textContent).toBe('Paused');
+    });
+
+    it('pauses an open step from its actions', async () => {
+      const onSetStatus = vi.fn();
+      render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
+      await userEvent.click(screen.getByRole('button', { name: 'Pause step Ship' }));
+      expect(onSetStatus).toHaveBeenCalledWith(40, 'paused');
+    });
+
+    it('resumes a paused step into waiting, and a started one into progress', async () => {
+      const onSetStatus = vi.fn();
+      const pausedStarted = item(5, 'Deploy', {
+        startedAt: '2026-12-03T10:00:00.000Z',
+        pausedAt: '2026-12-03T10:05:00.000Z',
+      });
+      render(
+        <PlanChecklist
+          items={[...mixed, pausedStarted]}
+          {...noHandlers}
+          onSetStatus={onSetStatus}
+        />,
+      );
+      await userEvent.click(screen.getByRole('button', { name: 'Resume step Test' }));
+      expect(onSetStatus).toHaveBeenCalledWith(30, 'waiting');
+      await userEvent.click(screen.getByRole('button', { name: 'Resume step Deploy' }));
+      expect(onSetStatus).toHaveBeenCalledWith(50, 'in-progress');
+    });
+
+    it('offers no pause on a done step', () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} />);
+      expect(screen.queryByRole('button', { name: 'Pause step Reproduce' })).toBeNull();
     });
 
     it('shows only the steps with the status the filter keeps', () => {
@@ -866,14 +865,6 @@ describe('PlanChecklist on a touch screen', () => {
     return row;
   };
 
-  it('opens the status menu on a tap of the chip without revealing the step actions', async () => {
-    emulateTouchScreen(true);
-    renderChecklist();
-    await userEvent.click(screen.getByRole('button', { name: 'Status of Patch' }));
-    expect(screen.getByRole('menu', { name: 'Set the status of Patch' })).toBeDefined();
-    expect(stepRow('Patch').querySelector('.step-overlay')).toBeNull();
-  });
-
   it('keeps the step actions out of the row until it is tapped, so the text has the full width', () => {
     emulateTouchScreen(true);
     renderChecklist();
@@ -925,7 +916,7 @@ describe('PlanChecklist on a touch screen', () => {
     const field = screen.getByRole('textbox', { name: 'step 2' });
     const overlay = stepRow('Patch').querySelector('.step-overlay');
     expect(field.parentElement).toBe(overlay?.parentElement);
-    expect(field.parentElement?.getAttribute('data-actions')).toBe('4');
+    expect(field.parentElement?.getAttribute('data-actions')).toBe('5');
   });
 
   it('reveals the actions when Enter opens a step from a keyboard', async () => {

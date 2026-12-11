@@ -384,6 +384,9 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE plan_item ADD COLUMN paused_at TEXT;
   `,
+  `
+  ALTER TABLE session ADD COLUMN run_started_at TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

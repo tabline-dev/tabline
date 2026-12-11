@@ -1,4 +1,4 @@
-import type { Attachment, CardView, Note, PlanItem, PlanList } from '@tracker/core';
+import type { Attachment, CardView, Note, PlanItem, PlanList, Session } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { renderCard, truncationMarker } from '../src/render-card.ts';
 
@@ -15,6 +15,8 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   doneBy: done ? 'user' : null,
   startedAt: null,
   pausedAt: null,
+  sentAt: null,
+  awaitingSend: false,
   addedBy: 'user',
   editedAt: null,
   editedBy: null,
@@ -104,6 +106,56 @@ describe('renderCard', () => {
       createdAt: at,
     };
     expect(plan(asked)).toContain('  [ ] 2. Patch (needs you)\n  [ ] 3. Ship (paused)\n');
+  });
+
+  it('numbers the steps queued for the session and marks no other waiting step', () => {
+    const runStartedAt = '2026-11-27T09:00:00.000Z';
+    const session: Session = {
+      id: 's1',
+      projectId: 1,
+      cardId: 12,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      state: 'working',
+      startedAt: runStartedAt,
+      runStartedAt,
+      lastActivityAt: at,
+      lastMessage: null,
+      title: null,
+      titleKind: null,
+      claudePid: null,
+      contextCardId: null,
+      pausedUntil: null,
+      pauseReason: null,
+      contextPercent: null,
+      costUsd: null,
+      cwd: null,
+      askingMessage: null,
+      claudeArgs: null,
+      icon: null,
+    };
+    const rendered = renderCard(
+      view({
+        sessions: [session],
+        items: [
+          { ...item(1, 'Reproduce', false), startedAt: at },
+          { ...item(2, 'Patch', false), sentAt: '2026-11-27T10:02:00.000Z' },
+          { ...item(3, 'Ship', false), sentAt: '2026-11-27T10:01:00.000Z' },
+          { ...item(4, 'Announce', false), sentAt: '2026-11-27T08:00:00.000Z' },
+          { ...item(5, 'Close', false), awaitingSend: true },
+        ],
+      }),
+    );
+    expect(rendered).toContain(
+      [
+        '  [ ] 1. Reproduce (in progress)',
+        '  [ ] 2. Patch (queued 2)',
+        '  [ ] 3. Ship (queued 1)',
+        '  [ ] 4. Announce',
+        '  [ ] 5. Close',
+      ].join('\n'),
+    );
   });
 
   it('lists the files on a step and on a note by their absolute paths', () => {

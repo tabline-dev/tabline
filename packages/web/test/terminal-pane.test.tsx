@@ -98,6 +98,7 @@ function session(overrides: Partial<Session> = {}): Session {
     cardId: 1,
     state: 'working',
     startedAt: '2026-11-27T10:00:00.000Z',
+    runStartedAt: '2026-11-27T10:00:00.000Z',
     lastActivityAt: '2026-11-27T10:05:00.000Z',
     lastMessage: null,
     tmuxTarget: 'trk-1',

@@ -23,6 +23,8 @@ function step(position: number, state: StepState): PlanItem {
     doneBy: state === 'done' ? 'user' : null,
     startedAt: state === 'open' || state === 'paused' ? null : '2026-12-03T09:00:00.000Z',
     pausedAt: state === 'paused' ? '2026-12-03T09:30:00.000Z' : null,
+    sentAt: null,
+    awaitingSend: false,
     addedBy: 'user',
     editedAt: null,
     editedBy: null,

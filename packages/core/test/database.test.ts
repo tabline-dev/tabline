@@ -59,7 +59,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutStepPauses = 'ALTER TABLE plan_item DROP COLUMN paused_at;';
+const withoutRunStarts = 'ALTER TABLE session DROP COLUMN run_started_at;';
+const withoutStepPauses = `${withoutRunStarts} ALTER TABLE plan_item DROP COLUMN paused_at;`;
 const withoutLaunchProfiles = `
   ${withoutStepPauses}
   ALTER TABLE session DROP COLUMN launch_profile_id;
@@ -1159,6 +1160,29 @@ describe('upgrading a database from before step pauses', () => {
     expect(userVersion(after)).toBe(schemaVersion);
     expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(tempDatabase(), 'plan_item'));
     expect(listPlanItems(after, card.id).map((item) => item.pausedAt)).toEqual([null, null]);
+  });
+});
+
+describe('upgrading a database from before session runs were recorded', () => {
+  it('counts the current run of every session from its start and matches the fresh session table', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const projectId = ensureProject(before, '/work/app').id;
+    recordSession(before, {
+      id: 's1',
+      projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.exec(`${withoutRunStarts} PRAGMA user_version = 29;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
+    const session = getSession(after, 's1');
+    expect(session.runStartedAt).toBe(session.startedAt);
   });
 });
 

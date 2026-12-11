@@ -565,6 +565,8 @@ describe('CardEditor', () => {
       doneBy: null,
       startedAt: null,
       pausedAt: null,
+      sentAt: null,
+      awaitingSend: false,
       addedBy: 'user',
       editedAt: null,
       editedBy: null,
@@ -630,22 +632,48 @@ describe('CardEditor', () => {
       expect(stepTexts()).toEqual(['Patch']);
     });
 
-    it('sets the status the user picks on a step chip', async () => {
+    it('pauses a step from its actions and resumes it from the same place', async () => {
       client.updateItem.mockResolvedValue(view);
-      renderEditor({ items: [step(7, 1, 'Patch')] as never[] });
-      await heading();
-      await userEvent.click(screen.getByRole('button', { name: 'Status of Patch' }));
-      await userEvent.click(screen.getByRole('menuitemradio', { name: 'In progress' }));
-      expect(client.updateItem).toHaveBeenCalledWith(1, 7, { status: 'in-progress' });
-    });
-
-    it('shows Needs you on the started step while the session asks', async () => {
       renderEditor({
-        sessions: [{ ...runningSession, state: 'asking' }],
-        items: [step(7, 1, 'Patch', { startedAt: '2026-11-27T10:00:00.000Z' })] as never[],
+        items: [
+          step(7, 1, 'Patch'),
+          step(8, 2, 'Ship', { pausedAt: '2026-11-27T10:00:00.000Z' }),
+        ] as never[],
       });
       await heading();
-      expect(screen.getByRole('button', { name: 'Status of Patch' }).textContent).toBe('Needs you');
+      expect(screen.queryByRole('button', { name: 'Status of Patch' })).toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Pause step Patch' }));
+      expect(client.updateItem).toHaveBeenCalledWith(1, 7, { status: 'paused' });
+      await userEvent.click(screen.getByRole('button', { name: 'Resume step Ship' }));
+      expect(client.updateItem).toHaveBeenCalledWith(1, 8, { status: 'waiting' });
+    });
+
+    it('numbers the steps queued for the live session in the order they were sent', async () => {
+      renderEditor({
+        sessions: [{ ...runningSession, runStartedAt: runningSession.startedAt }],
+        items: [
+          step(7, 1, 'Patch', { sentAt: '2026-11-27T10:03:00.000Z' }),
+          step(8, 2, 'Ship', { sentAt: '2026-11-27T10:02:00.000Z' }),
+          step(9, 3, 'Announce', { awaitingSend: true }),
+        ] as never[],
+      });
+      await heading();
+      const markOf = (text: string) =>
+        screen.getByText(text).closest('li')?.querySelector('.step-mark')?.textContent;
+      expect(['Patch', 'Ship', 'Announce'].map(markOf)).toEqual([
+        'Queued · 2',
+        'Queued · 1',
+        'Up next',
+      ]);
+    });
+
+    it('says a step sent before the session ended was not taken', async () => {
+      renderEditor({
+        sessions: [{ ...runningSession, state: 'ended', runStartedAt: runningSession.startedAt }],
+        items: [step(7, 1, 'Patch', { sentAt: '2026-11-27T10:03:00.000Z' })] as never[],
+      });
+      await heading();
+      expect(screen.getByText('Sent, not taken')).toBeDefined();
     });
 
     it('offers Send open steps for a step whose pause is missing', async () => {

@@ -11,6 +11,7 @@ import {
   pidRecordedByAnotherSession,
   pidSightedLaterByAnotherSession,
   recordLaunch,
+  recordRunStart,
   rememberClaudeArgs,
   replaceClaudeArgs,
   type Session,
@@ -207,6 +208,7 @@ async function launchResumed(
     tmuxServerPid: pane?.serverPid ?? null,
     claudePid: pane?.pid ?? session.claudePid,
   });
+  recordRunStart(context.db, session.id);
   return created({ target: name, sessionId: session.id, ...noticeOf(telegram) });
 }
 

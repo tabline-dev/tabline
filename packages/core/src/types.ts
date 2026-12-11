@@ -202,6 +202,8 @@ export interface PlanItem {
   readonly doneBy: string | null;
   readonly startedAt: string | null;
   readonly pausedAt: string | null;
+  readonly sentAt: string | null;
+  readonly awaitingSend: boolean;
   readonly addedBy: string;
   readonly editedAt: string | null;
   readonly editedBy: string | null;
@@ -236,6 +238,7 @@ export interface Session {
   readonly tmuxServerPid: number | null;
   readonly state: SessionState;
   readonly startedAt: string;
+  readonly runStartedAt: string;
   readonly lastActivityAt: string;
   readonly lastMessage: string | null;
   readonly title: string | null;

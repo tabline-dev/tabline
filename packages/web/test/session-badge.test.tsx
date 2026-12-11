@@ -25,6 +25,7 @@ function session(overrides: Partial<Session> = {}): Session {
     icon: null,
     state: 'working',
     startedAt: '2026-11-27T12:00:00.000Z',
+    runStartedAt: '2026-11-27T12:00:00.000Z',
     lastActivityAt: '2026-11-27T12:21:00.000Z',
     lastMessage: null,
     ...overrides,

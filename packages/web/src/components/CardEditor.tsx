@@ -1,4 +1,8 @@
-import { cardSessionFactsOf, stepStatusLabels } from '@tracker/core/step-status';
+import {
+  cardSessionFactsOf,
+  stepQueueMarksOfView,
+  stepStatusLabels,
+} from '@tracker/core/step-status';
 import { cardStatuses } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -371,6 +375,7 @@ export function CardEditor({
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
   const sessionPaused = currentSession?.state === 'paused';
   const sessionFacts = cardSessionFactsOf({ sessions, question });
+  const queueMarks = stepQueueMarksOfView({ items, sessions });
   const sessionLive = terminalActionOf(sessions).kind === 'open';
   const sendable = sessionLive && !sessionPaused;
   const unsendableReason = sessionPaused ? pausedSessionReason : noLiveSessionReason;
@@ -586,6 +591,7 @@ export function CardEditor({
               sendable={sendable}
               unsendableReason={unsendableReason}
               session={sessionFacts}
+              queueMarks={queueMarks}
               order={stepOrder}
               filter={stepFilter}
               question={questionForm}

@@ -1,6 +1,7 @@
 import {
   type CardSessionFacts,
   type SettableStepStatus,
+  type StepQueueMark,
   type StepStatus,
   stepStatusOf,
 } from '@tracker/core/step-status';
@@ -38,11 +39,55 @@ import { EditableText } from './EditableText.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SendButton } from './SendButton.tsx';
-import { StepStatusMenu } from './StepStatusMenu.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
 
 const noSession: CardSessionFacts = { state: null, openQuestion: false };
+
+const noQueueMarks: ReadonlyMap<number, StepQueueMark> = new Map();
+
+const queueMarkTitles: Readonly<Record<StepQueueMark['kind'], string>> = {
+  queued: 'Sent to the session, waiting for its turn',
+  'up-next': 'Auto-send will hand this to the session when it is free',
+  'not-taken': 'Sent to an earlier run of the session, which never took it; send it again',
+};
+
+function queueMarkText(mark: StepQueueMark): string {
+  if (mark.kind === 'queued') return `Queued · ${String(mark.place)}`;
+  return mark.kind === 'up-next' ? 'Up next' : 'Sent, not taken';
+}
+
+function StepMark({
+  item,
+  queueMark,
+}: {
+  readonly item: PlanItem;
+  readonly queueMark: StepQueueMark | undefined;
+}) {
+  const pausedByHand = !item.done && (item.pausedAt ?? null) !== null;
+  return (
+    <span className="step-mark">
+      {pausedByHand && (
+        <span
+          className="step-mark-label"
+          data-queue="paused"
+          title="Send open steps and auto-send skip this step"
+        >
+          Paused
+        </span>
+      )}
+      {!pausedByHand && queueMark !== undefined && (
+        <span
+          className="step-mark-label"
+          data-queue={queueMark.kind}
+          title={queueMarkTitles[queueMark.kind]}
+        >
+          {queueMarkText(queueMark)}
+        </span>
+      )}
+    </span>
+  );
+}
 
 const emptyFilterTexts: Readonly<Record<StepStatus, string>> = {
   waiting: 'No steps are waiting.',
@@ -99,7 +144,7 @@ function stepActionCount(item: PlanItem, movesToLists: boolean): number {
   const gripCount = 1;
   const deleteCount = 1;
   const moveCount = movesToLists ? 1 : 0;
-  const openStepCount = item.done ? 0 : 2;
+  const openStepCount = item.done ? 0 : 3;
   return gripCount + deleteCount + moveCount + openStepCount;
 }
 
@@ -107,7 +152,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .move-to-list-popup, .step-status-menu, .step-question, .session-question, .reference-link, .attachments',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .session-question, .reference-link, .attachments',
     ) !== null
   );
 }
@@ -164,6 +209,7 @@ export interface PlanChecklistProps {
   readonly sendable: boolean;
   readonly unsendableReason?: string;
   readonly session?: CardSessionFacts;
+  readonly queueMarks?: ReadonlyMap<number, StepQueueMark>;
   readonly order?: StepOrder;
   readonly filter?: StepFilter;
   readonly question?: ReactNode;
@@ -186,6 +232,48 @@ export interface PlanChecklistProps {
   readonly highlight?: ReferenceHighlight | null;
 }
 
+function PauseStepButton({
+  item,
+  onSetStatus,
+}: {
+  readonly item: PlanItem;
+  readonly onSetStatus: (status: SettableStepStatus) => void;
+}) {
+  const paused = (item.pausedAt ?? null) !== null;
+  const resumedStatus = item.startedAt === null ? 'waiting' : 'in-progress';
+  return (
+    <button
+      type="button"
+      className="pause-step-button"
+      aria-label={`${paused ? 'Resume' : 'Pause'} step ${item.text}`}
+      title={paused ? 'Resume this step' : 'Pause: Send open steps and auto-send skip this step'}
+      onClick={() => {
+        onSetStatus(paused ? resumedStatus : 'paused');
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
+        {paused ? (
+          <path
+            d="M5 3.5v9l7-4.5z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+        ) : (
+          <path
+            d="M5.5 3.5v9M10.5 3.5v9"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
+        )}
+      </svg>
+    </button>
+  );
+}
+
 function SessionRewordMark({ item }: { readonly item: PlanItem }) {
   if (item.editedBy === null || item.editedBy === userAuthor || item.editedAt === null) {
     return null;
@@ -203,6 +291,7 @@ export function PlanChecklist({
   sendable,
   unsendableReason = noLiveSessionReason,
   session = noSession,
+  queueMarks = noQueueMarks,
   order = 'added',
   filter = 'all',
   question = null,
@@ -359,6 +448,14 @@ export function PlanChecklist({
                   ?
                 </button>
               )}
+              {!item.done && (
+                <PauseStepButton
+                  item={item}
+                  onSetStatus={(chosen) => {
+                    onSetStatus(item.id, chosen);
+                  }}
+                />
+              )}
               {movesToLists && (
                 <MoveToListMenu
                   stepText={item.text}
@@ -475,13 +572,7 @@ export function PlanChecklist({
               </div>
               <SessionRewordMark item={item} />
               {!touch && tools}
-              <StepStatusMenu
-                stepText={item.text}
-                status={status}
-                onSetStatus={(chosen) => {
-                  onSetStatus(item.id, chosen);
-                }}
-              />
+              <StepMark item={item} queueMark={queueMarks.get(item.id)} />
               <AttachmentList attachments={item.attachments} className="step-attachments" />
               {askedStepId === item.id && !item.done && (
                 <StepQuestion

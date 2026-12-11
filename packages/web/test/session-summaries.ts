@@ -36,6 +36,7 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       cwd: options.cwd ?? null,
       state: options.state ?? 'idle',
       startedAt: '2026-12-01T10:00:00.000Z',
+      runStartedAt: '2026-12-01T10:00:00.000Z',
       lastActivityAt: options.lastActivityAt ?? '2026-12-01T10:00:00.000Z',
       lastMessage: options.lastMessage ?? null,
       askingMessage: options.askingMessage ?? null,

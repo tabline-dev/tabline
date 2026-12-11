@@ -70,6 +70,7 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
          cwd = coalesce(excluded.cwd, session.cwd),
          claude_args = CASE WHEN ? THEN coalesce(excluded.claude_args, session.claude_args)
            ELSE coalesce(session.claude_args, excluded.claude_args) END,
+         run_started_at = CASE WHEN session.state = 'ended' THEN ${nowSql} ELSE session.run_started_at END,
          state = CASE WHEN session.state = 'ended' THEN 'idle' ELSE session.state END`,
     ).run(
       sighting.id,
@@ -106,6 +107,13 @@ export function recordLaunch(db: DatabaseSync, sessionId: string, launch: Sessio
        WHERE id = ? RETURNING *`,
     )
     .get(launch.tmuxTarget, launch.tmuxSocket, launch.tmuxServerPid, launch.claudePid, sessionId);
+  return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function recordRunStart(db: DatabaseSync, sessionId: string): Session {
+  const row = db
+    .prepare(`UPDATE session SET run_started_at = ${nowSql} WHERE id = ? RETURNING *`)
+    .get(sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
@@ -566,6 +574,7 @@ export function toSession(row: column.Row): Session {
     tmuxServerPid: column.nullableInteger(row, 'tmux_server_pid'),
     state: column.oneOf(row, 'state', sessionStates),
     startedAt: column.text(row, 'started_at'),
+    runStartedAt: column.nullableText(row, 'run_started_at') ?? column.text(row, 'started_at'),
     lastActivityAt: column.text(row, 'last_activity_at'),
     lastMessage: column.nullableText(row, 'last_message'),
     title: column.nullableText(row, 'title'),

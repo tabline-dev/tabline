@@ -20,7 +20,6 @@ import {
   cardSessionFactsOf,
   type StepFacts,
   type StepStatus,
-  stepStatusChoicesOf,
   stepStatusesOfView,
   stepStatusOf,
 } from '../src/step-status.ts';
@@ -61,16 +60,6 @@ describe('deriving the status of a step', () => {
   it('does not call a step paused when its pause is missing', () => {
     const unknownPause = { done: false, startedAt: null } as unknown as StepFacts;
     expect(stepStatusOf(unknownPause, factsOf(null))).toBe('waiting');
-  });
-});
-
-describe('the statuses a user can pick', () => {
-  it('offers every settable status on an open step', () => {
-    expect(stepStatusChoicesOf('waiting')).toEqual(['waiting', 'in-progress', 'paused', 'done']);
-  });
-
-  it('does not offer Paused on a done step', () => {
-    expect(stepStatusChoicesOf('done')).toEqual(['waiting', 'in-progress', 'done']);
   });
 });
 
