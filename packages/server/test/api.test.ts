@@ -223,6 +223,35 @@ describe('plan', () => {
     });
   });
 
+  it('sets the status of a step the user picks', async () => {
+    const { server, cardId } = await withCard();
+    const [, patch] = await itemIds(server, cardId);
+    const path = `/api/cards/${String(cardId)}/items/${String(patch)}`;
+    const statusOf = async (status: string) =>
+      viewOf(await server.api('PATCH', path, { status })).items[1];
+    expect(await statusOf('in-progress')).toMatchObject({
+      startedAt: expect.any(String) as unknown,
+    });
+    expect(await statusOf('paused')).toMatchObject({ pausedAt: expect.any(String) as unknown });
+    expect(await statusOf('done')).toMatchObject({ done: true, doneBy: 'user', pausedAt: null });
+    expect(await statusOf('waiting')).toMatchObject({
+      done: false,
+      startedAt: null,
+      pausedAt: null,
+    });
+  });
+
+  it('refuses a status the user cannot set, and a status together with done', async () => {
+    const { server, cardId } = await withCard();
+    const [reproduce] = await itemIds(server, cardId);
+    const path = `/api/cards/${String(cardId)}/items/${String(reproduce)}`;
+    expect(await server.api('PATCH', path, { status: 'needs-you' })).toEqual({
+      status: 400,
+      body: { error: 'status must be one of waiting, in-progress, paused, done' },
+    });
+    expect((await server.api('PATCH', path, { status: 'done', done: false })).status).toBe(400);
+  });
+
   it('moves a step', async () => {
     const { server, cardId } = await withCard();
     const [, , test] = await itemIds(server, cardId);

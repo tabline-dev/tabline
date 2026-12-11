@@ -8,10 +8,12 @@ import {
   openDatabase,
   type PlanItem,
   recordSession,
+  resumeStep,
   type Session,
   type SessionState,
   schemaVersion,
   setSessionState,
+  setStepStatus,
   stepsAwaitingSend,
   updateCard,
 } from '@tracker/core';
@@ -147,6 +149,34 @@ describe('sending new steps automatically', () => {
     sender.notice();
     await waitFor(() => delivered.length === 1);
     expect(delivered[0]?.steps).toEqual(['Patch']);
+  });
+
+  it('holds back a step the user paused and sends it once it is resumed', async () => {
+    const { add, delivered, db, cardId, sender } = setup({ state: 'working' });
+    add('Patch');
+    const patch = stepsAwaitingSend(db, cardId)[0];
+    if (patch === undefined) throw new Error('Patch is not awaiting send');
+    setStepStatus(db, cardId, patch.id, 'paused', 'user');
+    setSessionState(db, sessionId, 'done');
+    sender.notice();
+    await pause(batchMs * 3);
+    expect(delivered).toEqual([]);
+    resumeStep(db, cardId, patch.id);
+    sender.notice();
+    await waitFor(() => delivered.length === 1);
+    expect(delivered[0]?.steps).toEqual(['Patch']);
+  });
+
+  it('does not send a step the user marked in progress by hand', async () => {
+    const { add, delivered, db, cardId, sender } = setup({ state: 'working' });
+    add('Patch');
+    const patch = stepsAwaitingSend(db, cardId)[0];
+    if (patch === undefined) throw new Error('Patch is not awaiting send');
+    setStepStatus(db, cardId, patch.id, 'in-progress', 'user');
+    setSessionState(db, sessionId, 'done');
+    sender.notice();
+    await pause(batchMs * 3);
+    expect(delivered).toEqual([]);
   });
 
   it('sends nothing while a newer trk owns the database', async () => {

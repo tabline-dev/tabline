@@ -32,6 +32,7 @@ import {
   sessionsOfCard,
   setPlanItemDone,
   setSessionIcon,
+  setStepStatus,
   tourDemoOf,
   updateCard,
   userAuthor,
@@ -50,6 +51,7 @@ import {
   optionalRequestId,
   optionalSessionId,
   optionalStatus,
+  optionalStepStatus,
   optionalText,
   optionalTextList,
   projectFilterOf,
@@ -238,11 +240,16 @@ export const apiRoutes: readonly Route[] = [
       const itemId = numberParam(params, 1);
       const text = optionalNonEmptyText(body, 'text');
       const done = optionalBoolean(body, 'done');
-      requireSomeChange({ text, done });
+      const status = optionalStepStatus(body, 'status');
+      requireSomeChange({ text, done, status });
+      if (done !== undefined && status !== undefined) {
+        throw new HttpError(400, 'Give done or status, not both');
+      }
       inTransaction(db, () => {
         const { listId, position } = placeOfItem(db, cardId, itemId);
         if (text !== undefined) editPlanItem(db, cardId, position, text, userAuthor, listId);
         if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor, listId);
+        if (status !== undefined) setStepStatus(db, cardId, itemId, status, userAuthor);
       });
       return ok(viewOf(db, reach, cardId));
     },

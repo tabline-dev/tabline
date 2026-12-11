@@ -4,6 +4,9 @@ import {
   cardStatuses,
   claudeArgumentsProblem,
   type ItemPlacement,
+  isSettableStepStatus,
+  type SettableStepStatus,
+  settableStepStatuses,
 } from '@tracker/core';
 import { HttpError, type JsonObject } from './http-json.ts';
 
@@ -95,6 +98,18 @@ export function optionalStatus(body: JsonObject, field: string): CardStatus | un
     throw new HttpError(400, `${field} must be one of ${cardStatuses.join(', ')}`);
   }
   return status;
+}
+
+export function optionalStepStatus(
+  body: JsonObject,
+  field: string,
+): SettableStepStatus | undefined {
+  const value = body[field];
+  if (value === undefined) return undefined;
+  if (!isSettableStepStatus(value)) {
+    throw new HttpError(400, `${field} must be one of ${settableStepStatuses.join(', ')}`);
+  }
+  return value;
 }
 
 export function optionalTextList(body: JsonObject, field: string): string[] | undefined {

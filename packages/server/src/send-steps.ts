@@ -107,7 +107,9 @@ function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[
   }
   if (itemIds.length === 0) {
     const workingListId = workingListIdOf(db, cardId);
-    return items.filter((item) => !item.done && item.listId === workingListId);
+    return items.filter(
+      (item) => !item.done && item.pausedAt === null && item.listId === workingListId,
+    );
   }
   const chosen = items.filter((item) => itemIds.includes(item.id));
   if (new Set(chosen.map((item) => item.listId)).size > 1) {

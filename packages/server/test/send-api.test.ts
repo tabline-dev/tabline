@@ -11,6 +11,7 @@ import {
   recordSession,
   setPlanItemDone,
   setSessionState,
+  setStepStatus,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { procProcessTable } from '../src/claude-process.ts';
@@ -32,6 +33,16 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     expect(response).toEqual({ status: 200, body: { queued: false } });
     const expected = pasted(
       `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+    );
+    await waitFor(() => recorder.received() === expected);
+  });
+
+  it('leaves a paused step out of the open steps it sends', async () => {
+    const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
+    setStepStatus(server.seed, cardId, stepId('Patch'), 'paused', 'user');
+    await server.api('POST', sendPath, { itemIds: [] });
+    const expected = pasted(
+      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Reproduce\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
