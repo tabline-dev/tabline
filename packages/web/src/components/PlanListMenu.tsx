@@ -344,7 +344,13 @@ export function PlanListMenu({
     if (menu.current !== null && moveAlongRows(menu.current, event.key)) event.preventDefault();
   };
   const rowOf = (list: PlanList) => (
-    <fieldset key={list.id} aria-label={list.name} className="plan-list-row" data-list-id={list.id}>
+    <fieldset
+      key={list.id}
+      aria-label={list.name}
+      className="plan-list-row"
+      data-list-id={list.id}
+      data-current={list.id === shown.id}
+    >
       {renamedListId === list.id ? (
         <NameField
           label={`Name of list ${list.name}`}

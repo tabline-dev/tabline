@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem, PlanList } from '@tracker/core/types';
@@ -28,6 +29,13 @@ function step(id: number, listId: number): PlanItem {
     editedBy: null,
     attachments: [],
   };
+}
+
+const stylesheet = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
+
+function ruleOf(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|\\n)${escaped}\\s*\\{([^}]*)\\}`).exec(stylesheet)?.[1] ?? '';
 }
 
 const main = list(1, 'Main', 1, true);
@@ -331,5 +339,31 @@ describe('PlanListMenu', () => {
     await openMenu();
     fireEvent.pointerDown(screen.getByText('Outside'));
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('marks the row of the shown list as current, icons included', async () => {
+    renderMenu([main, bugs, ideas], 2);
+    const menu = await openMenu();
+    const rows = [...menu.querySelectorAll<HTMLElement>('.plan-list-row')];
+    expect(rows.map((row) => row.dataset['current'])).toEqual(['false', 'true', 'false']);
+    const current = rows[1];
+    expect(current?.querySelector('[aria-checked="true"]')).not.toBeNull();
+    expect(current?.querySelector('.plan-list-row-actions')).not.toBeNull();
+  });
+
+  it('draws the current, hovered and focused highlight as one box on the whole row', () => {
+    const highlight = ruleOf(
+      '.plan-list-row[data-current="true"],\n.plan-list-row:hover,\n.plan-list-row:focus-within',
+    );
+    expect(highlight).toMatch(/background:\s*var\(--row-active\)/);
+    expect(ruleOf('.plan-list-row')).toMatch(/border-radius:\s*4px/);
+    expect(ruleOf('.plan-list-row:has(:focus-visible)')).toMatch(
+      /outline:\s*1px solid var\(--accent\)/,
+    );
+    const inner = ruleOf(
+      '.pane-menu-popup .plan-list-row [role^="menuitem"]:hover,\n.pane-menu-popup .plan-list-row [role^="menuitem"]:focus',
+    );
+    expect(inner).toMatch(/background:\s*none/);
+    expect(inner).toMatch(/outline:\s*none/);
   });
 });
