@@ -252,6 +252,17 @@ describe('plan', () => {
     expect((await server.api('PATCH', path, { status: 'done', done: false })).status).toBe(400);
   });
 
+  it('refuses to pause a done step', async () => {
+    const { server, cardId } = await withCard();
+    const [reproduce] = await itemIds(server, cardId);
+    const path = `/api/cards/${String(cardId)}/items/${String(reproduce)}`;
+    await server.api('PATCH', path, { done: true });
+    expect(await server.api('PATCH', path, { status: 'paused' })).toEqual({
+      status: 400,
+      body: { error: `Step 1 of card #${String(cardId)} is done, so it cannot be paused` },
+    });
+  });
+
   it('moves a step', async () => {
     const { server, cardId } = await withCard();
     const [, , test] = await itemIds(server, cardId);

@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { attachmentsOf, attachPendingFiles } from './attachments.ts';
 import { getCard, touchCard } from './cards.ts';
 import * as column from './columns.ts';
-import { PlanItemAlreadyDone, PlanItemNotFound } from './errors.ts';
+import { DoneStepNotPausable, PlanItemAlreadyDone, PlanItemNotFound } from './errors.ts';
 import { getPlanList, workingListIdOf } from './plan-lists.ts';
 import { nowSql } from './sql.ts';
 import type { SettableStepStatus } from './step-status.ts';
@@ -194,6 +194,9 @@ export function setStepStatus(
   return inTransaction(db, () => {
     const { listId, position } = placeOfItem(db, cardId, itemId);
     if (status === 'done') return setPlanItemDone(db, cardId, position, true, by, listId);
+    if (status === 'paused' && column.integer(itemRow(db, cardId, itemId), 'done') === 1) {
+      throw new DoneStepNotPausable(cardId, position);
+    }
     touchCard(db, cardId);
     db.prepare(
       `UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL, ${openStatusChanges[status]} WHERE id = ?`,

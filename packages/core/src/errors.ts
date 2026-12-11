@@ -53,6 +53,17 @@ export class PlanItemAlreadyDone extends TrackerError {
   }
 }
 
+export class DoneStepNotPausable extends TrackerError {
+  readonly cardId: number;
+  readonly position: number;
+
+  constructor(cardId: number, position: number) {
+    super(`Step ${String(position)} of card #${String(cardId)} is done, so it cannot be paused`);
+    this.cardId = cardId;
+    this.position = position;
+  }
+}
+
 export type PlanListReference =
   | { readonly id: number }
   | { readonly position: number }

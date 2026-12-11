@@ -134,6 +134,16 @@ describe('trk plan', () => {
     );
   });
 
+  it('refuses to pause a done step and leaves it done', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'check', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'pause', '1', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'trk: Step 1 of card #1 is done, so it cannot be paused\n',
+    });
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('  [x] 1. Reproduce\n');
+  });
+
   it('refuses to pause a step the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'pause', '9', '--card', '1'])).toMatchObject({
       status: 1,

@@ -77,6 +77,7 @@ import {
   requireAllowedFolder,
   requireAttachmentsWithinReach,
   seesCard,
+  seesSession,
 } from './reach.ts';
 import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
 import { remoteRoutes } from './remote-api.ts';
@@ -154,10 +155,11 @@ export const apiRoutes: readonly Route[] = [
     access: 'filtered-by-reach',
     handle: (context) =>
       ok(
-        listCardSummaries(context.db, {
-          ...projectFilterOf(context.query),
-          ...requireKnownSpace(context),
-        })
+        listCardSummaries(
+          context.db,
+          { ...projectFilterOf(context.query), ...requireKnownSpace(context) },
+          (sessionId) => seesSession(context.reach, sessionId),
+        )
           .filter((summary) => seesCard(context.reach, summary.card.id))
           .map((summary) => cardSummaryWithinReach(context.reach, summary)),
       ),

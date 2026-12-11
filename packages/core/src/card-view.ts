@@ -8,8 +8,13 @@ import { getProject } from './projects.ts';
 import { openQuestionOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
 import { spaceMembershipSql } from './spaces.ts';
-import { type StepFacts, sessionFactsOf, stepStatusOf } from './step-status.ts';
-import type { CardSummary, CardView, DoneStep, NotePreview, OpenStep, Session } from './types.ts';
+import {
+  type SeesSession,
+  type StepFacts,
+  seenSessionFactsOf,
+  stepStatusOf,
+} from './step-status.ts';
+import type { CardSummary, CardView, DoneStep, NotePreview, OpenStep } from './types.ts';
 
 const summarySql = `
   SELECT card.*,
@@ -137,12 +142,15 @@ function nextStepsByCard(db: DatabaseSync): Map<number, NextStep[]> {
 function openStepsOf(
   db: DatabaseSync,
   cardId: number,
-  currentSession: Session | null,
   steps: readonly NextStep[],
+  sees: SeesSession,
 ): OpenStep[] {
   if (steps.length === 0) return [];
-  const question = currentSession === null ? null : openQuestionOfCard(db, cardId);
-  const session = sessionFactsOf(currentSession, question);
+  const session = seenSessionFactsOf(
+    sessionsOfCard(db, cardId),
+    openQuestionOfCard(db, cardId),
+    sees,
+  );
   return steps.map(({ id, text, facts }) => ({ id, text, status: stepStatusOf(facts, session) }));
 }
 
@@ -161,7 +169,13 @@ function lastNoteByCard(db: DatabaseSync): Map<number, NotePreview> {
   );
 }
 
-export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): CardSummary[] {
+const seesEverySession: SeesSession = () => true;
+
+export function listCardSummaries(
+  db: DatabaseSync,
+  filter: CardFilter = {},
+  sees: SeesSession = seesEverySession,
+): CardSummary[] {
   const rows = cardSummaryRows(db, filter);
   const recentDoneSteps = recentDoneStepsByCard(db);
   const latestDoneSteps = latestDoneStepsByCard(db);
@@ -181,7 +195,7 @@ export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): Ca
       currentSession,
       recentDoneSteps: recentDoneSteps.get(card.id) ?? [],
       latestDoneSteps: latestDoneSteps.get(card.id) ?? [],
-      nextSteps: openStepsOf(db, card.id, currentSession, nextSteps.get(card.id) ?? []),
+      nextSteps: openStepsOf(db, card.id, nextSteps.get(card.id) ?? [], sees),
       lastNote: lastNotes.get(card.id) ?? null,
     };
   });

@@ -14,6 +14,12 @@ export const stepStatusLabels: Readonly<Record<StepStatus, string>> = {
   done: 'Done',
 };
 
+export function stepStatusChoicesOf(status: StepStatus): readonly SettableStepStatus[] {
+  return status === 'done'
+    ? settableStepStatuses.filter((choice) => choice !== 'paused')
+    : settableStepStatuses;
+}
+
 export function isSettableStepStatus(value: unknown): value is SettableStepStatus {
   return settableStepStatuses.some((status) => status === value);
 }
@@ -31,7 +37,7 @@ export interface CardSessionFacts {
 
 export function stepStatusOf(step: StepFacts, session: CardSessionFacts): StepStatus {
   if (step.done) return 'done';
-  if (step.pausedAt !== null) return 'paused';
+  if ((step.pausedAt ?? null) !== null) return 'paused';
   if (step.startedAt === null) return 'waiting';
   if (session.state === 'paused') return 'paused';
   if (session.state === 'asking' || session.openQuestion) return 'needs-you';
@@ -53,6 +59,19 @@ export function cardSessionFactsOf(
   view: Pick<CardView, 'sessions' | 'question'>,
 ): CardSessionFacts {
   return sessionFactsOf(currentSessionOf(view.sessions), view.question);
+}
+
+export type SeesSession = (sessionId: string) => boolean;
+
+export function seenSessionFactsOf(
+  sessions: readonly Session[],
+  question: SessionQuestion | null,
+  sees: SeesSession,
+): CardSessionFacts {
+  return cardSessionFactsOf({
+    sessions: sessions.filter((session) => sees(session.id)),
+    question: question !== null && sees(question.sessionId) ? question : null,
+  });
 }
 
 export function stepStatusesOfView(

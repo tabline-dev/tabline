@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getCardView, listCardSummaries } from '../src/card-view.ts';
 import { createCard, getCard, updateCard } from '../src/cards.ts';
+import { DoneStepNotPausable } from '../src/errors.ts';
 import {
   addPlanItem,
   cardsWithStepsAwaitingSend,
@@ -19,6 +20,7 @@ import {
   cardSessionFactsOf,
   type StepFacts,
   type StepStatus,
+  stepStatusChoicesOf,
   stepStatusesOfView,
   stepStatusOf,
 } from '../src/step-status.ts';
@@ -54,6 +56,21 @@ describe('deriving the status of a step', () => {
   ];
   it.each(table)('calls %s by its status', (_, step, session, status) => {
     expect(stepStatusOf(step, session)).toBe(status);
+  });
+
+  it('does not call a step paused when its pause is missing', () => {
+    const unknownPause = { done: false, startedAt: null } as unknown as StepFacts;
+    expect(stepStatusOf(unknownPause, factsOf(null))).toBe('waiting');
+  });
+});
+
+describe('the statuses a user can pick', () => {
+  it('offers every settable status on an open step', () => {
+    expect(stepStatusChoicesOf('waiting')).toEqual(['waiting', 'in-progress', 'paused', 'done']);
+  });
+
+  it('does not offer Paused on a done step', () => {
+    expect(stepStatusChoicesOf('done')).toEqual(['waiting', 'in-progress', 'done']);
   });
 });
 
@@ -155,15 +172,21 @@ describe('setting the status of a step by hand', () => {
     });
   });
 
-  it('reopens a done step marked in progress or paused', () => {
+  it('reopens a done step marked in progress', () => {
     const { db, card } = cardWithPlan();
-    const itemId = itemIdAt(db, card.id, 1);
     setPlanItemDone(db, card.id, 1, true, 'user');
-    setStepStatus(db, card.id, itemId, 'in-progress', 'user');
+    setStepStatus(db, card.id, itemIdAt(db, card.id, 1), 'in-progress', 'user');
     expect(statusesOf(db, card.id)[0]).toBe('in-progress');
+  });
+
+  it('refuses to pause a done step and keeps it done', () => {
+    const { db, card } = cardWithPlan();
     setPlanItemDone(db, card.id, 1, true, 'user');
-    setStepStatus(db, card.id, itemId, 'paused', 'user');
-    expect(statusesOf(db, card.id)[0]).toBe('paused');
+    expect(() => setStepStatus(db, card.id, itemIdAt(db, card.id, 1), 'paused', 'user')).toThrow(
+      new DoneStepNotPausable(card.id, 1),
+    );
+    expect(statusesOf(db, card.id)[0]).toBe('done');
+    expect(listPlanItems(db, card.id)[0]?.pausedAt).toBeNull();
   });
 
   it('pauses a started step and resumes it in progress', () => {
@@ -237,5 +260,50 @@ describe('statuses of next steps in card summaries', () => {
     expect(listCardSummaries(db)[0]?.nextSteps[0]).toEqual(
       expect.objectContaining({ text: 'Ship', status: 'needs-you' }),
     );
+  });
+
+  it('derives the statuses only from the sessions the reader sees', () => {
+    const { db, card } = cardWithPlan();
+    sessionOnCard(db, card.id);
+    setStepStatus(db, card.id, itemIdAt(db, card.id, 1), 'paused', 'user');
+    startPlanItem(db, card.id, 3);
+    const seesNoSession = () => false;
+    const statusesSeen = () =>
+      listCardSummaries(db, {}, seesNoSession)[0]?.nextSteps.map((step) => step.status);
+    recordQuestion(db, sessionId, 'Pick one');
+    expect(statusesSeen()).toEqual(['in-progress', 'waiting', 'paused']);
+    pauseSession(db, sessionId, 'manual', null);
+    expect(statusesSeen()).toEqual(['in-progress', 'waiting', 'paused']);
+    expect(listCardSummaries(db, {}, () => true)[0]?.nextSteps[0]?.status).toBe('paused');
+  });
+
+  it('agrees with the Plan of a reader who sees an older session but not the current one', () => {
+    const { db, card } = cardWithPlan();
+    sessionOnCard(db, card.id);
+    pauseSession(db, sessionId, 'manual', null);
+    const ownerSessionId = '9a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
+    recordSession(db, {
+      id: ownerSessionId,
+      projectId: card.projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: card.id,
+    });
+    recordQuestion(db, ownerSessionId, 'Pick one');
+    startPlanItem(db, card.id, 2);
+    const sees = (id: string) => id === sessionId;
+    const view = getCardView(db, card.id);
+    const seenView = {
+      ...view,
+      sessions: view.sessions.filter((session) => sees(session.id)),
+      question: null,
+    };
+    const planStatuses = stepStatusesOfView(seenView);
+    const nextSteps = listCardSummaries(db, {}, sees)[0]?.nextSteps ?? [];
+    expect(nextSteps.map((step) => [step.text, step.status])).toEqual(
+      nextSteps.map((step) => [step.text, planStatuses.get(step.id)]),
+    );
+    expect(nextSteps[0]).toMatchObject({ text: 'Patch', status: 'paused' });
   });
 });

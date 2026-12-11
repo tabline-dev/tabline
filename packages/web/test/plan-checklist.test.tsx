@@ -421,6 +421,16 @@ describe('PlanChecklist', () => {
       expect(document.activeElement).toBe(entries[0]);
     });
 
+    it('does not offer Paused on a done step', async () => {
+      render(<PlanChecklist items={mixed} {...noHandlers} />);
+      await userEvent.click(chip('Reproduce'));
+      expect(screen.getAllByRole('menuitemradio').map((entry) => entry.textContent)).toEqual([
+        'Waiting',
+        'In progress',
+        'Done',
+      ]);
+    });
+
     it('sets the status the user picks and closes the menu', async () => {
       const onSetStatus = vi.fn();
       render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);

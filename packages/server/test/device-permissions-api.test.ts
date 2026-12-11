@@ -6,9 +6,13 @@ import {
   createCard,
   ensureProject,
   getSession,
+  pauseSession,
   recordPendingAttachment,
+  recordQuestion,
   recordSession,
   setSessionState,
+  startPlanItem,
+  stepStatusesOfView,
 } from '@tracker/core';
 import type {
   AccessView,
@@ -402,6 +406,43 @@ describe('a limited device and the sessions it may not see', () => {
       (await guest.call('PUT', `/api/sessions/${ownSession}/icon`, { icon: null })).status,
     ).toBe(200);
     expect((await guest.call('GET', `/api/sessions/${ownSession}/process`)).status).toBe(200);
+  });
+
+  it('shows the dashboard step statuses of the sessions it sees, as its Plan does', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited());
+    const { seed } = guest.board;
+    const chosenCard = createCard(seed, {
+      projectId: ensureProject(seed, where.work).id,
+      title: 'Shared work',
+      createdBy: 'user',
+      items: ['Reproduce', 'Patch'],
+    }).id;
+    seedSession(guest, chosenSession, chosenCard, where.work);
+    await choose(guest, [chosenSession]);
+    seedSession(guest, ownerSession, chosenCard, where.work);
+    startPlanItem(seed, chosenCard, 1);
+    const seen = async () => {
+      const cards = await jsonOf<CardSummary[]>(await guest.call('GET', '/api/cards'));
+      const view = await jsonOf<CardView>(
+        await guest.call('GET', `/api/cards/${String(chosenCard)}`),
+      );
+      const planStatuses = stepStatusesOfView(view);
+      const nextSteps = cards[0]?.nextSteps ?? [];
+      expect(nextSteps.map((step) => step.status)).toEqual(
+        nextSteps.map((step) => planStatuses.get(step.id)),
+      );
+      return nextSteps.map((step) => step.status);
+    };
+    recordQuestion(seed, ownerSession, 'Which one?');
+    expect(await seen()).toEqual(['in-progress', 'waiting']);
+    pauseSession(seed, ownerSession, 'manual', null);
+    expect(await seen()).toEqual(['in-progress', 'waiting']);
+    setSessionState(seed, chosenSession, 'ended');
+    expect(await seen()).toEqual(['in-progress', 'waiting']);
+    pauseSession(seed, chosenSession, 'manual', null);
+    setSessionState(seed, ownerSession, 'working');
+    expect(await seen()).toEqual(['paused', 'waiting']);
   });
 
   it('sees exactly the chosen session and its card, never the other sessions on that card', async () => {

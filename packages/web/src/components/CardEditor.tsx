@@ -399,7 +399,7 @@ export function CardEditor({
       );
     });
   };
-  const hasOpenSteps = workingSteps.some((item) => !item.done && item.pausedAt === null);
+  const hasOpenSteps = workingSteps.some((item) => !item.done && (item.pausedAt ?? null) === null);
   const listOfReference = (reference: Reference) => {
     const wanted = reference.list?.toLocaleLowerCase();
     return wanted === undefined

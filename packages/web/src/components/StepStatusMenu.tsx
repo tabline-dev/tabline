@@ -1,7 +1,7 @@
 import {
   type SettableStepStatus,
   type StepStatus,
-  settableStepStatuses,
+  stepStatusChoicesOf,
   stepStatusLabels,
 } from '@tracker/core/step-status';
 import { useEffect, useRef, useState } from 'react';
@@ -78,7 +78,7 @@ export function StepStatusMenu({ stepText, status, onSetStatus }: StepStatusMenu
           {status === 'needs-you' && (
             <span className="pane-menu-heading">The session asks about this step</span>
           )}
-          {settableStepStatuses.map((choice) => (
+          {stepStatusChoicesOf(status).map((choice) => (
             <button
               key={choice}
               type="button"

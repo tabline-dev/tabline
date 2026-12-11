@@ -648,6 +648,14 @@ describe('CardEditor', () => {
       expect(screen.getByRole('button', { name: 'Status of Patch' }).textContent).toBe('Needs you');
     });
 
+    it('offers Send open steps for a step whose pause is missing', async () => {
+      const unknownPause: Record<string, unknown> = step(7, 1, 'Patch');
+      delete unknownPause['pausedAt'];
+      renderEditor({ sessions: [runningSession], items: [unknownPause] as never[] });
+      await heading();
+      expect(within(titleBar()).getByRole('button', { name: 'Send open steps' })).toBeDefined();
+    });
+
     it('offers no Send open steps when every open step is paused', async () => {
       renderEditor({
         sessions: [runningSession],

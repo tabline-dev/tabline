@@ -15,6 +15,7 @@ import {
   claudeProjectsFolder,
   DatabaseNewerThanThisTrk,
   DeviceNotFound,
+  DoneStepNotPausable,
   databasePath,
   ensureSchemaNotNewer,
   errorLogPath,
@@ -682,6 +683,7 @@ function statusOf(error: unknown): number {
   }
   if (
     error instanceof AttachmentNotPending ||
+    error instanceof DoneStepNotPausable ||
     error instanceof TooManyAttachments ||
     error instanceof SpaceFolderInvalid ||
     error instanceof SpaceNameMissing ||
