@@ -33,6 +33,7 @@ function collected(request: IncomingMessage): Promise<string> {
 async function fakeBotApi(
   calls: BotApiCall[],
   certificate: TestCertificate | null = null,
+  result: unknown = {},
 ): Promise<number> {
   const handle = (request: IncomingMessage, response: import('node:http').ServerResponse) => {
     void collected(request).then((body) => {
@@ -42,7 +43,7 @@ async function fakeBotApi(
         body,
       });
       response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ ok: true, result: {} }));
+      response.end(JSON.stringify({ ok: true, result }));
     });
   };
   const server =
@@ -229,5 +230,31 @@ describe.skipIf(!opensslIsInstalled())('a proxied fetch to an HTTPS host', () =>
     expect(await response.json()).toEqual({ ok: true, result: {} });
     expect(seen.tunnels).toEqual([`127.0.0.1:${String(port)}`]);
     expect(calls[0]?.body).toContain('secure');
+  });
+});
+
+describe('reading the updates of a bot', () => {
+  it('asks from an offset with a wait and reads each update id and message text', async () => {
+    const calls: BotApiCall[] = [];
+    const port = await fakeBotApi(calls, null, [
+      { update_id: 41, message: { text: '/start board' } },
+      { update_id: 42, edited_message: { text: 'edited' } },
+    ]);
+    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    expect(await api.getUpdates('123:token', 40, 2)).toEqual([
+      { updateId: 41, text: '/start board' },
+      { updateId: 42, text: null },
+    ]);
+    expect(calls[0]?.path).toBe('/bot123:token/getUpdates');
+    expect(calls[0]?.body).toContain('name="offset"\r\n\r\n40\r\n');
+    expect(calls[0]?.body).toContain('name="timeout"\r\n\r\n2\r\n');
+  });
+
+  it('asks from the oldest waiting update when there is no offset yet', async () => {
+    const calls: BotApiCall[] = [];
+    const port = await fakeBotApi(calls, null, []);
+    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    expect(await api.getUpdates('123:token', null, 0)).toEqual([]);
+    expect(calls[0]?.body).not.toContain('name="offset"');
   });
 });

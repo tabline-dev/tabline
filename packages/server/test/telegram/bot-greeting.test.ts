@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { greetingText } from '../../src/telegram/bot-greeting.ts';
+import { addTelegramBot, databasePath, openDatabase, telegramBotGreeted } from '@tracker/core';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { BotApiRefused } from '../../src/telegram/bot-api.ts';
+import { writeBotFolder } from '../../src/telegram/bot-folder.ts';
+import { createBotGreeter, greetingText } from '../../src/telegram/bot-greeting.ts';
+import { tempFolder } from '../temp-folder.ts';
+import { waitFor } from '../tmux-harness.ts';
+import { fakeBotApi } from './fake-bot-api.ts';
 
 describe('greetingText', () => {
   it('names the session, its folder under the home folder and the card it works on', () => {
@@ -32,5 +38,41 @@ describe('greetingText', () => {
     expect(greetingText({ sessionName: 'app', folder: '/home/ada', card: null }, '/home/ada')).toBe(
       'Ready. Connected to session “app”.\nFolder: ~\nWrite here to talk to the session. /files lists the files it wrote.',
     );
+  });
+});
+
+describe('greeting from a bot whose chat the user never opened', () => {
+  it('logs once that the user should press Start and stops trying for that bot', async () => {
+    const home = tempFolder('trk-greeting-');
+    const db = openDatabase(databasePath(home));
+    onTestFinished(() => {
+      db.close();
+    });
+    const bot = addTelegramBot(db, {
+      telegramBotId: '7000000001',
+      username: 'trk_00000001_bot',
+      token: `7000000001:${'A'.repeat(35)}`,
+    });
+    writeBotFolder(home, bot, '777000123');
+    const botApi = fakeBotApi();
+    botApi.sendFailure = new BotApiRefused('Bad Request: chat not found');
+    const logged: string[] = [];
+    const greeter = createBotGreeter({
+      db,
+      home,
+      userHome: '/home/ada',
+      botApi: () => botApi,
+      logFailure: (error) => logged.push(error instanceof Error ? error.message : String(error)),
+    });
+    const session = { sessionName: 'app', folder: '/work/app', card: null };
+    greeter.greet(bot, session);
+    await waitFor(() => logged.length === 1);
+    greeter.greet(bot, session);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(logged).toEqual([
+      '@trk_00000001_bot could not say it is ready in Telegram: Bad Request: chat not found. Open @trk_00000001_bot in Telegram and press Start.',
+    ]);
+    expect(botApi.events).toEqual(['sendMessage 777000123']);
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
   });
 });

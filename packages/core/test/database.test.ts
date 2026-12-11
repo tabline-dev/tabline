@@ -27,6 +27,7 @@ import {
   addTelegramBot,
   bindTelegramBot,
   reserveTelegramBot,
+  telegramBotChatOpened,
   telegramBotGreeted,
 } from '../src/telegram-bots.ts';
 import { inTransaction } from '../src/transaction.ts';
@@ -65,7 +66,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutBotGreetings = 'ALTER TABLE telegram_bot DROP COLUMN greeted_at;';
+const withoutBotChats = 'ALTER TABLE telegram_bot DROP COLUMN chat_opened_at;';
+const withoutBotGreetings = `${withoutBotChats} ALTER TABLE telegram_bot DROP COLUMN greeted_at;`;
 const withoutRunStarts = `${withoutBotGreetings} ALTER TABLE session DROP COLUMN run_started_at; ALTER TABLE plan_item DROP COLUMN taken_at;`;
 const withoutStepPauses = `${withoutRunStarts} ALTER TABLE plan_item DROP COLUMN paused_at;`;
 const withoutLaunchProfiles = `
@@ -1236,6 +1238,20 @@ describe('upgrading a database from before bots greeted their sessions', () => {
       true,
       false,
     ]);
+  });
+});
+
+describe('upgrading a database from before the board opened bot chats', () => {
+  it('counts the chat of every bot as not opened yet', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const bot = addTelegramBot(before, { telegramBotId: '7000000001', username: 'a', token: 't' });
+    before.exec(`${withoutBotChats} PRAGMA user_version = 31;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(columnsOf(after, 'telegram_bot')).toEqual(columnsOf(tempDatabase(), 'telegram_bot'));
+    expect(telegramBotChatOpened(after, bot.id)).toBe(false);
   });
 });
 

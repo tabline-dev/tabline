@@ -74,6 +74,7 @@ export interface BotPoolOptions {
   readonly now?: () => number;
   readonly newUsername?: () => string;
   readonly profile?: BotProfileHooks;
+  readonly openChat?: (bot: TelegramBot) => Promise<void>;
 }
 
 export type BotGiving =
@@ -132,6 +133,8 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   const now = options.now ?? Date.now;
   const newUsername = options.newUsername ?? randomBotUsername;
   const profile = options.profile ?? plainNames;
+  const openChat = (bot: TelegramBot) =>
+    (options.openChat?.(bot) ?? Promise.resolve()).catch(options.logFailure);
   const waiting: QueuedConversation[] = [];
   let talking = false;
   let drained: Promise<void> = Promise.resolve();
@@ -243,9 +246,14 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     if (creation !== null) return creation;
     const started: Creation = {
       name,
-      bot: createBot(name).finally(() => {
-        if (creation === started) creation = null;
-      }),
+      bot: createBot(name)
+        .then(async (bot) => {
+          await openChat(bot);
+          return bot;
+        })
+        .finally(() => {
+          if (creation === started) creation = null;
+        }),
     };
     creation = started;
     started.bot.catch(noteCreationFailure);
@@ -308,6 +316,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
       named = bot?.id === waited.value.id && pending.name === name;
     }
     claim(bot);
+    await openChat(bot);
     const stateDir = writeBotFolder(home, bot, account.userId);
     if (!named && !profile.isNamed(bot, name)) await rename(bot, name);
     profile.onGiven(bot);

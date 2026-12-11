@@ -18,18 +18,19 @@ import {
   getSession,
   markTelegramBotGreeted,
   recordSession,
+  telegramBotChatOpened,
   telegramBotGreeted,
   telegramBotOfSession,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { writeTelegramAccount } from '../../src/telegram/account-file.ts';
-import type { BotApi } from '../../src/telegram/bot-api.ts';
 import { telegramChannel } from '../../src/telegram/telegram-channel.ts';
 import { tmuxAvailable } from '../../src/tmux.ts';
 import { startTestServer, tempHome } from '../harness.ts';
 import { claudeEntry, testProcesses } from '../process-harness.ts';
 import { tempFolder } from '../temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from '../tmux-harness.ts';
+import { fakeBotApi } from './fake-bot-api.ts';
 import { type FakeBotFather, fakeBotFather } from './fake-bot-father.ts';
 import { fakeTelegram } from './fake-telegram.ts';
 
@@ -44,24 +45,6 @@ interface BoardSetup {
   readonly claudeScript?: string;
   readonly originalArgs?: readonly string[];
   readonly botApiFailure?: Error;
-}
-
-interface SentMessage {
-  readonly token: string;
-  readonly chatId: string;
-  readonly text: string;
-}
-
-function fakeBotApi(failure: Error | undefined) {
-  const sent: SentMessage[] = [];
-  const api: BotApi = {
-    sendMessage: (token, chatId, text) => {
-      sent.push({ token, chatId, text });
-      return failure === undefined ? Promise.resolve() : Promise.reject(failure);
-    },
-    sendDocument: () => Promise.reject(new Error('Tests send no documents')),
-  };
-  return { sent, api };
 }
 
 function installPrerequisites(configFolder: string, bunFolder: string): void {
@@ -105,15 +88,23 @@ async function boardWithBots(setup: BoardSetup = {}) {
     fixed: new Map([[claudePid, claudeEntry(...(setup.originalArgs ?? ['--resume']))]]),
   });
   const claudeProjects = tempFolder('trk-claude-projects-');
-  const botApi = fakeBotApi(setup.botApiFailure);
+  const botApi = fakeBotApi();
+  botApi.sendFailure = setup.botApiFailure ?? null;
   const server = await startTestServer({
-    botApi: botApi.api,
+    botApi,
     home,
     env,
     claudeProcesses: processes,
     claudeProjectsFolder: claudeProjects,
     telegramConnector: telegram.connect,
   });
+  telegram.world.onStartBot = (username, startParam) => {
+    const bot = server.seed
+      .prepare('SELECT token FROM telegram_bot WHERE username = ?')
+      .get(username);
+    botApi.events.push(`startBot ${username}`);
+    botApi.queueUpdate(String(bot?.['token']), `/start ${startParam}`);
+  };
   const folder = tempFolder('trk-bots-project-');
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
@@ -135,6 +126,8 @@ async function boardWithBots(setup: BoardSetup = {}) {
     claudeProjects,
     launchSeen,
     sent: botApi.sent,
+    botApi,
+    telegram,
     botFatherCalls: () => botFather.calls.length,
   };
 }
@@ -268,6 +261,27 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
       },
     ]);
     await waitFor(() => telegramBotGreeted(board.server.seed, bot.id));
+  });
+
+  it('opens the chat of a new bot and confirms its /start before the bot says it is ready', async () => {
+    const board = await boardWithBots();
+    await startNewSession(board);
+    await board.launchSeen();
+    await waitFor(() => board.sent.length === 1);
+    const bot = board.server.seed
+      .prepare('SELECT id, username, token FROM telegram_bot WHERE reserved_for IS NOT NULL')
+      .get() as { id: number; username: string; token: string };
+    expect(board.telegram.world.startedBots).toContain(`${bot.username} board`);
+    expect(board.botApi.waitingUpdates(bot.token)).toEqual([]);
+    expect(telegramBotChatOpened(board.server.seed, bot.id)).toBe(true);
+    const { events } = board.botApi;
+    const started = events.indexOf(`startBot ${bot.username}`);
+    const confirmed = events.findIndex(
+      (event, index) => index > started && event.startsWith('getUpdates 1'),
+    );
+    expect(started).toBeGreaterThanOrEqual(0);
+    expect(confirmed).toBeGreaterThan(started);
+    expect(events.indexOf(`sendMessage ${userId}`)).toBeGreaterThan(confirmed);
   });
 
   it('says in Telegram that the bot given at resume is ready', async () => {
@@ -481,6 +495,7 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     expect(stateDir).toBe('');
     expect(args).toBe('');
     expect(board.botFatherCalls()).toBe(0);
+    expect(board.telegram.world.startedBots).toEqual([]);
   });
 
   it('gives no bot and says nothing while the plugin or Bun is missing', async () => {

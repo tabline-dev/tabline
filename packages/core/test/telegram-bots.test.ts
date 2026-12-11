@@ -9,9 +9,11 @@ import {
   countTelegramBots,
   freeTelegramBots,
   listSessionTelegramBots,
+  markTelegramBotChatOpened,
   markTelegramBotGreeted,
   releaseTelegramBotOfSession,
   reserveTelegramBot,
+  telegramBotChatOpened,
   telegramBotGreeted,
   telegramBotOfSession,
 } from '../src/telegram-bots.ts';
@@ -306,5 +308,23 @@ describe('bot greetings', () => {
     markTelegramBotGreeted(db, bot.id);
     bindTelegramBot(db, bot.telegramBotId, secondSession, { predecessorId: firstSession });
     expect(telegramBotGreeted(db, bot.id)).toBe(true);
+  });
+});
+
+describe('bot chats', () => {
+  it('treats the chat of a new bot as not opened yet', () => {
+    const db = withSessions();
+    expect(telegramBotChatOpened(db, addBot(db, 1).id)).toBe(false);
+  });
+
+  it('remembers an opened chat across reservations, sessions and releases', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    markTelegramBotChatOpened(db, bot.id);
+    reserveTelegramBot(db, bot.id, 'trk-launch');
+    cancelTelegramBotReservation(db, bot.id);
+    bindTelegramBot(db, bot.telegramBotId, firstSession);
+    releaseTelegramBotOfSession(db, firstSession);
+    expect(telegramBotChatOpened(db, bot.id)).toBe(true);
   });
 });

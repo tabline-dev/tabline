@@ -22,6 +22,8 @@ export interface FakeTelegramWorld {
   stuck: Set<StuckCall>;
   botFather: BotFather | null;
   readonly connectProxies: (string | null)[];
+  readonly startedBots: string[];
+  onStartBot: ((username: string, startParam: string) => void) | null;
 }
 
 export type StuckCall = 'connect' | 'sendCode' | 'signIn' | 'currentUser' | 'logOut' | 'close';
@@ -53,6 +55,8 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
     stuck: new Set(),
     botFather: null,
     connectProxies: [],
+    startedBots: [],
+    onStartBot: null,
     ...overrides,
   };
   let sessionCount = 0;
@@ -129,6 +133,12 @@ function fakeConnection(
       return Promise.resolve();
     },
     savedSession: () => session,
+    startBot: (username, startParam) => {
+      if (world.unreachable) return Promise.reject(unreachable('socket closed'));
+      world.startedBots.push(`${username} ${startParam}`);
+      world.onStartBot?.(username, startParam);
+      return Promise.resolve();
+    },
     botFather: () => {
       if (world.botFather === null) throw new Error('Tests never reach BotFather');
       return world.botFather;

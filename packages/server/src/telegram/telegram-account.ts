@@ -66,6 +66,7 @@ export interface TelegramAccount {
   readonly checkStoredSession: () => Promise<void>;
   readonly readyAccount: () => StoredTelegramAccount | null;
   readonly withBotFather: <T>(work: (botFather: BotFather) => Promise<T>) => Promise<T>;
+  readonly startBot: (username: string, startParam: string) => Promise<void>;
   readonly close: () => Promise<void>;
 }
 
@@ -249,6 +250,26 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
     return stored === null || expiredSession === stored.session ? null : stored;
   };
 
+  const onReadyConnection = <T>(work: (connection: TelegramConnection) => Promise<T>) => {
+    const stored = readyAccount();
+    if (stored === null) return Promise.reject(new TelegramSignedOut());
+    return onSharedConnection(stored, work).catch((error: unknown) => {
+      if (error instanceof TelegramRequestFailed && error.code === 'UNREACHABLE') {
+        throw new TelegramUnreachable(telegramUnreachableMessage(sharedProxy), { cause: error });
+      }
+      if (
+        error instanceof TelegramRequestFailed &&
+        error.code === 'PROXY_REFUSED' &&
+        sharedProxy !== null
+      ) {
+        throw new TelegramUnreachable(proxyRefusedCredentialsMessage(sharedProxy), {
+          cause: error,
+        });
+      }
+      throw error;
+    });
+  };
+
   const startCheck = (stored: StoredTelegramAccount): Promise<void> => {
     if (runningCheck === null) {
       lastCheckAt = now();
@@ -358,29 +379,9 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
       if (stored !== null) await startCheck(stored);
     },
     readyAccount,
-    withBotFather: (work) => {
-      const stored = readyAccount();
-      if (stored === null) return Promise.reject(new TelegramSignedOut());
-      return onSharedConnection(stored, (connection) => work(connection.botFather())).catch(
-        (error: unknown) => {
-          if (error instanceof TelegramRequestFailed && error.code === 'UNREACHABLE') {
-            throw new TelegramUnreachable(telegramUnreachableMessage(sharedProxy), {
-              cause: error,
-            });
-          }
-          if (
-            error instanceof TelegramRequestFailed &&
-            error.code === 'PROXY_REFUSED' &&
-            sharedProxy !== null
-          ) {
-            throw new TelegramUnreachable(proxyRefusedCredentialsMessage(sharedProxy), {
-              cause: error,
-            });
-          }
-          throw error;
-        },
-      );
-    },
+    withBotFather: (work) => onReadyConnection((connection) => work(connection.botFather())),
+    startBot: (username, startParam) =>
+      onReadyConnection((connection) => connection.startBot(username, startParam)),
     close: async () => {
       await abandonLogin();
       await dropShared();

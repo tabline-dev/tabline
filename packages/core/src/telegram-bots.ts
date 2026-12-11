@@ -164,6 +164,15 @@ export function markTelegramBotGreeted(db: DatabaseSync, botId: number): void {
   db.prepare(`UPDATE telegram_bot SET greeted_at = ${nowSql} WHERE id = ?`).run(botId);
 }
 
+export function telegramBotChatOpened(db: DatabaseSync, botId: number): boolean {
+  const row = db.prepare('SELECT chat_opened_at FROM telegram_bot WHERE id = ?').get(botId);
+  return row !== undefined && column.nullableText(row, 'chat_opened_at') !== null;
+}
+
+export function markTelegramBotChatOpened(db: DatabaseSync, botId: number): void {
+  db.prepare(`UPDATE telegram_bot SET chat_opened_at = ${nowSql} WHERE id = ?`).run(botId);
+}
+
 export function countTelegramBots(db: DatabaseSync): number {
   const row = db.prepare('SELECT count(*) AS count FROM telegram_bot').get();
   return row === undefined ? 0 : column.integer(row, 'count');

@@ -2,6 +2,7 @@ import { type TelegramAccountSummary, TelegramRequestFailed } from '@tracker/cor
 import { Api, HttpProxyTransport, SocksTransport, TelegramClient, type Transport } from 'teleproto';
 import { RPCError } from 'teleproto/errors';
 import { Logger, LogLevel } from 'teleproto/extensions/Logger';
+import { generateRandomBigInt } from 'teleproto/Helpers';
 import { computeCheck } from 'teleproto/Password';
 import { StringSession } from 'teleproto/sessions';
 import type { BotFather } from './bot-father.ts';
@@ -124,6 +125,18 @@ export async function connectTeleproto(
         await client.invoke(new Api.auth.LogOut());
       }),
     savedSession: () => stringSession.save(),
+    startBot: (username, startParam) =>
+      translatingFailures(async () => {
+        const bot = await client.getInputEntity(username);
+        await client.invoke(
+          new Api.messages.StartBot({
+            bot,
+            peer: bot,
+            randomId: generateRandomBigInt(),
+            startParam,
+          }),
+        );
+      }),
     botFather: () => {
       botFather ??= conversationalBotFather(polledBotFatherChat(botFatherMessagesOf(client)));
       return botFather;

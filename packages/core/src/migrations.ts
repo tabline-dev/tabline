@@ -393,6 +393,9 @@ const migrations: readonly string[] = [
   UPDATE telegram_bot SET greeted_at = ${nowSql}
   WHERE session_id IS NOT NULL OR reserved_for IS NOT NULL;
   `,
+  `
+  ALTER TABLE telegram_bot ADD COLUMN chat_opened_at TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

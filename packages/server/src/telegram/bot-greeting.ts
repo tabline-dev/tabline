@@ -1,6 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { markTelegramBotGreeted, type TelegramBot, telegramBotGreeted } from '@tracker/core';
-import type { BotApi } from './bot-api.ts';
+import {
+  markTelegramBotGreeted,
+  type TelegramBot,
+  telegramBotChatOpened,
+  telegramBotGreeted,
+} from '@tracker/core';
+import { type BotApi, withoutToken } from './bot-api.ts';
 import { allowedChatsOf } from './bot-folder.ts';
 
 export interface SessionGreeting {
@@ -44,13 +49,16 @@ function shownFolder(folder: string, userHome: string): string {
   return folder.startsWith(`${userHome}/`) ? `~${folder.slice(userHome.length)}` : folder;
 }
 
-function withoutToken(text: string, token: string): string {
-  return text.replaceAll(token, '<token>').replaceAll(encodeURIComponent(token), '<token>');
+const chatNotFoundPattern = /chat not found/i;
+
+function pressStartHint(bot: TelegramBot): string {
+  return `. Open @${bot.username} in Telegram and press Start.`;
 }
 
 export function createBotGreeter(options: BotGreeterOptions): BotGreeter {
   const { db, home } = options;
   const greeting = new Set<number>();
+  const unopenedChats = new Set<number>();
 
   const sendGreeting = async (bot: TelegramBot, text: string) => {
     const api = options.botApi();
@@ -60,20 +68,28 @@ export function createBotGreeter(options: BotGreeterOptions): BotGreeter {
         await api.sendMessage(bot.token, chatId, text);
         delivered = true;
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = withoutToken(
+          error instanceof Error ? error.message : String(error),
+          bot.token,
+        );
+        const chatNotFound = chatNotFoundPattern.test(reason);
+        if (chatNotFound) unopenedChats.add(bot.id);
         options.logFailure(
           new Error(
-            `@${bot.username} could not say it is ready in Telegram: ${withoutToken(reason, bot.token)}`,
+            `@${bot.username} could not say it is ready in Telegram: ${reason}${chatNotFound ? pressStartHint(bot) : ''}`,
           ),
         );
       }
     }
-    if (delivered) markTelegramBotGreeted(db, bot.id);
+    if (!delivered) return;
+    unopenedChats.delete(bot.id);
+    markTelegramBotGreeted(db, bot.id);
   };
 
   return {
     greet: (bot, session) => {
       if (greeting.has(bot.id) || telegramBotGreeted(db, bot.id)) return;
+      if (unopenedChats.has(bot.id) && !telegramBotChatOpened(db, bot.id)) return;
       greeting.add(bot.id);
       void sendGreeting(bot, greetingText(session, options.userHome))
         .catch(options.logFailure)

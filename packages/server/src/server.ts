@@ -92,6 +92,7 @@ import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pa
 import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
 import { type BotApi, botApiOf } from './telegram/bot-api.ts';
+import { createBotChatOpener } from './telegram/bot-chat.ts';
 import { type BotGreeter, createBotGreeter } from './telegram/bot-greeting.ts';
 import { type BotPool, type BotPoolWaits, createBotPool } from './telegram/bot-pool.ts';
 import { telegramPrerequisites } from './telegram/prerequisites.ts';
@@ -266,7 +267,18 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     checkWaitMs: options.telegramCheckWaitMs ?? defaultSessionCheckWaitMs,
   });
   let profileUpdater: ProfileUpdater | null = null;
+  const botApi = () => options.botApi ?? botApiOf(env, boardProxy(db));
+  const openBotChat = createBotChatOpener({
+    db,
+    isSignedIn: () => telegram.readyAccount() !== null,
+    startBot: telegram.startBot,
+    botApi,
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
+  });
   const bots = createBotPool({
+    openChat: openBotChat,
     profile: profileHooksOf(db, () => {
       if (profileUpdater === null) throw new Error('The bot profile updater is not ready');
       return profileUpdater;
@@ -300,7 +312,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     db,
     home: options.home,
     userHome,
-    botApi: () => options.botApi ?? botApiOf(env, boardProxy(db)),
+    botApi,
     logFailure: (error) => {
       logFailure(options.home, error);
     },

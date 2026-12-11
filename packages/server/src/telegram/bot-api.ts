@@ -23,6 +23,20 @@ export interface BotApi {
     caption: string,
   ) => Promise<void>;
   readonly sendMessage: (token: string, chatId: string, text: string) => Promise<void>;
+  readonly getUpdates: (
+    token: string,
+    offset: number | null,
+    waitSeconds: number,
+  ) => Promise<readonly BotUpdate[]>;
+}
+
+export interface BotUpdate {
+  readonly updateId: number;
+  readonly text: string | null;
+}
+
+export function withoutToken(text: string, token: string): string {
+  return text.replaceAll(token, '<token>').replaceAll(encodeURIComponent(token), '<token>');
 }
 
 export class BotApiRefused extends Error {}
@@ -31,7 +45,7 @@ export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null
   const base = env['TRK_TELEGRAM_BOT_API_URL'] ?? defaultBotApiUrl;
   const proxy = telegramProxyOf(boardProxy, env, new URL(base).hostname);
   const post = posterThrough(proxy, boardProxy !== null);
-  const call = async (token: string, method: string, form: FormData) => {
+  const call = async (token: string, method: string, form: FormData): Promise<unknown> => {
     let response: Response;
     try {
       response = await post(`${base}/bot${token}/${method}`, {
@@ -44,7 +58,7 @@ export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null
       throw new BotApiRefused(unreachableMessage(proxy, error), { cause: error });
     }
     const answer: unknown = await response.json().catch(() => null);
-    if (response.ok && isOkAnswer(answer)) return;
+    if (response.ok && isOkAnswer(answer)) return answer.result;
     throw new BotApiRefused(
       descriptionOf(answer) ?? `Telegram answered ${String(response.status)}`,
     );
@@ -62,6 +76,12 @@ export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null
       form.append('chat_id', chatId);
       form.append('text', text);
       await call(token, 'sendMessage', form);
+    },
+    getUpdates: async (token, offset, waitSeconds) => {
+      const form = new FormData();
+      if (offset !== null) form.append('offset', String(offset));
+      form.append('timeout', String(waitSeconds));
+      return updatesIn(await call(token, 'getUpdates', form));
     },
   };
 }
@@ -87,8 +107,25 @@ function posterThrough(proxy: URL | null, fromBoard: boolean): Poster {
   return fetchThroughProxy(proxy);
 }
 
-function isOkAnswer(answer: unknown): boolean {
+function isOkAnswer(answer: unknown): answer is { readonly ok: true; readonly result?: unknown } {
   return typeof answer === 'object' && answer !== null && 'ok' in answer && answer.ok === true;
+}
+
+function updatesIn(result: unknown): BotUpdate[] {
+  if (!Array.isArray(result)) return [];
+  return result.flatMap((update: unknown) => {
+    if (typeof update !== 'object' || update === null || !('update_id' in update)) return [];
+    const updateId = update.update_id;
+    if (typeof updateId !== 'number') return [];
+    return [{ updateId, text: messageTextOf(update) }];
+  });
+}
+
+function messageTextOf(update: object): string | null {
+  if (!('message' in update)) return null;
+  const { message } = update;
+  if (typeof message !== 'object' || message === null || !('text' in message)) return null;
+  return typeof message.text === 'string' ? message.text : null;
 }
 
 function descriptionOf(answer: unknown): string | null {

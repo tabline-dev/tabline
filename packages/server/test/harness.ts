@@ -66,6 +66,7 @@ const unreachableCheckTarget: ProxyCheckTarget = {
 const botApiOutOfReach: BotApi = {
   sendMessage: () => Promise.reject(new Error('Tests never reach the Bot API')),
   sendDocument: () => Promise.reject(new Error('Tests never reach the Bot API')),
+  getUpdates: () => Promise.reject(new Error('Tests never reach the Bot API')),
 };
 
 const telegramOutOfReach: TelegramConnector = () =>

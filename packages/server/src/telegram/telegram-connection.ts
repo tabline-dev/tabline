@@ -17,6 +17,7 @@ export interface TelegramConnection {
   readonly currentUser: () => Promise<TelegramAccountSummary>;
   readonly logOut: () => Promise<void>;
   readonly savedSession: () => string;
+  readonly startBot: (username: string, startParam: string) => Promise<void>;
   readonly botFather: () => BotFather;
   readonly close: () => Promise<void>;
 }

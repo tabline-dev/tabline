@@ -566,6 +566,23 @@ describe('Telegram account', () => {
     );
   });
 
+  it('presses Start in a bot over the shared connection', async () => {
+    const setup = setUp();
+    await signIn(setup);
+    setup.telegram.world.mostOpenConnections = 0;
+    await setup.account.startBot('trk_00000001_bot', 'board');
+    expect(setup.telegram.world.startedBots).toEqual(['trk_00000001_bot board']);
+    expect(setup.telegram.world.mostOpenConnections).toBe(1);
+  });
+
+  it('presses Start in no bot while signed out', async () => {
+    const setup = setUp();
+    await expect(setup.account.startBot('trk_00000001_bot', 'board')).rejects.toThrow(
+      TelegramSignedOut,
+    );
+    expect(setup.telegram.world.startedBots).toEqual([]);
+  });
+
   it('closes the shared connection after it has been idle', async () => {
     const telegram = fakeTelegram();
     const home = tempFolder('trk-telegram-');
