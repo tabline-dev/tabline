@@ -97,11 +97,11 @@ describe('waitingCards', () => {
 
 describe('pageTitle', () => {
   it('shows the bare name when nothing waits', () => {
-    expect(pageTitle(0)).toBe('tracker');
+    expect(pageTitle(0)).toBe('Tabline');
   });
 
   it('prefixes the number of waiting cards', () => {
-    expect(pageTitle(3)).toBe('(3) tracker');
+    expect(pageTitle(3)).toBe('(3) Tabline');
   });
 });
 

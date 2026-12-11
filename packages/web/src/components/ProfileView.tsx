@@ -100,7 +100,7 @@ function SignInForm({
           sendCode(email);
         }}
       >
-        <p>Sign in to use Tracker Pro on this board.</p>
+        <p>Sign in to use Tabline Pro on this board.</p>
         <label className="profile-field">
           <span>Email</span>
           <input

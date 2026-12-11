@@ -1,5 +1,5 @@
 {
-  "description": "Keeps tracker cards and session state in sync with this Claude Code session",
+  "description": "Keeps Tabline cards and session state in sync with this Claude Code session",
   "hooks": {
     "SessionStart": [
       { "hooks": [{ "type": "command", "command": "trk hook session-start", "timeout": 10 }] }

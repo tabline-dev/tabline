@@ -22,7 +22,7 @@ export const securityHeaders = {
 };
 
 export const notBuiltMessage =
-  'The board is not built yet. Run `npm run build` in the tracker repository, then reload.';
+  'The board is not built yet. Run `npm run build` in the Tabline repository, then reload.';
 
 export function serveStatic(
   method: string,

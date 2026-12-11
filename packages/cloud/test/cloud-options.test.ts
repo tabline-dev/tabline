@@ -9,7 +9,7 @@ const required = {
   CLOUD_PUBLIC_URL: 'https://cloud.example',
   CLOUD_SIGNING_KEY: '/etc/tracker-cloud/signing.pem',
   SMTP_HOST: 'smtp.example',
-  SMTP_FROM: 'Tracker <noreply@cloud.example>',
+  SMTP_FROM: 'Tabline <noreply@cloud.example>',
 };
 
 function folder(): string {
@@ -35,7 +35,7 @@ describe('cloud settings from the environment', () => {
         host: 'smtp.example',
         port: 587,
         security: 'starttls',
-        from: 'Tracker <noreply@cloud.example>',
+        from: 'Tabline <noreply@cloud.example>',
       },
       yookassa: null,
       yookassaTest: false,
@@ -82,7 +82,7 @@ describe('cloud settings from the environment', () => {
         host: 'smtp.example',
         port: 465,
         security: 'implicit',
-        from: 'Tracker <noreply@cloud.example>',
+        from: 'Tabline <noreply@cloud.example>',
         user: 'mailer',
         password: 'secret',
       },
@@ -207,7 +207,7 @@ describe('cloud settings from the environment', () => {
   });
 
   it('refuses a sender that is not an email address', () => {
-    for (const value of ['nobody', 'Tracker <nobody>', 'a@b.example\r\nBcc: x@y.example']) {
+    for (const value of ['nobody', 'Tabline <nobody>', 'a@b.example\r\nBcc: x@y.example']) {
       expect(() => cloudOptionsOf({ ...required, SMTP_FROM: value })).toThrow(/SMTP_FROM/);
     }
   });

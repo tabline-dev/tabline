@@ -48,7 +48,7 @@ const answers = [
   '465',
   'mailer',
   'smtp-pa$$word-secret',
-  'Tracker <noreply@example.com>',
+  'Tabline <noreply@example.com>',
   '123456',
   'live_yookassa-secret-key',
   'n',
@@ -287,7 +287,7 @@ describe('the cloud settings file', () => {
         'SMTP_PORT=465',
         "SMTP_USER='mailer'",
         "SMTP_PASSWORD='smtp-pa$$word-secret'",
-        "SMTP_FROM='Tracker <noreply@example.com>'",
+        "SMTP_FROM='Tabline <noreply@example.com>'",
         "YOOKASSA_SHOP_ID='123456'",
         "YOOKASSA_SECRET_KEY='live_yookassa-secret-key'",
         'YOOKASSA_TEST=false',
@@ -319,7 +319,7 @@ describe('the cloud settings file', () => {
   it('checks each answer as it is given', () => {
     const upTo = (index: number, value: string) => [...answers.slice(0, index), value];
     expect(checkCloudAnswer(4, upTo(4, 'noreply'))).toMatch(/Sender address.*give an address/);
-    expect(checkCloudAnswer(4, upTo(4, 'Tracker <noreply@example.com>'))).toBeNull();
+    expect(checkCloudAnswer(4, upTo(4, 'Tabline <noreply@example.com>'))).toBeNull();
     expect(checkCloudAnswer(9, upTo(9, 'Owner <owner@example.com>'))).toMatch(/give one address/);
     expect(checkCloudAnswer(0, upTo(0, 'smtp example'))).toMatch(/host name/);
     expect(checkCloudAnswer(5, upTo(5, 'shop-1'))).toMatch(/digits of the shop id/);
@@ -405,7 +405,7 @@ describe('installing the cloud', { timeout: scriptRunTimeoutMs }, () => {
     const run = runScript('install.sh', [host, domain], { input: `${typed.join('\n')}\n` });
     expect(run.status).toBe(0);
     expect(run.stderr).toContain(
-      'Sender address, like Tracker <noreply@example.com>: give an address',
+      'Sender address, like Tabline <noreply@example.com>: give an address',
     );
     expect(run.stderr).toContain('Owner email for alerts and the legal pages: give one address');
     expect(run.stderr).toContain('Owner INN for the legal pages: give 10 or 12 digits');

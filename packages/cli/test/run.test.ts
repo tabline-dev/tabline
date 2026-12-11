@@ -405,7 +405,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
       env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
     });
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe(`trk: Session ${unknown} is not known to the tracker\n`);
+    expect(result.stderr).toBe(`trk: Session ${unknown} is not known to Tabline\n`);
   });
 
   it('refuses claude arguments that end in a backslash and a semicolon', () => {
@@ -497,11 +497,11 @@ describe('error messages', () => {
 });
 
 describe('trk --version', () => {
-  it('prints the version of the package it was installed from', () => {
+  it('prints Tabline and the version of the package it was installed from', () => {
     const manifest = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
     ) as { readonly version: string };
     const result = createSandbox().run(['--version']);
-    expect(result).toEqual({ status: 0, stdout: `${manifest.version}\n`, stderr: '' });
+    expect(result).toEqual({ status: 0, stdout: `Tabline ${manifest.version}\n`, stderr: '' });
   });
 });

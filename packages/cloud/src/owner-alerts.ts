@@ -85,9 +85,9 @@ export function createOwnerAlerts(options: OwnerAlertsOptions): () => Promise<vo
     try {
       await options.mailer.send({
         to: ownerEmail,
-        subject: 'Tracker cloud needs you',
+        subject: 'Tabline cloud needs you',
         text: [
-          'The Tracker cloud needs you:',
+          'The Tabline cloud needs you:',
           '',
           ...problems.map((problem) => `- ${problem}`),
           '',

@@ -29,7 +29,7 @@ describe('asking for a sign-in code', () => {
     expect(test.mailer.sent).toHaveLength(1);
     expect(test.mailer.sent[0]?.to).toBe('ann@example.com');
     expect(test.mailer.sent[0]?.text).toMatch(
-      /^Код входа в Tracker: \d{6}\. Он действует 10 минут\.$/,
+      /^Код входа в Tabline: \d{6}\. Он действует 10 минут\.$/,
     );
   });
 
@@ -446,7 +446,7 @@ describe('a used-up cap on new addresses', () => {
     await requestCode(test, 'second@example.com', '10.3.0.1');
     await test.cloud.alertOwner();
     const alert = test.mailer.sent.find((message) => message.to === 'owner@cloud.example');
-    expect(alert?.subject).toBe('Tracker cloud needs you');
+    expect(alert?.subject).toBe('Tabline cloud needs you');
     expect(alert?.text).toContain('stopped sending sign-in emails to new addresses');
     expect(alert?.text).toContain('CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR');
     expect(alert?.text).not.toContain('second@example.com');
@@ -486,7 +486,7 @@ describe('the account', () => {
       sessions: [
         {
           id: 1,
-          name: 'tracker board on laptop',
+          name: 'Tabline on laptop',
           createdAt: start.toISOString(),
           lastSeenAt: start.toISOString(),
           current: true,
@@ -551,21 +551,21 @@ describe('the account', () => {
 describe('signed-in boards', () => {
   it('signing out revokes only the calling board', async () => {
     const test = await startTestCloud();
-    const laptop = await signedIn(test, 'ann@example.com', 'tracker board on laptop');
-    const desktop = await signedIn(test, 'ann@example.com', 'tracker board on desktop');
+    const laptop = await signedIn(test, 'ann@example.com', 'Tabline on laptop');
+    const desktop = await signedIn(test, 'ann@example.com', 'Tabline on desktop');
     expect(await call(test, 'POST', '/v1/sign-out', { token: laptop })).toEqual({
       status: 200,
       body: { signedOut: true },
     });
     expect((await call(test, 'GET', '/v1/me', { token: laptop })).status).toBe(401);
     const { body } = await call(test, 'GET', '/v1/me', { token: desktop });
-    expect(body['sessions']).toMatchObject([{ name: 'tracker board on desktop', current: true }]);
+    expect(body['sessions']).toMatchObject([{ name: 'Tabline on desktop', current: true }]);
   });
 
   it('revokes another board of the same account', async () => {
     const test = await startTestCloud();
-    const laptop = await signedIn(test, 'ann@example.com', 'tracker board on laptop');
-    const desktop = await signedIn(test, 'ann@example.com', 'tracker board on desktop');
+    const laptop = await signedIn(test, 'ann@example.com', 'Tabline on laptop');
+    const desktop = await signedIn(test, 'ann@example.com', 'Tabline on desktop');
     const before = await call(test, 'GET', '/v1/me', { token: laptop });
     expect(before.body['sessions']).toMatchObject([
       { id: 1, current: true },

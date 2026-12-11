@@ -63,7 +63,7 @@ describe('receipts in Мой налог', () => {
   it('are issued for a live payment, shown in the payments and emailed', async () => {
     const cloud = await receiptCloud();
     await boughtAndPaid(cloud, 'pro-3m');
-    const [paid] = mailsWith(cloud, 'Оплата Tracker Pro получена');
+    const [paid] = mailsWith(cloud, 'Оплата Tabline Pro получена');
     expect(paid?.text).toContain('Чек придёт отдельным письмом.');
     await cloud.test.cloud.issueReceipts();
     const [income] = incomes(cloud.npd);
@@ -74,13 +74,13 @@ describe('receipts in Мой налог', () => {
       client: { contactPhone: null, displayName: null, incomeType: 'FROM_INDIVIDUAL', inn: null },
       requestTime: moscowTimeOf(start),
       operationTime: '2027-01-10T15:00:00+03:00',
-      services: [{ name: 'Tracker Pro, 3 мес.', amount: 790, quantity: 1 }],
+      services: [{ name: 'Tabline Pro, 3 мес.', amount: 790, quantity: 1 }],
       totalAmount: '790.00',
     });
     const url = receiptUrlOf(cloud.npd, cloud.npd.receipts[0]);
     expect((await account(cloud))['payments']).toMatchObject([{ receiptUrl: url }]);
-    expect(mailsWith(cloud, 'Чек за Tracker Pro')).toMatchObject([
-      { to: 'ann@example.com', text: `Чек за Tracker Pro, 3 мес.: ${url}` },
+    expect(mailsWith(cloud, 'Чек за Tabline Pro')).toMatchObject([
+      { to: 'ann@example.com', text: `Чек за Tabline Pro, 3 мес.: ${url}` },
     ]);
     await cloud.test.cloud.issueReceipts();
     expect(incomes(cloud.npd)).toHaveLength(1);
@@ -91,7 +91,7 @@ describe('receipts in Мой налог', () => {
     await boughtAndPaid(cloud);
     await cloud.test.cloud.issueReceipts();
     expect(incomes(cloud.npd)).toEqual([]);
-    expect(mailsWith(cloud, 'Оплата Tracker Pro получена')[0]?.text).not.toContain('Чек');
+    expect(mailsWith(cloud, 'Оплата Tabline Pro получена')[0]?.text).not.toContain('Чек');
   });
 
   it('are not issued when receipts are off', async () => {
@@ -99,7 +99,7 @@ describe('receipts in Мой налог', () => {
     await boughtAndPaid(cloud);
     await cloud.test.cloud.issueReceipts();
     expect(incomes(cloud.npd)).toEqual([]);
-    expect(mailsWith(cloud, 'Оплата Tracker Pro получена')[0]?.text).not.toContain('Чек');
+    expect(mailsWith(cloud, 'Оплата Tabline Pro получена')[0]?.text).not.toContain('Чек');
   });
 
   it('wait until Мой налог is signed in and say so once', async () => {
@@ -154,7 +154,7 @@ describe('receipts in Мой налог', () => {
     }
     const owner = cloud.test.logged.filter((line) => line.includes('OWNER ACTION'));
     expect(owner).toHaveLength(1);
-    expect(owner[0]).toContain('"Tracker Pro, 1 мес.", 290.00 RUB');
+    expect(owner[0]).toContain('"Tabline Pro, 1 мес.", 290.00 RUB');
     const tries = incomes(cloud.npd).length;
     await cloud.test.cloud.issueReceipts();
     cloud.test.advance(120 * minute);
@@ -185,7 +185,7 @@ describe('receipts in Мой налог', () => {
     await cloud.test.cloud.issueReceipts();
     expect(cloud.npd.cancelled).toEqual([cloud.npd.receipts[0]]);
     expect(incomes(cloud.npd).at(-1)?.body).toMatchObject({
-      services: [{ name: 'Tracker Pro, 1 мес.', amount: 200, quantity: 1 }],
+      services: [{ name: 'Tabline Pro, 1 мес.', amount: 200, quantity: 1 }],
       totalAmount: '200.00',
     });
     const url = receiptUrlOf(cloud.npd, cloud.npd.receipts[1]);
@@ -332,7 +332,7 @@ describe('emails to the owner', () => {
     await cloud.test.cloud.alertOwner();
     const [alert] = ownerMails(cloud);
     expect(ownerMails(cloud)).toHaveLength(1);
-    expect(alert?.subject).toBe('Tracker cloud needs you');
+    expect(alert?.subject).toBe('Tabline cloud needs you');
     expect(alert?.text).toContain(`Order 1 (payment ${paymentId})`);
     expect(alert?.text).toContain(`${receiptResolveCommand} ${paymentId} retry`);
     expect(alert?.text).not.toContain('ann@example.com');
@@ -358,7 +358,7 @@ describe('emails to the owner', () => {
     }
     await cloud.test.cloud.alertOwner();
     expect(ownerMails(cloud)[0]?.text).toContain(
-      `Order 1 (payment ${paymentId}): the receipt could not be made for two days. Issue it by hand in Мой налог (income from an individual, "Tracker Pro, 1 мес.", 290.00 RUB)`,
+      `Order 1 (payment ${paymentId}): the receipt could not be made for two days. Issue it by hand in Мой налог (income from an individual, "Tabline Pro, 1 мес.", 290.00 RUB)`,
     );
     const db = openCloudDatabase(cloud.test.stateDir);
     expect(resolveReceipt(db, paymentId, 'abcdef1234', cloud.test.now())).toBe(

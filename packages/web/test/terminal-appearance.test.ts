@@ -69,7 +69,7 @@ describe('terminalAppearanceOf', () => {
     });
   });
 
-  it('keeps the Tracker look when it is chosen, following the text size', () => {
+  it('keeps the Tabline look when it is chosen, following the text size', () => {
     expect(terminalAppearanceOf('tracker', recordedSystemTheme, 'large')).toEqual({
       theme: {},
       fontFamily: trackerFontFamily,
@@ -79,7 +79,7 @@ describe('terminalAppearanceOf', () => {
     });
   });
 
-  it('falls back to the Tracker look while the system terminal is unknown or missing', () => {
+  it('falls back to the Tabline look while the system terminal is unknown or missing', () => {
     const tracker = terminalAppearanceOf('tracker', null, 'medium');
     expect(terminalAppearanceOf('system', null, 'medium')).toEqual(tracker);
     expect(terminalAppearanceOf('system', { source: 'none' }, 'medium')).toEqual(tracker);

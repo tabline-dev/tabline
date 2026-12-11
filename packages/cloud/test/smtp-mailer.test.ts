@@ -30,7 +30,7 @@ function settings(smtp: FakeSmtp, overrides: Partial<SmtpSettings> = {}): SmtpSe
     host: '127.0.0.1',
     port: smtp.port,
     security: 'none',
-    from: 'Tracker <noreply@cloud.example>',
+    from: 'Tabline <noreply@cloud.example>',
     ...overrides,
   };
 }
@@ -51,7 +51,7 @@ function bodyOf(data: string): { headers: string; text: string } {
 describe('the sign-in code email', () => {
   it('tells the code in Russian and how long it lasts', () => {
     expect(message.to).toBe('ann@example.com');
-    expect(message.text).toBe('Код входа в Tracker: 042917. Он действует 10 минут.');
+    expect(message.text).toBe('Код входа в Tabline: 042917. Он действует 10 минут.');
   });
 });
 
@@ -64,7 +64,7 @@ describe('sending email over SMTP', () => {
     expect(mail?.mailFrom).toBe('MAIL FROM:<noreply@cloud.example>');
     expect(mail?.recipients).toEqual(['RCPT TO:<ann@example.com>']);
     const { headers, text } = bodyOf(mail?.data ?? '');
-    expect(headers).toContain('From: Tracker <noreply@cloud.example>');
+    expect(headers).toContain('From: Tabline <noreply@cloud.example>');
     expect(headers).toContain('To: ann@example.com');
     expect(headers).toContain(
       `Subject: =?UTF-8?B?${Buffer.from(message.subject).toString('base64')}?=`,

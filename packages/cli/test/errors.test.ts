@@ -48,7 +48,7 @@ describe('trk errors', () => {
     const result = sandbox.run(['card', 'list']);
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
-      'trk: The tracker database is newer than this trk; restart trk board / update trk\n',
+      'trk: The Tabline database is newer than this trk; restart trk board / update trk\n',
     );
     const hook = sandbox.run(['hook', 'post-tool-use'], {
       stdin: JSON.stringify({ session_id: 's1', cwd: sandbox.project }),

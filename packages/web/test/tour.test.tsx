@@ -27,7 +27,7 @@ afterEach(() => {
 describe('WelcomeDialog', () => {
   it('pitches the board with its hooks and offers the tour', () => {
     render(<WelcomeDialog onTakeTour={vi.fn()} onClose={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: 'Welcome to tracker' })).toBeDefined();
+    expect(screen.getByRole('heading', { name: 'Welcome to Tabline' })).toBeDefined();
     for (const hook of [
       'Many Claude sessions, a plan for each',
       'Control your sessions from your phone',

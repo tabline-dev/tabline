@@ -122,7 +122,7 @@ function smtpOf(env: NodeJS.ProcessEnv): SmtpSettings {
   const from = requiredText(env, 'SMTP_FROM');
   if (!bareAddress.test(from) && !namedAddress.test(from)) {
     throw new CloudSettingInvalid(
-      `SMTP_FROM must be an address like noreply@example.com or Tracker <noreply@example.com>`,
+      `SMTP_FROM must be an address like noreply@example.com or Tabline <noreply@example.com>`,
     );
   }
   const user = textOf(env, 'SMTP_USER');

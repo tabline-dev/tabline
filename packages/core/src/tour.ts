@@ -13,7 +13,8 @@ const welcomeDismissedKey = 'tour_welcome_dismissed';
 const tourDemoKey = 'tour_demo';
 const tourStandInsKey = 'tour_stand_ins';
 
-export const tourCardTitle = 'Try the tracker';
+export const tourCardTitle = 'Try Tabline';
+const tourCardTitleBeforeTabline = 'Try the tracker';
 
 const tourCardDescription =
   'A demo card from the guided tour. Its session is a stand-in for Claude: it answers with canned lines and spends no usage.';
@@ -30,7 +31,7 @@ const tourNotes = [
   'Send a step with its arrow. The session marks it started, works on it, then checks it off.',
 ] as const;
 
-const tourSpaceNames = ['Tour', 'Tracker tour'] as const;
+const tourSpaceNames = ['Tour', 'Tabline tour'] as const;
 
 export interface TourDemo {
   readonly spaceId: number;
@@ -78,8 +79,8 @@ function storedTourDemo(db: DatabaseSync): TourDemo | null {
 
 function isTourCard(db: DatabaseSync, demo: TourDemo): boolean {
   const row = db
-    .prepare('SELECT 1 FROM card WHERE id = ? AND title = ? AND project_id = ?')
-    .get(demo.cardId, tourCardTitle, demo.projectId);
+    .prepare('SELECT 1 FROM card WHERE id = ? AND title IN (?, ?) AND project_id = ?')
+    .get(demo.cardId, tourCardTitle, tourCardTitleBeforeTabline, demo.projectId);
   return row !== undefined;
 }
 

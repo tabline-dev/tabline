@@ -2454,6 +2454,24 @@ label.setting-text {
   white-space: pre-wrap;
 }
 
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.logo-mark-front {
+  fill: light-dark(#1a1e26, #e8ebf1);
+}
+
+.logo-mark-middle {
+  fill: var(--accent);
+}
+
+.logo-mark-back {
+  fill: light-dark(#b3b9c5, #535b6b);
+}
+
 .pair-page {
   max-width: 420px;
   margin: 0 auto;

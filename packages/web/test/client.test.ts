@@ -302,9 +302,9 @@ describe('client requests', () => {
   });
 
   it('fails with the server message when no card can be made for a session', async () => {
-    answer(404, { error: 'Session 0a1b is not known to the tracker' });
+    answer(404, { error: 'Session 0a1b is not known to Tabline' });
     await expect(createCardForSession('0a1b')).rejects.toThrow(
-      'Session 0a1b is not known to the tracker',
+      'Session 0a1b is not known to Tabline',
     );
   });
 

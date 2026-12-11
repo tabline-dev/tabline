@@ -198,7 +198,7 @@ describe('Workbench', () => {
     client.listSessions.mockResolvedValue([]);
     localStorage.clear();
     window.history.replaceState(null, '', '/');
-    document.title = 'tracker';
+    document.title = 'Tabline';
   });
 
   it('asks for the system terminal look as soon as the board opens, before any terminal', () => {
@@ -462,7 +462,7 @@ describe('Workbench', () => {
     client.listSessions.mockResolvedValue([looseWaiting]);
     render(<Workbench />);
     await waitFor(() => {
-      expect(document.title).toBe('(1) tracker');
+      expect(document.title).toBe('(1) Tabline');
     });
     expect(screen.getByRole('button', { name: '1 need you' })).toBeDefined();
     expect(screen.getByText('0 working')).toBeDefined();
@@ -688,7 +688,7 @@ describe('Workbench', () => {
     client.listSessions.mockResolvedValue([looseWaiting]);
     render(<Workbench />);
     await waitFor(() => {
-      expect(document.title).toBe('(3) tracker');
+      expect(document.title).toBe('(3) Tabline');
     });
     expect(screen.getByRole('button', { name: '3 need you' })).toBeDefined();
     expect(screen.getByRole('button', { name: /Sessions, 3 need you/ })).toBeDefined();
@@ -734,7 +734,7 @@ describe('Workbench', () => {
 
   it('names the page with a level one heading', () => {
     render(<Workbench />);
-    expect(screen.getByRole('heading', { level: 1, name: 'tracker' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Tabline' })).toBeDefined();
   });
 
   it('switches the editor between open tabs', async () => {
@@ -787,7 +787,7 @@ describe('Workbench', () => {
   });
 
   it('says to restart or update trk when the board refuses a newer database', async () => {
-    const newer = 'The tracker database is newer than this trk; restart trk board / update trk';
+    const newer = 'The Tabline database is newer than this trk; restart trk board / update trk';
     client.listCards.mockRejectedValue(new Error(newer));
     render(<Workbench />);
     expect((await screen.findByRole('alert')).textContent).toBe(newer);
@@ -1221,7 +1221,7 @@ describe('Workbench views', () => {
     });
     render(<Workbench />);
     await cardsLoaded();
-    const welcome = await screen.findByRole('dialog', { name: 'Welcome to tracker' });
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Tabline' });
     await userEvent.click(within(welcome).getByRole('button', { name: 'Take the tour' }));
     expect(client.startTourDemo).toHaveBeenCalledOnce();
     expect(client.saveWelcomeDismissed).toHaveBeenCalledWith(true);
@@ -1236,13 +1236,13 @@ describe('Workbench views', () => {
   it('shows the welcome again on the next visit after Not now', async () => {
     client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
     const first = render(<Workbench />);
-    const welcome = await screen.findByRole('dialog', { name: 'Welcome to tracker' });
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Tabline' });
     await userEvent.click(within(welcome).getByRole('button', { name: 'Not now' }));
-    expect(screen.queryByRole('dialog', { name: 'Welcome to tracker' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Tabline' })).toBeNull();
     expect(client.saveWelcomeDismissed).not.toHaveBeenCalled();
     first.unmount();
     render(<Workbench />);
-    expect(await screen.findByRole('dialog', { name: 'Welcome to tracker' })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'Welcome to Tabline' })).toBeDefined();
   });
 
   it('does not welcome a board where the welcome was dismissed', async () => {
@@ -1251,7 +1251,7 @@ describe('Workbench views', () => {
     await waitFor(() => {
       expect(client.getTour).toHaveBeenCalled();
     });
-    expect(screen.queryByRole('dialog', { name: 'Welcome to tracker' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Tabline' })).toBeNull();
   });
 
   it('never welcomes a limited device nor asks the board about the tour', async () => {
@@ -1265,7 +1265,7 @@ describe('Workbench views', () => {
     await waitFor(() => {
       expect(client.getAccess).toHaveBeenCalled();
     });
-    expect(screen.queryByRole('dialog', { name: 'Welcome to tracker' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Welcome to Tabline' })).toBeNull();
     expect(client.getTour).not.toHaveBeenCalled();
   });
 
@@ -1273,7 +1273,7 @@ describe('Workbench views', () => {
     window.history.replaceState(null, '', '/#settings/appearance');
     render(<Workbench />);
     await userEvent.click(await screen.findByRole('button', { name: 'Take the tour' }));
-    expect(await screen.findByRole('dialog', { name: 'Welcome to tracker' })).toBeDefined();
+    expect(await screen.findByRole('dialog', { name: 'Welcome to Tabline' })).toBeDefined();
   });
 
   it('opens the Remote view from the activity bar with the view in the address', async () => {

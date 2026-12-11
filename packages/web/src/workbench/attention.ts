@@ -6,7 +6,7 @@ export function waitingCards(summaries: readonly CardSummary[]): readonly CardSu
 }
 
 export function pageTitle(waitingCount: number): string {
-  return waitingCount === 0 ? 'tracker' : `(${String(waitingCount)}) tracker`;
+  return waitingCount === 0 ? 'Tabline' : `(${String(waitingCount)}) Tabline`;
 }
 
 export function newlyWaiting(

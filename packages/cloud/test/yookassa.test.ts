@@ -20,7 +20,7 @@ function clientOf(kassa: FakeYooKassa, timeoutMs?: number): YooKassa {
 
 const request = {
   amount: '290.00',
-  description: 'Tracker Pro, 1 мес.',
+  description: 'Tabline Pro, 1 мес.',
   returnUrl: 'https://cloud.example/paid',
   metadata: { accountId: '1', planId: 'pro-1m', orderId: '7' },
   idempotenceKey: 'order-7-key',
@@ -39,7 +39,7 @@ describe('the YooKassa client', () => {
       amount: { value: '290.00', currency: 'RUB' },
       capture: true,
       confirmation: { type: 'redirect', return_url: 'https://cloud.example/paid' },
-      description: 'Tracker Pro, 1 мес.',
+      description: 'Tabline Pro, 1 мес.',
       metadata: { accountId: '1', planId: 'pro-1m', orderId: '7' },
     });
     expect(payment).toMatchObject({

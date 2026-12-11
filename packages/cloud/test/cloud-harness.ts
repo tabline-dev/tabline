@@ -124,7 +124,7 @@ export function verify(
   test: TestCloud,
   email: string,
   code: string,
-  deviceName = 'tracker board on laptop',
+  deviceName = 'Tabline on laptop',
   realIp?: string,
 ) {
   return call(test, 'POST', '/v1/sign-in/verify', {
@@ -136,7 +136,7 @@ export function verify(
 export async function signedIn(
   test: TestCloud,
   email = 'ann@example.com',
-  deviceName = 'tracker board on laptop',
+  deviceName = 'Tabline on laptop',
 ): Promise<string> {
   await requestCode(test, email);
   const { status, body } = await verify(test, email, lastCodeTo(test, email), deviceName);

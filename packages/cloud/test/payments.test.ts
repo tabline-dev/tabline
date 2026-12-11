@@ -16,7 +16,7 @@ describe('buying Pro', () => {
       amount: { value: '790.00', currency: 'RUB' },
       capture: true,
       confirmation: { type: 'redirect', return_url: 'https://cloud.example/paid' },
-      description: 'Tracker Pro, 3 мес.',
+      description: 'Tabline Pro, 3 мес.',
       metadata: { accountId: '1', planId: 'pro-3m', orderId: '1' },
     });
     expect(created?.idempotenceKey).toMatch(/^[0-9a-f-]{36}$/);
@@ -89,7 +89,7 @@ describe('buying Pro', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     const page = await response.text();
-    expect(page).toContain('Оплата принята, вернитесь в Tracker');
+    expect(page).toContain('Оплата принята, вернитесь в Tabline');
     expect(page).not.toContain('ann@example.com');
   });
 });
@@ -102,10 +102,10 @@ describe('a payment notification from YooKassa', () => {
     const proUntil = new Date(addMonths(start.getTime(), 3)).toISOString();
     expect(me).toMatchObject({ plan: 'pro', proUntil });
     expect(me['payments']).toMatchObject([{ status: 'succeeded' }]);
-    const [mail] = mailsWith(paying, 'Оплата Tracker Pro получена');
+    const [mail] = mailsWith(paying, 'Оплата Tabline Pro получена');
     expect(mail?.to).toBe('ann@example.com');
     expect(mail?.text).toBe(
-      'Оплата получена: Tracker Pro, 3 мес.\nPro действует до 10 апреля 2027.',
+      'Оплата получена: Tabline Pro, 3 мес.\nPro действует до 10 апреля 2027.',
     );
   });
 
@@ -126,7 +126,7 @@ describe('a payment notification from YooKassa', () => {
     expect((await account(paying))['proUntil']).toBe(
       new Date(addMonths(start.getTime(), 1)).toISOString(),
     );
-    expect(mailsWith(paying, 'Оплата Tracker Pro получена')).toHaveLength(1);
+    expect(mailsWith(paying, 'Оплата Tabline Pro получена')).toHaveLength(1);
   });
 
   it('acts on the payment it fetches, not on the body it was sent', async () => {
@@ -247,7 +247,7 @@ describe('reconciling unpaid orders', () => {
     paying.test.advance(5 * minute);
     await paying.test.cloud.reconcilePayments();
     expect((await account(paying))['plan']).toBe('pro');
-    expect(mailsWith(paying, 'Оплата Tracker Pro получена')).toHaveLength(1);
+    expect(mailsWith(paying, 'Оплата Tabline Pro получена')).toHaveLength(1);
   });
 
   it('marks a cancelled payment and leaves orders older than a day alone', async () => {
@@ -354,6 +354,6 @@ describe('a refund whose payment was not applied yet', () => {
     expect((await account(paying))['proUntil']).toBe(
       new Date(addMonths(start.getTime(), 1)).toISOString(),
     );
-    expect(mailsWith(paying, 'Оплата Tracker Pro получена')).toHaveLength(1);
+    expect(mailsWith(paying, 'Оплата Tabline Pro получена')).toHaveLength(1);
   });
 });

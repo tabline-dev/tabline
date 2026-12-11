@@ -182,7 +182,7 @@ describe('TerminalPane', () => {
     localStorage.clear();
   });
 
-  it('sizes the terminal font by the chosen text size with the Tracker look', async () => {
+  it('sizes the terminal font by the chosen text size with the Tabline look', async () => {
     localStorage.setItem('tracker.textSize', 'large');
     localStorage.setItem('tracker.terminalTheme', 'tracker');
     renderPane([session()]);
@@ -218,7 +218,7 @@ describe('TerminalPane', () => {
     expect(terminalMounts.backgrounds).toEqual(['#300a24']);
   });
 
-  it('shows the terminal in the Tracker look when the system terminal cannot be read', async () => {
+  it('shows the terminal in the Tabline look when the system terminal cannot be read', async () => {
     getTerminalTheme.mockRejectedValue(new Error('offline'));
     const FreshPane = await freshTerminalPane();
     render(<FreshPane cardId={1} sessions={[session()]} takeFocus visible openedByUser />);

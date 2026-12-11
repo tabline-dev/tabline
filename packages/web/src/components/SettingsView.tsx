@@ -70,7 +70,7 @@ const textSizeLabels: Readonly<Record<TextSize, string>> = {
 
 const terminalLookLabels: Readonly<Record<TerminalLook, string>> = {
   system: 'System terminal',
-  tracker: 'Tracker',
+  tracker: 'Tabline',
 };
 
 interface SettingIds {

@@ -91,7 +91,7 @@ function fillValues(html: string, values: PageValues): string {
 
 export function legalPageHtml(markdown: string, values: PageValues): string {
   const body = fillValues(renderMarkdown(markdown), values);
-  const title = /<h1>(.*?)<\/h1>/.exec(body)?.[1] ?? 'Tracker';
+  const title = /<h1>(.*?)<\/h1>/.exec(body)?.[1] ?? 'Tabline';
   return `<!DOCTYPE html>
 <html lang="ru">
 <head>

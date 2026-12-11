@@ -133,7 +133,7 @@ const migrations: readonly string[] = [
 
 export class CloudDatabaseNewer extends Error {
   constructor(path: string) {
-    super(`${path} was written by a newer tracker cloud; update this one`);
+    super(`${path} was written by a newer Tabline cloud; update this one`);
     this.name = new.target.name;
   }
 }

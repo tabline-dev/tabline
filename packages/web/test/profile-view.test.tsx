@@ -81,14 +81,14 @@ const signedIn: AccountView = {
   sessions: [
     {
       id: 1,
-      name: 'tracker board on laptop',
+      name: 'Tabline on laptop',
       createdAt: '2027-01-10T12:00:00.000Z',
       lastSeenAt: '2027-01-10T12:00:00.000Z',
       current: true,
     },
     {
       id: 2,
-      name: 'tracker board on desktop',
+      name: 'Tabline on desktop',
       createdAt: '2027-01-11T12:00:00.000Z',
       lastSeenAt: '2027-01-11T12:00:00.000Z',
       current: false,
@@ -223,7 +223,7 @@ describe('ProfileView', () => {
       'https://lknpd.nalog.ru/api/v1/receipt/7700/abc/print',
     );
     expect(screen.getByText('This board')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Revoke tracker board on laptop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Revoke Tabline on laptop' })).toBeNull();
     expect(
       screen.getByText('Cloud: https://cloud.liubimba.ru · key ab12:cd34:ef56:7890'),
     ).toBeDefined();
@@ -376,12 +376,10 @@ describe('ProfileView', () => {
     });
     signOutOfAccount.mockResolvedValue(signedOut);
     render(<ProfileView />);
-    await userEvent.click(
-      await screen.findByRole('button', { name: 'Revoke tracker board on desktop' }),
-    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke Tabline on desktop' }));
     expect(revokeAccountSession).toHaveBeenCalledWith(2);
-    expect(await screen.findByText('tracker board on laptop')).toBeDefined();
-    expect(screen.queryByText('tracker board on desktop')).toBeNull();
+    expect(await screen.findByText('Tabline on laptop')).toBeDefined();
+    expect(screen.queryByText('Tabline on desktop')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(await screen.findByLabelText('Email')).toBeDefined();
   });

@@ -404,12 +404,12 @@ const paidPage = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tracker</title>
+<title>Tabline</title>
 <style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1rem;text-align:center}</style>
 </head>
 <body>
-<h1>Оплата принята, вернитесь в Tracker</h1>
-<p>Срок Pro обновится в Tracker в течение нескольких минут.</p>
+<h1>Оплата принята, вернитесь в Tabline</h1>
+<p>Срок Pro обновится в Tabline в течение нескольких минут.</p>
 </body>
 </html>
 `;

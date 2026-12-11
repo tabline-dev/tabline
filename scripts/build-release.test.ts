@@ -75,7 +75,7 @@ describe('the release build', () => {
   it('runs as plain JavaScript without type stripping', () => {
     const result = runReleased(['--version'], { NODE_OPTIONS: '--no-experimental-strip-types' });
     expect(result.stderr).toBe('');
-    expect(result.stdout).toBe(`${releaseManifest().version}\n`);
+    expect(result.stdout).toBe(`Tabline ${releaseManifest().version}\n`);
   });
 
   it('carries the board, the tour program and the relay deploy templates', () => {

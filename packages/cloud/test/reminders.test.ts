@@ -11,8 +11,8 @@ import {
   verify,
 } from './cloud-harness.ts';
 
-const endsSoon = 'Tracker Pro закончится через 3 дня';
-const ended = 'Tracker Pro закончился';
+const endsSoon = 'Tabline Pro закончится через 3 дня';
+const ended = 'Tabline Pro закончился';
 
 function mails(test: TestCloud, subject: string) {
   return test.mailer.sent.filter((message) => message.subject === subject);
@@ -29,7 +29,7 @@ describe('reminders about the end of Pro', () => {
       {
         to: 'ann@example.com',
         subject: endsSoon,
-        text: 'Tracker Pro закончится 24 января 2027. Продлить его можно в Tracker, во вкладке Profile.',
+        text: 'Tabline Pro закончится 24 января 2027. Продлить его можно в Tabline, во вкладке Profile.',
       },
     ]);
   });
@@ -39,7 +39,7 @@ describe('reminders about the end of Pro', () => {
     await signedIn(test);
     test.advance(10 * day);
     await test.cloud.sendReminders();
-    expect(test.mailer.sent.filter((message) => message.subject !== 'Код входа в Tracker')).toEqual(
+    expect(test.mailer.sent.filter((message) => message.subject !== 'Код входа в Tabline')).toEqual(
       [],
     );
   });

@@ -98,7 +98,7 @@ export const cloudQuestions = [
   'SMTP port [587]',
   'SMTP user (empty for none)',
   'SMTP password (empty for none)',
-  'Sender address, like Tracker <noreply@example.com>',
+  'Sender address, like Tabline <noreply@example.com>',
   'YooKassa shop id (empty to leave payments off)',
   'YooKassa secret key (empty to leave payments off)',
   'Is this a YooKassa test shop? (y/n) [y]',
@@ -147,7 +147,7 @@ function problemOf(index: number, answers: readonly string[]): string | null {
     case 4:
       return bareAddress.test(value) || namedAddress.test(value)
         ? null
-        : 'give an address like noreply@example.com or Tracker <noreply@example.com>';
+        : 'give an address like noreply@example.com or Tabline <noreply@example.com>';
     case 5:
       return value === '' || /^\d{1,20}$/.test(value) ? null : 'give the digits of the shop id';
     case 6:

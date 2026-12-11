@@ -87,7 +87,7 @@ export function installStatusLine(args: readonly string[], io: Io): number {
   const wanted = trackerStatusLine();
   const currentCommand = commandOf(current);
   if (currentCommand === wanted.command) {
-    io.out(`The tracker status line is already set in ${path}`);
+    io.out(`The Tabline status line is already set in ${path}`);
     return 0;
   }
   const earlierOfOurs =

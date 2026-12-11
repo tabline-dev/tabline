@@ -45,7 +45,7 @@ export async function run(io: Io): Promise<number> {
   if (group === 'hook') return runHook(rest, io);
   if (group === 'statusline' && rest.length === 0) return runStatusLine(io);
   if (group === '--version') {
-    io.out(packageVersion());
+    io.out(`Tabline ${packageVersion()}`);
     return 0;
   }
   if (group === undefined || group === 'help' || group === '--help') {

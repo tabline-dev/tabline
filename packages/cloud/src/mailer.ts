@@ -11,7 +11,7 @@ export interface Mailer {
 export function signInCodeMessage(to: string, code: string): MailMessage {
   return {
     to,
-    subject: 'Код входа в Tracker',
-    text: `Код входа в Tracker: ${code}. Он действует 10 минут.`,
+    subject: 'Код входа в Tabline',
+    text: `Код входа в Tabline: ${code}. Он действует 10 минут.`,
   };
 }

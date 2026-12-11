@@ -84,7 +84,7 @@ describe('the tour demo', () => {
     const db = tempDatabase();
     const folder = tourFolder();
     createSpace(db, { name: 'Tour', folders: [tmpdir()] });
-    expect(getSpace(db, ensureTourDemo(db, folder).spaceId).name).toBe('Tracker tour');
+    expect(getSpace(db, ensureTourDemo(db, folder).spaceId).name).toBe('Tabline tour');
   });
 
   it('knows its stand-in sessions and not a real session linked to its card', () => {
@@ -194,7 +194,18 @@ describe('the tour demo', () => {
     const db = tempDatabase();
     const demo = ensureTourDemo(db, tourFolder());
     expect(db.prepare('SELECT title FROM card WHERE id = ?').get(demo.cardId)).toEqual({
-      title: tourCardTitle,
+      title: 'Try Tabline',
     });
+  });
+
+  it('keeps a demo card made under the title it had before the rename to Tabline', () => {
+    const db = tempDatabase();
+    const folder = tourFolder();
+    const first = ensureTourDemo(db, folder);
+    db.prepare('UPDATE card SET title = ? WHERE id = ?').run('Try the tracker', first.cardId);
+    expect(tourDemoOf(db)).toEqual(first);
+    expect(ensureTourDemo(db, folder).cardId).toBe(first.cardId);
+    removeTourDemo(db);
+    expect(cardExists(db, first.cardId)).toBe(false);
   });
 });

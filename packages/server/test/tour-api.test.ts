@@ -104,7 +104,7 @@ describe.skipIf(!tmuxAvailable())('the tour demo', () => {
     expect(listSpaces(server.seed)).toEqual([
       expect.objectContaining({ id: demo.spaceId, name: 'Tour', folders: [folder] }),
     ]);
-    expect((await viewOf(demo.cardId)).card.title).toBe('Try the tracker');
+    expect((await viewOf(demo.cardId)).card.title).toBe('Try Tabline');
     const session = await liveSessionOf(demo.cardId);
     expect(session.cwd).toBe(folder);
     await waitFor(() => paneText(session).includes('Demo session'), 8000);

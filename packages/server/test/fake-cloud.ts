@@ -77,7 +77,7 @@ export async function startFakeCloud(): Promise<FakeCloud> {
       ],
       sessions: cloud.sessionIds.map((id) => ({
         id,
-        name: id === 1 ? 'tracker board on laptop' : 'tracker board on desktop',
+        name: id === 1 ? 'Tabline on laptop' : 'Tabline on desktop',
         createdAt: '2027-01-10T12:00:00.000Z',
         lastSeenAt: '2027-01-10T12:00:00.000Z',
         current: id === 1,

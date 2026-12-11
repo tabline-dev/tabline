@@ -583,7 +583,7 @@ describe('opening a database a newer trk has upgraded', () => {
     newer.close();
     expect(() => openDatabase(path)).toThrow(DatabaseNewerThanThisTrk);
     expect(() => openDatabase(path)).toThrow(
-      'The tracker database is newer than this trk; restart trk board / update trk',
+      'The Tabline database is newer than this trk; restart trk board / update trk',
     );
     const reopened = new DatabaseSync(path);
     expect(userVersion(reopened)).toBe(schemaVersion + 1);

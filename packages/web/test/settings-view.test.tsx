@@ -663,7 +663,7 @@ describe('SettingsView', () => {
     expect(system.disabled).toBe(false);
   });
 
-  it('remembers the Tracker terminal colours', async () => {
+  it('remembers the Tabline terminal colours', async () => {
     render(
       <SettingsView
         projects={projects}
@@ -672,9 +672,9 @@ describe('SettingsView', () => {
         onTakeTour={takeTour}
       />,
     );
-    await userEvent.click(screen.getByRole('radio', { name: 'Tracker' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Tabline' }));
     expect(localStorage.getItem('tracker.terminalTheme')).toBe('tracker');
-    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tracker' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tabline' }).checked).toBe(true);
   });
 
   it('disables the system terminal colours and says why when no profile is found', () => {
@@ -690,7 +690,7 @@ describe('SettingsView', () => {
     const system = screen.getByRole<HTMLInputElement>('radio', { name: 'System terminal' });
     expect(system.disabled).toBe(true);
     expect(system.checked).toBe(false);
-    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tracker' }).checked).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tabline' }).checked).toBe(true);
     expect(within(group('Appearance')).getByText('No GNOME Terminal profile found')).toBeDefined();
   });
 

@@ -101,7 +101,7 @@ describe('signing the board in', () => {
     expect(verify?.body).toEqual({
       email: 'ann@example.com',
       code: '123456',
-      deviceName: `tracker board on ${hostname()}`,
+      deviceName: `Tabline on ${hostname()}`,
     });
     const account = await accountOf(board);
     expect(account).toMatchObject({

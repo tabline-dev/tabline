@@ -1,5 +1,7 @@
 # Contributing
 
+The product is called Tabline. Names that installs and data depend on keep the older `tracker`: the npm workspaces `@tracker/*`, `~/.tracker` and the `TRK_*` variables, the plugin id, the tmux socket and the database file. The command stays `trk`.
+
 ## Setup
 
 Node 24 or newer is required. The TypeScript in `core`, `server` and `cli` runs directly on Node without a build step; only the board in `packages/web` is built, with Vite.
@@ -48,7 +50,7 @@ Open the Vite page at http://localhost:5173, not at 127.0.0.1: that origin is th
 
 **Tests describe behaviour.** A test name is a sentence about what the system does (`keeps the existing card when the same session is seen again`). Write the failing test first, then the code. Tests use a real SQLite file in a temp directory; do not mock the database.
 
-**Errors.** Domain failures are classes in `packages/core/src/errors.ts` extending `TrackerError`. Every error `trk` prints starts with `trk: `. The CLI prints a domain or usage error's message and exits with 1; any other failure prints `trk: <first line>` and exits with 2, and `TRK_DEBUG=1` prints its stack. Hooks never fail: they log to `~/.tracker/errors.log` and exit 0, because a broken tracker must not break a Claude Code session.
+**Errors.** Domain failures are classes in `packages/core/src/errors.ts` extending `TrackerError`. Every error `trk` prints starts with `trk: `. The CLI prints a domain or usage error's message and exits with 1; any other failure prints `trk: <first line>` and exits with 2, and `TRK_DEBUG=1` prints its stack. Hooks never fail: they log to `~/.tracker/errors.log` and exit 0, because a broken Tabline must not break a Claude Code session.
 
 **Types.** Strict TypeScript with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Only erasable syntax (no enums, namespaces or constructor parameter properties), since Node runs the source directly. No `any`; read SQLite rows through `packages/core/src/columns.ts`.
 

@@ -7,7 +7,7 @@ export class TrackerError extends Error {
 
 export class DatabaseNewerThanThisTrk extends TrackerError {
   constructor() {
-    super('The tracker database is newer than this trk; restart trk board / update trk');
+    super('The Tabline database is newer than this trk; restart trk board / update trk');
   }
 }
 
@@ -206,7 +206,7 @@ export class SessionNotFound extends TrackerError {
   readonly sessionId: string;
 
   constructor(sessionId: string) {
-    super(`Session ${sessionId} is not known to the tracker`);
+    super(`Session ${sessionId} is not known to Tabline`);
     this.sessionId = sessionId;
   }
 }

@@ -7,6 +7,12 @@ describe('SignInNotice', () => {
     render(<SignInNotice />);
     expect(screen.getByRole('alert').textContent).toContain('link printed by trk board');
   });
+
+  it('heads the notice with the Tabline mark and name', () => {
+    render(<SignInNotice />);
+    const heading = screen.getByRole('heading', { level: 1, name: 'Tabline' });
+    expect(heading.querySelector('svg')).not.toBeNull();
+  });
 });
 
 describe('NotPairedNotice', () => {

@@ -33,7 +33,7 @@ function localClock(iso: string, now: Date): string {
 }
 
 export const manualPauseReason =
-  'This session is paused from the tracker board. Stop working now and wait; ' +
+  'This session is paused from the Tabline board. Stop working now and wait; ' +
   'the user resumes you from the board or with their next prompt.';
 
 function usageAt(limit: UsageLimit): string {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { claimDevice } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { deviceNameOf } from '../device-name.ts';
+import { ProductLogo } from './ProductLogo.tsx';
 
 export interface PairPageProps {
   readonly code: string;
@@ -25,7 +26,7 @@ export function PairPage({ code, userAgent, repairing = false, onPaired }: PairP
   const { error, pending, perform } = useAction();
   return (
     <main className="pair-page">
-      <h1 className="logo">tracker</h1>
+      <ProductLogo />
       <form
         className="pair-form"
         onSubmit={(event) => {

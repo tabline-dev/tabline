@@ -65,7 +65,7 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
   const stored = (): StoredAccount => accountForCloud(readAccountFile(home), env);
   const cloudUrl = (): string => cloudUrlOf(env, readAccountFile(home));
   const deviceName = (): string =>
-    env['TRK_DEVICE_NAME']?.trim().slice(0, 100) || `tracker board on ${options.hostname}`;
+    env['TRK_DEVICE_NAME']?.trim().slice(0, 100) || `Tabline on ${options.hostname}`;
   const configuredKey = (): string | null => cloudPublicKeyOf(env, readAccountFile(home));
 
   const call = async (

@@ -225,7 +225,7 @@ export function SessionsView({
         </>
       )}
       <main className="editor">
-        <h1 className="visually-hidden">tracker</h1>
+        <h1 className="visually-hidden">Tabline</h1>
         {phone ? (
           active === null && (
             <div className="phone-header">

@@ -58,7 +58,7 @@ describe('a database upgraded by a newer trk while the board runs', () => {
     expect(await server.api('GET', '/api/cards')).toEqual({
       status: 503,
       body: {
-        error: 'The tracker database is newer than this trk; restart trk board / update trk',
+        error: 'The Tabline database is newer than this trk; restart trk board / update trk',
         reason: 'database-newer',
       },
     });

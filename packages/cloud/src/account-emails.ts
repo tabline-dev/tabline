@@ -12,7 +12,7 @@ export function russianDateOf(time: number): string {
 }
 
 export function serviceNameOf(months: number): string {
-  return `Tracker Pro, ${String(months)} мес.`;
+  return `Tabline Pro, ${String(months)} мес.`;
 }
 
 export function paymentReceivedMessage(
@@ -26,13 +26,13 @@ export function paymentReceivedMessage(
     `Pro действует до ${russianDateOf(proUntil)}.`,
     ...(receiptComing ? ['Чек придёт отдельным письмом.'] : []),
   ];
-  return { to, subject: 'Оплата Tracker Pro получена', text: lines.join('\n') };
+  return { to, subject: 'Оплата Tabline Pro получена', text: lines.join('\n') };
 }
 
 export function receiptMessage(to: string, months: number, receiptUrl: string): MailMessage {
   return {
     to,
-    subject: 'Чек за Tracker Pro',
+    subject: 'Чек за Tabline Pro',
     text: `Чек за ${serviceNameOf(months)}: ${receiptUrl}`,
   };
 }
@@ -40,15 +40,15 @@ export function receiptMessage(to: string, months: number, receiptUrl: string): 
 export function proEndsSoonMessage(to: string, proUntil: number): MailMessage {
   return {
     to,
-    subject: 'Tracker Pro закончится через 3 дня',
-    text: `Tracker Pro закончится ${russianDateOf(proUntil)}. Продлить его можно в Tracker, во вкладке Profile.`,
+    subject: 'Tabline Pro закончится через 3 дня',
+    text: `Tabline Pro закончится ${russianDateOf(proUntil)}. Продлить его можно в Tabline, во вкладке Profile.`,
   };
 }
 
 export function proEndedMessage(to: string): MailMessage {
   return {
     to,
-    subject: 'Tracker Pro закончился',
-    text: 'Tracker Pro закончился. Продлить его можно в Tracker, во вкладке Profile.',
+    subject: 'Tabline Pro закончился',
+    text: 'Tabline Pro закончился. Продлить его можно в Tabline, во вкладке Profile.',
   };
 }

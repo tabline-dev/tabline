@@ -78,7 +78,7 @@ export function WelcomeDialog({ onTakeTour, onClose }: WelcomeDialogProps) {
     <dialog {...dialogProps} className="picker welcome" aria-labelledby={titleId}>
       <div className="picker-body welcome-body">
         <h2 className="welcome-title" id={titleId}>
-          Welcome to tracker
+          Welcome to Tabline
         </h2>
         <p className="welcome-pitch">
           Run Claude Code sessions side by side, each with a card for its plan and notes. The tour
