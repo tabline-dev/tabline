@@ -10,6 +10,7 @@ import { messageOf, useAction } from '../api/use-action.ts';
 import { proxyFieldText, proxyRequestOf } from '../workbench/proxy-field.ts';
 import { ProxyCheckButton } from './ProxyCheckButton.tsx';
 import { noProxyPlaceholder, proxyUrlPlaceholder } from './ProxySetting.tsx';
+import { SessionSettingsSection } from './SessionSettingsSection.tsx';
 
 export const proxyAppliesAfterRestart = 'Applies after restart';
 
@@ -44,11 +45,15 @@ function ProxyChoices({
     custom: 'Custom',
   };
   return (
-    <div className="session-proxy-choices" role="radiogroup" aria-label="Proxy of this session">
+    <div className="session-options" role="radiogroup" aria-label="Proxy of this session">
       {(['board-default', 'off', 'custom'] as const).map((kind) => (
-        <label key={kind} className="session-proxy-choice">
+        <label key={kind} className="session-row session-option-row">
+          <span className="session-row-text">
+            <span className="session-row-label">{labels[kind]}</span>
+          </span>
           <input
             type="radio"
+            className="session-option-radio"
             name={name}
             checked={chosen === kind}
             disabled={disabled}
@@ -56,7 +61,6 @@ function ProxyChoices({
               onChoose(kind);
             }}
           />
-          {labels[kind]}
         </label>
       ))}
     </div>
@@ -169,15 +173,13 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
       current = false;
     };
   }, [sessionId]);
-  const heading = <p className="session-settings-heading">Proxy</p>;
   if (loadError !== null) {
     return (
-      <section className="session-proxy" aria-label="Proxy">
-        {heading}
+      <SessionSettingsSection title="Proxy">
         <p role="alert" className="error">
           {loadError}
         </p>
-      </section>
+      </SessionSettingsSection>
     );
   }
   if (proxy === null || chosen === null) return null;
@@ -196,8 +198,7 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
   const error = save.error ?? restart.error;
   const status = proxy.status;
   return (
-    <section className="session-proxy" aria-label="Proxy">
-      {heading}
+    <SessionSettingsSection title="Proxy">
       {status?.matchesSaved === true && <RunningProxyLine status={status} />}
       {status?.matchesSaved === false && (
         <div className="session-proxy-restart">
@@ -239,6 +240,6 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
           {error}
         </p>
       )}
-    </section>
+    </SessionSettingsSection>
   );
 }

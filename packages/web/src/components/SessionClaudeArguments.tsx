@@ -2,6 +2,7 @@ import { formatClaudeArguments, parseClaudeArguments } from '@tracker/core/claud
 import { useId, useState } from 'react';
 import { setSessionClaudeArgs } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { SessionSettingsSection } from './SessionSettingsSection.tsx';
 
 export const claudeArgumentsTakeEffect =
   'Applies the next time the session starts (Restart / Resume).';
@@ -24,6 +25,7 @@ export function SessionClaudeArguments({ sessionId, claudeArgs }: SessionClaudeA
   const { error, pending, perform } = useAction();
   const hintId = useId();
   const problemId = useId();
+  const titleId = useId();
   if (shownStored !== stored) {
     setShownStored(stored);
     setDraft(stored);
@@ -36,45 +38,46 @@ export function SessionClaudeArguments({ sessionId, claudeArgs }: SessionClaudeA
     perform(() => setSessionClaudeArgs(sessionId, args));
   };
   return (
-    <div className="session-arguments">
-      <label className="session-arguments-field">
-        Claude arguments
-        <input
-          value={draft}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          placeholder="--model opus --permission-mode plan"
-          aria-invalid={!reading.ok}
-          aria-describedby={reading.ok ? hintId : `${problemId} ${hintId}`}
-          onChange={(event) => {
-            setDraft(event.target.value);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
-            event.preventDefault();
-            save();
-          }}
-        />
-      </label>
+    <SessionSettingsSection title="Claude arguments" titleId={titleId}>
+      <input
+        className="session-arguments-input"
+        value={draft}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        placeholder="--model opus --permission-mode plan"
+        aria-labelledby={titleId}
+        aria-invalid={!reading.ok}
+        aria-describedby={reading.ok ? hintId : `${problemId} ${hintId}`}
+        onChange={(event) => {
+          setDraft(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          save();
+        }}
+      />
       {!reading.ok && (
         <p id={problemId} className="error">
           {reading.error}
         </p>
       )}
-      <button type="button" disabled={!reading.ok || !changed || pending} onClick={save}>
-        Save arguments
-      </button>
-      <p id={hintId} className="session-settings-hint">
-        {claudeArgs === null
-          ? `${unknownClaudeArguments} ${claudeArgumentsTakeEffect}`
-          : claudeArgumentsTakeEffect}
-      </p>
+      <div className="session-settings-footer">
+        <p id={hintId} className="session-settings-hint">
+          {claudeArgs === null
+            ? `${unknownClaudeArguments} ${claudeArgumentsTakeEffect}`
+            : claudeArgumentsTakeEffect}
+        </p>
+        <button type="button" disabled={!reading.ok || !changed || pending} onClick={save}>
+          Save arguments
+        </button>
+      </div>
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </div>
+    </SessionSettingsSection>
   );
 }

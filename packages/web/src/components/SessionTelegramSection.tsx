@@ -9,6 +9,7 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { remoteHashOf } from '../workbench/view.ts';
+import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
 
 export const instructionsTakeEffect = 'Takes effect the next time the session starts.';
@@ -124,33 +125,29 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
       current = false;
     };
   }, [sessionId]);
-  const heading = <p className="session-settings-heading">Telegram</p>;
   if (loadError !== null) {
     return (
-      <section className="session-telegram" aria-label="Telegram">
-        {heading}
+      <SessionSettingsSection title="Telegram">
         <p role="alert" className="error">
           {loadError}
         </p>
-      </section>
+      </SessionSettingsSection>
     );
   }
   if (accountState === null || telegram === null) return null;
   const signedIn = accountState === 'signed-in';
   if (!signedIn && telegram.bot === null) {
     return (
-      <section className="session-telegram" aria-label="Telegram">
-        {heading}
+      <SessionSettingsSection title="Telegram">
         <SignInForBots />
-      </section>
+      </SessionSettingsSection>
     );
   }
   if (telegram.ownBot) {
     return (
-      <section className="session-telegram" aria-label="Telegram">
-        {heading}
+      <SessionSettingsSection title="Telegram">
         <p className="session-settings-hint">{ownBotLine}</p>
-      </section>
+      </SessionSettingsSection>
     );
   }
   const { bot } = telegram;
@@ -165,17 +162,19 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   };
   const offersButton = bot !== null || telegram.connectable;
   return (
-    <section className="session-telegram" aria-label="Telegram">
-      {heading}
+    <SessionSettingsSection title="Telegram">
       {!signedIn && <SignInForBots />}
-      <div className="session-telegram-bot">
-        {bot === null ? (
-          <span>No bot</span>
-        ) : (
-          <a href={`https://t.me/${bot.username}`} target="_blank" rel="noreferrer">
-            @{bot.username}
-          </a>
-        )}
+      <SessionRow
+        label={
+          bot === null ? (
+            'No bot'
+          ) : (
+            <a href={`https://t.me/${bot.username}`} target="_blank" rel="noreferrer">
+              @{bot.username}
+            </a>
+          )
+        }
+      >
         {offersButton && (
           <button
             type="button"
@@ -187,7 +186,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
             {bot === null ? 'Connect bot' : 'Disconnect bot'}
           </button>
         )}
-      </div>
+      </SessionRow>
       {confirming !== null && (
         <fieldset className="session-settings-confirm">
           <legend className="session-settings-heading">
@@ -224,6 +223,6 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           onSaved={setTelegram}
         />
       )}
-    </section>
+    </SessionSettingsSection>
   );
 }

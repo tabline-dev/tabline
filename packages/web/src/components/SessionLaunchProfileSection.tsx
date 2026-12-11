@@ -7,6 +7,7 @@ import {
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { proxyAppliesAfterRestart } from './SessionProxySection.tsx';
+import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 
 export interface SessionLaunchProfileSectionProps {
   readonly sessionId: string;
@@ -37,8 +38,7 @@ export function SessionLaunchProfileSection({ sessionId }: SessionLaunchProfileS
   if (profile.profiles.length === 0 && profile.profileId === null) return null;
   const error = save.error ?? restart.error;
   return (
-    <section className="session-proxy" aria-label="Launch profile">
-      <p className="session-settings-heading">Launch profile</p>
+    <SessionSettingsSection title="Launch profile">
       {profile.appliesAfterRestart && (
         <div className="session-proxy-restart">
           <span className="session-settings-hint">{proxyAppliesAfterRestart}</span>
@@ -56,33 +56,35 @@ export function SessionLaunchProfileSection({ sessionId }: SessionLaunchProfileS
           </button>
         </div>
       )}
-      <select
-        className="session-launch-profile"
-        aria-label="Launch profile"
-        value={profile.profileId === null ? '' : String(profile.profileId)}
-        disabled={save.pending || restart.pending}
-        onChange={(event) => {
-          const chosen = event.target.value === '' ? null : Number(event.target.value);
-          save.perform(async () => {
-            setLoaded({
-              sessionId,
-              profile: await saveSessionLaunchProfile(sessionId, chosen),
+      <SessionRow label="Profile">
+        <select
+          className="session-launch-profile"
+          aria-label="Launch profile"
+          value={profile.profileId === null ? '' : String(profile.profileId)}
+          disabled={save.pending || restart.pending}
+          onChange={(event) => {
+            const chosen = event.target.value === '' ? null : Number(event.target.value);
+            save.perform(async () => {
+              setLoaded({
+                sessionId,
+                profile: await saveSessionLaunchProfile(sessionId, chosen),
+              });
             });
-          });
-        }}
-      >
-        <option value="">Default (claude)</option>
-        {profile.profiles.map((choice) => (
-          <option key={choice.id} value={String(choice.id)}>
-            {choice.name}
-          </option>
-        ))}
-      </select>
+          }}
+        >
+          <option value="">Default (claude)</option>
+          {profile.profiles.map((choice) => (
+            <option key={choice.id} value={String(choice.id)}>
+              {choice.name}
+            </option>
+          ))}
+        </select>
+      </SessionRow>
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </section>
+    </SessionSettingsSection>
   );
 }

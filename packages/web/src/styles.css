@@ -5942,7 +5942,9 @@ button.compose-send-outline:focus-visible {
   text-align: left;
   display: grid;
   gap: 12px;
-  width: 18rem;
+  width: 20rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -5999,23 +6001,12 @@ button.compose-send-outline:focus-visible {
   width: 4.5rem;
 }
 
-.session-arguments {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
 .session-arguments-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   align-self: stretch;
   font-size: 0.875rem;
-}
-
-.session-arguments .error {
-  margin: 0;
 }
 
 .session-settings-hint {
@@ -6091,17 +6082,117 @@ button.compose-send-outline:focus-visible {
   }
 }
 
+.session-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--text) 3%, var(--surface));
+}
+
+.session-settings-section-title {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.session-settings-section .error {
+  margin: 0;
+}
+
+.session-settings-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.session-settings-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-settings-footer > button {
+  align-self: flex-end;
+}
+
+.session-arguments-input {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.session-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.session-option-row {
+  cursor: pointer;
+}
+
+.session-option-row .session-row-label {
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.session-option-radio {
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  margin: 0 9px 0 0;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 80%, transparent);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.session-option-radio:checked {
+  border-color: var(--accent);
+  background: radial-gradient(circle, var(--accent) 0 4px, transparent 4.5px);
+}
+
+.session-option-radio:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.session-option-radio:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .session-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  min-height: 32px;
 }
 
 .session-row-text {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
+}
+
+.session-row > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.session-row-label a {
+  overflow-wrap: anywhere;
 }
 
 .session-row-label {
@@ -6237,21 +6328,6 @@ button.compose-send-outline:focus-visible {
 
 .card-editor-heading > .session-icon + * {
   min-width: 0;
-}
-
-.session-telegram {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.session-telegram-bot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 
 .session-telegram-instructions {
@@ -7314,29 +7390,6 @@ button.compose-send-outline:focus-visible {
   }
 }
 
-.session-proxy {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.session-proxy-choices {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.875rem;
-}
-
-.session-proxy-choice {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
 .session-proxy-custom {
   display: flex;
   flex-direction: column;
@@ -7530,8 +7583,9 @@ button.compose-send-outline:focus-visible {
 }
 
 .session-launch-profile {
-  align-self: flex-start;
-  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
 }
 
 .button-danger {

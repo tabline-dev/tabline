@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { SessionIconPage } from './SessionIconPage.tsx';
+import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
 import { SheetBar } from './SheetBar.tsx';
 
@@ -66,7 +67,9 @@ function placeUnderAnchor(popup: HTMLElement, toggle: HTMLElement): void {
   const anchorBox = anchor.getBoundingClientRect();
   const toggleBox = toggle.getBoundingClientRect();
   const widest = window.innerWidth - popup.offsetWidth - viewportMargin;
-  popup.style.top = `${String(Math.max(anchorBox.bottom, toggleBox.bottom) + popupGap)}px`;
+  const top = Math.max(anchorBox.bottom, toggleBox.bottom) + popupGap;
+  popup.style.top = `${String(top)}px`;
+  popup.style.maxHeight = `${String(window.innerHeight - top - viewportMargin)}px`;
   popup.style.left = `${String(Math.max(viewportMargin, Math.min(anchorBox.left, widest)))}px`;
 }
 
@@ -191,136 +194,140 @@ export function SessionSettings({
               ) : (
                 <p className="session-settings-heading">Session settings</p>
               )}
-              <SessionSwitchRow
-                label="Auto-send"
-                description="Send new steps automatically"
-                checked={autoSend}
-                onChange={onAutoSendChange}
-              />
-              <SessionSwitchRow
-                label="Pause when usage reaches"
-                checked={pauseOn}
-                onChange={(checked) => {
-                  setProblem(null);
-                  onPauseAtPercentChange(
-                    checked ? (thresholdOf(draft) ?? defaultPauseAtPercent) : null,
-                  );
-                }}
-              >
-                <span className="session-settings-threshold">
-                  <input
-                    type="number"
-                    aria-label="Pause threshold"
-                    min={lowestPauseAtPercent}
-                    max={highestPauseAtPercent}
-                    step={1}
-                    value={draft}
-                    disabled={!pauseOn}
-                    aria-invalid={problem !== null}
-                    aria-describedby={problem === null ? hintId : `${problemId} ${hintId}`}
-                    onChange={(event) => {
-                      setDraft(event.target.value);
-                    }}
-                    onBlur={commitDraft}
-                    onKeyDown={(event) => {
-                      if (event.key !== 'Enter') return;
-                      event.preventDefault();
-                      commitDraft();
-                    }}
-                  />
-                  %
-                </span>
-              </SessionSwitchRow>
-              {problem !== null && (
-                <p id={problemId} role="alert" className="error">
-                  {problem}
-                </p>
-              )}
-              <p id={hintId} className="session-settings-hint">
-                The session stops working when the 5-hour or 7-day usage reaches this share, and the
-                board resumes it after the reset.
-              </p>
-              <button
-                type="button"
-                disabled={!pausable}
-                title="Interrupt the session and pause it"
-                {...(pausable ? {} : { 'aria-describedby': pauseReasonId })}
-                onClick={() => {
-                  closeAndRefocus();
-                  onPauseNow();
-                }}
-              >
-                Pause now
-              </button>
-              {!pausable && (
-                <p id={pauseReasonId} className="session-settings-hint">
-                  Pause now needs a running session.
-                </p>
-              )}
-              <button
-                ref={endButton}
-                type="button"
-                disabled={!endable}
-                title="Exit Claude Code in this session"
-                aria-expanded={confirmingEnd}
-                {...(endable ? {} : { 'aria-describedby': endReasonId })}
-                onClick={() => {
-                  setConfirmingEnd(true);
-                }}
-              >
-                End session
-              </button>
-              {!endable && (
-                <p id={endReasonId} className="session-settings-hint">
-                  End session needs a running session.
-                </p>
-              )}
-              {confirmingEnd && (
-                <fieldset className="session-settings-confirm">
-                  <legend className="session-settings-heading">End the session?</legend>
-                  <p className="session-settings-hint">
-                    Claude Code exits, stopping a turn in progress. Resume brings the session back
-                    with the same arguments.
+              <SessionSettingsSection title="Automation">
+                <SessionSwitchRow
+                  label="Auto-send"
+                  description="Send new steps automatically"
+                  checked={autoSend}
+                  onChange={onAutoSendChange}
+                />
+                <SessionSwitchRow
+                  label="Pause when usage reaches"
+                  checked={pauseOn}
+                  onChange={(checked) => {
+                    setProblem(null);
+                    onPauseAtPercentChange(
+                      checked ? (thresholdOf(draft) ?? defaultPauseAtPercent) : null,
+                    );
+                  }}
+                />
+                <SessionRow label="Usage share">
+                  <span className="session-settings-threshold">
+                    <input
+                      type="number"
+                      aria-label="Pause threshold"
+                      min={lowestPauseAtPercent}
+                      max={highestPauseAtPercent}
+                      step={1}
+                      value={draft}
+                      disabled={!pauseOn}
+                      aria-invalid={problem !== null}
+                      aria-describedby={problem === null ? hintId : `${problemId} ${hintId}`}
+                      onChange={(event) => {
+                        setDraft(event.target.value);
+                      }}
+                      onBlur={commitDraft}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return;
+                        event.preventDefault();
+                        commitDraft();
+                      }}
+                    />
+                    %
+                  </span>
+                </SessionRow>
+                {problem !== null && (
+                  <p id={problemId} role="alert" className="error">
+                    {problem}
                   </p>
+                )}
+                <p id={hintId} className="session-settings-hint">
+                  The session stops working when the 5-hour or 7-day usage reaches this share, and
+                  the board resumes it after the reset.
+                </p>
+              </SessionSettingsSection>
+              <SessionSettingsSection title="Session">
+                {onIconChange !== null && (
+                  <SessionRow label="Icon">
+                    <button
+                      ref={changeIcon}
+                      type="button"
+                      className="session-icon-change"
+                      aria-label="Change icon"
+                      onClick={() => {
+                        setIconPageOpen(true);
+                      }}
+                    >
+                      {icon ?? 'None'}
+                    </button>
+                  </SessionRow>
+                )}
+                <div className="session-settings-actions">
                   <button
                     type="button"
+                    disabled={!pausable}
+                    title="Interrupt the session and pause it"
+                    {...(pausable ? {} : { 'aria-describedby': pauseReasonId })}
                     onClick={() => {
                       closeAndRefocus();
-                      onEndSession();
+                      onPauseNow();
                     }}
                   >
-                    Yes, end session
+                    Pause now
                   </button>
                   <button
-                    ref={cancelEnd}
+                    ref={endButton}
                     type="button"
+                    disabled={!endable}
+                    title="Exit Claude Code in this session"
+                    aria-expanded={confirmingEnd}
+                    {...(endable ? {} : { 'aria-describedby': endReasonId })}
                     onClick={() => {
-                      endButton.current?.focus();
-                      setConfirmingEnd(false);
+                      setConfirmingEnd(true);
                     }}
                   >
-                    Cancel
-                  </button>
-                </fieldset>
-              )}
-              {onIconChange !== null && (
-                <div className="session-row">
-                  <span className="session-row-text">
-                    <span className="session-row-label">Icon</span>
-                  </span>
-                  <button
-                    ref={changeIcon}
-                    type="button"
-                    className="session-icon-change"
-                    aria-label="Change icon"
-                    onClick={() => {
-                      setIconPageOpen(true);
-                    }}
-                  >
-                    {icon ?? 'None'}
+                    End session
                   </button>
                 </div>
-              )}
+                {!pausable && (
+                  <p id={pauseReasonId} className="session-settings-hint">
+                    Pause now needs a running session.
+                  </p>
+                )}
+                {!endable && (
+                  <p id={endReasonId} className="session-settings-hint">
+                    End session needs a running session.
+                  </p>
+                )}
+                {confirmingEnd && (
+                  <fieldset className="session-settings-confirm">
+                    <legend className="session-settings-heading">End the session?</legend>
+                    <p className="session-settings-hint">
+                      Claude Code exits, stopping a turn in progress. Resume brings the session back
+                      with the same arguments.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAndRefocus();
+                        onEndSession();
+                      }}
+                    >
+                      Yes, end session
+                    </button>
+                    <button
+                      ref={cancelEnd}
+                      type="button"
+                      onClick={() => {
+                        endButton.current?.focus();
+                        setConfirmingEnd(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </fieldset>
+                )}
+              </SessionSettingsSection>
               {children}
             </div>
             {onIconChange !== null && (
