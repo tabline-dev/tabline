@@ -1921,6 +1921,10 @@ label.setting-text {
   .device-dialog .picker-body {
     max-height: min(84vh, 760px);
   }
+
+  .picker.sign-out-dialog {
+    width: min(440px, calc(100vw - 32px));
+  }
 }
 
 .device-dialog-title {
@@ -4702,19 +4706,6 @@ button.session-file-row:focus-visible {
   overflow: hidden;
 }
 
-.picker.sign-out-dialog {
-  width: min(420px, calc(100vw - 32px));
-}
-
-.sign-out-dialog .picker-body {
-  gap: 12px;
-  padding: 20px;
-}
-
-.sign-out-dialog p {
-  margin: 0;
-}
-
 .picker-new-session + .picker-body {
   border-top-left-radius: 0;
 }
@@ -6089,6 +6080,7 @@ button.session-file-row:focus-visible {
 
   .activity-sign-out {
     position: relative;
+    flex: 0 0 44px;
   }
 
   .activity-label {

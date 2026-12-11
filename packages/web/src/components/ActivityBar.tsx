@@ -136,11 +136,6 @@ export function ActivityBar({
             <path d="M10 8l-4 4 4 4" />
             <path d="M6 12h9.5" />
           </ActivityIcon>
-          {phone && (
-            <span className="activity-label" aria-hidden="true">
-              Sign out
-            </span>
-          )}
         </button>
       )}
     </nav>
