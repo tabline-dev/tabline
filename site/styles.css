@@ -379,67 +379,24 @@ h2 {
   font-size: 14px;
 }
 
-.compare-side .window {
-  height: 440px;
+.compare-clips {
+  position: relative;
+  grid-template-columns: minmax(0, 380fr) minmax(0, 960fr);
+  gap: 20px;
+  margin-inline: min(0px, calc((min(100vw - 2 * var(--gutter), 1360px) - 100%) / -2));
 }
 
-.compare-side img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top left;
+.compare-frame {
+  border: 0;
+  box-shadow: 0 0 0 1px var(--line-strong);
 }
 
-.chat-mock {
-  display: flex;
-  flex-direction: column;
-  font-family: var(--mono);
-  font-size: 13px;
+.compare-before {
+  aspect-ratio: 380 / 560;
 }
 
-.mock-tabs {
-  display: flex;
-  overflow: hidden;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
-}
-
-.mock-tabs span {
-  flex: 0 0 auto;
-  padding: 9px 12px;
-  border-right: 1px solid var(--line);
-  color: var(--faint);
-  font-size: 12px;
-}
-
-.mock-tabs span.on {
-  background: var(--sunk);
-  color: var(--text);
-}
-
-.mock-terminal {
-  overflow: hidden;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 20px;
-  line-height: 1.5;
-  white-space: pre;
-}
-
-.mock-terminal .faded {
-  color: #4f4f4b;
-}
-
-.mock-terminal .ask {
-  margin-top: 10px;
-  color: var(--text);
-}
-
-.mock-terminal .lost {
-  color: var(--waiting);
+.compare-after {
+  aspect-ratio: 960 / 560;
 }
 
 .split {
@@ -1504,8 +1461,18 @@ h2 {
     grid-template-columns: 1fr;
   }
 
-  .compare-side .window {
-    height: 340px;
+  .compare-clips {
+    grid-template-columns: 1fr;
+    gap: 32px;
+    margin-inline: 0;
+  }
+
+  .compare-after {
+    aspect-ratio: 700 / 560;
+  }
+
+  .compare-after .clip-video {
+    object-position: left top;
   }
 
   .split {
