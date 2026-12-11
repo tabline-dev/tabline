@@ -106,55 +106,33 @@
 <section class="block" id="features" aria-labelledby="flow-title">
   <div class="wrap">
     <div class="heading">
-      <h2 id="flow-title">Write steps. Send. Get a report.</h2>
-      <p class="lead">Steps go to one or more sessions. Each session checks off its step and writes a report on the card.</p>
+      <h2 id="flow-title">Write a step. Send it. Get a report.</h2>
+      <p class="lead">You add a step on the card and send it to a session. The session marks the step done and leaves a note.</p>
     </div>
-    <ol class="flow">
-      <li>
-        <div class="window flow-shot"><img src="assets/shots/plan-typing.webp" width="1018" height="880" loading="lazy" decoding="async" alt="A new step being typed into the plan: Check the mobile menu."></div>
-        <h3><span class="flow-number">1</span>Write the steps</h3>
-        <p>Type or dictate them on the card.</p>
-      </li>
-      <li>
-        <div class="window flow-shot"><img src="assets/shots/terminal-step.webp" width="1018" height="880" loading="lazy" decoding="async" alt="The session terminal receives step 4 of the card, edits Pricing.astro and runs the build."></div>
-        <h3><span class="flow-number">2</span>Send to a session</h3>
-        <p>One step or several, to one session or more.</p>
-      </li>
-      <li>
-        <div class="window flow-shot"><img src="assets/shots/notes-files.webp" width="1018" height="564" loading="lazy" decoding="async" alt="Notes and files on the card: your note, the session report that the header is done, and the files the session changed."></div>
-        <h3><span class="flow-number">3</span>It reports back</h3>
-        <p>The session checks the step and leaves a note.</p>
-      </li>
-    </ol>
-  </div>
-</section>
-
-<section class="block" aria-labelledby="status-title">
-  <div class="wrap split">
-    <div class="split-copy">
-      <h2 id="status-title">See every step as it moves.</h2>
-      <p class="lead">Queued, in progress, done or paused. Hover a step to see how long it has been running.</p>
-      <div class="live-row" aria-hidden="true">
-        <span class="live-icon">
-          <span class="live-queued"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
-          <span class="live-working"></span>
-          <span class="live-done"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor"/><path d="M4.5 8.2l2.3 2.3 4.7-4.8" fill="none" stroke="#161615" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-        </span>
-        <span class="live-number">4</span>
-        <span class="live-text">Write the pricing block</span>
-        <span class="live-state"><span class="live-queued">queued</span><span class="live-working">in progress</span><span class="live-done">done 17:42</span></span>
-      </div>
-      <ul class="legend" aria-label="Step states">
-        <li><span class="dot dot-waiting"></span>Queued</li>
-        <li><span class="dot dot-working"></span>In progress</li>
-        <li><span class="dot dot-asking"></span>Needs you</li>
-        <li><span class="dot dot-paused"></span>Paused</li>
-        <li><span class="dot dot-done"></span>Done</li>
+    <div class="clip" data-clip>
+      <figure class="window clip-frame clip-crop">
+        <video class="clip-video" autoplay muted loop playsinline preload="none" poster="assets/video/flow-poster.webp" width="2560" height="1600" aria-label="Recording of the board: a step is typed into the Landing page plan, sent to the session, queued, then in progress while the terminal shows the session working. Hovering the step shows how long it has run. The step is checked and the session's note appears on the card.">
+          <source data-src="assets/video/flow.mp4" type="video/mp4">
+          <source data-src="assets/video/flow.webm" type="video/webm">
+        </video>
+        <button class="clip-play" type="button" hidden>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg>
+          <span>Play</span>
+        </button>
+      </figure>
+      <ol class="clip-steps">
+        <li data-from="0"><button type="button" data-seek="0"><span class="clip-number">1</span><span class="clip-label"><b class="clip-title">Write</b><span>Add a step on the card.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
+        <li data-from="4.6"><button type="button" data-seek="4.6"><span class="clip-number">2</span><span class="clip-label"><b class="clip-title">Send</b><span>The session takes it and works.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
+        <li data-from="11.6"><button type="button" data-seek="11.6"><span class="clip-number">3</span><span class="clip-label"><b class="clip-title">Report</b><span>The step is checked, a note appears.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
+      </ol>
+      <ul class="legend legend-states" aria-label="Step states">
+        <li><span class="state-icon state-queued" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Queued</li>
+        <li><span class="state-icon state-working" aria-hidden="true"></span>In progress</li>
+        <li><span class="state-icon state-asking" aria-hidden="true">?</span>Needs you</li>
+        <li><span class="state-icon state-paused" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>Paused</li>
+        <li><span class="state-icon state-done" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="currentColor"/><path d="M4.5 8.2l2.3 2.3 4.7-4.8" fill="none" stroke="#161615" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Done</li>
       </ul>
     </div>
-    <figure class="window split-shot">
-      <img src="assets/shots/plan-tooltip.webp" width="1018" height="880" loading="lazy" decoding="async" alt="Hovering step 4 shows: in work 12 minutes, session working, last activity just now, 2 queued and 3 open in Main.">
-    </figure>
   </div>
 </section>
 
@@ -174,49 +152,55 @@
 </section>
 
 <section class="block" aria-labelledby="phone-title">
-  <div class="wrap split split-phone">
-    <div class="split-copy">
+  <div class="wrap">
+    <div class="heading">
       <h2 id="phone-title">Your sessions, from your phone.</h2>
-      <p class="lead">Open the board through a relay, pair a phone by QR code, or message a session's Telegram bot.</p>
-      <ul class="points">
-        <li>
-          <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="11" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="11" width="5.5" height="5.5" rx="1"/><path d="M11 11h2.2v2.2H11zM14.3 14.3h2.2v2.2h-2.2z"/></svg>
-          <div><strong>Pair by QR</strong><span>Scan once, the phone opens your board.</span></div>
-        </li>
-        <li>
-          <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="9" r="7.2"/><path d="M1.8 9h14.4M9 1.8c2.8 3 2.8 11.4 0 14.4M9 1.8c-2.8 3-2.8 11.4 0 14.4"/></svg>
-          <div><strong>Your own relay, free</strong><span>Deploy it from the board. A hosted relay is planned.</span></div>
-        </li>
-        <li>
-          <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8.2L16.2 2.2l-2.6 13.4-4.2-3.6-2.6 2.6v-4l6.4-5.8"/></svg>
-          <div><strong>A bot per session</strong><span>Write in Telegram, the session answers.</span></div>
-        </li>
-      </ul>
-      <figure class="window bot-shot">
-        <img src="assets/shots/bot-picker.webp" width="1120" height="1082" loading="lazy" decoding="async" alt="Choose a bot: this session's bot, bots of two other sessions, one reserved and two free.">
-      </figure>
+      <p class="lead">Start a session and the board gives it a Telegram bot. Write to the bot, the session answers and updates the card.</p>
     </div>
-    <div class="phones">
-      <figure class="phone">
-        <img src="assets/shots/mobile-board.webp" width="780" height="1688" loading="lazy" decoding="async" alt="The board on a phone: the Landing page plan with step 4 in progress.">
+    <div class="clip clip-phone" data-clip>
+      <figure class="window clip-frame">
+        <video class="clip-video" autoplay muted loop playsinline preload="none" poster="assets/video/phone-poster.webp" width="2560" height="1600" aria-label="Recording of the board: a new session named Landing page starts in ~/Projects/site. The launch steps show preparing a Telegram bot, creating it in BotFather, opening the bot chat and starting Claude Code. The session drafts six steps, then a message from Telegram adds step 7, Check the mobile menu.">
+          <source data-src="assets/video/phone.mp4" type="video/mp4">
+          <source data-src="assets/video/phone.webm" type="video/webm">
+        </video>
+        <button class="clip-play" type="button" hidden>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg>
+          <span>Play</span>
+        </button>
       </figure>
-      <figure class="phone telegram" role="img" aria-label="A Telegram chat with the landing page session's bot. You add a step and ask how the pricing block is going; the bot confirms and reports.">
-        <div class="tg-bar">
+      <div class="link" aria-hidden="true" data-on="5.1" data-live="8">
+        <span class="link-line"><i data-at="12.1" class="link-pulse link-pulse-in"></i><i data-at="13.2" class="link-pulse link-pulse-out"></i></span>
+        <span class="link-badge"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.8 8.2L16.2 2.2l-2.6 13.4-4.2-3.6-2.6 2.6v-4l6.4-5.8"/></svg></span>
+      </div>
+      <figure class="phone telegram" role="img" aria-label="Telegram chat with the Landing page bot. The bot says: Ready. Connected to session Landing page. Folder ~/Projects/site. Write here to talk to the session. You write: add a step: check the mobile menu. The bot answers: Added as step 7.">
+        <div class="tg-bar" data-on="6.7">
           <span class="tg-back" aria-hidden="true">‹</span>
           <span class="tg-avatar" aria-hidden="true">L</span>
-          <span class="tg-title"><b>Landing page</b><small>bot</small></span>
+          <span class="tg-title"><b>Landing page</b><small><span class="tg-wait">connecting…</span><span class="tg-ready">bot</span></small></span>
         </div>
         <div class="tg-chat">
-          <p class="tg-day">Today</p>
-          <p class="tg-out">Add a step: check the mobile menu<small>17:14</small></p>
-          <p class="tg-in">Added as step 8 on Landing page.<small>17:14</small></p>
-          <p class="tg-out">How is the pricing block going?<small>17:38</small></p>
-          <p class="tg-in">Done. Three columns, email capture for Pro and Team, the build passes. Starting step 5: Add the FAQ.<small>17:39</small></p>
-          <p class="tg-in tg-file"><span class="tg-file-icon" aria-hidden="true"></span><span><b>pricing.png</b><small>1440 × 900, 214 KB</small></span><small>17:39</small></p>
+          <p class="tg-day" data-at="8.3">Today</p>
+          <p class="tg-in" data-at="8.4">Ready. Connected to session “Landing page”.<br>Folder: ~/Projects/site<br>Write here to talk to the session.<small>18:20</small></p>
+          <p class="tg-out" data-at="12.1">add a step: check the mobile menu<small>18:20 ✓✓</small></p>
+          <p class="tg-in" data-at="13.2">Added as step 7<small>18:20</small></p>
         </div>
-        <div class="tg-input"><span>Message</span></div>
+        <div class="tg-input"><span class="tg-typed" data-type="add a step: check the mobile menu" data-from="10.5" data-to="11.9" data-until="12.1"></span><span class="tg-placeholder">Message</span></div>
       </figure>
     </div>
+    <ul class="points points-row">
+      <li>
+        <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="11" y="1.5" width="5.5" height="5.5" rx="1"/><rect x="1.5" y="11" width="5.5" height="5.5" rx="1"/><path d="M11 11h2.2v2.2H11zM14.3 14.3h2.2v2.2h-2.2z"/></svg>
+        <div><strong>Pair by QR</strong><span>Scan once, the phone opens your board.</span></div>
+      </li>
+      <li>
+        <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="9" cy="9" r="7.2"/><path d="M1.8 9h14.4M9 1.8c2.8 3 2.8 11.4 0 14.4M9 1.8c-2.8 3-2.8 11.4 0 14.4"/></svg>
+        <div><strong>Your own relay, free</strong><span>Deploy it from the board. A hosted relay is planned.</span></div>
+      </li>
+      <li>
+        <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 8.2L16.2 2.2l-2.6 13.4-4.2-3.6-2.6 2.6v-4l6.4-5.8"/></svg>
+        <div><strong>A bot per session</strong><span>Write in Telegram, the session answers.</span></div>
+      </li>
+    </ul>
   </div>
 </section>
 
