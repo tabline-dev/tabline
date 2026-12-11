@@ -1,8 +1,9 @@
 import { type CardFileEntry, fileSizeText } from '@tracker/core/types';
-import { useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { downloadSessionFile, listCardFiles } from '../api/client.ts';
 import { useLive } from '../api/use-live.ts';
 import { dateTime, timeSince } from '../time.ts';
+import { filesMatching, highlightedSegments } from '../workbench/file-search.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { FileIcon } from './Attachments.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
@@ -18,22 +19,84 @@ export function FilesPane({
 }) {
   const files = useLive(`files:card:${String(cardId)}`, () => listCardFiles(cardId));
   const now = useMinuteClock();
+  const [query, setQuery] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
+  const focusSearchOnFind = (event: KeyboardEvent<HTMLDivElement>) => {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      searchField.current?.focus();
+      searchField.current?.select();
+    }
+  };
+  const clearSearch = () => {
+    setQuery('');
+    searchField.current?.focus();
+  };
+  const visible = files.status === 'ready' ? filesMatching(files.value, query) : [];
   return (
-    <div className="files-pane">
+    <section className="files-pane" aria-label="Files" tabIndex={-1} onKeyDown={focusSearchOnFind}>
       {files.status !== 'ready' ? (
         <LiveStatus live={files} />
       ) : files.value.length === 0 ? (
         <p className="muted">{noFilesYet}</p>
       ) : (
-        <ul className="session-files">
-          {files.value.map((file) => (
-            <li key={file.id} className="session-file">
-              <SessionFileRow file={file} now={now} labelsSession={labelsSessions} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <input
+            ref={searchField}
+            type="search"
+            className="files-search"
+            aria-label="Search files"
+            placeholder="Search by name or folder"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && query !== '') {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery('');
+              }
+            }}
+          />
+          {visible.length === 0 ? (
+            <p className="muted files-no-match">
+              No files match
+              <button type="button" className="files-clear-search" onClick={clearSearch}>
+                Clear search
+              </button>
+            </p>
+          ) : (
+            <ul className="session-files">
+              {visible.map((file) => (
+                <li key={file.id} className="session-file">
+                  <SessionFileRow
+                    file={file}
+                    now={now}
+                    labelsSession={labelsSessions}
+                    query={query}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
-    </div>
+    </section>
+  );
+}
+
+function HighlightedName({ name, query }: { readonly name: string; readonly query: string }) {
+  return (
+    <>
+      {highlightedSegments(name, query).map((segment) =>
+        segment.matched ? (
+          <mark key={segment.start}>{segment.text}</mark>
+        ) : (
+          <span key={segment.start}>{segment.text}</span>
+        ),
+      )}
+    </>
   );
 }
 
@@ -45,10 +108,12 @@ function SessionFileRow({
   file,
   now,
   labelsSession,
+  query,
 }: {
   readonly file: CardFileEntry;
   readonly now: number;
   readonly labelsSession: boolean;
+  readonly query: string;
 }) {
   const [failed, setFailed] = useState(false);
   const details = (
@@ -58,7 +123,9 @@ function SessionFileRow({
       </span>
       <span className="session-file-text">
         <span className="session-file-line">
-          <span className="session-file-name">{file.name}</span>
+          <span className="session-file-name">
+            <HighlightedName name={file.name} query={query} />
+          </span>
           {file.dir !== '' && <span className="session-file-dir">{file.dir}</span>}
         </span>
         <span className="session-file-line session-file-meta">

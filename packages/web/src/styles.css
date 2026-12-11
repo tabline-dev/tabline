@@ -7356,3 +7356,34 @@ button.session-file-row:focus-visible {
   display: flex;
   gap: 8px;
 }
+
+.files-search {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  font-size: 0.875rem;
+}
+
+.files-pane:focus {
+  outline: none;
+}
+
+.files-no-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.files-clear-search {
+  padding: 2px 8px;
+  font-size: 0.8125rem;
+}
+
+.session-file-name mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: inherit;
+}

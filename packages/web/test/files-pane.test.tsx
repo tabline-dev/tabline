@@ -132,6 +132,124 @@ describe('FilesPane', () => {
   });
 });
 
+describe('searching the files', () => {
+  const library = [
+    entry({ id: 1, name: 'Report.pdf', dir: 'docs/q3' }),
+    entry({ id: 2, name: 'plan.md', dir: 'docs' }),
+    entry({ id: 3, name: 'main.ts', dir: 'src/app' }),
+  ];
+
+  async function openPane(files: readonly CardFileEntry[] = library) {
+    answerWith(files);
+    const view = render(<FilesPane cardId={cardId} labelsSessions={false} />);
+    await screen.findAllByRole('listitem');
+    return view;
+  }
+
+  const names = () =>
+    screen
+      .queryAllByRole('listitem')
+      .map((row) => row.querySelector('.session-file-name')?.textContent);
+
+  it('filters by file name ignoring case', async () => {
+    await openPane();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search files' }), 'REPORT');
+    expect(names()).toEqual(['Report.pdf']);
+  });
+
+  it('filters by the folder a file is in', async () => {
+    await openPane();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search files' }), 'src/app');
+    expect(names()).toEqual(['main.ts']);
+  });
+
+  it('keeps only files that match every space-separated word', async () => {
+    await openPane();
+    const field = screen.getByRole('searchbox', { name: 'Search files' });
+    await userEvent.type(field, 'docs');
+    expect(names()).toEqual(['Report.pdf', 'plan.md']);
+    await userEvent.type(field, ' q3 pdf');
+    expect(names()).toEqual(['Report.pdf']);
+  });
+
+  it('highlights the matched part of the name', async () => {
+    await openPane();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search files' }), 'port pdf');
+    const marks = Array.from(document.querySelectorAll('.session-file-name mark')).map(
+      (mark) => mark.textContent,
+    );
+    expect(marks).toEqual(['port', 'pdf']);
+  });
+
+  it('says nothing matches and clears the search from the button', async () => {
+    await openPane();
+    const field = screen.getByRole('searchbox', { name: 'Search files' });
+    await userEvent.type(field, 'zzz');
+    expect(screen.getByText('No files match')).toBeDefined();
+    expect(names()).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(screen.queryByText('No files match')).toBeNull();
+    expect(names()).toHaveLength(3);
+    expect((field as HTMLInputElement).value).toBe('');
+  });
+
+  it('clears the search on Escape', async () => {
+    await openPane();
+    const field = screen.getByRole('searchbox', { name: 'Search files' });
+    await userEvent.type(field, 'plan');
+    expect(names()).toEqual(['plan.md']);
+    await userEvent.keyboard('{Escape}');
+    expect((field as HTMLInputElement).value).toBe('');
+    expect(names()).toHaveLength(3);
+  });
+
+  it('hides the search while the pane has no files', async () => {
+    answerWith([]);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
+    await screen.findByText('Files the session writes appear here.');
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('focuses the search on Ctrl+F only while focus is inside the pane', async () => {
+    const { container } = await openPane();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    const outsideEvent = new KeyboardEvent('keydown', {
+      key: 'f',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    outside.dispatchEvent(outsideEvent);
+    expect(outsideEvent.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
+
+    const row = container.querySelector('button.session-file-row') as HTMLElement;
+    row.focus();
+    await userEvent.keyboard('{Control>}f{/Control}');
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search files' }));
+  });
+
+  it('focuses the search on Cmd+F inside the pane', async () => {
+    const { container } = await openPane();
+    (container.querySelector('button.session-file-row') as HTMLElement).focus();
+    await userEvent.keyboard('{Meta>}f{/Meta}');
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search files' }));
+  });
+
+  it('keeps the search text while the pane stays open and drops it on a new pane', async () => {
+    const first = await openPane();
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search files' }), 'plan');
+    first.unmount();
+    await openPane();
+    expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Search files' }).value).toBe(
+      '',
+    );
+  });
+});
+
 describe('a shared file in a note', () => {
   const note = {
     id: 1,
