@@ -213,4 +213,4 @@ The plan's order is the order the session works in. Drag steps on the board to c
 
 ## License
 
-MIT
+Tabline is source-available under the [Functional Source License, Version 1.1, MIT Future License](LICENSE) (FSL-1.1-MIT). You may use it, change it and run it on your own machines, including inside a company. You may not offer it, or something built from it, as a competing product or service. Each version becomes available under the MIT license two years after its release.
