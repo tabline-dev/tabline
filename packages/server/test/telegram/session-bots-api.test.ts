@@ -1216,17 +1216,56 @@ describe.skipIf(!tmuxAvailable())('choosing the bot of a session', () => {
     expect(board.processes.terminated).toEqual([]);
   });
 
-  it('refuses to choose a bot for a session that uses the default Telegram folder', async () => {
+  it('switches a session from its own bot to the chosen bot, keeping the channel', async () => {
     const board = await boardWithBots();
-    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
-    poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
-    expect(
-      await board.server.api('POST', `${telegramPath}/bot`, {
-        username: 'trk_chosen_bot',
-        holderSessionId: null,
-      }),
-    ).toEqual({ status: 409, body: { error: 'The session uses your own Telegram bot' } });
-    expect(board.processes.terminated).toEqual([]);
+    sessionOnCard(board, ['--model', 'opus', '--channels', telegramChannel], claudePid);
+    const chosen = poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
+    const response = await board.server.api('POST', `${telegramPath}/bot`, {
+      username: 'trk_chosen_bot',
+      holderSessionId: null,
+    });
+    expect(response.status).toBe(201);
+    expect(board.processes.terminated).toEqual([claudePid]);
+    expect(telegramBotOfSession(board.server.seed, sessionId)?.username).toBe('trk_chosen_bot');
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', chosen.telegramBotId));
+    expect(args).toBe(`--resume ${sessionId} --model opus --channels ${telegramChannel}`);
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      bot: { username: 'trk_chosen_bot' },
+      ownBot: false,
+    });
+  });
+
+  it('switches a session whose launch profile carries the channel without adding it twice', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus'], claudePid);
+    const seen = join(tempFolder('trk-profile-seen-'), 'seen');
+    const wrapper = join(tempFolder('trk-bin-'), 'claude-own-bot');
+    writeFileSync(
+      wrapper,
+      `#!/bin/sh\nprintf '%s\\n%s\\n' "$TELEGRAM_STATE_DIR" "$*" > "${seen}"\nsleep 30\n`,
+    );
+    chmodSync(wrapper, 0o755);
+    const profiles = await board.server.api('POST', '/api/launch-profiles', {
+      name: 'Own bot',
+      command: wrapper,
+      args: ['--channels', telegramChannel],
+      environment: [],
+    });
+    const [profile] = (profiles.body as { profiles: readonly { id: number }[] }).profiles;
+    await board.server.api('PUT', `/api/sessions/${sessionId}/launch-profile`, {
+      profileId: profile?.id ?? 0,
+    });
+    const chosen = poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
+    const response = await board.server.api('POST', `${telegramPath}/bot`, {
+      username: 'trk_chosen_bot',
+      holderSessionId: null,
+    });
+    expect(response.status).toBe(201);
+    await waitFor(() => existsSync(seen) && readFileSync(seen, 'utf8').split('\n').length >= 3);
+    const [stateDir, args] = readFileSync(seen, 'utf8').split('\n');
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', chosen.telegramBotId));
+    expect(args).toBe(`--channels ${telegramChannel} --resume ${sessionId} --model opus`);
   });
 
   it('creates a new free bot through BotFather and tells every board the bots changed', async () => {
@@ -1250,6 +1289,20 @@ describe.skipIf(!tmuxAvailable())('choosing the bot of a session', () => {
     });
     expect(countTelegramBots(board.server.seed)).toBe(2);
     expect(board.botFather.bots.has(bot.username)).toBe(true);
+  });
+
+  it('says how long BotFather limits new bots when it asks to wait', async () => {
+    const botFather = fakeBotFather();
+    botFather.busyForSeconds = 5400;
+    const board = await boardWithBots({ botFather });
+    sessionOnCard(board, [], claudePid);
+    expect(await board.server.api('POST', `${telegramPath}/bots`, {})).toEqual({
+      status: 409,
+      body: {
+        error: 'BotFather limits new bots for about 1 h 30 min; pick a free bot or move one',
+        reason: 'bot-father-busy',
+      },
+    });
   });
 
   it('says why no new bot was made when BotFather allows no more', async () => {

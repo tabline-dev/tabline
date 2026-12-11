@@ -58,13 +58,53 @@ describe('SessionTelegramSection', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('says a session uses its own bot and offers no buttons', async () => {
-    sessionHas({ ownBot: true });
+  it('says a session uses its own bot and offers to choose a board bot instead', async () => {
+    sessionHas({ ownBot: true, connectable: false });
+    client.listSessionTelegramBots.mockResolvedValue({ bots: [] });
     render(<SessionTelegramSection sessionId="s1" />);
     expect(
       within(await section()).getByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
     ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Connect bot' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose bot' }));
+    expect(screen.getByRole('dialog', { name: 'Choose a bot' })).toBeDefined();
+  });
+
+  it('says a session uses its own bot and asks to sign in while the account is signed out', async () => {
+    accountIs('signed-out');
+    sessionHas({ ownBot: true, connectable: false });
+    render(<SessionTelegramSection sessionId="s1" />);
+    const telegram = await section();
+    expect(
+      within(telegram).getByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
+    ).toBeDefined();
+    expect(within(telegram).getByText(/^Sign in to Telegram on the/)).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('switches a session from its own bot to a board bot after confirming', async () => {
+    sessionHas({ ownBot: true, connectable: false });
+    client.listSessionTelegramBots.mockResolvedValue({
+      bots: [
+        { username: 'trk_00000002_bot', name: 'Claude Code session', holder: { kind: 'free' } },
+      ],
+    });
+    client.chooseSessionTelegramBot.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose bot' }));
+    await userEvent.click(await screen.findByRole('button', { name: /@trk_00000002_bot/ }));
+    expect(
+      screen.getByText(
+        'The session restarts and uses @trk_00000002_bot instead of your own bot (~/.claude/channels/telegram). Your own bot stays as it is.',
+      ),
+    ).toBeDefined();
+    sessionHas({ bot: { username: 'trk_00000002_bot' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_00000002_bot', null);
+    expect(await screen.findByRole('link', { name: '@trk_00000002_bot' })).toBeDefined();
+    expect(
+      screen.queryByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
+    ).toBeNull();
   });
 
   it('links the bot of the session to its Telegram page', async () => {

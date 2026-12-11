@@ -138,17 +138,57 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   }
   if (accountState === null || telegram === null) return null;
   const signedIn = accountState === 'signed-in';
-  if (!signedIn && telegram.bot === null) {
-    return (
-      <SessionSettingsSection title="Telegram">
-        <SignInForBots />
-      </SessionSettingsSection>
-    );
-  }
+  const showSwitchedBot = () => {
+    setChoosingBot(false);
+    restart.perform(async () => {
+      setTelegram(await getSessionTelegram(sessionId));
+    });
+  };
+  const picker = choosingBot && (
+    <TelegramBotPicker
+      sessionId={sessionId}
+      outsideBoard={telegram.outsideBoard}
+      usesOwnBot={telegram.ownBot}
+      onClose={() => {
+        setChoosingBot(false);
+      }}
+      onSwitched={showSwitchedBot}
+    />
+  );
+  const restartError = restart.error !== null && (
+    <p role="alert" className="error">
+      {restart.error}
+    </p>
+  );
   if (telegram.ownBot) {
     return (
       <SessionSettingsSection title="Telegram">
         <p className="session-settings-hint">{ownBotLine}</p>
+        {signedIn ? (
+          <div className="session-bot-actions">
+            <button
+              type="button"
+              disabled={restart.pending}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setChoosingBot(true);
+              }}
+            >
+              Choose bot
+            </button>
+          </div>
+        ) : (
+          <SignInForBots />
+        )}
+        {picker}
+        {restartError}
+      </SessionSettingsSection>
+    );
+  }
+  if (!signedIn && telegram.bot === null) {
+    return (
+      <SessionSettingsSection title="Telegram">
+        <SignInForBots />
       </SessionSettingsSection>
     );
   }
@@ -164,12 +204,6 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   };
   const offersButton = bot !== null || telegram.connectable;
   const offersChoice = signedIn && offersButton;
-  const showSwitchedBot = () => {
-    setChoosingBot(false);
-    restart.perform(async () => {
-      setTelegram(await getSessionTelegram(sessionId));
-    });
-  };
   return (
     <SessionSettingsSection title="Telegram">
       {!signedIn && <SignInForBots />}
@@ -238,21 +272,8 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           </button>
         </fieldset>
       )}
-      {choosingBot && (
-        <TelegramBotPicker
-          sessionId={sessionId}
-          outsideBoard={telegram.outsideBoard}
-          onClose={() => {
-            setChoosingBot(false);
-          }}
-          onSwitched={showSwitchedBot}
-        />
-      )}
-      {restart.error !== null && (
-        <p role="alert" className="error">
-          {restart.error}
-        </p>
-      )}
+      {picker}
+      {restartError}
       {signedIn && (
         <SessionInstructions
           key={sessionId}

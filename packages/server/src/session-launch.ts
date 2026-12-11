@@ -170,13 +170,14 @@ async function telegramOfResume(
 ): Promise<TelegramOfLaunch> {
   const storedArgs = session.claudeArgs ?? [];
   const stateDir = context.bots.stateDirOfSession(session.id);
+  const channelAtLaunch = hasTelegramChannelAtLaunch(context, session.id, storedArgs);
   if (stateDir !== null) {
-    return { claudeArgs: withTelegramChannel(storedArgs), telegramStateDir: stateDir };
+    return {
+      claudeArgs: channelAtLaunch ? storedArgs : withTelegramChannel(storedArgs),
+      telegramStateDir: stateDir,
+    };
   }
-  if (
-    hasTelegramChannelAtLaunch(context, session.id, storedArgs) ||
-    telegramDeclined(context.db, session.id)
-  ) {
+  if (channelAtLaunch || telegramDeclined(context.db, session.id)) {
     return { claudeArgs: storedArgs };
   }
   const giving = await context.bots.giveToSession(
@@ -531,9 +532,6 @@ export function chooseTelegramBot(
     if (!alreadyBound) refuseUnlessHeldAsSeen(context, chosen, choice);
     const { session, claudeArgs } = launchFactsOf(context, found);
     if (claudeArgs === null) throw new HttpError(409, unreadableArgsRefusal);
-    if (current === null && hasTelegramChannelAtLaunch(context, session.id, claudeArgs)) {
-      throw new HttpError(409, 'The session uses your own Telegram bot');
-    }
     if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
     requireLaunchCommand(context, session.id);
     await stopOriginals(context, originalsOf(found));

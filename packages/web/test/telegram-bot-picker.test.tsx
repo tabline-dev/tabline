@@ -38,13 +38,14 @@ function boardHas(bots: readonly TelegramBotChoice[]): void {
   client.listSessionTelegramBots.mockResolvedValue({ bots });
 }
 
-function renderPicker(outsideBoard = false) {
+function renderPicker(outsideBoard = false, usesOwnBot = false) {
   const onClose = vi.fn();
   const onSwitched = vi.fn();
   render(
     <TelegramBotPicker
       sessionId="s1"
       outsideBoard={outsideBoard}
+      usesOwnBot={usesOwnBot}
       onClose={onClose}
       onSwitched={onSwitched}
     />,
@@ -99,6 +100,26 @@ describe('TelegramBotPicker', () => {
     renderPicker(true);
     await userEvent.click(await botRow('trk_free_bot'));
     expect(screen.getByText('The session restarts in the board to switch bots.')).toBeDefined();
+  });
+
+  it('says a session on its own bot keeps that bot as it is after the switch', async () => {
+    renderPicker(true, true);
+    await userEvent.click(await botRow('trk_free_bot'));
+    expect(
+      screen.getByText(
+        'The session restarts in the board and uses @trk_free_bot instead of your own bot (~/.claude/channels/telegram). Your own bot stays as it is.',
+      ),
+    ).toBeDefined();
+  });
+
+  it('says a session on its own bot keeps that bot as it is when a bot moves to it', async () => {
+    renderPicker(false, true);
+    await userEvent.click(await botRow('trk_held_bot'));
+    expect(
+      screen.getByText(
+        '«Write docs» gets a new bot when it restarts. If it is running, it keeps working without Telegram until then. The session restarts and uses @trk_held_bot instead of your own bot (~/.claude/channels/telegram). Your own bot stays as it is.',
+      ),
+    ).toBeDefined();
   });
 
   it('asks before moving a bot from another session and says that session loses it', async () => {
@@ -252,6 +273,7 @@ describe('TelegramBotPicker', () => {
         <TelegramBotPicker
           sessionId="s1"
           outsideBoard={false}
+          usesOwnBot={false}
           onClose={onClose}
           onSwitched={vi.fn()}
         />

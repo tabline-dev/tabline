@@ -1,4 +1,5 @@
 import {
+  BotFatherBusy,
   defaultTelegramInstructions,
   getSession,
   listTelegramBotChoices,
@@ -57,6 +58,17 @@ function botChoiceOf(body: JsonObject): TelegramBotChoiceRequest {
   return { username, holderSessionId };
 }
 
+function waitOf(seconds: number): string {
+  const minutes = Math.max(1, Math.ceil(seconds / 60));
+  const hours = Math.floor(minutes / 60);
+  const rest = `${String(minutes % 60)} min`;
+  return hours === 0 ? rest : `${String(hours)} h ${rest}`;
+}
+
+function botFatherBusyRefusal(seconds: number): string {
+  return `BotFather limits new bots for about ${waitOf(seconds)}; pick a free bot or move one`;
+}
+
 function sessionBots(context: RouteContext, sessionId: string): RouteResult {
   getSession(context.db, sessionId);
   return ok({ bots: listTelegramBotChoices(context.db, sessionId) });
@@ -64,7 +76,12 @@ function sessionBots(context: RouteContext, sessionId: string): RouteResult {
 
 async function createSessionBot(context: RouteContext, sessionId: string): Promise<RouteResult> {
   getSession(context.db, sessionId);
-  const bot = await context.bots.createSpare();
+  const bot = await context.bots.createSpare().catch((error: unknown) => {
+    if (error instanceof BotFatherBusy) {
+      throw new HttpError(409, botFatherBusyRefusal(error.retryAfterSeconds), 'bot-father-busy');
+    }
+    throw error;
+  });
   const choice = listTelegramBotChoices(context.db, sessionId).find(
     (listed) => listed.username === bot.username,
   );

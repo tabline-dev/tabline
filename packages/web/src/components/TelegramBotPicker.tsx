@@ -19,8 +19,27 @@ export const reservedReason = 'Reserved for a session that is starting';
 export interface TelegramBotPickerProps {
   readonly sessionId: string;
   readonly outsideBoard: boolean;
+  readonly usesOwnBot: boolean;
   readonly onClose: () => void;
   readonly onSwitched: () => void;
+}
+
+function ownBotSwitchLineOf(username: string, outsideBoard: boolean): string {
+  const restarts = outsideBoard ? 'restarts in the board' : 'restarts';
+  return `The session ${restarts} and uses @${username} instead of your own bot (~/.claude/channels/telegram). Your own bot stays as it is.`;
+}
+
+function thisSessionLineOf(
+  username: string,
+  outsideBoard: boolean,
+  usesOwnBot: boolean,
+  moving: boolean,
+): string {
+  if (usesOwnBot) return ownBotSwitchLineOf(username, outsideBoard);
+  if (moving) {
+    return outsideBoard ? 'This session restarts in the board.' : 'This session restarts.';
+  }
+  return outsideBoard ? switchMoveInLine : switchRestartLine;
 }
 
 function quotedTitleOf(sessionTitle: string | null): string {
@@ -99,12 +118,14 @@ function BotRow({
 function SwitchConfirmation({
   bot,
   outsideBoard,
+  usesOwnBot,
   pending,
   onConfirm,
   onCancel,
 }: {
   readonly bot: TelegramBotChoice;
   readonly outsideBoard: boolean;
+  readonly usesOwnBot: boolean;
   readonly pending: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
@@ -113,7 +134,7 @@ function SwitchConfirmation({
   const detailId = useId();
   const { holder } = bot;
   const moving = holder.kind === 'other-session';
-  const restartLine = outsideBoard ? switchMoveInLine : switchRestartLine;
+  const thisSessionLine = thisSessionLineOf(bot.username, outsideBoard, usesOwnBot, moving);
   return (
     <fieldset
       className="bot-switch-confirm"
@@ -127,8 +148,8 @@ function SwitchConfirmation({
       </p>
       <p id={detailId}>
         {moving
-          ? `${quotedTitleOf(holder.sessionTitle)} gets a new bot when it restarts. If it is running, it keeps working without Telegram until then. ${outsideBoard ? 'This session restarts in the board.' : 'This session restarts.'}`
-          : restartLine}
+          ? `${quotedTitleOf(holder.sessionTitle)} gets a new bot when it restarts. If it is running, it keeps working without Telegram until then. ${thisSessionLine}`
+          : thisSessionLine}
       </p>
       <div className="device-dialog-actions">
         <button type="button" disabled={pending} onClick={onCancel}>
@@ -145,6 +166,7 @@ function SwitchConfirmation({
 export function TelegramBotPicker({
   sessionId,
   outsideBoard,
+  usesOwnBot,
   onClose,
   onSwitched,
 }: TelegramBotPickerProps) {
@@ -297,6 +319,7 @@ export function TelegramBotPicker({
               <SwitchConfirmation
                 bot={confirming}
                 outsideBoard={outsideBoard}
+                usesOwnBot={usesOwnBot}
                 pending={switching.pending}
                 onConfirm={() => {
                   switchTo(confirming);
