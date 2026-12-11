@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { TrackerError } from '@tracker/core';
 import { boardUsage, runBoardCommand } from './commands/board.ts';
 import { cardUsage, runCardCommand } from './commands/card.ts';
@@ -28,6 +29,7 @@ const usage = [
   runUsage,
   statusLineUsage,
   'trk hook <event>',
+  'trk --version',
 ].join('\n');
 
 const commands = {
@@ -42,6 +44,10 @@ export async function run(io: Io): Promise<number> {
   const [group, ...rest] = io.argv;
   if (group === 'hook') return runHook(rest, io);
   if (group === 'statusline' && rest.length === 0) return runStatusLine(io);
+  if (group === '--version') {
+    io.out(packageVersion());
+    return 0;
+  }
   if (group === undefined || group === 'help' || group === '--help') {
     io.out(usage);
     return 0;
@@ -65,6 +71,18 @@ export async function run(io: Io): Promise<number> {
     io.err(unexpectedFailure(error, io.env['TRK_DEBUG'] === '1'));
     return 2;
   }
+}
+
+function packageVersion(): string {
+  const manifest: unknown = JSON.parse(
+    readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
+  );
+  const version =
+    typeof manifest === 'object' && manifest !== null && 'version' in manifest
+      ? manifest.version
+      : undefined;
+  if (typeof version !== 'string') throw new Error('The package manifest names no version');
+  return version;
 }
 
 export function unexpectedFailure(error: unknown, debug: boolean): string {

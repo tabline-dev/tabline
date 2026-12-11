@@ -1,7 +1,9 @@
-import { basename } from 'node:path';
+import { basename, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const tourProgramPath = fileURLToPath(new URL('./tour-session.ts', import.meta.url));
+export const tourProgramPath = fileURLToPath(
+  new URL(`./tour-session${extname(import.meta.url)}`, import.meta.url),
+);
 
 const nodeProgram = /^node(\.exe)?$/;
 

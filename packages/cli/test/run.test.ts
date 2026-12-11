@@ -495,3 +495,13 @@ describe('error messages', () => {
     expect(firstLineOf(new Error('first\nsecond'))).toBe('first');
   });
 });
+
+describe('trk --version', () => {
+  it('prints the version of the package it was installed from', () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
+    ) as { readonly version: string };
+    const result = createSandbox().run(['--version']);
+    expect(result).toEqual({ status: 0, stdout: `${manifest.version}\n`, stderr: '' });
+  });
+});

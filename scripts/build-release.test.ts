@@ -1,0 +1,109 @@
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { buildRelease } from './build-release.ts';
+
+const root = mkdtempSync(join(tmpdir(), 'trk-release-'));
+const output = join(root, 'tabline');
+const webBuild = join(root, 'web');
+
+interface ReleaseManifest {
+  readonly name: string;
+  readonly version: string;
+  readonly private?: boolean;
+  readonly workspaces?: unknown;
+  readonly devDependencies?: unknown;
+  readonly scripts?: unknown;
+  readonly bin: Readonly<Record<string, string>>;
+  readonly dependencies: Readonly<Record<string, string>>;
+}
+
+function releaseManifest(): ReleaseManifest {
+  return JSON.parse(readFileSync(join(output, 'package.json'), 'utf8')) as ReleaseManifest;
+}
+
+function runReleased(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
+  return spawnSync(process.execPath, [join(output, releaseManifest().bin['trk'] ?? ''), ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { PATH: process.env['PATH'], TRK_HOME: join(root, 'home'), ...env },
+  });
+}
+
+beforeAll(async () => {
+  mkdirSync(webBuild, { recursive: true });
+  writeFileSync(join(webBuild, 'index.html'), '<!doctype html><title>board</title>');
+  await buildRelease({ output, webBuild });
+  return () => {
+    rmSync(root, { recursive: true, force: true });
+  };
+}, 60_000);
+
+describe('the release build', () => {
+  it('names the package tabline with tabline and trk running the same command', () => {
+    const manifest = releaseManifest();
+    expect(manifest.name).toBe('tabline');
+    expect(manifest.bin['tabline']).toBe(manifest.bin['trk']);
+  });
+
+  it('leaves out what only the repository needs', () => {
+    const manifest = releaseManifest();
+    expect(manifest.private).toBeUndefined();
+    expect(manifest.workspaces).toBeUndefined();
+    expect(manifest.devDependencies).toBeUndefined();
+    expect(manifest.scripts).toBeUndefined();
+  });
+
+  it('depends on the outside packages of the code it carries and on no workspace', () => {
+    expect(Object.keys(releaseManifest().dependencies).sort()).toEqual([
+      'node-pty',
+      'teleproto',
+      'ws',
+    ]);
+  });
+
+  it('runs as plain JavaScript without type stripping', () => {
+    const result = runReleased(['--version'], { NODE_OPTIONS: '--no-experimental-strip-types' });
+    expect(result.stderr).toBe('');
+    expect(result.stdout).toBe(`${releaseManifest().version}\n`);
+  });
+
+  it('carries the board, the tour program and the relay deploy templates', () => {
+    expect(existsSync(join(output, 'packages/web/dist/index.html'))).toBe(true);
+    expect(existsSync(join(output, 'packages/server/src/tour-session.js'))).toBe(true);
+    expect(existsSync(join(output, 'packages/server/src/relay-deploy/templates/install.sh'))).toBe(
+      true,
+    );
+  });
+
+  it('carries the relay as the TypeScript source a relay server runs', () => {
+    const relayFiles = readdirSync(join(output, 'packages/relay/src'));
+    expect(relayFiles).toContain('main.ts');
+    expect(relayFiles.filter((file) => !file.endsWith('.ts'))).toEqual([]);
+  });
+
+  it('carries the Claude Code plugin and its marketplace', () => {
+    expect(existsSync(join(output, 'plugin/hooks/hooks.json'))).toBe(true);
+    expect(existsSync(join(output, '.claude-plugin/marketplace.json'))).toBe(true);
+  });
+
+  it('installs a status line that runs the released entry', () => {
+    const home = join(root, 'user');
+    const result = runReleased(['statusline', '--install'], { HOME: home });
+    expect(result.status).toBe(0);
+    const settings = JSON.parse(readFileSync(join(home, '.claude/settings.json'), 'utf8')) as {
+      readonly statusLine: { readonly command: string };
+    };
+    expect(settings.statusLine.command).toMatch(/packages\/cli\/src\/main\.js'? statusline$/);
+  });
+});

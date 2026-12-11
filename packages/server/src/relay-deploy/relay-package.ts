@@ -18,9 +18,7 @@ import { promisify } from 'node:util';
 
 const runFile = promisify(execFile);
 
-export const relayPackageFolder = fileURLToPath(
-  new URL('../', import.meta.resolve('@tracker/relay/protocol')),
-);
+export const relayPackageFolder = fileURLToPath(new URL('../../../relay/', import.meta.url));
 
 export const cloudPackageFolder = fileURLToPath(new URL('../../../cloud/', import.meta.url));
 

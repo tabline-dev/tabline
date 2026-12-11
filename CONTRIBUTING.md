@@ -9,6 +9,8 @@ Node 24 or newer is required. The TypeScript in `core`, `server` and `cli` runs 
 
 `npm run check` runs the type checker, ESLint, Biome, the no-comments check, the tests and the production build of the board. CI runs the same command, so a green local check means a green CI.
 
+`npm run pack:release` builds the npm package `tabline` in `dist/`: `scripts/build-release.ts` bundles `cli`, `server` and `core` into JavaScript with Rolldown, one file per source file at the same path, since Node does not strip types under `node_modules`, and adds the board build, the relay source a relay deploy uploads, the relay deploy templates and the plugin. `dist/tabline/package.json` is the root manifest without its repository-only fields, with the outside dependencies of those packages.
+
 ## Layout
 
 - `packages/core`: the SQLite schema and every operation on cards, plan items, notes and sessions. It knows nothing about HTTP, terminals or Claude Code.

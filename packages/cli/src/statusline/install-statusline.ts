@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseOrExplain } from '../args.ts';
@@ -21,7 +21,7 @@ import { shellQuote } from '../shell-quote.ts';
 export const statusLineUsage = 'trk statusline [--install [--replace]]';
 
 const bareCommand = 'trk statusline';
-const earlierTrackerCommand = /main\.ts'? statusline$/;
+const earlierTrackerCommand = /main\.[jt]s'? statusline$/;
 
 type Settings = Record<string, unknown>;
 
@@ -31,7 +31,9 @@ interface StatusLineSetting {
 }
 
 function trackerStatusLine(): StatusLineSetting {
-  const entry = realpathSync(fileURLToPath(new URL('../main.ts', import.meta.url)));
+  const entry = realpathSync(
+    fileURLToPath(new URL(`../main${extname(import.meta.url)}`, import.meta.url)),
+  );
   return {
     type: 'command',
     command: `${shellQuote(process.execPath)} ${shellQuote(entry)} statusline`,

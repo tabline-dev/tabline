@@ -22,6 +22,11 @@ Requires Node 24, Claude Code, and tmux for terminals (`sudo apt install tmux`),
         npm run build
         (cd packages/cli && npm link)
 
+    Or install the released package from npm, which puts `trk` (and the same command as `tabline`) on the PATH and carries the plugin:
+
+        npm install -g tabline
+        cd "$(npm root -g)/tabline"
+
 2.  Add the plugin marketplace and install the plugin, which brings the hooks and the `tracker` skill:
 
         claude plugin marketplace add "$PWD"
