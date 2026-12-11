@@ -408,6 +408,7 @@ export interface LaunchFacts {
   readonly session: Session;
   readonly claudeArgs: readonly string[] | null;
   readonly outsideBoard: boolean;
+  readonly running: boolean;
 }
 
 function runsInBoard(context: RouteContext, copy: ClaudeCopy): boolean {
@@ -428,6 +429,7 @@ function launchFactsOf(context: RouteContext, found: SessionCopies): LaunchFacts
     session,
     claudeArgs: session.claudeArgs ?? (running ? null : []),
     outsideBoard: found.copies.some((copy) => !runsInBoard(context, copy)),
+    running,
   };
 }
 
@@ -625,6 +627,17 @@ export function restartWithNewProfile(
     context,
     sessionId,
     'The board cannot tell how this session was started, so it cannot restart it with the new launch profile',
+  );
+}
+
+export function restartWithNewTelegramInstructions(
+  context: RouteContext,
+  sessionId: string,
+): Promise<RouteResult> {
+  return restartSession(
+    context,
+    sessionId,
+    'The board cannot tell how this session was started, so it cannot restart it with the new instructions',
   );
 }
 

@@ -11,6 +11,7 @@ import {
   setSessionTelegramInstructions,
   type TelegramBot,
   telegramBotOfSession,
+  telegramInstructionsAtStart,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { contextOf, sendHook, sessionIn } from './hook-fixtures.ts';
@@ -245,6 +246,28 @@ describe('Telegram reply instructions in the session-start context', () => {
     });
     const result = sendHook(sandbox, 'session-start', 'session-start-resume', 's1', { env });
     expect(contextOf(result.stdout)).not.toContain('Telegram messages');
+  });
+
+  it('remembers the instructions a session with a board bot started with', () => {
+    const sandbox = createSandbox();
+    poolBot(sandbox);
+    const env = botEnv(sandbox);
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, ' Answer briefly. ');
+    });
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    expect(withDatabase(sandbox, (db) => telegramInstructionsAtStart(db, 's1'))).toBe(
+      'Answer briefly.',
+    );
+  });
+
+  it('remembers no instructions for a session that starts without a board bot', () => {
+    const sandbox = createSandbox();
+    withDatabase(sandbox, (db) => {
+      setDefaultTelegramInstructions(db, 'Answer briefly.');
+    });
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    expect(withDatabase(sandbox, (db) => telegramInstructionsAtStart(db, 's1'))).toBeNull();
   });
 
   it('adds nothing for a session without a board bot', () => {

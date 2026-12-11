@@ -413,6 +413,9 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE telegram_bot ADD COLUMN name TEXT;
   `,
+  `
+  ALTER TABLE session ADD COLUMN telegram_instructions_at_start TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

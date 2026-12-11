@@ -7,6 +7,7 @@ import {
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
   telegramBotOfSession,
+  telegramInstructionsChangedSinceStart,
 } from '@tracker/core';
 import { optionalSessionId, requiredText, sessionIdParam } from '../fields.ts';
 import { HttpError, type JsonObject } from '../http-json.ts';
@@ -16,6 +17,7 @@ import {
   connectTelegram,
   disconnectTelegram,
   hasTelegramChannelAtLaunch,
+  restartWithNewTelegramInstructions,
   sessionLaunchFacts,
   type TelegramBotChoiceRequest,
 } from '../session-launch.ts';
@@ -92,7 +94,7 @@ async function createSessionBot(context: RouteContext, sessionId: string): Promi
 }
 
 async function sessionTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
-  const { claudeArgs, outsideBoard } = await sessionLaunchFacts(context, sessionId);
+  const { claudeArgs, outsideBoard, running } = await sessionLaunchFacts(context, sessionId);
   const bot = telegramBotOfSession(context.db, sessionId);
   const ownBot =
     bot === null &&
@@ -104,6 +106,8 @@ async function sessionTelegram(context: RouteContext, sessionId: string): Promis
     connectable: bot === null && claudeArgs !== null && !ownBot,
     outsideBoard,
     instructions: sessionTelegramInstructions(context.db, sessionId),
+    instructionsApplyAfterRestart:
+      bot !== null && running && telegramInstructionsChangedSinceStart(context.db, sessionId),
   });
 }
 
@@ -170,6 +174,13 @@ export const sessionTelegramRoutes: readonly Route[] = [
     changesData: true,
     access: 'full-access',
     handle: (context) => connectTelegram(context, sessionOf(context)),
+  },
+  {
+    method: 'POST',
+    pattern: sessionTelegramRoute('/restart'),
+    changesData: true,
+    access: 'full-access',
+    handle: (context) => restartWithNewTelegramInstructions(context, sessionOf(context)),
   },
   {
     method: 'POST',

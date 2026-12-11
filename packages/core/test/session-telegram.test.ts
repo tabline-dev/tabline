@@ -5,11 +5,14 @@ import { ensureProject } from '../src/projects.ts';
 import {
   defaultTelegramInstructions,
   effectiveTelegramInstructions,
+  recordTelegramInstructionsAtStart,
   sessionTelegramInstructions,
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
   setTelegramDeclined,
   telegramDeclined,
+  telegramInstructionsChangedSinceStart,
+  telegramInstructionsForContext,
 } from '../src/session-telegram.ts';
 import { recordSession } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -71,5 +74,24 @@ describe('Telegram reply instructions', () => {
     expect(telegramDeclined(db, sessionId)).toBe(true);
     setTelegramDeclined(db, sessionId, false);
     expect(telegramDeclined(db, sessionId)).toBe(false);
+  });
+  it('gives the context the effective instructions trimmed and cut to 2000 characters', () => {
+    const db = withSession();
+    setSessionTelegramInstructions(db, sessionId, `  ${'a'.repeat(2100)}  `);
+    expect(telegramInstructionsForContext(db, sessionId)).toBe('a'.repeat(2000));
+  });
+
+  it('tells whether the instructions changed since the session started with them', () => {
+    const db = withSession();
+    setDefaultTelegramInstructions(db, 'Answer briefly.');
+    expect(telegramInstructionsChangedSinceStart(db, sessionId)).toBe(true);
+    recordTelegramInstructionsAtStart(db, sessionId, 'Answer briefly.');
+    expect(telegramInstructionsChangedSinceStart(db, sessionId)).toBe(false);
+    setSessionTelegramInstructions(db, sessionId, ' Answer briefly. ');
+    expect(telegramInstructionsChangedSinceStart(db, sessionId)).toBe(false);
+    setSessionTelegramInstructions(db, sessionId, 'Report only when done.');
+    expect(telegramInstructionsChangedSinceStart(db, sessionId)).toBe(true);
+    setSessionTelegramInstructions(db, sessionId, null);
+    expect(telegramInstructionsChangedSinceStart(db, sessionId)).toBe(false);
   });
 });

@@ -19,6 +19,7 @@ import {
   markTelegramBotGreeted,
   recordSession,
   recordTelegramBotName,
+  recordTelegramInstructionsAtStart,
   reserveTelegramBot,
   telegramBotChatOpened,
   telegramBotGreeted,
@@ -610,6 +611,7 @@ describe('the spare bot after sign-in', () => {
 });
 
 const telegramPath = `/api/sessions/${sessionId}/telegram`;
+const otherSessionId = '1b2c3d4e-1b2c-4d3e-9b2c-3d4e1b2c3d4e';
 
 describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', () => {
   it('shows the bot of a session', async () => {
@@ -625,6 +627,7 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
         connectable: false,
         outsideBoard: false,
         instructions: null,
+        instructionsApplyAfterRestart: false,
       },
     });
   });
@@ -638,6 +641,7 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
       connectable: false,
       outsideBoard: false,
       instructions: null,
+      instructionsApplyAfterRestart: false,
     });
   });
 
@@ -861,6 +865,67 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     });
   });
 
+  it('says saved instructions apply after a restart only while they differ from those the running session started with', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    recordTelegramInstructionsAtStart(board.server.seed, sessionId, '');
+    expect(
+      (
+        await board.server.api('PUT', `${telegramPath}/instructions`, {
+          instructions: 'Report only when done.',
+        })
+      ).body,
+    ).toMatchObject({ instructionsApplyAfterRestart: true });
+    expect(
+      (await board.server.api('PUT', `${telegramPath}/instructions`, { instructions: null })).body,
+    ).toMatchObject({ instructionsApplyAfterRestart: false });
+  });
+
+  it('says nothing needs a restart for a session that is not running or has no board bot', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel]);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    const instructions = { instructions: 'Report only when done.' };
+    expect(
+      (await board.server.api('PUT', `${telegramPath}/instructions`, instructions)).body,
+    ).toMatchObject({ instructionsApplyAfterRestart: false });
+    recordSession(board.server.seed, {
+      id: otherSessionId,
+      projectId: board.projectId,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: board.cardId,
+      claudePid,
+      claudeArgs: ['--model', 'opus'],
+    });
+    expect(
+      (
+        await board.server.api(
+          'PUT',
+          `/api/sessions/${otherSessionId}/telegram/instructions`,
+          instructions,
+        )
+      ).body,
+    ).toMatchObject({ instructionsApplyAfterRestart: false });
+  });
+
+  it('restarts the session with its flags and its bot to apply new instructions', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus', '--channels', telegramChannel], claudePid);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    const response = await board.server.api('POST', `${telegramPath}/restart`, {});
+    expect(response.status).toBe(201);
+    expect(board.processes.terminated).toEqual([claudePid]);
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', bot.telegramBotId));
+    expect(args).toBe(`--resume ${sessionId} --model opus --channels ${telegramChannel}`);
+  });
+
   it('refuses instructions that are not text or are too long', async () => {
     const board = await boardWithBots();
     sessionOnCard(board, []);
@@ -876,8 +941,6 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     ).toBe(400);
   });
 });
-
-const otherSessionId = '1b2c3d4e-1b2c-4d3e-9b2c-3d4e1b2c3d4e';
 
 function poolBot(board: Board, username: string, number: number, name: string) {
   const telegramBotId = String(6_100_000_000 + number);

@@ -555,6 +555,7 @@ export interface SessionTelegram {
   readonly connectable: boolean;
   readonly outsideBoard: boolean;
   readonly instructions: string | null;
+  readonly instructionsApplyAfterRestart: boolean;
 }
 
 export const botProfileParts = ['name', 'description', 'about', 'userpic', 'commands'] as const;

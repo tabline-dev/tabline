@@ -6533,6 +6533,13 @@ button.compose-send-outline:focus-visible {
   gap: 6px;
 }
 
+.session-telegram-restart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .session-telegram-field,
 .telegram-form label {
   display: flex;

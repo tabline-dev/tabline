@@ -224,11 +224,15 @@ export {
 export {
   defaultTelegramInstructions,
   effectiveTelegramInstructions,
+  recordTelegramInstructionsAtStart,
   sessionTelegramInstructions,
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
   setTelegramDeclined,
   telegramDeclined,
+  telegramInstructionsAtStart,
+  telegramInstructionsChangedSinceStart,
+  telegramInstructionsForContext,
 } from './session-telegram.ts';
 export {
   adoptMachineSession,

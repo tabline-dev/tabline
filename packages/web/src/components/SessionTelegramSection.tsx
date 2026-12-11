@@ -5,6 +5,7 @@ import {
   disconnectSessionTelegram,
   getSessionTelegram,
   getTelegramStatus,
+  restartToApplyTelegramInstructions,
   saveSessionTelegramInstructions,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
@@ -13,7 +14,6 @@ import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
 import { TelegramBotPicker } from './TelegramBotPicker.tsx';
 
-export const instructionsTakeEffect = 'Takes effect the next time the session starts.';
 export const ownBotLine = 'Uses your own Telegram bot (~/.claude/channels/telegram)';
 export const restartQuestion = 'This restarts the session. Continue?';
 export const moveQuestion = 'This restarts the session in the board. Continue?';
@@ -33,6 +33,47 @@ function SignInForBots() {
   );
 }
 
+function InstructionsSource({ id }: { readonly id: string }) {
+  return (
+    <p id={id} className="session-settings-hint">
+      From <a href={remoteHashOf('telegram')}>Remote › Telegram</a>: what the bot does with each
+      message
+    </p>
+  );
+}
+
+function RestartForInstructions({
+  sessionId,
+  onRestarted,
+}: {
+  readonly sessionId: string;
+  readonly onRestarted: () => void;
+}) {
+  const { error, pending, perform } = useAction();
+  return (
+    <div className="session-telegram-restart">
+      <p className="session-settings-hint">Applies after a restart.</p>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          perform(async () => {
+            await restartToApplyTelegramInstructions(sessionId);
+            onRestarted();
+          });
+        }}
+      >
+        {pending ? 'Restarting…' : 'Restart now'}
+      </button>
+      {error !== null && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SessionInstructions({
   sessionId,
   instructions,
@@ -45,23 +86,27 @@ function SessionInstructions({
   const useDefault = instructions === null;
   const [draft, setDraft] = useState(instructions ?? '');
   const [ownText, setOwnText] = useState(!useDefault);
+  const [awaitingRestart, setAwaitingRestart] = useState(false);
   const { error, pending, perform } = useAction();
-  const hintId = useId();
+  const sourceId = useId();
   const save = (next: string | null) => {
     perform(async () => {
-      onSaved(await saveSessionTelegramInstructions(sessionId, next));
+      const saved = await saveSessionTelegramInstructions(sessionId, next);
+      setAwaitingRestart(saved.instructionsApplyAfterRestart);
+      onSaved(saved);
     });
   };
   return (
     <div className="session-telegram-instructions">
       <SessionSwitchRow
-        label="Use the default"
+        label="Default reply instructions"
         checked={!ownText}
         onChange={(useDefaultChecked) => {
           setOwnText(!useDefaultChecked);
           if (useDefaultChecked && !useDefault) save(null);
         }}
       />
+      <InstructionsSource id={sourceId} />
       {ownText && (
         <>
           <label className="session-telegram-field">
@@ -69,7 +114,7 @@ function SessionInstructions({
             <textarea
               value={draft}
               rows={3}
-              aria-describedby={hintId}
+              aria-describedby={sourceId}
               onChange={(event) => {
                 setDraft(event.target.value);
               }}
@@ -86,9 +131,14 @@ function SessionInstructions({
           </button>
         </>
       )}
-      <p id={hintId} className="session-settings-hint">
-        {instructionsTakeEffect}
-      </p>
+      {awaitingRestart && (
+        <RestartForInstructions
+          sessionId={sessionId}
+          onRestarted={() => {
+            setAwaitingRestart(false);
+          }}
+        />
+      )}
       {error !== null && (
         <p role="alert" className="error">
           {error}

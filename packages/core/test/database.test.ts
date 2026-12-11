@@ -67,7 +67,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutBotNames = 'ALTER TABLE telegram_bot DROP COLUMN name;';
+const withoutStartInstructions = 'ALTER TABLE session DROP COLUMN telegram_instructions_at_start;';
+const withoutBotNames = `${withoutStartInstructions} ALTER TABLE telegram_bot DROP COLUMN name;`;
 const withoutWrittenIndex = `${withoutBotNames} DROP INDEX session_file_by_written_at;`;
 const withoutFileWrites = `${withoutWrittenIndex} ALTER TABLE session_file DROP COLUMN written_at;`;
 const withoutToolRuns = `${withoutFileWrites} DROP TABLE tool_run;`;
@@ -1305,6 +1306,29 @@ describe('upgrading a database from before bots kept their names', () => {
     expect(columnsOf(after, 'telegram_bot')).toEqual(columnsOf(tempDatabase(), 'telegram_bot'));
     expect(after.prepare('SELECT username, name FROM telegram_bot').all()).toEqual([
       { username: 'a', name: null },
+    ]);
+  });
+});
+
+describe('upgrading a database from before sessions kept the instructions they started with', () => {
+  it('keeps every session with no known start instructions and matches a fresh table', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    recordSession(before, {
+      id: 's1',
+      projectId: ensureProject(before, '/work/app').id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    before.exec(`${withoutStartInstructions} PRAGMA user_version = 36;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
+    expect(after.prepare('SELECT telegram_instructions_at_start FROM session').all()).toEqual([
+      { telegram_instructions_at_start: null },
     ]);
   });
 });

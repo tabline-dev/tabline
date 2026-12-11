@@ -365,6 +365,10 @@ export function disconnectSessionTelegram(sessionId: string): Promise<Launched> 
   return restartForTelegram(sessionId, 'disconnect');
 }
 
+export function restartToApplyTelegramInstructions(sessionId: string): Promise<Launched> {
+  return restartForTelegram(sessionId, 'restart');
+}
+
 export function listSessionTelegramBots(sessionId: string): Promise<SessionTelegramBots> {
   return request('GET', `${sessionTelegramPath(sessionId)}/bots`) as Promise<SessionTelegramBots>;
 }

@@ -12,6 +12,7 @@ const client = vi.hoisted(() => ({
   listSessionTelegramBots: vi.fn(),
   createSessionTelegramBot: vi.fn(),
   chooseSessionTelegramBot: vi.fn(),
+  restartToApplyTelegramInstructions: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -34,8 +35,30 @@ function sessionHas(telegram: Partial<SessionTelegram>): void {
     connectable: true,
     outsideBoard: false,
     instructions: null,
+    instructionsApplyAfterRestart: false,
     ...telegram,
   });
+}
+
+function savingAnswers(telegram: Partial<SessionTelegram>): void {
+  client.saveSessionTelegramInstructions.mockResolvedValue({
+    bot: { username: 'trk_00000001_bot' },
+    ownBot: false,
+    connectable: false,
+    outsideBoard: false,
+    instructions: 'Report only when done.',
+    instructionsApplyAfterRestart: false,
+    ...telegram,
+  });
+}
+
+async function saveOwnInstructions(): Promise<void> {
+  await userEvent.click(await screen.findByRole('switch', { name: 'Default reply instructions' }));
+  await userEvent.type(
+    screen.getByLabelText('Instructions for this session'),
+    'Report only when done.',
+  );
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 }
 
 const section = () => screen.findByRole('region', { name: 'Telegram' });
@@ -168,10 +191,15 @@ describe('SessionTelegramSection', () => {
       instructions: 'Report only when done.',
     });
     render(<SessionTelegramSection sessionId="s1" />);
-    const useDefault = await screen.findByRole('switch', { name: 'Use the default' });
+    const useDefault = await screen.findByRole('switch', { name: 'Default reply instructions' });
     expect(useDefault.getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
-    expect(screen.getByText('Takes effect the next time the session starts.')).toBeDefined();
+    const source = screen.getByText(/^From /);
+    expect(source.textContent).toBe('From Remote › Telegram: what the bot does with each message');
+    expect(
+      within(source).getByRole('link', { name: 'Remote › Telegram' }).getAttribute('href'),
+    ).toBe('#remote/telegram');
+    expect(screen.queryByText(/next time the session starts/)).toBeNull();
     await userEvent.click(useDefault);
     await userEvent.type(
       screen.getByLabelText('Instructions for this session'),
@@ -182,6 +210,66 @@ describe('SessionTelegramSection', () => {
       's1',
       'Report only when done.',
     );
+  });
+
+  it('offers a restart when saved instructions differ from those the running session started with', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    savingAnswers({ instructionsApplyAfterRestart: true });
+    let finishRestart: (launched: { target: string; sessionId: string }) => void = () => undefined;
+    client.restartToApplyTelegramInstructions.mockReturnValue(
+      new Promise((resolve) => {
+        finishRestart = resolve;
+      }),
+    );
+    render(<SessionTelegramSection sessionId="s1" />);
+    await saveOwnInstructions();
+    expect(await screen.findByText('Applies after a restart.')).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
+    expect(client.restartToApplyTelegramInstructions).toHaveBeenCalledWith('s1');
+    expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveProperty('disabled', true);
+    finishRestart({ target: 'trk-1', sessionId: 's1' });
+    await vi.waitFor(() => {
+      expect(screen.queryByText('Applies after a restart.')).toBeNull();
+    });
+  });
+
+  it('offers no restart when the saved instructions are those the session runs with', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    savingAnswers({ instructionsApplyAfterRestart: false });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await saveOwnInstructions();
+    await vi.waitFor(() => {
+      expect(client.saveSessionTelegramInstructions).toHaveBeenCalled();
+    });
+    expect(screen.queryByText('Applies after a restart.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
+  });
+
+  it('shows why the restart for new instructions failed and keeps offering it', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    savingAnswers({ instructionsApplyAfterRestart: true });
+    client.restartToApplyTelegramInstructions.mockRejectedValue(
+      new Error('Claude Code did not exit'),
+    );
+    render(<SessionTelegramSection sessionId="s1" />);
+    await saveOwnInstructions();
+    await userEvent.click(await screen.findByRole('button', { name: 'Restart now' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Claude Code did not exit');
+    expect(screen.getByRole('button', { name: 'Restart now' })).toBeDefined();
+  });
+
+  it('offers a restart after going back to the default when the session started with its own', async () => {
+    sessionHas({
+      bot: { username: 'trk_00000001_bot' },
+      connectable: false,
+      instructions: 'Report only when done.',
+    });
+    savingAnswers({ instructions: null, instructionsApplyAfterRestart: true });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(
+      await screen.findByRole('switch', { name: 'Default reply instructions' }),
+    );
+    expect(await screen.findByText('Applies after a restart.')).toBeDefined();
   });
 
   it('goes back to the default instructions when the toggle is turned on', async () => {
@@ -198,7 +286,7 @@ describe('SessionTelegramSection', () => {
       'Instructions for this session',
     );
     expect(field.value).toBe('Report only when done.');
-    await userEvent.click(screen.getByRole('switch', { name: 'Use the default' }));
+    await userEvent.click(screen.getByRole('switch', { name: 'Default reply instructions' }));
     expect(client.saveSessionTelegramInstructions).toHaveBeenCalledWith('s1', null);
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
   });
@@ -210,7 +298,7 @@ describe('SessionTelegramSection', () => {
     render(<SessionTelegramSection sessionId="s1" />);
     expect(within(await section()).getByRole('link', { name: 'Remote tab' })).toBeDefined();
     expect(screen.getByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
-    expect(screen.queryByRole('switch', { name: 'Use the default' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Default reply instructions' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));
     sessionHas({ connectable: false });
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -241,7 +329,7 @@ describe('SessionTelegramSection', () => {
     sessionHas({ instructions: null });
     rerender(<SessionTelegramSection sessionId="s2" />);
     expect(
-      await screen.findByRole('switch', { name: 'Use the default', checked: true }),
+      await screen.findByRole('switch', { name: 'Default reply instructions', checked: true }),
     ).toBeDefined();
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
   });

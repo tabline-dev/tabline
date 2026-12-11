@@ -125,7 +125,7 @@ describe('the look of session settings', () => {
     expect(switches.map((each) => each.getAttribute('aria-label'))).toEqual([
       'Auto-send',
       'Pause when usage reaches',
-      'Use the default',
+      'Default reply instructions',
     ]);
     for (const each of switches) {
       expect(each.classList.contains('pane-switch')).toBe(true);
