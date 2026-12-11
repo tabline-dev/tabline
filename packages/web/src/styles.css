@@ -2087,8 +2087,8 @@ label.setting-text {
   font-weight: 600;
 }
 
-.category-content a,
-.raised-panel a {
+.category-content a:not(.button-primary),
+.raised-panel a:not(.button-primary) {
   color: var(--accent);
 }
 
