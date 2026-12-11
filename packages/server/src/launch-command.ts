@@ -18,6 +18,7 @@ function isExecutableFile(path: string): boolean {
 export function launchCommandOf(command: string, env: NodeJS.ProcessEnv): LaunchCommand {
   const wanted = command.trim();
   if (wanted === '') return { found: false, problem: 'Name the command to run' };
+  if (wanted.endsWith(';')) return { found: false, problem: `${wanted} cannot end in ;` };
   if (wanted.includes('/')) {
     if (!isAbsolute(wanted)) {
       return {

@@ -160,6 +160,11 @@ describe('launch profiles in the board settings', () => {
       'MODE is listed twice',
     ],
     [
+      'a variable value ending in ;',
+      { ...issueProfile, environment: [{ name: 'API_TOKEN', value: 'secret-3;' }] },
+      'The value of API_TOKEN cannot hold a NUL character or end in ;',
+    ],
+    [
       'a new variable without a value',
       { ...issueProfile, environment: [{ name: 'API_TOKEN', value: null }] },
       'API_TOKEN needs a value',
@@ -305,6 +310,27 @@ describe.skipIf(!tmuxAvailable())('launching sessions through their launch profi
     expect(
       await server.api('POST', `/api/cards/${String(cardId)}/sessions`, { resume: sessionId }),
     ).toEqual({ status: 409, body: { error: `${wrapper} is not an executable file` } });
+  });
+
+  it('leaves a running session alone when the command of its profile is gone at restart', async () => {
+    const { env } = wrapperRecording();
+    const processes = testProcesses({
+      fixed: new Map([[claudePid, claudeEntry('--resume', sessionId)]]),
+    });
+    const { server } = await boardWithSession(env, { claudeProcesses: processes });
+    const wrapper = join(wrapperFolder(), 'claude-issue');
+    const created = await server.api('POST', '/api/launch-profiles', {
+      ...issueProfile,
+      command: wrapper,
+    });
+    const id = (created.body as ProfileList).profiles[0]?.id ?? 0;
+    await server.api('PUT', sessionProfilePath, { profileId: id });
+    rmSync(wrapper);
+    expect(await server.api('POST', `${sessionProfilePath}/restart`, {})).toEqual({
+      status: 409,
+      body: { error: `${wrapper} is not an executable file` },
+    });
+    expect(processes.terminated).toEqual([]);
   });
 
   it('restarts a running session through its new profile without taking the profile arguments into its own', async () => {

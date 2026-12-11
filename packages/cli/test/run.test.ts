@@ -189,6 +189,26 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     expect(issue).toBeGreaterThan(0);
   });
 
+  it('keeps the launch profile of a session when the profile it names fails to start', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId);
+    const issue = inDatabase(sandbox, (db) => {
+      const fields = { environment: {}, args: [] };
+      const id = createLaunchProfile(db, { ...fields, name: 'Issue', command: 'claude-issue' }).id;
+      createLaunchProfile(db, { ...fields, name: 'Gone', command: 'claude-gone' });
+      setSessionLaunchProfile(db, knownSessionId, id);
+      return id;
+    });
+    const { runEnv } = wrapperRecording(sandbox);
+    const result = sandbox.run(
+      ['run', '--resume', knownSessionId, '--profile', 'Gone', '--detached'],
+      { env: runEnv },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('claude-gone was not found on PATH');
+    expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, knownSessionId))).toBe(issue);
+  });
+
   it('refuses a launch profile it does not know', () => {
     const sandbox = createSandbox();
     const result = sandbox.run(['run', '--profile', 'Ghost', '--detached']);

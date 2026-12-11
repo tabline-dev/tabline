@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   utimesSync,
   writeFileSync,
@@ -525,6 +526,51 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
       '--channels',
       telegramChannel,
     ]);
+  });
+
+  async function profileOfSession(board: Board, args: readonly string[]): Promise<string> {
+    const wrapper = join(tempFolder('trk-bin-'), 'claude-issue');
+    writeFileSync(wrapper, '#!/bin/sh\nexit 0\n');
+    chmodSync(wrapper, 0o755);
+    const created = await board.server.api('POST', '/api/launch-profiles', {
+      name: 'Issue',
+      command: wrapper,
+      args,
+      environment: [],
+    });
+    const { profiles } = created.body as { profiles: readonly { id: number }[] };
+    await board.server.api('PUT', `/api/sessions/${sessionId}/launch-profile`, {
+      profileId: profiles[0]?.id ?? 0,
+    });
+    return wrapper;
+  }
+
+  it('leaves the session running when the command of its profile is gone at connect', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus'], claudePid);
+    const wrapper = await profileOfSession(board, []);
+    rmSync(wrapper);
+    expect(await board.server.api('POST', `${telegramPath}/connect`, {})).toEqual({
+      status: 409,
+      body: { error: `${wrapper} is not an executable file` },
+    });
+    expect(board.processes.terminated).toEqual([]);
+    expect(telegramBotOfSession(board.server.seed, sessionId)).toBeNull();
+  });
+
+  it('counts the Telegram channel of the launch profile as the own bot of the session', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus'], claudePid);
+    await profileOfSession(board, ['--channels', telegramChannel]);
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      ownBot: true,
+      connectable: false,
+    });
+    expect(await board.server.api('POST', `${telegramPath}/connect`, {})).toEqual({
+      status: 409,
+      body: { error: 'The session uses your own Telegram bot' },
+    });
+    expect(board.processes.terminated).toEqual([]);
   });
 
   it('disconnects the bot by restarting without the channel or its folder', async () => {

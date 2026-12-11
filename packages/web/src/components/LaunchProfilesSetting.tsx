@@ -20,6 +20,9 @@ import {
 export const wrapperNote =
   'The board runs this command instead of claude and adds its own arguments after the profile’s, so a wrapper script must end with exec claude "$@".';
 
+export const argumentsNote =
+  'Arguments are shown here as typed, so keep secrets in environment variables.';
+
 export const noProfilesNote = 'No profiles yet. Sessions start with plain claude (Default).';
 
 type Editing = { readonly kind: 'new' } | { readonly kind: 'edit'; readonly profileId: number };
@@ -95,6 +98,7 @@ function ProfileEditor({
   const [rowKeys, setRowKeys] = useState(() => initial.variables.map((_, index) => index));
   const [nextRowKey, setNextRowKey] = useState(initial.variables.length);
   const noteId = useId();
+  const argumentsNoteId = useId();
   const change = (fields: Partial<ProfileDraft>) => {
     setDraft({ ...draft, ...fields });
   };
@@ -151,11 +155,15 @@ function ProfileEditor({
           autoCapitalize="off"
           autoCorrect="off"
           placeholder="--channels"
+          aria-describedby={argumentsNoteId}
           onChange={(event) => {
             change({ argumentsText: event.target.value });
           }}
         />
       </label>
+      <p id={argumentsNoteId} className="setting-note">
+        {argumentsNote}
+      </p>
       <fieldset className="launch-profile-environment">
         <legend>Environment</legend>
         {draft.variables.length > 0 && (

@@ -102,8 +102,8 @@ function variableOf(entry: unknown): VariableRequest {
     throw new HttpError(400, `${name} is not a valid variable name`);
   }
   if (name.startsWith('TRK_')) throw new HttpError(400, `${name} belongs to the board`);
-  if (value?.includes('\0') === true) {
-    throw new HttpError(400, `The value of ${name} cannot hold a NUL character`);
+  if (value !== null && !passesToTheProgram(value)) {
+    throw new HttpError(400, `The value of ${name} cannot hold a NUL character or end in ;`);
   }
   return { name, value };
 }

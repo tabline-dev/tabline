@@ -195,6 +195,29 @@ describe('trk hook session-start', () => {
     expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(nomina);
   });
 
+  it('records the launch profile of a wrapper that resumes its session, unless the session has one', () => {
+    const sandbox = createSandbox();
+    const [issue, nomina] = inDatabase(sandbox, (db) => [
+      createLaunchProfile(db, { name: 'Issue', command: 'claude-issue', environment: {}, args: [] })
+        .id,
+      createLaunchProfile(db, {
+        name: 'Nomina',
+        command: 'claude-nomina',
+        environment: {},
+        args: [],
+      }).id,
+    ]);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { TRK_LAUNCH_PROFILE: String(nomina) },
+    });
+    expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(nomina);
+    sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
+      env: { TRK_LAUNCH_PROFILE: String(issue) },
+    });
+    expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(nomina);
+  });
+
   it.each(['', 'x', '0', '99'])(
     'starts the session on the Default profile from a TRK_LAUNCH_PROFILE of %j',
     (value) => {

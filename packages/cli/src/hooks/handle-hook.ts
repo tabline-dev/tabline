@@ -33,6 +33,7 @@ import {
   recordToolActivity,
   type Session,
   SessionNotFound,
+  sessionLaunchProfileId,
   setSessionState,
   settleQuestionOfToolUse,
   settleQuestionsOfSession,
@@ -404,13 +405,16 @@ function telegramContextOf(db: DatabaseSync, sessionId: string): string {
         telegramInstructionsContext(instructions.slice(0, telegramInstructionsLimit));
 }
 
-function recordProfileOfNewSession(
+function recordLaunchProfileOfStart(
   input: HookInput,
   db: DatabaseSync,
   sessionId: string,
   env: NodeJS.ProcessEnv,
 ): void {
-  if (input.source !== 'startup' && input.source !== 'clear') return;
+  const launched = input.source === 'startup' || input.source === 'clear';
+  const resumedWithout =
+    input.source === 'resume' && sessionLaunchProfileId(db, sessionId) === null;
+  if (!launched && !resumedWithout) return;
   const raw = env['TRK_LAUNCH_PROFILE'];
   const profileId = raw === undefined ? null : positiveIntegerOf(raw);
   if (profileId !== null) recordLaunchedProfile(db, sessionId, profileId);
@@ -418,7 +422,7 @@ function recordProfileOfNewSession(
 
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const session = sightAtStart(input, db, io);
-  recordProfileOfNewSession(input, db, session.id, io.env);
+  recordLaunchProfileOfStart(input, db, session.id, io.env);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
   let bindFailure: Error | null = null;
   try {

@@ -14,7 +14,7 @@ vi.mock('../src/api/client.ts', () => client);
 
 const { ApiError } =
   await vi.importActual<typeof import('../src/api/client.ts')>('../src/api/client.ts');
-const { LaunchProfilesSetting, wrapperNote } = await import(
+const { argumentsNote, LaunchProfilesSetting, wrapperNote } = await import(
   '../src/components/LaunchProfilesSetting.tsx'
 );
 
@@ -59,6 +59,9 @@ describe('LaunchProfilesSetting', () => {
     render(<LaunchProfilesSetting />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add profile' }));
     expect(screen.getByText(wrapperNote)).toBeDefined();
+    expect(textbox('Arguments, one per line').getAttribute('aria-describedby')).toBe(
+      screen.getByText(argumentsNote).id,
+    );
     await userEvent.type(textbox('Name'), 'Issue');
     await userEvent.type(textbox('Command'), 'claude-issue');
     await userEvent.type(

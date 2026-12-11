@@ -68,6 +68,19 @@ describe('launchCommandOf', () => {
     });
   });
 
+  it('refuses a command ending in ; that tmux would read as the end of its command', () => {
+    const bin = tempFolder('trk-bin-');
+    const wrapper = script(bin, 'claude-issue;', 'exit 0');
+    expect(launchCommandOf(wrapper, {})).toEqual({
+      found: false,
+      problem: `${wrapper} cannot end in ;`,
+    });
+    expect(launchCommandOf('claude-issue;', { PATH: bin })).toEqual({
+      found: false,
+      problem: 'claude-issue; cannot end in ;',
+    });
+  });
+
   it('refuses a file that is not executable and a folder', () => {
     const bin = tempFolder('trk-bin-');
     const plain = script(bin, 'claude-plain', 'exit 0', 0o644);

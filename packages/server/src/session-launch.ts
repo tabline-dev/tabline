@@ -27,6 +27,7 @@ import {
 import { launchArgsFromCommandLine } from './claude-launch-args.ts';
 import { isClaudeOfUser, type StopOutcome } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
+import { launchCommandOf } from './launch-command.ts';
 import { created, ok, type RouteContext, type RouteResult } from './routes.ts';
 import {
   type ClaudeCopy,
@@ -161,7 +162,10 @@ async function telegramOfResume(
   if (stateDir !== null) {
     return { claudeArgs: withTelegramChannel(storedArgs), telegramStateDir: stateDir };
   }
-  if (hasTelegramChannel(storedArgs) || telegramDeclined(context.db, session.id)) {
+  if (
+    hasTelegramChannelAtLaunch(context, session.id, storedArgs) ||
+    telegramDeclined(context.db, session.id)
+  ) {
     return { claudeArgs: storedArgs };
   }
   const giving = await context.bots.giveToSession(session.id, session.title ?? basename(folder));
@@ -322,6 +326,7 @@ export function moveSession(context: RouteContext, sessionId: string): Promise<R
     const originals = originalsOf(found);
     const launched =
       session.claudeArgs === null ? rememberArgsOfOriginal(context, session, originals) : session;
+    requireLaunchCommand(context, sessionId);
     await stopOriginals(context, originals);
     return await launchResumed(context, launched, session.cardId);
   });
@@ -331,6 +336,22 @@ function originalsOf(found: SessionCopies): number[] {
   const originals = new Set(found.copies.map((copy) => copy.pid));
   if (found.recordedPid !== null) originals.add(found.recordedPid);
   return [...originals];
+}
+
+function requireLaunchCommand(context: RouteContext, sessionId: string): void {
+  const profile = launchProfileOfSession(context.db, sessionId);
+  if (profile === null) return;
+  const command = launchCommandOf(profile.command, context.env);
+  if (!command.found) throw new HttpError(409, command.problem);
+}
+
+export function hasTelegramChannelAtLaunch(
+  context: RouteContext,
+  sessionId: string,
+  claudeArgs: readonly string[],
+): boolean {
+  const profileArgs = launchProfileOfSession(context.db, sessionId)?.args ?? [];
+  return hasTelegramChannel([...profileArgs, ...claudeArgs]);
 }
 
 async function stopOriginals(context: RouteContext, originals: readonly number[]): Promise<void> {
@@ -395,10 +416,11 @@ export function connectTelegram(context: RouteContext, sessionId: string): Promi
       throw new HttpError(409, 'The session already has a Telegram bot');
     }
     if (claudeArgs === null) throw new HttpError(409, unreadableArgsRefusal);
-    if (hasTelegramChannel(claudeArgs)) {
+    if (hasTelegramChannelAtLaunch(context, session.id, claudeArgs)) {
       throw new HttpError(409, 'The session uses your own Telegram bot');
     }
     if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
+    requireLaunchCommand(context, session.id);
     await stopOriginals(context, originalsOf(found));
     setTelegramDeclined(context.db, session.id, false);
     return await launchResumed(context, session, session.cardId);
@@ -412,6 +434,7 @@ export function disconnectTelegram(context: RouteContext, sessionId: string): Pr
     const found = await copiesOf(context, sessionId);
     const bot = telegramBotOfSession(context.db, sessionId);
     if (bot === null) throw new HttpError(409, 'The session has no bot from the board');
+    requireLaunchCommand(context, sessionId);
     await stopOriginals(context, originalsOf(found));
     releaseSessionBot(context.db, sessionId, bot.telegramBotId);
     setTelegramDeclined(context.db, sessionId, true);
@@ -461,6 +484,7 @@ function restartSession(
     const found = await copiesOf(context, sessionId);
     const { session, claudeArgs } = launchFactsOf(context, found);
     if (claudeArgs === null) throw new HttpError(409, unreadableRefusal);
+    requireLaunchCommand(context, session.id);
     await stopOriginals(context, originalsOf(found));
     return await launchResumed(context, session, session.cardId);
   });
@@ -549,7 +573,9 @@ export function startCardSession(
       );
     }
     const launchName = newBoardSessionName();
-    const telegram = await telegramOfNewSession(context, launchName, cwd, claudeArgs);
+    const telegram = hasTelegramChannel(profile?.args ?? [])
+      ? { claudeArgs, given: null }
+      : await telegramOfNewSession(context, launchName, cwd, claudeArgs);
     let name: string;
     try {
       name = await launchInTmux(context, {

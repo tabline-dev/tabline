@@ -84,6 +84,9 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
     if (!(error instanceof LaunchFailure)) throw error;
     throw new LaunchFailed(firstLineOf(error), { cause: error });
   }
+  if (resume !== null && values.profile !== undefined && launch.profile != null) {
+    keepLaunchProfile(io, resume, launch.profile.id);
+  }
   if (detached) {
     io.out(`Started ${name}`);
     return 0;
@@ -100,6 +103,15 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
     env: plan.kind === 'switch' ? io.env : withoutOuterSession(io.env),
   });
   return result.status ?? 1;
+}
+
+function keepLaunchProfile(io: Io, sessionId: string, profileId: number): void {
+  const context = openContext(io);
+  try {
+    setSessionLaunchProfile(context.db, sessionId, profileId);
+  } finally {
+    context.db.close();
+  }
 }
 
 export type AttachPlan =
@@ -171,7 +183,5 @@ function profileOf(
   if (profileName === undefined) {
     return sessionId === null ? null : launchProfileOfSession(db, sessionId);
   }
-  const profile = launchProfileNamed(db, profileName);
-  if (sessionId !== null) setSessionLaunchProfile(db, sessionId, profile.id);
-  return profile;
+  return launchProfileNamed(db, profileName);
 }
