@@ -2,6 +2,7 @@ import type {
   Device,
   DevicePermissions,
   DeviceSessionReach,
+  ListedDevice,
   PairingLink,
   SessionSummary,
 } from '@tracker/core/types';
@@ -26,7 +27,7 @@ export interface DevicePermissionsDialogProps {
   readonly mode: DeviceDialogMode;
   readonly devices: readonly Device[] | null;
   readonly userHome: string | null;
-  readonly onSaved: (device: Device) => void;
+  readonly onSaved: (device: ListedDevice) => void;
   readonly onClose: () => void;
 }
 
@@ -329,18 +330,20 @@ function LimitedControls({
   );
 }
 
-function PairingStep({
+export function PairingStep({
   pairing,
   devices,
+  deviceId = null,
   onRenew,
   onClose,
 }: {
   readonly pairing: PairingLink;
   readonly devices: readonly Device[] | null;
+  readonly deviceId?: number | null;
   readonly onRenew: () => void;
   readonly onClose: () => void;
 }) {
-  const paired = pairedWith(pairing, devices);
+  const paired = pairedWith(pairing, devices, deviceId);
   const { now } = useNow(paired ? 60_000 : 1000);
   return (
     <div className="device-dialog-form">

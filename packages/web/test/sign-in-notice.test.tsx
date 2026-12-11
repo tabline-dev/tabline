@@ -14,6 +14,7 @@ describe('NotPairedNotice', () => {
     render(<NotPairedNotice />);
     const notice = screen.getByRole('alert').textContent;
     expect(notice).toContain('This device is not paired with the board any more');
+    expect(notice).toContain("ask the board's owner for a new link");
     expect(notice).toContain('Remote → Remote access');
   });
 });

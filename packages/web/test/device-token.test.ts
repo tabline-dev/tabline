@@ -35,3 +35,19 @@ describe('the token of a paired device', () => {
     expect(token.signInState()).toBe('signed-out');
   });
 });
+
+describe('a paired device signing out', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('forgets its token and tells that the device is no longer paired', async () => {
+    const token = await freshTokenModule();
+    token.adoptToken('device-token');
+    token.forgetDevice();
+    expect(window.localStorage.getItem(token.storageKey)).toBeNull();
+    expect(token.currentToken()).toBe('');
+    expect(token.signInState()).toBe('unpaired');
+  });
+});

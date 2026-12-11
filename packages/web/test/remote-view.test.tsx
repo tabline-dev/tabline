@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Device, PairingLink, RemoteView, TelegramStatus } from '@tracker/core/types';
+import type { ListedDevice, PairingLink, RemoteView, TelegramStatus } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
@@ -10,6 +10,7 @@ const {
   listDevices,
   revokeDevice,
   startPairing,
+  startDeviceLink,
   saveDevicePermissions,
   listSessions,
   getTelegramStatus,
@@ -19,6 +20,7 @@ const {
   listDevices: vi.fn(),
   revokeDevice: vi.fn(),
   startPairing: vi.fn(),
+  startDeviceLink: vi.fn(),
   saveDevicePermissions: vi.fn(),
   listSessions: vi.fn(),
   getTelegramStatus: vi.fn(),
@@ -30,6 +32,7 @@ vi.mock('../src/api/client.ts', () => ({
   listDevices,
   revokeDevice,
   startPairing,
+  startDeviceLink,
   saveDevicePermissions,
   listSessions,
   getMachine: () => Promise.resolve({ userHome: '/home/ann' }),
@@ -65,11 +68,14 @@ const connected: RemoteView = {
   viewer: 'local',
 };
 
-const phone: Device = {
+const phone: ListedDevice = {
   id: 1,
   name: 'iPhone Safari',
   createdAt: '2026-12-01T09:30:00.000Z',
+  pairedAt: '2026-12-01T09:30:00.000Z',
   lastSeenAt: null,
+  signedOutAt: null,
+  linkExpiresAt: null,
   permissions: {
     access: 'full',
     sees: 'own',
@@ -285,6 +291,7 @@ describe('the devices under Remote access', () => {
     listDevices.mockReset();
     revokeDevice.mockReset();
     startPairing.mockReset();
+    startDeviceLink.mockReset();
     saveDevicePermissions.mockReset();
     listSessions.mockReset();
     listSessions.mockResolvedValue([]);
@@ -303,6 +310,7 @@ describe('the devices under Remote access', () => {
         id: 2,
         name: 'Tablet',
         createdAt: '2026-12-02T08:00:00.000Z',
+        pairedAt: '2026-12-02T08:00:00.000Z',
         lastSeenAt: '2026-12-04T09:55:00.000Z',
       },
     ]);
@@ -313,6 +321,103 @@ describe('the devices under Remote access', () => {
       expect.stringMatching(/iPhone Safari.*Paired 1 Dec.*Not seen yet/) as unknown,
       expect.stringMatching(/Tablet.*Paired 2 Dec.*Last seen 5 min ago/) as unknown,
     ]);
+  });
+
+  it('shows whether each device is active, inactive, signed out or waiting on a new link', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-20T10:00:00Z') });
+    listDevices.mockResolvedValue([
+      { ...phone, id: 1, name: 'Laptop', lastSeenAt: '2026-12-20T09:58:00.000Z' },
+      { ...phone, id: 2, name: 'Санжи', lastSeenAt: '2026-12-01T09:30:01.000Z' },
+      {
+        ...phone,
+        id: 3,
+        name: 'Tablet',
+        lastSeenAt: '2026-12-20T07:00:00.000Z',
+        signedOutAt: '2026-12-20T08:00:00.000Z',
+      },
+      {
+        ...phone,
+        id: 4,
+        name: 'Work phone',
+        lastSeenAt: '2026-12-02T10:00:00.000Z',
+        linkExpiresAt: '2026-12-20T10:04:00.000Z',
+      },
+    ]);
+    render(<RemoteTab />);
+    const list = await screen.findByRole('list');
+    const rows = within(list).getAllByRole('listitem');
+    const statusOf = (row: HTMLElement) => row.querySelector('.status-indicator');
+    expect(rows.map((row) => statusOf(row)?.textContent)).toEqual([
+      'Active',
+      'Inactive',
+      'Signed out',
+      'Link pending',
+    ]);
+    expect(rows.map((row) => statusOf(row)?.getAttribute('data-tone'))).toEqual([
+      'on',
+      'off',
+      'off',
+      'pending',
+    ]);
+    expect(rows[0]?.textContent).toContain('Last seen 2 min ago');
+    expect(rows[1]?.textContent).toContain('Last seen 19 d ago');
+    expect(rows[2]?.textContent).toContain('Signed out 2 h ago');
+    expect(rows[3]?.textContent).toContain('Link expires in 4 min');
+    for (const row of rows) {
+      expect(within(row).getByRole('button', { name: /^New link for / })).toBeDefined();
+      expect(within(row).getByRole('button', { name: /^Remove / })).toBeDefined();
+    }
+  });
+
+  it('gives a device a new link, shown like a new pairing, and tells when the device used it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-20T10:00:00Z') });
+    const lost = { ...phone, name: 'Санжи', lastSeenAt: '2026-12-01T09:30:01.000Z' };
+    listDevices.mockResolvedValue([lost]);
+    startDeviceLink.mockResolvedValue({
+      code: 'again',
+      url: 'https://tracker.example/pair#again',
+      expiresAt: '2026-12-20T10:05:00.000Z',
+    });
+    render(<RemoteTab />);
+    await userEvent.click(await screen.findByRole('button', { name: 'New link for Санжи' }));
+    expect(startDeviceLink).toHaveBeenCalledWith(1);
+    const dialog = screen.getByRole('dialog', { name: 'New link for Санжи' });
+    expect(
+      await within(dialog).findByRole('img', { name: 'QR code of the pairing link' }),
+    ).toBeDefined();
+    expect(within(dialog).getByText('https://tracker.example/pair#again')).toBeDefined();
+    expect(within(dialog).getByText(/^Expires in (5:00|4:5\d)$/)).toBeDefined();
+    listDevices.mockResolvedValue([
+      { ...lost, pairedAt: '2026-12-20T10:01:00.000Z', lastSeenAt: '2026-12-20T10:01:00.000Z' },
+    ]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(devicesPollMs);
+    });
+    expect(within(dialog).getByRole('status').textContent).toBe(
+      'The device is paired with the board.',
+    );
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog', { name: 'New link for Санжи' })).toBeNull();
+  });
+
+  it('asks for another new link once the first one expired', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-20T10:00:00Z') });
+    listDevices.mockResolvedValue([phone]);
+    startDeviceLink.mockResolvedValue({
+      code: 'again',
+      url: 'https://tracker.example/pair#again',
+      expiresAt: '2026-12-20T10:05:00.000Z',
+    });
+    render(<RemoteTab />);
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'New link for iPhone Safari' }),
+    );
+    await screen.findByRole('img', { name: 'QR code of the pairing link' });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'New code' }));
+    expect(startDeviceLink).toHaveBeenCalledTimes(2);
   });
 
   it('says when no device is paired', async () => {
@@ -360,7 +465,9 @@ describe('the devices under Remote access', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-04T10:00:00Z') });
     listDevices
       .mockResolvedValueOnce([])
-      .mockResolvedValue([{ ...phone, createdAt: '2026-12-04T10:00:30.000Z' }]);
+      .mockResolvedValue([
+        { ...phone, createdAt: '2026-12-04T10:00:30.000Z', pairedAt: '2026-12-04T10:00:30.000Z' },
+      ]);
     startPairing.mockResolvedValue({
       code: 'c',
       url: 'https://tracker.example/pair#c',
@@ -442,7 +549,7 @@ describe('the devices under Remote access', () => {
   });
 
   it('shows the access of each device and edits it in the same dialog', async () => {
-    const limitedPhone: Device = {
+    const limitedPhone: ListedDevice = {
       ...phone,
       permissions: {
         access: 'limited',

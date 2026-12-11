@@ -1070,7 +1070,7 @@ describe('Workbench views', () => {
         within(screen.getByRole('navigation', { name: 'Views' }))
           .getAllByRole('button')
           .map((button) => button.getAttribute('aria-label')),
-      ).toEqual(['Dashboard', expect.stringMatching(/^Sessions/) as unknown]);
+      ).toEqual(['Dashboard', expect.stringMatching(/^Sessions/) as unknown, 'Sign out']);
     });
     expect(screen.queryByRole('heading', { level: 1, name: 'Settings' })).toBeNull();
     await waitFor(() => {
@@ -1079,6 +1079,23 @@ describe('Workbench views', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
     expect(screen.queryByRole('checkbox', { name: 'All sessions on this machine' })).toBeNull();
+  });
+
+  it('lets a paired device sign out after asking, and never the board machine', async () => {
+    client.getAccess.mockResolvedValue({ ...fullAccessView, viewer: 'remote' });
+    const { unmount } = render(<Workbench />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sign out of this board?' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Sign out of this board?' })).toBeNull();
+    unmount();
+    client.getAccess.mockResolvedValue({ ...fullAccessView, viewer: 'local' });
+    render(<Workbench />);
+    await waitFor(() => {
+      expect(client.getAccess).toHaveBeenCalled();
+    });
+    await cardsLoaded();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   });
 
   it('offers a limited device only its allowed folders for a new session', async () => {

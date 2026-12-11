@@ -9,12 +9,12 @@ import type {
   CardStatus,
   CardSummary,
   CardView,
-  Device,
   DevicePermissions,
   FolderListing,
   HostKeyOffer,
   HostKeyView,
   ItemPlacement,
+  ListedDevice,
   MachineSessionList,
   PairingLink,
   Project,
@@ -784,23 +784,35 @@ export function startPairing(profile?: PairingProfile): Promise<PairingLink> {
   return request('POST', '/api/remote/pairing', profile ?? {}) as Promise<PairingLink>;
 }
 
+export function startDeviceLink(deviceId: number): Promise<PairingLink> {
+  return request(
+    'POST',
+    `/api/remote/devices/${String(deviceId)}/link`,
+    {},
+  ) as Promise<PairingLink>;
+}
+
+export async function signOutThisDevice(): Promise<void> {
+  await request('POST', '/api/remote/sign-out', {});
+}
+
 export function saveDevicePermissions(
   deviceId: number,
   permissions: DevicePermissions,
-): Promise<Device> {
+): Promise<ListedDevice> {
   return request(
     'PUT',
     `/api/remote/devices/${String(deviceId)}/permissions`,
     permissions,
-  ) as Promise<Device>;
+  ) as Promise<ListedDevice>;
 }
 
 export function getAccess(): Promise<AccessView> {
   return request('GET', '/api/access') as Promise<AccessView>;
 }
 
-export function listDevices(): Promise<readonly Device[]> {
-  return request('GET', '/api/remote/devices') as Promise<readonly Device[]>;
+export function listDevices(): Promise<readonly ListedDevice[]> {
+  return request('GET', '/api/remote/devices') as Promise<readonly ListedDevice[]>;
 }
 
 export async function revokeDevice(deviceId: number): Promise<void> {

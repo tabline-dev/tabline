@@ -25,9 +25,18 @@ export function useNow(tickMs: number): { readonly now: number; readonly refresh
   return { now, refresh };
 }
 
-export function pairedWith(pairing: PairingLink, devices: readonly Device[] | null): boolean {
+export function pairedWith(
+  pairing: PairingLink,
+  devices: readonly Device[] | null,
+  deviceId: number | null = null,
+): boolean {
   const issuedAt = issuedAtOf(pairing);
-  return devices?.some((device) => Date.parse(device.createdAt) >= issuedAt) ?? false;
+  return (
+    devices?.some(
+      (device) =>
+        (deviceId === null || device.id === deviceId) && Date.parse(device.pairedAt) >= issuedAt,
+    ) ?? false
+  );
 }
 
 function issuedAtOf(pairing: PairingLink): number {

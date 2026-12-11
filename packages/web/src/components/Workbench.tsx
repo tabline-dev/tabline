@@ -52,6 +52,7 @@ import { RemoteView } from './RemoteView.tsx';
 import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
+import { SignOutDialog } from './SignOutDialog.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { GuidedTour, WelcomeDialog } from './Tour.tsx';
 
@@ -138,7 +139,10 @@ export function Workbench() {
   const spaceId = useStoredSetting(spaceSetting);
   const [view, setView] = useView();
   const phone = usePhoneScreen();
-  const permissions = useLastReady(useLive('access', getAccess))?.permissions ?? null;
+  const access = useLastReady(useLive('access', getAccess));
+  const permissions = access?.permissions ?? null;
+  const isPairedDevice = access?.viewer === 'remote';
+  const [signingOut, setSigningOut] = useState(false);
   const shownViews = viewsAllowedBy(permissions);
   const mayShow = (name: ViewName) => (permissions === null ? allViews : shownViews).includes(name);
   const viewIsRefused = !mayShow(view);
@@ -349,7 +353,21 @@ export function Workbench() {
           waitingCount={needYouCount}
           onSelect={setView}
           onOpenPicker={openPicker}
+          onSignOut={
+            isPairedDevice
+              ? () => {
+                  setSigningOut(true);
+                }
+              : null
+          }
         />
+        {signingOut && (
+          <SignOutDialog
+            onClose={() => {
+              setSigningOut(false);
+            }}
+          />
+        )}
         <SessionsView
           hidden={view !== 'sessions'}
           tabs={tabs}

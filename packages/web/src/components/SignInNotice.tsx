@@ -16,8 +16,8 @@ export function NotPairedNotice() {
       <h1 className="logo">tracker</h1>
       <p>This device is not paired with the board any more.</p>
       <p>
-        To pair it again, open Remote → Remote access on the board's own machine and scan a new
-        code.
+        To pair it again, ask the board's owner for a new link. On the board's own machine, that is
+        New link under Remote → Remote access.
       </p>
     </main>
   );

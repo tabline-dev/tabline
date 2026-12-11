@@ -16,6 +16,21 @@ describe('ActivityBar', () => {
     ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile']);
   });
 
+  it('offers a paired device to sign out after its views, and only a paired device', async () => {
+    const onSignOut = vi.fn();
+    const { rerender } = render(
+      <ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} onSignOut={onSignOut} />,
+    );
+    const labels = within(views())
+      .getAllByRole('button')
+      .map((button) => button.getAttribute('aria-label'));
+    expect(labels.at(-1)).toBe('Sign out');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(onSignOut).toHaveBeenCalledOnce();
+    rerender(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  });
+
   it('marks only the current view as the current page', () => {
     render(<ActivityBar view="dashboard" waitingCount={0} onSelect={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(

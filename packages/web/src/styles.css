@@ -146,6 +146,17 @@ body {
   background: none;
 }
 
+.activity-bar {
+  position: relative;
+}
+
+.activity-sign-out {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
 .side-nav-item {
   color: var(--muted);
 }
@@ -4691,6 +4702,19 @@ button.session-file-row:focus-visible {
   overflow: hidden;
 }
 
+.picker.sign-out-dialog {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.sign-out-dialog .picker-body {
+  gap: 12px;
+  padding: 20px;
+}
+
+.sign-out-dialog p {
+  margin: 0;
+}
+
 .picker-new-session + .picker-body {
   border-top-left-radius: 0;
 }
@@ -6061,6 +6085,10 @@ button.session-file-row:focus-visible {
     min-height: 52px;
     gap: 3px;
     align-content: center;
+  }
+
+  .activity-sign-out {
+    position: relative;
   }
 
   .activity-label {

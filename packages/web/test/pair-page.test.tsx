@@ -40,7 +40,11 @@ describe('the pair page', () => {
   });
 
   it('shows why the board refused the link', async () => {
-    claimDevice.mockRejectedValue(new Error("This pairing link was already used or has expired. Ask the board's owner for a new link."));
+    claimDevice.mockRejectedValue(
+      new Error(
+        "This pairing link was already used or has expired. Ask the board's owner for a new link.",
+      ),
+    );
     const onPaired = vi.fn();
     render(<PairPage code="abc" userAgent="" onPaired={onPaired} />);
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Device name' }).value).toBe(

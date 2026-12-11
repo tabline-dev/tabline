@@ -172,7 +172,10 @@ describe('client requests', () => {
   });
 
   it('fails a claim with the reason the board gave', async () => {
-    answer(403, { error: "This pairing link was already used or has expired. Ask the board's owner for a new link." });
+    answer(403, {
+      error:
+        "This pairing link was already used or has expired. Ask the board's owner for a new link.",
+    });
     await expect(claimDevice('code', 'Phone')).rejects.toThrow(
       "This pairing link was already used or has expired. Ask the board's owner for a new link.",
     );

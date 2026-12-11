@@ -57,6 +57,7 @@ export interface ActivityBarProps {
   readonly onSelect: (view: ViewName) => void;
   readonly onOpenPicker?: () => void;
   readonly views?: readonly ViewName[];
+  readonly onSignOut?: (() => void) | null;
 }
 
 export function ActivityBar({
@@ -65,6 +66,7 @@ export function ActivityBar({
   onSelect,
   onOpenPicker,
   views = allViews,
+  onSignOut = null,
 }: ActivityBarProps) {
   const phone = usePhoneScreen();
   return (
@@ -119,6 +121,26 @@ export function ActivityBar({
           <span className="activity-label" aria-hidden="true">
             Open
           </span>
+        </button>
+      )}
+      {onSignOut !== null && (
+        <button
+          type="button"
+          className="activity-item side-nav-item activity-sign-out"
+          title="Sign out"
+          aria-label="Sign out"
+          onClick={onSignOut}
+        >
+          <ActivityIcon>
+            <path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14" />
+            <path d="M10 8l-4 4 4 4" />
+            <path d="M6 12h9.5" />
+          </ActivityIcon>
+          {phone && (
+            <span className="activity-label" aria-hidden="true">
+              Sign out
+            </span>
+          )}
         </button>
       )}
     </nav>

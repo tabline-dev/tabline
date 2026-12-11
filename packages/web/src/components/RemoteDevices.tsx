@@ -1,18 +1,21 @@
-import type { Device } from '@tracker/core/types';
+import type { ListedDevice } from '@tracker/core/types';
 import { useCallback, useEffect, useState } from 'react';
 import { listDevices, revokeDevice } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { dateTime, timeSince } from '../time.ts';
 import { permissionSummaryOf } from '../workbench/device-access.ts';
+import { type DeviceState, deviceStateOf, deviceStatusOf } from '../workbench/device-state.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
+import { DeviceLinkDialog } from './DeviceLinkDialog.tsx';
 import { useNow } from './DevicePairing.tsx';
 import { type DeviceDialogMode, DevicePermissionsDialog } from './DevicePermissionsDialog.tsx';
 import { RemoteBlock, remoteBlockIcons } from './RemoteTab.tsx';
+import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const devicesPollMs = 3000;
 
 function useDevices() {
-  const [devices, setDevices] = useState<readonly Device[] | null>(null);
+  const [devices, setDevices] = useState<readonly ListedDevice[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
@@ -38,12 +41,28 @@ function useDevices() {
   const forget = useCallback((deviceId: number) => {
     setDevices((current) => current?.filter((device) => device.id !== deviceId) ?? null);
   }, []);
-  const replace = useCallback((changed: Device) => {
+  const replace = useCallback((changed: ListedDevice) => {
     setDevices(
       (current) => current?.map((device) => (device.id === changed.id ? changed : device)) ?? null,
     );
   }, []);
   return { devices, loadError, forget, replace };
+}
+
+function minutesLeft(iso: string, now: number): number {
+  return Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
+}
+
+function deviceFactOf(device: ListedDevice, state: DeviceState, now: number): string {
+  if (state === 'link-pending' && device.linkExpiresAt !== null) {
+    return `Link expires in ${String(minutesLeft(device.linkExpiresAt, now))} min`;
+  }
+  if (state === 'signed-out' && device.signedOutAt !== null) {
+    return `Signed out ${timeSince(device.signedOutAt, now)}`;
+  }
+  return device.lastSeenAt === null
+    ? 'Not seen yet'
+    : `Last seen ${timeSince(device.lastSeenAt, now)}`;
 }
 
 function DeviceRow({
@@ -52,24 +71,25 @@ function DeviceRow({
   userHome,
   onRevoke,
   onEditPermissions,
+  onNewLink,
   pending,
 }: {
-  readonly device: Device;
+  readonly device: ListedDevice;
   readonly now: number;
   readonly userHome: string | null;
   readonly onRevoke: () => void;
   readonly onEditPermissions: () => void;
+  readonly onNewLink: () => void;
   readonly pending: boolean;
 }) {
+  const state = deviceStateOf(device, now);
+  const status = deviceStatusOf(state);
   return (
     <li className="settings-device">
       <span className="settings-device-name">{device.name}</span>
-      <span className="muted">{`Paired ${dateTime(device.createdAt)}`}</span>
-      <span className="muted">
-        {device.lastSeenAt === null
-          ? 'Not seen yet'
-          : `Last seen ${timeSince(device.lastSeenAt, now)}`}
-      </span>
+      <StatusIndicator tone={status.tone} label={status.label} />
+      <span className="muted">{`Paired ${dateTime(device.pairedAt)}`}</span>
+      <span className="muted">{deviceFactOf(device, state, now)}</span>
       <span className="muted settings-device-access">
         {permissionSummaryOf(device.permissions, userHome)}
       </span>
@@ -81,6 +101,14 @@ function DeviceRow({
           onClick={onEditPermissions}
         >
           Permissions
+        </button>
+        <button
+          type="button"
+          aria-label={`New link for ${device.name}`}
+          disabled={pending}
+          onClick={onNewLink}
+        >
+          New link
         </button>
         <button
           type="button"
@@ -103,6 +131,7 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
     if (count !== null) onCount(count);
   }, [count, onCount]);
   const [dialog, setDialog] = useState<DeviceDialogMode | null>(null);
+  const [linkFor, setLinkFor] = useState<ListedDevice | null>(null);
   const { error, pending, perform } = useAction();
   const { now } = useNow(60_000);
   return (
@@ -137,6 +166,9 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
               onEditPermissions={() => {
                 setDialog({ kind: 'edit', device });
               }}
+              onNewLink={() => {
+                setLinkFor(device);
+              }}
               onRevoke={() => {
                 perform(async () => {
                   await revokeDevice(device.id);
@@ -151,6 +183,15 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
         <p role="alert" className="error">
           {error}
         </p>
+      )}
+      {linkFor !== null && (
+        <DeviceLinkDialog
+          device={linkFor}
+          devices={devices}
+          onClose={() => {
+            setLinkFor(null);
+          }}
+        />
       )}
       {dialog !== null && (
         <DevicePermissionsDialog

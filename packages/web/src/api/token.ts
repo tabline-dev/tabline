@@ -140,3 +140,10 @@ export function adoptToken(token: string): void {
   current = token;
   notifyListeners();
 }
+
+export function forgetDevice(): void {
+  browserStore.clear();
+  unpaired = true;
+  current = '';
+  notifyListeners();
+}
