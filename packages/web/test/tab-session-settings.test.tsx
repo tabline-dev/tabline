@@ -66,6 +66,8 @@ function summaryOf(
     recentDoneSteps: [],
     latestDoneSteps: [],
     nextSteps: [],
+    openStepCount: 0,
+    pausedStepCount: 0,
     lastNote: null,
     latestSession,
     currentSession,

@@ -288,7 +288,9 @@ describe('steps in several lists', () => {
     const [summary] = listCardSummaries(db);
     expect(summary).toMatchObject({ doneCount: 1, itemCount: 4 });
     expect(summary?.nextSteps.map((step) => step.text)).toEqual(['Reproduce', 'Patch']);
+    expect(summary?.openStepCount).toBe(2);
     setWorkingList(db, card.id, bugs.id);
     expect(listCardSummaries(db)[0]?.nextSteps.map((step) => step.text)).toEqual(['Typo']);
+    expect(listCardSummaries(db)[0]?.openStepCount).toBe(1);
   });
 });

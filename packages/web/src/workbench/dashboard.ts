@@ -181,6 +181,10 @@ function urgencyOf(summary: CardSummary): number {
   return 2;
 }
 
+function hasWorkingListOpenWork(summary: CardSummary): boolean {
+  return summary.itemCount === 0 || summary.nextSteps.length > 0;
+}
+
 export interface DashboardSections {
   readonly needsYou: readonly CardSummary[];
   readonly upNext: readonly CardSummary[];
@@ -200,7 +204,9 @@ export function dashboardSectionsOf(
     needsYou: active.filter((summary) => dashboardGroupOf(summary) === 'needs-you'),
     upNext: active.filter(
       (summary) =>
-        dashboardGroupOf(summary) !== 'needs-you' && workedInPeriod(summary, period, now),
+        dashboardGroupOf(summary) !== 'needs-you' &&
+        hasWorkingListOpenWork(summary) &&
+        workedInPeriod(summary, period, now),
     ),
   };
 }
@@ -253,17 +259,16 @@ export function headlineTextOf(headline: Headline): string {
 }
 
 export function upNextHeadlineOf(summary: CardSummary): Headline {
-  const [first] = summary.nextSteps;
-  if (first !== undefined) {
-    const openCount = Math.max(summary.nextSteps.length, summary.itemCount - summary.doneCount);
-    const moreCount = openCount - 1;
+  const next = summary.nextSteps.find((step) => step.status !== 'paused');
+  if (next !== undefined) {
+    const moreCount = summary.openStepCount - 1;
     return {
-      text: `next: ${first.text}`,
+      text: `next: ${next.text.trim()}`,
       tail: moreCount > 0 ? `${String(moreCount)} more` : null,
     };
   }
-  if (summary.itemCount > 0)
-    return { text: `all ${stepsText(summary.itemCount)} done`, tail: null };
+  if (summary.nextSteps.length > 0)
+    return { text: `${stepsText(summary.pausedStepCount)} paused`, tail: null };
   return {
     text: summary.lastNote === null ? 'No plan yet' : singleLine(summary.lastNote.body),
     tail: null,

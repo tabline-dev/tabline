@@ -27,6 +27,8 @@ function summary(
     recentDoneSteps: [],
     latestDoneSteps: [],
     nextSteps: [],
+    openStepCount: 0,
+    pausedStepCount: 0,
     lastNote: null,
     latestSession:
       sessionState === null

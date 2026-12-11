@@ -24,6 +24,8 @@ export interface SummaryOptions {
   readonly recentDoneSteps?: readonly DoneStep[];
   readonly latestDoneSteps?: readonly DoneStep[];
   readonly nextSteps?: readonly OpenStep[];
+  readonly openStepCount?: number;
+  readonly pausedStepCount?: number;
   readonly lastNote?: NotePreview | null;
   readonly updatedAt?: string;
   readonly cwd?: string | null;
@@ -51,6 +53,12 @@ export function summaryOf(id: number, options: SummaryOptions = {}): CardSummary
     recentDoneSteps: options.recentDoneSteps ?? [],
     latestDoneSteps: options.latestDoneSteps ?? [],
     nextSteps: options.nextSteps ?? [],
+    openStepCount:
+      options.openStepCount ??
+      (options.nextSteps ?? []).filter((step) => step.status !== 'paused').length,
+    pausedStepCount:
+      options.pausedStepCount ??
+      (options.nextSteps ?? []).filter((step) => step.status === 'paused').length,
     lastNote: options.lastNote ?? null,
     latestSession:
       sessionState === null

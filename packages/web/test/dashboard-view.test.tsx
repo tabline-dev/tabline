@@ -326,6 +326,7 @@ describe('DashboardView', () => {
           lastActivityAt: todayAt('09:00'),
           doneCount: 5,
           itemCount: 9,
+          nextSteps: [{ id: 90, text: 'Keep going', status: 'in-progress' }],
           recentDoneSteps: doneSteps(['One', 'Two', 'Three', 'Four', 'Five'], todayAt('08:00')),
         }),
       ],
@@ -658,6 +659,7 @@ function busyBoard(): CardSummary[] {
       lastActivityAt: todayAt(`${hour}:30`),
       doneCount: 3,
       itemCount: 9,
+      openStepCount: 6,
       recentDoneSteps: doneSteps(
         [`Step ${String(id)}a`, `Step ${String(id)}b`, `Step ${String(id)}c`],
         todayAt(`${hour}:00`),
@@ -733,6 +735,27 @@ describe('DashboardView rows', () => {
       ]);
       expect(within(region).queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull();
     }
+  });
+
+  it('caps the blocks at five cards again when the period changes', async () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    for (const name of ['Done', 'Up next']) {
+      await userEvent.click(within(panel(name)).getByRole('button', { name: 'Show 3 more' }));
+      expect(cardNamesIn(panel(name))).toHaveLength(8);
+    }
+    await choosePeriod('All');
+    for (const name of ['Done', 'Up next']) {
+      expect(cardNamesIn(panel(name))).toHaveLength(5);
+      expect(within(panel(name)).getByRole('button', { name: 'Show 3 more' })).toBeTruthy();
+    }
+  });
+
+  it('gives a truncated headline its full text as a title, tail right after it', () => {
+    renderDashboard({ cards: busyBoard(), sessions: [] });
+    const summary = rowToggleOf(panel('Up next'), 'Card 8').querySelector('.dashboard-row-summary');
+    const headline = summary?.querySelector('.dashboard-row-headline');
+    expect(headline?.getAttribute('title')).toBe('next: Open 8a');
+    expect(headline?.nextElementSibling?.className).toBe('dashboard-row-tail');
   });
 
   it('moves focus to the first card Show more reveals', async () => {

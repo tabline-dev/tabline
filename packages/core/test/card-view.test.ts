@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { getCardView, listCardSummaries } from '../src/card-view.ts';
 import { createCard } from '../src/cards.ts';
 import { addNote, deleteNote } from '../src/notes.ts';
-import { deletePlanItem, listPlanItems, setPlanItemDone, startPlanItem } from '../src/plan.ts';
+import {
+  deletePlanItem,
+  listPlanItems,
+  setPlanItemDone,
+  setStepStatus,
+  startPlanItem,
+} from '../src/plan.ts';
 import { ensureProject } from '../src/projects.ts';
 import { recordSession, setSessionState } from '../src/sessions.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -58,6 +64,8 @@ describe('listCardSummaries', () => {
         recentDoneSteps: [expect.objectContaining({ text: 'A' }) as unknown],
         latestDoneSteps: [expect.objectContaining({ text: 'A' }) as unknown],
         nextSteps: [expect.objectContaining({ text: 'B' }) as unknown],
+        openStepCount: 1,
+        pausedStepCount: 0,
         lastNote: null,
       },
     ]);
@@ -138,6 +146,22 @@ describe('listCardSummaries', () => {
     expect(listCardSummaries(db)[0]?.nextSteps.map((step) => step.text)).toEqual(['B']);
     setPlanItemDone(db, card.id, 2, true, 'user');
     expect(listCardSummaries(db)[0]?.nextSteps).toEqual([]);
+  });
+
+  it('counts open steps of the working list only, keeping paused ones apart', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['A', 'B', 'C', 'D', 'E'],
+    });
+    setPlanItemDone(db, card.id, 1, true, 'user');
+    const [, second, third] = listPlanItems(db, card.id);
+    setStepStatus(db, card.id, second?.id ?? 0, 'paused', 'user');
+    setStepStatus(db, card.id, third?.id ?? 0, 'paused', 'user');
+    expect(listCardSummaries(db)[0]).toMatchObject({ openStepCount: 2, pausedStepCount: 2 });
   });
 
   it('puts the started open step before the others, saying it is started', () => {

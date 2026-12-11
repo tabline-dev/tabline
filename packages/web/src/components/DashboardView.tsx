@@ -133,10 +133,14 @@ function DashboardRow({
             setExpanded(!expanded);
           }}
         >
-          <span className="dashboard-row-headline">{headline}</span>
-          {headlineTail !== null && (
-            <span className="dashboard-row-tail">{`, ${headlineTail}`}</span>
-          )}
+          <span className="dashboard-row-summary">
+            <span className="dashboard-row-headline" title={headline}>
+              {headline}
+            </span>
+            {headlineTail !== null && (
+              <span className="dashboard-row-tail">{`, ${headlineTail}`}</span>
+            )}
+          </span>
           {tag}
           <ChevronIcon />
         </button>
@@ -152,14 +156,21 @@ function DashboardRow({
 
 function DashboardRows<Row>({
   rows,
+  resetKey,
   keyOf,
   renderRow,
 }: {
+  readonly resetKey: string;
   readonly rows: readonly Row[];
   readonly keyOf: (row: Row) => string;
   readonly renderRow: (row: Row) => ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
+  const [limitedFor, setLimitedFor] = useState(resetKey);
+  if (limitedFor !== resetKey) {
+    setLimitedFor(resetKey);
+    setShowAll(false);
+  }
   const revealedFrom = useRef<number | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const { shown, hiddenCount } = rowsWithinLimit(rows, showAll);
@@ -460,6 +471,7 @@ function DoneWidget({
       ) : (
         <DashboardRows
           rows={doneCards}
+          resetKey={period}
           keyOf={(done) => `${period}-${String(done.summary.card.id)}`}
           renderRow={(done) => (
             <DashboardRow
@@ -552,10 +564,12 @@ interface UpNextRow {
 
 function UpNextWidget({
   frame,
+  period,
   rows,
   emptyText,
 }: {
   readonly frame: WidgetFrame;
+  readonly period: DashboardPeriod;
   readonly rows: readonly UpNextRow[];
   readonly emptyText: string;
 }) {
@@ -566,6 +580,7 @@ function UpNextWidget({
       ) : (
         <DashboardRows
           rows={rows}
+          resetKey={period}
           keyOf={(row) => row.item.key}
           renderRow={({ item, headline }) => (
             <DashboardRow
@@ -650,6 +665,7 @@ export function DashboardView({ cards, sessions, usage, onOpenCard }: DashboardV
       (frame) => (
         <UpNextWidget
           frame={frame}
+          period={period}
           rows={upNextRows}
           emptyText={upNextEmptyText(period, activeCount, waitingItems.length > 0)}
         />

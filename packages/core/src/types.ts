@@ -434,6 +434,8 @@ export interface CardSummary {
   readonly recentDoneSteps: readonly DoneStep[];
   readonly latestDoneSteps: readonly DoneStep[];
   readonly nextSteps: readonly OpenStep[];
+  readonly openStepCount: number;
+  readonly pausedStepCount: number;
   readonly lastNote: NotePreview | null;
 }
 

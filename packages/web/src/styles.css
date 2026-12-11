@@ -517,7 +517,7 @@ body {
 .widget {
   position: relative;
   min-width: 0;
-  padding: 12px 34px 14px 18px;
+  padding: 12px 18px 14px;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--surface);
@@ -807,6 +807,7 @@ body {
   flex: 1 1 0;
   align-items: center;
   min-width: 0;
+  gap: 8px;
   padding: 8px 0;
   color: var(--muted);
   font-size: 0.875rem;
@@ -814,6 +815,12 @@ body {
 
 .dashboard-row-toggle:hover {
   color: var(--text);
+}
+
+.dashboard-row-summary {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .dashboard-row-headline {
@@ -836,13 +843,23 @@ body {
 .dashboard-row-chevron {
   flex: none;
   margin-left: auto;
-  padding-left: 8px;
-  box-sizing: content-box;
   transition: transform 120ms ease;
 }
 
 .dashboard-row-expanded .dashboard-row-chevron {
   transform: rotate(90deg);
+}
+
+.widget-body > :first-child:not(.dashboard-rows),
+.widget-body > .dashboard-rows:first-child > .dashboard-row:first-child > .dashboard-row-head {
+  padding-right: 28px;
+}
+
+@media (pointer: coarse) {
+  .widget-body > :first-child:not(.dashboard-rows),
+  .widget-body > .dashboard-rows:first-child > .dashboard-row:first-child > .dashboard-row-head {
+    padding-right: 34px;
+  }
 }
 
 .dashboard-row-body {

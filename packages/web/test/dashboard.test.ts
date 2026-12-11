@@ -279,6 +279,16 @@ describe('dashboardSectionsOf', () => {
     expect(idsOf(cards)).toEqual({ needsYou: [5, 4], upNext: [2, 3, 1, 6] });
   });
 
+  it('leaves out a card whose working list has nothing open, though other lists do', () => {
+    const cards = [
+      summaryOf(1, { doneCount: 4, itemCount: 4 }),
+      summaryOf(2, { doneCount: 1, itemCount: 5 }),
+      summaryOf(3, { itemCount: 1, nextSteps: [{ id: 9, text: 'Hold it', status: 'paused' }] }),
+      summaryOf(4),
+    ];
+    expect(idsOf(cards)).toEqual({ needsYou: [], upNext: [4, 3] });
+  });
+
   it('shows every active card however many there are', () => {
     const cards = [1, 2, 3, 4, 5, 6, 7].map((id) => summaryOf(id));
     expect(dashboardSectionsOf(cards, 'all', now).upNext).toHaveLength(7);
@@ -360,6 +370,7 @@ describe('upNextHeadlineOf', () => {
     const summary = summaryOf(1, {
       doneCount: 3,
       itemCount: 9,
+      openStepCount: 6,
       nextSteps: [
         { id: 5, text: 'Wire it', status: 'in-progress' },
         { id: 6, text: 'Test it', status: 'waiting' },
@@ -388,10 +399,44 @@ describe('upNextHeadlineOf', () => {
     expect(upNextHeadlineOf(summaryOf(1))).toEqual({ text: 'No plan yet', tail: null });
   });
 
-  it('says every step is done when a plan has no open step', () => {
-    expect(upNextHeadlineOf(summaryOf(1, { doneCount: 4, itemCount: 4 }))).toEqual({
-      text: 'all 4 steps done',
-      tail: null,
+  it('counts the working list open steps, not the steps of other lists', () => {
+    const summary = summaryOf(1, {
+      doneCount: 2,
+      itemCount: 9,
+      openStepCount: 3,
+      nextSteps: [{ id: 5, text: 'Wire it', status: 'waiting' }],
     });
+    expect(upNextHeadlineOf(summary)).toEqual({ text: 'next: Wire it', tail: '2 more' });
+  });
+
+  it('names the first step that is not paused and leaves paused ones out of the count', () => {
+    const summary = summaryOf(1, {
+      itemCount: 6,
+      openStepCount: 2,
+      pausedStepCount: 3,
+      nextSteps: [
+        { id: 5, text: 'Wire it', status: 'waiting' },
+        { id: 6, text: 'Hold it', status: 'paused' },
+      ],
+    });
+    expect(upNextHeadlineOf(summary)).toEqual({ text: 'next: Wire it', tail: '1 more' });
+  });
+
+  it('counts the paused steps when every open step of the working list is paused', () => {
+    const summary = summaryOf(1, {
+      itemCount: 4,
+      pausedStepCount: 4,
+      nextSteps: [{ id: 6, text: 'Hold it', status: 'paused' }],
+    });
+    expect(upNextHeadlineOf(summary)).toEqual({ text: '4 steps paused', tail: null });
+    expect(
+      upNextHeadlineOf(
+        summaryOf(1, {
+          itemCount: 1,
+          pausedStepCount: 1,
+          nextSteps: [{ id: 6, text: 'Hold it', status: 'paused' }],
+        }),
+      ),
+    ).toEqual({ text: '1 step paused', tail: null });
   });
 });

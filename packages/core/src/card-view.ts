@@ -139,6 +139,31 @@ function nextStepsByCard(db: DatabaseSync): Map<number, NextStep[]> {
   }));
 }
 
+interface OpenStepCounts {
+  readonly open: number;
+  readonly paused: number;
+}
+
+function openStepCountsByCard(db: DatabaseSync): Map<number, OpenStepCounts> {
+  const rows = db
+    .prepare(
+      `SELECT plan_item.card_id AS card_id,
+              count(*) FILTER (WHERE plan_item.paused_at IS NULL) AS open_count,
+              count(*) FILTER (WHERE plan_item.paused_at IS NOT NULL) AS paused_count
+       FROM plan_item JOIN card ON card.id = plan_item.card_id
+       WHERE plan_item.done = 0 AND plan_item.deleted_at IS NULL
+         AND plan_item.list_id = card.working_list_id
+       GROUP BY plan_item.card_id`,
+    )
+    .all();
+  return new Map(
+    rows.map((row) => [
+      column.integer(row, 'card_id'),
+      { open: column.integer(row, 'open_count'), paused: column.integer(row, 'paused_count') },
+    ]),
+  );
+}
+
 function openStepsOf(
   db: DatabaseSync,
   cardId: number,
@@ -180,6 +205,7 @@ export function listCardSummaries(
   const recentDoneSteps = recentDoneStepsByCard(db);
   const latestDoneSteps = latestDoneStepsByCard(db);
   const nextSteps = nextStepsByCard(db);
+  const stepCounts = openStepCountsByCard(db);
   const lastNotes = lastNoteByCard(db);
   return rows.map((row) => {
     const latestSessionId = column.nullableText(row, 'latest_session_id');
@@ -196,6 +222,8 @@ export function listCardSummaries(
       recentDoneSteps: recentDoneSteps.get(card.id) ?? [],
       latestDoneSteps: latestDoneSteps.get(card.id) ?? [],
       nextSteps: openStepsOf(db, card.id, nextSteps.get(card.id) ?? [], sees),
+      openStepCount: stepCounts.get(card.id)?.open ?? 0,
+      pausedStepCount: stepCounts.get(card.id)?.paused ?? 0,
       lastNote: lastNotes.get(card.id) ?? null,
     };
   });
