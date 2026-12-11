@@ -1,11 +1,11 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fullAccess } from '@tracker/core';
-import type { Device } from '@tracker/core/types';
+import type { Device, ListedDevice, PairingLink } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { launchSession, tmuxAvailable } from '../src/tmux.ts';
-import { rawRequest, startTestServer } from './harness.ts';
+import { rawRequest, startTestServer, type TestServer } from './harness.ts';
 import {
   boardBehindRelay,
   claim,
@@ -67,7 +67,10 @@ describe('pairing a device by its one-time link', () => {
     expect((await claim(paired.relay, code)).status).toBe(200);
     const again = await claim(paired.relay, code);
     expect(again.status).toBe(403);
-    expect(await again.json()).toEqual({ error: 'This pairing link is no longer valid' });
+    expect(await again.json()).toEqual({
+      error:
+        "This pairing link was already used or has expired. Ask the board's owner for a new link.",
+    });
   });
 
   it('throttles failed claims after ten but still pairs with a fresh code', async () => {
@@ -90,10 +93,102 @@ describe('pairing a device by its one-time link', () => {
         id: expect.any(Number) as unknown,
         name: 'Android Chrome',
         createdAt: expect.any(String) as unknown,
+        pairedAt: expect.any(String) as unknown,
         lastSeenAt: expect.any(String) as unknown,
+        signedOutAt: null,
         permissions: fullAccess,
+        linkExpiresAt: null,
       },
     ]);
+  });
+});
+
+async function onlyDevice(board: TestServer): Promise<ListedDevice> {
+  const devices = (await board.api('GET', '/api/remote/devices')).body as ListedDevice[];
+  const [device] = devices;
+  if (device === undefined || devices.length !== 1) throw new Error('Expected one device');
+  return device;
+}
+
+describe('a new link for a paired device', () => {
+  it('gives a link on the relay host that pairs the same device and retires the old token only when claimed', async () => {
+    const paired = await boardBehindRelay();
+    const limited = { ...fullAccess, access: 'limited', canCreateSessions: false };
+    const token = await pairDevice(paired, 'Санжи', { name: 'Санжи', permissions: limited });
+    const device = await onlyDevice(paired.board);
+    const { status, body } = await paired.board.api(
+      'POST',
+      `/api/remote/devices/${String(device.id)}/link`,
+    );
+    expect(status).toBe(200);
+    const link = body as PairingLink;
+    expect(link.url).toBe(`${paired.relay.url}/pair#${link.code}`);
+    expect((await onlyDevice(paired.board)).linkExpiresAt).toBe(link.expiresAt);
+    expect((await remoteFetch(paired.relay, '/api/cards', token)).status).toBe(200);
+    const claimed = await claim(paired.relay, link.code, 'Other browser');
+    expect(claimed.status).toBe(200);
+    const { token: fresh } = (await claimed.json()) as { token: string };
+    expect((await remoteFetch(paired.relay, '/api/cards', token)).status).toBe(401);
+    expect((await remoteFetch(paired.relay, '/api/cards', fresh)).status).toBe(200);
+    expect(await onlyDevice(paired.board)).toMatchObject({
+      id: device.id,
+      name: 'Санжи',
+      permissions: limited,
+      linkExpiresAt: null,
+    });
+    expect((await claim(paired.relay, link.code)).status).toBe(403);
+  });
+
+  it('answers a link for an unknown device with not found', async () => {
+    const { board } = await boardBehindRelay();
+    expect(await board.api('POST', '/api/remote/devices/42/link')).toMatchObject({ status: 404 });
+  });
+
+  it('refuses a link before remote access is set up', async () => {
+    const board = await startTestServer();
+    expect(await board.api('POST', '/api/remote/devices/1/link')).toMatchObject({ status: 409 });
+  });
+});
+
+describe('a device signing itself out', () => {
+  it('refuses its token from then on and stays listed as signed out, leaving other devices paired', async () => {
+    const paired = await boardBehindRelay();
+    const token = await pairDevice(paired);
+    const other = await pairDevice(paired, 'Tablet');
+    const answer = await remoteFetch(paired.relay, '/api/remote/sign-out', token, {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(answer.status).toBe(200);
+    const refused = await remoteFetch(paired.relay, '/api/cards', token);
+    expect(refused.status).toBe(401);
+    expect(await refused.json()).toMatchObject({ reason: 'device-not-paired' });
+    expect((await remoteFetch(paired.relay, '/api/cards', other)).status).toBe(200);
+    const devices = (await paired.board.api('GET', '/api/remote/devices')).body as ListedDevice[];
+    expect(devices.map((device) => [device.name, device.signedOutAt !== null])).toEqual([
+      ['iPhone Safari', true],
+      ['Tablet', false],
+    ]);
+  });
+
+  it('lets a limited device sign out too', async () => {
+    const paired = await boardBehindRelay();
+    const limited = { ...fullAccess, access: 'limited' };
+    const token = await pairDevice(paired, 'Phone', { name: 'Phone', permissions: limited });
+    const answer = await remoteFetch(paired.relay, '/api/remote/sign-out', token, {
+      method: 'POST',
+      body: '{}',
+    });
+    expect(answer.status).toBe(200);
+    expect((await onlyDevice(paired.board)).signedOutAt).not.toBeNull();
+  });
+
+  it('has nothing to sign out on the board machine', async () => {
+    const board = await startTestServer();
+    expect(await board.api('POST', '/api/remote/sign-out')).toMatchObject({
+      status: 400,
+      body: { error: 'Only a paired device can sign out' },
+    });
   });
 });
 
@@ -203,6 +298,10 @@ describe('managing remote access only from the board machine', () => {
       remoteFetch(paired.relay, '/api/remote/pairing', token, { method: 'POST', body: '{}' }),
       remoteFetch(paired.relay, '/api/remote/devices', token),
       remoteFetch(paired.relay, '/api/remote/devices/1', token, { method: 'DELETE' }),
+      remoteFetch(paired.relay, '/api/remote/devices/1/link', token, {
+        method: 'POST',
+        body: '{}',
+      }),
     ]);
     for (const refusal of refusals) {
       expect(refusal.status).toBe(403);

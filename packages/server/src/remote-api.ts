@@ -79,6 +79,30 @@ export const remoteRoutes: readonly Route[] = [
     },
   },
   {
+    method: 'POST',
+    pattern: /^\/api\/remote\/devices\/(\d+)\/link$/,
+    changesData: true,
+    access: 'board-machine',
+    handle: ({ remote, devices, params }) => {
+      const { relayUrl } = remote.status();
+      if (relayUrl === null) throw new RemoteAccessNotSetUp();
+      const pairing = devices.startRepairing(Number(params[0]));
+      const link: PairingLink = { ...pairing, url: pairingUrl(relayUrl, pairing.code) };
+      return ok(link);
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/remote\/sign-out$/,
+    changesData: true,
+    access: 'signed-in',
+    handle: ({ devices, reach }) => {
+      if (reach.deviceId === null) throw new HttpError(400, 'Only a paired device can sign out');
+      devices.signOut(reach.deviceId);
+      return ok({ signedOut: true });
+    },
+  },
+  {
     method: 'PUT',
     pattern: /^\/api\/remote\/devices\/(\d+)\/permissions$/,
     changesData: true,

@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { databasePath, listDevices, openDatabase } from '@tracker/core';
+import type { DatabaseSync } from 'node:sqlite';
+import { PassThrough } from 'node:stream';
+import { DeviceNotFound, databasePath, fullAccess, listDevices, openDatabase } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { createDeviceAccess, type DeviceAccess } from '../src/device-access.ts';
 import { HttpError } from '../src/http-json.ts';
@@ -67,7 +69,8 @@ describe('pairing a device with a one-time code', () => {
     devices.claim(code, 'Phone');
     expect(refusalOf(() => devices.claim(code, 'Phone'))).toEqual({
       status: 403,
-      message: 'This pairing link is no longer valid',
+      message:
+        "This pairing link was already used or has expired. Ask the board's owner for a new link.",
     });
   });
 
@@ -146,5 +149,119 @@ describe('recognising a paired device', () => {
     clock.advance(1000);
     devices.noteSeen(id);
     expect(lastSeen()).not.toBeNull();
+  });
+});
+
+function pairedDevice(devices: DeviceAccess, db: DatabaseSync, name = 'Phone') {
+  const token = devices.claim(devices.startPairing().code, name);
+  const id = listDevices(db).find((device) => device.name === name)?.id ?? 0;
+  return { token, id };
+}
+
+describe('a new link for a device already paired', () => {
+  it('pairs the same device under the same name and permissions with a new token', () => {
+    const { devices } = deviceAccess();
+    const limited = { ...fullAccess, access: 'limited' as const, canCreateSessions: false };
+    const token = devices.claim(
+      devices.startPairing({ name: 'Санжи', permissions: limited }).code,
+      'ignored',
+    );
+    const id = devices.deviceOfToken(token) ?? 0;
+    const fresh = devices.claim(devices.startRepairing(id).code, 'Another name');
+    expect(fresh).not.toBe(token);
+    expect(devices.deviceOfToken(fresh)).toBe(id);
+    expect(devices.list()).toMatchObject([{ id, name: 'Санжи', permissions: limited }]);
+  });
+
+  it('keeps the old token working until the link is claimed, then refuses it', () => {
+    const { devices, db } = deviceAccess();
+    const { token, id } = pairedDevice(devices, db);
+    const { code } = devices.startRepairing(id);
+    expect(devices.deviceOfToken(token)).toBe(id);
+    devices.claim(code, 'Phone');
+    expect(devices.deviceOfToken(token)).toBeNull();
+  });
+
+  it('accepts the link once and not after its five minutes', () => {
+    const { devices, db, clock } = deviceAccess();
+    const { id } = pairedDevice(devices, db);
+    const used = devices.startRepairing(id);
+    devices.claim(used.code, 'Phone');
+    expect(refusalOf(() => devices.claim(used.code, 'Phone')).status).toBe(403);
+    const late = devices.startRepairing(id);
+    expect(Date.parse(late.expiresAt) - clock.now()).toBe(5 * 60_000);
+    clock.advance(5 * 60_000 + 1);
+    expect(refusalOf(() => devices.claim(late.code, 'Phone')).status).toBe(403);
+  });
+
+  it('shows the link as pending on the device until it is claimed or expires', () => {
+    const { devices, db, clock } = deviceAccess();
+    const { id } = pairedDevice(devices, db);
+    expect(devices.list()[0]?.linkExpiresAt).toBeNull();
+    const { code, expiresAt } = devices.startRepairing(id);
+    expect(devices.list()[0]?.linkExpiresAt).toBe(expiresAt);
+    devices.claim(code, 'Phone');
+    expect(devices.list()[0]?.linkExpiresAt).toBeNull();
+    const late = devices.startRepairing(id);
+    expect(devices.list()[0]?.linkExpiresAt).toBe(late.expiresAt);
+    clock.advance(5 * 60_000 + 1);
+    expect(devices.list()[0]?.linkExpiresAt).toBeNull();
+  });
+
+  it('keeps only the latest link of a device', () => {
+    const { devices, db } = deviceAccess();
+    const { id } = pairedDevice(devices, db);
+    const first = devices.startRepairing(id);
+    const second = devices.startRepairing(id);
+    expect(refusalOf(() => devices.claim(first.code, 'Phone')).status).toBe(403);
+    expect(devices.claim(second.code, 'Phone')).not.toBe('');
+  });
+
+  it('refuses a link for a device that is unknown or removed, and a link whose device was removed', () => {
+    const { devices, db } = deviceAccess();
+    const { id } = pairedDevice(devices, db);
+    expect(() => devices.startRepairing(999)).toThrow(DeviceNotFound);
+    const { code } = devices.startRepairing(id);
+    devices.revoke(id);
+    expect(refusalOf(() => devices.claim(code, 'Phone')).status).toBe(403);
+    expect(() => devices.startRepairing(id)).toThrow(DeviceNotFound);
+  });
+
+  it('pairs a signed out device again', () => {
+    const { devices, db } = deviceAccess();
+    const { id } = pairedDevice(devices, db);
+    devices.signOut(id);
+    const fresh = devices.claim(devices.startRepairing(id).code, 'Phone');
+    expect(devices.deviceOfToken(fresh)).toBe(id);
+    expect(devices.list()[0]?.signedOutAt).toBeNull();
+  });
+
+  it('closes the sockets of the old token when the link is claimed', () => {
+    const { devices, db } = deviceAccess();
+    const { id } = pairedDevice(devices, db);
+    const socket = new PassThrough();
+    devices.holdSocket(id, socket, () => true);
+    const { code } = devices.startRepairing(id);
+    expect(socket.destroyed).toBe(false);
+    devices.claim(code, 'Phone');
+    expect(socket.destroyed).toBe(true);
+  });
+});
+
+describe('a device signing itself out', () => {
+  it('refuses its own token from then on, closes its sockets and stays listed as signed out', () => {
+    const { devices, db } = deviceAccess();
+    const leaving = pairedDevice(devices, db, 'Phone');
+    const staying = pairedDevice(devices, db, 'Tablet');
+    const socket = new PassThrough();
+    devices.holdSocket(leaving.id, socket, () => true);
+    devices.signOut(leaving.id);
+    expect(devices.deviceOfToken(leaving.token)).toBeNull();
+    expect(devices.deviceOfToken(staying.token)).toBe(staying.id);
+    expect(socket.destroyed).toBe(true);
+    expect(devices.list().map((device) => [device.name, device.signedOutAt !== null])).toEqual([
+      ['Phone', true],
+      ['Tablet', false],
+    ]);
   });
 });
