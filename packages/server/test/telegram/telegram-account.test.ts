@@ -36,13 +36,14 @@ function setUp(
   telegram: FakeTelegram = fakeTelegram(),
   home = tempFolder('trk-telegram-'),
   proxy: URL | null = null,
+  proxyNow: () => URL | null = () => proxy,
 ): Setup {
   const clock = { now: 1_000_000 };
   const failures: unknown[] = [];
   const account = createTelegramAccount({
     home,
     connect: telegram.connect,
-    proxy: () => proxy,
+    proxy: proxyNow,
     logFailure: (error) => {
       failures.push(error);
     },
@@ -312,6 +313,40 @@ describe('Telegram account', () => {
       new TelegramSignInRefused(
         'Could not reach Telegram through the proxy http://127.0.0.1:10808.',
       ),
+    );
+  });
+
+  it('reconnects when the proxy changed since the shared connection was opened', async () => {
+    let proxy: URL | null = new URL('http://127.0.0.1:10808');
+    const setup = setUp(fakeTelegram(), undefined, null, () => proxy);
+    await signIn(setup);
+    await setup.account.checkStoredSession();
+    proxy = new URL('http://127.0.0.1:10809');
+    setup.clock.now += 10_000_000;
+    await setup.account.checkStoredSession();
+    expect(setup.telegram.world.connectProxies.slice(-2)).toEqual([
+      'http://127.0.0.1:10808/',
+      'http://127.0.0.1:10809/',
+    ]);
+  });
+
+  it('names the proxy the new connection used when BotFather work cannot reach Telegram after the proxy changed', async () => {
+    let proxy: URL | null = new URL('http://127.0.0.1:10808');
+    const setup = setUp(fakeTelegram(), undefined, null, () => proxy);
+    await signIn(setup);
+    await setup.account.checkStoredSession();
+    proxy = new URL('http://127.0.0.1:10809');
+    setup.telegram.world.unreachable = true;
+    await expect(setup.account.withBotFather(() => Promise.resolve('never'))).rejects.toThrow(
+      new TelegramUnreachable('Could not reach Telegram through the proxy http://127.0.0.1:10809.'),
+    );
+  });
+
+  it('says the proxy refused the credentials without printing them', async () => {
+    const setup = setUp(fakeTelegram(), undefined, new URL('http://ann:secret@127.0.0.1:10808'));
+    setup.telegram.world.proxyRefused = true;
+    await expect(setup.account.startSignIn(credentials)).rejects.toThrow(
+      new TelegramSignInRefused('The proxy http://127.0.0.1:10808 refused the credentials.'),
     );
   });
 

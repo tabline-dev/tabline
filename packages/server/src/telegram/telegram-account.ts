@@ -20,7 +20,7 @@ import type {
   TelegramConnector,
   TelegramCredentials,
 } from './telegram-connection.ts';
-import { telegramUnreachableMessage } from './telegram-proxy.ts';
+import { proxyRefusedCredentialsMessage, telegramUnreachableMessage } from './telegram-proxy.ts';
 
 export const sessionCheckIntervalMs = 60_000;
 export const defaultSessionCheckWaitMs = 3000;
@@ -82,6 +82,7 @@ export interface TelegramAccountOptions {
 
 interface SharedConnection {
   readonly session: string;
+  readonly proxy: string | null;
   readonly connection: TelegramConnection;
 }
 
@@ -116,6 +117,7 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   let queue: Promise<unknown> = Promise.resolve();
   let sessionQueue: Promise<unknown> = Promise.resolve();
   let shared: SharedConnection | null = null;
+  let sharedProxy: URL | null = null;
   let idleTimer: NodeJS.Timeout | undefined;
   const idleCloseMs = options.idleCloseMs ?? defaultIdleCloseMs;
 
@@ -192,10 +194,13 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
   };
 
   const connectionFor = async (stored: StoredTelegramAccount) => {
-    if (shared?.session === stored.session) return shared.connection;
+    const proxy = proxyNow();
+    const proxyKey = proxy?.href ?? null;
+    if (shared?.session === stored.session && shared.proxy === proxyKey) return shared.connection;
     await dropShared();
-    const connection = await connect(stored, stored.session, deadlines.checkMs, proxyNow());
-    shared = { session: stored.session, connection };
+    sharedProxy = proxy;
+    const connection = await connect(stored, stored.session, deadlines.checkMs, proxy);
+    shared = { session: stored.session, proxy: proxyKey, connection };
     return connection;
   };
 
@@ -359,7 +364,16 @@ export function createTelegramAccount(options: TelegramAccountOptions): Telegram
       return onSharedConnection(stored, (connection) => work(connection.botFather())).catch(
         (error: unknown) => {
           if (error instanceof TelegramRequestFailed && error.code === 'UNREACHABLE') {
-            throw new TelegramUnreachable(telegramUnreachableMessage(proxyNow()), {
+            throw new TelegramUnreachable(telegramUnreachableMessage(sharedProxy), {
+              cause: error,
+            });
+          }
+          if (
+            error instanceof TelegramRequestFailed &&
+            error.code === 'PROXY_REFUSED' &&
+            sharedProxy !== null
+          ) {
+            throw new TelegramUnreachable(proxyRefusedCredentialsMessage(sharedProxy), {
               cause: error,
             });
           }
@@ -459,6 +473,8 @@ const plainReasons: Readonly<Record<string, string>> = {
 
 function plainReasonOf(error: TelegramRequestFailed, proxy: URL | null): string {
   if (error.code === 'UNREACHABLE') return telegramUnreachableMessage(proxy);
+  if (error.code === 'PROXY_REFUSED' && proxy !== null)
+    return proxyRefusedCredentialsMessage(proxy);
   if (error.waitSeconds !== null) {
     return `Telegram asks to wait ${String(error.waitSeconds)} seconds before trying again.`;
   }

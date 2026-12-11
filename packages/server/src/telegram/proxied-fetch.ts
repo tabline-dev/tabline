@@ -11,20 +11,38 @@ export interface PostRequest {
 
 export type Poster = (url: string, init: PostRequest) => Promise<Response>;
 
-export class ProxyRefusedTunnel extends Error {}
+export class ProxyRefusedTunnel extends Error {
+  readonly status: number | null;
+
+  constructor(status: number | null) {
+    super(`The proxy answered ${String(status)}`);
+    this.status = status;
+  }
+}
 
 export function fetchThroughProxy(proxy: URL, targetTls: ConnectionOptions = {}): Poster {
   return async (url, init) => {
+    const { signal } = init;
+    signal.throwIfAborted();
     const target = new URL(url);
     const encoded = new Request(target, { method: init.method, body: init.body });
     const body = Buffer.from(await encoded.arrayBuffer());
-    const tunnel = await openTunnel(proxy, target, init.signal);
+    const open: Socket[] = [];
+    const abort = () => {
+      for (const socket of open) socket.destroy();
+    };
+    signal.addEventListener('abort', abort, { once: true });
     try {
+      signal.throwIfAborted();
+      const tunnel = await openTunnel(proxy, target, signal);
+      open.push(tunnel);
+      signal.throwIfAborted();
       const socket =
-        target.protocol === 'https:' ? await secured(tunnel, target, targetTls) : tunnel;
-      return await exchange(socket, target, encoded.headers, body, init.signal);
+        target.protocol === 'https:' ? await secured(tunnel, target, targetTls, open) : tunnel;
+      return await exchange(socket, target, encoded.headers, body, signal);
     } finally {
-      tunnel.destroy();
+      signal.removeEventListener('abort', abort);
+      for (const socket of open) socket.destroy();
     }
   };
 }
@@ -52,7 +70,7 @@ function openTunnel(proxy: URL, target: URL, signal: AbortSignal): Promise<Socke
       settle();
       if (response.statusCode !== 200) {
         socket.destroy();
-        reject(new ProxyRefusedTunnel(`The proxy answered ${String(response.statusCode)}`));
+        reject(new ProxyRefusedTunnel(response.statusCode ?? null));
         return;
       }
       if (head.length > 0) socket.unshift(head);
@@ -61,7 +79,7 @@ function openTunnel(proxy: URL, target: URL, signal: AbortSignal): Promise<Socke
     request.on('response', (response: IncomingMessage) => {
       settle();
       response.resume();
-      reject(new ProxyRefusedTunnel(`The proxy answered ${String(response.statusCode)}`));
+      reject(new ProxyRefusedTunnel(response.statusCode ?? null));
     });
     request.on('error', (error) => {
       settle();
@@ -71,7 +89,12 @@ function openTunnel(proxy: URL, target: URL, signal: AbortSignal): Promise<Socke
   });
 }
 
-function secured(socket: Socket, target: URL, targetTls: ConnectionOptions): Promise<Socket> {
+function secured(
+  socket: Socket,
+  target: URL,
+  targetTls: ConnectionOptions,
+  open: Socket[],
+): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const secure = tlsConnect({
       socket,
@@ -79,10 +102,16 @@ function secured(socket: Socket, target: URL, targetTls: ConnectionOptions): Pro
       ...(isIP(target.hostname) === 0 ? { servername: target.hostname } : {}),
       ...targetTls,
     });
+    open.push(secure);
     secure.once('secureConnect', () => {
       secure.off('error', reject);
+      secure.off('close', closed);
       resolve(secure);
     });
+    const closed = () => {
+      reject(new Error('The connection closed before TLS finished'));
+    };
+    secure.once('close', closed);
     secure.once('error', reject);
   });
 }

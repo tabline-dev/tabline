@@ -91,3 +91,7 @@ export function telegramUnreachableMessage(proxy: URL | null): string {
     ? 'Could not reach Telegram directly. This network may block Telegram; set a proxy in Settings > Network > Proxy.'
     : `Could not reach Telegram through the proxy ${shownProxyUrl(proxy)}.`;
 }
+
+export function proxyRefusedCredentialsMessage(proxy: URL): string {
+  return `The proxy ${shownProxyUrl(proxy)} refused the credentials.`;
+}

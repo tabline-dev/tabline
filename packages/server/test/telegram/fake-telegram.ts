@@ -14,6 +14,7 @@ export interface FakeTelegramWorld {
   user: TelegramAccountSummary;
   revokedSessions: Set<string>;
   unreachable: boolean;
+  proxyRefused: boolean;
   readonly loggedOutSessions: string[];
   readonly currentUserChecks: string[];
   openConnections: number;
@@ -44,6 +45,7 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
     user: { userId: '777000123', username: 'ada', phone: '15550001111' },
     revokedSessions: new Set(),
     unreachable: false,
+    proxyRefused: false,
     loggedOutSessions: [],
     currentUserChecks: [],
     openConnections: 0,
@@ -56,6 +58,7 @@ export function fakeTelegram(overrides: Partial<FakeTelegramWorld> = {}): FakeTe
   let sessionCount = 0;
   const connect: TelegramConnector = (credentials, session, proxy) => {
     world.connectProxies.push(proxy === null ? null : proxy.href);
+    if (world.proxyRefused) return Promise.reject(new TelegramRequestFailed('PROXY_REFUSED'));
     if (world.unreachable) return Promise.reject(unreachable('connect ECONNREFUSED'));
     if (world.stuck.has('connect')) return never();
     world.openConnections += 1;

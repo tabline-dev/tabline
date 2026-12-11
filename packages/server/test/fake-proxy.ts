@@ -55,9 +55,10 @@ async function listening(server: Server): Promise<number> {
   return (server.address() as AddressInfo).port;
 }
 
-export async function silentUpstream(): Promise<number> {
+export async function silentUpstream(greeting = ''): Promise<number> {
   const server = createNetServer((socket) => {
     openSockets.push(socket);
+    if (greeting !== '') socket.once('data', () => socket.write(greeting));
   });
   openNetServers.push(server);
   await new Promise<void>((resolve) => {

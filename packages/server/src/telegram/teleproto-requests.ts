@@ -1,6 +1,6 @@
 import { TelegramRequestFailed } from '@tracker/core';
 import type { TelegramClient } from 'teleproto';
-import { FloodWaitError, RPCError } from 'teleproto/errors';
+import { FloodWaitError, ProxyRejectedError, RPCError } from 'teleproto/errors';
 
 const requestDeadlineMs = 30_000;
 const destroyDeadlineMs = 3000;
@@ -19,6 +19,7 @@ const networkErrorCodes = new Set([
   'EPIPE',
 ]);
 
+const credentialsWording = /\b407\b|credentials/i;
 const networkFailureWording =
   /timed out|timeout|connection|connect\b|disconnected|not connected|network|socket|reconnect/i;
 
@@ -36,6 +37,9 @@ export async function translatingFailures<T>(
 export function failureOf(error: unknown): unknown {
   if (error instanceof RPCError) return requestFailureOf(error);
   if (error instanceof TelegramRequestFailed) return error;
+  if (error instanceof ProxyRejectedError && credentialsWording.test(error.message)) {
+    return new TelegramRequestFailed('PROXY_REFUSED', null, { cause: error });
+  }
   if (isNetworkFailure(error))
     return new TelegramRequestFailed('UNREACHABLE', null, { cause: error });
   return error;

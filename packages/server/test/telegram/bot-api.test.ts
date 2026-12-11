@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 import { BotApiRefused, botApiOf } from '../../src/telegram/bot-api.ts';
 import { fetchThroughProxy } from '../../src/telegram/proxied-fetch.ts';
-import { closedPort, fakeProxy, newSeen } from '../fake-proxy.ts';
+import { closedPort, fakeProxy, newSeen, silentUpstream } from '../fake-proxy.ts';
 import { tempFolder } from '../temp-folder.ts';
 import {
   opensslIsInstalled,
@@ -138,6 +138,69 @@ describe('the Bot API through a proxy', () => {
       ),
     );
     expect(seen.tunnels).toEqual(['api.telegram.org:443']);
+  });
+
+  it('says the proxy refused the credentials on a 407 without printing them', async () => {
+    const seen = newSeen();
+    const proxy = await fakeProxy(seen, { credentials: 'ann:right' });
+    const api = botApiOf(
+      { TRK_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
+      { url: `http://ann:wrong@127.0.0.1:${String(proxy)}`, noProxy: '' },
+    );
+    await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(
+      new BotApiRefused(`The proxy http://127.0.0.1:${String(proxy)} refused the credentials.`),
+    );
+  });
+
+  it('sends directly when the environment names only a SOCKS proxy', async () => {
+    const calls: BotApiCall[] = [];
+    const port = await fakeBotApi(calls);
+    const api = botApiOf(
+      {
+        TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}`,
+        ALL_PROXY: 'socks5://127.0.0.1:1',
+      },
+      null,
+    );
+    await api.sendMessage('123:token', '42', 'hello');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refuses a SOCKS proxy set on the board', async () => {
+    const api = botApiOf(
+      { TRK_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
+      { url: 'socks5://127.0.0.1:1', noProxy: '' },
+    );
+    await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(BotApiRefused);
+  });
+});
+
+describe('a proxied fetch that stalls', () => {
+  it('rejects promptly when the proxy opens the tunnel and then stays silent inside TLS', async () => {
+    const proxy = await silentUpstream('HTTP/1.1 200 Connection established\r\n\r\n');
+    const post = fetchThroughProxy(new URL(`http://127.0.0.1:${String(proxy)}`));
+    const form = new FormData();
+    form.append('text', 'x');
+    const started = Date.now();
+    await expect(
+      post('https://api.example.invalid/botX/sendMessage', {
+        method: 'POST',
+        body: form,
+        signal: AbortSignal.timeout(300),
+      }),
+    ).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it('rejects at once when the signal is already aborted', async () => {
+    const post = fetchThroughProxy(new URL('http://127.0.0.1:1'));
+    await expect(
+      post('https://api.example.invalid/botX/sendMessage', {
+        method: 'POST',
+        body: new FormData(),
+        signal: AbortSignal.abort(),
+      }),
+    ).rejects.toThrow();
   });
 });
 

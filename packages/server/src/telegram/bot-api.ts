@@ -1,8 +1,13 @@
 import { openAsBlob } from 'node:fs';
 import { basename } from 'node:path';
 import type { ProxySetting } from '@tracker/core';
-import { fetchThroughProxy, type Poster } from './proxied-fetch.ts';
-import { shownProxyUrl, telegramProxyOf, telegramUnreachableMessage } from './telegram-proxy.ts';
+import { fetchThroughProxy, type Poster, ProxyRefusedTunnel } from './proxied-fetch.ts';
+import {
+  proxyRefusedCredentialsMessage,
+  shownProxyUrl,
+  telegramProxyOf,
+  telegramUnreachableMessage,
+} from './telegram-proxy.ts';
 
 export const botUploadLimitBytes = 50 * 1024 * 1024;
 export const botUploadLimitText = '50 MB';
@@ -25,7 +30,7 @@ export class BotApiRefused extends Error {}
 export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null): BotApi {
   const base = env['TRK_TELEGRAM_BOT_API_URL'] ?? defaultBotApiUrl;
   const proxy = telegramProxyOf(boardProxy, env, new URL(base).hostname);
-  const post = posterThrough(proxy);
+  const post = posterThrough(proxy, boardProxy !== null);
   const call = async (token: string, method: string, form: FormData) => {
     let response: Response;
     try {
@@ -36,7 +41,7 @@ export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null
       });
     } catch (error) {
       if (error instanceof BotApiRefused) throw error;
-      throw new BotApiRefused(telegramUnreachableMessage(proxy), { cause: error });
+      throw new BotApiRefused(unreachableMessage(proxy, error), { cause: error });
     }
     const answer: unknown = await response.json().catch(() => null);
     if (response.ok && isOkAnswer(answer)) return;
@@ -61,9 +66,17 @@ export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null
   };
 }
 
-function posterThrough(proxy: URL | null): Poster {
+function unreachableMessage(proxy: URL | null, error: unknown): string {
+  if (proxy !== null && error instanceof ProxyRefusedTunnel && error.status === 407) {
+    return proxyRefusedCredentialsMessage(proxy);
+  }
+  return telegramUnreachableMessage(proxy);
+}
+
+function posterThrough(proxy: URL | null, fromBoard: boolean): Poster {
   if (proxy === null) return fetch;
   if (proxy.protocol.startsWith('socks')) {
+    if (!fromBoard) return fetch;
     return () =>
       Promise.reject(
         new BotApiRefused(
