@@ -20,6 +20,7 @@ const client = vi.hoisted(() => ({
   deleteEmptyCard: vi.fn(),
   listMachineSessions: vi.fn(),
   resumeMachineSession: vi.fn(),
+  getLaunchProfiles: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -481,6 +482,7 @@ describe('SessionPicker new session form', () => {
     client.createCard.mockResolvedValue({ card: { id: 12 } });
     client.updateCard.mockResolvedValue({ card: { id: 12 } });
     client.startSession.mockResolvedValue({ target: 'trk-12' });
+    client.getLaunchProfiles.mockResolvedValue({ profiles: [] });
   });
 
   const folder = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Folder' });
@@ -561,7 +563,7 @@ describe('SessionPicker new session form', () => {
     expect(client.addProject).not.toHaveBeenCalled();
     expect(client.createCard).toHaveBeenCalledWith({ projectId: 2, title: 'Fix login' });
     expect(client.updateCard).toHaveBeenCalledWith(12, { status: 'in_progress' });
-    expect(client.startSession).toHaveBeenCalledWith(12, null, []);
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [], null);
   });
 
   it('passes the Claude arguments, split like a shell, to the new session', async () => {
@@ -577,14 +579,12 @@ describe('SessionPicker new session form', () => {
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
     });
-    expect(client.startSession).toHaveBeenCalledWith(12, null, [
-      '--model',
-      'opus',
-      '--append-system-prompt',
-      'Be brief',
-      '--name',
-      'my app',
-    ]);
+    expect(client.startSession).toHaveBeenCalledWith(
+      12,
+      null,
+      ['--model', 'opus', '--append-system-prompt', 'Be brief', '--name', 'my app'],
+      null,
+    );
   });
 
   it('says what is wrong with the Claude arguments and starts nothing until fixed', async () => {
@@ -653,6 +653,67 @@ describe('SessionPicker new session form', () => {
     await userEvent.clear(folder());
     await userEvent.type(folder(), '/work/alpha');
     expect(claudeArguments().value).toBe('--verbose');
+  });
+
+  const issueProfile = {
+    id: 3,
+    name: 'Issue',
+    command: 'claude-issue',
+    args: [],
+    environment: [],
+    sessionCount: 0,
+  };
+  const profileSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Profile' });
+
+  it('offers no profile choice while the board has no launch profiles', async () => {
+    renderPicker();
+    await openForm();
+    await waitFor(() => {
+      expect(client.getLaunchProfiles).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole('combobox', { name: 'Profile' })).toBeNull();
+  });
+
+  it('starts the session through the launch profile chosen, Default by default', async () => {
+    client.getLaunchProfiles.mockResolvedValue({ profiles: [issueProfile] });
+    const { onOpenCard } = renderPicker();
+    await openForm();
+    await screen.findByRole('combobox', { name: 'Profile' });
+    expect([...profileSelect().options].map((option) => option.text)).toEqual([
+      'Default (claude)',
+      'Issue',
+    ]);
+    expect(profileSelect().value).toBe('');
+    await userEvent.selectOptions(profileSelect(), 'Issue');
+    await userEvent.type(name(), 'Wrapped');
+    await userEvent.click(start());
+    await waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(12);
+    });
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [], 3);
+  });
+
+  it('fills in the launch profile last used in the same folder', async () => {
+    client.getLaunchProfiles.mockResolvedValue({ profiles: [issueProfile] });
+    const first = renderPicker();
+    await openForm();
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: 'Profile' }),
+      'Issue',
+    );
+    await userEvent.type(name(), 'First');
+    await userEvent.click(start());
+    await waitFor(() => {
+      expect(first.onOpenCard).toHaveBeenCalledWith(12);
+    });
+    first.unmount();
+    renderPicker();
+    await openForm();
+    await screen.findByRole('combobox', { name: 'Profile' });
+    expect(profileSelect().value).toBe('3');
+    await userEvent.clear(folder());
+    await userEvent.type(folder(), '/work/alpha');
+    expect(profileSelect().value).toBe('');
   });
 
   it('adds a folder that is not a project yet before making the card', async () => {

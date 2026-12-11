@@ -15,7 +15,8 @@ export const settingsCategoryTitles: Readonly<Record<SettingsCategory, string>> 
 export const settingsCategoryDescriptions: Readonly<Record<SettingsCategory, string>> = {
   appearance: 'Change how the board and its terminals look, and the language you dictate in.',
   notifications: 'Choose how the board tells you that a session needs you.',
-  network: 'How Claude Code in the sessions the board starts reaches the internet.',
+  network:
+    'How the board starts Claude Code in its sessions, and how Claude Code reaches the internet.',
   spaces: 'A space groups the cards and sessions of its folders and of every folder inside them.',
   projects: 'The folders the board tracks as projects.',
   states: 'What each session indicator on the board means.',

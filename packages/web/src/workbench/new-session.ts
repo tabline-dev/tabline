@@ -48,6 +48,7 @@ export async function startNamedSession(
   projects: readonly Project[],
   progress: NewSessionProgress,
   claudeArgs: readonly string[] = [],
+  profileId: number | null = null,
 ): Promise<number> {
   const project =
     progress.project ?? projectAtFolder(projects, folder) ?? (await addProject(folder.trim()));
@@ -55,7 +56,7 @@ export async function startNamedSession(
   const cardId = (await createCard({ projectId: project.id, title: name })).card.id;
   try {
     await updateCard(cardId, { status: 'in_progress' });
-    const { target } = await startSession(cardId, null, claudeArgs);
+    const { target } = await startSession(cardId, null, claudeArgs, profileId);
     rememberCardLaunch(cardId, target);
   } catch (error) {
     await deleteEmptyCard(cardId).catch(() => undefined);

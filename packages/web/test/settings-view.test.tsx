@@ -56,6 +56,7 @@ vi.mock('../src/api/client.ts', () => ({
   setRemoteEnabled: () => Promise.resolve(remoteStatus),
   getRelayServer: () => new Promise(() => undefined),
   getBoardProxy: () => new Promise(() => undefined),
+  getLaunchProfiles: () => new Promise(() => undefined),
   listSshKeys: () => new Promise(() => undefined),
   getTour: () => Promise.resolve(tourState.current),
   removeTourDemo,
@@ -471,6 +472,23 @@ describe('SettingsView', () => {
     expect(sectionTitles()).toEqual(['Network']);
     expect(within(group('Network')).getByText('Proxy', { selector: 'mark' })).toBeDefined();
   });
+
+  it.each(['profile', 'alias', 'launch', 'wrapper'])(
+    'finds the launch profiles setting by the word %s',
+    async (word) => {
+      render(
+        <SettingsView
+          projects={projects}
+          spaces={spaces}
+          notifications={idleNotifications}
+          onTakeTour={takeTour}
+        />,
+      );
+      await userEvent.type(search(), word);
+      expect(sectionTitles()).toContain('Network');
+      expect(group('Network').textContent).toContain('Launch profiles');
+    },
+  );
 
   it('narrows a category to the settings that match', async () => {
     render(

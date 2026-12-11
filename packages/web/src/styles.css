@@ -4936,7 +4936,8 @@ button.session-file-row:focus-visible {
   color: var(--muted);
 }
 
-.new-session-field input {
+.new-session-field input,
+.new-session-field select {
   color: var(--text);
 }
 
@@ -6814,6 +6815,118 @@ button.session-file-row:focus-visible {
   padding-left: 18px;
   font-size: 0.875rem;
   overflow-wrap: anywhere;
+}
+
+.launch-profiles {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  max-width: 560px;
+}
+
+.launch-profile-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  align-self: stretch;
+}
+
+.launch-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.launch-profile-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.launch-profile-name {
+  font-weight: 600;
+}
+
+.launch-profile-command {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.launch-profile-actions,
+.launch-profile-delete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.launch-profile-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  align-self: stretch;
+}
+
+.launch-profile-form .setting-note {
+  margin: 0;
+}
+
+.launch-profile-arguments {
+  font-family: var(--mono);
+  resize: vertical;
+}
+
+.launch-profile-environment {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0.875rem;
+}
+
+.launch-profile-environment legend {
+  padding: 0 0 4px;
+}
+
+.launch-profile-variables {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-self: stretch;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.launch-profile-variable {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  gap: 6px;
+}
+
+.launch-profile-variable input {
+  min-width: 0;
+  font-family: var(--mono);
+}
+
+.session-launch-profile {
+  align-self: flex-start;
+  max-width: 100%;
 }
 
 .button-danger {

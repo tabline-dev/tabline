@@ -41,6 +41,8 @@ const client = vi.hoisted(() => ({
   getTelegramStatus: vi.fn(),
   getSessionTelegram: vi.fn(() => new Promise(() => undefined)),
   getSessionProxy: vi.fn(() => new Promise(() => undefined)),
+  getSessionLaunchProfile: vi.fn(() => new Promise(() => undefined)),
+  getLaunchProfiles: vi.fn(() => Promise.resolve({ profiles: [] })),
   getRemoteStatus: vi.fn(() =>
     Promise.resolve({
       configured: false,

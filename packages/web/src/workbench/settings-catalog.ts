@@ -57,6 +57,14 @@ export const settingEntries: readonly SettingEntry[] = [
     keywords: ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY'],
   },
   {
+    id: 'launch-profiles',
+    category: 'network',
+    label: 'Launch profiles',
+    description:
+      'Start sessions through your own wrapper of claude, with its environment and extra arguments. New sessions and session settings choose a profile; Default runs plain claude.',
+    keywords: ['profile', 'alias', 'launch', 'wrapper', 'command', 'environment', 'variables'],
+  },
+  {
     id: 'spaces',
     category: 'spaces',
     label: 'Spaces',

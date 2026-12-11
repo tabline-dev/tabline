@@ -1,5 +1,11 @@
 import { parseClaudeArguments } from '@tracker/core/claude-arguments';
-import type { MachineSession, Project, SessionSummary, Space } from '@tracker/core/types';
+import type {
+  LaunchProfileView,
+  MachineSession,
+  Project,
+  SessionSummary,
+  Space,
+} from '@tracker/core/types';
 import {
   type KeyboardEvent,
   useCallback,
@@ -9,7 +15,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { resumeMachineSession } from '../api/client.ts';
+import { getLaunchProfiles, resumeMachineSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import {
   rememberClaudeArguments,
@@ -21,6 +27,7 @@ import {
   useDevicePermissions,
 } from '../workbench/device-access.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
+import { rememberedProfileIdOf, rememberProfileId } from '../workbench/launch-profiles.ts';
 import { freshProgress, startNamedSession } from '../workbench/new-session.ts';
 import { ensureCardOfSession, sessionsToAdd, sessionTitleOf } from '../workbench/session-list.ts';
 import {
@@ -80,6 +87,12 @@ function NewSessionForm({
     rememberedClaudeArgumentsOf(newSessionDefaultFolderOf(permissions, defaultFolder)),
   );
   const [argumentsTyped, setArgumentsTyped] = useState(false);
+  const choosesProfiles = permissions?.access !== 'limited';
+  const [profiles, setProfiles] = useState<readonly LaunchProfileView[]>([]);
+  const [profileId, setProfileId] = useState(() =>
+    rememberedProfileIdOf(newSessionDefaultFolderOf(permissions, defaultFolder)),
+  );
+  const [profileChosen, setProfileChosen] = useState(false);
   const [missing, setMissing] = useState<string | null>(null);
   const launch = useAction();
   const starting = useRef(false);
@@ -89,6 +102,19 @@ function NewSessionForm({
   const argumentsErrorId = useId();
   const argumentsField = useRef<HTMLInputElement>(null);
   const claudeArguments = parseClaudeArguments(argumentsText);
+  const shownProfileId = profiles.some((profile) => profile.id === profileId) ? profileId : null;
+  useEffect(() => {
+    if (!choosesProfiles) return;
+    let current = true;
+    getLaunchProfiles()
+      .then((list) => {
+        if (current) setProfiles(list.profiles);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [choosesProfiles]);
   const focusName = useCallback((element: HTMLInputElement | null) => {
     element?.focus();
   }, []);
@@ -113,8 +139,10 @@ function NewSessionForm({
           projects ?? [],
           progress.current,
           args,
+          shownProfileId,
         );
         rememberClaudeArguments(folder, argumentsText);
+        rememberProfileId(folder, shownProfileId);
         onStarted(cardId);
       } finally {
         starting.current = false;
@@ -146,6 +174,7 @@ function NewSessionForm({
           onChange={(event) => {
             setFolder(event.target.value);
             if (!argumentsTyped) setArgumentsText(rememberedClaudeArgumentsOf(event.target.value));
+            if (!profileChosen) setProfileId(rememberedProfileIdOf(event.target.value));
             progress.current = freshProgress();
           }}
         />
@@ -176,6 +205,25 @@ function NewSessionForm({
           }}
         />
       </label>
+      {profiles.length > 0 && (
+        <label className="new-session-field">
+          <span>Profile</span>
+          <select
+            value={shownProfileId === null ? '' : String(shownProfileId)}
+            onChange={(event) => {
+              setProfileId(event.target.value === '' ? null : Number(event.target.value));
+              setProfileChosen(true);
+            }}
+          >
+            <option value="">Default (claude)</option>
+            {profiles.map((profile) => (
+              <option key={profile.id} value={String(profile.id)}>
+                {profile.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="new-session-field">
         <span>Claude arguments</span>
         <input

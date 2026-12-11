@@ -4,6 +4,7 @@ import { messageOf } from '../api/use-action.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { useDevicePermissions } from '../workbench/device-access.ts';
 import { SessionClaudeArguments } from './SessionClaudeArguments.tsx';
+import { SessionLaunchProfileSection } from './SessionLaunchProfileSection.tsx';
 import { SessionProxySection } from './SessionProxySection.tsx';
 import { SessionSettings } from './SessionSettings.tsx';
 import { SessionTelegramSection } from './SessionTelegramSection.tsx';
@@ -61,6 +62,9 @@ export function TabSessionSettings({
     >
       {namedSession !== null && (
         <SessionClaudeArguments sessionId={namedSession.id} claudeArgs={namedSession.claudeArgs} />
+      )}
+      {namedSession !== null && permissions?.access === 'full' && (
+        <SessionLaunchProfileSection sessionId={namedSession.id} />
       )}
       {namedSession !== null && permissions?.access === 'full' && (
         <SessionProxySection sessionId={namedSession.id} />

@@ -37,6 +37,7 @@ import { type SettingsCategory, settingsAddress, settingsCategories } from '../w
 import { AddProjectForm } from './AddProjectForm.tsx';
 import { CategoryEditor } from './CategoryEditor.tsx';
 import { type ChoiceCardShape, ChoiceCards } from './ChoiceCards.tsx';
+import { LaunchProfilesSetting } from './LaunchProfilesSetting.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { EmptyLine } from './Page.tsx';
 import { ProxySetting } from './ProxySetting.tsx';
@@ -378,6 +379,7 @@ function settingControlsOf({
       <NotificationsSetting ids={ids} notifications={notifications} />
     ),
     proxy: () => <ProxySetting />,
+    'launch-profiles': () => <LaunchProfilesSetting />,
     spaces: () => <SpacesSetting spaces={spaces} />,
     projects: () => <ProjectsSetting projects={projects} />,
     'session-states': () => <SessionStateLegend />,

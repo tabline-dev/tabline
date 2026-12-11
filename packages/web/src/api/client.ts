@@ -14,6 +14,7 @@ import type {
   HostKeyOffer,
   HostKeyView,
   ItemPlacement,
+  LaunchProfileView,
   ListedDevice,
   MachineSessionList,
   PairingLink,
@@ -26,6 +27,7 @@ import type {
   RemoteView,
   ServerCheck,
   Session,
+  SessionLaunchProfile,
   SessionProxy,
   SessionSummary,
   SessionTelegram,
@@ -39,6 +41,7 @@ import type {
   UsageSnapshot,
 } from '@tracker/core/types';
 import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
+import type { LaunchProfileRequest } from '../workbench/launch-profiles.ts';
 import type { ProxyRequest } from '../workbench/proxy-field.ts';
 import { currentToken, rejectToken } from './token.ts';
 
@@ -400,6 +403,61 @@ export async function restartWithNewProxy(sessionId: string): Promise<Launched> 
   return launched;
 }
 
+export interface LaunchProfileList {
+  readonly profiles: readonly LaunchProfileView[];
+}
+
+const launchProfilesPath = '/api/launch-profiles';
+
+export function getLaunchProfiles(): Promise<LaunchProfileList> {
+  return request('GET', launchProfilesPath) as Promise<LaunchProfileList>;
+}
+
+export function createLaunchProfile(profile: LaunchProfileRequest): Promise<LaunchProfileList> {
+  return request('POST', launchProfilesPath, profile) as Promise<LaunchProfileList>;
+}
+
+export function saveLaunchProfile(
+  profileId: number,
+  profile: LaunchProfileRequest,
+): Promise<LaunchProfileList> {
+  return request(
+    'PUT',
+    `${launchProfilesPath}/${String(profileId)}`,
+    profile,
+  ) as Promise<LaunchProfileList>;
+}
+
+export function deleteLaunchProfile(profileId: number): Promise<LaunchProfileList> {
+  return request(
+    'DELETE',
+    `${launchProfilesPath}/${String(profileId)}`,
+  ) as Promise<LaunchProfileList>;
+}
+
+function sessionLaunchProfilePath(sessionId: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/launch-profile`;
+}
+
+export function getSessionLaunchProfile(sessionId: string): Promise<SessionLaunchProfile> {
+  return request('GET', sessionLaunchProfilePath(sessionId)) as Promise<SessionLaunchProfile>;
+}
+
+export function saveSessionLaunchProfile(
+  sessionId: string,
+  profileId: number | null,
+): Promise<SessionLaunchProfile> {
+  return request('PUT', sessionLaunchProfilePath(sessionId), {
+    profileId,
+  }) as Promise<SessionLaunchProfile>;
+}
+
+export async function restartWithNewProfile(sessionId: string): Promise<Launched> {
+  const launched = await launch(`${sessionLaunchProfilePath(sessionId)}/restart`, {});
+  announceRelaunch(sessionId);
+  return launched;
+}
+
 export function getTerminalTheme(): Promise<SystemTerminalTheme> {
   return request('GET', '/api/terminal-theme') as Promise<SystemTerminalTheme>;
 }
@@ -674,8 +732,15 @@ export function startSession(
   cardId: number,
   resume: string | null,
   claudeArgs: readonly string[] = [],
+  profileId: number | null = null,
 ): Promise<Launched> {
-  const body = resume !== null ? { resume } : claudeArgs.length > 0 ? { claudeArgs } : {};
+  const body =
+    resume !== null
+      ? { resume }
+      : {
+          ...(claudeArgs.length > 0 ? { claudeArgs } : {}),
+          ...(profileId === null ? {} : { profileId }),
+        };
   return launch(`${cardPath(cardId)}/sessions`, body);
 }
 

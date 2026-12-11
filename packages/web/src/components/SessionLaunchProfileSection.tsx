@@ -1,0 +1,88 @@
+import type { SessionLaunchProfile } from '@tracker/core/types';
+import { useEffect, useState } from 'react';
+import {
+  getSessionLaunchProfile,
+  restartWithNewProfile,
+  saveSessionLaunchProfile,
+} from '../api/client.ts';
+import { useAction } from '../api/use-action.ts';
+import { proxyAppliesAfterRestart } from './SessionProxySection.tsx';
+
+export interface SessionLaunchProfileSectionProps {
+  readonly sessionId: string;
+}
+
+interface Loaded {
+  readonly sessionId: string;
+  readonly profile: SessionLaunchProfile;
+}
+
+export function SessionLaunchProfileSection({ sessionId }: SessionLaunchProfileSectionProps) {
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const save = useAction();
+  const restart = useAction();
+  const profile = loaded?.sessionId === sessionId ? loaded.profile : null;
+  useEffect(() => {
+    let current = true;
+    getSessionLaunchProfile(sessionId)
+      .then((answer) => {
+        if (current) setLoaded({ sessionId, profile: answer });
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [sessionId]);
+  if (profile === null) return null;
+  if (profile.profiles.length === 0 && profile.profileId === null) return null;
+  const error = save.error ?? restart.error;
+  return (
+    <section className="session-proxy" aria-label="Launch profile">
+      <p className="session-settings-heading">Launch profile</p>
+      {profile.appliesAfterRestart && (
+        <div className="session-proxy-restart">
+          <span className="session-settings-hint">{proxyAppliesAfterRestart}</span>
+          <button
+            type="button"
+            disabled={restart.pending}
+            onClick={() => {
+              restart.perform(async () => {
+                await restartWithNewProfile(sessionId);
+                setLoaded({ sessionId, profile: await getSessionLaunchProfile(sessionId) });
+              });
+            }}
+          >
+            Restart now
+          </button>
+        </div>
+      )}
+      <select
+        className="session-launch-profile"
+        aria-label="Launch profile"
+        value={profile.profileId === null ? '' : String(profile.profileId)}
+        disabled={save.pending || restart.pending}
+        onChange={(event) => {
+          const chosen = event.target.value === '' ? null : Number(event.target.value);
+          save.perform(async () => {
+            setLoaded({
+              sessionId,
+              profile: await saveSessionLaunchProfile(sessionId, chosen),
+            });
+          });
+        }}
+      >
+        <option value="">Default (claude)</option>
+        {profile.profiles.map((choice) => (
+          <option key={choice.id} value={String(choice.id)}>
+            {choice.name}
+          </option>
+        ))}
+      </select>
+      {error !== null && (
+        <p role="alert" className="error">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

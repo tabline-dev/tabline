@@ -252,6 +252,20 @@ describe('client requests', () => {
     );
   });
 
+  it('starts a new session with a launch profile only when one is chosen', async () => {
+    answer(201, { target: 'trk-1', sessionId: null });
+    await startSession(1, null, [], 3);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{"profileId":3}' }),
+    );
+    await startSession(1, null, ['--verbose'], 3);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{"claudeArgs":["--verbose"],"profileId":3}' }),
+    );
+  });
+
   it('asks the server to continue a paused session', async () => {
     answer(200, { state: 'running' });
     expect(await continueSession('s1')).toEqual({ state: 'running' });
