@@ -133,6 +133,13 @@ export interface PaneFrameProps {
   readonly children: ReactNode;
 }
 
+const headerControls =
+  'button, input, select, option, textarea, a[href], label, [contenteditable], [role="button"], [role="switch"], [role="checkbox"], [role="combobox"], [role="menuitem"], [role="option"], [role="slider"], [role="tab"], [role="textbox"]';
+
+function pressesHeaderControl(target: EventTarget): boolean {
+  return target instanceof Element && target.closest(headerControls) !== null;
+}
+
 function pointOf(event: PointerEvent): PanePoint {
   return { x: event.clientX, y: event.clientY };
 }
@@ -174,9 +181,7 @@ export function PaneFrame({
           className="pane-title-bar"
           onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
             if (!movable || event.button !== 0) return;
-            if (event.target instanceof Element && event.target.closest('button, input') !== null) {
-              return;
-            }
+            if (pressesHeaderControl(event.target)) return;
             event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
             onDragStart();
