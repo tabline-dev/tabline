@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem, PlanList } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -260,6 +260,47 @@ describe('PlanListMenu', () => {
     expect(onRename).toHaveBeenCalledWith(2, 'Crashes');
     await userEvent.keyboard('{ArrowDown}{Delete}');
     expect(screen.getByRole('alertdialog', { name: 'Delete Ideas?' })).toBeDefined();
+  });
+
+  it('cycles the delete confirmation between Cancel and Delete list with Tab and deletes with Enter', async () => {
+    const { onDelete } = renderMenu([main, bugs, ideas], 1);
+    menuButton().focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Delete}');
+    const confirm = screen.getByRole('alertdialog', { name: 'Delete Ideas?' });
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' }));
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(
+      within(confirm).getByRole('button', { name: 'Delete list' }),
+    );
+    await userEvent.keyboard('{Tab}');
+    expect(document.activeElement).toBe(within(confirm).getByRole('button', { name: 'Cancel' }));
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(document.activeElement).toBe(
+      within(confirm).getByRole('button', { name: 'Delete list' }),
+    );
+    await userEvent.keyboard('{Enter}');
+    expect(onDelete).toHaveBeenCalledWith(3, false);
+  });
+
+  it('returns from the delete confirmation to the menu with Escape', async () => {
+    const { onDelete } = renderMenu([main, bugs, ideas], 1);
+    menuButton().focus();
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{Delete}{Escape}');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Bugs');
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('stays closed when a rename field loses focus to a press outside the menu', async () => {
+    renderMenu([main, bugs, ideas], 2);
+    menuButton().focus();
+    await userEvent.keyboard('{ArrowDown}{F2}');
+    const field = screen.getByRole('textbox', { name: 'Name of list Bugs' });
+    act(() => {
+      fireEvent.pointerDown(screen.getByText('Outside'));
+      fireEvent.blur(field);
+    });
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('offers no Delete key on the only list', async () => {

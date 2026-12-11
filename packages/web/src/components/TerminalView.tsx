@@ -121,6 +121,8 @@ interface HoveredReference {
   readonly left: number;
   readonly top: number;
   readonly below: boolean;
+  readonly row: number;
+  readonly column: number;
 }
 
 const rowsKeptAboveTooltip = 3;
@@ -137,6 +139,8 @@ function hoveredReferenceOf(
     left: cells.offsetLeft + column * cells.cellWidth,
     top: cells.offsetTop + (below ? row + 1 : row) * cells.cellHeight,
     below,
+    row,
+    column,
   };
 }
 
@@ -337,6 +341,12 @@ export function TerminalView({
               terminal.rows,
               links.exists,
             );
+      setHovered((current) =>
+        current !== null &&
+        !shownMarks.some((mark) => mark.row === current.row && mark.firstColumn === current.column)
+          ? null
+          : current,
+      );
       const cells = cellGeometryOf(terminal);
       const placed = cells === null ? [] : placedReferenceMarksOf(shownMarks, cells);
       setPlacedMarks((shown) => (samePlacedMarks(shown, placed) ? shown : placed));

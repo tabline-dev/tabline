@@ -281,6 +281,11 @@ export function PlanListMenu({
   };
   const stopRenaming = (listId: number) => {
     setRenamedListId(null);
+    setPopup((current) =>
+      current.kind === 'menu' ? { kind: 'menu', focusListId: listId } : current,
+    );
+  };
+  const stopDeleting = (listId: number) => {
     setPopup({ kind: 'menu', focusListId: listId });
   };
   const askToDelete = (list: PlanList) => {
@@ -301,7 +306,19 @@ export function PlanListMenu({
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      closeAndRefocus();
+      if (popup.kind === 'confirm-delete') stopDeleting(popup.list.id);
+      else closeAndRefocus();
+      return;
+    }
+    if (popup.kind === 'confirm-delete') {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft' || event.key === 'Tab') {
+        const buttons = [...(menu.current?.querySelectorAll<HTMLElement>('button') ?? [])];
+        const backwards = event.key === 'ArrowLeft' || (event.key === 'Tab' && event.shiftKey);
+        const index = buttons.indexOf(document.activeElement as HTMLElement);
+        const step = backwards ? -1 : 1;
+        buttons[(index + step + buttons.length) % buttons.length]?.focus();
+        event.preventDefault();
+      }
       return;
     }
     const focusedList = listOfRow(event.target);

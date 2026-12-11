@@ -1311,6 +1311,28 @@ describe('TerminalView references', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('drops the tooltip when the hovered reference leaves the screen', () => {
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(0);
+      return 1;
+    });
+    render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+    );
+    bufferLines.set(4, 'Finished step 3');
+    renderedFrames();
+    const [link] = linksOnLine(5) as unknown as [
+      { hover: (event: MouseEvent, text: string) => void },
+    ];
+    act(() => {
+      link.hover(new MouseEvent('mousemove'), 'step 3');
+    });
+    expect(screen.getByRole('tooltip')).toBeDefined();
+    bufferLines.set(4, 'Nothing here');
+    renderedFrames();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('follows a reference tapped on a touch screen', () => {
     vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
       frame(0);
