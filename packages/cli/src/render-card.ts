@@ -6,6 +6,8 @@ import {
   numberNotes,
   type PlanItem,
   type PlanList,
+  type StepStatus,
+  stepStatusesOfView,
   userAuthor,
 } from '@tracker/core';
 
@@ -44,6 +46,7 @@ function planLines(view: CardView): string[] {
   const steps = view.items.filter((item) => item.listId === working?.id);
   const others = view.lists.filter((list) => list !== working);
   const doneCount = steps.filter((item) => item.done).length;
+  const statuses = stepStatusesOfView(view);
   const title =
     others.length === 0 || working === undefined ? 'Plan' : `Plan, list ${working.name}`;
   return [
@@ -51,7 +54,7 @@ function planLines(view: CardView): string[] {
       ? `${title}: empty`
       : `${title} (${String(doneCount)}/${String(steps.length)} done):`,
     ...steps.flatMap((item) => [
-      `  ${formatPlanItem(item)}`,
+      `  ${formatStepWithStatus(item, statuses.get(item.id) ?? 'waiting')}`,
       ...attachmentLines(item.attachments, '    '),
     ]),
     ...(others.length === 0 ? [] : [otherListsLine(others, view.items)]),
@@ -68,6 +71,16 @@ function otherListsLine(others: readonly PlanList[], items: readonly PlanItem[])
 
 export function formatPlanItem(item: PlanItem): string {
   return `[${item.done ? 'x' : ' '}] ${String(item.position)}. ${item.text}`;
+}
+
+const statusSuffixes: Readonly<Partial<Record<StepStatus, string>>> = {
+  'in-progress': ' (in progress)',
+  'needs-you': ' (needs you)',
+  paused: ' (paused)',
+};
+
+export function formatStepWithStatus(item: PlanItem, status: StepStatus): string {
+  return `${formatPlanItem(item)}${statusSuffixes[status] ?? ''}`;
 }
 
 function attachmentLines(attachments: readonly Attachment[], indent: string): string[] {

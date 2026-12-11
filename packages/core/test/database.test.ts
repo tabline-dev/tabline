@@ -59,7 +59,9 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
+const withoutStepPauses = 'ALTER TABLE plan_item DROP COLUMN paused_at;';
 const withoutLaunchProfiles = `
+  ${withoutStepPauses}
   ALTER TABLE session DROP COLUMN launch_profile_id;
   DROP TABLE launch_profile;
 `;
@@ -1125,7 +1127,7 @@ describe('upgrading a database from before launch profiles', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'launch_profile') ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('session', 'launch_profile', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -1138,6 +1140,25 @@ describe('upgrading a database from before launch profiles', () => {
     expect(columnsOf(after, 'launch_profile')).toEqual(columnsOf(fresh, 'launch_profile'));
     expect(listLaunchProfiles(after)).toEqual([]);
     expect(sessionLaunchProfileId(after, 's1')).toBeNull();
+  });
+});
+
+describe('upgrading a database from before step pauses', () => {
+  it('leaves every step unpaused and matches the fresh plan_item table', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const card = createCard(before, {
+      projectId: ensureProject(before, '/work/app').id,
+      title: 'Fix login',
+      createdBy: 'user',
+      items: ['Reproduce', 'Patch'],
+    });
+    before.exec(`${withoutStepPauses} PRAGMA user_version = 28;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(tempDatabase(), 'plan_item'));
+    expect(listPlanItems(after, card.id).map((item) => item.pausedAt)).toEqual([null, null]);
   });
 });
 

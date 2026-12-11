@@ -1,3 +1,5 @@
+import type { StepStatus } from './step-status.ts';
+
 export const cardStatuses = ['backlog', 'in_progress', 'done'] as const;
 export type CardStatus = (typeof cardStatuses)[number];
 
@@ -199,6 +201,7 @@ export interface PlanItem {
   readonly doneAt: string | null;
   readonly doneBy: string | null;
   readonly startedAt: string | null;
+  readonly pausedAt: string | null;
   readonly addedBy: string;
   readonly editedAt: string | null;
   readonly editedBy: string | null;
@@ -413,7 +416,7 @@ export interface DoneStep {
 export interface OpenStep {
   readonly id: number;
   readonly text: string;
-  readonly started: boolean;
+  readonly status: StepStatus;
 }
 
 export interface NotePreview {

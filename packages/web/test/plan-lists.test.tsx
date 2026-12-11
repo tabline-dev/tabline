@@ -19,6 +19,7 @@ function step(id: number, listId: number): PlanItem {
     doneAt: null,
     doneBy: null,
     startedAt: null,
+    pausedAt: null,
     addedBy: 'user',
     editedAt: null,
     editedBy: null,

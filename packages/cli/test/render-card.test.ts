@@ -14,6 +14,7 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   doneAt: done ? at : null,
   doneBy: done ? 'user' : null,
   startedAt: null,
+  pausedAt: null,
   addedBy: 'user',
   editedAt: null,
   editedBy: null,
@@ -71,6 +72,38 @@ describe('renderCard', () => {
         '- note 2, 2026-11-27 10:00 UTC, session 01234567: Patched cookie path',
       ].join('\n'),
     );
+  });
+
+  it('names the status of a step only when it is in progress, paused or needs you', () => {
+    const plan = (question: CardView['question']) =>
+      renderCard(
+        view({
+          items: [
+            item(1, 'Reproduce', true),
+            { ...item(2, 'Patch', false), startedAt: at },
+            { ...item(3, 'Ship', false), pausedAt: at },
+            item(4, 'Announce', false),
+          ],
+          question,
+        }),
+      );
+    expect(plan(null)).toContain(
+      [
+        '  [x] 1. Reproduce',
+        '  [ ] 2. Patch (in progress)',
+        '  [ ] 3. Ship (paused)',
+        '  [ ] 4. Announce',
+        '',
+      ].join('\n'),
+    );
+    const asked = {
+      id: 1,
+      sessionId: 's1',
+      toolUseId: 't1',
+      questions: [{ question: 'Which?', header: '', multiSelect: false, options: [] }],
+      createdAt: at,
+    };
+    expect(plan(asked)).toContain('  [ ] 2. Patch (needs you)\n  [ ] 3. Ship (paused)\n');
   });
 
   it('lists the files on a step and on a note by their absolute paths', () => {

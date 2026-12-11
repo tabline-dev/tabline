@@ -134,6 +134,7 @@ function step(position: number, text: string, overrides: Partial<PlanItem> = {})
     doneAt: null,
     doneBy: null,
     startedAt: null,
+    pausedAt: null,
     addedBy: 'user',
     editedAt: null,
     editedBy: null,

@@ -8,7 +8,8 @@ import { getProject } from './projects.ts';
 import { openQuestionOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
 import { spaceMembershipSql } from './spaces.ts';
-import type { CardSummary, CardView, DoneStep, NotePreview, OpenStep } from './types.ts';
+import { type StepFacts, sessionFactsOf, stepStatusOf } from './step-status.ts';
+import type { CardSummary, CardView, DoneStep, NotePreview, OpenStep, Session } from './types.ts';
 
 const summarySql = `
   SELECT card.*,
@@ -101,14 +102,20 @@ function latestDoneStepsByCard(db: DatabaseSync): Map<number, DoneStep[]> {
   return stepsByCard(rows, doneStepOf);
 }
 
-function nextStepsByCard(db: DatabaseSync): Map<number, OpenStep[]> {
+interface NextStep {
+  readonly id: number;
+  readonly text: string;
+  readonly facts: StepFacts;
+}
+
+function nextStepsByCard(db: DatabaseSync): Map<number, NextStep[]> {
   const rows = db
     .prepare(
-      `SELECT card_id, id, text, started FROM (
-         SELECT plan_item.card_id, plan_item.id, plan_item.text,
-                plan_item.started_at IS NOT NULL AS started,
+      `SELECT card_id, id, text, started_at, paused_at FROM (
+         SELECT plan_item.card_id, plan_item.id, plan_item.text, plan_item.started_at, plan_item.paused_at,
                 row_number() OVER (PARTITION BY plan_item.card_id
-                  ORDER BY plan_item.started_at IS NULL, plan_item.position) AS rank
+                  ORDER BY plan_item.paused_at IS NOT NULL, plan_item.started_at IS NULL,
+                    plan_item.position) AS rank
          FROM plan_item JOIN card ON card.id = plan_item.card_id
          WHERE plan_item.done = 0 AND plan_item.deleted_at IS NULL
            AND plan_item.list_id = card.working_list_id)
@@ -119,8 +126,24 @@ function nextStepsByCard(db: DatabaseSync): Map<number, OpenStep[]> {
   return stepsByCard(rows, (row) => ({
     id: column.integer(row, 'id'),
     text: column.text(row, 'text'),
-    started: column.integer(row, 'started') === 1,
+    facts: {
+      done: false,
+      startedAt: column.nullableText(row, 'started_at'),
+      pausedAt: column.nullableText(row, 'paused_at'),
+    },
   }));
+}
+
+function openStepsOf(
+  db: DatabaseSync,
+  cardId: number,
+  currentSession: Session | null,
+  steps: readonly NextStep[],
+): OpenStep[] {
+  if (steps.length === 0) return [];
+  const question = currentSession === null ? null : openQuestionOfCard(db, cardId);
+  const session = sessionFactsOf(currentSession, question);
+  return steps.map(({ id, text, facts }) => ({ id, text, status: stepStatusOf(facts, session) }));
 }
 
 function lastNoteByCard(db: DatabaseSync): Map<number, NotePreview> {
@@ -148,16 +171,17 @@ export function listCardSummaries(db: DatabaseSync, filter: CardFilter = {}): Ca
     const latestSessionId = column.nullableText(row, 'latest_session_id');
     const currentSessionId = column.nullableText(row, 'current_session_id');
     const card = toCard(row);
+    const currentSession = currentSessionId === null ? null : getSession(db, currentSessionId);
     return {
       card,
       projectName: column.text(row, 'project_name'),
       doneCount: column.integer(row, 'done_count'),
       itemCount: column.integer(row, 'item_count'),
       latestSession: latestSessionId === null ? null : getSession(db, latestSessionId),
-      currentSession: currentSessionId === null ? null : getSession(db, currentSessionId),
+      currentSession,
       recentDoneSteps: recentDoneSteps.get(card.id) ?? [],
       latestDoneSteps: latestDoneSteps.get(card.id) ?? [],
-      nextSteps: nextSteps.get(card.id) ?? [],
+      nextSteps: openStepsOf(db, card.id, currentSession, nextSteps.get(card.id) ?? []),
       lastNote: lastNotes.get(card.id) ?? null,
     };
   });

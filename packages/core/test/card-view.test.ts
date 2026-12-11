@@ -150,17 +150,17 @@ describe('listCardSummaries', () => {
       items: ['A', 'B', 'C'],
     });
     expect(listCardSummaries(db)[0]?.nextSteps[0]).toEqual(
-      expect.objectContaining({ text: 'A', started: false }),
+      expect.objectContaining({ text: 'A', status: 'waiting' }),
     );
     startPlanItem(db, card.id, 3);
     expect(listCardSummaries(db)[0]?.nextSteps).toEqual([
-      expect.objectContaining({ text: 'C', started: true }),
-      expect.objectContaining({ text: 'A', started: false }),
-      expect.objectContaining({ text: 'B', started: false }),
+      expect.objectContaining({ text: 'C', status: 'in-progress' }),
+      expect.objectContaining({ text: 'A', status: 'waiting' }),
+      expect.objectContaining({ text: 'B', status: 'waiting' }),
     ]);
     setPlanItemDone(db, card.id, 3, true, 'user');
     expect(listCardSummaries(db)[0]?.nextSteps[0]).toEqual(
-      expect.objectContaining({ text: 'A', started: false }),
+      expect.objectContaining({ text: 'A', status: 'waiting' }),
     );
   });
 

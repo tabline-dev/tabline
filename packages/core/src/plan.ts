@@ -5,6 +5,7 @@ import * as column from './columns.ts';
 import { PlanItemAlreadyDone, PlanItemNotFound } from './errors.ts';
 import { getPlanList, workingListIdOf } from './plan-lists.ts';
 import { nowSql } from './sql.ts';
+import type { SettableStepStatus } from './step-status.ts';
 import { inTransaction } from './transaction.ts';
 import { type PlanItem, userAuthor } from './types.ts';
 
@@ -130,7 +131,7 @@ export function setPlanItemDone(
     const row = done
       ? db
           .prepare(
-            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, awaiting_send = 0 WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, paused_at = NULL, awaiting_send = 0 WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
           )
           .get(by, cardId, listId, position)
       : db
@@ -167,13 +168,46 @@ export function startPlanItem(
     }
     const row = db
       .prepare(
-        `UPDATE plan_item SET started_at = ${nowSql} WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+        `UPDATE plan_item SET started_at = ${nowSql}, paused_at = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(cardId, listId, position);
     return toPlanItem(
       db,
       column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
     );
+  });
+}
+
+const openStatusChanges: Readonly<Record<Exclude<SettableStepStatus, 'done'>, string>> = {
+  waiting: 'started_at = NULL, paused_at = NULL',
+  'in-progress': `started_at = coalesce(started_at, ${nowSql}), paused_at = NULL, awaiting_send = 0`,
+  paused: `paused_at = coalesce(paused_at, ${nowSql})`,
+};
+
+export function setStepStatus(
+  db: DatabaseSync,
+  cardId: number,
+  itemId: number,
+  status: SettableStepStatus,
+  by: string,
+): PlanItem {
+  return inTransaction(db, () => {
+    const { listId, position } = placeOfItem(db, cardId, itemId);
+    if (status === 'done') return setPlanItemDone(db, cardId, position, true, by, listId);
+    touchCard(db, cardId);
+    db.prepare(
+      `UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL, ${openStatusChanges[status]} WHERE id = ?`,
+    ).run(itemId);
+    return toPlanItem(db, itemRow(db, cardId, itemId));
+  });
+}
+
+export function resumeStep(db: DatabaseSync, cardId: number, itemId: number): PlanItem {
+  return inTransaction(db, () => {
+    itemRow(db, cardId, itemId);
+    touchCard(db, cardId);
+    db.prepare('UPDATE plan_item SET paused_at = NULL WHERE id = ?').run(itemId);
+    return toPlanItem(db, itemRow(db, cardId, itemId));
   });
 }
 
@@ -189,7 +223,7 @@ export function cardsWithStepsAwaitingSend(db: DatabaseSync): number[] {
     .prepare(
       `SELECT DISTINCT plan_item.card_id FROM plan_item JOIN card ON card.id = plan_item.card_id
        WHERE plan_item.awaiting_send = 1 AND plan_item.done = 0 AND plan_item.deleted_at IS NULL
-         AND plan_item.list_id = card.working_list_id
+         AND plan_item.paused_at IS NULL AND plan_item.list_id = card.working_list_id
        ORDER BY plan_item.card_id`,
     )
     .all()
@@ -201,7 +235,7 @@ export function stepsAwaitingSend(db: DatabaseSync, cardId: number): PlanItem[] 
     .prepare(
       `SELECT plan_item.* FROM plan_item JOIN card ON card.id = plan_item.card_id
        WHERE plan_item.card_id = ? AND plan_item.awaiting_send = 1 AND plan_item.done = 0
-         AND plan_item.deleted_at IS NULL AND plan_item.list_id = card.working_list_id
+         AND plan_item.deleted_at IS NULL AND plan_item.paused_at IS NULL AND plan_item.list_id = card.working_list_id
        ORDER BY plan_item.position`,
     )
     .all(cardId)
@@ -364,6 +398,7 @@ function toPlanItem(db: DatabaseSync, row: column.Row): PlanItem {
     doneAt: column.nullableText(row, 'done_at'),
     doneBy: column.nullableText(row, 'done_by'),
     startedAt: column.nullableText(row, 'started_at'),
+    pausedAt: column.nullableText(row, 'paused_at'),
     addedBy: column.text(row, 'added_by'),
     editedAt: column.nullableText(row, 'edited_at'),
     editedBy: column.nullableText(row, 'edited_by'),

@@ -160,8 +160,10 @@ export {
   positionBeside,
   positionOfItem,
   restorePlanItem,
+  resumeStep,
   type StepPlace,
   setPlanItemDone,
+  setStepStatus,
   startPlanItem,
   stepsAwaitingSend,
   stepsOfList,
@@ -280,6 +282,21 @@ export {
   type SpaceInput,
   updateSpace,
 } from './spaces.ts';
+export {
+  type CardSessionFacts,
+  cardSessionFactsOf,
+  currentSessionOf,
+  isSettableStepStatus,
+  type SettableStepStatus,
+  type StepFacts,
+  type StepStatus,
+  sessionFactsOf,
+  settableStepStatuses,
+  stepStatuses,
+  stepStatusesOfView,
+  stepStatusLabels,
+  stepStatusOf,
+} from './step-status.ts';
 export {
   addTelegramBot,
   bindTelegramBot,

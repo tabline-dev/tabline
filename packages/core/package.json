@@ -9,7 +9,8 @@
     "./paths": "./src/paths.ts",
     "./account": "./src/account-file.ts",
     "./compile-cache": "./src/compile-cache.ts",
-    "./claude-arguments": "./src/claude-arguments.ts"
+    "./claude-arguments": "./src/claude-arguments.ts",
+    "./step-status": "./src/step-status.ts"
   },
   "dependencies": {
     "@tracker/cloud": "0.1.0"

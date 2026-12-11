@@ -104,6 +104,43 @@ describe('trk plan', () => {
     }
   });
 
+  it('pauses a step and resumes it, naming its status', () => {
+    const sandbox = sandboxWithCard();
+    expect(sandbox.run(['plan', 'pause', '2', '--card', '1']).stdout).toBe(
+      '[ ] 2. Patch (paused)\n',
+    );
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('  [ ] 2. Patch (paused)\n');
+    expect(sandbox.run(['plan', 'resume', '2', '--card', '1']).stdout).toBe('[ ] 2. Patch\n');
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain('  [ ] 2. Patch\n');
+  });
+
+  it('resumes a started step that was paused back in progress', () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'start', '1', '--card', '1']);
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain(
+      '  [ ] 1. Reproduce (in progress)\n',
+    );
+    sandbox.run(['plan', 'pause', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'resume', '1', '--card', '1']).stdout).toBe(
+      '[ ] 1. Reproduce (in progress)\n',
+    );
+  });
+
+  it("keeps today's card show lines for open and done steps", () => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'check', '1', '--card', '1']);
+    expect(sandbox.run(['card', 'show', '1']).stdout).toContain(
+      'Plan (1/2 done):\n  [x] 1. Reproduce\n  [ ] 2. Patch\n',
+    );
+  });
+
+  it('refuses to pause a step the card does not have', () => {
+    expect(sandboxWithCard().run(['plan', 'pause', '9', '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr: 'trk: Card #1 has no plan item 9\n',
+    });
+  });
+
   it('renames an item', () => {
     expect(
       sandboxWithCard().run(['plan', 'edit', '2', 'Patch the cookie', '--card', '1']).stdout,

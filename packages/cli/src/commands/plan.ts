@@ -2,27 +2,35 @@ import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import {
   addPlanItem,
+  cardSessionFactsOf,
   deletePlanItem,
   editPlanItem,
+  getCardView,
   listPlanItems,
   listPlanLists,
   movePlanItem,
+  type PlanItem,
   PlanItemNotFound,
   planListNamed,
+  resumeStep,
   setPlanItemDone,
+  setStepStatus,
   startPlanItem,
+  stepStatusOf,
   stepsOfList,
   workingListIdOf,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { authorOf, type Context, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
-import { formatPlanItem } from '../render-card.ts';
+import { formatPlanItem, formatStepWithStatus } from '../render-card.ts';
 
 const usage = {
   check: 'trk plan check <n> [--list <name>] [--card <id>]',
   uncheck: 'trk plan uncheck <n> [--list <name>] [--card <id>]',
   start: 'trk plan start <n> [--also] [--list <name>] [--card <id>]',
+  pause: 'trk plan pause <n> [--list <name>] [--card <id>]',
+  resume: 'trk plan resume <n> [--list <name>] [--card <id>]',
   add: 'trk plan add "<text>" [--list <name>] [--card <id>]',
   edit: 'trk plan edit <n> "<text>" [--list <name>] [--card <id>]',
   remove: 'trk plan remove <n> [--list <name>] [--card <id>]',
@@ -49,6 +57,10 @@ export function runPlanCommand(args: readonly string[], context: Context): numbe
       return markItem(rest, context, false, usage.uncheck);
     case 'start':
       return startItem(rest, context);
+    case 'pause':
+      return holdItem(rest, context, 'pause');
+    case 'resume':
+      return holdItem(rest, context, 'resume');
     case 'add':
       return addItem(rest, context);
     case 'edit':
@@ -103,6 +115,26 @@ function startItem(args: readonly string[], context: Context): number {
   const listId = listIdOf(context.db, cardId, values.list);
   context.io.out(formatPlanItem(startPlanItem(context.db, cardId, position, started, listId)));
   return 0;
+}
+
+function holdItem(args: readonly string[], context: Context, hold: 'pause' | 'resume'): number {
+  const { values, positionals } = parsePlanArgs(args, usage[hold]);
+  const cardId = resolveCardId(context, values.card, usage[hold]);
+  const position = parsePositiveInteger(positionals[0], 'a plan item number', usage[hold]);
+  const listId = listIdOf(context.db, cardId, values.list);
+  const item = stepsOfList(context.db, cardId, listId).find((shown) => shown.position === position);
+  if (item === undefined) throw new PlanItemNotFound(cardId, position);
+  const held =
+    hold === 'pause'
+      ? setStepStatus(context.db, cardId, item.id, 'paused', authorOf(context))
+      : resumeStep(context.db, cardId, item.id);
+  context.io.out(formatWithStatus(context.db, held));
+  return 0;
+}
+
+function formatWithStatus(db: DatabaseSync, item: PlanItem): string {
+  const session = cardSessionFactsOf(getCardView(db, item.cardId));
+  return formatStepWithStatus(item, stepStatusOf(item, session));
 }
 
 function addItem(args: readonly string[], context: Context): number {
