@@ -54,6 +54,7 @@ const terminalReferences = vi.hoisted(() => ({
   current: null as {
     exists: (reference: { kind: 'step' | 'note'; number: number; list?: string }) => boolean;
     follow: (reference: { kind: 'step' | 'note'; number: number; list?: string }) => void;
+    describe?: (reference: { kind: 'step' | 'note'; number: number; list?: string }) => unknown;
   } | null,
 }));
 
@@ -1401,6 +1402,29 @@ describe('CardEditor plan lists', () => {
       references.follow({ kind: 'step', number: 1, list: 'Bugs' });
     });
     expect(stepTexts()).toEqual(['Done: Crash on save']);
+  });
+
+  it('describes a step the session names, in its own list, with its text and state', async () => {
+    renderEditor({ ...withLists, sessions: [runningSession] });
+    await screen.findByTestId('terminal-view');
+    const references = terminalReferences.current;
+    if (references?.describe === undefined) throw new Error('the terminal cannot describe steps');
+    expect(references.describe({ kind: 'step', number: 1 })).toEqual({
+      heading: 'Step 1',
+      text: 'Reproduce',
+      state: 'done',
+    });
+    expect(references.describe({ kind: 'step', number: 2 })).toEqual({
+      heading: 'Step 2',
+      text: 'Patch',
+      state: 'open',
+    });
+    expect(references.describe({ kind: 'step', number: 1, list: 'bugs' })).toEqual({
+      heading: 'Step 1 of list Bugs',
+      text: 'Crash on save',
+      state: 'open',
+    });
+    expect(references.describe({ kind: 'step', number: 9 })).toBeNull();
   });
 
   it('shows the name of a single list on the list menu, which offers New list', async () => {

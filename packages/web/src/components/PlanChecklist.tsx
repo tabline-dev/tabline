@@ -583,6 +583,7 @@ export function PlanChecklist({
                   </>
                 )}
               </label>
+              <span className="step-number">{item.position}</span>
               <div
                 className="step-body"
                 data-actions={revealed ? stepActionCount(item, movesToLists) : undefined}

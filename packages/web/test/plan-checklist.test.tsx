@@ -209,6 +209,15 @@ describe('PlanChecklist', () => {
     expect(tools?.previousElementSibling?.classList.contains('step-body')).toBe(true);
   });
 
+  it('shows the number trk card show gives each step right before its text', () => {
+    render(
+      <PlanChecklist items={[item(4, 'Patch'), item(7, 'Test', { done: true })]} {...noHandlers} />,
+    );
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('.step-number')?.textContent)).toEqual(['4', '7']);
+    expect(rows[0]?.querySelector('.step-number')?.nextElementSibling?.className).toBe('step-body');
+  });
+
   it('keeps a line break typed into a new step as a space', async () => {
     const { onAdd } = renderChecklist();
     await userEvent.type(
@@ -897,6 +906,14 @@ describe('PlanChecklist on a touch screen', () => {
     if (row === null) throw new Error(`no step ${text}`);
     return row;
   };
+
+  it('shows the step numbers on a touch screen too', () => {
+    emulateTouchScreen(true);
+    render(<PlanChecklist items={items} {...noHandlers} />);
+    expect(
+      screen.getAllByRole('listitem').map((row) => row.querySelector('.step-number')?.textContent),
+    ).toEqual(expect.arrayContaining(['1', '2', '3']));
+  });
 
   it('keeps the step actions out of the row until it is tapped, so the text has the full width', () => {
     emulateTouchScreen(true);

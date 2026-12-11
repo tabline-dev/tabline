@@ -3,6 +3,8 @@ import {
   type CellLine,
   createReferenceLinkProvider,
   referenceLinksOn,
+  referenceMarkAt,
+  visibleReferenceMarks,
 } from '../src/terminal-references.ts';
 import type { Reference } from '../src/workbench/references.ts';
 
@@ -121,6 +123,31 @@ describe('createReferenceLinkProvider', () => {
     expect(noLine).toHaveBeenCalledWith(undefined);
   });
 
+  it('tells when the pointer enters and leaves a link, with the reference under it', () => {
+    const enter = vi.fn();
+    const leave = vi.fn();
+    const provider = createReferenceLinkProvider(
+      () => narrowLine('step 5 of list Bugs is done'),
+      () => ({ exists: anything, follow: vi.fn() }),
+      { enter, leave },
+    );
+    let provided: unknown;
+    provider.provideLinks(2, (links) => {
+      provided = links;
+    });
+    const [link] = provided as [
+      {
+        range: unknown;
+        hover: (event: MouseEvent, text: string) => void;
+        leave: (event: MouseEvent, text: string) => void;
+      },
+    ];
+    link.hover(new MouseEvent('mousemove'), 'step 5 of list Bugs');
+    expect(enter).toHaveBeenCalledWith({ kind: 'step', number: 5, list: 'Bugs' }, link.range);
+    link.leave(new MouseEvent('mouseleave'), 'step 5 of list Bugs');
+    expect(leave).toHaveBeenCalledOnce();
+  });
+
   it('offers no links on a line without references', () => {
     const provider = createReferenceLinkProvider(
       () => narrowLine('plain output'),
@@ -129,5 +156,52 @@ describe('createReferenceLinkProvider', () => {
     const callback = vi.fn();
     provider.provideLinks(1, callback);
     expect(callback).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe('visibleReferenceMarks', () => {
+  const buffer = new Map<number, CellLine>([
+    [9, narrowLine('step 1 above the screen')],
+    [10, narrowLine('Пункт 3 готов')],
+    [11, narrowLine('plain output')],
+    [12, narrowLine('  step 2 of list Ideas is done')],
+    [14, narrowLine('note 4 below the screen')],
+  ]);
+
+  it('marks the references on the rows shown, counting rows and columns of the screen from 0', () => {
+    expect(visibleReferenceMarks((index) => buffer.get(index), 10, 4, anything)).toEqual([
+      { row: 0, firstColumn: 0, lastColumn: 6, reference: { kind: 'step', number: 3 } },
+      {
+        row: 2,
+        firstColumn: 2,
+        lastColumn: 21,
+        reference: { kind: 'step', number: 2, list: 'Ideas' },
+      },
+    ]);
+  });
+
+  it('marks only the numbers that exist on the card', () => {
+    const exists = ({ number }: Reference) => number === 2;
+    expect(
+      visibleReferenceMarks((index) => buffer.get(index), 10, 4, exists).map(({ row }) => row),
+    ).toEqual([2]);
+  });
+});
+
+describe('referenceMarkAt', () => {
+  const marks = [
+    { row: 0, firstColumn: 0, lastColumn: 6, reference: { kind: 'step', number: 3 } },
+    { row: 2, firstColumn: 2, lastColumn: 8, reference: { kind: 'note', number: 1 } },
+  ] as const;
+
+  it('finds the mark that covers a cell', () => {
+    expect(referenceMarkAt(marks, 6, 0)?.reference).toEqual({ kind: 'step', number: 3 });
+    expect(referenceMarkAt(marks, 2, 2)?.reference).toEqual({ kind: 'note', number: 1 });
+  });
+
+  it('finds nothing beside a mark or on another row', () => {
+    expect(referenceMarkAt(marks, 7, 0)).toBeUndefined();
+    expect(referenceMarkAt(marks, 1, 2)).toBeUndefined();
+    expect(referenceMarkAt(marks, 3, 1)).toBeUndefined();
   });
 });

@@ -65,9 +65,49 @@ export function referenceLinksOn(
   return links;
 }
 
+export interface ReferenceMark {
+  readonly row: number;
+  readonly firstColumn: number;
+  readonly lastColumn: number;
+  readonly reference: Reference;
+}
+
+export function visibleReferenceMarks(
+  lineAt: (index: number) => CellLine | undefined,
+  viewportY: number,
+  rows: number,
+  exists: ReferenceExists,
+): ReferenceMark[] {
+  const marks: ReferenceMark[] = [];
+  for (let row = 0; row < rows; row += 1) {
+    const line = lineAt(viewportY + row);
+    if (line === undefined) continue;
+    for (const { range, reference } of referenceLinksOn(line, row + 1, exists)) {
+      marks.push({ row, firstColumn: range.start.x - 1, lastColumn: range.end.x - 1, reference });
+    }
+  }
+  return marks;
+}
+
+export function referenceMarkAt(
+  marks: readonly ReferenceMark[],
+  column: number,
+  row: number,
+): ReferenceMark | undefined {
+  return marks.find(
+    (mark) => mark.row === row && column >= mark.firstColumn && column <= mark.lastColumn,
+  );
+}
+
+export interface ReferenceHovers {
+  readonly enter: (reference: Reference, range: IBufferRange) => void;
+  readonly leave: () => void;
+}
+
 export function createReferenceLinkProvider(
   lineAt: (y: number) => CellLine | undefined,
   currentLinks: () => ReferenceLinks | null,
+  hovers?: ReferenceHovers,
 ): ILinkProvider {
   return {
     provideLinks(y, callback) {
@@ -89,11 +129,79 @@ export function createReferenceLinkProvider(
             text,
             decorations: { underline: true, pointerCursor: true },
             activate() {
+              hovers?.leave();
               currentLinks()?.follow(reference);
+            },
+            hover() {
+              hovers?.enter(reference, range);
+            },
+            leave() {
+              hovers?.leave();
             },
           }),
         ),
       );
     },
+  };
+}
+
+export interface CellGeometry {
+  readonly screenLeft: number;
+  readonly screenTop: number;
+  readonly offsetLeft: number;
+  readonly offsetTop: number;
+  readonly cellWidth: number;
+  readonly cellHeight: number;
+}
+
+export interface PlacedReferenceMark {
+  readonly key: string;
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export function placedReferenceMarksOf(
+  marks: readonly ReferenceMark[],
+  cells: CellGeometry,
+): PlacedReferenceMark[] {
+  return marks.map(({ row, firstColumn, lastColumn }) => ({
+    key: `${String(row)}:${String(firstColumn)}`,
+    left: cells.offsetLeft + firstColumn * cells.cellWidth,
+    top: cells.offsetTop + row * cells.cellHeight,
+    width: (lastColumn - firstColumn + 1) * cells.cellWidth,
+    height: cells.cellHeight,
+  }));
+}
+
+export function samePlacedMarks(
+  shown: readonly PlacedReferenceMark[],
+  placed: readonly PlacedReferenceMark[],
+): boolean {
+  return (
+    shown.length === placed.length &&
+    shown.every((mark, index) => {
+      const other = placed[index];
+      return (
+        other !== undefined &&
+        mark.key === other.key &&
+        mark.left === other.left &&
+        mark.top === other.top &&
+        mark.width === other.width &&
+        mark.height === other.height
+      );
+    })
+  );
+}
+
+export function cellAt(
+  cells: CellGeometry,
+  x: number,
+  y: number,
+): { readonly column: number; readonly row: number } {
+  return {
+    column: Math.floor((x - cells.screenLeft) / cells.cellWidth),
+    row: Math.floor((y - cells.screenTop) / cells.cellHeight),
   };
 }

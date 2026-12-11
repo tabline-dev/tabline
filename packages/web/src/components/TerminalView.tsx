@@ -2,6 +2,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
@@ -15,13 +16,23 @@ import {
 } from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
 import { createMomentum, type FrameClock } from '../terminal-momentum.ts';
-import { createReferenceLinkProvider } from '../terminal-references.ts';
+import {
+  type CellGeometry,
+  cellAt,
+  createReferenceLinkProvider,
+  type PlacedReferenceMark,
+  placedReferenceMarksOf,
+  type ReferenceMark,
+  referenceMarkAt,
+  samePlacedMarks,
+  visibleReferenceMarks,
+} from '../terminal-references.ts';
 import { createTerminalScroller, type ScrollPoint } from '../terminal-scroll.ts';
 import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { createTouchSwipe, createTouchTap } from '../terminal-touch.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
-import type { ReferenceLinks } from '../workbench/references.ts';
+import type { ReferenceLinks, ReferenceSummary } from '../workbench/references.ts';
 import { scrollSpeedSetting, terminalKeysSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useArmedControl } from '../workbench/use-armed-control.ts';
@@ -87,6 +98,84 @@ function screenElementOf(terminal: Terminal, host: HTMLElement): Element {
   return terminal.element?.querySelector('.xterm-screen') ?? host;
 }
 
+function cellGeometryOf(terminal: Terminal): CellGeometry | null {
+  const screenElement = terminal.element?.querySelector('.xterm-screen');
+  if (terminal.element === undefined || screenElement === null || screenElement === undefined) {
+    return null;
+  }
+  const screenBox = screenElement.getBoundingClientRect();
+  const terminalBox = terminal.element.getBoundingClientRect();
+  if (terminal.cols === 0 || terminal.rows === 0 || screenBox.width === 0) return null;
+  return {
+    screenLeft: screenBox.left,
+    screenTop: screenBox.top,
+    offsetLeft: screenBox.left - terminalBox.left,
+    offsetTop: screenBox.top - terminalBox.top,
+    cellWidth: screenBox.width / terminal.cols,
+    cellHeight: screenBox.height / terminal.rows,
+  };
+}
+
+interface HoveredReference {
+  readonly summary: ReferenceSummary;
+  readonly left: number;
+  readonly top: number;
+  readonly below: boolean;
+}
+
+const rowsKeptAboveTooltip = 3;
+
+function hoveredReferenceOf(
+  summary: ReferenceSummary,
+  cells: CellGeometry,
+  column: number,
+  row: number,
+): HoveredReference {
+  const below = row < rowsKeptAboveTooltip;
+  return {
+    summary,
+    left: cells.offsetLeft + column * cells.cellWidth,
+    top: cells.offsetTop + (below ? row + 1 : row) * cells.cellHeight,
+    below,
+  };
+}
+
+function ReferenceTooltip({ hovered }: { readonly hovered: HoveredReference }) {
+  const { summary } = hovered;
+  return (
+    <div
+      role="tooltip"
+      className="terminal-reference-tooltip xterm-hover"
+      data-side={hovered.below ? 'below' : 'above'}
+      style={{ left: hovered.left, top: hovered.top }}
+    >
+      <span className="terminal-reference-tooltip-heading">
+        {summary.heading}
+        {summary.state !== undefined && (
+          <span className="terminal-reference-tooltip-state" data-state={summary.state}>
+            {summary.state}
+          </span>
+        )}
+      </span>
+      <span className="terminal-reference-tooltip-text">{summary.text}</span>
+    </div>
+  );
+}
+
+function ReferenceMarks({ marks }: { readonly marks: readonly PlacedReferenceMark[] }) {
+  return (
+    <div className="terminal-reference-marks" aria-hidden="true">
+      {marks.map((mark) => (
+        <span
+          key={mark.key}
+          className="terminal-reference-mark"
+          style={{ left: mark.left, top: mark.top, width: mark.width, height: mark.height }}
+        />
+      ))}
+    </div>
+  );
+}
+
 const animationFrames: FrameClock = {
   request: (callback) => requestAnimationFrame(callback),
   cancel: (id) => {
@@ -104,6 +193,7 @@ function prefersReducedMotion(): boolean {
 function scrollOnSwipe(
   host: HTMLElement,
   onSwipe: (deltaY: number, point: ScrollPoint) => void,
+  onTap: (point: ScrollPoint) => boolean,
 ): () => void {
   const swipe = createTouchSwipe();
   const tap = createTouchTap();
@@ -138,7 +228,15 @@ function scrollOnSwipe(
   const end = (event: TouchEvent) => {
     const now = performance.now();
     const ending = tap.end(now);
-    if (ending === 'gesture' || (ending === 'tap' && caughtFlick)) event.preventDefault();
+    const lifted = event.changedTouches[0];
+    const tappedLink =
+      ending === 'tap' &&
+      !caughtFlick &&
+      lifted !== undefined &&
+      onTap({ x: lifted.clientX, y: lifted.clientY });
+    if (ending === 'gesture' || (ending === 'tap' && caughtFlick) || tappedLink) {
+      event.preventDefault();
+    }
     const releaseVelocity = swipe.end(now);
     if (releaseVelocity !== null && !prefersReducedMotion()) momentum.fling(releaseVelocity, now);
   };
@@ -187,6 +285,10 @@ export function TerminalView({
   const closedHandler = useRef(onClosed);
   const focusRequest = useRef({ focusOnMount, onFocused });
   const [note, setNote] = useState<TerminalNote | null>(null);
+  const [markLayer, setMarkLayer] = useState<HTMLElement | null>(null);
+  const [placedMarks, setPlacedMarks] = useState<readonly PlacedReferenceMark[]>([]);
+  const [hovered, setHovered] = useState<HoveredReference | null>(null);
+  const placeMarksSoon = useRef<() => void>(() => undefined);
   const touch = useCoarsePointer();
   const keysShown = useStoredSetting(terminalKeysSetting);
   const keyRowId = useId();
@@ -197,6 +299,7 @@ export function TerminalView({
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
     currentReferences.current = references ?? null;
+    placeMarksSoon.current();
   });
   const { parameter, value } = attachmentOf(source);
   useEffect(() => {
@@ -217,10 +320,65 @@ export function TerminalView({
       return false;
     });
     terminal.open(host);
+    setMarkLayer(terminal.element ?? null);
+    let shownMarks: readonly ReferenceMark[] = [];
+    let marksPending = false;
+    const placeMarks = () => {
+      marksPending = false;
+      if (disposed) return;
+      const links = currentReferences.current;
+      const buffer = terminal.buffer.active;
+      shownMarks =
+        links === null
+          ? []
+          : visibleReferenceMarks(
+              (index) => buffer.getLine(index),
+              buffer.viewportY,
+              terminal.rows,
+              links.exists,
+            );
+      const cells = cellGeometryOf(terminal);
+      const placed = cells === null ? [] : placedReferenceMarksOf(shownMarks, cells);
+      setPlacedMarks((shown) => (samePlacedMarks(shown, placed) ? shown : placed));
+    };
+    placeMarksSoon.current = () => {
+      if (marksPending) return;
+      marksPending = true;
+      requestAnimationFrame(placeMarks);
+    };
+    const rendering = terminal.onRender(() => {
+      placeMarksSoon.current();
+    });
+    const scrolling = terminal.onScroll(() => {
+      setHovered(null);
+      placeMarksSoon.current();
+    });
+    const followTapped = (point: ScrollPoint) => {
+      const links = currentReferences.current;
+      const cells = cellGeometryOf(terminal);
+      if (links === null || cells === null) return false;
+      const { column, row } = cellAt(cells, point.x, point.y);
+      const tapped = referenceMarkAt(shownMarks, column, row);
+      if (tapped === undefined) return false;
+      links.follow(tapped.reference);
+      return true;
+    };
     const referenceLinks = terminal.registerLinkProvider(
       createReferenceLinkProvider(
         (y) => terminal.buffer.active.getLine(y - 1),
         () => currentReferences.current,
+        {
+          enter: (reference, range) => {
+            const summary = currentReferences.current?.describe?.(reference) ?? null;
+            const cells = cellGeometryOf(terminal);
+            if (summary === null || cells === null) return;
+            const row = range.start.y - 1 - terminal.buffer.active.viewportY;
+            setHovered(hoveredReferenceOf(summary, cells, range.start.x - 1, row));
+          },
+          leave: () => {
+            setHovered(null);
+          },
+        },
       ),
     );
     let socket: WebSocket | null = null;
@@ -273,7 +431,7 @@ export function TerminalView({
       () => scrollSpeedMultipliers[scrollSpeedSetting.read()],
     );
     terminal.attachCustomWheelEventHandler(scroller.wheel);
-    const stopSwipeScrolling = scrollOnSwipe(host, scroller.swipe);
+    const stopSwipeScrolling = scrollOnSwipe(host, scroller.swipe, followTapped);
     const connect = () => {
       fit.fit();
       const requestedSize = clampSize(terminal);
@@ -331,6 +489,9 @@ export function TerminalView({
       pacer.stop();
       typing.dispose();
       binaryTyping.dispose();
+      rendering.dispose();
+      scrolling.dispose();
+      placeMarksSoon.current = () => undefined;
       referenceLinks.dispose();
       socket?.close();
       terminal.dispose();
@@ -369,6 +530,14 @@ export function TerminalView({
           aria-label="Terminal"
           style={backgroundStyleOf(appearance)}
         />
+        {markLayer !== null &&
+          createPortal(
+            <>
+              <ReferenceMarks marks={placedMarks} />
+              {hovered !== null && <ReferenceTooltip hovered={hovered} />}
+            </>,
+            markLayer,
+          )}
         {touch && keysToggle}
       </div>
       {touch && keysShown && (

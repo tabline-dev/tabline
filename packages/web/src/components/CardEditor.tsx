@@ -1,5 +1,5 @@
-import { cardSessionFactsOf, stepQueueMarksOfView } from '@tracker/core/step-status';
-import { cardStatuses } from '@tracker/core/types';
+import { cardSessionFactsOf, stepQueueMarksOfView, stepStatusOf } from '@tracker/core/step-status';
+import { cardStatuses, numberNotes } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
@@ -30,7 +30,12 @@ import { useLive } from '../api/use-live.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { cardStatusLabels } from '../workbench/card-status.ts';
 import { cardGroupOf } from '../workbench/groups.ts';
-import type { Reference, ReferenceLinks } from '../workbench/references.ts';
+import {
+  type Reference,
+  type ReferenceLinks,
+  referencedStepStateOf,
+  referenceSummaryOf,
+} from '../workbench/references.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
 import type { StepOrder } from '../workbench/step-order.ts';
@@ -365,13 +370,33 @@ export function CardEditor({
       ? workingList
       : lists.find((list) => list.name.toLocaleLowerCase() === wanted);
   };
+  const stepOfReference = (reference: Reference) => {
+    const list = listOfReference(reference);
+    const step = items.find(
+      (item) => item.listId === list?.id && item.position === reference.number,
+    );
+    return list === undefined || step === undefined ? null : { list, step };
+  };
+  const noteOfReference = (reference: Reference) =>
+    numberNotes(notes).find(({ number }) => number === reference.number)?.note ?? null;
   const links: ReferenceLinks = {
-    exists: (reference) => {
+    exists: (reference) =>
+      reference.kind === 'note'
+        ? noteOfReference(reference) !== null
+        : stepOfReference(reference) !== null,
+    describe: (reference) => {
       if (reference.kind === 'note') {
-        return reference.number >= 1 && reference.number <= notes.length;
+        const note = noteOfReference(reference);
+        return note === null ? null : referenceSummaryOf(reference, note.body);
       }
-      const list = listOfReference(reference);
-      return items.some((item) => item.listId === list?.id && item.position === reference.number);
+      const found = stepOfReference(reference);
+      if (found === null) return null;
+      const { list, step } = found;
+      return referenceSummaryOf(
+        reference.list === undefined ? reference : { ...reference, list: list.name },
+        step.text,
+        referencedStepStateOf(stepStatusOf(step, sessionFacts), queueMarks.get(step.id)),
+      );
     },
     follow: (reference) => {
       panes.current?.show(reference.kind === 'step' ? 'card' : 'notes');

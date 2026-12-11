@@ -3309,7 +3309,7 @@ button.status-item:hover {
   --step-line-box: calc(var(--step-text-line) + 10px);
   position: relative;
   display: grid;
-  grid-template-columns: auto auto 1fr auto auto;
+  grid-template-columns: auto auto auto 1fr auto auto;
   gap: 8px;
   align-items: start;
   padding: 4px 0;
@@ -3375,7 +3375,20 @@ button.status-item:hover {
 }
 
 .step:has(> .step-edited) {
-  grid-template-columns: auto auto 1fr auto auto auto;
+  grid-template-columns: auto auto auto 1fr auto auto auto;
+}
+
+.step-number {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 1.5ch;
+  min-height: var(--step-line-box);
+  margin-right: -4px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
 }
 
 .step-mark {
@@ -5100,6 +5113,73 @@ button.compose-send-outline:focus-visible {
   touch-action: pinch-zoom;
 }
 
+.terminal-reference-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.terminal-reference-mark {
+  position: absolute;
+  box-sizing: border-box;
+  border-bottom: 1px dotted var(--accent);
+}
+
+.terminal-reference-tooltip {
+  position: absolute;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: min(28rem, calc(100% - 16px));
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  color: var(--text);
+  font: 0.8125rem / 1.35 var(--font);
+  pointer-events: none;
+}
+
+.terminal-reference-tooltip[data-side="above"] {
+  transform: translateY(calc(-100% - 4px));
+}
+
+.terminal-reference-tooltip[data-side="below"] {
+  transform: translateY(4px);
+}
+
+.terminal-reference-tooltip-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.terminal-reference-tooltip-state {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.terminal-reference-tooltip-state[data-state="done"] {
+  color: var(--ready);
+}
+
+.terminal-reference-tooltip-state[data-state="in progress"] {
+  color: var(--working);
+}
+
+.terminal-reference-tooltip-state[data-state="paused"] {
+  color: var(--paused);
+}
+
+.terminal-reference-tooltip-text {
+  overflow-wrap: anywhere;
+}
+
 .terminal-stage {
   position: relative;
   flex: 1;
@@ -6372,11 +6452,15 @@ button.compose-send-outline:focus-visible {
 .step-touch {
   --step-line-box: 44px;
   --step-action-count: 0;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr auto;
 }
 
 .step-touch:has(> .step-edited) {
-  grid-template-columns: auto 1fr auto auto;
+  grid-template-columns: auto auto 1fr auto auto;
+}
+
+.step-touch .step-number {
+  margin-left: -6px;
 }
 
 .step-touch .step-body {

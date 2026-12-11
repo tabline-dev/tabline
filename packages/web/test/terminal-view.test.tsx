@@ -50,7 +50,11 @@ const {
   scrolledLines,
   linkProviders,
   bufferLines,
+  terminalEvents,
+  viewport,
 } = vi.hoisted(() => ({
+  terminalEvents: { render: [] as (() => void)[], scroll: [] as (() => void)[] },
+  viewport: { y: 0 },
   scrolledLines: [] as number[],
   linkProviders: [] as {
     provideLinks: (y: number, callback: (links: unknown[] | undefined) => void) => void;
@@ -81,10 +85,32 @@ vi.mock('@xterm/xterm', () => ({
       return terminalSize.rows;
     }
     textarea: HTMLTextAreaElement | undefined;
+    element: HTMLElement | undefined;
     loadAddon() {}
     open(host: HTMLElement) {
       this.textarea = document.createElement('textarea');
       host.append(this.textarea);
+      this.element = document.createElement('div');
+      this.element.className = 'xterm';
+      const screenElement = document.createElement('div');
+      screenElement.className = 'xterm-screen';
+      screenElement.getBoundingClientRect = () =>
+        DOMRect.fromRect({
+          x: 0,
+          y: 0,
+          width: terminalSize.cols * 10,
+          height: terminalSize.rows * 20,
+        });
+      this.element.append(screenElement);
+      host.append(this.element);
+    }
+    onRender(handler: () => void) {
+      terminalEvents.render.push(handler);
+      return { dispose() {} };
+    }
+    onScroll(handler: () => void) {
+      terminalEvents.scroll.push(handler);
+      return { dispose() {} };
     }
     input(data: string) {
       dataHandler.current?.(data);
@@ -120,6 +146,9 @@ vi.mock('@xterm/xterm', () => ({
       return {
         active: {
           type: 'normal',
+          get viewportY() {
+            return viewport.y;
+          },
           getLine(y: number) {
             const text = bufferLines.get(y);
             return text === undefined
@@ -1158,6 +1187,8 @@ describe('TerminalView typing on a phone keyboard', () => {
 describe('TerminalView references', () => {
   beforeEach(() => {
     linkProviders.length = 0;
+    terminalEvents.render.length = 0;
+    terminalEvents.scroll.length = 0;
     bufferLines.clear();
     FakeSocket.instances = [];
     vi.stubGlobal('WebSocket', FakeSocket);
@@ -1194,6 +1225,116 @@ describe('TerminalView references', () => {
     links?.[0]?.activate(new MouseEvent('click'), 'step 3');
     expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 3 });
     expect(FakeSocket.instances.flatMap((socket) => socket.sent)).toEqual([]);
+  });
+
+  const renderedFrames = () => {
+    act(() => {
+      for (const handler of terminalEvents.render) handler();
+    });
+  };
+
+  const marksShown = () =>
+    [...document.querySelectorAll<HTMLElement>('.terminal-reference-mark')].map((mark) => ({
+      left: mark.style.left,
+      top: mark.style.top,
+      width: mark.style.width,
+    }));
+
+  const stepThree = {
+    exists: ({ number }: { number: number }) => number <= 3,
+    follow: vi.fn(),
+    describe: () => ({ heading: 'Step 3', text: 'Write the tests', state: 'in progress' as const }),
+  };
+
+  it('underlines every reference on the screen, not only the one under the pointer', () => {
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(0);
+      return 1;
+    });
+    terminalSize.cols = 80;
+    terminalSize.rows = 24;
+    render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+    );
+    bufferLines.set(1, 'Пункт 3 готов');
+    bufferLines.set(3, '  steps 1–3 done, note 9');
+    renderedFrames();
+    expect(marksShown()).toEqual([
+      { left: '0px', top: '20px', width: '70px' },
+      { left: '20px', top: '60px', width: '70px' },
+      { left: '100px', top: '60px', width: '10px' },
+    ]);
+  });
+
+  it('moves the underlines with the screen when it scrolls', () => {
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(0);
+      return 1;
+    });
+    terminalSize.cols = 80;
+    terminalSize.rows = 24;
+    render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+    );
+    bufferLines.set(30, 'Finished step 2');
+    renderedFrames();
+    expect(marksShown()).toEqual([]);
+    viewport.y = 20;
+    act(() => {
+      for (const handler of terminalEvents.scroll) handler();
+    });
+    expect(marksShown()).toEqual([{ left: '90px', top: '200px', width: '60px' }]);
+    viewport.y = 0;
+  });
+
+  it('shows the number, text and state of the step under the pointer', () => {
+    render(
+      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+    );
+    bufferLines.set(4, 'Finished step 3');
+    const [link] = linksOnLine(5) as unknown as [
+      {
+        hover: (event: MouseEvent, text: string) => void;
+        leave: (event: MouseEvent, text: string) => void;
+      },
+    ];
+    act(() => {
+      link.hover(new MouseEvent('mousemove'), 'step 3');
+    });
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip.textContent).toContain('Step 3');
+    expect(tooltip.textContent).toContain('in progress');
+    expect(tooltip.textContent).toContain('Write the tests');
+    act(() => {
+      link.leave(new MouseEvent('mouseleave'), 'step 3');
+    });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('follows a reference tapped on a touch screen', () => {
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(0);
+      return 1;
+    });
+    terminalSize.cols = 80;
+    terminalSize.rows = 24;
+    const follow = vi.fn();
+    render(
+      <TerminalView
+        source={{ target: 'trk-1' }}
+        appearance={trackerLook}
+        references={{ ...stepThree, follow }}
+      />,
+    );
+    bufferLines.set(2, 'Пункт 3 готов');
+    renderedFrames();
+    const host = screen.getByRole('region', { name: 'Terminal' });
+    fireEvent.touchStart(host, { touches: [{ clientX: 300, clientY: 50 }] });
+    fireEvent.touchEnd(host, { touches: [], changedTouches: [{ clientX: 300, clientY: 50 }] });
+    expect(follow).not.toHaveBeenCalled();
+    fireEvent.touchStart(host, { touches: [{ clientX: 35, clientY: 50 }] });
+    fireEvent.touchEnd(host, { touches: [], changedTouches: [{ clientX: 35, clientY: 50 }] });
+    expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 3 });
   });
 
   it('underlines nothing in a terminal that has no card', () => {

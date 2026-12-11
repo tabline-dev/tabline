@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   type Reference,
+  referencedStepStateOf,
   referenceLabel,
   referenceSegments,
+  referenceSummaryOf,
   type TextSegment,
 } from '../src/workbench/references.ts';
 
@@ -254,6 +256,68 @@ describe('referenceLabel', () => {
     expect(referenceLabel({ kind: 'note', number: 3 })).toBe('Go to note 3');
     expect(referenceLabel({ kind: 'step', number: 3, list: 'Bugs' })).toBe(
       'Go to step 3 of list Bugs',
+    );
+  });
+});
+
+describe('reports of a finished step', () => {
+  it('links the lines a session writes when it finishes steps, in either language and case', () => {
+    expect(linksOf(referenceSegments('Пункт 3 готов', anything))).toEqual(['step 3: Пункт 3']);
+    expect(linksOf(referenceSegments('step 2 of list Ideas is done', anything))).toEqual([
+      'step 2: step 2 of list Ideas',
+    ]);
+    expect(linksOf(referenceSegments('steps 1–3 are done', anything))).toEqual([
+      'step 1: steps 1',
+      'step 3: 3',
+    ]);
+    expect(linksOf(referenceSegments('ПУНКТЫ 4 и 5 сделаны', anything))).toEqual([
+      'step 4: ПУНКТЫ 4',
+      'step 5: 5',
+    ]);
+    expect(referenceSegments('пункт 5 списка Bugs закрыт', anything)[0]?.reference).toEqual({
+      kind: 'step',
+      number: 5,
+      list: 'Bugs',
+    });
+  });
+});
+
+describe('referencedStepStateOf', () => {
+  it('names a step done, in progress, paused, queued or open', () => {
+    expect(referencedStepStateOf('done', undefined)).toBe('done');
+    expect(referencedStepStateOf('in-progress', undefined)).toBe('in progress');
+    expect(referencedStepStateOf('needs-you', undefined)).toBe('in progress');
+    expect(referencedStepStateOf('paused', undefined)).toBe('paused');
+    expect(referencedStepStateOf('waiting', { kind: 'queued', place: 2 })).toBe('queued');
+    expect(referencedStepStateOf('waiting', { kind: 'up-next' })).toBe('queued');
+    expect(referencedStepStateOf('waiting', { kind: 'not-taken' })).toBe('open');
+    expect(referencedStepStateOf('waiting', undefined)).toBe('open');
+  });
+});
+
+describe('referenceSummaryOf', () => {
+  it('heads a step with its number and list and keeps its state', () => {
+    expect(
+      referenceSummaryOf({ kind: 'step', number: 2, list: 'Ideas' }, 'Try a dark theme', 'open'),
+    ).toEqual({ heading: 'Step 2 of list Ideas', text: 'Try a dark theme', state: 'open' });
+  });
+
+  it('heads a note with its number and gives it no state', () => {
+    expect(referenceSummaryOf({ kind: 'note', number: 4 }, 'Decided on SQLite')).toEqual({
+      heading: 'Note 4',
+      text: 'Decided on SQLite',
+    });
+  });
+
+  it('cuts a long text to its first 80 characters on one line', () => {
+    const summary = referenceSummaryOf(
+      { kind: 'step', number: 1 },
+      `${'a'.repeat(90)}\nmore`,
+      'done',
+    );
+    expect(summary.text).toBe(`${'a'.repeat(79)}…`);
+    expect(referenceSummaryOf({ kind: 'step', number: 1 }, 'first line\nsecond', 'done').text).toBe(
+      'first line second',
     );
   });
 });
