@@ -3,7 +3,7 @@ import type {
   TelegramSessionBot,
   TelegramStatus,
 } from '@tracker/core/types';
-import { type SyntheticEvent, useCallback, useEffect, useId, useState } from 'react';
+import { type SyntheticEvent, useCallback, useEffect, useState } from 'react';
 import {
   cancelTelegramSignIn,
   disconnectSessionTelegram,
@@ -18,6 +18,7 @@ import {
 import { messageOf, useAction } from '../api/use-action.ts';
 import {
   type SessionBotState,
+  type StatusTone,
   sessionBotStateOf,
   type TelegramStepId,
   telegramAccountName,
@@ -35,7 +36,8 @@ import {
   SetupChecklist,
   useHealthReport,
 } from './RemoteTab.tsx';
-import { instructionsTakeEffect, restartQuestion } from './SessionTelegramSection.tsx';
+import { restartQuestion } from './SessionTelegramSection.tsx';
+import { StatusIndicator } from './StatusIndicator.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
 
@@ -135,12 +137,11 @@ function SignInForm({ onStatus }: { readonly onStatus: StatusChange }) {
 interface SecretStepProps {
   readonly label: string;
   readonly hidden: boolean;
-  readonly hint: string;
   readonly submit: (value: string) => Promise<TelegramStatus>;
   readonly onStatus: StatusChange;
 }
 
-function SecretStep({ label, hidden, hint, submit, onStatus }: SecretStepProps) {
+function SecretStep({ label, hidden, submit, onStatus }: SecretStepProps) {
   const [value, setValue] = useState('');
   const { error, pending, perform } = useAction();
   const startOver = useAction();
@@ -157,7 +158,6 @@ function SecretStep({ label, hidden, hint, submit, onStatus }: SecretStepProps) 
         });
       }}
     >
-      <p className="muted">{hint}</p>
       <label className="telegram-field">
         <span>{label}</span>
         <input
@@ -286,10 +286,10 @@ function DisconnectBot({
   );
 }
 
-const botStateWords: Readonly<Record<SessionBotState, string>> = {
-  running: 'Running',
-  paused: 'Paused',
-  stopped: 'Stopped',
+const botStatuses: Readonly<Record<SessionBotState, { tone: StatusTone; label: string }>> = {
+  running: { tone: 'on', label: 'Running' },
+  paused: { tone: 'pending', label: 'Paused' },
+  stopped: { tone: 'off', label: 'Stopped' },
 };
 
 function SessionBotRow({
@@ -314,9 +314,7 @@ function SessionBotRow({
       >
         @{bot.username}
       </a>
-      <span className="remote-bot-state" data-state={state}>
-        {botStateWords[state]}
-      </span>
+      <StatusIndicator {...botStatuses[state]} />
       {manageable && state === 'running' && <DisconnectBot bot={bot} onDone={onChange} />}
     </li>
   );
@@ -356,10 +354,6 @@ function SessionBots({
           {rows(ended)}
         </details>
       )}
-      <p className="muted">
-        Sessions started from the board get a bot of their own. To add one to a running session,
-        open its session settings and choose Connect bot.
-      </p>
     </RemoteBlock>
   );
 }
@@ -432,7 +426,6 @@ function ReplyInstructions() {
   const [draft, setDraft] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
   const { error, pending, perform } = useAction();
-  const hintId = useId();
   useEffect(() => {
     let current = true;
     getTelegramInstructions()
@@ -468,15 +461,11 @@ function ReplyInstructions() {
         <textarea
           value={draft}
           rows={4}
-          aria-describedby={hintId}
           onChange={(event) => {
             setDraft(event.target.value);
           }}
         />
       </label>
-      <p id={hintId} className="muted">
-        {instructionsTakeEffect}
-      </p>
       <button type="submit" disabled={pending || draft === saved}>
         Save
       </button>
@@ -520,7 +509,6 @@ function SignInStep({
           key="code"
           label="Login code"
           hidden={false}
-          hint="Telegram sent a login code to your Telegram app."
           submit={sendTelegramCode}
           onStatus={onStatus}
         />
@@ -531,7 +519,6 @@ function SignInStep({
           key="password"
           label="Two-step password"
           hidden
-          hint="This account has a two-step verification password."
           submit={sendTelegramPassword}
           onStatus={onStatus}
         />

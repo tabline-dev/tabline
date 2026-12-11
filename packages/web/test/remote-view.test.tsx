@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Device, PairingLink, RemoteView, TelegramStatus } from '@tracker/core/types';
@@ -38,6 +39,8 @@ vi.mock('../src/api/client.ts', () => ({
   getRelayServer: () => new Promise(() => undefined),
   listSshKeys: () => new Promise(() => undefined),
 }));
+
+const stylesheet = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
 
 const { RemoteView: RemoteTab, remotePollMs } = await import('../src/components/RemoteView.tsx');
 const { devicesPollMs } = await import('../src/components/RemoteDevices.tsx');
@@ -153,13 +156,16 @@ describe('the Remote access category', () => {
     expect(screen.queryByText('Manage')).toBeNull();
   });
 
-  it('explains the switch once, in its hint and not again as a tooltip', async () => {
+  it('labels the switch by its title alone, with no hint and no tooltip', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     render(<RemoteTab />);
     const toggle = await screen.findByRole('switch', { name: 'Remote access' });
+    const connection = screen.getByRole('region', { name: 'Connection' });
+    expect(screen.queryByText('Keep a tunnel to the relay open while the board runs')).toBeNull();
+    expect(connection.querySelectorAll('.row-hint')).toHaveLength(1);
     expect(
-      screen.getAllByText('Keep a tunnel to the relay open while the board runs'),
-    ).toHaveLength(1);
+      within(connection).getByText('https://tracker.example').closest('.row-hint'),
+    ).not.toBeNull();
     expect(toggle.hasAttribute('title')).toBe(false);
   });
 
@@ -512,7 +518,13 @@ describe('RemoteView', () => {
     const access = screen.getByRole('region', { name: 'Remote access' });
     const title = within(access).getByRole('heading', { level: 2, name: 'Remote access' });
     const pill = title.nextElementSibling;
-    expect(pill?.classList.contains('remote-pill')).toBe(true);
+    expect(pill?.classList.contains('status-indicator')).toBe(true);
+    expect(pill?.getAttribute('data-tone')).toBe(
+      within(tree())
+        .getByRole('treeitem', { name: /^Remote access,/ })
+        .querySelector('.category-status-dot')
+        ?.getAttribute('data-tone'),
+    );
     expect(
       await within(tree()).findByRole('treeitem', {
         name: `Remote access, ${(pill?.textContent ?? '').toLowerCase()}`,
@@ -533,6 +545,45 @@ describe('RemoteView', () => {
         expect(block.querySelector('.remote-block-head p')).toBeNull();
       }
     }
+  });
+
+  it('lays every block of a page out one after another in a single column', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
+    getTelegramStatus.mockResolvedValue({
+      ...signedOut,
+      state: 'signed-in',
+      account: { userId: '1', username: 'ada', phone: null },
+    });
+    render(<RemoteTab />);
+    for (const [name, blockCount] of [
+      ['Remote access', 2],
+      ['Telegram', 4],
+    ] as const) {
+      await userEvent.click(category(name));
+      const page = screen.getByRole('region', { name });
+      await within(page).findAllByRole('region');
+      const columns = page.querySelectorAll('.remote-blocks');
+      expect(columns).toHaveLength(1);
+      const blocks = [...page.querySelectorAll('.remote-block')];
+      expect(blocks).toHaveLength(blockCount);
+      for (const block of blocks) {
+        expect(block.parentElement).toBe(columns[0]);
+        expect(block.classList.contains('remote-block-row')).toBe(false);
+      }
+    }
+    expect(stylesheet).not.toMatch(/\.remote-blocks\s*\{[^}]*repeat\(/);
+    expect(stylesheet).not.toMatch(/\.remote-block-row/);
+  });
+
+  it('draws block icons as plain line icons without a coloured tile', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    const connection = await screen.findByRole('region', { name: 'Connection' });
+    const icon = connection.querySelector('.remote-block-icon svg');
+    expect(icon?.getAttribute('fill')).toBe('none');
+    expect(icon?.getAttribute('stroke')).toBe('currentColor');
+    expect(stylesheet).not.toMatch(/\.remote-block-icon\s*\{[^}]*background/);
   });
 
   it('shows one category at a time and keeps the chosen one in the address', async () => {

@@ -173,10 +173,7 @@ export function RemoteAccessSetting({
                 </a>
                 <CopyButton text={status.relayUrl} />
               </Row>
-              <Row
-                label="Remote access"
-                hint="Keep a tunnel to the relay open while the board runs"
-              >
+              <Row label="Remote access">
                 <Switch
                   label="Remote access"
                   labelShown={false}

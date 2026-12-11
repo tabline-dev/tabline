@@ -241,7 +241,9 @@ describe('RelayServerSetting', () => {
       deployedVersion: boardVersion,
     });
     renderSetting();
-    expect(await screen.findByText(/up to date/)).toBeDefined();
+    const version = await screen.findByText(/up to date/);
+    expect(version.classList.contains('status-indicator')).toBe(true);
+    expect(version.getAttribute('data-tone')).toBe('on');
     expect(screen.queryByRole('button', { name: /Deploy|Update relay/ })).toBeNull();
   });
 
@@ -352,6 +354,47 @@ describe('RelayServerSetting', () => {
     ]);
     expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
     expect(screen.queryByRole('region', { name: 'Server' })).toBeNull();
+    expect(screen.queryByText(/installs the relay over SSH/)).toBeNull();
+  });
+
+  it('asks to fetch the host key without explaining why', async () => {
+    client.getRelayServer.mockResolvedValue(saved);
+    renderSetting();
+    expect(await screen.findByRole('button', { name: 'Fetch host key' })).toBeDefined();
+    expect(screen.queryByText(/checks it talks to your server/)).toBeNull();
+  });
+
+  it('shows the relay version, the checks and the deploy steps with the shared status indicator', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.checkRelayServer.mockResolvedValue([
+      { name: 'Domain points at the server', ok: true, reason: 'relay.example.com resolves' },
+      { name: 'Programs the install needs', ok: false, reason: 'missing on the server: certbot' },
+    ]);
+    client.deployRelay.mockResolvedValue(deployJob(['done', 'running']));
+    client.getRelayJob.mockReturnValue(new Promise(() => undefined));
+    renderSetting();
+    const relay = await screen.findByRole('region', { name: 'Relay' });
+    const version = within(relay).getByText('Not running');
+    expect(version.classList.contains('status-indicator')).toBe(true);
+    expect(version.getAttribute('data-tone')).toBe('off');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Check' }));
+    const checks = await screen.findByRole('list', { name: 'Checks' });
+    const toneOf = (row: HTMLElement) => {
+      const indicator = row.querySelector('.status-indicator');
+      return [indicator?.textContent, indicator?.getAttribute('data-tone')];
+    };
+    expect(within(checks).getAllByRole('listitem').map(toneOf)).toEqual([
+      ['Pass', 'on'],
+      ['Fail', 'problem'],
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Deploy' }));
+    const steps = await screen.findByRole('list', { name: 'Deploy steps' });
+    expect(within(steps).getAllByRole('listitem').slice(0, 3).map(toneOf)).toEqual([
+      ['Done', 'on'],
+      ['Running…', 'pending'],
+      ['Waiting', 'off'],
+    ]);
   });
 
   it('says the relay is on with its version and server, and keeps the form behind Edit', async () => {

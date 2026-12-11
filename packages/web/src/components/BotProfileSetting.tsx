@@ -9,6 +9,7 @@ import {
   uploadBotAvatar,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
+import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const descriptionLimit = 512;
 export const aboutLimit = 120;
@@ -229,7 +230,12 @@ function CommandRows({
 function QueueState({ queue }: { readonly queue: BotProfileQueue }) {
   return (
     <div className="bot-profile-queue" role="status">
-      <p className="muted">{queueLine(queue)}</p>
+      <p>
+        <StatusIndicator
+          tone={queue.state === 'up-to-date' ? 'on' : 'pending'}
+          label={queueLine(queue)}
+        />
+      </p>
       {queue.failures.map((failure) => (
         <p key={failure.username} className="error">
           {`@${failure.username}: ${failure.reason}`}
@@ -248,7 +254,6 @@ export function BotProfileSetting() {
   const [problems, setProblems] = useState<Problems>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const { error, pending, perform } = useAction();
-  const nameHintId = useId();
   const nameProblemId = useId();
   useEffect(() => {
     let current = true;
@@ -316,18 +321,12 @@ export function BotProfileSetting() {
           <input
             value={nameTemplate}
             aria-invalid={problems['nameTemplate'] !== undefined}
-            aria-describedby={
-              problems['nameTemplate'] === undefined ? nameHintId : `${nameProblemId} ${nameHintId}`
-            }
+            aria-describedby={problems['nameTemplate'] === undefined ? undefined : nameProblemId}
             onChange={(event) => {
               setNameTemplate(event.target.value);
             }}
           />
         </label>
-        <p id={nameHintId} className="muted">
-          {'{session}'} stands for the session title, or its folder name. Telegram keeps 64
-          characters.
-        </p>
         <Problem id={nameProblemId} text={problems['nameTemplate']} />
       </div>
       <CountedText

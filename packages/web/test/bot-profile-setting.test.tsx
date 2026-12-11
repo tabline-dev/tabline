@@ -46,7 +46,16 @@ describe('the bot profile in Settings', () => {
     expect(screen.getByText('14 / 512')).toBeDefined();
     expect(screen.getByText('0 / 120')).toBeDefined();
     expect(screen.getByLabelText<HTMLInputElement>('Command 1').value).toBe('status');
-    expect(screen.getByText('All bots are up to date')).toBeDefined();
+    const queue = screen.getByText('All bots are up to date');
+    expect(queue.classList.contains('status-indicator')).toBe(true);
+    expect(queue.getAttribute('data-tone')).toBe('on');
+  });
+
+  it('labels the bot name field without explaining its placeholder', async () => {
+    render(<BotProfileSetting />);
+    const name = await screen.findByLabelText('Bot name');
+    expect(screen.queryByText(/stands for the session title/)).toBeNull();
+    expect(name.hasAttribute('aria-describedby')).toBe(false);
   });
 
   it('saves the fields and the command rows it adds and removes', async () => {
@@ -143,7 +152,8 @@ describe('the bot profile in Settings', () => {
       ),
     );
     render(<BotProfileSetting />);
-    expect(await screen.findByText('Waiting 120 s: BotFather asked to slow down')).toBeDefined();
+    const queue = await screen.findByText('Waiting 120 s: BotFather asked to slow down');
+    expect(queue.getAttribute('data-tone')).toBe('pending');
     expect(screen.getByText('@trk_00000001_bot: BotFather refused: Sorry.')).toBeDefined();
   });
 });

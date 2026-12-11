@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId } from 'react';
 import type { RemoteHealth, SetupStep } from '../workbench/remote-status.ts';
 import type { RemoteCategory } from '../workbench/view.ts';
 import { LineIcon } from './LineIcon.tsx';
+import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
   access: 'Remote access',
@@ -22,22 +23,22 @@ function TabIcon({ children }: { readonly children: ReactNode }) {
 export const remoteCategoryIcons: Readonly<Record<RemoteCategory, ReactNode>> = {
   access: (
     <TabIcon>
-      <rect x="8" y="9" width="8" height="12.5" rx="1.5" />
-      <path d="M11 18.5h2" />
-      <path d="M9 5.5a4.5 4.5 0 0 1 6 0" />
-      <path d="M6.5 3a8 8 0 0 1 11 0" />
+      <rect x="3" y="3.5" width="10" height="7.5" rx="1.5" />
+      <rect x="11" y="13" width="10" height="7.5" rx="1.5" />
+      <path d="M8 11v4.5h3M16 13V8.5h-3" />
     </TabIcon>
   ),
   server: (
     <TabIcon>
       <rect x="3.5" y="4" width="17" height="7" rx="1.5" />
       <rect x="3.5" y="13" width="17" height="7" rx="1.5" />
-      <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
+      <path d="M7 7.5h3M7 16.5h3M15.5 7.5h1.5M15.5 16.5h1.5" />
     </TabIcon>
   ),
   telegram: (
     <TabIcon>
-      <path d="M21 4 3 11l6 2.5M21 4l-3 16-9-6.5M21 4 9 13.5v5.5l3-3.5" />
+      <path d="M20.5 3.5 3.5 10.5l6.5 3 3 6.5Z" />
+      <path d="M20.5 3.5 10 13.5" />
     </TabIcon>
   ),
 };
@@ -47,15 +48,6 @@ export function useHealthReport(health: RemoteHealth, onHealth: HealthReport | u
   useEffect(() => {
     onHealth?.({ tone, word, fact });
   }, [tone, word, fact, onHealth]);
-}
-
-export function StatusPill({ health }: { readonly health: RemoteHealth }) {
-  return (
-    <span className="remote-pill" data-tone={health.tone}>
-      <span className="remote-pill-dot" aria-hidden="true" />
-      {health.word}
-    </span>
-  );
 }
 
 export function RemoteTabHeader({
@@ -69,7 +61,7 @@ export function RemoteTabHeader({
     <header className="category-page-head remote-status" data-tone={health.tone}>
       <div className="remote-status-heading">
         <h2 className="category-page-title">{remoteCategoryTitles[category]}</h2>
-        <StatusPill health={health} />
+        <StatusIndicator tone={health.tone} label={health.word} />
       </div>
       <p className="remote-status-fact">{health.fact}</p>
     </header>
@@ -80,7 +72,7 @@ const stepStateWords = { done: 'done', current: 'to do now', later: 'later' } as
 
 function BlockIcon({ children }: { readonly children: ReactNode }) {
   return (
-    <LineIcon className="remote-block-glyph" size={20}>
+    <LineIcon className="remote-block-glyph" size={16}>
       {children}
     </LineIcon>
   );
@@ -89,9 +81,8 @@ function BlockIcon({ children }: { readonly children: ReactNode }) {
 export const remoteBlockIcons = {
   checklist: (
     <BlockIcon>
-      <path d="m4 6.5 1.5 1.5 3-3M4 13.5l1.5 1.5 3-3" />
-      <path d="M11.5 7h8.5M11.5 14h8.5M11.5 19.5h5.5" />
-      <circle cx="6" cy="19.5" r="1.5" />
+      <path d="m3.5 6.5 2 2 3.5-3.5M3.5 15.5l2 2 3.5-3.5" />
+      <path d="M12 7h8.5M12 16h8.5" />
     </BlockIcon>
   ),
   connection: (
@@ -103,16 +94,15 @@ export const remoteBlockIcons = {
   devices: (
     <BlockIcon>
       <rect x="2.5" y="4.5" width="13" height="10" rx="1.5" />
-      <path d="M5.5 18h7" />
-      <rect x="15.5" y="8.5" width="6" height="11" rx="1.5" />
-      <path d="M18 17h1" />
+      <path d="M6 18.5h6" />
+      <rect x="15.5" y="9" width="6" height="11" rx="1.5" />
     </BlockIcon>
   ),
   server: (
     <BlockIcon>
       <rect x="3.5" y="4" width="17" height="7" rx="1.5" />
       <rect x="3.5" y="13" width="17" height="7" rx="1.5" />
-      <path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6" />
+      <path d="M7 7.5h3M7 16.5h3" />
     </BlockIcon>
   ),
   relay: (
@@ -124,28 +114,27 @@ export const remoteBlockIcons = {
   ),
   account: (
     <BlockIcon>
-      <circle cx="12" cy="9" r="3.5" />
-      <path d="M5.5 19.5c.8-3.3 3.3-5 6.5-5s5.7 1.7 6.5 5" />
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
     </BlockIcon>
   ),
   bots: (
     <BlockIcon>
-      <rect x="4.5" y="8" width="15" height="11.5" rx="3" />
-      <path d="M12 8V4.5M10.5 4.5h3" />
-      <path d="M9 13h.01M15 13h.01M10 16.5h4" />
+      <rect x="4.5" y="8" width="15" height="12" rx="3" />
+      <path d="M12 8V4M9.5 13v1.5M14.5 13v1.5" />
     </BlockIcon>
   ),
   instructions: (
     <BlockIcon>
-      <path d="M4.5 5.5h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4.5 3.5v-3.5h-1a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z" />
-      <path d="M8 9.5h8M8 12.5h5" />
+      <path d="M4.5 4.5h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10L5.5 20v-3.5h-1a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" />
+      <path d="M8 9h8M8 12.5h5" />
     </BlockIcon>
   ),
   profile: (
     <BlockIcon>
-      <rect x="3.5" y="5" width="17" height="14" rx="2" />
+      <rect x="3" y="5" width="18" height="14" rx="2" />
       <circle cx="9" cy="11" r="2" />
-      <path d="M6 16c.5-1.5 1.6-2.3 3-2.3s2.5.8 3 2.3M14.5 10h3M14.5 13h3" />
+      <path d="M6 16c.5-1.5 1.6-2.3 3-2.3s2.5.8 3 2.3M15 10h3M15 13.5h3" />
     </BlockIcon>
   ),
 } as const;
@@ -154,23 +143,13 @@ export interface RemoteBlockProps {
   readonly title: string;
   readonly icon: ReactNode;
   readonly actions?: ReactNode;
-  readonly spansRow?: boolean;
   readonly children?: ReactNode;
 }
 
-export function RemoteBlock({
-  title,
-  icon,
-  actions,
-  spansRow = false,
-  children,
-}: RemoteBlockProps) {
+export function RemoteBlock({ title, icon, actions, children }: RemoteBlockProps) {
   const titleId = useId();
   return (
-    <section
-      className={spansRow ? 'remote-block remote-block-row' : 'remote-block'}
-      aria-labelledby={titleId}
-    >
+    <section className="remote-block" aria-labelledby={titleId}>
       <header className="remote-block-head">
         <span className="remote-block-icon" aria-hidden="true">
           {icon}
@@ -203,7 +182,7 @@ export function SetupChecklist<Id extends string>({
   readonly detailOf: (step: SetupStep<Id>) => ReactNode;
 }) {
   return (
-    <RemoteBlock title={title} icon={remoteBlockIcons.checklist} spansRow>
+    <RemoteBlock title={title} icon={remoteBlockIcons.checklist}>
       <ol className="remote-steps">
         {steps.map((step, index) => {
           const detail = detailOf(step);

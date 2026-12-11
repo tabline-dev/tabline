@@ -32,6 +32,7 @@ import {
   type RemoteHealth,
   type ServerStepId,
   type SetupStep,
+  type StatusTone,
   serverHealthOf,
   serverSetupOf,
 } from '../workbench/remote-status.ts';
@@ -47,14 +48,15 @@ import {
   SetupChecklist,
   useHealthReport,
 } from './RemoteTab.tsx';
+import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const relayJobPollMs = 1000;
 
-const stepLabels: Readonly<Record<RelayStepState, string>> = {
-  pending: 'Waiting',
-  running: 'Running…',
-  done: 'Done',
-  failed: 'Failed',
+const stepStatuses: Readonly<Record<RelayStepState, { tone: StatusTone; label: string }>> = {
+  pending: { tone: 'off', label: 'Waiting' },
+  running: { tone: 'pending', label: 'Running…' },
+  done: { tone: 'on', label: 'Done' },
+  failed: { tone: 'problem', label: 'Failed' },
 };
 
 const jobTitles = { deploy: 'Deploy steps', remove: 'Removal steps' } as const;
@@ -311,22 +313,11 @@ export function RelayServerSetting({
   const stepDetail = (step: SetupStep<ServerStepId>) => {
     if (step.state !== 'current') return null;
     if (step.id === 'server') {
-      return (
-        <>
-          <p className="muted">
-            The board installs the relay over SSH, gets a certificate for the domain and connects to
-            it.
-          </p>
-          {serverForm}
-        </>
-      );
+      return <>{serverForm}</>;
     }
     if (step.id === 'host-key') {
       return (
         <>
-          <p className="muted">
-            The board checks it talks to your server before it sends anything.
-          </p>
           <button type="button" className="button-primary" disabled={busy} onClick={fetchKey}>
             Fetch host key
           </button>
@@ -522,12 +513,12 @@ function deployLabelOf(view: RelayServerView, job: RelayJob | null): string | nu
   return null;
 }
 
-function relayLineOf(view: RelayServerView): string {
-  if (!view.relayReachable) return 'Not running';
+function relayStatusOf(view: RelayServerView): { tone: StatusTone; label: string } {
+  if (!view.relayReachable) return { tone: 'off', label: 'Not running' };
   const version = view.deployedVersion ?? 'Unknown version';
   return view.deployedVersion === view.boardRelayVersion
-    ? `${version} · up to date`
-    : `${version} · this board needs ${view.boardRelayVersion}`;
+    ? { tone: 'on', label: `${version} · up to date` }
+    : { tone: 'problem', label: `${version} · this board needs ${view.boardRelayVersion}` };
 }
 
 function RelayBlock({
@@ -564,7 +555,7 @@ function RelayBlock({
         </>
       }
     >
-      <Row label="Version" hint={relayLineOf(view)} />
+      <Row label="Version" hint={<StatusIndicator {...relayStatusOf(view)} />} />
       {removing && (
         <fieldset className="server-remove">
           <legend>{`Remove the relay from ${view.settings?.host ?? 'the server'}?`}</legend>
@@ -614,7 +605,12 @@ function CheckList({ checks }: { readonly checks: readonly ServerCheck[] }) {
     <ul aria-label="Checks" className="server-checks">
       {checks.map((check) => (
         <li key={check.name} data-ok={check.ok}>
-          <span className="server-check-mark">{check.ok ? 'Pass' : 'Fail'}</span>
+          <span className="server-check-mark">
+            <StatusIndicator
+              tone={check.ok ? 'on' : 'problem'}
+              label={check.ok ? 'Pass' : 'Fail'}
+            />
+          </span>
           <span className="server-check-name">{check.name}</span>
           <span className="muted">{check.reason}</span>
         </li>
@@ -631,7 +627,7 @@ function JobSteps({ job }: { readonly job: RelayJob }) {
         {job.steps.map((step) => (
           <li key={step.name} data-state={step.state}>
             <span className="server-step-name">{step.name}</span>
-            <span className="muted">{stepLabels[step.state]}</span>
+            <StatusIndicator {...stepStatuses[step.state]} />
             {step.output !== '' && step.state === 'failed' && (
               <pre className="server-step-output">{step.output}</pre>
             )}

@@ -22,10 +22,9 @@ const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
   ),
   remote: (
     <ActivityIcon>
-      <rect x="8" y="9" width="8" height="12.5" rx="1.5" />
-      <path d="M11 18.5h2" />
-      <path d="M9 5.5a4.5 4.5 0 0 1 6 0" />
-      <path d="M6.5 3a8 8 0 0 1 11 0" />
+      <rect x="2.5" y="4" width="19" height="12.5" rx="2" />
+      <path d="M8.5 20h7M12 16.5V20" />
+      <path d="m6.5 8 2.5 2.25-2.5 2.25M17.5 8 15 10.25l2.5 2.25" />
     </ActivityIcon>
   ),
   settings: (

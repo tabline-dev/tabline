@@ -62,7 +62,8 @@ describe('TelegramSetting', () => {
       'Reply instructions for every session',
     );
     expect(field.value).toBe('Answer briefly.');
-    expect(screen.getByText('Takes effect the next time the session starts.')).toBeDefined();
+    expect(screen.queryByText('Takes effect the next time the session starts.')).toBeNull();
+    expect(field.hasAttribute('aria-describedby')).toBe(false);
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save).toHaveProperty('disabled', true);
     await userEvent.clear(field);
@@ -334,6 +335,61 @@ describe('TelegramSetting', () => {
     expect(
       within(bots).getByRole('link', { name: 'Open @trk_1_bot in Telegram' }).getAttribute('href'),
     ).toBe('https://t.me/trk_1_bot');
+  });
+
+  it('marks each session bot with the shared status indicator and explains nothing under the list', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(
+      status('signed-in', {
+        sessionBots: [
+          {
+            sessionId: 'a1b2c3d4-0000',
+            sessionTitle: 'Fix the login',
+            username: 'trk_1_bot',
+            sessionState: 'working',
+          },
+          {
+            sessionId: 'c1b2c3d4-0000',
+            sessionTitle: 'Wait for limits',
+            username: 'trk_3_bot',
+            sessionState: 'paused',
+          },
+          {
+            sessionId: 'b1b2c3d4-0000',
+            sessionTitle: null,
+            username: 'trk_2_bot',
+            sessionState: 'ended',
+          },
+        ],
+      }),
+    );
+    render(<TelegramSetting />);
+    const bots = await screen.findByRole('region', { name: 'Session bots' });
+    expect(
+      within(bots)
+        .getAllByRole('listitem')
+        .map((row) => {
+          const indicator = row.querySelector('.status-indicator');
+          return [indicator?.textContent, indicator?.getAttribute('data-tone')];
+        }),
+    ).toEqual([
+      ['Running', 'on'],
+      ['Paused', 'pending'],
+      ['Stopped', 'off'],
+    ]);
+    expect(bots.querySelector('.remote-block-body > p.muted')).toBeNull();
+    expect(screen.queryByText(/Sessions started from the board get a bot/)).toBeNull();
+  });
+
+  it('asks for the login code and the two-step password by their labels alone', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('awaiting-code'));
+    const { unmount } = render(<TelegramSetting />);
+    expect(await screen.findByLabelText('Login code')).toBeDefined();
+    expect(screen.queryByText('Telegram sent a login code to your Telegram app.')).toBeNull();
+    unmount();
+    telegram.getTelegramStatus.mockResolvedValue(status('awaiting-password'));
+    render(<TelegramSetting />);
+    expect(await screen.findByLabelText('Two-step password')).toBeDefined();
+    expect(screen.queryByText('This account has a two-step verification password.')).toBeNull();
   });
 
   it('disconnects the bot of a running session after asking, and shows the list again', async () => {
