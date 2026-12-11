@@ -6,7 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const client = vi.hoisted(() => ({
   getTelegramStatus: vi.fn(),
   getSessionTelegram: vi.fn(),
-  connectSessionTelegram: vi.fn(),
   disconnectSessionTelegram: vi.fn(),
   saveSessionTelegramInstructions: vi.fn(),
   listSessionTelegramBots: vi.fn(),
@@ -138,18 +137,13 @@ describe('SessionTelegramSection', () => {
     expect(screen.getByRole('button', { name: 'Disconnect bot' })).toBeDefined();
   });
 
-  it('connects a bot only after confirming the restart in the section', async () => {
+  it('offers only Choose bot while no bot is bound', async () => {
     sessionHas({});
-    client.connectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
     expect(within(await section()).getByText('No bot')).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Connect bot' }));
-    expect(screen.getByText('This restarts the session. Continue?')).toBeDefined();
-    expect(client.connectSessionTelegram).not.toHaveBeenCalled();
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(client.connectSessionTelegram).toHaveBeenCalledWith('s1');
-    expect(await screen.findByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Choose bot' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Connect bot' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Disconnect bot' })).toBeNull();
   });
 
   it('does not disconnect when the restart is cancelled', async () => {
@@ -173,10 +167,10 @@ describe('SessionTelegramSection', () => {
   });
 
   it('shows why a restart failed', async () => {
-    sessionHas({});
-    client.connectSessionTelegram.mockRejectedValue(new Error('Claude Code did not exit'));
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    client.disconnectSessionTelegram.mockRejectedValue(new Error('Claude Code did not exit'));
     render(<SessionTelegramSection sessionId="s1" />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Connect bot' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Claude Code did not exit');
   });
@@ -306,13 +300,13 @@ describe('SessionTelegramSection', () => {
   });
 
   it('says the restart moves a session that runs outside the board into it', async () => {
-    sessionHas({ outsideBoard: true });
+    sessionHas({ bot: { username: 'trk_00000001_bot' }, outsideBoard: true });
     render(<SessionTelegramSection sessionId="s1" />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Connect bot' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
     expect(screen.getByText('This restarts the session in the board. Continue?')).toBeDefined();
   });
 
-  it('offers no Connect when the board cannot tell how the session was started', async () => {
+  it('offers no bot action when the board cannot tell how the session was started', async () => {
     sessionHas({ connectable: false });
     render(<SessionTelegramSection sessionId="s1" />);
     expect(within(await section()).getByText('No bot')).toBeDefined();

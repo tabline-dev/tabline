@@ -357,10 +357,6 @@ async function restartForTelegram(sessionId: string, change: string): Promise<La
   return launched;
 }
 
-export function connectSessionTelegram(sessionId: string): Promise<Launched> {
-  return restartForTelegram(sessionId, 'connect');
-}
-
 export function disconnectSessionTelegram(sessionId: string): Promise<Launched> {
   return restartForTelegram(sessionId, 'disconnect');
 }

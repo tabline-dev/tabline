@@ -23,7 +23,7 @@ const {
   listCards,
   listFolders,
   listSessions,
-  connectSessionTelegram,
+  disconnectSessionTelegram,
   restartWithNewProxy,
   restartStaleSessions,
   checkProxy,
@@ -325,17 +325,17 @@ describe('client requests', () => {
     expect(heard).toEqual(['Started without a bot', 'No bot either', 'From the list']);
   });
 
-  it('announces the restart and the notice when it connects a Telegram bot', async () => {
+  it('announces the restart and the notice when it disconnects a Telegram bot', async () => {
     const notices: string[] = [];
     const relaunched: string[] = [];
     const stopNotices = listenToLaunchNotices((notice) => notices.push(notice));
     const stopRelaunches = listenToRelaunches((sessionId) => relaunched.push(sessionId));
     answer(201, { target: 'trk-1', sessionId: 's1', telegramNotice: 'No bot' });
-    await connectSessionTelegram('s1');
+    await disconnectSessionTelegram('s1');
     stopNotices();
     stopRelaunches();
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/sessions/s1/telegram/connect',
+      '/api/sessions/s1/telegram/disconnect',
       expect.objectContaining({ method: 'POST' }),
     );
     expect(notices).toEqual(['No bot']);

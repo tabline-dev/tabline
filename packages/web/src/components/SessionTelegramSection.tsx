@@ -1,7 +1,6 @@
 import type { SessionTelegram, TelegramState } from '@tracker/core/types';
 import { useEffect, useId, useState } from 'react';
 import {
-  connectSessionTelegram,
   disconnectSessionTelegram,
   getSessionTelegram,
   getTelegramStatus,
@@ -21,8 +20,6 @@ export const moveQuestion = 'This restarts the session in the board. Continue?';
 export interface SessionTelegramSectionProps {
   readonly sessionId: string;
 }
-
-type Restart = 'connect' | 'disconnect';
 
 function SignInForBots() {
   return (
@@ -159,7 +156,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     setLoaded({ sessionId, telegram: next });
   };
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState<Restart | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [choosingBot, setChoosingBot] = useState(false);
   const restart = useAction();
   useEffect(() => {
@@ -243,12 +240,10 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     );
   }
   const { bot } = telegram;
-  const restartNow = (change: Restart) => {
-    setConfirming(null);
+  const disconnectNow = () => {
+    setConfirming(false);
     restart.perform(async () => {
-      await (change === 'connect'
-        ? connectSessionTelegram(sessionId)
-        : disconnectSessionTelegram(sessionId));
+      await disconnectSessionTelegram(sessionId);
       setTelegram(await getSessionTelegram(sessionId));
     });
   };
@@ -279,7 +274,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           {offersChoice && (
             <button
               type="button"
-              disabled={restart.pending || confirming !== null}
+              disabled={restart.pending || confirming}
               aria-haspopup="dialog"
               onClick={() => {
                 setChoosingBot(true);
@@ -288,18 +283,20 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
               {bot === null ? 'Choose bot' : 'Change bot'}
             </button>
           )}
-          <button
-            type="button"
-            disabled={restart.pending || confirming !== null}
-            onClick={() => {
-              setConfirming(bot === null ? 'connect' : 'disconnect');
-            }}
-          >
-            {bot === null ? 'Connect bot' : 'Disconnect bot'}
-          </button>
+          {bot !== null && (
+            <button
+              type="button"
+              disabled={restart.pending || confirming}
+              onClick={() => {
+                setConfirming(true);
+              }}
+            >
+              Disconnect bot
+            </button>
+          )}
         </div>
       )}
-      {confirming !== null && (
+      {confirming && (
         <fieldset className="session-settings-confirm">
           <legend className="session-settings-heading">
             {telegram.outsideBoard ? moveQuestion : restartQuestion}
@@ -307,7 +304,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           <button
             type="button"
             onClick={() => {
-              restartNow(confirming);
+              disconnectNow();
             }}
           >
             Continue
@@ -315,7 +312,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           <button
             type="button"
             onClick={() => {
-              setConfirming(null);
+              setConfirming(false);
             }}
           >
             Cancel

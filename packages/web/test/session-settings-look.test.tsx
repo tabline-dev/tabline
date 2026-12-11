@@ -44,7 +44,6 @@ const client = vi.hoisted(() => ({
       instructions: null,
     }),
   ),
-  connectSessionTelegram: vi.fn(),
   disconnectSessionTelegram: vi.fn(),
   saveSessionTelegramInstructions: vi.fn(),
 }));
