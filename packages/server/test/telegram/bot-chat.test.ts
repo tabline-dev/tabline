@@ -7,7 +7,11 @@ import {
   telegramBotChatOpened,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { type BotChatOptions, createBotChatOpener } from '../../src/telegram/bot-chat.ts';
+import {
+  type BotChatOptions,
+  createBotChatOpener,
+  defaultBotChatWaits,
+} from '../../src/telegram/bot-chat.ts';
 import { tempFolder } from '../temp-folder.ts';
 import { type FakeBotApi, fakeBotApi } from './fake-bot-api.ts';
 
@@ -46,7 +50,7 @@ function chatSetup(overrides: Partial<BotChatOptions> = {}): ChatSetup {
     },
     botApi: () => botApi,
     logFailure: (error) => logged.push(error),
-    waits: { startMs: 1000, updatesMs: 50, pollSeconds: 0 },
+    waits: { startMs: 1000, updatesMs: 50 },
     ...overrides,
   });
   return { db, bot, botApi, started, logged, open };
@@ -109,7 +113,7 @@ describe('opening the chat of a bot', () => {
   it('gives up on a Start that takes too long', async () => {
     const { db, bot, logged, open } = chatSetup({
       startBot: () => new Promise<void>(() => undefined),
-      waits: { startMs: 20, updatesMs: 50, pollSeconds: 0 },
+      waits: { startMs: 20, updatesMs: 50 },
     });
     await open(bot);
     expect(telegramBotChatOpened(db, bot.id)).toBe(false);
@@ -132,5 +136,54 @@ describe('opening the chat of a bot', () => {
     await open(bot);
     expect(telegramBotChatOpened(db, bot.id)).toBe(true);
     expect(messagesOf(logged)[0]).toContain('@trk_00000001_bot could not confirm its /start');
+  });
+
+  it('waits in one long poll for a /start Telegram delivers seconds after Start was pressed', async () => {
+    let botApi: FakeBotApi | null = null;
+    const setup = chatSetup({
+      startBot: () => {
+        setTimeout(() => {
+          botApi?.queueUpdate(token, '/start board');
+        }, 1500);
+        return Promise.resolve();
+      },
+      waits: { startMs: 1000, updatesMs: 4000 },
+    });
+    botApi = setup.botApi;
+    await setup.open(setup.bot);
+    expect(setup.logged).toEqual([]);
+    expect(setup.botApi.waitingUpdates(token)).toEqual([]);
+    expect(setup.botApi.pollWaits[0]).toBeGreaterThanOrEqual(3);
+    expect(setup.botApi.pollWaits).toHaveLength(2);
+  }, 10_000);
+
+  it('waits up to ten seconds for the /start by default', () => {
+    expect(defaultBotChatWaits.updatesMs).toBe(10_000);
+  });
+
+  it('forgets a /start that arrives after the wait, so the session does not answer it with pairing text', async () => {
+    const { bot, botApi, logged, open } = chatSetup({
+      startBot: () => Promise.resolve(),
+      waits: { startMs: 1000, updatesMs: 0 },
+    });
+    botApi.beforeUpdates = (call) => {
+      if (call === 2) botApi.queueUpdate(token, '/start board');
+    };
+    await open(bot);
+    expect(botApi.events).toEqual(['getUpdates from the start', 'getUpdates -1', 'getUpdates 102']);
+    expect(botApi.waitingUpdates(token)).toEqual([]);
+    expect(logged).toEqual([]);
+  });
+
+  it('still forgets whatever is waiting when the /start never arrives', async () => {
+    const { bot, botApi, logged, open } = chatSetup({
+      startBot: () => Promise.resolve(),
+      waits: { startMs: 1000, updatesMs: 0 },
+    });
+    botApi.queueUpdate(token, 'hello');
+    await open(bot);
+    expect(botApi.events).toEqual(['getUpdates from the start', 'getUpdates -1', 'getUpdates 102']);
+    expect(botApi.waitingUpdates(token)).toEqual([]);
+    expect(messagesOf(logged)[0]).toContain('no /start arrived within 0 ms');
   });
 });

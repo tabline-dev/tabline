@@ -9,23 +9,36 @@ export interface SentMessage {
 export interface FakeBotApi extends BotApi {
   readonly events: string[];
   readonly sent: SentMessage[];
+  readonly pollWaits: number[];
   readonly queueUpdate: (token: string, text: string) => void;
   readonly waitingUpdates: (token: string) => readonly BotUpdate[];
   sendFailure: Error | null;
   updatesFailure: Error | null;
+  beforeUpdates: ((call: number) => void) | null;
+}
+
+function updatesFrom(waiting: readonly BotUpdate[], offset: number | null): BotUpdate[] {
+  if (offset === null) return [...waiting];
+  if (offset < 0) return waiting.slice(offset);
+  return waiting.filter((update) => update.updateId >= offset);
 }
 
 export function fakeBotApi(): FakeBotApi {
   const waiting = new Map<string, BotUpdate[]>();
+  const pollers = new Set<() => void>();
   let lastUpdateId = 100;
+  let updatesCalls = 0;
   const fake: FakeBotApi = {
     events: [],
     sent: [],
+    pollWaits: [],
     sendFailure: null,
     updatesFailure: null,
+    beforeUpdates: null,
     queueUpdate: (token, text) => {
       lastUpdateId += 1;
       waiting.set(token, [...(waiting.get(token) ?? []), { updateId: lastUpdateId, text }]);
+      for (const wake of pollers) wake();
     },
     waitingUpdates: (token) => waiting.get(token) ?? [],
     sendMessage: (token, chatId, text) => {
@@ -35,14 +48,28 @@ export function fakeBotApi(): FakeBotApi {
       return Promise.resolve();
     },
     sendDocument: () => Promise.reject(new Error('Tests send no documents')),
-    getUpdates: (token, offset) => {
+    getUpdates: async (token, offset, waitSeconds) => {
+      updatesCalls += 1;
+      fake.beforeUpdates?.(updatesCalls);
       fake.events.push(`getUpdates ${offset === null ? 'from the start' : String(offset)}`);
-      if (fake.updatesFailure !== null) return Promise.reject(fake.updatesFailure);
-      const kept = (waiting.get(token) ?? []).filter(
-        (update) => offset === null || update.updateId >= offset,
-      );
-      waiting.set(token, kept);
-      return Promise.resolve([...kept]);
+      fake.pollWaits.push(waitSeconds);
+      if (fake.updatesFailure !== null) throw fake.updatesFailure;
+      const answer = () => {
+        const kept = updatesFrom(waiting.get(token) ?? [], offset);
+        waiting.set(token, kept);
+        return [...kept];
+      };
+      if (answer().length > 0 || waitSeconds <= 0) return answer();
+      await new Promise<void>((resolve) => {
+        const wake = () => {
+          clearTimeout(timer);
+          pollers.delete(wake);
+          resolve();
+        };
+        const timer = setTimeout(wake, waitSeconds * 1000);
+        pollers.add(wake);
+      });
+      return answer();
     },
   };
   return fake;

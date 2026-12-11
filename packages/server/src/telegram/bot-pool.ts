@@ -119,7 +119,6 @@ interface QueuedConversation {
 interface Creation {
   readonly name: string;
   readonly created: Promise<TelegramBot>;
-  readonly bot: Promise<TelegramBot>;
 }
 
 type Waited<T> =
@@ -253,21 +252,14 @@ export function createBotPool(options: BotPoolOptions): BotPool {
 
   const startCreation = (name: string): Creation => {
     if (creation !== null) return creation;
-    const created = createBot(name);
     const started: Creation = {
       name,
-      created,
-      bot: created
-        .then(async (bot) => {
-          await openChat(bot);
-          return bot;
-        })
-        .finally(() => {
-          if (creation === started) creation = null;
-        }),
+      created: createBot(name).finally(() => {
+        if (creation === started) creation = null;
+      }),
     };
     creation = started;
-    started.bot.catch(noteCreationFailure);
+    started.created.catch(noteCreationFailure);
     return started;
   };
 
@@ -278,7 +270,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     if (closed) return;
     spareCheck = spareCheck.then(async () => {
       if (!spareIsMissing() || options.account() === null) return;
-      await startCreation(spareBotName).bot.catch(() => undefined);
+      await startCreation(spareBotName).created.catch(() => undefined);
     });
   };
 

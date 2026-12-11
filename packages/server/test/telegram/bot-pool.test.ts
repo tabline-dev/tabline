@@ -583,12 +583,19 @@ describe('opening the chats of bots', () => {
     expect(openedBeforeGiven).toBe(true);
   });
 
-  it('opens the chat of a spare bot as soon as it is created', async () => {
+  it('never presses Start in a spare bot, only in the one a launch takes', async () => {
     const opened: string[] = [];
     const { pool, db } = poolWith(openedWith(opened));
     pool.keepSpare();
     await pool.settled();
-    expect(opened).toEqual(freeTelegramBots(db).map((bot) => bot.username));
+    const [spare] = freeTelegramBots(db);
+    expect(spare).toBeDefined();
+    expect(opened).toEqual([]);
+    const { bot } = given(await pool.reserveForLaunch('trk-00000001', 'tracker'));
+    await pool.settled();
+    expect(bot.id).toBe(spare?.id);
+    expect(freeTelegramBots(db)).toHaveLength(1);
+    expect(opened).toEqual([bot.username]);
   });
 
   it('leaves the chat of a bot a session is using alone', async () => {

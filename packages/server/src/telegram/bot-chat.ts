@@ -3,17 +3,16 @@ import { markTelegramBotChatOpened, type TelegramBot, telegramBotChatOpened } fr
 import { type BotApi, type BotUpdate, withoutToken } from './bot-api.ts';
 
 export const boardStartParam = 'board';
+const latestUpdateOnly = -1;
 
 export interface BotChatWaits {
   readonly startMs: number;
   readonly updatesMs: number;
-  readonly pollSeconds: number;
 }
 
 export const defaultBotChatWaits: BotChatWaits = {
   startMs: 15_000,
-  updatesMs: 5000,
-  pollSeconds: 1,
+  updatesMs: 10_000,
 };
 
 export interface BotChatOptions {
@@ -37,12 +36,12 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
     options.logFailure(new Error(`@${bot.username} ${what}: ${withoutToken(reason, bot.token)}`));
   };
 
-  const confirmStart = async (token: string): Promise<boolean> => {
-    const api = options.botApi();
+  const confirmStart = async (api: BotApi, token: string): Promise<boolean> => {
     const deadline = Date.now() + waits.updatesMs;
     let offset: number | null = null;
     for (;;) {
-      const updates = await api.getUpdates(token, offset, waits.pollSeconds);
+      const waitSeconds = Math.max(Math.floor((deadline - Date.now()) / 1000), 0);
+      const updates = await api.getUpdates(token, offset, waitSeconds);
       const last = updates.at(-1);
       if (last !== undefined) offset = last.updateId + 1;
       if (updates.some(isStartCommand)) {
@@ -51,6 +50,13 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
       }
       if (Date.now() >= deadline) return false;
     }
+  };
+
+  const forgetWaitingUpdates = async (api: BotApi, token: string): Promise<boolean> => {
+    const [last] = await api.getUpdates(token, latestUpdateOnly, 0);
+    if (last === undefined) return false;
+    await api.getUpdates(token, last.updateId + 1, 0);
+    return isStartCommand(last);
   };
 
   const open = async (bot: TelegramBot) => {
@@ -62,7 +68,9 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
     }
     markTelegramBotChatOpened(db, bot.id);
     try {
-      if (await confirmStart(bot.token)) return;
+      const api = options.botApi();
+      if (await confirmStart(api, bot.token)) return;
+      if (await forgetWaitingUpdates(api, bot.token)) return;
       logFailureOf(
         bot,
         'could not confirm its /start in Telegram',
