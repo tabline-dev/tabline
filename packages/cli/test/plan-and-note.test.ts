@@ -1,6 +1,13 @@
-import { databasePath, listNotes, listPlanItems, openDatabase } from '@tracker/core';
+import {
+  addPlanItem,
+  addPlanList,
+  databasePath,
+  listNotes,
+  listPlanItems,
+  openDatabase,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { createCardIn, sendHook } from './hook-fixtures.ts';
+import { createCardIn, inDatabase, sendHook } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
 function sandboxWithCard() {
@@ -231,5 +238,81 @@ describe('inside a session', () => {
     const sandbox = sandboxWithAttachedSession();
     sandbox.run(['note', 'Patched the cookie'], { env });
     expect(readCard(sandbox, (db) => listNotes(db, 1))[0]?.author).toBe('s1');
+  });
+});
+
+describe('trk plan with several lists', () => {
+  function sandboxWithLists() {
+    const sandbox = sandboxWithCard();
+    inDatabase(sandbox, (db) => {
+      const bugs = addPlanList(db, 1, 'Bugs');
+      addPlanItem(db, 1, 'Crash on save', 'user', { listId: bugs.id });
+      addPlanList(db, 1, 'Ideas');
+    });
+    return sandbox;
+  }
+
+  it('acts on the working list unless --list names another one', () => {
+    const sandbox = sandboxWithLists();
+    expect(sandbox.run(['plan', 'check', '1', '--card', '1']).stdout).toBe('[x] 1. Reproduce\n');
+    expect(sandbox.run(['plan', 'check', '1', '--list', 'bugs', '--card', '1']).stdout).toBe(
+      '[x] 1. Crash on save\n',
+    );
+    expect(sandbox.run(['plan', 'add', 'Dark mode', '--list', 'Ideas', '--card', '1']).stdout).toBe(
+      '[ ] 1. Dark mode\n',
+    );
+    expect(sandbox.run(['plan', 'add', 'Freeze', '--list', 'Bugs', '--card', '1']).stdout).toBe(
+      '[ ] 2. Freeze\n',
+    );
+    sandbox.run(['plan', 'move', '2', '1', '--list', 'Bugs', '--card', '1']);
+    sandbox.run(['plan', 'edit', '1', 'Freeze on open', '--list', 'Bugs', '--card', '1']);
+    expect(sandbox.run(['plan', 'start', '1', '--list', 'Bugs', '--card', '1']).stdout).toBe(
+      '[ ] 1. Freeze on open\n',
+    );
+    expect(sandbox.run(['plan', 'uncheck', '2', '--list', 'Bugs', '--card', '1']).stdout).toBe(
+      '[ ] 2. Crash on save\n',
+    );
+    expect(sandbox.run(['plan', 'remove', '1', '--list', 'Bugs', '--card', '1']).stdout).toBe(
+      'Removed [ ] 1. Freeze on open\n',
+    );
+    expect(inDatabase(sandbox, (db) => listPlanItems(db, 1).map((item) => item.text))).toEqual([
+      'Reproduce',
+      'Patch',
+      'Crash on save',
+      'Dark mode',
+    ]);
+  });
+
+  it('names the lists the card has when --list matches none', () => {
+    expect(
+      sandboxWithLists().run(['plan', 'check', '1', '--list', 'Later', '--card', '1']),
+    ).toMatchObject({
+      status: 1,
+      stderr: 'trk: Card #1 has no plan list "Later" (lists: Main, Bugs, Ideas)\n',
+    });
+  });
+
+  it('prints the lists with their open and total steps and marks the working one', () => {
+    const sandbox = sandboxWithLists();
+    sandbox.run(['plan', 'check', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'lists', '--card', '1']).stdout).toBe(
+      ['* Main: 1 open of 2 (working)', '  Bugs: 1 open of 1', '  Ideas: 0 open of 0', ''].join(
+        '\n',
+      ),
+    );
+  });
+
+  it('shows the working list in trk card show and sums up the others', () => {
+    const shown = sandboxWithLists().run(['card', 'show', '1']).stdout;
+    expect(shown).toContain('Plan, list Main (0/2 done):\n  [ ] 1. Reproduce\n  [ ] 2. Patch\n');
+    expect(shown).toContain('Other lists: Bugs (1 open), Ideas (0 open)');
+    expect(shown).not.toContain('Crash on save');
+  });
+
+  it('keeps trk card show unchanged for a card with only its Main list', () => {
+    const shown = sandboxWithCard().run(['card', 'show', '1']).stdout;
+    expect(shown).toContain('Plan (0/2 done):\n  [ ] 1. Reproduce\n  [ ] 2. Patch');
+    expect(shown).not.toContain('Other lists');
+    expect(shown).not.toContain('Main');
   });
 });

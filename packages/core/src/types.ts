@@ -179,9 +179,20 @@ export function sharedFileLinksOf(text: string): SharedFileLink[] {
   }));
 }
 
+export const planListNameLimit = 40;
+
+export interface PlanList {
+  readonly id: number;
+  readonly cardId: number;
+  readonly name: string;
+  readonly position: number;
+  readonly working: boolean;
+}
+
 export interface PlanItem {
   readonly id: number;
   readonly cardId: number;
+  readonly listId: number;
   readonly position: number;
   readonly text: string;
   readonly done: boolean;
@@ -348,6 +359,7 @@ export const multiSelectSeparator = ', ';
 export interface CardView {
   readonly card: Card;
   readonly project: Project;
+  readonly lists: readonly PlanList[];
   readonly items: readonly PlanItem[];
   readonly notes: readonly Note[];
   readonly sessions: readonly Session[];

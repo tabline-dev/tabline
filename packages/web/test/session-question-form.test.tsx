@@ -127,6 +127,7 @@ function step(position: number, text: string, overrides: Partial<PlanItem> = {})
   return {
     id: position * 10,
     cardId: 1,
+    listId: 1,
     position,
     text,
     done: false,

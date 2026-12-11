@@ -53,6 +53,61 @@ export class PlanItemAlreadyDone extends TrackerError {
   }
 }
 
+export type PlanListReference =
+  | { readonly id: number }
+  | { readonly position: number }
+  | { readonly name: string; readonly known: readonly string[] };
+
+function planListReferenceText(reference: PlanListReference): string {
+  if ('id' in reference) return `with id ${String(reference.id)}`;
+  if ('position' in reference) return `at place ${String(reference.position)}`;
+  return `"${reference.name}" (lists: ${reference.known.join(', ')})`;
+}
+
+export class PlanListNotFound extends TrackerError {
+  readonly cardId: number;
+
+  constructor(cardId: number, reference: PlanListReference) {
+    super(`Card #${String(cardId)} has no plan list ${planListReferenceText(reference)}`);
+    this.cardId = cardId;
+  }
+}
+
+export class PlanListNameInvalid extends TrackerError {
+  constructor(limit: number) {
+    super(`A plan list needs a name of 1 to ${String(limit)} characters`);
+  }
+}
+
+export class PlanListNameTaken extends TrackerError {
+  readonly cardId: number;
+
+  constructor(cardId: number, name: string) {
+    super(`Card #${String(cardId)} already has a plan list "${name}"`);
+    this.cardId = cardId;
+  }
+}
+
+export class PlanListNotEmpty extends TrackerError {
+  readonly cardId: number;
+
+  constructor(cardId: number, name: string, stepCount: number) {
+    super(
+      `Plan list "${name}" of card #${String(cardId)} still has ${String(stepCount)} ${stepCount === 1 ? 'step' : 'steps'}`,
+    );
+    this.cardId = cardId;
+  }
+}
+
+export class LastPlanList extends TrackerError {
+  readonly cardId: number;
+
+  constructor(cardId: number) {
+    super(`Plan list is the last one of card #${String(cardId)}, so it was kept`);
+    this.cardId = cardId;
+  }
+}
+
 export class NoteNotFound extends TrackerError {
   readonly cardId: number;
   readonly noteId: number;

@@ -1,4 +1,4 @@
-import { attachSessionToCard } from '@tracker/core';
+import { addPlanItem, addPlanList, attachSessionToCard } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { cardAttachedNotice, cardContextReminder } from '../src/hooks/handle-hook.ts';
 import { contextOf, createCardIn, inDatabase, sendHook, sessionIn } from './hook-fixtures.ts';
@@ -78,5 +78,22 @@ describe('card context after the session started', () => {
       sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout,
     );
     expect(context).toContain('Tracker card #2: Second');
+  });
+
+  it('gives only the working list of the card and names its other lists in one line', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    createCardIn(sandbox, 'TG Bot', ['Write the plan']);
+    inDatabase(sandbox, (db) => {
+      const ideas = addPlanList(db, 1, 'Ideas');
+      addPlanItem(db, 1, 'Voice messages', 'user', { listId: ideas.id });
+    });
+    bindInDatabase(sandbox, 's1', 1);
+    const context = contextOf(
+      sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout,
+    );
+    expect(context).toContain('Plan, list Main (0/1 done):\n  [ ] 1. Write the plan');
+    expect(context).toContain('Other lists: Ideas (1 open)');
+    expect(context).not.toContain('Voice messages');
   });
 });

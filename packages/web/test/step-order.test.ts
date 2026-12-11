@@ -6,6 +6,7 @@ function step(position: number, state: 'open' | 'started' | 'done'): PlanItem {
   return {
     id: position * 10,
     cardId: 1,
+    listId: 1,
     position,
     text: `Step ${String(position)}`,
     done: state === 'done',

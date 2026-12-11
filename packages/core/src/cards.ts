@@ -35,11 +35,23 @@ export function createCard(db: DatabaseSync, input: NewCard): Card {
     if (input.createdByDevice !== undefined) {
       recordCardCreatedByDevice(db, cardId, input.createdByDevice);
     }
+    const listId = column.integer(
+      column.requireRow(
+        db
+          .prepare(
+            "INSERT INTO plan_list (card_id, name, position) VALUES (?, 'Main', 1) RETURNING id",
+          )
+          .get(cardId),
+        () => new TypeError('Plan list insert returned no row'),
+      ),
+      'id',
+    );
+    db.prepare('UPDATE card SET working_list_id = ? WHERE id = ?').run(listId, cardId);
     const insertItem = db.prepare(
-      'INSERT INTO plan_item (card_id, position, text) VALUES (?, ?, ?)',
+      'INSERT INTO plan_item (card_id, list_id, position, text) VALUES (?, ?, ?, ?)',
     );
     (input.items ?? []).forEach((itemText, index) => {
-      insertItem.run(cardId, index + 1, itemText);
+      insertItem.run(cardId, listId, index + 1, itemText);
     });
     return getCard(db, cardId);
   });

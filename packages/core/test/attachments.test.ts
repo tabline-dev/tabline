@@ -79,7 +79,7 @@ describe('attachments', () => {
     const cardId = cardIn(db);
     addPlanItem(db, cardId, 'Plain step');
     const file = upload(db, cardId);
-    const step = addPlanItem(db, cardId, 'Match the mockup', 'user', [file.id]);
+    const step = addPlanItem(db, cardId, 'Match the mockup', 'user', { attachmentIds: [file.id] });
     expect(step.attachments).toMatchObject([{ id: file.id, planItemId: step.id }]);
     expect(listPlanItems(db, cardId).map((item) => item.attachments.length)).toEqual([0, 1]);
   });
@@ -98,7 +98,9 @@ describe('attachments', () => {
     const cardId = cardIn(db);
     const file = upload(db, cardId);
     addNote(db, cardId, 'user', 'First', [file.id]);
-    expect(() => addPlanItem(db, cardId, 'Again', 'user', [file.id])).toThrow(AttachmentNotPending);
+    expect(() => addPlanItem(db, cardId, 'Again', 'user', { attachmentIds: [file.id] })).toThrow(
+      AttachmentNotPending,
+    );
     expect(listPlanItems(db, cardId)).toEqual([]);
   });
 
@@ -123,7 +125,10 @@ describe('attachments', () => {
     const db = tempDatabase();
     const cardId = cardIn(db);
     const file = upload(db, cardId);
-    const step = addPlanItem(db, cardId, 'Match the mockup', 'user', [file.id], 'r-step');
+    const step = addPlanItem(db, cardId, 'Match the mockup', 'user', {
+      attachmentIds: [file.id],
+      requestId: 'r-step',
+    });
     const note = addNote(db, cardId, 'user', 'See this', [], 'r-note');
     expect(planItemOfRequest(db, cardId, 'r-step')?.id).toBe(step.id);
     expect(noteOfRequest(db, cardId, 'r-note')?.id).toBe(note.id);
@@ -134,7 +139,7 @@ describe('attachments', () => {
   it('still finds a step added under a request id after it was deleted', () => {
     const db = tempDatabase();
     const cardId = cardIn(db);
-    const step = addPlanItem(db, cardId, 'Short lived', 'user', [], 'r-gone');
+    const step = addPlanItem(db, cardId, 'Short lived', 'user', { requestId: 'r-gone' });
     deletePlanItem(db, cardId, step.id);
     expect(planItemOfRequest(db, cardId, 'r-gone')?.id).toBe(step.id);
   });

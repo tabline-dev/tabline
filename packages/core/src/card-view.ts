@@ -3,6 +3,7 @@ import { getCard, toCard } from './cards.ts';
 import * as column from './columns.ts';
 import { listNotes } from './notes.ts';
 import { listPlanItems } from './plan.ts';
+import { listPlanLists } from './plan-lists.ts';
 import { getProject } from './projects.ts';
 import { openQuestionOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
@@ -25,6 +26,7 @@ export function getCardView(db: DatabaseSync, cardId: number): CardView {
   return {
     card,
     project: getProject(db, card.projectId),
+    lists: listPlanLists(db, cardId),
     items: listPlanItems(db, cardId),
     notes: listNotes(db, cardId),
     sessions: sessionsOfCard(db, cardId),
@@ -103,10 +105,13 @@ function nextStepsByCard(db: DatabaseSync): Map<number, OpenStep[]> {
   const rows = db
     .prepare(
       `SELECT card_id, id, text, started FROM (
-         SELECT card_id, id, text, started_at IS NOT NULL AS started,
-                row_number() OVER (PARTITION BY card_id ORDER BY started_at IS NULL, position) AS rank
-         FROM plan_item
-         WHERE done = 0 AND deleted_at IS NULL)
+         SELECT plan_item.card_id, plan_item.id, plan_item.text,
+                plan_item.started_at IS NOT NULL AS started,
+                row_number() OVER (PARTITION BY plan_item.card_id
+                  ORDER BY plan_item.started_at IS NULL, plan_item.position) AS rank
+         FROM plan_item JOIN card ON card.id = plan_item.card_id
+         WHERE plan_item.done = 0 AND plan_item.deleted_at IS NULL
+           AND plan_item.list_id = card.working_list_id)
        WHERE rank <= ?
        ORDER BY card_id, rank`,
     )

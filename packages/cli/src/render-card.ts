@@ -5,6 +5,7 @@ import {
   type Note,
   numberNotes,
   type PlanItem,
+  type PlanList,
   userAuthor,
 } from '@tracker/core';
 
@@ -16,7 +17,6 @@ export interface RenderOptions {
 export const truncationMarker = '\n... (truncated, run `trk card show` for the full card)';
 
 export function renderCard(view: CardView, options: RenderOptions = {}): string {
-  const doneCount = view.items.filter((item) => item.done).length;
   const numbered = numberNotes(view.notes);
   const notes = options.recentNotes === undefined ? numbered : numbered.slice(-options.recentNotes);
   const lines = [
@@ -24,13 +24,7 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
     `Project: ${view.project.name} (${view.project.path})`,
     ...(view.card.description === '' ? [] : ['', view.card.description]),
     '',
-    view.items.length === 0
-      ? 'Plan: empty'
-      : `Plan (${String(doneCount)}/${String(view.items.length)} done):`,
-    ...view.items.flatMap((item) => [
-      `  ${formatPlanItem(item)}`,
-      ...attachmentLines(item.attachments, '    '),
-    ]),
+    ...planLines(view),
     ...(notes.length === 0
       ? []
       : [
@@ -43,6 +37,33 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
         ]),
   ];
   return truncate(lines.join('\n'), options.maxLength);
+}
+
+function planLines(view: CardView): string[] {
+  const working = view.lists.find((list) => list.working);
+  const steps = view.items.filter((item) => item.listId === working?.id);
+  const others = view.lists.filter((list) => list !== working);
+  const doneCount = steps.filter((item) => item.done).length;
+  const title =
+    others.length === 0 || working === undefined ? 'Plan' : `Plan, list ${working.name}`;
+  return [
+    steps.length === 0
+      ? `${title}: empty`
+      : `${title} (${String(doneCount)}/${String(steps.length)} done):`,
+    ...steps.flatMap((item) => [
+      `  ${formatPlanItem(item)}`,
+      ...attachmentLines(item.attachments, '    '),
+    ]),
+    ...(others.length === 0 ? [] : [otherListsLine(others, view.items)]),
+  ];
+}
+
+function otherListsLine(others: readonly PlanList[], items: readonly PlanItem[]): string {
+  const summaries = others.map((list) => {
+    const openCount = items.filter((item) => item.listId === list.id && !item.done).length;
+    return `${list.name} (${String(openCount)} open)`;
+  });
+  return `Other lists: ${summaries.join(', ')}; reach them with --list <name>`;
 }
 
 export function formatPlanItem(item: PlanItem): string {

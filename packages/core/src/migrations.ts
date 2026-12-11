@@ -350,6 +350,24 @@ const migrations: readonly string[] = [
   ALTER TABLE device ADD COLUMN signed_out_at TEXT;
   UPDATE device SET paired_at = created_at;
   `,
+  `
+  CREATE TABLE plan_list (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (${nowSql})
+  );
+  CREATE INDEX plan_list_by_card ON plan_list (card_id);
+  INSERT INTO plan_list (card_id, name, position, created_at)
+    SELECT id, 'Main', 1, created_at FROM card ORDER BY id;
+  ALTER TABLE card ADD COLUMN working_list_id INTEGER;
+  UPDATE card SET working_list_id = (SELECT id FROM plan_list WHERE plan_list.card_id = card.id);
+  ALTER TABLE plan_item ADD COLUMN list_id INTEGER;
+  UPDATE plan_item SET list_id = (SELECT working_list_id FROM card WHERE card.id = plan_item.card_id);
+  DROP INDEX shown_plan_item_position;
+  CREATE UNIQUE INDEX shown_plan_item_position ON plan_item (list_id, position) WHERE deleted_at IS NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

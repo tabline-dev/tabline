@@ -1,4 +1,4 @@
-import type { Attachment, CardView, Note, PlanItem } from '@tracker/core';
+import type { Attachment, CardView, Note, PlanItem, PlanList } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { renderCard, truncationMarker } from '../src/render-card.ts';
 
@@ -7,6 +7,7 @@ const at = '2026-11-27T10:00:00.000Z';
 const item = (position: number, text: string, done: boolean): PlanItem => ({
   id: position,
   cardId: 12,
+  listId: 1,
   position,
   text,
   done,
@@ -28,6 +29,8 @@ const note = (id: number, author: string, body: string): Note => ({
   attachments: [],
 });
 
+const main: PlanList = { id: 1, cardId: 12, name: 'Main', position: 1, working: true };
+
 const view = (overrides: Partial<CardView> = {}): CardView => ({
   card: {
     id: 12,
@@ -42,6 +45,7 @@ const view = (overrides: Partial<CardView> = {}): CardView => ({
     pauseAtPercent: null,
   },
   project: { id: 1, path: '/work/app', name: 'app' },
+  lists: [main],
   items: [item(1, 'Reproduce', true), item(2, 'Patch', false)],
   notes: [note(1, 'user', 'Check Safari'), note(2, '0123456789abcdef', 'Patched cookie path')],
   sessions: [],
@@ -146,5 +150,35 @@ describe('renderCard', () => {
     const rendered = renderCard(long, { maxLength: 200 });
     expect(rendered).toHaveLength(200);
     expect(rendered.endsWith(truncationMarker)).toBe(true);
+  });
+
+  it('shows only the working list and names the other lists with their open steps', () => {
+    const bugs: PlanList = { id: 2, cardId: 12, name: 'Bugs', position: 1, working: true };
+    const ideas: PlanList = { id: 3, cardId: 12, name: 'Ideas', position: 3, working: false };
+    const rendered = renderCard(
+      view({
+        lists: [bugs, { ...main, position: 2, working: false }, ideas],
+        items: [
+          item(1, 'Reproduce', true),
+          item(2, 'Patch', false),
+          { ...item(1, 'Crash on save', false), id: 10, listId: 2 },
+        ],
+        notes: [],
+      }),
+    );
+    expect(rendered).toContain(
+      [
+        'Plan, list Bugs (0/1 done):',
+        '  [ ] 1. Crash on save',
+        'Other lists: Main (1 open), Ideas (0 open); reach them with --list <name>',
+      ].join('\n'),
+    );
+    expect(rendered).not.toContain('Reproduce');
+  });
+
+  it('says the working list is empty when other lists hold the steps', () => {
+    const bugs: PlanList = { id: 2, cardId: 12, name: 'Bugs', position: 2, working: false };
+    const rendered = renderCard(view({ lists: [main, bugs], items: [], notes: [] }));
+    expect(rendered).toContain('Plan, list Main: empty\nOther lists: Bugs (0 open)');
   });
 });

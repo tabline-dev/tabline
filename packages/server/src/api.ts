@@ -212,7 +212,7 @@ export const apiRoutes: readonly Route[] = [
       inTransaction(db, () => {
         if (requestId !== null && planItemOfRequest(db, cardId, requestId) !== null) return;
         const text = stepTextOf(db, cardId, body, attachmentIds);
-        addPlanItem(db, cardId, text, userAuthor, attachmentIds, requestId);
+        addPlanItem(db, cardId, text, userAuthor, { attachmentIds, requestId });
       });
       return created(viewOf(db, reach, cardId));
     },

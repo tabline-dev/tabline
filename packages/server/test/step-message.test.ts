@@ -6,6 +6,7 @@ function step(position: number, text: string): PlanItem {
   return {
     id: position * 10,
     cardId: 6,
+    listId: 1,
     position,
     text,
     done: false,

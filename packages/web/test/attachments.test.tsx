@@ -86,6 +86,7 @@ function step(attachments: readonly Attachment[]): PlanItem {
   return {
     id: 30,
     cardId: 1,
+    listId: 1,
     position: 1,
     text: 'Match the mockup',
     done: false,
