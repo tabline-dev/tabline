@@ -12,7 +12,7 @@ import {
 import type { CardFileEntry, DevicePermissions, SessionFileEntry } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
 import { rawRequest, startTestServer, type TestServer } from './harness.ts';
-import { boardBehindRelay, pairDevice, remoteFetch } from './paired-device-harness.ts';
+import { boardBehindRelay, claim, pairDevice, remoteFetch } from './paired-device-harness.ts';
 import { tempFolder } from './temp-folder.ts';
 
 const sessionId = '11111111-1111-4111-8111-111111111111';
@@ -356,6 +356,27 @@ describe('session files and a paired device', () => {
     await paired.board.api('PUT', `/api/remote/devices/${String(deviceId)}/permissions`, ownOnly);
     await paired.board.api('DELETE', `/api/remote/devices/${String(deviceId)}`);
     expect((await remoteFetch(paired.relay, revokedLater, null)).status).toBe(404);
+  });
+
+  it('refuses a device ticket taken with a token that a re-pair has since replaced', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    seedSession(paired.board.seed, sessionId, folder);
+    const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'out');
+    const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
+    const issued = await remoteFetch(paired.relay, `/api/files/${String(fileId)}/ticket`, token, {
+      method: 'POST',
+      body: '{}',
+    });
+    const { url } = (await issued.json()) as { url: string };
+    const devices = (await paired.board.api('GET', '/api/remote/devices')).body as { id: number }[];
+    const link = await paired.board.api(
+      'POST',
+      `/api/remote/devices/${String(devices[0]?.id ?? 0)}/link`,
+    );
+    const { code } = link.body as { code: string };
+    expect((await claim(paired.relay, code)).status).toBe(200);
+    expect((await remoteFetch(paired.relay, url, null)).status).toBe(404);
   });
 
   it('keeps a device ticket and a board ticket each on its own side of the relay', async () => {

@@ -9,7 +9,9 @@ vi.mock('../src/api/client.ts', async (importOriginal) => ({
   claimDevice,
 }));
 
-const { PairPage, pairingCodeOf } = await import('../src/components/PairPage.tsx');
+const { PairPage, pairingCodeOf, pairingIsRepairOf } = await import(
+  '../src/components/PairPage.tsx'
+);
 
 const iPhoneSafari =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
@@ -61,5 +63,22 @@ describe('the pair page', () => {
     expect(pairingCodeOf({ pathname: '/pair', hash: '#abc' })).toBe('abc');
     expect(pairingCodeOf({ pathname: '/pair', hash: '' })).toBeNull();
     expect(pairingCodeOf({ pathname: '/', hash: '#abc' })).toBeNull();
+  });
+
+  it('asks for no name when the link re-pairs a device that is already on the board', async () => {
+    claimDevice.mockResolvedValue('device-token');
+    const onPaired = vi.fn();
+    render(<PairPage code="abc" userAgent="" repairing onPaired={onPaired} />);
+    expect(screen.queryByRole('textbox', { name: 'Device name' })).toBeNull();
+    const pair = screen.getByRole<HTMLButtonElement>('button', { name: 'Pair' });
+    expect(pair.disabled).toBe(false);
+    await userEvent.click(pair);
+    expect(claimDevice).toHaveBeenCalledWith('abc', '');
+    expect(onPaired).toHaveBeenCalledWith('device-token');
+  });
+
+  it('reads the re-pair flag from the query of the pair address', () => {
+    expect(pairingIsRepairOf({ search: '?again=1' })).toBe(true);
+    expect(pairingIsRepairOf({ search: '' })).toBe(false);
   });
 });

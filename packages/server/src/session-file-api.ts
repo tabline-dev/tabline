@@ -63,10 +63,17 @@ export const sessionFileRoutes: readonly Route[] = [
 
 function issueDownloadTicket({ db, params, reach, downloadTickets }: RouteContext): RouteResult {
   const file = getSessionFile(db, numberParam(params, 0));
-  const holder: TicketHolder =
-    reach.deviceId === null ? { kind: 'board' } : { kind: 'device', deviceId: reach.deviceId };
+  const holder = holderOf(db, reach);
   const ticket = downloadTickets.issue(file.id, holder);
   return ok({ url: `${ticketDownloadPath}?${new URLSearchParams({ ticket }).toString()}` });
+}
+
+function holderOf(db: DatabaseSync, reach: Reach): TicketHolder {
+  const { deviceId } = reach;
+  if (deviceId === null) return { kind: 'board' };
+  const device = activeDeviceHashes(db).find((candidate) => candidate.id === deviceId);
+  if (device === undefined) throw new HttpError(401, 'This device is no longer signed in');
+  return { kind: 'device', deviceId, tokenHash: device.tokenHash };
 }
 
 function serveTicketDownload({ db, query, viewer, downloadTickets }: RouteContext): RouteResult {
@@ -85,7 +92,8 @@ function holderMayStillDownload(
   const { holder, fileId } = redeemed;
   if (holder.kind === 'board') return viewer === 'local';
   if (viewer !== 'remote') return false;
-  if (!activeDeviceHashes(db).some((device) => device.id === holder.deviceId)) return false;
+  const active = activeDeviceHashes(db).find((device) => device.id === holder.deviceId);
+  if (active?.tokenHash !== holder.tokenHash) return false;
   try {
     guardReach(db, reachOfDeviceId(db, holder.deviceId), { sessionFile: 0 }, [String(fileId)]);
     return true;

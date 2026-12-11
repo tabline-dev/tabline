@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { adoptToken, signInState, subscribeToken } from './api/token.ts';
-import { PairPage, pairingCodeOf } from './components/PairPage.tsx';
+import { PairPage, pairingCodeOf, pairingIsRepairOf } from './components/PairPage.tsx';
 import { NotPairedNotice, SignInNotice } from './components/SignInNotice.tsx';
 import { Workbench } from './components/Workbench.tsx';
 import { useAppearanceOnDocument } from './workbench/use-appearance.ts';
@@ -14,6 +14,7 @@ export function App() {
       <PairPage
         code={pairingCode}
         userAgent={window.navigator.userAgent}
+        repairing={pairingIsRepairOf(window.location)}
         onPaired={(token) => {
           adoptToken(token);
           window.history.replaceState(null, '', '/');

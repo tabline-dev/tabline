@@ -54,12 +54,15 @@ function minutesLeft(iso: string, now: number): number {
 }
 
 function deviceFactOf(device: ListedDevice, state: DeviceState, now: number): string {
+  const standing = standingFactOf(device, now);
   if (state === 'link-pending' && device.linkExpiresAt !== null) {
-    return `Link expires in ${String(minutesLeft(device.linkExpiresAt, now))} min`;
+    return `${standing} · Link expires in ${String(minutesLeft(device.linkExpiresAt, now))} min`;
   }
-  if (state === 'signed-out' && device.signedOutAt !== null) {
-    return `Signed out ${timeSince(device.signedOutAt, now)}`;
-  }
+  return standing;
+}
+
+function standingFactOf(device: ListedDevice, now: number): string {
+  if (device.signedOutAt !== null) return `Signed out ${timeSince(device.signedOutAt, now)}`;
   return device.lastSeenAt === null
     ? 'Not seen yet'
     : `Last seen ${timeSince(device.lastSeenAt, now)}`;

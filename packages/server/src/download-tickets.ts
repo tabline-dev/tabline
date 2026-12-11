@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 export type TicketHolder =
   | { readonly kind: 'board' }
-  | { readonly kind: 'device'; readonly deviceId: number };
+  | { readonly kind: 'device'; readonly deviceId: number; readonly tokenHash: string };
 
 export interface RedeemedTicket {
   readonly fileId: number;

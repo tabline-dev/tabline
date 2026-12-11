@@ -6,6 +6,7 @@ import { deviceNameOf } from '../device-name.ts';
 export interface PairPageProps {
   readonly code: string;
   readonly userAgent: string;
+  readonly repairing?: boolean;
   readonly onPaired: (token: string) => void;
 }
 
@@ -15,7 +16,11 @@ export function pairingCodeOf(location: Pick<Location, 'pathname' | 'hash'>): st
   return code === '' ? null : code;
 }
 
-export function PairPage({ code, userAgent, onPaired }: PairPageProps) {
+export function pairingIsRepairOf(location: Pick<Location, 'search'>): boolean {
+  return new URLSearchParams(location.search).has('again');
+}
+
+export function PairPage({ code, userAgent, repairing = false, onPaired }: PairPageProps) {
   const [name, setName] = useState(() => deviceNameOf(userAgent));
   const { error, pending, perform } = useAction();
   return (
@@ -27,22 +32,30 @@ export function PairPage({ code, userAgent, onPaired }: PairPageProps) {
           event.preventDefault();
           if (pending) return;
           perform(async () => {
-            onPaired(await claimDevice(code, name.trim()));
+            onPaired(await claimDevice(code, repairing ? '' : name.trim()));
           });
         }}
       >
         <h2>Pair this device</h2>
-        <label>
-          <span>Device name</span>
-          <input
-            value={name}
-            maxLength={60}
-            onChange={(event) => {
-              setName(event.target.value);
-            }}
-          />
-        </label>
-        <button type="submit" className="button-primary" disabled={pending || name.trim() === ''}>
+        {repairing ? (
+          <p>This device is already on the board. Pairing replaces its old sign-in.</p>
+        ) : (
+          <label>
+            <span>Device name</span>
+            <input
+              value={name}
+              maxLength={60}
+              onChange={(event) => {
+                setName(event.target.value);
+              }}
+            />
+          </label>
+        )}
+        <button
+          type="submit"
+          className="button-primary"
+          disabled={pending || (!repairing && name.trim() === '')}
+        >
           Pair
         </button>
         {error !== null && (

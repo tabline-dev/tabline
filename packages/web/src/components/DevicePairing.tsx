@@ -32,9 +32,10 @@ export function pairedWith(
 ): boolean {
   const issuedAt = issuedAtOf(pairing);
   return (
-    devices?.some(
-      (device) =>
-        (deviceId === null || device.id === deviceId) && Date.parse(device.pairedAt) >= issuedAt,
+    devices?.some((device) =>
+      deviceId === null
+        ? Date.parse(device.createdAt) >= issuedAt
+        : device.id === deviceId && Date.parse(device.pairedAt) >= issuedAt,
     ) ?? false
   );
 }

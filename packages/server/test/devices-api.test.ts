@@ -122,7 +122,7 @@ describe('a new link for a paired device', () => {
     );
     expect(status).toBe(200);
     const link = body as PairingLink;
-    expect(link.url).toBe(`${paired.relay.url}/pair#${link.code}`);
+    expect(link.url).toBe(`${paired.relay.url}/pair?again=1#${link.code}`);
     expect((await onlyDevice(paired.board)).linkExpiresAt).toBe(link.expiresAt);
     expect((await remoteFetch(paired.relay, '/api/cards', token)).status).toBe(200);
     const claimed = await claim(paired.relay, link.code, 'Other browser');

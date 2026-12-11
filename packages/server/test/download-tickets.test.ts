@@ -15,8 +15,11 @@ describe('download tickets', () => {
   it('redeems a ticket once for the file and holder it was issued to', () => {
     const time = clock();
     const tickets = createDownloadTickets({ lifetimeMs: 60_000, now: time.now });
-    const ticket = tickets.issue(7, { kind: 'device', deviceId: 3 });
-    expect(tickets.redeem(ticket)).toEqual({ fileId: 7, holder: { kind: 'device', deviceId: 3 } });
+    const ticket = tickets.issue(7, { kind: 'device', deviceId: 3, tokenHash: 'h' });
+    expect(tickets.redeem(ticket)).toEqual({
+      fileId: 7,
+      holder: { kind: 'device', deviceId: 3, tokenHash: 'h' },
+    });
     expect(tickets.redeem(ticket)).toBeNull();
   });
 

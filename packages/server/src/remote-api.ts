@@ -9,8 +9,10 @@ const remoteRoute = /^\/api\/remote$/;
 
 export const onlyOnBoardMachine = "Only on the board's own machine";
 
-export function pairingUrl(relayUrl: string, code: string): string {
-  return `${new URL('/pair', relayUrl).href}#${code}`;
+export function pairingUrl(relayUrl: string, code: string, again = false): string {
+  const url = new URL('/pair', relayUrl);
+  if (again) url.searchParams.set('again', '1');
+  return `${url.href}#${code}`;
 }
 
 export const remoteRoutes: readonly Route[] = [
@@ -87,7 +89,7 @@ export const remoteRoutes: readonly Route[] = [
       const { relayUrl } = remote.status();
       if (relayUrl === null) throw new RemoteAccessNotSetUp();
       const pairing = devices.startRepairing(Number(params[0]));
-      const link: PairingLink = { ...pairing, url: pairingUrl(relayUrl, pairing.code) };
+      const link: PairingLink = { ...pairing, url: pairingUrl(relayUrl, pairing.code, true) };
       return ok(link);
     },
   },

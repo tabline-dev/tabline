@@ -323,6 +323,20 @@ describe('the devices under Remote access', () => {
     ]);
   });
 
+  it('keeps the underlying state beside a pending link', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-20T10:00:00Z') });
+    listDevices.mockResolvedValue([
+      {
+        ...phone,
+        signedOutAt: '2026-12-18T10:00:00.000Z',
+        linkExpiresAt: '2026-12-20T10:09:00.000Z',
+      },
+    ]);
+    render(<RemoteTab />);
+    const row = within(await screen.findByRole('list')).getByRole('listitem');
+    expect(row.textContent).toContain('Signed out 2 d ago · Link expires in 9 min');
+  });
+
   it('shows whether each device is active, inactive, signed out or waiting on a new link', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, now: Date.parse('2026-12-20T10:00:00Z') });
     listDevices.mockResolvedValue([
