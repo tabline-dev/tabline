@@ -1,19 +1,12 @@
 import type { ButtonHTMLAttributes } from 'react';
+import { LineIcon } from './LineIcon.tsx';
 
 function SendIcon() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 19V5" />
-      <path d="m5.5 11.5 6.5-6.5 6.5 6.5" />
-    </svg>
+    <LineIcon className="send-icon">
+      <path d="M20.5 3.5 10.75 13.25" />
+      <path d="M20.5 3.5 14.25 20.5l-3.5-7.25L3.5 9.75z" />
+    </LineIcon>
   );
 }
 
@@ -26,7 +19,7 @@ export function SendButton({ label, title, ...rest }: SendButtonProps) {
   return (
     <button
       type="submit"
-      className="compose-send"
+      className="compose-send compose-send-outline"
       aria-label={label}
       title={title ?? label}
       {...rest}

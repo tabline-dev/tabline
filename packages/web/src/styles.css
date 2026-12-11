@@ -4831,6 +4831,17 @@ button.session-file-row:focus-visible {
   cursor: default;
 }
 
+button.compose-send-outline {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+}
+
+button.compose-send-outline:not(:disabled):hover,
+button.compose-send-outline:focus-visible {
+  background: var(--row-hover);
+}
+
 .compose-phone .attach-menu {
   left: 0;
   right: auto;
