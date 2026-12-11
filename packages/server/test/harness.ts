@@ -6,6 +6,7 @@ import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
 import type { ProxyCheckTarget } from '../src/proxy-check.ts';
 import type { RemoteAdmission } from '../src/remote-admission.ts';
+import type { BotApi } from '../src/telegram/bot-api.ts';
 import type { BotPoolWaits } from '../src/telegram/bot-pool.ts';
 import type { TelegramConnector } from '../src/telegram/telegram-connection.ts';
 import type { TerminalThemeSystem } from '../src/terminal-theme.ts';
@@ -47,6 +48,7 @@ export interface TestServerOptions {
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
   readonly botPoolWaits?: BotPoolWaits;
+  readonly botApi?: BotApi;
   readonly resolveDomain?: (name: string) => Promise<readonly string[]>;
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
@@ -59,6 +61,11 @@ const unreachableCheckTarget: ProxyCheckTarget = {
   upstreamTls: {},
   proxyTls: {},
   timeoutMs: 1000,
+};
+
+const botApiOutOfReach: BotApi = {
+  sendMessage: () => Promise.reject(new Error('Tests never reach the Bot API')),
+  sendDocument: () => Promise.reject(new Error('Tests never reach the Bot API')),
 };
 
 const telegramOutOfReach: TelegramConnector = () =>
@@ -125,6 +132,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { telegramCheckWaitMs: options.telegramCheckWaitMs }),
     ...(options.botPoolWaits === undefined ? {} : { botPoolWaits: options.botPoolWaits }),
+    botApi: options.botApi ?? botApiOutOfReach,
     resolveDomain: options.resolveDomain ?? (() => Promise.resolve([])),
     relayUrlOf: options.relayUrlOf ?? (() => 'http://127.0.0.1:9'),
   });

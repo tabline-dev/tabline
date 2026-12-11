@@ -1,5 +1,5 @@
-import { accessSync, constants, readFileSync, realpathSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { accessSync, constants, realpathSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   addNote,
@@ -11,11 +11,11 @@ import {
   SharedFileUnreadable,
   sessionFilesOf,
   sharedFileNoteBody,
-  telegramBotFolder,
   telegramBotOfSession,
 } from '@tracker/core';
 import { regularFileSizeOf } from './session-file-api.ts';
 import { type BotApi, botUploadLimitBytes, botUploadLimitText } from './telegram/bot-api.ts';
+import { allowedChatsOf } from './telegram/bot-folder.ts';
 
 export interface ShareRequest {
   readonly sessionId: string;
@@ -85,7 +85,7 @@ async function deliverToTelegram(
 ): Promise<TelegramDelivery> {
   const bot = telegramBotOfSession(db, request.sessionId);
   if (bot === null) return { kind: 'no-bot' };
-  const chatId = ownerChatOf(home, bot.telegramBotId);
+  const chatId = allowedChatsOf(home, bot.telegramBotId)[0] ?? null;
   if (chatId === null) return { kind: 'not-sent', reason: 'the bot has no chat to send to' };
   try {
     if (size > botUploadLimitBytes) {
@@ -101,20 +101,4 @@ async function deliverToTelegram(
   } catch (error) {
     return { kind: 'not-sent', reason: error instanceof Error ? error.message : String(error) };
   }
-}
-
-function ownerChatOf(home: string, telegramBotId: string): string | null {
-  let access: unknown;
-  try {
-    access = JSON.parse(
-      readFileSync(join(telegramBotFolder(home, telegramBotId), 'access.json'), 'utf8'),
-    );
-  } catch {
-    return null;
-  }
-  if (typeof access !== 'object' || access === null || !('allowFrom' in access)) return null;
-  const { allowFrom } = access;
-  if (!Array.isArray(allowFrom)) return null;
-  const owner: unknown = allowFrom[0];
-  return typeof owner === 'string' && owner !== '' ? owner : null;
 }

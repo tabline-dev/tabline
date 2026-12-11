@@ -1,7 +1,7 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { writeBotFolder } from '../../src/telegram/bot-folder.ts';
+import { allowedChatsOf, writeBotFolder } from '../../src/telegram/bot-folder.ts';
 import { tempFolder } from '../temp-folder.ts';
 
 const token = `7000000001:${'A'.repeat(35)}`;
@@ -33,5 +33,23 @@ describe('writeBotFolder', () => {
       '{"dmPolicy":"allowlist","allowFrom":["2"],"groups":{}}',
     );
     expect(modeOf(join(folder, 'access.json'))).toBe(0o600);
+  });
+});
+
+describe('allowedChatsOf', () => {
+  it('reads the users the bot may talk to from its access list', () => {
+    const home = tempFolder('trk-bot-folder-');
+    const folder = writeBotFolder(home, { telegramBotId: '7000000001', token }, '777000123');
+    expect(allowedChatsOf(home, '7000000001')).toEqual(['777000123']);
+    writeFileSync(join(folder, 'access.json'), '{"allowFrom":["1","",2,"3"]}');
+    expect(allowedChatsOf(home, '7000000001')).toEqual(['1', '3']);
+  });
+
+  it('finds no one for a bot without a readable access list', () => {
+    const home = tempFolder('trk-bot-folder-');
+    expect(allowedChatsOf(home, '7000000001')).toEqual([]);
+    const folder = writeBotFolder(home, { telegramBotId: '7000000001', token }, '1');
+    writeFileSync(join(folder, 'access.json'), 'not json');
+    expect(allowedChatsOf(home, '7000000001')).toEqual([]);
   });
 });

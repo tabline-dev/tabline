@@ -9,8 +9,10 @@ import {
   countTelegramBots,
   freeTelegramBots,
   listSessionTelegramBots,
+  markTelegramBotGreeted,
   releaseTelegramBotOfSession,
   reserveTelegramBot,
+  telegramBotGreeted,
   telegramBotOfSession,
 } from '../src/telegram-bots.ts';
 import { tempDatabase } from './temp-database.ts';
@@ -249,5 +251,60 @@ describe('telegram bot pool', () => {
         sessionState: 'ended',
       },
     ]);
+  });
+});
+
+describe('bot greetings', () => {
+  it('remembers that a bot greeted its session while the session keeps it', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-launch');
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
+    markTelegramBotGreeted(db, bot.id);
+    bindTelegramBot(db, bot.telegramBotId, firstSession, { launchName: 'trk-launch' });
+    expect(telegramBotGreeted(db, bot.id)).toBe(true);
+  });
+
+  it('greets again once the bot is released and given to another session', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    bindTelegramBot(db, bot.telegramBotId, firstSession);
+    markTelegramBotGreeted(db, bot.id);
+    releaseTelegramBotOfSession(db, firstSession);
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
+    bindTelegramBot(db, bot.telegramBotId, secondSession);
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
+  });
+
+  it('greets again after a cancelled reservation or a new one', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-first');
+    markTelegramBotGreeted(db, bot.id);
+    cancelTelegramBotReservation(db, bot.id);
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
+    reserveTelegramBot(db, bot.id, 'trk-second');
+    markTelegramBotGreeted(db, bot.id);
+    reserveTelegramBot(db, bot.id, 'trk-third');
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
+  });
+
+  it('greets again when a bot reserved for another launch goes to a session', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    reserveTelegramBot(db, bot.id, 'trk-launch');
+    markTelegramBotGreeted(db, bot.id);
+    ageReservation(db, bot.id, 31);
+    bindTelegramBot(db, bot.telegramBotId, firstSession);
+    expect(telegramBotGreeted(db, bot.id)).toBe(false);
+  });
+
+  it('keeps the greeting when a session hands its bot to the session that follows it', () => {
+    const db = withSessions();
+    const bot = addBot(db, 1);
+    bindTelegramBot(db, bot.telegramBotId, firstSession);
+    markTelegramBotGreeted(db, bot.id);
+    bindTelegramBot(db, bot.telegramBotId, secondSession, { predecessorId: firstSession });
+    expect(telegramBotGreeted(db, bot.id)).toBe(true);
   });
 });

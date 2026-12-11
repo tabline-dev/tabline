@@ -216,7 +216,23 @@ async function launchResumed(
     claudePid: pane?.pid ?? session.claudePid,
   });
   recordRunStart(context.db, session.id);
+  greetFromBotOfSession(context, session, cardId, folder);
   return created({ target: name, sessionId: session.id, ...noticeOf(telegram) });
+}
+
+function greetFromBotOfSession(
+  context: RouteContext,
+  session: Session,
+  cardId: number | null,
+  folder: string,
+): void {
+  const bot = telegramBotOfSession(context.db, session.id);
+  if (bot === null) return;
+  context.greetings.greet(bot, {
+    sessionName: botDisplayNameOfSession(context.db, session, cardId),
+    folder,
+    card: cardId === null ? null : { id: cardId, title: getCard(context.db, cardId).title },
+  });
 }
 
 async function closeDeadPaneOf(context: RouteContext, session: Session): Promise<void> {
@@ -582,18 +598,15 @@ export function startCardSession(
       );
     }
     const launchName = newBoardSessionName();
+    const card = getCard(context.db, cardId);
+    const sessionName = botDisplayNameOf({
+      cardTitle: card.title,
+      sessionTitle: null,
+      folder: cwd,
+    });
     const telegram = hasTelegramChannel(profile?.args ?? [])
       ? { claudeArgs, given: null }
-      : await telegramOfNewSession(
-          context,
-          launchName,
-          botDisplayNameOf({
-            cardTitle: getCard(context.db, cardId).title,
-            sessionTitle: null,
-            folder: cwd,
-          }),
-          claudeArgs,
-        );
+      : await telegramOfNewSession(context, launchName, sessionName, claudeArgs);
     let name: string;
     try {
       name = await launchInTmux(context, {
@@ -611,6 +624,13 @@ export function startCardSession(
       throw error;
     }
     context.cardLaunches.set(cardId, name);
+    if (telegram.given !== null) {
+      context.greetings.greet(telegram.given.bot, {
+        sessionName,
+        folder: cwd,
+        card: { id: cardId, title: card.title },
+      });
+    }
     return created({ target: name, sessionId: null, ...noticeOf(telegram) });
   });
 }

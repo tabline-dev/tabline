@@ -13,6 +13,7 @@ import type { Reach, ReachAccess } from './reach.ts';
 import type { RelayServer } from './relay-deploy/relay-server.ts';
 import type { RemoteAccess } from './remote-access.ts';
 import type { DeviceLaunches } from './session-allowance.ts';
+import type { BotGreeter } from './telegram/bot-greeting.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
 import type { ProfileUpdater } from './telegram/profile-updater.ts';
 import type { TelegramAccount } from './telegram/telegram-account.ts';
@@ -40,6 +41,7 @@ export interface RouteContext {
   readonly home: string;
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
+  readonly greetings: BotGreeter;
   readonly profileUpdater: ProfileUpdater;
   readonly rawBody: Buffer | null;
   readonly request: IncomingMessage;

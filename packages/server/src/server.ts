@@ -91,6 +91,8 @@ import {
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
+import { type BotApi, botApiOf } from './telegram/bot-api.ts';
+import { type BotGreeter, createBotGreeter } from './telegram/bot-greeting.ts';
 import { type BotPool, type BotPoolWaits, createBotPool } from './telegram/bot-pool.ts';
 import { telegramPrerequisites } from './telegram/prerequisites.ts';
 import {
@@ -143,6 +145,7 @@ export interface ServerOptions {
   readonly telegramConnector?: TelegramConnector;
   readonly telegramCheckWaitMs?: number;
   readonly botPoolWaits?: BotPoolWaits;
+  readonly botApi?: BotApi;
   readonly resolveDomain?: DomainResolver;
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
@@ -177,6 +180,7 @@ interface Setup {
   readonly userHome: string;
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
+  readonly greetings: BotGreeter;
   readonly profileUpdater: ProfileUpdater;
   readonly remote: RemoteAccess;
   readonly devices: DeviceAccess;
@@ -292,6 +296,15 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     },
   });
   profileUpdater = updater;
+  const greetings = createBotGreeter({
+    db,
+    home: options.home,
+    userHome,
+    botApi: () => options.botApi ?? botApiOf(env, boardProxy(db)),
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
+  });
   void telegram.checkStoredSession().then(() => {
     bots.keepSpare();
     updater.recheckAll();
@@ -350,6 +363,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     userHome,
     telegram,
     bots,
+    greetings,
     profileUpdater: updater,
     remote,
     devices,
@@ -588,6 +602,7 @@ async function dispatch(
     home: setup.home,
     telegram: setup.telegram,
     bots: setup.bots,
+    greetings: setup.greetings,
     profileUpdater: setup.profileUpdater,
     rawBody,
     request,

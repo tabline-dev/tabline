@@ -13,13 +13,17 @@ import {
   addTelegramBot,
   bindTelegramBot,
   countTelegramBots,
+  errorLogPath,
   freeTelegramBots,
   getSession,
+  markTelegramBotGreeted,
   recordSession,
+  telegramBotGreeted,
   telegramBotOfSession,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { writeTelegramAccount } from '../../src/telegram/account-file.ts';
+import type { BotApi } from '../../src/telegram/bot-api.ts';
 import { telegramChannel } from '../../src/telegram/telegram-channel.ts';
 import { tmuxAvailable } from '../../src/tmux.ts';
 import { startTestServer, tempHome } from '../harness.ts';
@@ -39,6 +43,25 @@ interface BoardSetup {
   readonly botFather?: FakeBotFather;
   readonly claudeScript?: string;
   readonly originalArgs?: readonly string[];
+  readonly botApiFailure?: Error;
+}
+
+interface SentMessage {
+  readonly token: string;
+  readonly chatId: string;
+  readonly text: string;
+}
+
+function fakeBotApi(failure: Error | undefined) {
+  const sent: SentMessage[] = [];
+  const api: BotApi = {
+    sendMessage: (token, chatId, text) => {
+      sent.push({ token, chatId, text });
+      return failure === undefined ? Promise.resolve() : Promise.reject(failure);
+    },
+    sendDocument: () => Promise.reject(new Error('Tests send no documents')),
+  };
+  return { sent, api };
 }
 
 function installPrerequisites(configFolder: string, bunFolder: string): void {
@@ -82,7 +105,9 @@ async function boardWithBots(setup: BoardSetup = {}) {
     fixed: new Map([[claudePid, claudeEntry(...(setup.originalArgs ?? ['--resume']))]]),
   });
   const claudeProjects = tempFolder('trk-claude-projects-');
+  const botApi = fakeBotApi(setup.botApiFailure);
   const server = await startTestServer({
+    botApi: botApi.api,
     home,
     env,
     claudeProcesses: processes,
@@ -109,6 +134,7 @@ async function boardWithBots(setup: BoardSetup = {}) {
     processes,
     claudeProjects,
     launchSeen,
+    sent: botApi.sent,
     botFatherCalls: () => botFather.calls.length,
   };
 }
@@ -220,6 +246,82 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     await board.launchSeen();
     const bot = telegramBotOfSession(board.server.seed, sessionId);
     expect(board.botFather.bots.get(bot?.username ?? '')?.name).toBe('Fix login');
+  });
+
+  function greetingOf(board: Board, cardLine: string): string {
+    return `Ready. Connected to session “Fix login”.\nFolder: ${board.folder}\n${cardLine}\nWrite here to talk to the session. /files lists the files it wrote.`;
+  }
+
+  it('says in Telegram that the bot of a new session is ready and remembers it said so', async () => {
+    const board = await boardWithBots();
+    await startNewSession(board);
+    await board.launchSeen();
+    await waitFor(() => board.sent.length === 1);
+    const bot = board.server.seed
+      .prepare('SELECT id, token FROM telegram_bot WHERE reserved_for IS NOT NULL')
+      .get() as { id: number; token: string };
+    expect(board.sent).toEqual([
+      {
+        token: bot.token,
+        chatId: userId,
+        text: greetingOf(board, `Card #${String(board.cardId)}`),
+      },
+    ]);
+    await waitFor(() => telegramBotGreeted(board.server.seed, bot.id));
+  });
+
+  it('says in Telegram that the bot given at resume is ready', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, []);
+    await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    await board.launchSeen();
+    await waitFor(() => board.sent.length === 1);
+    const bot = telegramBotOfSession(board.server.seed, sessionId);
+    expect(board.sent).toEqual([
+      {
+        token: bot?.token,
+        chatId: userId,
+        text: greetingOf(board, `Card #${String(board.cardId)}`),
+      },
+    ]);
+  });
+
+  it('stays quiet when a session resumes with the bot that already said it is ready', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel]);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    markTelegramBotGreeted(board.server.seed, bot.id);
+    const response = await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(response.status).toBe(201);
+    await board.launchSeen();
+    expect(board.sent).toEqual([]);
+  });
+
+  it('starts the session and logs the failure without the token when the bot cannot say it is ready', async () => {
+    const token = `7000000001:${'A'.repeat(34)}1`;
+    const board = await boardWithBots({
+      botApiFailure: new Error(`fetch failed for https://api.telegram.org/bot${token}/sendMessage`),
+    });
+    const response = await startNewSession(board);
+    expect(response.status).toBe(201);
+    await board.launchSeen();
+    await waitFor(
+      () =>
+        existsSync(errorLogPath(board.home)) &&
+        readFileSync(errorLogPath(board.home), 'utf8').includes('could not say'),
+    );
+    const log = readFileSync(errorLogPath(board.home), 'utf8');
+    expect(log).toContain('@trk_');
+    expect(log).not.toContain(token);
+    const bot = board.server.seed
+      .prepare('SELECT id FROM telegram_bot WHERE reserved_for IS NOT NULL')
+      .get() as { id: number };
+    expect(telegramBotGreeted(board.server.seed, bot.id)).toBe(false);
   });
 
   it('creates a spare bot after the board starts signed in and another after a give-out', async () => {
@@ -466,6 +568,16 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
       '--channels',
       telegramChannel,
     ]);
+  });
+
+  it('says in Telegram that a bot connected to a running session is ready', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, [], claudePid);
+    await board.server.api('POST', `${telegramPath}/connect`, {});
+    await board.launchSeen();
+    await waitFor(() => board.sent.length === 1);
+    expect(board.sent[0]?.text).toContain('Ready. Connected to session “Fix login”.');
+    expect(board.sent[0]?.token).toBe(telegramBotOfSession(board.server.seed, sessionId)?.token);
   });
 
   it('restarts without a bot and says why when connecting finds no bot to give', async () => {

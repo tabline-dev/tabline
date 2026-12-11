@@ -74,16 +74,16 @@ export function reserveTelegramBot(
   botId: number,
   launchName: string,
 ): TelegramBot {
-  db.prepare(`UPDATE telegram_bot SET reserved_for = ?, reserved_at = ${nowSql} WHERE id = ?`).run(
-    launchName,
-    botId,
-  );
+  db.prepare(
+    `UPDATE telegram_bot SET reserved_for = ?, reserved_at = ${nowSql}, greeted_at = NULL WHERE id = ?`,
+  ).run(launchName, botId);
   return botWithId(db, botId);
 }
 
 export function cancelTelegramBotReservation(db: DatabaseSync, botId: number): void {
   db.prepare(
-    'UPDATE telegram_bot SET reserved_for = NULL, reserved_at = NULL WHERE id = ? AND session_id IS NULL',
+    `UPDATE telegram_bot SET reserved_for = NULL, reserved_at = NULL, greeted_at = NULL
+     WHERE id = ? AND session_id IS NULL`,
   ).run(botId);
 }
 
@@ -130,12 +130,15 @@ export function bindTelegramBot(
     ) {
       return null;
     }
+    const keepsGreeting =
+      bot.sessionId !== null || (bot.reservedFor !== null && bot.reservedFor === claim.launchName);
     releaseTelegramBotOfSession(db, sessionId);
     db.prepare(
       `UPDATE telegram_bot
-       SET session_id = ?, released_at = NULL, reserved_for = NULL, reserved_at = NULL
+       SET session_id = ?, released_at = NULL, reserved_for = NULL, reserved_at = NULL,
+           greeted_at = CASE WHEN ? THEN greeted_at END
        WHERE id = ?`,
-    ).run(sessionId, bot.id);
+    ).run(sessionId, Number(keepsGreeting), bot.id);
     return telegramBotWithId(db, telegramBotId);
   });
 }
@@ -146,10 +149,19 @@ export function releaseTelegramBotOfSession(
 ): TelegramBot | null {
   const bot = telegramBotOfSession(db, sessionId);
   if (bot === null) return null;
-  db.prepare(`UPDATE telegram_bot SET session_id = NULL, released_at = ${nowSql} WHERE id = ?`).run(
-    bot.id,
-  );
+  db.prepare(
+    `UPDATE telegram_bot SET session_id = NULL, released_at = ${nowSql}, greeted_at = NULL WHERE id = ?`,
+  ).run(bot.id);
   return telegramBotWithId(db, bot.telegramBotId);
+}
+
+export function telegramBotGreeted(db: DatabaseSync, botId: number): boolean {
+  const row = db.prepare('SELECT greeted_at FROM telegram_bot WHERE id = ?').get(botId);
+  return row !== undefined && column.nullableText(row, 'greeted_at') !== null;
+}
+
+export function markTelegramBotGreeted(db: DatabaseSync, botId: number): void {
+  db.prepare(`UPDATE telegram_bot SET greeted_at = ${nowSql} WHERE id = ?`).run(botId);
 }
 
 export function countTelegramBots(db: DatabaseSync): number {

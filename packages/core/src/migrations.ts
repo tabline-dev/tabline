@@ -388,6 +388,11 @@ const migrations: readonly string[] = [
   ALTER TABLE session ADD COLUMN run_started_at TEXT;
   ALTER TABLE plan_item ADD COLUMN taken_at TEXT;
   `,
+  `
+  ALTER TABLE telegram_bot ADD COLUMN greeted_at TEXT;
+  UPDATE telegram_bot SET greeted_at = ${nowSql}
+  WHERE session_id IS NOT NULL OR reserved_for IS NOT NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;
