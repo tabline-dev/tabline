@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { sessionFilesOf } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { inDatabase, sendHook } from './hook-fixtures.ts';
-import { createSandbox, type Sandbox } from './sandbox.ts';
+import { createGitRepo, createSandbox, type Sandbox } from './sandbox.ts';
 
 function startedSession(sandbox: Sandbox): void {
   sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
@@ -318,12 +318,64 @@ describe('files a shell command creates', () => {
       'node write.js',
       () => {
         writeFile(beforeApproval);
-        pause(1500);
+        pause(3000);
         writeFile(duringCall);
       },
-      { duration_ms: 1000 },
+      { duration_ms: 200 },
     );
     expect(recordedPaths(sandbox)).toEqual([duringCall]);
+  });
+
+  it('records a file a short command wrote even when the hook after it starts late', () => {
+    const sandbox = createSandbox();
+    startedSession(sandbox);
+    const written = join(sandbox.project, 'out.txt');
+    bashRun(
+      sandbox,
+      'echo hi > out.txt',
+      () => {
+        writeFile(written);
+        pause(300);
+      },
+      { duration_ms: 5 },
+    );
+    expect(recordedPaths(sandbox)).toEqual([written]);
+  });
+
+  it('scans the git repository the command ran in when it sits inside the project', () => {
+    const sandbox = createSandbox();
+    startedSession(sandbox);
+    const nested = createGitRepo(join(sandbox.project, 'vendor', 'lib'));
+    const made = join(nested, 'src', 'made.ts');
+    bashRun(
+      sandbox,
+      'node build.js',
+      () => {
+        writeFile(made);
+      },
+      { cwd: join(nested, 'src') },
+    );
+    expect(recordedPaths(sandbox)).toEqual([made]);
+  });
+
+  it('records only the named outputs when git fails to list the changes', () => {
+    const sandbox = createSandbox();
+    startedSession(sandbox);
+    const brokenGit = join(sandbox.root, 'broken-bin');
+    writeFile(join(brokenGit, 'git'), '#!/bin/sh\nexit 1\n');
+    chmodSync(join(brokenGit, 'git'), 0o755);
+    const named = join(sandbox.project, 'named.txt');
+    bashRun(
+      sandbox,
+      'echo hi > named.txt && node other.js',
+      () => {
+        writeFile(named);
+        writeFile(join(sandbox.project, 'unnamed.txt'));
+      },
+      {},
+      { PATH: `${brokenGit}:${process.env['PATH'] ?? ''}` },
+    );
+    expect(recordedPaths(sandbox)).toEqual([named]);
   });
 
   it('leaves to another session a file it wrote with a write tool during the command', () => {

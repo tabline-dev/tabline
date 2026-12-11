@@ -1,6 +1,6 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
   attachmentsFolderOf,
@@ -92,6 +92,7 @@ const shellScanBudgetMs = 150;
 const shellScanMaxEntries = 20_000;
 const shellFilesPerRunLimit = 50;
 const fileClockToleranceMs = 20;
+const postHookLatencyAllowanceMs = 2000;
 const handoffMaxAgeSeconds = 60;
 
 const askingNotificationTypes: ReadonlySet<string> = new Set([
@@ -240,17 +241,31 @@ function shellRunStartOf(input: HookInput, db: DatabaseSync): number | null {
   const recorded = takeToolRunStart(db, input.sessionId, shellRunKeyOf(input));
   const reported = input.durationMs === null ? null : Date.now() - input.durationMs;
   if (recorded === null || reported === null) return recorded ?? reported;
-  return Math.max(recorded, reported);
+  const waitedForApproval = reported - recorded > postHookLatencyAllowanceMs;
+  return waitedForApproval ? reported - postHookLatencyAllowanceMs : recorded;
 }
 
 function scannedRootOf(input: HookInput, db: DatabaseSync): string {
+  const cwd = resolve(input.cwd);
+  const projectPath = sessionProjectPathOf(input.sessionId, db);
+  if (projectPath === null || !pathIsInsideFolder(cwd, projectPath)) return projectRootOf(cwd);
+  return nearestRepositoryTopOf(cwd, projectPath) ?? projectPath;
+}
+
+function sessionProjectPathOf(sessionId: string, db: DatabaseSync): string | null {
   try {
-    const projectPath = getProject(db, getSession(db, input.sessionId).projectId).path;
-    if (pathIsInsideFolder(resolve(input.cwd), projectPath)) return projectPath;
+    return getProject(db, getSession(db, sessionId).projectId).path;
   } catch (error) {
-    if (!(error instanceof SessionNotFound)) throw error;
+    if (error instanceof SessionNotFound) return null;
+    throw error;
   }
-  return projectRootOf(input.cwd);
+}
+
+function nearestRepositoryTopOf(folder: string, projectPath: string): string | null {
+  if (existsSync(join(folder, '.git'))) return folder;
+  if (folder === projectPath) return null;
+  const parent = dirname(folder);
+  return parent === folder ? null : nearestRepositoryTopOf(parent, projectPath);
 }
 
 function shellCommandOf(toolInput: unknown): string {

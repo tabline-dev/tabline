@@ -15,8 +15,7 @@ export interface ScanBudget {
 
 type GitListing =
   | { readonly kind: 'listed'; readonly paths: string[] }
-  | { readonly kind: 'timed out' }
-  | { readonly kind: 'not a repository' };
+  | { readonly kind: 'unavailable' };
 
 const skippedFolders: ReadonlySet<string> = new Set([
   '.git',
@@ -44,10 +43,9 @@ export function filesChangedUnder(
   sinceMs: number,
   budget: ScanBudget,
 ): ChangedFile[] {
-  const listing = gitListingOf(root, budget);
-  if (listing.kind === 'timed out') return [];
-  const candidates =
-    listing.kind === 'listed' ? listing.paths : walkedCandidatesUnder(root, home, budget);
+  const listing = existsSync(join(root, '.git')) ? gitListingOf(root, budget) : null;
+  if (listing?.kind === 'unavailable') return [];
+  const candidates = listing?.paths ?? walkedCandidatesUnder(root, home, budget);
   const changed: ChangedFile[] = [];
   for (const path of candidates.slice(0, budget.maxEntries)) {
     if (Date.now() > budget.deadlineMs) break;
@@ -68,10 +66,7 @@ function gitListingOf(root: string, budget: ScanBudget): GitListing {
       maxBuffer: gitOutputLimit,
     },
   );
-  if (listed.error !== undefined && 'code' in listed.error && listed.error.code === 'ETIMEDOUT') {
-    return { kind: 'timed out' };
-  }
-  if (listed.status !== 0) return { kind: 'not a repository' };
+  if (listed.error !== undefined || listed.status !== 0) return { kind: 'unavailable' };
   return { kind: 'listed', paths: statusPathsOf(listed.stdout, root) };
 }
 

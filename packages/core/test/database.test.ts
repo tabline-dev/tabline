@@ -67,7 +67,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutFileWrites = 'ALTER TABLE session_file DROP COLUMN written_at;';
+const withoutWrittenIndex = 'DROP INDEX session_file_by_written_at;';
+const withoutFileWrites = `${withoutWrittenIndex} ALTER TABLE session_file DROP COLUMN written_at;`;
 const withoutToolRuns = `${withoutFileWrites} DROP TABLE tool_run;`;
 const withoutBotChats = `${withoutToolRuns} ALTER TABLE telegram_bot DROP COLUMN chat_opened_at;`;
 const withoutBotGreetings = `${withoutBotChats} ALTER TABLE telegram_bot DROP COLUMN greeted_at;`;
@@ -1269,6 +1270,25 @@ describe('upgrading a database from before tool runs were timed', () => {
     expect(userVersion(after)).toBe(schemaVersion);
     expect(columnsOf(after, 'tool_run')).toEqual(columnsOf(tempDatabase(), 'tool_run'));
     expect(after.prepare('SELECT count(*) AS runs FROM tool_run').get()).toEqual({ runs: 0 });
+  });
+});
+
+describe('upgrading a database from before session files were indexed by their write', () => {
+  it('adds the index a fresh database has', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    before.exec(`${withoutWrittenIndex} PRAGMA user_version = 34;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    const indexes = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'session_file' ORDER BY name",
+        )
+        .all();
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(indexes(after)).toEqual(indexes(tempDatabase()));
+    expect(indexes(after).map((row) => row['name'])).toContain('session_file_by_written_at');
   });
 });
 

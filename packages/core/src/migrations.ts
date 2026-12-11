@@ -407,6 +407,9 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session_file ADD COLUMN written_at TEXT;
   `,
+  `
+  CREATE INDEX session_file_by_written_at ON session_file (written_at);
+  `,
 ];
 
 export const schemaVersion = migrations.length;
