@@ -2,7 +2,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
-import { sessionStates, type TelegramBot, type TelegramSessionBot } from './types.ts';
+import {
+  sessionStates,
+  type TelegramBot,
+  type TelegramBotChoice,
+  type TelegramBotHolder,
+  type TelegramSessionBot,
+} from './types.ts';
 
 export const telegramBotReservationMinutes = 30;
 export const telegramBotReleaseRestSeconds = 30;
@@ -33,6 +39,28 @@ function toTelegramBot(row: column.Row): TelegramBot {
 export function telegramBotWithId(db: DatabaseSync, telegramBotId: string): TelegramBot | null {
   const row = db.prepare('SELECT * FROM telegram_bot WHERE telegram_bot_id = ?').get(telegramBotId);
   return row === undefined ? null : toTelegramBot(row);
+}
+
+export function telegramBotWithUsername(db: DatabaseSync, username: string): TelegramBot | null {
+  const row = db.prepare('SELECT * FROM telegram_bot WHERE username = ?').get(username);
+  return row === undefined ? null : toTelegramBot(row);
+}
+
+export function recordTelegramBotName(db: DatabaseSync, botId: number, name: string): void {
+  db.prepare('UPDATE telegram_bot SET name = ? WHERE id = ?').run(name, botId);
+}
+
+const reservedNowSql = `telegram_bot.reserved_for IS NOT NULL
+  AND telegram_bot.reserved_at > ${timeAgoSql(telegramBotReservationMinutes, 'minutes')}`;
+
+export function isTelegramBotReserved(db: DatabaseSync, botId: number): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM telegram_bot WHERE id = ? AND session_id IS NULL AND ${reservedNowSql}`,
+      )
+      .get(botId) !== undefined
+  );
 }
 
 export function addTelegramBot(db: DatabaseSync, created: CreatedTelegramBot): TelegramBot {
@@ -196,4 +224,52 @@ export function listSessionTelegramBots(db: DatabaseSync): TelegramSessionBot[] 
       username: column.text(row, 'username'),
       sessionState: column.oneOf(row, 'state', sessionStates),
     }));
+}
+
+function holderOf(row: column.Row, sessionId: string): TelegramBotHolder {
+  const holderId = column.nullableText(row, 'session_id');
+  if (holderId === sessionId) return { kind: 'this-session' };
+  if (holderId !== null) {
+    return {
+      kind: 'other-session',
+      sessionId: holderId,
+      sessionTitle: column.nullableText(row, 'session_title'),
+      cardId: column.nullableInteger(row, 'card_id'),
+    };
+  }
+  return column.integer(row, 'reserved') === 1 ? { kind: 'reserved' } : { kind: 'free' };
+}
+
+export function listTelegramBotChoices(db: DatabaseSync, sessionId: string): TelegramBotChoice[] {
+  return db
+    .prepare(
+      `SELECT telegram_bot.username, telegram_bot.name, telegram_bot.session_id,
+              COALESCE(card.title, NULLIF(trim(session.title), '')) AS session_title,
+              session.card_id,
+              CASE WHEN ${reservedNowSql} THEN 1 ELSE 0 END AS reserved
+       FROM telegram_bot
+       LEFT JOIN session ON session.id = telegram_bot.session_id
+       LEFT JOIN card ON card.id = session.card_id
+       ORDER BY telegram_bot.id`,
+    )
+    .all()
+    .map((row) => ({
+      username: column.text(row, 'username'),
+      name: column.nullableText(row, 'name'),
+      holder: holderOf(row, sessionId),
+    }));
+}
+
+export function moveTelegramBotToSession(
+  db: DatabaseSync,
+  telegramBotId: string,
+  sessionId: string,
+): TelegramBot | null {
+  return inTransaction(db, () => {
+    const bot = telegramBotWithId(db, telegramBotId);
+    if (bot === null) return null;
+    if (bot.sessionId === sessionId) return bot;
+    if (bot.sessionId !== null) releaseTelegramBotOfSession(db, bot.sessionId);
+    return bindTelegramBot(db, telegramBotId, sessionId);
+  });
 }

@@ -315,10 +315,14 @@ export {
   cancelTelegramBotReservation,
   countTelegramBots,
   freeTelegramBots,
+  isTelegramBotReserved,
   listSessionTelegramBots,
+  listTelegramBotChoices,
   listTelegramBots,
   markTelegramBotChatOpened,
   markTelegramBotGreeted,
+  moveTelegramBotToSession,
+  recordTelegramBotName,
   releaseTelegramBotOfSession,
   reserveTelegramBot,
   type TelegramBotClaim,
@@ -328,6 +332,7 @@ export {
   telegramBotReleaseRestSeconds,
   telegramBotReservationMinutes,
   telegramBotWithId,
+  telegramBotWithUsername,
 } from './telegram-bots.ts';
 export { recordToolRunStart, takeToolRunStart } from './tool-runs.ts';
 export {

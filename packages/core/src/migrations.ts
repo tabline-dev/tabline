@@ -410,6 +410,9 @@ const migrations: readonly string[] = [
   `
   CREATE INDEX session_file_by_written_at ON session_file (written_at);
   `,
+  `
+  ALTER TABLE telegram_bot ADD COLUMN name TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

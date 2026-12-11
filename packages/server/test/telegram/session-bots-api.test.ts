@@ -18,15 +18,19 @@ import {
   getSession,
   markTelegramBotGreeted,
   recordSession,
+  recordTelegramBotName,
+  reserveTelegramBot,
   telegramBotChatOpened,
   telegramBotGreeted,
   telegramBotOfSession,
+  telegramBotWithId,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { writeTelegramAccount } from '../../src/telegram/account-file.ts';
 import { telegramChannel } from '../../src/telegram/telegram-channel.ts';
 import { tmuxAvailable } from '../../src/tmux.ts';
 import { startTestServer, tempHome } from '../harness.ts';
+import { boardBehindRelay, pairDevice, remoteFetch } from '../paired-device-harness.ts';
 import { claudeEntry, testProcesses } from '../process-harness.ts';
 import { tempFolder } from '../temp-folder.ts';
 import { fakeClaude, privateTmux, waitFor } from '../tmux-harness.ts';
@@ -868,5 +872,253 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
         })
       ).status,
     ).toBe(400);
+  });
+});
+
+const otherSessionId = '1b2c3d4e-1b2c-4d3e-9b2c-3d4e1b2c3d4e';
+
+function poolBot(board: Board, username: string, number: number, name: string) {
+  const telegramBotId = String(6_100_000_000 + number);
+  const token = `${telegramBotId}:${'C'.repeat(34)}${String(number % 10)}`;
+  board.botFather.bots.set(username, {
+    botId: telegramBotId,
+    token,
+    name,
+    description: '',
+    about: '',
+    userpic: null,
+    commands: [],
+  });
+  const bot = addTelegramBot(board.server.seed, { telegramBotId, username, token });
+  recordTelegramBotName(board.server.seed, bot.id, name);
+  return bot;
+}
+
+async function otherSessionOnCard(board: Board) {
+  const card = await board.server.api('POST', '/api/cards', {
+    projectId: board.projectId,
+    title: 'Write docs',
+  });
+  const otherCardId = (card.body as { card: { id: number } }).card.id;
+  recordSession(board.server.seed, {
+    id: otherSessionId,
+    projectId: board.projectId,
+    tmuxTarget: null,
+    tmuxSocket: null,
+    tmuxServerPid: null,
+    cardIdHint: otherCardId,
+    claudePid: null,
+    claudeArgs: ['--model', 'sonnet', '--channels', telegramChannel],
+  });
+  return otherCardId;
+}
+
+describe.skipIf(!tmuxAvailable())('choosing the bot of a session', () => {
+  it('lists every bot with its name and who holds it', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const otherCardId = await otherSessionOnCard(board);
+    const own = poolBot(board, 'trk_own_bot', 1, 'Fix login');
+    const held = poolBot(board, 'trk_held_bot', 2, 'Write docs');
+    const reserved = poolBot(board, 'trk_reserved_bot', 3, 'Starting');
+    poolBot(board, 'trk_free_bot', 4, 'Claude Code session');
+    bindTelegramBot(board.server.seed, own.telegramBotId, sessionId);
+    bindTelegramBot(board.server.seed, held.telegramBotId, otherSessionId);
+    reserveTelegramBot(board.server.seed, reserved.id, 'trk-starting');
+    const response = await board.server.api('GET', `${telegramPath}/bots`);
+    expect(response.status).toBe(200);
+    const { bots } = response.body as { bots: readonly { username: string }[] };
+    expect(bots.filter((bot) => !spareUsernamePattern.test(bot.username))).toEqual([
+      { username: 'trk_own_bot', name: 'Fix login', holder: { kind: 'this-session' } },
+      {
+        username: 'trk_held_bot',
+        name: 'Write docs',
+        holder: {
+          kind: 'other-session',
+          sessionId: otherSessionId,
+          sessionTitle: 'Write docs',
+          cardId: otherCardId,
+        },
+      },
+      { username: 'trk_reserved_bot', name: 'Starting', holder: { kind: 'reserved' } },
+      { username: 'trk_free_bot', name: 'Claude Code session', holder: { kind: 'free' } },
+    ]);
+  });
+
+  it('switches to a free bot by freeing the old one, binding the new one and restarting', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus', '--channels', telegramChannel], claudePid);
+    const old = poolBot(board, 'trk_old_bot', 1, 'Fix login');
+    const chosen = poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
+    bindTelegramBot(board.server.seed, old.telegramBotId, sessionId);
+    const response = await board.server.api('POST', `${telegramPath}/bot`, {
+      username: 'trk_chosen_bot',
+    });
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({ sessionId });
+    expect(board.processes.terminated).toEqual([claudePid]);
+    expect(telegramBotOfSession(board.server.seed, sessionId)?.username).toBe('trk_chosen_bot');
+    expect(telegramBotWithId(board.server.seed, old.telegramBotId)?.sessionId).toBeNull();
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', chosen.telegramBotId));
+    expect(args).toBe(`--resume ${sessionId} --model opus --channels ${telegramChannel}`);
+    await waitFor(() => board.sent.some((message) => message.token === chosen.token));
+    expect(board.sent.find((message) => message.token === chosen.token)?.text).toContain(
+      'Ready. Connected to session “Fix login”.',
+    );
+    await waitFor(() => board.botFather.bots.get('trk_chosen_bot')?.name === 'Fix login');
+  });
+
+  it('gives a session without a bot the chosen one and restarts it with the channel', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus'], claudePid);
+    const chosen = poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
+    const response = await board.server.api('POST', `${telegramPath}/bot`, {
+      username: 'trk_chosen_bot',
+    });
+    expect(response.status).toBe(201);
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe(join(board.home, 'telegram', 'bots', chosen.telegramBotId));
+    expect(args).toBe(`--resume ${sessionId} --model opus --channels ${telegramChannel}`);
+  });
+
+  it('moves a bot from another session, which keeps no bot and drops the channel', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    await otherSessionOnCard(board);
+    const old = poolBot(board, 'trk_old_bot', 1, 'Fix login');
+    const moved = poolBot(board, 'trk_moved_bot', 2, 'Write docs');
+    bindTelegramBot(board.server.seed, old.telegramBotId, sessionId);
+    bindTelegramBot(board.server.seed, moved.telegramBotId, otherSessionId);
+    markTelegramBotGreeted(board.server.seed, moved.id);
+    const response = await board.server.api('POST', `${telegramPath}/bot`, {
+      username: 'trk_moved_bot',
+    });
+    expect(response.status).toBe(201);
+    expect(telegramBotOfSession(board.server.seed, sessionId)?.username).toBe('trk_moved_bot');
+    expect(telegramBotOfSession(board.server.seed, otherSessionId)).toBeNull();
+    expect(telegramBotWithId(board.server.seed, old.telegramBotId)?.sessionId).toBeNull();
+    expect(getSession(board.server.seed, otherSessionId).claudeArgs).toEqual(['--model', 'sonnet']);
+    expect((await board.launchSeen()).stateDir).toBe(
+      join(board.home, 'telegram', 'bots', moved.telegramBotId),
+    );
+    await waitFor(() => board.sent.some((message) => message.token === moved.token));
+  });
+
+  it('leaves the session alone when the chosen bot is already its bot', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const own = poolBot(board, 'trk_own_bot', 1, 'Fix login');
+    bindTelegramBot(board.server.seed, own.telegramBotId, sessionId);
+    expect(
+      await board.server.api('POST', `${telegramPath}/bot`, { username: 'trk_own_bot' }),
+    ).toEqual({ status: 200, body: { sessionId, unchanged: true } });
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('switches once when the same bot is chosen twice at the same time', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const old = poolBot(board, 'trk_old_bot', 1, 'Fix login');
+    poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
+    bindTelegramBot(board.server.seed, old.telegramBotId, sessionId);
+    const choose = () =>
+      board.server.api('POST', `${telegramPath}/bot`, { username: 'trk_chosen_bot' });
+    const statuses = (await Promise.all([choose(), choose()])).map((response) => response.status);
+    expect(statuses.sort()).toEqual([200, 201]);
+    expect(board.processes.terminated).toEqual([claudePid]);
+  });
+
+  it('refuses a reserved bot, an unknown bot and a malformed name without restarting', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    const reserved = poolBot(board, 'trk_reserved_bot', 3, 'Starting');
+    reserveTelegramBot(board.server.seed, reserved.id, 'trk-starting');
+    expect(
+      await board.server.api('POST', `${telegramPath}/bot`, { username: 'trk_reserved_bot' }),
+    ).toEqual({
+      status: 409,
+      body: { error: '@trk_reserved_bot is being given to a session that is starting' },
+    });
+    expect(
+      (await board.server.api('POST', `${telegramPath}/bot`, { username: 'trk_missing_bot' }))
+        .status,
+    ).toBe(404);
+    expect(
+      (await board.server.api('POST', `${telegramPath}/bot`, { username: 'not a bot' })).status,
+    ).toBe(400);
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('refuses to choose a bot for a session that uses the default Telegram folder', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    poolBot(board, 'trk_chosen_bot', 2, 'Claude Code session');
+    expect(
+      await board.server.api('POST', `${telegramPath}/bot`, { username: 'trk_chosen_bot' }),
+    ).toEqual({ status: 409, body: { error: 'The session uses your own Telegram bot' } });
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('creates a new free bot through BotFather', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel], claudePid);
+    await waitFor(() => countTelegramBots(board.server.seed) === 1);
+    const response = await board.server.api('POST', `${telegramPath}/bots`, {});
+    expect(response.status).toBe(201);
+    const { bot } = response.body as { bot: { username: string } };
+    expect(response.body).toEqual({
+      bot: { username: bot.username, name: 'Claude Code session', holder: { kind: 'free' } },
+    });
+    expect(countTelegramBots(board.server.seed)).toBe(2);
+    expect(board.botFather.bots.has(bot.username)).toBe(true);
+  });
+
+  it('says why no new bot was made when BotFather allows no more', async () => {
+    const botFather = fakeBotFather();
+    botFather.botLimit = 0;
+    const board = await boardWithBots({ botFather });
+    sessionOnCard(board, [], claudePid);
+    expect(await board.server.api('POST', `${telegramPath}/bots`, {})).toEqual({
+      status: 409,
+      body: { error: 'The Telegram account already has as many bots as BotFather allows' },
+    });
+  });
+});
+
+const spareUsernamePattern = /^trk_[0-9a-f]{8}_bot$/;
+
+describe('choosing the bot of a session from a paired device', () => {
+  it('lets a device with full access list bots and refuses a limited device', async () => {
+    const paired = await boardBehindRelay();
+    const project = await paired.board.api('POST', '/api/projects', {
+      path: tempFolder('trk-bots-project-'),
+    });
+    recordSession(paired.board.seed, {
+      id: sessionId,
+      projectId: (project.body as { id: number }).id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+      claudeArgs: [],
+    });
+    const full = await pairDevice(paired, 'Laptop');
+    const limited = await pairDevice(paired, 'Phone', {
+      permissions: {
+        access: 'limited',
+        sees: 'selected',
+        selectedSessionIds: [sessionId],
+        canCreateSessions: false,
+        allowedFolders: [],
+        sessionLimit: null,
+      },
+    });
+    expect((await remoteFetch(paired.relay, `${telegramPath}/bots`, full)).status).toBe(200);
+    expect((await remoteFetch(paired.relay, `${telegramPath}/bots`, limited)).status).toBe(403);
+    const post = (path: string, body: unknown) =>
+      remoteFetch(paired.relay, path, limited, { method: 'POST', body: JSON.stringify(body) });
+    expect((await post(`${telegramPath}/bot`, { username: 'trk_chosen_bot' })).status).toBe(403);
+    expect((await post(`${telegramPath}/bots`, {})).status).toBe(403);
   });
 });

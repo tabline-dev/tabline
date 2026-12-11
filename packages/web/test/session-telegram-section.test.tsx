@@ -9,6 +9,9 @@ const client = vi.hoisted(() => ({
   connectSessionTelegram: vi.fn(),
   disconnectSessionTelegram: vi.fn(),
   saveSessionTelegramInstructions: vi.fn(),
+  listSessionTelegramBots: vi.fn(),
+  createSessionTelegramBot: vi.fn(),
+  chooseSessionTelegramBot: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -201,5 +204,43 @@ describe('SessionTelegramSection', () => {
       await screen.findByRole('switch', { name: 'Use the default', checked: true }),
     ).toBeDefined();
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
+  });
+
+  it('offers to change the bot of a session in a dialog listing the bots', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    client.listSessionTelegramBots.mockResolvedValue({
+      bots: [{ username: 'trk_00000001_bot', name: 'Fix login', holder: { kind: 'this-session' } }],
+    });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change bot' }));
+    const dialog = screen.getByRole('dialog', { name: 'Choose a bot' });
+    expect(await within(dialog).findByText('This session')).toBeDefined();
+    expect(client.listSessionTelegramBots).toHaveBeenCalledWith('s1');
+  });
+
+  it('offers to choose a bot when the session has none', async () => {
+    sessionHas({});
+    client.listSessionTelegramBots.mockResolvedValue({ bots: [] });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Choose bot' }));
+    expect(screen.getByRole('dialog', { name: 'Choose a bot' })).toBeDefined();
+  });
+
+  it('shows the new bot after switching', async () => {
+    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    client.listSessionTelegramBots.mockResolvedValue({
+      bots: [
+        { username: 'trk_00000001_bot', name: 'Fix login', holder: { kind: 'this-session' } },
+        { username: 'trk_00000002_bot', name: 'Claude Code session', holder: { kind: 'free' } },
+      ],
+    });
+    client.chooseSessionTelegramBot.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    render(<SessionTelegramSection sessionId="s1" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Change bot' }));
+    await userEvent.click(await screen.findByRole('button', { name: /@trk_00000002_bot/ }));
+    sessionHas({ bot: { username: 'trk_00000002_bot' } });
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(await screen.findByRole('link', { name: '@trk_00000002_bot' })).toBeDefined();
+    expect(screen.queryByRole('dialog', { name: 'Choose a bot' })).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import {
   getLaunchProfile,
   getProject,
   getSession,
+  isTelegramBotReserved,
   isTracked,
   type LaunchProfile,
   launchProfileOfSession,
@@ -21,6 +22,7 @@ import {
   setTelegramDeclined,
   type TelegramBot,
   telegramBotOfSession,
+  telegramBotWithUsername,
   telegramDeclined,
   tmuxSocketsInUse,
   undoMachineAdoption,
@@ -41,6 +43,7 @@ import type { BotStageReport } from './telegram/bot-pool.ts';
 import {
   botDisplayNameOf,
   botDisplayNameOfSession,
+  moveBotToSession,
   releaseSessionBot,
 } from './telegram/session-bot.ts';
 import { hasTelegramChannel, withTelegramChannel } from './telegram/telegram-channel.ts';
@@ -467,6 +470,40 @@ export function disconnectTelegram(context: RouteContext, sessionId: string): Pr
     setTelegramDeclined(context.db, sessionId, true);
     const session = getSession(context.db, sessionId);
     return await launchResumed(context, session, session.cardId);
+  });
+}
+
+export function chooseTelegramBot(
+  context: RouteContext,
+  sessionId: string,
+  username: string,
+): Promise<RouteResult> {
+  requireTmux(context.env);
+  refuseTourSession(context.db, sessionId);
+  return context.launches.hold(sessionKey(sessionId), async () => {
+    const chosen = telegramBotWithUsername(context.db, username);
+    if (chosen === null) throw new HttpError(404, `The board has no bot @${username}`);
+    const current = telegramBotOfSession(context.db, sessionId);
+    if (current?.id === chosen.id) return ok({ sessionId, unchanged: true });
+    if (isTelegramBotReserved(context.db, chosen.id)) {
+      throw new HttpError(409, `@${username} is being given to a session that is starting`);
+    }
+    const found = await copiesOf(context, sessionId);
+    const { session, claudeArgs } = launchFactsOf(context, found);
+    if (claudeArgs === null) throw new HttpError(409, unreadableArgsRefusal);
+    if (current === null && hasTelegramChannelAtLaunch(context, session.id, claudeArgs)) {
+      throw new HttpError(409, 'The session uses your own Telegram bot');
+    }
+    if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
+    requireLaunchCommand(context, session.id);
+    await stopOriginals(context, originalsOf(found));
+    const bound = moveBotToSession(context.db, chosen.telegramBotId, session.id);
+    if (bound === null) throw new HttpError(404, `The board has no bot @${username}`);
+    setTelegramDeclined(context.db, session.id, false);
+    await context.bots.openChatOf(bound);
+    context.profileUpdater.queueBot(bound);
+    context.bots.keepSpare();
+    return await launchResumed(context, getSession(context.db, session.id), session.cardId);
   });
 }
 

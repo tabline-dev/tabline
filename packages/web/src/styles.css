@@ -6285,6 +6285,114 @@ button.compose-send-outline:focus-visible {
   white-space: nowrap;
 }
 
+.session-bot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bot-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bot-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "username holder"
+    "name holder";
+  column-gap: 12px;
+  row-gap: 2px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.bot-choice:not(:disabled):hover,
+.bot-choice:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+
+.bot-choice[aria-current="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.bot-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.bot-choice-username {
+  grid-area: username;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-choice-name {
+  grid-area: name;
+  min-height: 1lh;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-choice-holder {
+  grid-area: holder;
+  max-width: 22rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.bot-choice-this-session .bot-choice-holder,
+.bot-choice-free .bot-choice-holder {
+  color: var(--accent);
+}
+
+.bot-picker-actions {
+  justify-content: space-between;
+}
+
+.bot-switch-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bot-switch-confirm p {
+  margin: 0;
+}
+
+.bot-switch-question {
+  font-weight: 600;
+}
+
+@media (max-width: 599px) {
+  .bot-choice {
+    min-height: 56px;
+  }
+
+  .bot-choice-holder {
+    max-width: 10rem;
+  }
+}
+
 .session-row-hint {
   color: var(--muted);
   font-size: 0.8125rem;
@@ -7441,6 +7549,10 @@ button.compose-send-outline:focus-visible {
 
   .session-settings-popup.sheet .sheet-bar {
     margin: 0 -16px;
+  }
+
+  .picker.bot-picker > .sheet-bar {
+    margin: 0;
   }
 
   .session-settings-popup.sheet .session-icon-header {

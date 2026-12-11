@@ -8,6 +8,7 @@ import {
   botProfileParts,
   listTelegramBots,
   recordAppliedProfileHash,
+  recordTelegramBotName,
   type TelegramBot,
   TelegramSignedOut,
   telegramBotProfile,
@@ -70,6 +71,16 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
     return desired !== null && desired.hash !== appliedProfileHashes(db, bot.id)[part];
   };
 
+  const recordAppliedName = (bot: TelegramBot) => {
+    const sessionName = bot.sessionId === null ? null : options.sessionNameOf(bot.sessionId);
+    if (sessionName === null) return;
+    recordTelegramBotName(
+      db,
+      bot.id,
+      renderBotName(telegramBotProfile(db).nameTemplate, sessionName),
+    );
+  };
+
   const botWithId = (botId: number) => listTelegramBots(db).find((bot) => bot.id === botId) ?? null;
 
   const applyNext = async (): Promise<'next' | 'wait' | 'stop'> => {
@@ -84,6 +95,7 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
     try {
       await options.run((botFather: BotFather) => desired.apply(botFather, bot.username));
       recordAppliedProfileHash(db, bot.id, item.part, desired.hash);
+      if (item.part === 'name') recordAppliedName(bot);
       pending.delete(key);
       failures.delete(bot.id);
       return 'next';
@@ -199,12 +211,14 @@ export function profileHooksOf(db: DatabaseSync, updater: () => ProfileUpdater):
     nameFor: (displayName) => renderBotName(telegramBotProfile(db).nameTemplate, displayName),
     isNamed: (bot, name) => appliedProfileHashes(db, bot.id).name === hashOf(name),
     onCreated: (bot, name) => {
+      recordTelegramBotName(db, bot.id, name);
       for (const [part, hash] of Object.entries(hashesOfNewBot(name))) {
         recordAppliedProfileHash(db, bot.id, part as BotProfilePart, hash);
       }
     },
     onNamed: (bot, name) => {
       recordAppliedProfileHash(db, bot.id, 'name', hashOf(name));
+      recordTelegramBotName(db, bot.id, name);
     },
     onGiven: (bot) => {
       updater().queueBot(bot, partsAfterName);

@@ -6,6 +6,7 @@ import {
   getProject,
   getSession,
   inTransaction,
+  moveTelegramBotToSession,
   releaseTelegramBotOfSession,
   replaceClaudeArgs,
   type Session,
@@ -50,6 +51,21 @@ export function bindLaunchedBot(
     const bound = bindTelegramBot(db, telegramBotId, sessionId, { predecessorId, launchName });
     if (bound !== null && predecessorId !== null) dropTelegramChannel(db, predecessorId);
     return bound;
+  });
+}
+
+export function moveBotToSession(
+  db: DatabaseSync,
+  telegramBotId: string,
+  sessionId: string,
+): TelegramBot | null {
+  return inTransaction(db, () => {
+    const holderId = telegramBotWithId(db, telegramBotId)?.sessionId ?? null;
+    const moved = moveTelegramBotToSession(db, telegramBotId, sessionId);
+    if (moved !== null && holderId !== null && holderId !== sessionId) {
+      dropTelegramChannel(db, holderId);
+    }
+    return moved;
   });
 }
 

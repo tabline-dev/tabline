@@ -1,14 +1,17 @@
 import {
   defaultTelegramInstructions,
+  getSession,
+  listTelegramBotChoices,
   sessionTelegramInstructions,
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
   telegramBotOfSession,
 } from '@tracker/core';
-import { sessionIdParam } from '../fields.ts';
+import { requiredText, sessionIdParam } from '../fields.ts';
 import { HttpError, type JsonObject } from '../http-json.ts';
-import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
+import { created, ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
 import {
+  chooseTelegramBot,
   connectTelegram,
   disconnectTelegram,
   hasTelegramChannelAtLaunch,
@@ -16,6 +19,7 @@ import {
 } from '../session-launch.ts';
 
 const instructionsLengthLimit = 2000;
+const botUsernamePattern = /^[A-Za-z][A-Za-z0-9_]{3,31}$/;
 
 const sessionTelegramRoute = (suffix: string) =>
   new RegExp(`^/api/sessions/([^/]+)/telegram${suffix}$`);
@@ -37,6 +41,28 @@ function instructionsOf(body: JsonObject, nullable: boolean): string | null {
     );
   }
   return value;
+}
+
+function botUsernameOf(body: JsonObject): string {
+  const username = requiredText(body, 'username').replace(/^@/, '');
+  if (!botUsernamePattern.test(username)) {
+    throw new HttpError(400, 'username must be the username of a Telegram bot');
+  }
+  return username;
+}
+
+function sessionBots(context: RouteContext, sessionId: string): RouteResult {
+  getSession(context.db, sessionId);
+  return ok({ bots: listTelegramBotChoices(context.db, sessionId) });
+}
+
+async function createSessionBot(context: RouteContext, sessionId: string): Promise<RouteResult> {
+  getSession(context.db, sessionId);
+  const bot = await context.bots.createSpare();
+  const choice = listTelegramBotChoices(context.db, sessionId).find(
+    (listed) => listed.username === bot.username,
+  );
+  return created({ bot: choice });
 }
 
 async function sessionTelegram(context: RouteContext, sessionId: string): Promise<RouteResult> {
@@ -90,6 +116,28 @@ export const sessionTelegramRoutes: readonly Route[] = [
       setSessionTelegramInstructions(context.db, sessionId, instructionsOf(context.body, true));
       return await sessionTelegram(context, sessionId);
     },
+  },
+  {
+    method: 'GET',
+    pattern: sessionTelegramRoute('/bots'),
+    changesData: false,
+    access: 'full-access',
+    handle: (context) => sessionBots(context, sessionOf(context)),
+  },
+  {
+    method: 'POST',
+    pattern: sessionTelegramRoute('/bots'),
+    changesData: false,
+    access: 'full-access',
+    handle: (context) => createSessionBot(context, sessionOf(context)),
+  },
+  {
+    method: 'POST',
+    pattern: sessionTelegramRoute('/bot'),
+    changesData: true,
+    access: 'full-access',
+    handle: (context) =>
+      chooseTelegramBot(context, sessionOf(context), botUsernameOf(context.body)),
   },
   {
     method: 'POST',

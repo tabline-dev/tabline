@@ -136,7 +136,7 @@ describe('the look of session settings', () => {
     expect(dialog.querySelector('input[type="checkbox"]')).toBeNull();
   });
 
-  it('lays out the choices of a block as rows with the label left and the control right', async () => {
+  it('lays out the choices of a block as rows with the label left and the control right, and the bot buttons under the bot', async () => {
     const dialog = await openFullSettings();
     const radios = within(dialog).getAllByRole('radio');
     expect(radios).toHaveLength(3);
@@ -149,7 +149,9 @@ describe('the look of session settings', () => {
     expect(profile.closest('.session-row')?.lastElementChild).toBe(profile);
     const bot = within(dialog).getByRole('link', { name: '@trk_00000001_bot' });
     const disconnect = within(dialog).getByRole('button', { name: 'Disconnect bot' });
-    expect(bot.closest('.session-row')).toBe(disconnect.closest('.session-row'));
+    const actions = disconnect.closest('.session-bot-actions');
+    expect(bot.closest('.session-row')?.nextElementSibling).toBe(actions);
+    expect(within(dialog).getByRole('button', { name: 'Change bot' }).parentElement).toBe(actions);
     const icon = within(dialog).getByRole('button', { name: 'Change icon' });
     expect(icon.closest('.session-row')?.lastElementChild).toBe(icon);
   });

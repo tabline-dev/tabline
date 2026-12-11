@@ -528,6 +528,27 @@ export interface TelegramBot {
   readonly releasedAt: string | null;
 }
 
+export type TelegramBotHolder =
+  | { readonly kind: 'this-session' }
+  | {
+      readonly kind: 'other-session';
+      readonly sessionId: string;
+      readonly sessionTitle: string | null;
+      readonly cardId: number | null;
+    }
+  | { readonly kind: 'reserved' }
+  | { readonly kind: 'free' };
+
+export interface TelegramBotChoice {
+  readonly username: string;
+  readonly name: string | null;
+  readonly holder: TelegramBotHolder;
+}
+
+export interface SessionTelegramBots {
+  readonly bots: readonly TelegramBotChoice[];
+}
+
 export interface SessionTelegram {
   readonly bot: { readonly username: string } | null;
   readonly ownBot: boolean;

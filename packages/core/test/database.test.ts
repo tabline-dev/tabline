@@ -67,7 +67,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutWrittenIndex = 'DROP INDEX session_file_by_written_at;';
+const withoutBotNames = 'ALTER TABLE telegram_bot DROP COLUMN name;';
+const withoutWrittenIndex = `${withoutBotNames} DROP INDEX session_file_by_written_at;`;
 const withoutFileWrites = `${withoutWrittenIndex} ALTER TABLE session_file DROP COLUMN written_at;`;
 const withoutToolRuns = `${withoutFileWrites} DROP TABLE tool_run;`;
 const withoutBotChats = `${withoutToolRuns} ALTER TABLE telegram_bot DROP COLUMN chat_opened_at;`;
@@ -1289,6 +1290,22 @@ describe('upgrading a database from before session files were indexed by their w
     expect(userVersion(after)).toBe(schemaVersion);
     expect(indexes(after)).toEqual(indexes(tempDatabase()));
     expect(indexes(after).map((row) => row['name'])).toContain('session_file_by_written_at');
+  });
+});
+
+describe('upgrading a database from before bots kept their names', () => {
+  it('keeps every bot with no known name and matches a fresh table', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    addTelegramBot(before, { telegramBotId: '7000000001', username: 'a', token: 't' });
+    before.exec(`${withoutBotNames} PRAGMA user_version = 35;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(columnsOf(after, 'telegram_bot')).toEqual(columnsOf(tempDatabase(), 'telegram_bot'));
+    expect(after.prepare('SELECT username, name FROM telegram_bot').all()).toEqual([
+      { username: 'a', name: null },
+    ]);
   });
 });
 

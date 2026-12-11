@@ -94,6 +94,8 @@ export interface BotPool {
   ) => Promise<BotGiving>;
   readonly giveToSession: (sessionId: string, displayName: string) => Promise<BotGiving>;
   readonly cancelReservation: (bot: TelegramBot) => void;
+  readonly createSpare: () => Promise<TelegramBot>;
+  readonly openChatOf: (bot: TelegramBot) => Promise<void>;
   readonly isReady: () => boolean;
   readonly runBotFather: UrgentBotFatherWork;
   readonly busyUntil: () => number | null;
@@ -274,6 +276,14 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     });
   };
 
+  const createSpare = async () => {
+    while (creation !== null) await creation.created.catch(() => undefined);
+    if (closed || options.account() === null) throw new TelegramSignedOut();
+    const blocked = blockingError();
+    if (blocked !== null) throw blocked instanceof Error ? blocked : new BotLimitReached();
+    return await startCreation(spareBotName).created;
+  };
+
   const runBotFather = <T>(
     work: (botFather: BotFather) => Promise<T>,
     urgency: Urgency = 'in-turn',
@@ -357,6 +367,8 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     cancelReservation: (bot) => {
       cancelTelegramBotReservation(db, bot.id);
     },
+    createSpare,
+    openChatOf: openChat,
     isReady: () => options.account() !== null,
     runBotFather,
     busyUntil,

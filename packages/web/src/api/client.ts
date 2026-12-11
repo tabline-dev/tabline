@@ -33,10 +33,12 @@ import type {
   SessionProxy,
   SessionSummary,
   SessionTelegram,
+  SessionTelegramBots,
   Space,
   SpaceFolderCheck,
   SshKeyList,
   StaleSessionsRestart,
+  TelegramBotChoice,
   TelegramBotProfile,
   TelegramStatus,
   TourState,
@@ -361,6 +363,32 @@ export function connectSessionTelegram(sessionId: string): Promise<Launched> {
 
 export function disconnectSessionTelegram(sessionId: string): Promise<Launched> {
   return restartForTelegram(sessionId, 'disconnect');
+}
+
+export function listSessionTelegramBots(sessionId: string): Promise<SessionTelegramBots> {
+  return request('GET', `${sessionTelegramPath(sessionId)}/bots`) as Promise<SessionTelegramBots>;
+}
+
+export async function createSessionTelegramBot(sessionId: string): Promise<TelegramBotChoice> {
+  const { bot } = (await request('POST', `${sessionTelegramPath(sessionId)}/bots`, {})) as {
+    readonly bot: TelegramBotChoice;
+  };
+  return bot;
+}
+
+export type ChosenTelegramBot = Launched | { readonly sessionId: string; readonly unchanged: true };
+
+export async function chooseSessionTelegramBot(
+  sessionId: string,
+  username: string,
+): Promise<ChosenTelegramBot> {
+  const chosen = (await request('POST', `${sessionTelegramPath(sessionId)}/bot`, {
+    username,
+  })) as ChosenTelegramBot;
+  if ('unchanged' in chosen) return chosen;
+  if (chosen.telegramNotice !== undefined) announceLaunchNotice(chosen.telegramNotice);
+  announceRelaunch(sessionId);
+  return chosen;
 }
 
 export function getBoardProxy(): Promise<BoardProxy> {

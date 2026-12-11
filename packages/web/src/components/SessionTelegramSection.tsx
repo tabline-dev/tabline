@@ -11,6 +11,7 @@ import { messageOf, useAction } from '../api/use-action.ts';
 import { remoteHashOf } from '../workbench/view.ts';
 import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
+import { TelegramBotPicker } from './TelegramBotPicker.tsx';
 
 export const instructionsTakeEffect = 'Takes effect the next time the session starts.';
 export const ownBotLine = 'Uses your own Telegram bot (~/.claude/channels/telegram)';
@@ -109,6 +110,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   };
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Restart | null>(null);
+  const [choosingBot, setChoosingBot] = useState(false);
   const restart = useAction();
   useEffect(() => {
     let current = true;
@@ -161,6 +163,13 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     });
   };
   const offersButton = bot !== null || telegram.connectable;
+  const offersChoice = signedIn && offersButton;
+  const showSwitchedBot = () => {
+    setChoosingBot(false);
+    restart.perform(async () => {
+      setTelegram(await getSessionTelegram(sessionId));
+    });
+  };
   return (
     <SessionSettingsSection title="Telegram">
       {!signedIn && <SignInForBots />}
@@ -180,8 +189,21 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
             </a>
           )
         }
-      >
-        {offersButton && (
+      />
+      {offersButton && (
+        <div className="session-bot-actions">
+          {offersChoice && (
+            <button
+              type="button"
+              disabled={restart.pending || confirming !== null}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setChoosingBot(true);
+              }}
+            >
+              {bot === null ? 'Choose bot' : 'Change bot'}
+            </button>
+          )}
           <button
             type="button"
             disabled={restart.pending || confirming !== null}
@@ -191,8 +213,8 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
           >
             {bot === null ? 'Connect bot' : 'Disconnect bot'}
           </button>
-        )}
-      </SessionRow>
+        </div>
+      )}
       {confirming !== null && (
         <fieldset className="session-settings-confirm">
           <legend className="session-settings-heading">
@@ -215,6 +237,16 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
             Cancel
           </button>
         </fieldset>
+      )}
+      {choosingBot && (
+        <TelegramBotPicker
+          sessionId={sessionId}
+          outsideBoard={telegram.outsideBoard}
+          onClose={() => {
+            setChoosingBot(false);
+          }}
+          onSwitched={showSwitchedBot}
+        />
       )}
       {restart.error !== null && (
         <p role="alert" className="error">
