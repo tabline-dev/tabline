@@ -6373,6 +6373,10 @@ button.compose-send-outline:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
 }
 
 .bot-switch-confirm p {

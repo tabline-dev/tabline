@@ -1,5 +1,5 @@
 import type { TelegramBotChoice, TelegramBotHolder } from '@tracker/core/types';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, SyntheticEvent } from 'react';
 import { useEffect, useId, useState } from 'react';
 import {
   chooseSessionTelegramBot,
@@ -14,6 +14,7 @@ import { SheetBar } from './SheetBar.tsx';
 export const botPickerTitle = 'Choose a bot';
 export const switchRestartLine = 'The session restarts to switch bots.';
 export const switchMoveInLine = 'The session restarts in the board to switch bots.';
+export const reservedReason = 'Reserved for a session that is starting';
 
 export interface TelegramBotPickerProps {
   readonly sessionId: string;
@@ -43,6 +44,18 @@ export function holderLabelOf(holder: TelegramBotHolder): string {
   }
 }
 
+function holderSessionIdOf(sessionId: string, holder: TelegramBotHolder): string | null {
+  switch (holder.kind) {
+    case 'this-session':
+      return sessionId;
+    case 'other-session':
+      return holder.sessionId;
+    case 'reserved':
+    case 'free':
+      return null;
+  }
+}
+
 function BotRow({
   bot,
   disabled,
@@ -52,7 +65,9 @@ function BotRow({
   readonly disabled: boolean;
   readonly onChoose: (bot: TelegramBotChoice) => void;
 }) {
+  const reasonId = useId();
   const current = bot.holder.kind === 'this-session';
+  const reserved = bot.holder.kind === 'reserved';
   return (
     <li>
       <button
@@ -60,14 +75,22 @@ function BotRow({
         className={`bot-choice bot-choice-${bot.holder.kind}`}
         data-username={bot.username}
         aria-current={current ? 'true' : undefined}
-        disabled={disabled || bot.holder.kind === 'reserved'}
+        aria-disabled={reserved ? 'true' : undefined}
+        aria-describedby={reserved ? reasonId : undefined}
+        title={reserved ? reservedReason : undefined}
+        disabled={disabled}
         onClick={() => {
-          onChoose(bot);
+          if (!reserved) onChoose(bot);
         }}
       >
         <span className="bot-choice-username">@{bot.username}</span>
         <span className="bot-choice-name">{bot.name ?? ''}</span>
         <span className="bot-choice-holder">{holderLabelOf(bot.holder)}</span>
+        {reserved && (
+          <span id={reasonId} className="visually-hidden">
+            {reservedReason}
+          </span>
+        )}
       </button>
     </li>
   );
@@ -86,36 +109,36 @@ function SwitchConfirmation({
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }) {
+  const questionId = useId();
+  const detailId = useId();
   const { holder } = bot;
+  const moving = holder.kind === 'other-session';
   const restartLine = outsideBoard ? switchMoveInLine : switchRestartLine;
   return (
-    <div className="bot-switch-confirm">
-      {holder.kind === 'other-session' ? (
-        <>
-          <p className="bot-switch-question">
-            Move @{bot.username} from {quotedTitleOf(holder.sessionTitle)} to this session?
-          </p>
-          <p>
-            {quotedTitleOf(holder.sessionTitle)} will have no bot until it restarts. If it is
-            running, it keeps working without Telegram until then.{' '}
-            {outsideBoard ? 'This session restarts in the board.' : 'This session restarts.'}
-          </p>
-        </>
-      ) : (
-        <>
-          <p className="bot-switch-question">Switch to @{bot.username}?</p>
-          <p>{restartLine}</p>
-        </>
-      )}
+    <fieldset
+      className="bot-switch-confirm"
+      aria-labelledby={questionId}
+      aria-describedby={detailId}
+    >
+      <p id={questionId} className="bot-switch-question">
+        {moving
+          ? `Move @${bot.username} from ${quotedTitleOf(holder.sessionTitle)} to this session?`
+          : `Switch to @${bot.username}?`}
+      </p>
+      <p id={detailId}>
+        {moving
+          ? `${quotedTitleOf(holder.sessionTitle)} gets a new bot when it restarts. If it is running, it keeps working without Telegram until then. ${outsideBoard ? 'This session restarts in the board.' : 'This session restarts.'}`
+          : restartLine}
+      </p>
       <div className="device-dialog-actions">
-        <button type="button" onClick={onCancel}>
+        <button type="button" disabled={pending} onClick={onCancel}>
           Cancel
         </button>
         <button type="button" className="button-primary" disabled={pending} onClick={onConfirm}>
-          {holder.kind === 'other-session' ? 'Move bot' : 'Switch'}
+          {moving ? 'Move bot' : 'Switch'}
         </button>
       </div>
-    </div>
+    </fieldset>
   );
 }
 
@@ -132,6 +155,7 @@ export function TelegramBotPicker({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<TelegramBotChoice | null>(null);
   const [lastAsked, setLastAsked] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const creation = useAction();
   const switching = useAction();
   const dialog = dialogProps.ref;
@@ -161,6 +185,8 @@ export function TelegramBotPicker({
     };
   }, [sessionId]);
   const choose = (bot: TelegramBotChoice) => {
+    setNote(null);
+    if (bot.holder.kind === 'reserved') return;
     if (bot.holder.kind === 'this-session') {
       onClose();
       return;
@@ -169,19 +195,43 @@ export function TelegramBotPicker({
     setLastAsked(bot.username);
     setConfirming(bot);
   };
+  const backToList = () => {
+    switching.clearError();
+    setConfirming(null);
+  };
   const createBot = () => {
+    setNote(null);
     creation.perform(async () => {
       const created = await createSessionTelegramBot(sessionId);
       const listed = await listSessionTelegramBots(sessionId);
       setBots(listed.bots);
-      choose(listed.bots.find((bot) => bot.username === created.username) ?? created);
+      const fresh = listed.bots.find((bot) => bot.username === created.username);
+      if (fresh === undefined) {
+        throw new Error(`@${created.username} is no longer on the board; choose another bot`);
+      }
+      choose(fresh);
     });
   };
   const switchTo = (bot: TelegramBotChoice) => {
     switching.perform(async () => {
-      await chooseSessionTelegramBot(sessionId, bot.username);
+      const chosen = await chooseSessionTelegramBot(
+        sessionId,
+        bot.username,
+        holderSessionIdOf(sessionId, bot.holder),
+      );
+      if ('unchanged' in chosen) {
+        setBots((await listSessionTelegramBots(sessionId)).bots);
+        setConfirming(null);
+        setNote(`This session already uses @${bot.username}.`);
+        return;
+      }
       onSwitched();
     });
+  };
+  const leaveOnEscape = (event: SyntheticEvent<HTMLDialogElement>) => {
+    event.preventDefault();
+    if (confirming === null) onClose();
+    else if (!switching.pending) backToList();
   };
   const busy = creation.pending || switching.pending;
   return (
@@ -190,8 +240,9 @@ export function TelegramBotPicker({
       onKeyDown={(event: KeyboardEvent<HTMLDialogElement>) => {
         if (event.key !== 'Escape') return;
         event.stopPropagation();
-        dialogProps.onKeyDown(event);
+        leaveOnEscape(event);
       }}
+      onCancel={leaveOnEscape}
       className="picker device-dialog bot-picker"
       aria-labelledby={titleId}
     >
@@ -220,6 +271,11 @@ export function TelegramBotPicker({
                   ))}
                 </ul>
               )}
+              {note !== null && (
+                <p role="status" className="session-settings-hint">
+                  {note}
+                </p>
+              )}
               {creation.error !== null && (
                 <p role="alert" className="error">
                   {creation.error}
@@ -245,10 +301,7 @@ export function TelegramBotPicker({
                 onConfirm={() => {
                   switchTo(confirming);
                 }}
-                onCancel={() => {
-                  switching.clearError();
-                  setConfirming(null);
-                }}
+                onCancel={backToList}
               />
               {switching.error !== null && (
                 <p role="alert" className="error">

@@ -381,9 +381,11 @@ export type ChosenTelegramBot = Launched | { readonly sessionId: string; readonl
 export async function chooseSessionTelegramBot(
   sessionId: string,
   username: string,
+  holderSessionId: string | null,
 ): Promise<ChosenTelegramBot> {
   const chosen = (await request('POST', `${sessionTelegramPath(sessionId)}/bot`, {
     username,
+    holderSessionId,
   })) as ChosenTelegramBot;
   if ('unchanged' in chosen) return chosen;
   if (chosen.telegramNotice !== undefined) announceLaunchNotice(chosen.telegramNotice);

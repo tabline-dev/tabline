@@ -71,16 +71,6 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
     return desired !== null && desired.hash !== appliedProfileHashes(db, bot.id)[part];
   };
 
-  const recordAppliedName = (bot: TelegramBot) => {
-    const sessionName = bot.sessionId === null ? null : options.sessionNameOf(bot.sessionId);
-    if (sessionName === null) return;
-    recordTelegramBotName(
-      db,
-      bot.id,
-      renderBotName(telegramBotProfile(db).nameTemplate, sessionName),
-    );
-  };
-
   const botWithId = (botId: number) => listTelegramBots(db).find((bot) => bot.id === botId) ?? null;
 
   const applyNext = async (): Promise<'next' | 'wait' | 'stop'> => {
@@ -95,7 +85,7 @@ export function createProfileUpdater(options: ProfileUpdaterOptions): ProfileUpd
     try {
       await options.run((botFather: BotFather) => desired.apply(botFather, bot.username));
       recordAppliedProfileHash(db, bot.id, item.part, desired.hash);
-      if (item.part === 'name') recordAppliedName(bot);
+      if (desired.name !== undefined) recordTelegramBotName(db, bot.id, desired.name);
       pending.delete(key);
       failures.delete(bot.id);
       return 'next';

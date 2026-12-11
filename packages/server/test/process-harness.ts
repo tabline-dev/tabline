@@ -12,6 +12,7 @@ export interface TestProcessOptions {
   readonly environments?: ReadonlyMap<number, readonly string[]>;
   readonly exitsOnTerm?: boolean;
   readonly splitsArguments?: boolean;
+  readonly onTerminate?: (pid: number) => void;
 }
 
 export const testUserId = process.getuid?.() ?? 1000;
@@ -49,6 +50,7 @@ export function testProcesses(options: TestProcessOptions = {}): TestProcesses {
       options.environments?.get(pid) ?? (stubEntry(pid) === null ? [] : real.environmentOf(pid)),
     terminate: (pid) => {
       terminated.push(pid);
+      options.onTerminate?.(pid);
       if (options.exitsOnTerm ?? true) gone.add(pid);
     },
     continueProcess: (pid) => {

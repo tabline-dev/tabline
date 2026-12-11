@@ -7,7 +7,7 @@ import {
   setSessionTelegramInstructions,
   telegramBotOfSession,
 } from '@tracker/core';
-import { requiredText, sessionIdParam } from '../fields.ts';
+import { optionalSessionId, requiredText, sessionIdParam } from '../fields.ts';
 import { HttpError, type JsonObject } from '../http-json.ts';
 import { created, ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
 import {
@@ -16,6 +16,7 @@ import {
   disconnectTelegram,
   hasTelegramChannelAtLaunch,
   sessionLaunchFacts,
+  type TelegramBotChoiceRequest,
 } from '../session-launch.ts';
 
 const instructionsLengthLimit = 2000;
@@ -43,12 +44,17 @@ function instructionsOf(body: JsonObject, nullable: boolean): string | null {
   return value;
 }
 
-function botUsernameOf(body: JsonObject): string {
+function botChoiceOf(body: JsonObject): TelegramBotChoiceRequest {
   const username = requiredText(body, 'username').replace(/^@/, '');
   if (!botUsernamePattern.test(username)) {
     throw new HttpError(400, 'username must be the username of a Telegram bot');
   }
-  return username;
+  if (body['holderSessionId'] === null) return { username, holderSessionId: null };
+  const holderSessionId = optionalSessionId(body, 'holderSessionId');
+  if (holderSessionId === undefined) {
+    throw new HttpError(400, 'holderSessionId must be a Claude session id or null');
+  }
+  return { username, holderSessionId };
 }
 
 function sessionBots(context: RouteContext, sessionId: string): RouteResult {
@@ -62,6 +68,9 @@ async function createSessionBot(context: RouteContext, sessionId: string): Promi
   const choice = listTelegramBotChoices(context.db, sessionId).find(
     (listed) => listed.username === bot.username,
   );
+  if (choice === undefined) {
+    throw new HttpError(409, `@${bot.username} is no longer on the board; create another`);
+  }
   return created({ bot: choice });
 }
 
@@ -127,7 +136,7 @@ export const sessionTelegramRoutes: readonly Route[] = [
   {
     method: 'POST',
     pattern: sessionTelegramRoute('/bots'),
-    changesData: false,
+    changesData: true,
     access: 'full-access',
     handle: (context) => createSessionBot(context, sessionOf(context)),
   },
@@ -136,8 +145,7 @@ export const sessionTelegramRoutes: readonly Route[] = [
     pattern: sessionTelegramRoute('/bot'),
     changesData: true,
     access: 'full-access',
-    handle: (context) =>
-      chooseTelegramBot(context, sessionOf(context), botUsernameOf(context.body)),
+    handle: (context) => chooseTelegramBot(context, sessionOf(context), botChoiceOf(context.body)),
   },
   {
     method: 'POST',

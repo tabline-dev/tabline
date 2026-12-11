@@ -260,16 +260,27 @@ export function listTelegramBotChoices(db: DatabaseSync, sessionId: string): Tel
     }));
 }
 
+export type TelegramBotMove =
+  | { readonly kind: 'moved'; readonly bot: TelegramBot }
+  | { readonly kind: 'taken'; readonly holderId: string | null }
+  | { readonly kind: 'missing' };
+
 export function moveTelegramBotToSession(
   db: DatabaseSync,
   telegramBotId: string,
   sessionId: string,
-): TelegramBot | null {
-  return inTransaction(db, () => {
+  expectedHolderId: string | null,
+): TelegramBotMove {
+  return inTransaction(db, (): TelegramBotMove => {
     const bot = telegramBotWithId(db, telegramBotId);
-    if (bot === null) return null;
-    if (bot.sessionId === sessionId) return bot;
+    if (bot === null) return { kind: 'missing' };
+    if (bot.sessionId === sessionId) return { kind: 'moved', bot };
+    if (bot.sessionId !== expectedHolderId) return { kind: 'taken', holderId: bot.sessionId };
+    if (bot.sessionId === null && isTelegramBotReserved(db, bot.id)) {
+      return { kind: 'taken', holderId: null };
+    }
     if (bot.sessionId !== null) releaseTelegramBotOfSession(db, bot.sessionId);
-    return bindTelegramBot(db, telegramBotId, sessionId);
+    const bound = bindTelegramBot(db, telegramBotId, sessionId);
+    return bound === null ? { kind: 'missing' } : { kind: 'moved', bot: bound };
   });
 }

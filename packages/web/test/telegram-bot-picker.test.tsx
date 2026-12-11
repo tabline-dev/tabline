@@ -71,8 +71,13 @@ describe('TelegramBotPicker', () => {
       '@trk_held_botWrite docsSession «Write docs» (card #7)',
     );
     const reserved = await botRow('trk_reserved_bot');
-    expect(reserved.textContent).toBe('@trk_reserved_botStartingReserved');
-    expect(reserved.hasAttribute('disabled')).toBe(true);
+    expect(reserved.textContent).toContain('@trk_reserved_botStartingReserved');
+    expect(reserved.hasAttribute('disabled')).toBe(false);
+    expect(reserved.getAttribute('aria-disabled')).toBe('true');
+    expect(reserved.getAttribute('aria-describedby')).not.toBeNull();
+    expect(
+      document.getElementById(reserved.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe('Reserved for a session that is starting');
     expect((await botRow('trk_free_bot')).textContent).toBe('@trk_free_botClaude Code sessionFree');
     expect(within(dialog).getByRole('button', { name: 'New bot' })).toBeDefined();
   });
@@ -84,7 +89,7 @@ describe('TelegramBotPicker', () => {
     expect(screen.getByText('The session restarts to switch bots.')).toBeDefined();
     expect(client.chooseSessionTelegramBot).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
-    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_free_bot');
+    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_free_bot', null);
     await vi.waitFor(() => {
       expect(onSwitched).toHaveBeenCalledOnce();
     });
@@ -103,11 +108,11 @@ describe('TelegramBotPicker', () => {
     expect(screen.getByText('Move @trk_held_bot from «Write docs» to this session?')).toBeDefined();
     expect(
       screen.getByText(
-        '«Write docs» will have no bot until it restarts. If it is running, it keeps working without Telegram until then. This session restarts.',
+        '«Write docs» gets a new bot when it restarts. If it is running, it keeps working without Telegram until then. This session restarts.',
       ),
     ).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Move bot' }));
-    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_held_bot');
+    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_held_bot', 's2');
   });
 
   it('goes back to the list when the confirmation is cancelled', async () => {
@@ -124,6 +129,67 @@ describe('TelegramBotPicker', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(document.activeElement).toBe(await botRow('trk_free_bot'));
+  });
+
+  it('names the confirmation by its question and describes it by what happens', async () => {
+    renderPicker();
+    await userEvent.click(await botRow('trk_held_bot'));
+    const confirmation = screen.getByRole('group', {
+      name: 'Move @trk_held_bot from «Write docs» to this session?',
+    });
+    expect(confirmation.getAttribute('aria-describedby')).not.toBeNull();
+    expect(
+      document.getElementById(confirmation.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toContain('gets a new bot when it restarts');
+  });
+
+  it('goes back to the list on Escape while asking, without closing the picker', async () => {
+    const { onClose } = renderPicker();
+    await userEvent.click(await botRow('trk_free_bot'));
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Choose a bot' }), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await botRow('trk_free_bot')).toBeDefined();
+  });
+
+  it('keeps Cancel disabled while the switch runs', async () => {
+    client.chooseSessionTelegramBot.mockReturnValue(new Promise(() => undefined));
+    renderPicker();
+    await userEvent.click(await botRow('trk_free_bot'));
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(screen.getByRole('button', { name: 'Cancel' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('does nothing when a reserved bot is chosen', async () => {
+    renderPicker();
+    await userEvent.click(await botRow('trk_reserved_bot'));
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(client.chooseSessionTelegramBot).not.toHaveBeenCalled();
+  });
+
+  it('stays open and says so when the board finds the bot already serves this session', async () => {
+    client.chooseSessionTelegramBot.mockResolvedValue({ sessionId: 's1', unchanged: true });
+    const { onClose, onSwitched } = renderPicker();
+    await userEvent.click(await botRow('trk_free_bot'));
+    await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
+    expect(await screen.findByText('This session already uses @trk_free_bot.')).toBeDefined();
+    expect(onSwitched).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(client.listSessionTelegramBots).toHaveBeenCalledTimes(2);
+  });
+
+  it('says so when the new bot is gone from the list before it can be chosen', async () => {
+    client.createSessionTelegramBot.mockResolvedValue({
+      username: 'trk_new_bot',
+      name: 'Claude Code session',
+      holder: { kind: 'free' },
+    });
+    renderPicker();
+    await botRow('trk_own_bot');
+    await userEvent.click(screen.getByRole('button', { name: 'New bot' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      '@trk_new_bot is no longer on the board; choose another bot',
+    );
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('closes without a request when the current bot is chosen', async () => {

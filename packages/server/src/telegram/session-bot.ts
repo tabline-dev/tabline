@@ -11,6 +11,7 @@ import {
   replaceClaudeArgs,
   type Session,
   type TelegramBot,
+  type TelegramBotMove,
   telegramBotOfSession,
   telegramBotWithId,
 } from '@tracker/core';
@@ -58,14 +59,14 @@ export function moveBotToSession(
   db: DatabaseSync,
   telegramBotId: string,
   sessionId: string,
-): TelegramBot | null {
+  expectedHolderId: string | null,
+): TelegramBotMove {
   return inTransaction(db, () => {
-    const holderId = telegramBotWithId(db, telegramBotId)?.sessionId ?? null;
-    const moved = moveTelegramBotToSession(db, telegramBotId, sessionId);
-    if (moved !== null && holderId !== null && holderId !== sessionId) {
-      dropTelegramChannel(db, holderId);
+    const move = moveTelegramBotToSession(db, telegramBotId, sessionId, expectedHolderId);
+    if (move.kind === 'moved' && expectedHolderId !== null && expectedHolderId !== sessionId) {
+      dropTelegramChannel(db, expectedHolderId);
     }
-    return moved;
+    return move;
   });
 }
 

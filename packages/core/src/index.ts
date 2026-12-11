@@ -326,6 +326,7 @@ export {
   releaseTelegramBotOfSession,
   reserveTelegramBot,
   type TelegramBotClaim,
+  type TelegramBotMove,
   telegramBotChatOpened,
   telegramBotGreeted,
   telegramBotOfSession,

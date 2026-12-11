@@ -12,6 +12,7 @@ import {
   type TelegramBot,
   type TelegramBotProfile,
   telegramBotProfile,
+  telegramBotWithId,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import type { StoredTelegramAccount } from '../../src/telegram/account-file.ts';
@@ -208,6 +209,32 @@ describe('applying a saved profile to every bot', () => {
     await board.settled();
     expect(board.botFather.calls).toEqual(['setName trk_00000001_bot']);
     expect(board.botFather.bots.get('trk_00000001_bot')?.name).toBe('Bot of tracker');
+  });
+
+  it('records the name BotFather was given even when the title changes meanwhile', async () => {
+    const clock: Clock = { now: 0, sessionName: 'First title' };
+    const board = boardWith(
+      (fake) => ({
+        ...fake,
+        setName: async (username, name) => {
+          await fake.setName(username, name);
+          clock.sessionName = 'Second title';
+        },
+      }),
+      tempFolder('trk-profile-'),
+      fakeBotFather(),
+      clock,
+    );
+    const bound = oldBot(board, 'trk_00000001_bot');
+    onSession(board, bound);
+    const served = telegramBotWithId(board.db, bound.telegramBotId);
+    if (served === null) throw new Error('no bot');
+    board.updater.queueBot(served, ['name']);
+    await board.settled();
+    expect(board.botFather.bots.get('trk_00000001_bot')?.name).toBe('First title');
+    expect(board.db.prepare('SELECT name FROM telegram_bot WHERE id = ?').get(bound.id)).toEqual({
+      name: 'First title',
+    });
   });
 
   it('sets the avatar and sets it again only when the image changes', async () => {

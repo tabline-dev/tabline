@@ -162,6 +162,7 @@ export function hashOf(value: string | Buffer): string {
 
 export interface DesiredPart {
   readonly hash: string;
+  readonly name?: string;
   readonly apply: (botFather: BotFather, username: string) => Promise<void>;
 }
 
@@ -177,6 +178,7 @@ export function desiredPart(
       const name = renderBotName(profile.nameTemplate, sessionName);
       return {
         hash: hashOf(name),
+        name,
         apply: (botFather, username) => botFather.setName(username, name),
       };
     }

@@ -43,6 +43,7 @@ import type { BotStageReport } from './telegram/bot-pool.ts';
 import {
   botDisplayNameOf,
   botDisplayNameOfSession,
+  botSessionNameOf,
   moveBotToSession,
   releaseSessionBot,
 } from './telegram/session-bot.ts';
@@ -473,22 +474,61 @@ export function disconnectTelegram(context: RouteContext, sessionId: string): Pr
   });
 }
 
+export interface TelegramBotChoiceRequest {
+  readonly username: string;
+  readonly holderSessionId: string | null;
+}
+
+function holdingAll<T>(
+  context: RouteContext,
+  keys: readonly string[],
+  work: () => Promise<T>,
+): Promise<T> {
+  const [first, ...rest] = keys;
+  if (first === undefined) return work();
+  return context.launches.hold(first, () => holdingAll(context, rest, work));
+}
+
+function takenRefusal(context: RouteContext, username: string, holderId: string | null): HttpError {
+  const holder =
+    holderId === null
+      ? 'a session that is starting'
+      : `«${botSessionNameOf(context.db, holderId) ?? 'another session'}»`;
+  return new HttpError(409, `@${username} was just taken by ${holder}, choose again`);
+}
+
+function refuseUnlessHeldAsSeen(
+  context: RouteContext,
+  chosen: TelegramBot,
+  choice: TelegramBotChoiceRequest,
+): void {
+  if (chosen.sessionId !== choice.holderSessionId) {
+    throw takenRefusal(context, choice.username, chosen.sessionId);
+  }
+  if (chosen.sessionId === null && isTelegramBotReserved(context.db, chosen.id)) {
+    throw takenRefusal(context, choice.username, null);
+  }
+}
+
 export function chooseTelegramBot(
   context: RouteContext,
   sessionId: string,
-  username: string,
+  choice: TelegramBotChoiceRequest,
 ): Promise<RouteResult> {
   requireTmux(context.env);
   refuseTourSession(context.db, sessionId);
-  return context.launches.hold(sessionKey(sessionId), async () => {
+  const lockedSessions = new Set([sessionId, choice.holderSessionId ?? sessionId]);
+  const keys = [...lockedSessions].map(sessionKey).sort();
+  return holdingAll(context, keys, async () => {
+    const { username } = choice;
     const chosen = telegramBotWithUsername(context.db, username);
     if (chosen === null) throw new HttpError(404, `The board has no bot @${username}`);
     const current = telegramBotOfSession(context.db, sessionId);
-    if (current?.id === chosen.id) return ok({ sessionId, unchanged: true });
-    if (isTelegramBotReserved(context.db, chosen.id)) {
-      throw new HttpError(409, `@${username} is being given to a session that is starting`);
-    }
+    const alreadyBound = current?.id === chosen.id;
     const found = await copiesOf(context, sessionId);
+    const running = found.copies.length > 0 || found.shownPane !== null;
+    if (alreadyBound && running) return ok({ sessionId, unchanged: true });
+    if (!alreadyBound) refuseUnlessHeldAsSeen(context, chosen, choice);
     const { session, claudeArgs } = launchFactsOf(context, found);
     if (claudeArgs === null) throw new HttpError(409, unreadableArgsRefusal);
     if (current === null && hasTelegramChannelAtLaunch(context, session.id, claudeArgs)) {
@@ -497,12 +537,26 @@ export function chooseTelegramBot(
     if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
     requireLaunchCommand(context, session.id);
     await stopOriginals(context, originalsOf(found));
-    const bound = moveBotToSession(context.db, chosen.telegramBotId, session.id);
-    if (bound === null) throw new HttpError(404, `The board has no bot @${username}`);
-    setTelegramDeclined(context.db, session.id, false);
-    await context.bots.openChatOf(bound);
-    context.profileUpdater.queueBot(bound);
-    context.bots.keepSpare();
+    if (!alreadyBound) {
+      const move = moveBotToSession(
+        context.db,
+        chosen.telegramBotId,
+        session.id,
+        choice.holderSessionId,
+      );
+      if (move.kind !== 'moved') {
+        if (running) {
+          await launchResumed(context, getSession(context.db, session.id), session.cardId);
+        }
+        throw move.kind === 'taken'
+          ? takenRefusal(context, username, move.holderId)
+          : new HttpError(404, `The board has no bot @${username}`);
+      }
+      setTelegramDeclined(context.db, session.id, false);
+      await context.bots.openChatOf(move.bot);
+      context.profileUpdater.queueBot(move.bot);
+      context.bots.keepSpare();
+    }
     return await launchResumed(context, getSession(context.db, session.id), session.cardId);
   });
 }
