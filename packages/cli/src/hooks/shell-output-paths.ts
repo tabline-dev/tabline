@@ -9,12 +9,30 @@ type ShellToken =
 const separator: ShellToken = { kind: 'separator' };
 const copyPrograms: ReadonlySet<string> = new Set(['cp', 'mv', 'install']);
 const wrapperPrograms: ReadonlySet<string> = new Set(['sudo', 'command', 'nohup', 'time', 'env']);
-const outputOptions: ReadonlySet<string> = new Set(['-o', '--output']);
+const compilerOutput: readonly string[] = ['-o'];
+const outputOptionsOfWriter: ReadonlyMap<string, readonly string[]> = new Map([
+  ['curl', ['-o', '--output']],
+  ['wget', ['-O', '--output-document']],
+  ['pandoc', ['-o', '--output']],
+  ['gcc', compilerOutput],
+  ['g++', compilerOutput],
+  ['cc', compilerOutput],
+  ['clang', compilerOutput],
+  ['ld', compilerOutput],
+]);
+const targetDirectoryOption = '--target-directory';
 const assignment = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const notAFile = /^(\d+|-|)$/;
 
-export function shellOutputPathsOf(command: string): string[] {
-  return segmentsOf(tokensOf(command)).flatMap(outputPathsOfSegment);
+export function shellOutputPathsOf(command: string, home: string): string[] {
+  return segmentsOf(tokensOf(command))
+    .flatMap(outputPathsOfSegment)
+    .map((path) => withHomeExpanded(path, home));
+}
+
+function withHomeExpanded(path: string, home: string): string {
+  if (path === '~') return home;
+  return path.startsWith('~/') ? join(home, path.slice(2)) : path;
 }
 
 function tokensOf(command: string): ShellToken[] {
@@ -104,21 +122,27 @@ function namedOutputsOf(words: readonly string[]): string[] {
   const programAt = words.findIndex(
     (word) => !assignment.test(word) && !wrapperPrograms.has(basename(word)),
   );
-  const optionOutputs = words.flatMap((word, index) => {
-    const value = words[index + 1];
-    return outputOptions.has(word) && value !== undefined ? [value] : [];
-  });
-  if (programAt === -1) return optionOutputs;
+  if (programAt === -1) return [];
   const program = basename(words[programAt] ?? '');
   const args = words.slice(programAt + 1);
-  if (copyPrograms.has(program)) return [...optionOutputs, ...copyTargetsOf(args)];
-  if (program === 'tee') return [...optionOutputs, ...args.filter((arg) => !arg.startsWith('-'))];
-  return optionOutputs;
+  if (copyPrograms.has(program)) return copyTargetsOf(args);
+  if (program === 'tee') return args.filter((arg) => !arg.startsWith('-'));
+  return optionValuesOf(args, outputOptionsOfWriter.get(program) ?? []);
+}
+
+function optionValuesOf(args: readonly string[], options: readonly string[]): string[] {
+  return args.flatMap((arg, index) => {
+    const value = args[index + 1];
+    if (options.includes(arg)) return value === undefined ? [] : [value];
+    const option = options.find((name) => name.startsWith('--') && arg.startsWith(`${name}=`));
+    return option === undefined ? [] : [arg.slice(option.length + 1)];
+  });
 }
 
 function copyTargetsOf(args: readonly string[]): string[] {
-  const directoryAt = args.indexOf('-t');
-  const named = directoryAt === -1 ? undefined : args[directoryAt + 1];
+  const directoryOptions = ['-t', targetDirectoryOption];
+  const directoryAt = args.findIndex((arg) => directoryOptions.includes(arg));
+  const named = optionValuesOf(args, directoryOptions)[0];
   const operands = args.filter(
     (arg, index) => !arg.startsWith('-') && (directoryAt === -1 || index !== directoryAt + 1),
   );

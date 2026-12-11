@@ -404,6 +404,9 @@ const migrations: readonly string[] = [
     PRIMARY KEY (session_id, tool_use_id)
   );
   `,
+  `
+  ALTER TABLE session_file ADD COLUMN written_at TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

@@ -194,7 +194,9 @@ export {
 export {
   getSessionFile,
   offerSessionFile,
+  pathsWrittenByOtherSessionsSince,
   recordSessionFileChange,
+  recordSessionFileWrite,
   sessionFilesOf,
 } from './session-files.ts';
 export {

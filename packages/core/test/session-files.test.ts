@@ -5,7 +5,9 @@ import { ensureProject } from '../src/projects.ts';
 import {
   getSessionFile,
   offerSessionFile,
+  pathsWrittenByOtherSessionsSince,
   recordSessionFileChange,
+  recordSessionFileWrite,
   sessionFilesOf,
 } from '../src/session-files.ts';
 import { recordSession } from '../src/sessions.ts';
@@ -83,6 +85,31 @@ describe('session files', () => {
 
   it('throws SessionFileNotFound for an unknown id', () => {
     expect(() => getSessionFile(databaseWithSession(), 42)).toThrow(SessionFileNotFound);
+  });
+
+  it('names the files other sessions wrote with a write tool since a moment, not the files they only saw change', () => {
+    const db = databaseWithSession('s1');
+    recordSession(db, {
+      id: 's2',
+      projectId: ensureProject(db, '/work/app').id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    recordSessionFileWrite(db, 's2', '/work/app/before.md');
+    db.prepare("UPDATE session_file SET written_at = '2026-01-01T00:00:00.000Z'").run();
+    recordSessionFileWrite(db, 's2', '/work/app/written.md');
+    recordSessionFileChange(db, 's2', '/work/app/seen.md');
+    recordSessionFileWrite(db, 's1', '/work/app/own.md');
+    expect([...pathsWrittenByOtherSessionsSince(db, 's1', '2026-06-01T00:00:00.000Z')]).toEqual([
+      '/work/app/written.md',
+    ]);
+    expect(
+      sessionFilesOf(db, 's2')
+        .map((file) => file.path)
+        .sort(),
+    ).toEqual(['/work/app/before.md', '/work/app/seen.md', '/work/app/written.md']);
   });
 
   it('forgets the files of a session that is deleted', () => {

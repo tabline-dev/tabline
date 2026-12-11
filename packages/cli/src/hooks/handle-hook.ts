@@ -12,11 +12,13 @@ import {
   errorLogPath,
   getCard,
   getCardView,
+  getProject,
   getSession,
   type HandoffKey,
   inTransaction,
   listCardSummaries,
   pathIsInsideFolder,
+  pathsWrittenByOtherSessionsSince,
   pauseCheckOf,
   pauseSession,
   pidSightedLaterByAnotherSession,
@@ -29,6 +31,7 @@ import {
   recordQuestion,
   recordSession,
   recordSessionFileChange,
+  recordSessionFileWrite,
   recordStop,
   recordToolActivity,
   recordToolRunStart,
@@ -219,7 +222,7 @@ function recordWrittenFile(input: HookInput, db: DatabaseSync, env: NodeJS.Proce
   if (written === null) return;
   const path = resolve(input.cwd, written);
   if (isTrackerFile(path, db, env)) return;
-  recordSessionFileChange(db, input.sessionId, path);
+  recordSessionFileWrite(db, input.sessionId, path);
 }
 
 function isTrackerFile(path: string, db: DatabaseSync, env: NodeJS.ProcessEnv): boolean {
@@ -235,8 +238,19 @@ function shellRunKeyOf(input: HookInput): string {
 
 function shellRunStartOf(input: HookInput, db: DatabaseSync): number | null {
   const recorded = takeToolRunStart(db, input.sessionId, shellRunKeyOf(input));
-  if (recorded !== null) return recorded;
-  return input.durationMs === null ? null : Date.now() - input.durationMs;
+  const reported = input.durationMs === null ? null : Date.now() - input.durationMs;
+  if (recorded === null || reported === null) return recorded ?? reported;
+  return Math.max(recorded, reported);
+}
+
+function scannedRootOf(input: HookInput, db: DatabaseSync): string {
+  try {
+    const projectPath = getProject(db, getSession(db, input.sessionId).projectId).path;
+    if (pathIsInsideFolder(resolve(input.cwd), projectPath)) return projectPath;
+  } catch (error) {
+    if (!(error instanceof SessionNotFound)) throw error;
+  }
+  return projectRootOf(input.cwd);
 }
 
 function shellCommandOf(toolInput: unknown): string {
@@ -252,13 +266,19 @@ function recordShellWrittenFiles(
   startedAtMs: number,
 ): void {
   const sinceMs = startedAtMs - fileClockToleranceMs;
+  const home = env['HOME'] ?? homedir();
   const budget = { deadlineMs: Date.now() + shellScanBudgetMs, maxEntries: shellScanMaxEntries };
-  const named = shellOutputPathsOf(shellCommandOf(input.toolInput))
+  const named = shellOutputPathsOf(shellCommandOf(input.toolInput), home)
     .map((path) => changedFileAt(resolve(input.cwd, path), sinceMs))
     .filter((file): file is ChangedFile => file !== null);
-  const scanned = filesChangedUnder(projectRootOf(input.cwd), sinceMs, budget);
+  const scanned = filesChangedUnder(scannedRootOf(input, db), home, sinceMs, budget);
+  const writtenElsewhere = pathsWrittenByOtherSessionsSince(
+    db,
+    input.sessionId,
+    new Date(sinceMs).toISOString(),
+  );
   const newestFirst = [...new Map([...scanned, ...named].map((file) => [file.path, file])).values()]
-    .filter((file) => !isTrackerFile(file.path, db, env))
+    .filter((file) => !writtenElsewhere.has(file.path) && !isTrackerFile(file.path, db, env))
     .sort((left, right) => right.changedAtMs - left.changedAtMs)
     .slice(0, shellFilesPerRunLimit);
   newestFirst.forEach((file) => {

@@ -21,6 +21,7 @@ import {
 } from '../src/plan.ts';
 import { addPlanList, listPlanLists, setWorkingList, workingListIdOf } from '../src/plan-lists.ts';
 import { ensureProject } from '../src/projects.ts';
+import { recordSessionFileChange } from '../src/session-files.ts';
 import { sessionProxyChoice } from '../src/session-proxy.ts';
 import { getSession, recordSession, setSessionState } from '../src/sessions.ts';
 import {
@@ -66,7 +67,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutToolRuns = 'DROP TABLE tool_run;';
+const withoutFileWrites = 'ALTER TABLE session_file DROP COLUMN written_at;';
+const withoutToolRuns = `${withoutFileWrites} DROP TABLE tool_run;`;
 const withoutBotChats = `${withoutToolRuns} ALTER TABLE telegram_bot DROP COLUMN chat_opened_at;`;
 const withoutBotGreetings = `${withoutBotChats} ALTER TABLE telegram_bot DROP COLUMN greeted_at;`;
 const withoutRunStarts = `${withoutBotGreetings} ALTER TABLE session DROP COLUMN run_started_at; ALTER TABLE plan_item DROP COLUMN taken_at;`;
@@ -1062,7 +1064,7 @@ describe('upgrading a database from before devices could sign out', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tool_run', 'telegram_bot', 'launch_profile', 'session', 'device', 'card', 'plan_list', 'plan_item') ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tool_run', 'session_file', 'telegram_bot', 'launch_profile', 'session', 'device', 'card', 'plan_list', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -1092,7 +1094,7 @@ describe('upgrading a database from before plan lists', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tool_run', 'telegram_bot', 'launch_profile', 'session', 'plan_item', 'card', 'plan_list') ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tool_run', 'session_file', 'telegram_bot', 'launch_profile', 'session', 'plan_item', 'card', 'plan_list') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -1139,7 +1141,7 @@ describe('upgrading a database from before launch profiles', () => {
     const schemaOf = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tool_run', 'telegram_bot', 'session', 'launch_profile', 'plan_item') ORDER BY name",
+          "SELECT type, name, sql FROM sqlite_master WHERE tbl_name NOT IN ('tool_run', 'session_file', 'telegram_bot', 'session', 'launch_profile', 'plan_item') ORDER BY name",
         )
         .all();
     const otherTables = schemaOf(before);
@@ -1267,6 +1269,31 @@ describe('upgrading a database from before tool runs were timed', () => {
     expect(userVersion(after)).toBe(schemaVersion);
     expect(columnsOf(after, 'tool_run')).toEqual(columnsOf(tempDatabase(), 'tool_run'));
     expect(after.prepare('SELECT count(*) AS runs FROM tool_run').get()).toEqual({ runs: 0 });
+  });
+});
+
+describe('upgrading a database from before write tools were told from shell changes', () => {
+  it('keeps every session file as written by no tool and matches a fresh table', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const sessionId = 'upgraded-session';
+    recordSession(before, {
+      id: sessionId,
+      projectId: ensureProject(before, '/work/app').id,
+      tmuxTarget: null,
+      tmuxSocket: null,
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    recordSessionFileChange(before, sessionId, '/work/app/a.md');
+    before.exec(`${withoutFileWrites} PRAGMA user_version = 33;`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(columnsOf(after, 'session_file')).toEqual(columnsOf(tempDatabase(), 'session_file'));
+    expect(after.prepare('SELECT path, written_at FROM session_file').all()).toEqual([
+      { path: '/work/app/a.md', written_at: null },
+    ]);
   });
 });
 

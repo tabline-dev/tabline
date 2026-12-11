@@ -20,6 +20,38 @@ export function recordSessionFileChange(
   return row === undefined ? null : toSessionFile(row);
 }
 
+export function recordSessionFileWrite(
+  db: DatabaseSync,
+  sessionId: string,
+  path: string,
+): SessionFile | null {
+  const row = db
+    .prepare(
+      `INSERT INTO session_file (session_id, path, written_at)
+       SELECT id, ?, ${nowSql} FROM session WHERE id = ?
+       ON CONFLICT (session_id, path) DO UPDATE
+         SET last_changed_at = ${nowSql}, written_at = excluded.written_at
+       RETURNING *`,
+    )
+    .get(path, sessionId);
+  return row === undefined ? null : toSessionFile(row);
+}
+
+export function pathsWrittenByOtherSessionsSince(
+  db: DatabaseSync,
+  sessionId: string,
+  since: string,
+): Set<string> {
+  return new Set(
+    db
+      .prepare(
+        'SELECT DISTINCT path FROM session_file WHERE session_id != ? AND written_at >= ? ORDER BY path',
+      )
+      .all(sessionId, since)
+      .map((row) => column.text(row, 'path')),
+  );
+}
+
 export function offerSessionFile(
   db: DatabaseSync,
   sessionId: string,
