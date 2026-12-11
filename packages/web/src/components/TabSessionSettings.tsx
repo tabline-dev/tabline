@@ -51,6 +51,9 @@ export function TabSessionSettings({
       onEndSession={() => {
         if (currentSession !== null) perform(() => endSession(currentSession.id));
       }}
+      onRename={(title) => {
+        perform(() => updateCard(card.id, { title }));
+      }}
       icon={namedSession?.icon ?? null}
       onIconChange={
         namedSession === null

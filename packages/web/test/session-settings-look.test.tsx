@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -50,6 +51,8 @@ const client = vi.hoisted(() => ({
 
 vi.mock('../src/api/client.ts', () => client);
 
+const stylesheet = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
+
 const { SessionSettings } = await import('../src/components/SessionSettings.tsx');
 const { SessionClaudeArguments } = await import('../src/components/SessionClaudeArguments.tsx');
 const { SessionLaunchProfileSection } = await import(
@@ -72,6 +75,7 @@ async function openFullSettings() {
       onEndSession={vi.fn()}
       icon={null}
       onIconChange={vi.fn()}
+      onRename={vi.fn()}
     >
       <SessionClaudeArguments sessionId="s1" claudeArgs={['--model', 'opus']} />
       <SessionLaunchProfileSection sessionId="s1" />
@@ -104,7 +108,15 @@ describe('the look of session settings', () => {
           ? title.textContent
           : null;
       }),
-    ).toEqual(['Automation', 'Session', 'Claude arguments', 'Launch profile', 'Proxy', 'Telegram']);
+    ).toEqual([
+      'Appearance',
+      'Automation',
+      'Session',
+      'Claude arguments',
+      'Launch profile',
+      'Proxy',
+      'Telegram',
+    ]);
   });
 
   it('draws every on/off setting with the shared switch at the right of a labelled row', async () => {
@@ -165,6 +177,12 @@ describe('the look of session settings', () => {
     const bot = within(dialog).getByRole('link', { name: '@trk_00000001_bot' });
     expect(bot.classList.contains('session-bot-link')).toBe(true);
     expect(bot.title).toBe('@trk_00000001_bot');
+  });
+
+  it('draws the dialog flat, with a border and no glow around it', () => {
+    const popupRule = /(?:^|\n)\.session-settings-popup \{([^}]*)\}/.exec(stylesheet)?.[1] ?? '';
+    expect(popupRule).toContain('border: 1px solid var(--line)');
+    expect(popupRule).not.toContain('box-shadow');
   });
 
   it('keeps the Claude arguments field named by its block title', async () => {

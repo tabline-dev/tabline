@@ -217,6 +217,15 @@ describe('session settings on an editor tab', () => {
     });
   });
 
+  it('renames the card of the tab from the Name field', async () => {
+    renderTabs();
+    await userEvent.click(gearOf('Rate limiter'));
+    const name = screen.getByRole('textbox', { name: 'Name' });
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Token bucket{Enter}');
+    expect(client.updateCard).toHaveBeenCalledWith(1, { title: 'Token bucket' });
+  });
+
   it('gives the session of the card the picked icon', async () => {
     renderTabs();
     await userEvent.click(gearOf('Rate limiter'));

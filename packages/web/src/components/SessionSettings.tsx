@@ -17,6 +17,7 @@ export const defaultPauseAtPercent = 80;
 const lowestPauseAtPercent = 50;
 const highestPauseAtPercent = 100;
 const thresholdProblem = 'Choose a whole number from 50 to 100.';
+const emptyNameProblem = 'A name cannot be empty.';
 
 const viewportMargin = 8;
 const popupGap = 4;
@@ -33,6 +34,7 @@ export interface SessionSettingsProps {
   readonly onEndSession: () => void;
   readonly icon: string | null;
   readonly onIconChange: ((icon: string | null) => void) | null;
+  readonly onRename?: ((name: string) => void) | null;
   readonly children?: ReactNode;
   readonly tourTarget?: string | null;
 }
@@ -85,6 +87,7 @@ export function SessionSettings({
   onEndSession,
   icon,
   onIconChange,
+  onRename = null,
   children,
   tourTarget = null,
 }: SessionSettingsProps) {
@@ -106,6 +109,16 @@ export function SessionSettings({
   const problemId = useId();
   const pauseReasonId = useId();
   const thresholdLabelId = useId();
+  const nameLabelId = useId();
+  const nameProblemId = useId();
+  const [nameDraft, setNameDraft] = useState(cardTitle);
+  const [shownName, setShownName] = useState(cardTitle);
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+  if (shownName !== cardTitle) {
+    setShownName(cardTitle);
+    setNameDraft(cardTitle);
+    setNameProblem(null);
+  }
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -119,7 +132,9 @@ export function SessionSettings({
     placeUnderAnchor(popup.current, toggle.current);
   }, [open, phone]);
   useEffect(() => {
-    if (open) popup.current?.querySelector<HTMLElement>('button, input')?.focus();
+    if (!open || popup.current === null) return;
+    const controls = popup.current.querySelectorAll<HTMLElement>('button, input');
+    [...controls].find((control) => control.closest('.session-appearance') === null)?.focus();
   }, [open]);
   const iconPageShown = open && iconPageOpen && onIconChange !== null;
   const iconPageWasShown = useRef(false);
@@ -135,6 +150,21 @@ export function SessionSettings({
     setOpen(false);
     setIconPageOpen(false);
     toggle.current?.focus();
+  };
+  const revertName = () => {
+    setNameDraft(cardTitle);
+    setNameProblem(null);
+  };
+  const commitName = (leaving: boolean) => {
+    const name = nameDraft.trim();
+    if (name === '') {
+      if (leaving) revertName();
+      else setNameProblem(emptyNameProblem);
+      return;
+    }
+    setNameProblem(null);
+    setNameDraft(name);
+    if (name !== cardTitle) onRename?.(name);
   };
   const pauseOn = pauseAtPercent !== null;
   const commitDraft = () => {
@@ -195,6 +225,60 @@ export function SessionSettings({
               ) : (
                 <p className="session-settings-heading">Session settings</p>
               )}
+              {(onRename !== null || onIconChange !== null) && (
+                <SessionSettingsSection title="Appearance" className="session-appearance">
+                  {onRename !== null && (
+                    <SessionRow label="Name" labelId={nameLabelId}>
+                      <input
+                        type="text"
+                        className="session-name-field"
+                        aria-labelledby={nameLabelId}
+                        value={nameDraft}
+                        aria-invalid={nameProblem !== null}
+                        aria-describedby={nameProblem === null ? undefined : nameProblemId}
+                        onChange={(event) => {
+                          setNameDraft(event.target.value);
+                        }}
+                        onBlur={() => {
+                          commitName(true);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            event.preventDefault();
+                            commitName(false);
+                            return;
+                          }
+                          if (event.key !== 'Escape') return;
+                          if (nameDraft === cardTitle && nameProblem === null) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          revertName();
+                        }}
+                      />
+                    </SessionRow>
+                  )}
+                  {nameProblem !== null && (
+                    <p id={nameProblemId} role="alert" className="error">
+                      {nameProblem}
+                    </p>
+                  )}
+                  {onIconChange !== null && (
+                    <SessionRow label="Icon">
+                      <button
+                        ref={changeIcon}
+                        type="button"
+                        className="session-icon-change"
+                        aria-label="Change icon"
+                        onClick={() => {
+                          setIconPageOpen(true);
+                        }}
+                      >
+                        {icon ?? 'None'}
+                      </button>
+                    </SessionRow>
+                  )}
+                </SessionSettingsSection>
+              )}
               <SessionSettingsSection title="Automation">
                 <SessionSwitchRow
                   label="Auto-send"
@@ -248,21 +332,6 @@ export function SessionSettings({
                 </p>
               </SessionSettingsSection>
               <SessionSettingsSection title="Session">
-                {onIconChange !== null && (
-                  <SessionRow label="Icon">
-                    <button
-                      ref={changeIcon}
-                      type="button"
-                      className="session-icon-change"
-                      aria-label="Change icon"
-                      onClick={() => {
-                        setIconPageOpen(true);
-                      }}
-                    >
-                      {icon ?? 'None'}
-                    </button>
-                  </SessionRow>
-                )}
                 <div className="session-settings-actions">
                   <button
                     type="button"

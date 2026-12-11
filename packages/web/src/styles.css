@@ -6020,7 +6020,6 @@ button.compose-send-outline:focus-visible {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
-  box-shadow: 0 6px 24px color-mix(in srgb, var(--text) 18%, transparent);
   color: var(--text);
   letter-spacing: normal;
   text-transform: none;
@@ -6070,6 +6069,11 @@ button.compose-send-outline:focus-visible {
 
 .session-settings-threshold input[type="number"] {
   width: 4.5rem;
+}
+
+.session-name-field {
+  flex: 0 1 12rem;
+  min-width: 0;
 }
 
 .session-arguments-field {

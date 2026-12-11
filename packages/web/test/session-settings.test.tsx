@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionSettings, type SessionSettingsProps } from '../src/components/SessionSettings.tsx';
@@ -17,6 +17,7 @@ function renderSettings(overrides: Partial<SessionSettingsProps> = {}) {
     onEndSession: vi.fn(),
     icon: null,
     onIconChange: vi.fn(),
+    onRename: vi.fn(),
     ...overrides,
   };
   render(<SessionSettings {...props} />);
@@ -307,6 +308,76 @@ describe('the icon in SessionSettings', () => {
     renderSettings({ onIconChange: null });
     await userEvent.click(gear());
     expect(screen.queryByRole('group', { name: 'Ready icons' })).toBeNull();
+  });
+
+  describe('the Name field', () => {
+    const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' });
+
+    it('shows the name in the Appearance block with the icon', async () => {
+      renderSettings();
+      await userEvent.click(gear());
+      const appearance = screen.getByRole('region', { name: 'Appearance' });
+      expect(within(appearance).getByRole('textbox', { name: 'Name' })).toBe(nameField());
+      expect(within(appearance).getByRole('button', { name: 'Change icon' })).toBe(changeIcon());
+      expect(nameField().value).toBe('Fix login');
+    });
+
+    it('renames on Enter with the name trimmed', async () => {
+      const { onRename } = renderSettings();
+      await userEvent.click(gear());
+      await userEvent.clear(nameField());
+      await userEvent.type(nameField(), '  Fix sign-in {Enter}');
+      expect(onRename).toHaveBeenCalledWith('Fix sign-in');
+    });
+
+    it('renames when the field is left', async () => {
+      const { onRename } = renderSettings();
+      await userEvent.click(gear());
+      await userEvent.type(nameField(), ' now');
+      await userEvent.click(screen.getByRole('switch', { name: 'Auto-send' }));
+      expect(onRename).toHaveBeenCalledWith('Fix login now');
+    });
+
+    it('does not rename to the same name', async () => {
+      const { onRename } = renderSettings();
+      await userEvent.click(gear());
+      await userEvent.type(nameField(), '{Enter}');
+      expect(onRename).not.toHaveBeenCalled();
+    });
+
+    it('puts the name back on Escape and keeps the dialog open', async () => {
+      const { onRename } = renderSettings();
+      await userEvent.click(gear());
+      await userEvent.type(nameField(), ' typo{Escape}');
+      expect(nameField().value).toBe('Fix login');
+      expect(screen.getByRole('dialog', { name: 'Session settings' })).toBeDefined();
+      expect(onRename).not.toHaveBeenCalled();
+    });
+
+    it('refuses an empty name and says why', async () => {
+      const { onRename } = renderSettings();
+      await userEvent.click(gear());
+      await userEvent.clear(nameField());
+      await userEvent.type(nameField(), '   {Enter}');
+      expect(onRename).not.toHaveBeenCalled();
+      expect(screen.getByRole('alert').textContent).toBe('A name cannot be empty.');
+      expect(nameField().getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('takes a name changed elsewhere while the field is untouched', async () => {
+      const props = renderSettings();
+      await userEvent.click(gear());
+      cleanup();
+      render(<SessionSettings {...props} cardTitle="Renamed" />);
+      await userEvent.click(screen.getByRole('button', { name: 'Session settings of Renamed' }));
+      expect(nameField().value).toBe('Renamed');
+    });
+
+    it('offers no Name field without a way to rename', async () => {
+      renderSettings({ onRename: null });
+      await userEvent.click(gear());
+      expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+    });
   });
 
   it('keeps focus on Auto-send when the dialog opens', async () => {
