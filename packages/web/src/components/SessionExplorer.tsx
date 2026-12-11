@@ -89,6 +89,10 @@ export function SessionExplorer({
     const closed = new Set(collapsed);
     return visibleTreeRows(tree, (key) => filtering || !closed.has(key));
   }, [tree, collapsed, filtering]);
+  const folderKeys = useMemo(() => folderKeysOf(fullTree), [fullTree]);
+  const everyFolderCollapsed =
+    folderKeys.length > 0 && folderKeys.every((key) => collapsed.includes(key));
+  const foldLabel = everyFolderCollapsed ? 'Expand all' : 'Collapse all';
   const indexOfKey = (key: string | null) =>
     key === null ? -1 : rows.findIndex((row) => row.node.key === key);
   const cursorIndex = indexOfKey(cursorKey);
@@ -180,15 +184,21 @@ export function SessionExplorer({
         <button
           type="button"
           className="explorer-tool"
-          aria-label="Collapse all"
-          title="Collapse all"
+          aria-label={foldLabel}
+          title={foldLabel}
           onClick={() => {
-            explorerCollapsedSetting.write(folderKeysOf(fullTree));
-            setCursorKey(null);
+            explorerCollapsedSetting.write(everyFolderCollapsed ? [] : folderKeys);
+            if (!everyFolderCollapsed) setCursorKey(null);
           }}
         >
           <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-            <path d="M4 7l4-3.5L12 7M4 12.5L8 9l4 3.5" />
+            <path
+              d={
+                everyFolderCollapsed
+                  ? 'M4 4l4 3.5L12 4M4 9.5l4 3.5 4-3.5'
+                  : 'M4 7l4-3.5L12 7M4 12.5L8 9l4 3.5'
+              }
+            />
           </svg>
         </button>
         <button

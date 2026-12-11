@@ -299,6 +299,32 @@ describe('SessionExplorer', () => {
     expect(rowNames()).toEqual(['~/Projects/tracker', '/srv/infra']);
   });
 
+  it('turns Collapse all into Expand all once every folder is collapsed, and expands them all from it', async () => {
+    renderExplorer({ activeCardId: 3 });
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(screen.queryByRole('button', { name: 'Collapse all' })).toBeNull();
+    const expand = screen.getByRole('button', { name: 'Expand all' });
+    expect(expand.title).toBe('Expand all');
+    await userEvent.click(expand);
+    expect(rowNames()).toEqual([
+      '~/Projects/tracker',
+      'Board',
+      'packages/web',
+      'Web',
+      '/srv/infra',
+      'Relay',
+    ]);
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
+  });
+
+  it('offers Collapse all again as soon as one folder is opened by hand', async () => {
+    renderExplorer({ activeCardId: 3 });
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    await userEvent.click(row(/^\/srv\/infra/));
+    expect(screen.getByRole('button', { name: 'Collapse all' })).toBeDefined();
+  });
+
   it('hides itself from its header', async () => {
     const { onHide } = renderExplorer();
     await userEvent.click(screen.getByRole('button', { name: 'Hide the Explorer' }));
