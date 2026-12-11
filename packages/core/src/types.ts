@@ -203,6 +203,7 @@ export interface PlanItem {
   readonly startedAt: string | null;
   readonly pausedAt: string | null;
   readonly sentAt: string | null;
+  readonly takenAt: string | null;
   readonly awaitingSend: boolean;
   readonly addedBy: string;
   readonly editedAt: string | null;
@@ -408,6 +409,7 @@ export interface CardView {
   readonly notes: readonly Note[];
   readonly sessions: readonly Session[];
   readonly question: SessionQuestion | null;
+  readonly liveSessionOutOfReach?: true;
 }
 
 export interface DoneStep {

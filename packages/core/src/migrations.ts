@@ -386,6 +386,7 @@ const migrations: readonly string[] = [
   `,
   `
   ALTER TABLE session ADD COLUMN run_started_at TEXT;
+  ALTER TABLE plan_item ADD COLUMN taken_at TEXT;
   `,
 ];
 

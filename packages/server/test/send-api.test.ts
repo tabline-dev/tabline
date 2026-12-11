@@ -6,12 +6,15 @@ import {
   ensureProject,
   errorLogPath,
   getCard,
+  getCardView,
   listPlanItems,
   planListNamed,
   recordSession,
   setPlanItemDone,
   setSessionState,
   setStepStatus,
+  startPlanItem,
+  stepQueueMarksOfView,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { procProcessTable } from '../src/claude-process.ts';
@@ -140,6 +143,25 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     const { server, cardId, sendPath } = await boardWithSessionInTmux();
     await server.api('POST', sendPath, {});
     expect(listPlanItems(server.seed, cardId).every((item) => item.startedAt === null)).toBe(true);
+  });
+
+  it('does not record a send of the started step it sends among the open steps, so the step is not queued once left', async () => {
+    const { server, cardId, sendPath } = await boardWithSessionInTmux();
+    startPlanItem(server.seed, cardId, 1);
+    server.seed.prepare("UPDATE plan_item SET taken_at = '2026-01-01T00:00:00.000Z'").run();
+    await server.api('POST', sendPath, { itemIds: [] });
+    expect(listPlanItems(server.seed, cardId).map((item) => item.sentAt !== null)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    startPlanItem(server.seed, cardId, 2);
+    const marks = stepQueueMarksOfView(getCardView(server.seed, cardId));
+    expect(listPlanItems(server.seed, cardId).map((item) => marks.get(item.id) ?? null)).toEqual([
+      null,
+      null,
+      { kind: 'queued', place: 1 },
+    ]);
   });
 
   it('refuses a step the card does not have', async () => {

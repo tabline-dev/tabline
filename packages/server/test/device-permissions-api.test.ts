@@ -6,12 +6,15 @@ import {
   createCard,
   ensureProject,
   getSession,
+  listPlanItems,
+  markStepsSent,
   pauseSession,
   recordPendingAttachment,
   recordQuestion,
   recordSession,
   setSessionState,
   startPlanItem,
+  stepQueueMarksOfView,
   stepStatusesOfView,
 } from '@tracker/core';
 import type {
@@ -443,6 +446,34 @@ describe('a limited device and the sessions it may not see', () => {
     pauseSession(seed, chosenSession, 'manual', null);
     setSessionState(seed, ownerSession, 'working');
     expect(await seen()).toEqual(['paused', 'waiting']);
+  });
+
+  it('shows steps sent to a live session it may not see as plainly queued, with no place and no stale label', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited());
+    const { seed } = guest.board;
+    const chosenCard = createCard(seed, {
+      projectId: ensureProject(seed, where.work).id,
+      title: 'Shared work',
+      createdBy: 'user',
+      items: ['Reproduce', 'Patch'],
+    }).id;
+    seedSession(guest, chosenSession, chosenCard, where.work);
+    await choose(guest, [chosenSession]);
+    setSessionState(seed, chosenSession, 'ended');
+    seedSession(guest, ownerSession, chosenCard, where.work);
+    const patch = listPlanItems(seed, chosenCard)[1]?.id ?? 0;
+    markStepsSent(seed, chosenCard, [patch]);
+    const marksSeen = async () => {
+      const view = await jsonOf<CardView>(
+        await guest.call('GET', `/api/cards/${String(chosenCard)}`),
+      );
+      const marks = stepQueueMarksOfView(view);
+      return view.items.map((item) => marks.get(item.id) ?? null);
+    };
+    expect(await marksSeen()).toEqual([null, { kind: 'queued', place: null }]);
+    setSessionState(seed, ownerSession, 'ended');
+    expect(await marksSeen()).toEqual([null, { kind: 'not-taken' }]);
   });
 
   it('sees exactly the chosen session and its card, never the other sessions on that card', async () => {

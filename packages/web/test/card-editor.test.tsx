@@ -111,7 +111,7 @@ const onOpenSessions = vi.fn();
 const pendingHeader = <button type="button">Pending header</button>;
 
 function renderEditor(
-  overrides: Partial<typeof view> = {},
+  overrides: Partial<typeof view> & { readonly liveSessionOutOfReach?: true } = {},
   focusOnLoad = true,
   focusSwitch = false,
 ) {
@@ -566,6 +566,7 @@ describe('CardEditor', () => {
       startedAt: null,
       pausedAt: null,
       sentAt: null,
+      takenAt: null,
       awaitingSend: false,
       addedBy: 'user',
       editedAt: null,
@@ -674,6 +675,19 @@ describe('CardEditor', () => {
       });
       await heading();
       expect(screen.getByText('Sent, not taken')).toBeDefined();
+    });
+
+    it('shows a step sent to a live session out of reach as plainly queued, without a place', async () => {
+      renderEditor({
+        sessions: [{ ...runningSession, state: 'ended', runStartedAt: runningSession.startedAt }],
+        liveSessionOutOfReach: true,
+        items: [step(7, 1, 'Patch', { sentAt: '2026-11-27T10:03:00.000Z' })] as never[],
+      });
+      await heading();
+      const mark = screen.getByText('Patch').closest('li')?.querySelector('.step-mark [title]');
+      expect(mark?.textContent).toBe('Queued');
+      expect(mark?.getAttribute('title')).toBe('Sent to the session, waiting for its turn');
+      expect(screen.queryByText('Sent, not taken')).toBeNull();
     });
 
     it('offers Send open steps for a step whose pause is missing', async () => {

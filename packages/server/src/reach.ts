@@ -167,10 +167,14 @@ export function cardViewWithinReach(reach: Reach, view: CardView): CardView {
   if (reach.kind === 'everything') return view;
   const question =
     view.question !== null && reach.sessionIds.has(view.question.sessionId) ? view.question : null;
+  const liveSessionOutOfReach = view.sessions.some(
+    (session) => session.state !== 'ended' && !reach.sessionIds.has(session.id),
+  );
   return {
     ...view,
     sessions: view.sessions.filter((session) => reach.sessionIds.has(session.id)),
     question,
+    ...(liveSessionOutOfReach ? { liveSessionOutOfReach: true } : {}),
   };
 }
 

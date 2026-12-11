@@ -365,7 +365,8 @@ export function CardEditor({
       </div>
     );
   }
-  const { card, project, lists, items, notes, sessions, question } = view.value;
+  const { card, project, lists, items, notes, sessions, question, liveSessionOutOfReach } =
+    view.value;
   const workingList = lists.find((list) => list.working) ?? lists[0];
   const shownList = lists.find((list) => list.id === chosenListId) ?? workingList;
   const shownListId = shownList?.id ?? 0;
@@ -375,7 +376,11 @@ export function CardEditor({
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
   const sessionPaused = currentSession?.state === 'paused';
   const sessionFacts = cardSessionFactsOf({ sessions, question });
-  const queueMarks = stepQueueMarksOfView({ items, sessions });
+  const queueMarks = stepQueueMarksOfView({
+    items,
+    sessions,
+    ...(liveSessionOutOfReach === true ? { liveSessionOutOfReach } : {}),
+  });
   const sessionLive = terminalActionOf(sessions).kind === 'open';
   const sendable = sessionLive && !sessionPaused;
   const unsendableReason = sessionPaused ? pausedSessionReason : noLiveSessionReason;

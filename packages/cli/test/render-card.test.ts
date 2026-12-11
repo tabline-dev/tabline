@@ -16,6 +16,7 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   startedAt: null,
   pausedAt: null,
   sentAt: null,
+  takenAt: null,
   awaitingSend: false,
   addedBy: 'user',
   editedAt: null,
@@ -156,6 +157,14 @@ describe('renderCard', () => {
         '  [ ] 5. Close',
       ].join('\n'),
     );
+  });
+
+  it('marks a step sent to a live session out of reach as queued without a place', () => {
+    const rendered = renderCard({
+      ...view({ items: [{ ...item(1, 'Patch', false), sentAt: '2026-11-27T10:02:00.000Z' }] }),
+      liveSessionOutOfReach: true,
+    });
+    expect(rendered).toContain('  [ ] 1. Patch (queued)');
   });
 
   it('lists the files on a step and on a note by their absolute paths', () => {

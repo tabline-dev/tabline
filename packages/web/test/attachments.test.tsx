@@ -95,6 +95,7 @@ function step(attachments: readonly Attachment[]): PlanItem {
     startedAt: null,
     pausedAt: null,
     sentAt: null,
+    takenAt: null,
     awaitingSend: false,
     addedBy: 'user',
     editedAt: null,

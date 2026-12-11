@@ -78,11 +78,12 @@ export function stepStatusesOfView(
 export interface QueueStep extends StepFacts {
   readonly id: number;
   readonly sentAt: string | null;
+  readonly takenAt: string | null;
   readonly awaitingSend: boolean;
 }
 
 export type StepQueueMark =
-  | { readonly kind: 'queued'; readonly place: number }
+  | { readonly kind: 'queued'; readonly place: number | null }
   | { readonly kind: 'up-next' }
   | { readonly kind: 'not-taken' };
 
@@ -90,25 +91,38 @@ function waitsForTheSession(step: QueueStep): boolean {
   return !step.done && step.startedAt === null && (step.pausedAt ?? null) === null;
 }
 
+function untakenSendOf(step: QueueStep): string | null {
+  if (step.sentAt === null) return null;
+  return step.takenAt === null || step.sentAt > step.takenAt ? step.sentAt : null;
+}
+
 export function stepQueueMarksOf(
   stepsInPlanOrder: readonly QueueStep[],
   runStartedAt: string | null,
+  liveSessionOutOfReach = false,
 ): ReadonlyMap<number, StepQueueMark> {
   const marks = new Map<number, StepQueueMark>();
   const waiting = stepsInPlanOrder.filter(waitsForTheSession);
   const sentInThisRun = (sentAt: string) => runStartedAt !== null && sentAt >= runStartedAt;
   const queued = waiting
-    .filter((step) => step.sentAt !== null && sentInThisRun(step.sentAt))
-    .map((step, planIndex) => ({ step, planIndex, sentAt: step.sentAt ?? '' }))
+    .map((step, planIndex) => ({ step, planIndex, sentAt: untakenSendOf(step) }))
+    .filter(
+      (entry): entry is { step: QueueStep; planIndex: number; sentAt: string } =>
+        entry.sentAt !== null && sentInThisRun(entry.sentAt),
+    )
     .toSorted(
       (left, right) => left.sentAt.localeCompare(right.sentAt) || left.planIndex - right.planIndex,
     );
   queued.forEach(({ step }, index) => {
     marks.set(step.id, { kind: 'queued', place: index + 1 });
   });
+  const unplacedSend: StepQueueMark =
+    runStartedAt === null && liveSessionOutOfReach
+      ? { kind: 'queued', place: null }
+      : { kind: 'not-taken' };
   for (const step of waiting) {
     if (marks.has(step.id)) continue;
-    if (step.sentAt !== null) marks.set(step.id, { kind: 'not-taken' });
+    if (untakenSendOf(step) !== null) marks.set(step.id, unplacedSend);
     else if (step.awaitingSend) marks.set(step.id, { kind: 'up-next' });
   }
   return marks;
@@ -119,7 +133,11 @@ export function runStartedAtOf(sessions: readonly Session[]): string | null {
 }
 
 export function stepQueueMarksOfView(
-  view: Pick<CardView, 'items' | 'sessions'>,
+  view: Pick<CardView, 'items' | 'sessions' | 'liveSessionOutOfReach'>,
 ): ReadonlyMap<number, StepQueueMark> {
-  return stepQueueMarksOf(view.items, runStartedAtOf(view.sessions));
+  return stepQueueMarksOf(
+    view.items,
+    runStartedAtOf(view.sessions),
+    view.liveSessionOutOfReach === true,
+  );
 }

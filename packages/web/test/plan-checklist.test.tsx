@@ -20,6 +20,7 @@ function item(position: number, text: string, overrides: Partial<PlanItem> = {})
     startedAt: null,
     pausedAt: null,
     sentAt: null,
+    takenAt: null,
     awaitingSend: false,
     addedBy: 'user',
     editedAt: null,

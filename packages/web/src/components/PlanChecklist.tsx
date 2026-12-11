@@ -57,7 +57,9 @@ const queueMarkTitles: Readonly<Record<StepQueueMark['kind'], string>> = {
 };
 
 function queueMarkText(mark: StepQueueMark): string {
-  if (mark.kind === 'queued') return `Queued · ${String(mark.place)}`;
+  if (mark.kind === 'queued') {
+    return mark.place === null ? 'Queued' : `Queued · ${String(mark.place)}`;
+  }
   return mark.kind === 'up-next' ? 'Up next' : 'Sent, not taken';
 }
 

@@ -59,7 +59,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutRunStarts = 'ALTER TABLE session DROP COLUMN run_started_at;';
+const withoutRunStarts =
+  'ALTER TABLE session DROP COLUMN run_started_at; ALTER TABLE plan_item DROP COLUMN taken_at;';
 const withoutStepPauses = `${withoutRunStarts} ALTER TABLE plan_item DROP COLUMN paused_at;`;
 const withoutLaunchProfiles = `
   ${withoutStepPauses}
@@ -1164,7 +1165,7 @@ describe('upgrading a database from before step pauses', () => {
 });
 
 describe('upgrading a database from before session runs were recorded', () => {
-  it('counts the current run of every session from its start and matches the fresh session table', () => {
+  it('counts the current run of every session from its start, leaves every step untaken and matches the fresh tables', () => {
     const path = tempDatabasePath();
     const before = openClosingDatabase(path);
     const projectId = ensureProject(before, '/work/app').id;
@@ -1181,8 +1182,12 @@ describe('upgrading a database from before session runs were recorded', () => {
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
     expect(columnsOf(after, 'session')).toEqual(columnsOf(tempDatabase(), 'session'));
+    expect(columnsOf(after, 'plan_item')).toEqual(columnsOf(tempDatabase(), 'plan_item'));
     const session = getSession(after, 's1');
     expect(session.runStartedAt).toBe(session.startedAt);
+    expect(
+      after.prepare('SELECT count(*) AS taken FROM plan_item WHERE taken_at IS NOT NULL').get(),
+    ).toEqual({ taken: 0 });
   });
 });
 

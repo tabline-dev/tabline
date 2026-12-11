@@ -6,10 +6,13 @@ import {
   addPlanItem,
   listPlanItems,
   markStepsSent,
+  moveStepToList,
   setPlanItemDone,
   setStepStatus,
   startPlanItem,
+  stepsAwaitingSend,
 } from '../src/plan.ts';
+import { addPlanList, workingListIdOf } from '../src/plan-lists.ts';
 import { ensureProject } from '../src/projects.ts';
 import {
   endSessionsMissingFrom,
@@ -37,13 +40,18 @@ function step(id: number, overrides: Partial<QueueStep> = {}): QueueStep {
     startedAt: null,
     pausedAt: null,
     sentAt: null,
+    takenAt: null,
     awaitingSend: false,
     ...overrides,
   };
 }
 
-function marksOf(steps: readonly QueueStep[], runStartedAt: string | null) {
-  const marks = stepQueueMarksOf(steps, runStartedAt);
+function marksOf(
+  steps: readonly QueueStep[],
+  runStartedAt: string | null,
+  liveSessionOutOfReach = false,
+) {
+  const marks = stepQueueMarksOf(steps, runStartedAt, liveSessionOutOfReach);
   return steps.map((each) => marks.get(each.id) ?? null);
 }
 
@@ -96,6 +104,26 @@ describe('the queue of steps sent to a session', () => {
   it('says every sent step was not taken while the card has no live session', () => {
     expect(marksOf([step(1, { sentAt: firstSend })], null)).toEqual([{ kind: 'not-taken' }]);
   });
+
+  it('shows plain queued steps without a place while the live session is out of reach', () => {
+    const steps = [step(1, { sentAt: before }), step(2, { awaitingSend: true }), step(3)];
+    expect(marksOf(steps, null, true)).toEqual([
+      { kind: 'queued', place: null },
+      { kind: 'up-next' },
+      null,
+    ]);
+  });
+
+  it('does not queue a step taken after its last send', () => {
+    const steps = [
+      step(1, { sentAt: firstSend, takenAt: laterSend }),
+      step(2, { sentAt: firstSend, takenAt: firstSend }),
+      step(3, { sentAt: laterSend, takenAt: firstSend }),
+    ];
+    expect(marksOf(steps, runStart)).toEqual([null, null, { kind: 'queued', place: 1 }]);
+    expect(marksOf(steps, null)).toEqual([null, null, { kind: 'not-taken' }]);
+    expect(marksOf(steps, null, true)).toEqual([null, null, { kind: 'queued', place: null }]);
+  });
 });
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
@@ -129,6 +157,13 @@ function viewMarks(db: DatabaseSync, cardId: number): (StepQueueMark | null)[] {
   return view.items.map((item) => marks.get(item.id) ?? null);
 }
 
+function backdateTakes(db: DatabaseSync, cardId: number): void {
+  db.prepare('UPDATE plan_item SET taken_at = ? WHERE card_id = ? AND taken_at IS NOT NULL').run(
+    before,
+    cardId,
+  );
+}
+
 function backdateSends(db: DatabaseSync, cardId: number): void {
   db.prepare('UPDATE plan_item SET sent_at = ? WHERE card_id = ? AND sent_at IS NOT NULL').run(
     before,
@@ -155,20 +190,50 @@ describe('queue marks on a card', () => {
     markStepsSent(db, card.id, idsOf(db, card.id));
     startPlanItem(db, card.id, 1);
     startPlanItem(db, card.id, 2);
-    expect(listPlanItems(db, card.id).map((item) => item.sentAt === null)).toEqual([
+    expect(listPlanItems(db, card.id).map((item) => item.sentAt !== null)).toEqual([
       true,
       true,
-      false,
+      true,
     ]);
     expect(viewMarks(db, card.id)).toEqual([null, null, { kind: 'queued', place: 1 }]);
   });
 
-  it('forgets the send of a step once it is done', () => {
+  it('keeps the send of a done step and does not queue it again once unchecked', () => {
     const { db, card } = cardWithSession();
     markStepsSent(db, card.id, idsOf(db, card.id));
     setPlanItemDone(db, card.id, 1, true, sessionId);
     setPlanItemDone(db, card.id, 1, false, 'user');
-    expect(listPlanItems(db, card.id)[0]?.sentAt).toBeNull();
+    expect(listPlanItems(db, card.id)[0]?.sentAt).not.toBeNull();
+    expect(viewMarks(db, card.id)[0]).toBeNull();
+  });
+
+  it('does not queue a sent step the user marked in progress once the session moves on', () => {
+    const { db, card } = cardWithSession();
+    const reproduce = idsOf(db, card.id)[0] ?? 0;
+    markStepsSent(db, card.id, [reproduce]);
+    setStepStatus(db, card.id, reproduce, 'in-progress', 'user');
+    startPlanItem(db, card.id, 2);
+    expect(viewMarks(db, card.id)[0]).toBeNull();
+  });
+
+  it('queues a taken step again once it is sent again', () => {
+    const { db, card } = cardWithSession();
+    const reproduce = idsOf(db, card.id)[0] ?? 0;
+    markStepsSent(db, card.id, [reproduce]);
+    startPlanItem(db, card.id, 1);
+    startPlanItem(db, card.id, 2);
+    backdateTakes(db, card.id);
+    markStepsSent(db, card.id, [reproduce]);
+    expect(viewMarks(db, card.id)[0]).toEqual({ kind: 'queued', place: 1 });
+  });
+
+  it('does not count a send of the step the session is working on as a new send', () => {
+    const { db, card } = cardWithSession();
+    startPlanItem(db, card.id, 1);
+    backdateTakes(db, card.id);
+    markStepsSent(db, card.id, idsOf(db, card.id));
+    startPlanItem(db, card.id, 2);
+    expect(viewMarks(db, card.id)).toEqual([null, null, { kind: 'queued', place: 1 }]);
   });
 
   it('marks a step held by auto-send up next', () => {
@@ -204,6 +269,38 @@ describe('queue marks on a card', () => {
     expect(viewMarks(db, card.id)[1]).toBeNull();
     setStepStatus(db, card.id, patch, 'waiting', 'user');
     expect(viewMarks(db, card.id)[1]).toEqual({ kind: 'queued', place: 1 });
+  });
+});
+
+describe('a step the session already took, moved into the working list of an auto-send card', () => {
+  function autoSendCardWithOtherList() {
+    const { db, card } = cardWithSession();
+    updateCard(db, card.id, { autoSend: true });
+    const ideas = addPlanList(db, card.id, 'Ideas');
+    const idea = addPlanItem(db, card.id, 'Try the idea', 'user', { listId: ideas.id });
+    markStepsSent(db, card.id, [idea.id]);
+    return { db, card, ideas, idea };
+  }
+
+  function expectNotSentAgain(db: DatabaseSync, cardId: number, itemId: number) {
+    const moved = moveStepToList(db, cardId, itemId, workingListIdOf(db, cardId));
+    expect(moved.awaitingSend).toBe(false);
+    expect(stepsAwaitingSend(db, cardId)).toEqual([]);
+    expect(stepQueueMarksOfView(getCardView(db, cardId)).get(itemId)).toBeUndefined();
+  }
+
+  it('is not pasted again after it was sent, started and left for another step', () => {
+    const { db, card, ideas, idea } = autoSendCardWithOtherList();
+    startPlanItem(db, card.id, 1, 'only-this', ideas.id);
+    startPlanItem(db, card.id, 1);
+    expectNotSentAgain(db, card.id, idea.id);
+  });
+
+  it('is not pasted again after it was sent, checked and unchecked', () => {
+    const { db, card, ideas, idea } = autoSendCardWithOtherList();
+    setPlanItemDone(db, card.id, 1, true, sessionId, ideas.id);
+    setPlanItemDone(db, card.id, 1, false, 'user', ideas.id);
+    expectNotSentAgain(db, card.id, idea.id);
   });
 });
 

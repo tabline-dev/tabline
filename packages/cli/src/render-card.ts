@@ -87,7 +87,8 @@ export function formatStepWithStatus(item: PlanItem, status: StepStatus): string
 }
 
 function queueSuffixOf(mark: StepQueueMark | undefined): string {
-  return mark?.kind === 'queued' ? ` (queued ${String(mark.place)})` : '';
+  if (mark?.kind !== 'queued') return '';
+  return mark.place === null ? ' (queued)' : ` (queued ${String(mark.place)})`;
 }
 
 function attachmentLines(attachments: readonly Attachment[], indent: string): string[] {
