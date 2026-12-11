@@ -607,7 +607,7 @@ export function PlanChecklist({
               <StepMark item={item} queueMark={queueMarks.get(item.id)} now={now} />
               {item.done && <JustDoneHighlight stepId={item.id} highlights={highlights} />}
               <AttachmentList attachments={item.attachments} className="step-attachments" />
-              {askedStepId === item.id && !item.done && (
+              {askedStepId === item.id && (
                 <StepQuestion
                   stepText={item.text}
                   onAsk={(question) => onAsk(item.id, question)}

@@ -335,6 +335,15 @@ describe('PlanChecklist', () => {
       ).toBeNull();
     });
 
+    it('opens the question field on a done step and sends the question about it', async () => {
+      const onAsk = renderAsking(true);
+      await userEvent.click(screen.getByRole('button', { name: 'Ask about step Reproduce' }));
+      const field = screen.getByRole('textbox', { name: 'Question about step Reproduce' });
+      expect(document.activeElement).toBe(field);
+      await userEvent.type(field, 'How did you check it?{Enter}');
+      expect(onAsk).toHaveBeenCalledWith(10, 'How did you check it?');
+    });
+
     it('opens a one-line question field under the step and sends the question on Enter', async () => {
       const onAsk = renderAsking(true);
       await userEvent.click(askButton());
