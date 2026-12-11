@@ -18,11 +18,21 @@ function lastActivityOf(summary: CardSummary): string {
   return summary.latestSession?.lastActivityAt ?? summary.card.updatedAt;
 }
 
+function folderOfCard(projects: readonly Project[], summary: CardSummary): string | null {
+  const sessionFolder = summary.latestSession?.cwd ?? null;
+  if (sessionFolder !== null && sessionFolder !== '') return sessionFolder;
+  return projects.find((project) => project.id === summary.card.projectId)?.path ?? null;
+}
+
 export function defaultFolderOf(
   projects: readonly Project[],
   space: Space | null,
   cards: readonly CardSummary[],
+  activeCardId: number | null = null,
 ): string {
+  const activeCard = cards.find((summary) => summary.card.id === activeCardId);
+  const activeFolder = activeCard === undefined ? null : folderOfCard(projects, activeCard);
+  if (activeFolder !== null) return activeFolder;
   const firstSpaceFolder = space?.folders[0];
   if (firstSpaceFolder !== undefined) return firstSpaceFolder;
   const latest = cards.reduce<CardSummary | null>(

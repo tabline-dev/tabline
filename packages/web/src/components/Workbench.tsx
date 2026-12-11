@@ -468,7 +468,7 @@ export function Workbench() {
             failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
             projects={projects}
             space={space}
-            defaultFolder={defaultFolderOf(knownProjects, space, spaceCards)}
+            defaultFolder={defaultFolderOf(knownProjects, space, spaceCards, active)}
             userHome={userHome}
             onOpenCard={(cardId) => {
               openInEditor(cardId, 'terminal');

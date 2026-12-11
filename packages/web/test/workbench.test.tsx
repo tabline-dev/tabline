@@ -560,6 +560,19 @@ describe('Workbench', () => {
     ).toBe('/a');
   });
 
+  it('suggests the folder of the active tab for a new session', async () => {
+    startWithTabs([1, 2], 2);
+    render(<Workbench />);
+    await waitFor(() => {
+      expect(cardEditor().textContent).toContain('editing card 2');
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
+    await userEvent.click(within(sessionList()).getByRole('button', { name: 'New session' }));
+    expect(
+      within(sessionList()).getByRole<HTMLInputElement>('combobox', { name: 'Folder' }).value,
+    ).toBe('/b');
+  });
+
   it('opens a card from the picker in a tab, handing it focus, and closes the tab again', async () => {
     startWithTabs([], null);
     render(<Workbench />);
