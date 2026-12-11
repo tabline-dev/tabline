@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import {
+  type DashboardSegment,
   type DashboardWidgetId,
   dashboardOrderSetting,
   dashboardSegmentsOf,
@@ -24,6 +25,8 @@ import {
   withVisibleOrder,
 } from '../workbench/dashboard-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { useAwayEndsKeyboardMove } from '../workbench/use-away-ends-keyboard-move.ts';
+import { useEdgeAutoScroll } from '../workbench/use-edge-auto-scroll.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 
 const primaryButton = 0;
@@ -101,6 +104,10 @@ function isPickKey(key: string): boolean {
   return key === 'Enter' || key === ' ';
 }
 
+function isRun(segment: DashboardSegment): boolean {
+  return segment.kind === 'run';
+}
+
 function GripIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
@@ -115,6 +122,7 @@ function GripIcon() {
 
 function useShiftAnimation(root: RefObject<HTMLDivElement | null>) {
   const positionsBefore = useRef<ReadonlyMap<string, DOMRect> | null>(null);
+  const runningAnimations = useRef(0);
   useLayoutEffect(() => {
     const before = positionsBefore.current;
     positionsBefore.current = null;
@@ -126,22 +134,30 @@ function useShiftAnimation(root: RefObject<HTMLDivElement | null>) {
       const shiftX = previous.left - now.left;
       const shiftY = previous.top - now.top;
       if (shiftX === 0 && shiftY === 0) continue;
-      element.animate(
+      const animation = element.animate(
         [
           { transform: `translate(${String(shiftX)}px, ${String(shiftY)}px)` },
           { transform: 'none' },
         ],
         { duration: shiftMilliseconds, easing: 'ease-out' },
       );
+      runningAnimations.current += 1;
+      const release = () => {
+        runningAnimations.current -= 1;
+      };
+      void animation.finished.then(release, release);
     }
   });
-  return () => {
-    positionsBefore.current = new Map(
-      widgetElementsIn(root.current).map((element) => [
-        element.dataset['widgetId'] ?? '',
-        element.getBoundingClientRect(),
-      ]),
-    );
+  return {
+    rememberPositions: () => {
+      positionsBefore.current = new Map(
+        widgetElementsIn(root.current).map((element) => [
+          element.dataset['widgetId'] ?? '',
+          element.getBoundingClientRect(),
+        ]),
+      );
+    },
+    isShifting: () => runningAnimations.current > 0,
   };
 }
 
@@ -185,7 +201,12 @@ export function DashboardWidgets({
   const instructionsId = useId();
   const shownOrder = storedOrder.filter((id) => widgets.has(id));
   const order = move?.order ?? shownOrder;
-  const rememberPositions = useShiftAnimation(root);
+  const { rememberPositions, isShifting } = useShiftAnimation(root);
+  const latestMove = useRef(move);
+
+  useEffect(() => {
+    latestMove.current = move;
+  });
 
   useEffect(
     () => () => {
@@ -226,7 +247,29 @@ export function DashboardWidgets({
     return shownOrder;
   };
 
+  const dropMove = (lifted: WidgetMove) => {
+    commit(lifted);
+    setAnnouncement(
+      `${dashboardWidgetTitles[lifted.widget]} dropped, ${positionText(lifted.order, lifted.widget)}`,
+    );
+  };
+
+  const cancelKeyboardMove = (lifted: WidgetMove) => {
+    setAnnouncement(
+      `${dashboardWidgetTitles[lifted.widget]} move cancelled, ${positionText(cancel(), lifted.widget)}`,
+    );
+  };
+
+  const retarget = (point: ScreenPoint) => {
+    if (move?.mode !== 'pointer' || isShifting()) return;
+    const next = orderAfterHovering(move.order, move.widget, placedWidgetsIn(root.current), point);
+    if (next !== move.order) showOrder({ ...move, order: next });
+  };
+
+  const autoScroll = useEdgeAutoScroll(root, retarget);
+
   const forgetPress = () => {
+    autoScroll.stop();
     const timer = press.current?.longPressTimer;
     if (timer !== null && timer !== undefined) window.clearTimeout(timer);
     press.current = null;
@@ -250,7 +293,7 @@ export function DashboardWidgets({
   };
 
   const pressGrip = (widget: DashboardWidgetId, event: PointerEvent<HTMLButtonElement>) => {
-    if (event.button !== primaryButton || move !== null) return;
+    if (event.button !== primaryButton || move?.mode === 'pointer') return;
     forgetPress();
     const touch = event.pointerType === 'touch' || event.pointerType === 'pen';
     const pressed: PointerPress = {
@@ -277,32 +320,38 @@ export function DashboardWidgets({
     if (move?.mode !== 'pointer') {
       const distance = distanceBetween(pressed.start, point);
       if (pressed.touch && distance > touchSlopPixels) forgetPress();
-      if (!pressed.touch && distance >= mouseDragThresholdPixels) startPointerDrag(pressed, point);
+      if (!pressed.touch && distance >= mouseDragThresholdPixels) {
+        startPointerDrag(pressed, point);
+        autoScroll.follow(point);
+      }
       return;
     }
-    const next = orderAfterHovering(move.order, move.widget, placedWidgetsIn(root.current), point);
-    if (next !== move.order) showOrder({ ...move, order: next });
+    autoScroll.follow(point);
+    retarget(point);
   };
 
   const endPointer = (event: PointerEvent<HTMLDivElement>, drop: boolean) => {
     if (press.current?.pointerId !== event.pointerId) return;
     forgetPress();
     if (move?.mode !== 'pointer') return;
-    if (drop) commit(move);
+    if (drop) dropMove(move);
     else cancel();
   };
+
+  useAwayEndsKeyboardMove(
+    move?.mode === 'keyboard',
+    () => {
+      if (move !== null) cancelKeyboardMove(move);
+    },
+    () => {
+      if (move !== null) dropMove(move);
+    },
+  );
 
   const pickUp = (widget: DashboardWidgetId) => {
     begin(widget, 'keyboard');
     setAnnouncement(
       `${dashboardWidgetTitles[widget]} picked up, ${positionText(shownOrder, widget)}`,
-    );
-  };
-
-  const drop = (lifted: WidgetMove) => {
-    commit(lifted);
-    setAnnouncement(
-      `${dashboardWidgetTitles[lifted.widget]} dropped, ${positionText(lifted.order, lifted.widget)}`,
     );
   };
 
@@ -316,22 +365,31 @@ export function DashboardWidgets({
     }
     if (isPickKey(event.key)) {
       event.preventDefault();
-      drop(move);
+      dropMove(move);
       return;
     }
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      setAnnouncement(`${title} move cancelled, ${positionText(cancel(), widget)}`);
+      cancelKeyboardMove(move);
       return;
     }
     const step = keyboardStep(event.key);
     if (step === 0) return;
     event.preventDefault();
-    const next = movedWithin(move.order, widget, move.order.indexOf(widget) + step);
+    const from = move.order.indexOf(widget);
+    const next = movedWithin(move.order, widget, from + step);
+    if (next.indexOf(widget) === from) {
+      setAnnouncement(`${title}, already ${step < 0 ? 'first' : 'last'}`);
+      return;
+    }
     showOrder({ ...move, order: next });
     setAnnouncement(`${title}, ${positionText(next, widget)}`);
   };
+
+  const gripHasFocus = (widget: DashboardWidgetId) =>
+    root.current?.querySelector(`[data-widget-id="${widget}"] .widget-grip`) ===
+    document.activeElement;
 
   const gripOf = (widget: DashboardWidgetId) => {
     const title = dashboardWidgetTitles[widget];
@@ -359,10 +417,23 @@ export function DashboardWidgets({
         onClick={(event) => {
           if (event.detail !== 0) return;
           if (move === null) pickUp(widget);
-          else if (lifted) drop(move);
+          else if (lifted) dropMove(move);
         }}
         onBlur={(event) => {
-          if (lifted && move.mode === 'keyboard' && event.relatedTarget !== null) commit(move);
+          if (!lifted || move.mode !== 'keyboard') return;
+          if (event.relatedTarget !== null) {
+            commit(move);
+            return;
+          }
+          queueMicrotask(() => {
+            const stillLifted = latestMove.current;
+            if (
+              stillLifted?.widget === widget &&
+              stillLifted.mode === 'keyboard' &&
+              !gripHasFocus(widget)
+            )
+              dropMove(stillLifted);
+          });
         }}
       >
         <GripIcon />
@@ -394,12 +465,12 @@ export function DashboardWidgets({
         endPointer(event, false);
       }}
     >
-      {dashboardSegmentsOf(order).map((segment) =>
+      {dashboardSegmentsOf(order).map((segment, index, segments) =>
         segment.kind === 'full' ? (
           renderWidget(segment.widget)
         ) : (
           <div
-            key={`run-${segment.main}`}
+            key={`run-${String(segments.slice(0, index).filter(isRun).length)}`}
             className={`dashboard-run${segment.side.length > 0 ? ' dashboard-run-split' : ''}`}
           >
             {renderWidget(segment.main)}

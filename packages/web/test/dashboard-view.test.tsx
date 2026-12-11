@@ -560,10 +560,13 @@ const handle = (title: string) => screen.getByRole('button', { name: `Move ${tit
 
 const announcement = () => document.querySelector('.dashboard-announcement')?.textContent;
 
-function stackWidgetsVertically() {
+function stackWidgetsVertically(viewport?: () => Element | null) {
   return vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
     this: Element,
   ) {
+    if (viewport !== undefined && this === viewport()) {
+      return DOMRect.fromRect({ x: 0, y: 0, width: 400, height: 600 });
+    }
     const widgets = [...document.querySelectorAll('[data-widget-id]')];
     const index = widgets.indexOf(this);
     const top = index < 0 ? 0 : index * 100;
@@ -687,8 +690,7 @@ describe('DashboardView widget order', () => {
   it('drags a widget with the mouse, showing it where it will land, and stores the drop', () => {
     stackWidgetsVertically();
     renderDashboard();
-    const title = 'Done';
-    const grip = handle(title);
+    const grip = handle('Done');
     fireEvent.pointerDown(grip, {
       button: 0,
       pointerId: 1,
@@ -696,7 +698,7 @@ describe('DashboardView widget order', () => {
       clientX: 10,
       clientY: 310,
     });
-    fireEvent.pointerMove(handle(title), {
+    fireEvent.pointerMove(handle('Done'), {
       pointerId: 1,
       pointerType: 'mouse',
       clientX: 10,
@@ -705,7 +707,7 @@ describe('DashboardView widget order', () => {
     expect(widgetTitles()).toEqual(['Needs you', 'Done', 'Up next', 'Usage']);
     expect(panel('Done').classList.contains('widget-dragged')).toBe(true);
     expect(storedOrder()).toBeNull();
-    fireEvent.pointerUp(handle(title), {
+    fireEvent.pointerUp(handle('Done'), {
       pointerId: 1,
       pointerType: 'mouse',
       clientX: 10,
@@ -718,8 +720,7 @@ describe('DashboardView widget order', () => {
   it('ignores a mouse press on the handle that moves less than 4 pixels', () => {
     stackWidgetsVertically();
     renderDashboard();
-    const title = 'Needs you';
-    const grip = handle(title);
+    const grip = handle('Needs you');
     fireEvent.pointerDown(grip, {
       button: 0,
       pointerId: 1,
@@ -727,13 +728,13 @@ describe('DashboardView widget order', () => {
       clientX: 10,
       clientY: 10,
     });
-    fireEvent.pointerMove(handle(title), {
+    fireEvent.pointerMove(handle('Needs you'), {
       pointerId: 1,
       pointerType: 'mouse',
       clientX: 10,
       clientY: 13,
     });
-    fireEvent.pointerUp(handle(title), {
+    fireEvent.pointerUp(handle('Needs you'), {
       pointerId: 1,
       pointerType: 'mouse',
       clientX: 10,
@@ -746,8 +747,7 @@ describe('DashboardView widget order', () => {
   it('puts the widget back when the pointer drag is cancelled', () => {
     stackWidgetsVertically();
     renderDashboard();
-    const title = 'Done';
-    const grip = handle(title);
+    const grip = handle('Done');
     fireEvent.pointerDown(grip, {
       button: 0,
       pointerId: 1,
@@ -755,13 +755,13 @@ describe('DashboardView widget order', () => {
       clientX: 10,
       clientY: 310,
     });
-    fireEvent.pointerMove(handle(title), {
+    fireEvent.pointerMove(handle('Done'), {
       pointerId: 1,
       pointerType: 'mouse',
       clientX: 10,
       clientY: 112,
     });
-    fireEvent.pointerCancel(handle(title), { pointerId: 1, pointerType: 'mouse' });
+    fireEvent.pointerCancel(handle('Done'), { pointerId: 1, pointerType: 'mouse' });
     expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
     expect(storedOrder()).toBeNull();
   });
@@ -771,8 +771,7 @@ describe('DashboardView widget order', () => {
     vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
     stackWidgetsVertically();
     renderDashboard();
-    const title = 'Usage';
-    const grip = handle(title);
+    const grip = handle('Usage');
     fireEvent.pointerDown(grip, {
       button: 0,
       pointerId: 2,
@@ -783,14 +782,14 @@ describe('DashboardView widget order', () => {
     act(() => {
       vi.advanceTimersByTime(299);
     });
-    fireEvent.pointerMove(handle(title), {
+    fireEvent.pointerMove(handle('Usage'), {
       pointerId: 2,
       pointerType: 'touch',
       clientX: 10,
       clientY: 10,
     });
     expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
-    fireEvent.pointerUp(handle(title), {
+    fireEvent.pointerUp(handle('Usage'), {
       pointerId: 2,
       pointerType: 'touch',
       clientX: 10,
@@ -807,13 +806,13 @@ describe('DashboardView widget order', () => {
       vi.advanceTimersByTime(300);
     });
     expect(panel('Usage').classList.contains('widget-dragged')).toBe(true);
-    fireEvent.pointerMove(handle(title), {
+    fireEvent.pointerMove(handle('Usage'), {
       pointerId: 3,
       pointerType: 'touch',
       clientX: 10,
       clientY: 10,
     });
-    fireEvent.pointerUp(handle(title), {
+    fireEvent.pointerUp(handle('Usage'), {
       pointerId: 3,
       pointerType: 'touch',
       clientX: 10,
@@ -827,8 +826,7 @@ describe('DashboardView widget order', () => {
     vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
     stackWidgetsVertically();
     renderDashboard();
-    const title = 'Usage';
-    const grip = handle(title);
+    const grip = handle('Usage');
     fireEvent.pointerDown(grip, {
       button: 0,
       pointerId: 2,
@@ -836,7 +834,7 @@ describe('DashboardView widget order', () => {
       clientX: 10,
       clientY: 210,
     });
-    fireEvent.pointerMove(handle(title), {
+    fireEvent.pointerMove(handle('Usage'), {
       pointerId: 2,
       pointerType: 'touch',
       clientX: 10,
@@ -850,8 +848,8 @@ describe('DashboardView widget order', () => {
 
   it('animates the widgets that shift, unless motion is reduced', () => {
     stackWidgetsVertically();
-    const animate = vi.fn();
-    Element.prototype.animate = animate;
+    const animate = vi.fn(() => ({ finished: new Promise<void>(() => undefined) }));
+    Element.prototype.animate = animate as unknown as Element['animate'];
     stubReducedMotion(false);
     renderDashboard();
     handle('Usage').focus();
@@ -863,6 +861,277 @@ describe('DashboardView widget order', () => {
     fireEvent.keyDown(handle('Usage'), { key: 'ArrowUp' });
     expect(widgetTitles()).toEqual(['Usage', 'Needs you', 'Up next', 'Done']);
     expect(animate).not.toHaveBeenCalled();
+  });
+
+  const mouseDrag = (title: string, fromY: number, toY: number) => {
+    fireEvent.pointerDown(handle(title), {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: fromY,
+    });
+    fireEvent.pointerMove(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: toY,
+    });
+    fireEvent.pointerUp(handle(title), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: toY,
+    });
+  };
+
+  it('puts a lifted keyboard move back when the page is clicked elsewhere, so a mouse drag works after', async () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    handle('Done').focus();
+    await userEvent.keyboard('{Enter}{ArrowUp}');
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Done', 'Usage']);
+    fireEvent.pointerDown(document.body, { button: 0, pointerId: 1, pointerType: 'mouse' });
+    fireEvent.blur(handle('Done'));
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    expect(handle('Done').getAttribute('aria-pressed')).toBe('false');
+    expect(storedOrder()).toBeNull();
+    mouseDrag('Done', 310, 112);
+    expect(storedOrder()).toEqual(['needs-you', 'done', 'up-next', 'usage']);
+  });
+
+  it('drops a lifted keyboard move where it is when the window loses focus, so a mouse drag works after', async () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    handle('Done').focus();
+    await userEvent.keyboard('{Enter}{ArrowUp}');
+    fireEvent.blur(window);
+    expect(storedOrder()).toEqual(['needs-you', 'up-next', 'done', 'usage']);
+    expect(handle('Done').getAttribute('aria-pressed')).toBe('false');
+    mouseDrag('Done', 210, 12);
+    expect(storedOrder()).toEqual(['done', 'needs-you', 'up-next', 'usage']);
+  });
+
+  it('drops a lifted keyboard move when its handle loses focus to nothing', async () => {
+    renderDashboard();
+    handle('Done').focus();
+    await userEvent.keyboard('{Enter}{ArrowUp}');
+    await act(async () => {
+      handle('Done').blur();
+      await Promise.resolve();
+    });
+    expect(storedOrder()).toEqual(['needs-you', 'up-next', 'done', 'usage']);
+    expect(handle('Done').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('starts a mouse drag from another handle while a keyboard move is lifted', async () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    handle('Usage').focus();
+    await userEvent.keyboard('{Enter}');
+    mouseDrag('Done', 310, 112);
+    expect(storedOrder()).toEqual(['needs-you', 'done', 'up-next', 'usage']);
+  });
+
+  it('makes one move for one hover while the shift animation still runs', async () => {
+    stackWidgetsVertically();
+    const finishers: (() => void)[] = [];
+    Element.prototype.animate = vi.fn(() => ({
+      finished: new Promise<void>((resolve) => {
+        finishers.push(resolve);
+      }),
+    })) as unknown as Element['animate'];
+    renderDashboard();
+    fireEvent.pointerDown(handle('Done'), {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 112,
+    });
+    expect(widgetTitles()).toEqual(['Needs you', 'Done', 'Up next', 'Usage']);
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 250,
+    });
+    expect(widgetTitles()).toEqual(['Needs you', 'Done', 'Up next', 'Usage']);
+    await act(async () => {
+      for (const finish of finishers) finish();
+      await Promise.resolve();
+    });
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 250,
+    });
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Done', 'Usage']);
+  });
+
+  it('keeps the expansion of Done when another widget moves in the run', async () => {
+    renderDashboard({
+      cards: [
+        summaryOf(1, {
+          title: 'Big day',
+          recentDoneSteps: doneSteps(['One', 'Two', 'Three', 'Four', 'Five'], todayAt('08:00')),
+        }),
+      ],
+      sessions: [],
+    });
+    await userEvent.click(within(panel('Done')).getByRole('button', { name: 'and 2 more' }));
+    handle('Usage').focus();
+    await userEvent.keyboard('{Enter}{ArrowUp}{Enter}');
+    expect(widgetTitles()).toEqual(['Usage', 'Up next', 'Done']);
+    expect(within(panel('Done')).getByText('Five')).toBeDefined();
+  });
+
+  it('scrolls the page while a mouse drag is held near the bottom edge', () => {
+    let frames: (() => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
+    vi.stubGlobal('cancelAnimationFrame', () => {
+      frames = [];
+    });
+    const { container } = renderDashboard();
+    const scroller = container.querySelector('.dashboard-widgets')?.parentElement ?? container;
+    scroller.style.overflowY = 'auto';
+    stackWidgetsVertically(() => scroller);
+    fireEvent.pointerDown(handle('Done'), {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 590,
+    });
+    act(() => {
+      frames.shift()?.();
+    });
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    const scrolledTo = scroller.scrollTop;
+    fireEvent.pointerUp(handle('Done'), { pointerId: 1, pointerType: 'mouse' });
+    act(() => {
+      frames.shift()?.();
+    });
+    expect(scroller.scrollTop).toBe(scrolledTo);
+  });
+
+  it('does not scroll while a mouse drag stays away from the edges', () => {
+    const frames: (() => void)[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: () => void) => frames.push(callback));
+    const { container } = renderDashboard();
+    const scroller = container.querySelector('.dashboard-widgets')?.parentElement ?? container;
+    scroller.style.overflowY = 'auto';
+    stackWidgetsVertically(() => scroller);
+    fireEvent.pointerDown(handle('Done'), {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 300,
+    });
+    expect(frames).toHaveLength(0);
+  });
+
+  it('announces where a pointer drag dropped the widget', () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    mouseDrag('Done', 310, 112);
+    expect(announcement()).toBe('Done dropped, position 2 of 4');
+  });
+
+  it('says so when a keyboard move reaches the first or last position', async () => {
+    renderDashboard();
+    handle('Needs you').focus();
+    await userEvent.keyboard('{Enter}{ArrowUp}');
+    expect(announcement()).toBe('Needs you, already first');
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(announcement()).toBe('Needs you, already last');
+    expect(widgetTitles()).toEqual(['Up next', 'Usage', 'Done', 'Needs you']);
+  });
+
+  it('puts the widget back when Escape is pressed during a pointer drag', () => {
+    stackWidgetsVertically();
+    renderDashboard();
+    fireEvent.pointerDown(handle('Done'), {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 112,
+    });
+    expect(widgetTitles()).toEqual(['Needs you', 'Done', 'Up next', 'Usage']);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(widgetTitles()).toEqual(['Needs you', 'Up next', 'Usage', 'Done']);
+    fireEvent.pointerUp(handle('Done'), { pointerId: 1, pointerType: 'mouse' });
+    expect(storedOrder()).toBeNull();
+  });
+
+  it('stores nothing and stops listening when the dashboard unmounts mid-drag', () => {
+    stackWidgetsVertically();
+    const cancelFrame = vi.fn();
+    vi.stubGlobal('requestAnimationFrame', () => 7);
+    vi.stubGlobal('cancelAnimationFrame', cancelFrame);
+    const { container, unmount } = renderDashboard();
+    const scroller = container.querySelector('.dashboard-widgets')?.parentElement ?? container;
+    scroller.style.overflowY = 'auto';
+    stackWidgetsVertically(() => scroller);
+    fireEvent.pointerDown(handle('Done'), {
+      button: 0,
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 310,
+    });
+    fireEvent.pointerMove(handle('Done'), {
+      pointerId: 1,
+      pointerType: 'mouse',
+      clientX: 10,
+      clientY: 590,
+    });
+    unmount();
+    expect(cancelFrame).toHaveBeenCalledWith(7);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(storedOrder()).toBeNull();
+  });
+
+  it('forgets a touch long press when the dashboard unmounts before it fires', () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00+01:00'));
+    const { unmount } = renderDashboard();
+    fireEvent.pointerDown(handle('Usage'), {
+      button: 0,
+      pointerId: 2,
+      pointerType: 'touch',
+      clientX: 10,
+      clientY: 210,
+    });
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('restores the default layout from Reset layout', async () => {
