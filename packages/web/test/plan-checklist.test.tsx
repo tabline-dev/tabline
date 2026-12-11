@@ -326,10 +326,13 @@ describe('PlanChecklist', () => {
     const askButton = () => screen.getByRole('button', { name: 'Ask about step Patch' });
     const questionField = () => screen.getByRole('textbox', { name: 'Question about step Patch' });
 
-    it('offers a question button on open steps only', () => {
+    it('offers a question button on done steps as well as open ones, but no send button on done ones', () => {
       renderAsking(true);
       expect(askButton()).toBeDefined();
-      expect(screen.queryByRole('button', { name: 'Ask about step Reproduce' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Ask about step Reproduce' })).toBeDefined();
+      expect(
+        screen.queryByRole('button', { name: 'Send step Reproduce to the session' }),
+      ).toBeNull();
     });
 
     it('opens a one-line question field under the step and sends the question on Enter', async () => {

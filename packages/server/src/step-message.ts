@@ -98,7 +98,9 @@ export function stepQuestionMessage(
   question: string,
   listName: string | null = null,
 ): string {
-  return `Question about step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; do not start work on the step.`;
+  const about = step.done ? 'done step' : 'step';
+  const restraint = step.done ? 'do not reopen or redo the step' : 'do not start work on the step';
+  return `Question about ${about} ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; ${restraint}.`;
 }
 
 export function planRefreshMessage(cardId: number): string {

@@ -466,21 +466,19 @@ export function PlanChecklist({
                   ➤
                 </button>
               )}
-              {!item.done && (
-                <button
-                  type="button"
-                  className="ask-button"
-                  aria-label={`Ask about step ${item.text}`}
-                  aria-disabled={!sendable}
-                  aria-expanded={askedStepId === item.id}
-                  title={sendable ? 'Ask the session about this step' : unsendableReason}
-                  onClick={() => {
-                    if (sendable) setAskedStepId(askedStepId === item.id ? null : item.id);
-                  }}
-                >
-                  ?
-                </button>
-              )}
+              <button
+                type="button"
+                className="ask-button"
+                aria-label={`Ask about step ${item.text}`}
+                aria-disabled={!sendable}
+                aria-expanded={askedStepId === item.id}
+                title={sendable ? 'Ask the session about this step' : unsendableReason}
+                onClick={() => {
+                  if (sendable) setAskedStepId(askedStepId === item.id ? null : item.id);
+                }}
+              >
+                ?
+              </button>
               {!item.done && (
                 <PauseStepButton
                   item={item}

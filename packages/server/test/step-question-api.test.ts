@@ -46,12 +46,26 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
     expect(recorder.received()).toBe('');
   });
 
-  it('refuses a done step, an unknown step and an empty question', async () => {
-    const { server, cardId, stepId } = await boardWithSessionInTmux();
+  it('asks about a done step too, naming it done, without asking to redo it', async () => {
+    const { server, cardId, recorder, stepId, pasted } = await boardWithSessionInTmux();
     setPlanItemDone(server.seed, cardId, 1, true, 'user');
+    const response = await server.api('POST', questionPath(cardId, stepId('Reproduce')), {
+      question: 'How did you check it?',
+    });
+    expect(response).toEqual({ status: 200, body: { queued: false } });
+    await waitFor(
+      () =>
+        recorder.received() ===
+        pasted(
+          `Question about done step 1 "Reproduce" on card #${String(cardId)}: How did you check it. Answer it; do not reopen or redo the step.`,
+        ),
+    );
+  });
+
+  it('refuses an unknown step and an empty question', async () => {
+    const { server, cardId, stepId } = await boardWithSessionInTmux();
     const ask = (itemId: number, question: unknown) =>
       server.api('POST', questionPath(cardId, itemId), { question });
-    expect((await ask(stepId('Reproduce'), 'Why?')).status).toBe(409);
     expect((await ask(999, 'Why?')).status).toBe(404);
     expect((await ask(stepId('Patch'), '   ')).status).toBe(400);
   });

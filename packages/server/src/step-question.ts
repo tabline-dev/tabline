@@ -11,10 +11,9 @@ import { paneRunningSession } from './session-pane.ts';
 import { stepQuestionMessage } from './step-message.ts';
 import { pasteIntoPane } from './tmux.ts';
 
-function openStep(sender: StepSender, cardId: number, itemId: number): PlanItem {
+function stepOf(sender: StepSender, cardId: number, itemId: number): PlanItem {
   const step = listPlanItems(sender.db, cardId).find((item) => item.id === itemId);
   if (step === undefined) throw new PlanItemNotFound(cardId, itemId, 'id');
-  if (step.done) throw new HttpError(409, `Step ${String(step.position)} is already done`);
   return step;
 }
 
@@ -30,7 +29,7 @@ async function pasteQuestion(
 ): Promise<SentSteps> {
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
-  const step = openStep(sender, cardId, itemId);
+  const step = stepOf(sender, cardId, itemId);
   const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
   if (pane.kind === 'unverifiable') refuseUnverifiable(pane.reason);
   if (pane.kind === 'other-program') {
@@ -56,7 +55,7 @@ export async function askAboutStep(
   itemId: number,
   question: string,
 ): Promise<SentSteps> {
-  openStep(sender, cardId, itemId);
+  stepOf(sender, cardId, itemId);
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
   return await sender.sends.hold(session.id, () => pasteQuestion(sender, cardId, itemId, question));
