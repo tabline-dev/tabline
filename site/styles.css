@@ -987,7 +987,7 @@ h2 {
 }
 
 .clip-phone .clip-frame {
-  aspect-ratio: 874 / 640;
+  aspect-ratio: 948 / 640;
 }
 
 .clip-video {
@@ -1158,7 +1158,7 @@ h2 {
 
 .clip-phone {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px 270px;
+  grid-template-columns: minmax(0, 1fr) 32px 220px;
   align-items: center;
 }
 
@@ -1373,7 +1373,7 @@ h2 {
   }
 
   .clip-phone {
-    grid-template-columns: minmax(0, 1fr) 40px 236px;
+    grid-template-columns: minmax(0, 1fr) 28px 210px;
   }
 
   .telegram {
@@ -1536,7 +1536,7 @@ h2 {
   }
 
   .clip-crop {
-    aspect-ratio: 576 / 800;
+    aspect-ratio: 714 / 800;
   }
 
   .clip-crop .clip-video {
