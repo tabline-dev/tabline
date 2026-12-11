@@ -242,6 +242,13 @@ function ownerOnlyRoutes(sessionId: string): [string, string, unknown?][] {
     ['PUT', '/api/tour/welcome', { dismissed: true }],
     ['POST', '/api/tour/demo'],
     ['DELETE', '/api/tour/demo'],
+    ['GET', '/api/launch-profiles'],
+    ['POST', '/api/launch-profiles', { name: 'x', command: 'sh' }],
+    ['PUT', '/api/launch-profiles/1', { name: 'x', command: 'sh' }],
+    ['DELETE', '/api/launch-profiles/1'],
+    ['GET', `${session}/launch-profile`],
+    ['PUT', `${session}/launch-profile`, { profileId: null }],
+    ['POST', `${session}/launch-profile/restart`],
   ];
 }
 
@@ -348,6 +355,19 @@ describe('a limited device and the sessions it may not see', () => {
       const response = await guest.call(method, path, body);
       expect({ method, path, status: response.status }).toEqual({ method, path, status: 403 });
     }
+  });
+
+  it('starts a session in its own card only without a launch profile', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const own = await ownCardOf(guest, where.work);
+    const refused = await guest.call('POST', `/api/cards/${String(own)}/sessions`, {
+      profileId: 1,
+    });
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toEqual({
+      error: 'Only a device with full access chooses a launch profile',
+    });
   });
 
   it('lists only its own cards, sessions and projects, no spaces and no usage', async () => {

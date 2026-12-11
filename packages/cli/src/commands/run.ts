@@ -1,7 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
-import { getCard, getProject, getSession, launchProxyOf } from '@tracker/core';
+import {
+  getCard,
+  getProject,
+  getSession,
+  type LaunchProfile,
+  launchProfileNamed,
+  launchProfileOfSession,
+  launchProxyOf,
+  setSessionLaunchProfile,
+} from '@tracker/core';
 import type { Launch, Tmux } from '@tracker/server';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { openContext } from '../context.ts';
@@ -11,7 +20,7 @@ import { shellQuote } from '../shell-quote.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 
 export const runUsage =
-  'trk run [--card <id>] [--resume <session_id>] [--detached] [-- <claude args>]';
+  'trk run [--card <id>] [--resume <session_id>] [--profile <name>] [--detached] [-- <claude args>]';
 
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -27,6 +36,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
         options: {
           card: { type: 'string' },
           resume: { type: 'string' },
+          profile: { type: 'string' },
           detached: { type: 'boolean', default: false },
         },
       }),
@@ -60,7 +70,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
   let launch: Launch;
   try {
     launch = {
-      ...launchOf(context.db, io.cwd, values.card, resume, claudeArgs),
+      ...launchOf(context.db, io.cwd, values.card, resume, claudeArgs, values.profile),
       keepExitedPane: detached,
     };
   } finally {
@@ -120,10 +130,12 @@ function launchOf(
   cardOption: string | undefined,
   resume: string | null,
   givenArgs: readonly string[] | null,
+  profileName: string | undefined,
 ): Omit<Launch, 'keepExitedPane'> {
   const session = resume === null ? null : getSession(db, resume);
   const claudeArgs = givenArgs ?? session?.claudeArgs ?? [];
   const proxy = launchProxyOf(db, resume);
+  const profile = profileOf(db, session?.id ?? null, profileName);
   const card =
     cardOption === undefined
       ? null
@@ -135,6 +147,7 @@ function launchOf(
       resume,
       claudeArgs,
       proxy,
+      profile,
     };
   }
   if (card !== null) {
@@ -144,7 +157,21 @@ function launchOf(
       resume,
       claudeArgs,
       proxy,
+      profile,
     };
   }
-  return { cwd, cardId: null, resume, claudeArgs, proxy };
+  return { cwd, cardId: null, resume, claudeArgs, proxy, profile };
+}
+
+function profileOf(
+  db: DatabaseSync,
+  sessionId: string | null,
+  profileName: string | undefined,
+): LaunchProfile | null {
+  if (profileName === undefined) {
+    return sessionId === null ? null : launchProfileOfSession(db, sessionId);
+  }
+  const profile = launchProfileNamed(db, profileName);
+  if (sessionId !== null) setSessionLaunchProfile(db, sessionId, profile.id);
+  return profile;
 }

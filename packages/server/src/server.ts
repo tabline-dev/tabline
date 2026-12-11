@@ -21,6 +21,7 @@ import {
   getProject,
   getSession,
   InvalidSessionIcon,
+  LaunchProfileNotFound,
   NoteNotFound,
   openDatabase,
   PlanItemNotFound,
@@ -674,7 +675,8 @@ function statusOf(error: unknown): number {
     error instanceof SessionFileNotFound ||
     error instanceof SessionQuestionNotFound ||
     error instanceof SpaceNotFound ||
-    error instanceof DeviceNotFound
+    error instanceof DeviceNotFound ||
+    error instanceof LaunchProfileNotFound
   ) {
     return 404;
   }

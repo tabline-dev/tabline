@@ -61,6 +61,7 @@ import {
 } from './fields.ts';
 import { folderRoutes } from './folder-api.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
+import { launchProfileIdFrom, launchProfileRoutes } from './launch-profile-api.ts';
 import { listMachineSessions, resumeMachineSession } from './machine-session-api.ts';
 import { planListRoutes } from './plan-list-api.ts';
 import { proxyRoutes } from './proxy-api.ts';
@@ -117,6 +118,7 @@ export const apiRoutes: readonly Route[] = [
   ...telegramRoutes,
   ...sessionTelegramRoutes,
   ...proxyRoutes,
+  ...launchProfileRoutes,
   ...botProfileRoutes,
   ...remoteRoutes,
   ...accountRoutes,
@@ -390,6 +392,17 @@ export const apiRoutes: readonly Route[] = [
           'claudeArgs apply only to a new session; change them in the session settings',
         );
       }
+      const profileId =
+        body['profileId'] === undefined ? null : launchProfileIdFrom(body, 'profileId');
+      if (resume !== null && profileId !== null) {
+        throw new HttpError(
+          400,
+          'profileId applies only to a new session; change it in the session settings',
+        );
+      }
+      if (profileId !== null && context.reach.kind === 'limited') {
+        throw new HttpError(403, 'Only a device with full access chooses a launch profile');
+      }
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
       const tourDemo = tourDemoOf(db);
@@ -398,7 +411,7 @@ export const apiRoutes: readonly Route[] = [
       }
       if (resume === null) {
         return startWithinAllowance(context, cardId, project.path, () =>
-          startCardSession(context, cardId, project.path, claudeArgs ?? []),
+          startCardSession(context, cardId, project.path, claudeArgs ?? [], profileId),
         );
       }
       if (!sessionsOfCard(db, cardId).some((session) => session.id === resume)) {

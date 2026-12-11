@@ -1,7 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { replaceClaudeArgs, setBoardProxy, setSessionProxyChoice } from '@tracker/core';
+import {
+  createLaunchProfile,
+  replaceClaudeArgs,
+  sessionLaunchProfileId,
+  setBoardProxy,
+  setSessionLaunchProfile,
+  setSessionProxyChoice,
+} from '@tracker/core';
 import { liveTargets, tmuxAvailable } from '@tracker/server';
 import { describe, expect, it } from 'vitest';
 import { tempFolder } from '../../server/test/temp-folder.ts';
@@ -113,6 +120,82 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').split('\n').slice(0, -1)).toEqual(claudeArgs);
     expect(existsSync(pwned)).toBe(false);
+  });
+
+  function wrapperRecording(sandbox: ReturnType<typeof createSandbox>) {
+    const out = join(sandbox.root, 'seen');
+    const claude = fakeClaude(
+      `printf '%s|%s|%s\\n' "$*" "\${WRAPPED-unset}" "\${TRK_LAUNCH_PROFILE-unset}" > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`,
+    );
+    const bin = join(sandbox.root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(
+      join(bin, 'claude-issue'),
+      `#!/bin/sh\nexport WRAPPED=yes\nexec "${claude}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const { env } = privateTmux();
+    const runEnv = {
+      TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'],
+      PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+    };
+    const seen = async () => {
+      await waitFor(() => existsSync(out));
+      return readFileSync(out, 'utf8').trim();
+    };
+    return { runEnv, seen };
+  }
+
+  it('starts a new session through the launch profile it names', async () => {
+    const sandbox = createSandbox();
+    const profileId = inDatabase(
+      sandbox,
+      (db) =>
+        createLaunchProfile(db, {
+          name: 'Issue',
+          command: 'claude-issue',
+          environment: {},
+          args: ['--channels', 'x'],
+        }).id,
+    );
+    const { runEnv, seen } = wrapperRecording(sandbox);
+    const result = sandbox.run(['run', '--profile', 'issue', '--detached', '--', '--verbose'], {
+      env: runEnv,
+    });
+    expect(result.status).toBe(0);
+    expect(await seen()).toBe(`--channels x --verbose|yes|${String(profileId)}`);
+  });
+
+  it('resumes a session through its own launch profile, or the one it names and keeps', async () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId);
+    const [issue, nomina] = inDatabase(sandbox, (db) => {
+      const fields = { command: 'claude-issue', environment: {}, args: [] };
+      const ids = [
+        createLaunchProfile(db, { ...fields, name: 'Issue' }).id,
+        createLaunchProfile(db, { ...fields, name: 'Nomina', args: ['--nomina'] }).id,
+      ];
+      setSessionLaunchProfile(db, knownSessionId, ids[0] ?? null);
+      return ids;
+    });
+    const { runEnv, seen } = wrapperRecording(sandbox);
+    const result = sandbox.run(
+      ['run', '--resume', knownSessionId, '--profile', 'Nomina', '--detached'],
+      { env: runEnv },
+    );
+    expect(result.status).toBe(0);
+    expect(await seen()).toBe(`--nomina --resume ${knownSessionId}|yes|${String(nomina)}`);
+    expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, knownSessionId))).toBe(nomina);
+    expect(issue).toBeGreaterThan(0);
+  });
+
+  it('refuses a launch profile it does not know', () => {
+    const sandbox = createSandbox();
+    const result = sandbox.run(['run', '--profile', 'Ghost', '--detached']);
+    expect(result).toMatchObject({
+      status: 1,
+      stderr: 'trk: No launch profile named Ghost\n',
+    });
   });
 
   it('resumes a known session in its own project folder', async () => {
