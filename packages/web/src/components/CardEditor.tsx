@@ -550,6 +550,16 @@ export function CardEditor({
               sendable={sendable}
               unsendableReason={unsendableReason}
               session={sessionFacts}
+              progress={{
+                session: currentSession,
+                working:
+                  workingList === undefined
+                    ? null
+                    : {
+                        name: workingList.name,
+                        steps: items.filter((step) => step.listId === workingList.id),
+                      },
+              }}
               queueMarks={queueMarks}
               order={stepOrder}
               question={questionForm}

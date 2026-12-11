@@ -4404,6 +4404,44 @@ button.status-item:hover {
   pointer-events: none;
 }
 
+.step-check-tappable .indicator-spinner,
+.step-check-tappable .indicator-paused {
+  pointer-events: auto;
+}
+
+.step-progress-tooltip {
+  position: absolute;
+  top: calc(100% - 2px);
+  left: 0;
+  z-index: 11;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 32px));
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  color: var(--text);
+  font: 0.8125rem / 1.35 var(--font);
+  pointer-events: none;
+}
+
+.step-progress-line {
+  display: contents;
+}
+
+.step-progress-label {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.step-progress-text {
+  overflow-wrap: anywhere;
+}
+
 .notes-pane {
   padding: 12px 20px 32px;
 }

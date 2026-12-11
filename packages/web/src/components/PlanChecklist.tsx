@@ -4,7 +4,13 @@ import {
   type StepQueueMark,
   stepStatusOf,
 } from '@tracker/core/step-status';
-import { type ItemPlacement, type PlanItem, type PlanList, userAuthor } from '@tracker/core/types';
+import {
+  type ItemPlacement,
+  type PlanItem,
+  type PlanList,
+  type Session,
+  userAuthor,
+} from '@tracker/core/types';
 import {
   type KeyboardEvent,
   type PointerEvent,
@@ -21,6 +27,7 @@ import { clockTime, dateTime, momentText, timeSinceOrDate } from '../time.ts';
 import { type DoneHighlights, doneHighlights } from '../workbench/done-highlights.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
+import { stepProgressLines, type WorkingStepList } from '../workbench/step-progress.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import {
@@ -37,6 +44,7 @@ import { LineIcon } from './LineIcon.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SendButton } from './SendButton.tsx';
+import { StepCheck } from './StepCheck.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
 
@@ -259,6 +267,12 @@ export interface PlanChecklistProps {
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
   readonly doneHighlights?: DoneHighlights;
+  readonly progress?: StepProgressContext | null;
+}
+
+export interface StepProgressContext {
+  readonly session: Session | null;
+  readonly working: WorkingStepList | null;
 }
 
 function PauseStepButton({
@@ -337,6 +351,7 @@ export function PlanChecklist({
   links,
   highlight = null,
   doneHighlights: highlights = doneHighlights,
+  progress = null,
 }: PlanChecklistProps) {
   const now = useMinuteClock();
   useLayoutEffect(() => {
@@ -441,8 +456,6 @@ export function PlanChecklist({
         {shown.map((item, index) => {
           const next = shown[index + 1];
           const status = statusOf(item);
-          const started = item.startedAt !== null && !item.done;
-          const working = status === 'in-progress' || status === 'needs-you';
           const revealed = touch && revealedStepId === item.id;
           const grip = (
             <span className="step-grip" aria-hidden="true">
@@ -559,28 +572,27 @@ export function PlanChecklist({
               }}
             >
               {!touch && grip}
-              <label className={`step-check${started ? ' step-check-started' : ''}`}>
-                <input
-                  type="checkbox"
-                  aria-label={`Done: ${item.text}`}
-                  checked={item.done}
-                  onChange={(event) => {
-                    onToggle(item.id, event.target.checked);
-                  }}
-                />
-                {started && status === 'paused' && (
-                  <>
-                    <span className="indicator indicator-paused" aria-hidden="true" />
-                    <span className="visually-hidden">Paused on this step</span>
-                  </>
-                )}
-                {started && working && (
-                  <>
-                    <span className="indicator indicator-spinner" aria-hidden="true" />
-                    <span className="visually-hidden">Working on this step</span>
-                  </>
-                )}
-              </label>
+              <StepCheck
+                item={item}
+                status={status}
+                touch={touch}
+                progressLinesOf={
+                  progress === null
+                    ? null
+                    : () =>
+                        stepProgressLines({
+                          step: item,
+                          session: progress.session,
+                          openQuestion: session.openQuestion,
+                          working: progress.working,
+                          queueMarks,
+                          now,
+                        })
+                }
+                onToggle={(done) => {
+                  onToggle(item.id, done);
+                }}
+              />
               <span className="step-number">{item.position}</span>
               <div
                 className="step-body"

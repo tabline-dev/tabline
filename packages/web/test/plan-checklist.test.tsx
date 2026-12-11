@@ -6,6 +6,7 @@ import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { clockTime, dateTime } from '../src/time.ts';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateScreenWidth, emulateTouchScreen } from './screen-width.ts';
+import { sessionSummaryOf } from './session-summaries.ts';
 
 function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
   return {
@@ -286,6 +287,85 @@ describe('PlanChecklist', () => {
     expect(screen.getByText('Working on this step')).toBeDefined();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Patch' }));
     expect(onToggle).toHaveBeenCalledWith(10, true);
+  });
+
+  describe('the tooltip of the step in work', () => {
+    afterEach(() => {
+      emulateTouchScreen(false);
+    });
+
+    const startedAt = new Date(Date.now() - 12 * 60_000).toISOString();
+    const inWork = [
+      item(1, 'Patch', { startedAt }),
+      item(2, 'Ship'),
+      item(3, 'Announce', { done: true }),
+    ];
+    const progress = {
+      session: { ...sessionSummaryOf('s1', { state: 'working' }).session },
+      working: { name: 'Main', steps: inWork },
+    };
+
+    function renderInWork(onToggle = vi.fn()) {
+      render(
+        <PlanChecklist
+          items={inWork}
+          {...noHandlers}
+          onToggle={onToggle}
+          session={{ state: 'working', openQuestion: false }}
+          progress={progress}
+        />,
+      );
+      return onToggle;
+    }
+
+    const markOf = () => {
+      const mark = screen.getByRole('checkbox', { name: 'Done: Patch' }).closest('label');
+      if (mark === null) throw new Error('no step mark');
+      return mark;
+    };
+
+    it('shows what the board knows about the step on hover and hides it on leave', async () => {
+      renderInWork();
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      await userEvent.hover(markOf());
+      const tooltip = screen.getByRole('tooltip');
+      expect(tooltip.textContent).toContain('In work12 min');
+      expect(tooltip.textContent).toContain('Sessionworking');
+      expect(tooltip.textContent).toContain('Left0 queued, 1 open in Main');
+      await userEvent.unhover(markOf());
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('shows on keyboard focus, describes the checkbox and hides on Escape', async () => {
+      renderInWork();
+      screen.getByRole('checkbox', { name: 'Done: Patch' }).focus();
+      const tooltip = await screen.findByRole('tooltip');
+      expect(
+        screen.getByRole('checkbox', { name: 'Done: Patch' }).getAttribute('aria-describedby'),
+      ).toBe(tooltip.id);
+      await userEvent.keyboard('{Escape}');
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('shows no tooltip on a step that is not in work', async () => {
+      renderInWork();
+      const ship = screen.getByRole('checkbox', { name: 'Done: Ship' }).closest('label');
+      if (ship === null) throw new Error('no step mark');
+      await userEvent.hover(ship);
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('opens on the first tap on a phone and marks the step done only on the next one', async () => {
+      emulateTouchScreen(true);
+      const onToggle = renderInWork();
+      const spinner = markOf().querySelector('.indicator-spinner');
+      if (spinner === null) throw new Error('no spinner');
+      await userEvent.click(spinner);
+      expect(screen.getByRole('tooltip').textContent).toContain('Tap again to mark it done');
+      expect(onToggle).not.toHaveBeenCalled();
+      await userEvent.click(spinner);
+      expect(onToggle).toHaveBeenCalledWith(10, true);
+    });
   });
 
   it('shows the pause icon instead of the spinner on a started step while the session is paused', () => {
