@@ -2124,3 +2124,16 @@ h2 {
     animation: none;
   }
 }
+
+.not-found {
+  min-height: 100vh;
+  padding: 40px 0;
+  display: grid;
+  align-content: center;
+}
+
+.not-found .brand {
+  display: flex;
+  width: max-content;
+  margin: 0 auto 48px;
+}
