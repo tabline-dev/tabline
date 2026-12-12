@@ -7995,8 +7995,72 @@ button.compose-send-outline:focus-visible {
   color: inherit;
 }
 
-.page.plans {
+.raised-panel > .page.plans {
   max-width: 1120px;
+  margin: 0 auto;
+  padding: 56px 40px 64px;
+}
+
+.plans-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.plans-hero-mark {
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: radial-gradient(
+    circle at 50% 40%,
+    color-mix(in srgb, var(--accent) 14%, var(--surface)),
+    color-mix(in srgb, var(--text) 3%, var(--surface)) 70%
+  );
+  box-sizing: content-box;
+}
+
+.raised-panel .plans-hero-title {
+  margin: 24px 0 0;
+  font-size: 2.25rem;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.plans-hero-line {
+  max-width: 34rem;
+  text-wrap: balance;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.plans-next {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 48px;
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
+.plans-next-title {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.plans-next-subtitle {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.plans-next .plan-cards {
+  align-self: stretch;
+  text-align: start;
 }
 
 .plan-cards {
@@ -8164,9 +8228,11 @@ button.compose-send-outline:focus-visible {
 }
 
 .plans-promise {
-  max-width: 640px;
-  margin: 28px 0 0;
+  max-width: 34rem;
+  margin: 32px 0 0;
   color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.55;
 }
 
 .plans-privacy {
@@ -8178,6 +8244,35 @@ button.compose-send-outline:focus-visible {
   .plan-cards {
     grid-template-columns: minmax(0, 1fr);
     max-width: 520px;
+  }
+
+  .plans-next .plan-cards {
+    align-self: center;
+    width: 100%;
+  }
+
+  .raised-panel > .page.plans {
+    padding: 40px 16px 40px;
+  }
+
+  .plans-hero-mark {
+    width: 56px;
+    height: 56px;
+    padding: 14px;
+  }
+
+  .raised-panel .plans-hero-title {
+    margin-top: 22px;
+    font-size: 1.75rem;
+  }
+
+  .plans-hero-line {
+    font-size: 1rem;
+  }
+
+  .plans-next {
+    margin-top: 40px;
+    padding-top: 32px;
   }
 
   .plan-card {

@@ -42,9 +42,31 @@ describe('ProfileView', () => {
     getCloudUrl.mockResolvedValue('https://cloud.liubimba.ru');
   });
 
+  it('opens with one page heading saying everything is free and nothing is for sale yet', async () => {
+    render(<ProfileView viewer="local" />);
+    expect(
+      screen.getAllByRole('heading', { level: 1 }).map((heading) => heading.textContent),
+    ).toEqual(['Tabline is free']);
+    expect(
+      screen.getByText('There is nothing to buy yet. Every feature works without an account.'),
+    ).toBeDefined();
+    expect(screen.queryByText(/\u2014/)).toBeNull();
+    await screen.findByRole('link', { name: 'Privacy policy' });
+  });
+
+  it('lists the plans as what comes next, after the free hero', async () => {
+    render(<ProfileView viewer="local" />);
+    const next = screen.getByRole('region', { name: "What's next" });
+    expect(within(next).getAllByRole('article')).toHaveLength(3);
+    const hero = screen.getByRole('heading', { level: 1 });
+    expect(hero.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(next).getByText(/Features in Free will never become paid/)).toBeDefined();
+    expect(await within(next).findByRole('link', { name: 'Privacy policy' })).toBeDefined();
+  });
+
   it('shows the Free, Pro and Team plans and nothing to sign in with', async () => {
     render(<ProfileView viewer="local" />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Plans' })).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: "What's next" })).toBeDefined();
     expect(screen.getByText('Free for you. Pay for our servers.')).toBeDefined();
     expect(screen.getAllByRole('article').map((plan) => plan.getAttribute('aria-label'))).toEqual([
       'Free, current plan',

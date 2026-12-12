@@ -2,7 +2,7 @@ import type { Viewer, WaitlistPlan } from '@tracker/core/types';
 import { useEffect, useRef, useState } from 'react';
 import { getCloudUrl, joinWaitlist } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
-import { Page } from './Page.tsx';
+import { ProductMark } from './ProductLogo.tsx';
 
 interface WaitlistCopy {
   readonly plan: WaitlistPlan;
@@ -181,26 +181,45 @@ function usePrivacyUrl(viewer: Viewer | null): string | null {
   return viewer === 'local' && cloudUrl !== null ? `${cloudUrl}/privacy` : null;
 }
 
+function FreeHero() {
+  return (
+    <header className="plans-hero">
+      <ProductMark className="plans-hero-mark" size={72} />
+      <h1 className="plans-hero-title">Tabline is free</h1>
+      <p className="plans-hero-line">
+        There is nothing to buy yet. Every feature works without an account.
+      </p>
+    </header>
+  );
+}
+
 export function ProfileView({ viewer }: { readonly viewer: Viewer | null }) {
   const privacyUrl = usePrivacyUrl(viewer);
   return (
     <div className="raised-frame">
       <div className="raised-panel">
-        <Page title="Plans" subtitle="Free for you. Pay for our servers." className="plans">
-          <div className="plan-cards">
-            {planCards.map((card) => (
-              <PlanCardView key={card.name} card={card} viewer={viewer} />
-            ))}
-          </div>
-          <p className="plans-promise">{freePromise}</p>
-          {privacyUrl !== null && (
-            <p className="plans-privacy">
-              <a href={privacyUrl} target="_blank" rel="noreferrer">
-                Privacy policy
-              </a>
-            </p>
-          )}
-        </Page>
+        <div className="page plans">
+          <FreeHero />
+          <section className="plans-next" aria-labelledby="plans-next-heading">
+            <h2 id="plans-next-heading" className="plans-next-title">
+              What's next
+            </h2>
+            <p className="plans-next-subtitle">Free for you. Pay for our servers.</p>
+            <div className="plan-cards">
+              {planCards.map((card) => (
+                <PlanCardView key={card.name} card={card} viewer={viewer} />
+              ))}
+            </div>
+            <p className="plans-promise">{freePromise}</p>
+            {privacyUrl !== null && (
+              <p className="plans-privacy">
+                <a href={privacyUrl} target="_blank" rel="noreferrer">
+                  Privacy policy
+                </a>
+              </p>
+            )}
+          </section>
+        </div>
       </div>
     </div>
   );
