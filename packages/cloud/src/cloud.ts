@@ -12,7 +12,7 @@ import {
   signInAccount,
 } from './accounts.ts';
 import { rateLimitBucketOf, wideBucketOf } from './address-buckets.ts';
-import type { Plan } from './cloud-options.ts';
+import { defaultSiteOrigins, type Plan } from './cloud-options.ts';
 import { openCloudDatabase } from './database.ts';
 import {
   createDeviceSession,
@@ -21,7 +21,7 @@ import {
   sessionsOfAccount,
 } from './device-sessions.ts';
 import { signEntitlement } from './entitlement-signing.ts';
-import { legalPageHtml, type PageValues } from './legal-pages.ts';
+import { escapeHtml, legalPageHtml, type PageValues } from './legal-pages.ts';
 import { type Mailer, signInCodeMessage } from './mailer.ts';
 import type { Npd } from './npd.ts';
 import { createOrderLocks } from './order-locks.ts';
@@ -37,6 +37,7 @@ import {
   issueSignInCode,
   redeemSignInCode,
 } from './sign-in-codes.ts';
+import { joinWaitlist, waitlistPlans, waitlistSources } from './waitlist.ts';
 import { type YooKassa, yookassaIdPattern } from './yookassa.ts';
 import { isYooKassaAddress } from './yookassa-addresses.ts';
 
@@ -60,6 +61,7 @@ export interface CloudServerOptions {
   readonly ownerInn?: string | null;
   readonly pagesDir?: string;
   readonly scheduleTicks?: boolean;
+  readonly siteOrigins?: readonly string[];
 }
 
 export interface RunningCloud {
@@ -73,10 +75,17 @@ export interface RunningCloud {
 
 type JsonObject = Readonly<Record<string, unknown>>;
 
+interface WaitlistAnswer extends JsonObject {
+  readonly joined: true;
+  readonly email: string;
+  readonly plan: string;
+}
+
 const largestBodyBytes = 16 * 1024;
 const longestDeviceName = 100;
 const wrongCode = 'The code is wrong or has expired';
 const sessionPath = /^\/v1\/sessions\/(\d{1,15})$/;
+const waitlistPath = '/v1/waitlist';
 
 export async function startCloud(options: CloudServerOptions): Promise<RunningCloud> {
   const db = openCloudDatabase(options.stateDir);
@@ -139,6 +148,66 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     sendHtml(response, 200, legalPageHtml(markdown, pageValues));
   };
   const newAddressCodesPerHour = options.newAddressCodesPerHour ?? defaultNewAddressCodesPerHour;
+  const siteOrigins = options.siteOrigins ?? defaultSiteOrigins;
+  const allowedOriginOf = (request: IncomingMessage): string | null => {
+    const origin = request.headers.origin;
+    return origin !== undefined && siteOrigins.includes(origin) ? origin : null;
+  };
+  const corsHeadersOf = (request: IncomingMessage): Readonly<Record<string, string>> => {
+    const origin = allowedOriginOf(request);
+    return origin === null
+      ? { vary: 'Origin' }
+      : { 'access-control-allow-origin': origin, vary: 'Origin' };
+  };
+
+  const joinWaitlistFrom = async (request: IncomingMessage): Promise<WaitlistAnswer> => {
+    if (request.headers.origin !== undefined && allowedOriginOf(request) === null) {
+      request.resume();
+      throw new Refusal(403, 'This site may not sign up for the waitlist');
+    }
+    const body = isPlainForm(request) ? await formBodyOf(request) : await jsonBodyOf(request);
+    const email = emailOf(body);
+    const plan = waitlistPlans.find((candidate) => candidate === body['plan']);
+    if (plan === undefined) throw new Refusal(400, 'Choose the pro or the team plan');
+    const source = waitlistSources.find((candidate) => candidate === body['source']);
+    if (source === undefined) throw new Refusal(400, 'The source must be board or site');
+    const outcome = joinWaitlist(db, {
+      email,
+      plan,
+      source,
+      ...clientBucketsOf(request),
+      now: now(),
+    });
+    if (outcome === 'limited') {
+      throw new Refusal(429, 'Too many sign-ups from this network; try later');
+    }
+    return { joined: true, email, plan };
+  };
+
+  const answerWaitlistForm = (request: IncomingMessage, response: ServerResponse): void => {
+    const backTo = allowedOriginOf(request) ?? siteOrigins[0] ?? null;
+    joinWaitlistFrom(request).then(
+      (joined) => {
+        sendHtml(
+          response,
+          200,
+          waitlistPage(
+            'You’re on the list',
+            `We will write to ${joined.email} when ${joined.plan === 'pro' ? 'Pro' : 'Team'} opens.`,
+            backTo,
+          ),
+        );
+      },
+      (error: unknown) => {
+        if (error instanceof Refusal) {
+          sendHtml(response, error.status, waitlistPage('Not signed up', error.message, backTo));
+          return;
+        }
+        log(`tracker-cloud: POST ${waitlistPath} failed: ${messageOf(error)}`);
+        sendHtml(response, 500, waitlistPage('Not signed up', 'Something went wrong', backTo));
+      },
+    );
+  };
 
   const requestCode = async (request: IncomingMessage): Promise<JsonObject> => {
     const body = await jsonBodyOf(request);
@@ -255,6 +324,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       '/v1/public-key': { GET: () => Promise.resolve({ publicKey: publicKeyPem }) },
       '/v1/payments': { POST: () => startPayment(request) },
       '/v1/yookassa/notifications': { POST: () => yookassaNotification(request) },
+      [waitlistPath]: { POST: () => joinWaitlistFrom(request) },
     };
     const sessionId = sessionPath.exec(path)?.[1];
     const handlers =
@@ -279,14 +349,25 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       sendLegalPage(response, legalPage);
       return;
     }
+    const isWaitlist = pathOf(request.url ?? '/') === waitlistPath;
+    if (isWaitlist && request.method === 'OPTIONS') {
+      request.resume();
+      sendPreflight(response, allowedOriginOf(request) !== null, corsHeadersOf(request));
+      return;
+    }
+    if (isWaitlist && request.method === 'POST' && isPlainForm(request)) {
+      answerWaitlistForm(request, response);
+      return;
+    }
+    const extraHeaders = isWaitlist ? corsHeadersOf(request) : {};
     answer(request).then(
       (body) => {
-        sendJson(response, 200, body);
+        sendJson(response, 200, body, extraHeaders);
       },
       (error: unknown) => {
         if (error instanceof Refusal) {
           if (error.status === 413) response.setHeader('connection', 'close');
-          sendJson(response, error.status, { error: error.message });
+          sendJson(response, error.status, { error: error.message }, extraHeaders);
           return;
         }
         log(
@@ -439,7 +520,48 @@ function sendPaidPage(response: ServerResponse): void {
   response.end(paidPage);
 }
 
-async function jsonBodyOf(request: IncomingMessage): Promise<JsonObject> {
+function isPlainForm(request: IncomingMessage): boolean {
+  return (request.headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded');
+}
+
+function sendPreflight(
+  response: ServerResponse,
+  allowed: boolean,
+  corsHeaders: Readonly<Record<string, string>>,
+): void {
+  response.writeHead(204, {
+    ...corsHeaders,
+    ...(allowed
+      ? {
+          'access-control-allow-methods': 'POST',
+          'access-control-allow-headers': 'content-type',
+          'access-control-max-age': '86400',
+        }
+      : {}),
+  });
+  response.end();
+}
+
+function waitlistPage(title: string, message: string, backTo: string | null): string {
+  const back =
+    backTo === null ? '' : `<p><a href="${escapeHtml(backTo)}/#pricing">Back to Tabline</a></p>\n`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabline</title>
+<style>body{font-family:system-ui,sans-serif;max-width:32rem;margin:20vh auto;padding:0 1rem;text-align:center}</style>
+</head>
+<body>
+<h1>${escapeHtml(title)}</h1>
+<p>${escapeHtml(message)}</p>
+${back}</body>
+</html>
+`;
+}
+
+async function bodyTextOf(request: IncomingMessage): Promise<string> {
   const declared = Number(request.headers['content-length'] ?? '0');
   if (declared > largestBodyBytes) throw new Refusal(413, 'The body is too large');
   const chunks: Buffer[] = [];
@@ -450,9 +572,18 @@ async function jsonBodyOf(request: IncomingMessage): Promise<JsonObject> {
     if (size > largestBodyBytes) throw new Refusal(413, 'The body is too large');
     chunks.push(part);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function formBodyOf(request: IncomingMessage): Promise<JsonObject> {
+  return Object.fromEntries(new URLSearchParams(await bodyTextOf(request)));
+}
+
+async function jsonBodyOf(request: IncomingMessage): Promise<JsonObject> {
+  const text = await bodyTextOf(request);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    parsed = JSON.parse(text);
   } catch {
     throw new Refusal(400, 'The body must be a JSON object');
   }
@@ -472,8 +603,14 @@ function messageOf(error: unknown): string {
   return text.split('\n')[0] ?? text;
 }
 
-function sendJson(response: ServerResponse, status: number, body: unknown): void {
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body: unknown,
+  extraHeaders: Readonly<Record<string, string>> = {},
+): void {
   response.writeHead(status, {
+    ...extraHeaders,
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
   });

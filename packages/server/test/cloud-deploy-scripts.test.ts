@@ -16,6 +16,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import {
   npdLoginCommand as cloudNpdLoginCommand,
   receiptResolveCommand as cloudReceiptResolveCommand,
+  waitlistExportCommand as cloudWaitlistExportCommand,
 } from '../../cloud/src/operator-commands.ts';
 import {
   CloudAnswerInvalid,
@@ -31,6 +32,7 @@ import {
   cloudUploadCommand,
   npdLoginCommand,
   receiptResolveCommand,
+  waitlistExportCommand,
 } from '../src/relay-deploy/cloud-scripts.ts';
 import { packCloud } from '../src/relay-deploy/relay-package.ts';
 import { installScript, runRemoteScriptCommand } from '../src/relay-deploy/remote-scripts.ts';
@@ -553,6 +555,7 @@ describe('the commands the owner runs on the server', () => {
   it('are the same in the deploy and in the cloud messages, and use the installed Node and app', () => {
     expect(npdLoginCommand).toBe(cloudNpdLoginCommand);
     expect(receiptResolveCommand).toBe(cloudReceiptResolveCommand);
+    expect(waitlistExportCommand).toBe(cloudWaitlistExportCommand);
     expect(npdLoginCommand).toBe(
       'runuser -u tracker-cloud -- /opt/tracker-cloud/node/bin/node /opt/tracker-cloud/app/src/npd-login-cli.ts',
     );

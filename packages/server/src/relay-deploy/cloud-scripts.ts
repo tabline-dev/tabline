@@ -32,6 +32,8 @@ export const npdLoginCommand = `runuser -u tracker-cloud -- ${cloudNode} /opt/tr
 
 export const receiptResolveCommand = `runuser -u tracker-cloud -- ${cloudNode} /opt/tracker-cloud/app/src/receipt-resolve-cli.ts`;
 
+export const waitlistExportCommand = `runuser -u tracker-cloud -- ${cloudNode} /opt/tracker-cloud/app/src/waitlist-cli.ts`;
+
 export function cloudInstallScript(options: {
   readonly domain: string;
   readonly release: string;

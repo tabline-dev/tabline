@@ -129,6 +129,25 @@ const migrations: readonly string[] = [
     sent_at INTEGER NOT NULL
   );
   `,
+  `
+  CREATE TABLE waitlist (
+    email TEXT NOT NULL,
+    plan TEXT NOT NULL CHECK (plan IN ('pro', 'team')),
+    source TEXT NOT NULL CHECK (source IN ('board', 'site')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (email, plan)
+  );
+
+  CREATE TABLE waitlist_request (
+    id INTEGER PRIMARY KEY,
+    ip TEXT NOT NULL,
+    wide_ip TEXT NOT NULL,
+    requested_at INTEGER NOT NULL
+  );
+  CREATE INDEX waitlist_request_by_ip ON waitlist_request (ip, requested_at);
+  CREATE INDEX waitlist_request_by_wide_ip ON waitlist_request (wide_ip, requested_at);
+  CREATE INDEX waitlist_request_by_time ON waitlist_request (requested_at);
+  `,
 ];
 
 export class CloudDatabaseNewer extends Error {

@@ -44,6 +44,7 @@ describe('cloud settings from the environment', () => {
       ownerName: null,
       ownerInn: null,
       pagesDir: '/etc/tracker-cloud/pages',
+      siteOrigins: ['https://tabline.dev'],
     });
   });
 
@@ -93,6 +94,7 @@ describe('cloud settings from the environment', () => {
       ownerName: null,
       ownerInn: null,
       pagesDir: '/etc/tracker-cloud/pages',
+      siteOrigins: ['https://tabline.dev'],
     });
   });
 
@@ -158,6 +160,27 @@ describe('cloud settings from the environment', () => {
     expect(() => cloudOptionsOf({ ...required, CLOUD_OWNER_NAME: 'a\u0007b' })).toThrow(
       /CLOUD_OWNER_NAME/,
     );
+  });
+
+  it('takes the landing origins allowed to join the waitlist as a list', () => {
+    expect(
+      cloudOptionsOf({
+        ...required,
+        CLOUD_SITE_ORIGINS: 'https://tabline.dev, https://liubimba.ru  http://localhost:8000',
+      }).siteOrigins,
+    ).toEqual(['https://tabline.dev', 'https://liubimba.ru', 'http://localhost:8000']);
+  });
+
+  it('allows no landing origin when the list is none', () => {
+    expect(cloudOptionsOf({ ...required, CLOUD_SITE_ORIGINS: 'none' }).siteOrigins).toEqual([]);
+  });
+
+  it('refuses a landing origin with a path or another scheme', () => {
+    for (const value of ['https://tabline.dev/', 'ftp://tabline.dev', 'tabline.dev']) {
+      expect(() => cloudOptionsOf({ ...required, CLOUD_SITE_ORIGINS: value })).toThrow(
+        /CLOUD_SITE_ORIGINS/,
+      );
+    }
   });
 
   it('refuses switches that are not true or false', () => {

@@ -42,6 +42,7 @@ export interface CloudOptions {
   readonly ownerName: string | null;
   readonly ownerInn: string | null;
   readonly pagesDir: string;
+  readonly siteOrigins: readonly string[];
 }
 
 export interface YooKassaShop {
@@ -77,6 +78,7 @@ export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
     ownerName: ownerNameOf(textOf(env, 'CLOUD_OWNER_NAME')),
     ownerInn: ownerInnOf(textOf(env, 'CLOUD_OWNER_INN')),
     pagesDir: textOf(env, 'CLOUD_PAGES_DIR') ?? '/etc/tracker-cloud/pages',
+    siteOrigins: siteOriginsOf(textOf(env, 'CLOUD_SITE_ORIGINS')),
   };
 }
 
@@ -156,6 +158,33 @@ function publicUrlOf(raw: string): string {
     );
   }
   return url.origin;
+}
+
+export const defaultSiteOrigins: readonly string[] = ['https://tabline.dev'];
+
+function siteOriginsOf(raw: string | undefined): readonly string[] {
+  if (raw === undefined) return defaultSiteOrigins;
+  if (raw === 'none') return [];
+  return raw
+    .split(/[\s,]+/)
+    .filter((entry) => entry !== '')
+    .map((entry) => {
+      if (!isWebOrigin(entry)) {
+        throw new CloudSettingInvalid(
+          `CLOUD_SITE_ORIGINS must list origins like https://tabline.dev, or be none; got ${entry}`,
+        );
+      }
+      return entry;
+    });
+}
+
+function isWebOrigin(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === raw;
+  } catch {
+    return false;
+  }
 }
 
 function trialDaysOf(raw: string | undefined): number {

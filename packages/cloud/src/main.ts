@@ -27,6 +27,7 @@ try {
     ownerName: options.ownerName,
     ownerInn: options.ownerInn,
     pagesDir: options.pagesDir,
+    siteOrigins: options.siteOrigins,
   });
   process.stdout.write(`tracker-cloud: ${options.publicUrl} on ${cloud.url}\n`);
   const stop = () => {

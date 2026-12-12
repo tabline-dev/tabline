@@ -1,0 +1,321 @@
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { openCloudDatabase } from '../src/database.ts';
+import { waitlistExportCommand } from '../src/operator-commands.ts';
+import {
+  waitlistCsvOf,
+  waitlistEntries,
+  waitlistRequestsPerHour,
+  waitlistRequestsPerWideBucketHour,
+} from '../src/waitlist.ts';
+import { call, minute, start, startTestCloud, type TestCloud } from './cloud-harness.ts';
+
+const site = 'https://tabline.dev';
+
+function join(
+  test: TestCloud,
+  body: unknown,
+  options: { realIp?: string } = {},
+): ReturnType<typeof call> {
+  return call(test, 'POST', '/v1/waitlist', { body, ...options });
+}
+
+async function rawPost(
+  test: TestCloud,
+  headers: Record<string, string>,
+  body: string,
+): Promise<Response> {
+  return fetch(`${test.cloud.url}/v1/waitlist`, { method: 'POST', headers, body });
+}
+
+function entriesOf(test: TestCloud) {
+  const db = openCloudDatabase(test.stateDir);
+  try {
+    return waitlistEntries(db);
+  } finally {
+    db.close();
+  }
+}
+
+describe('joining the waitlist', () => {
+  it('records the normalised email, the plan, the source and the time', async () => {
+    const test = await startTestCloud();
+    expect(await join(test, { email: '  Ann@Example.com ', plan: 'pro', source: 'board' })).toEqual(
+      { status: 200, body: { joined: true, email: 'ann@example.com', plan: 'pro' } },
+    );
+    expect(entriesOf(test)).toEqual([
+      { email: 'ann@example.com', plan: 'pro', source: 'board', createdAt: start.getTime() },
+    ]);
+  });
+
+  it('keeps one entry per email and plan however often the same address signs up', async () => {
+    const test = await startTestCloud();
+    await join(test, { email: 'ann@example.com', plan: 'pro', source: 'site' });
+    test.advance(5 * minute);
+    expect(await join(test, { email: 'ANN@example.com', plan: 'pro', source: 'board' })).toEqual({
+      status: 200,
+      body: { joined: true, email: 'ann@example.com', plan: 'pro' },
+    });
+    await join(test, { email: 'ann@example.com', plan: 'team', source: 'site' });
+    expect(entriesOf(test)).toEqual([
+      { email: 'ann@example.com', plan: 'pro', source: 'site', createdAt: start.getTime() },
+      {
+        email: 'ann@example.com',
+        plan: 'team',
+        source: 'site',
+        createdAt: start.getTime() + 5 * minute,
+      },
+    ]);
+  });
+
+  it('refuses something that is not an email address', async () => {
+    const test = await startTestCloud();
+    expect(await join(test, { email: 'not an address', plan: 'pro', source: 'site' })).toEqual({
+      status: 400,
+      body: { error: 'Enter a valid email address' },
+    });
+    expect(entriesOf(test)).toEqual([]);
+  });
+
+  it('refuses a plan other than pro or team and a source other than board or site', async () => {
+    const test = await startTestCloud();
+    expect(await join(test, { email: 'ann@example.com', plan: 'gold', source: 'site' })).toEqual({
+      status: 400,
+      body: { error: 'Choose the pro or the team plan' },
+    });
+    expect(await join(test, { email: 'ann@example.com', plan: 'pro', source: 'mail' })).toEqual({
+      status: 400,
+      body: { error: 'The source must be board or site' },
+    });
+    expect(entriesOf(test)).toEqual([]);
+  });
+
+  it('sends no email', async () => {
+    const test = await startTestCloud();
+    await join(test, { email: 'ann@example.com', plan: 'pro', source: 'site' });
+    expect(test.mailer.sent).toEqual([]);
+  });
+});
+
+describe('the waitlist rate limit', () => {
+  it('takes ten sign-ups an hour from one browser address and again an hour later', async () => {
+    const test = await startTestCloud();
+    expect(waitlistRequestsPerHour).toBe(10);
+    for (let index = 0; index < waitlistRequestsPerHour; index += 1) {
+      const answer = await join(
+        test,
+        { email: `user${String(index)}@example.com`, plan: 'pro', source: 'site' },
+        { realIp: '203.0.113.7' },
+      );
+      expect(answer.status).toBe(200);
+    }
+    expect(
+      await join(
+        test,
+        { email: 'late@example.com', plan: 'pro', source: 'site' },
+        { realIp: '203.0.113.7' },
+      ),
+    ).toEqual({ status: 429, body: { error: 'Too many sign-ups from this network; try later' } });
+    expect(
+      (
+        await join(
+          test,
+          { email: 'other@example.com', plan: 'pro', source: 'site' },
+          { realIp: '203.0.113.8' },
+        )
+      ).status,
+    ).toBe(200);
+    test.advance(60 * minute);
+    expect(
+      (
+        await join(
+          test,
+          { email: 'late@example.com', plan: 'pro', source: 'site' },
+          { realIp: '203.0.113.7' },
+        )
+      ).status,
+    ).toBe(200);
+    expect(entriesOf(test).map((entry) => entry.email)).toContain('late@example.com');
+  });
+
+  it('takes a hundred sign-ups an hour from one IPv4 /24', async () => {
+    const test = await startTestCloud();
+    expect(waitlistRequestsPerWideBucketHour).toBe(100);
+    for (let index = 0; index < waitlistRequestsPerWideBucketHour; index += 1) {
+      const answer = await join(
+        test,
+        { email: `user${String(index)}@example.com`, plan: 'team', source: 'site' },
+        { realIp: `198.51.100.${String(index % 50)}` },
+      );
+      expect(answer.status).toBe(200);
+    }
+    const refused = await join(
+      test,
+      { email: 'late@example.com', plan: 'team', source: 'site' },
+      { realIp: '198.51.100.200' },
+    );
+    expect(refused.status).toBe(429);
+  });
+
+  it('counts a repeated sign-up of the same address too', async () => {
+    const test = await startTestCloud();
+    for (let index = 0; index < waitlistRequestsPerHour; index += 1) {
+      await join(
+        test,
+        { email: 'ann@example.com', plan: 'pro', source: 'site' },
+        { realIp: '203.0.113.9' },
+      );
+    }
+    const refused = await join(
+      test,
+      { email: 'ann@example.com', plan: 'pro', source: 'site' },
+      { realIp: '203.0.113.9' },
+    );
+    expect(refused.status).toBe(429);
+  });
+});
+
+describe('the waitlist from the landing page', () => {
+  it('answers a preflight from an allowed origin with the CORS headers', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const response = await fetch(`${test.cloud.url}/v1/waitlist`, {
+      method: 'OPTIONS',
+      headers: {
+        origin: site,
+        'access-control-request-method': 'POST',
+        'access-control-request-headers': 'content-type',
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBe(site);
+    expect(response.headers.get('access-control-allow-methods')).toBe('POST');
+    expect(response.headers.get('access-control-allow-headers')).toBe('content-type');
+    expect(response.headers.get('vary')).toBe('Origin');
+  });
+
+  it('gives no CORS headers to a preflight from another origin', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const response = await fetch(`${test.cloud.url}/v1/waitlist`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://evil.example', 'access-control-request-method': 'POST' },
+    });
+    expect(response.status).toBe(204);
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('lets the allowed origin read the answer to its sign-up', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const response = await rawPost(
+      test,
+      { origin: site, 'content-type': 'application/json' },
+      JSON.stringify({ email: 'ann@example.com', plan: 'team', source: 'site' }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('access-control-allow-origin')).toBe(site);
+    expect(await response.json()).toEqual({
+      joined: true,
+      email: 'ann@example.com',
+      plan: 'team',
+    });
+  });
+
+  it('refuses a sign-up sent from a page on another origin and records nothing', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const response = await rawPost(
+      test,
+      { origin: 'https://evil.example', 'content-type': 'application/json' },
+      JSON.stringify({ email: 'ann@example.com', plan: 'pro', source: 'site' }),
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+    expect(entriesOf(test)).toEqual([]);
+  });
+
+  it('allows https://tabline.dev when no origins are set', async () => {
+    const test = await startTestCloud();
+    const response = await rawPost(
+      test,
+      { origin: site, 'content-type': 'application/json' },
+      JSON.stringify({ email: 'ann@example.com', plan: 'pro', source: 'site' }),
+    );
+    expect(response.headers.get('access-control-allow-origin')).toBe(site);
+  });
+
+  it('takes the plain form a browser without JavaScript sends and answers with a page', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const response = await rawPost(
+      test,
+      { origin: site, 'content-type': 'application/x-www-form-urlencoded' },
+      new URLSearchParams({ email: 'Ann@Example.com', plan: 'pro', source: 'site' }).toString(),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
+    const page = await response.text();
+    expect(page).toContain('You’re on the list');
+    expect(page).toContain('ann@example.com');
+    expect(page).toContain(`href="${site}/#pricing"`);
+    expect(entriesOf(test)).toEqual([
+      { email: 'ann@example.com', plan: 'pro', source: 'site', createdAt: start.getTime() },
+    ]);
+  });
+
+  it('answers a plain form with a bad address with a page that says what is wrong', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const response = await rawPost(
+      test,
+      { origin: site, 'content-type': 'application/x-www-form-urlencoded' },
+      new URLSearchParams({ email: '<b>nope</b>', plan: 'pro', source: 'site' }).toString(),
+    );
+    expect(response.status).toBe(400);
+    const page = await response.text();
+    expect(page).toContain('Enter a valid email address');
+    expect(page).not.toContain('<b>nope</b>');
+  });
+});
+
+describe('exporting the waitlist', () => {
+  it('writes a CSV with a header and one line per entry, oldest first', () => {
+    expect(
+      waitlistCsvOf([
+        { email: 'ann@example.com', plan: 'pro', source: 'site', createdAt: start.getTime() },
+        { email: 'bob@example.com', plan: 'team', source: 'board', createdAt: start.getTime() },
+      ]),
+    ).toBe(
+      [
+        'email,plan,source,created_at',
+        'ann@example.com,pro,site,2027-01-10T12:00:00.000Z',
+        'bob@example.com,team,board,2027-01-10T12:00:00.000Z',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('prints the list from the operator command', async () => {
+    const test = await startTestCloud();
+    await join(test, { email: 'ann@example.com', plan: 'pro', source: 'board' });
+    await join(test, { email: 'bob@example.com', plan: 'team', source: 'site' });
+    const script = fileURLToPath(new URL('../src/waitlist-cli.ts', import.meta.url));
+    const all = spawnSync(process.execPath, [script], {
+      env: { ...process.env, CLOUD_STATE_DIR: test.stateDir },
+      encoding: 'utf8',
+    });
+    expect(all.status).toBe(0);
+    expect(all.stdout.split('\n')).toEqual([
+      'email,plan,source,created_at',
+      'ann@example.com,pro,board,2027-01-10T12:00:00.000Z',
+      'bob@example.com,team,site,2027-01-10T12:00:00.000Z',
+      '',
+    ]);
+    const team = spawnSync(process.execPath, [script, 'team'], {
+      env: { ...process.env, CLOUD_STATE_DIR: test.stateDir },
+      encoding: 'utf8',
+    });
+    expect(team.stdout.split('\n').slice(1, -1)).toEqual([
+      'bob@example.com,team,site,2027-01-10T12:00:00.000Z',
+    ]);
+    expect(waitlistExportCommand).toBe(
+      'runuser -u tracker-cloud -- /opt/tracker-cloud/node/bin/node /opt/tracker-cloud/app/src/waitlist-cli.ts',
+    );
+  });
+});
