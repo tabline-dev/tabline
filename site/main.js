@@ -40,10 +40,8 @@ for (const command of document.querySelectorAll('.command')) {
 }
 
 function showSignupReply(form, text, failed) {
-  const reply = form.querySelector('.signup-reply');
-  reply.setAttribute('role', failed ? 'alert' : 'status');
-  reply.classList.toggle('is-error', failed);
-  reply.textContent = text;
+  form.querySelector('.signup-reply[role="status"]').textContent = failed ? '' : text;
+  form.querySelector('.signup-reply[role="alert"]').textContent = failed ? text : '';
 }
 
 async function joinWaitlist(form) {

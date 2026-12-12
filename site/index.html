@@ -7,6 +7,7 @@
 <meta name="description" content="A source-available board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, apart from the sessions that work on it.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#161615">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="preload" as="image" href="assets/shots/board-1440.webp" imagesrcset="assets/shots/board-1440.webp 1440w, assets/shots/board.webp 2880w" imagesizes="(min-width: 1280px) 1200px, 100vw" media="(min-width: 641px)">
 <link rel="stylesheet" href="styles.css">
@@ -351,6 +352,7 @@
           <input id="pro-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
           <button class="button" type="submit">Notify me</button>
           <p class="signup-reply" role="status"></p>
+          <p class="signup-reply is-error" role="alert"></p>
         </form>
       </article>
       <article class="plan">
@@ -371,6 +373,7 @@
           <input id="team-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required>
           <button class="button" type="submit">I want Team</button>
           <p class="signup-reply" role="status"></p>
+          <p class="signup-reply is-error" role="alert"></p>
         </form>
       </article>
     </div>

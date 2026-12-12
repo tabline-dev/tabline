@@ -1332,7 +1332,11 @@ h2 {
 }
 
 .signup-reply:empty {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .signup-reply.is-error {
