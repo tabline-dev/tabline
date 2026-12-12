@@ -424,7 +424,7 @@ export function Workbench() {
         )}
         {view === 'profile' && mayShow('profile') && (
           <main className="view">
-            <ProfileView />
+            <ProfileView viewer={access?.viewer ?? null} />
           </main>
         )}
         {view === 'settings' && mayShow('settings') && (

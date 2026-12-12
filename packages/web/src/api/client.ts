@@ -43,6 +43,7 @@ import type {
   TelegramStatus,
   TourState,
   UsageSnapshot,
+  WaitlistPlan,
   WaitlistSignUp,
 } from '@tracker/core/types';
 import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
@@ -1031,32 +1032,11 @@ export async function claimDevice(code: string, name: string): Promise<string> {
   return token;
 }
 
-export function getAccount(refresh = false): Promise<AccountView> {
-  return request(
-    'GET',
-    refresh ? '/api/account?refresh=1' : '/api/account',
-  ) as Promise<AccountView>;
+export async function getCloudUrl(): Promise<string> {
+  const account = (await request('GET', '/api/account')) as Pick<AccountView, 'cloudUrl'>;
+  return account.cloudUrl;
 }
 
-export function requestAccountCode(email: string): Promise<AccountView> {
-  return request('POST', '/api/account/sign-in', { email }) as Promise<AccountView>;
-}
-
-export function verifyAccountCode(code: string): Promise<AccountView> {
-  return request('POST', '/api/account/verify', { code }) as Promise<AccountView>;
-}
-
-export function joinWaitlist(email: string): Promise<WaitlistSignUp> {
-  return request('POST', '/api/account/waitlist', {
-    email,
-    plan: 'pro',
-  }) as Promise<WaitlistSignUp>;
-}
-
-export function revokeAccountSession(sessionId: number): Promise<AccountView> {
-  return request('DELETE', `/api/account/sessions/${String(sessionId)}`) as Promise<AccountView>;
-}
-
-export function signOutOfAccount(): Promise<AccountView> {
-  return request('POST', '/api/account/sign-out', {}) as Promise<AccountView>;
+export function joinWaitlist(email: string, plan: WaitlistPlan): Promise<WaitlistSignUp> {
+  return request('POST', '/api/account/waitlist', { email, plan }) as Promise<WaitlistSignUp>;
 }
