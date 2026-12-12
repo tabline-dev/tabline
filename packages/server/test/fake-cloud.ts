@@ -20,6 +20,7 @@ export interface FakeCloud {
   unreachable: boolean;
   failing: boolean;
   revokedToken: boolean;
+  waitlistLimited: boolean;
   readonly sessionIds: number[];
   meGate: Promise<void> | null;
   readonly meArrived: () => Promise<void>;
@@ -40,6 +41,7 @@ export async function startFakeCloud(): Promise<FakeCloud> {
     unreachable: false,
     failing: false,
     revokedToken: false,
+    waitlistLimited: false,
     sessionIds: [1, 2],
     meGate: null,
     meArrived: () =>
@@ -119,6 +121,13 @@ export async function startFakeCloud(): Promise<FakeCloud> {
       } else if (method === 'POST' && path === '/v1/sign-in/verify') {
         if (fields['code'] === '123456') send(200, { token });
         else send(400, { error: 'The code is wrong or has expired' });
+      } else if (method === 'POST' && path === '/v1/waitlist') {
+        const email = fields['email'];
+        if (cloud.waitlistLimited) {
+          send(429, { error: 'Too many sign-ups from this network; try later' });
+        } else if (typeof email !== 'string' || !email.includes('@')) {
+          send(400, { error: 'Enter a valid email address' });
+        } else send(200, { joined: true, email: email.toLowerCase(), plan: fields['plan'] });
       } else if (method === 'GET' && path === '/v1/public-key') {
         send(200, { publicKey: cloud.publicKey });
       } else if (!signedIn) {

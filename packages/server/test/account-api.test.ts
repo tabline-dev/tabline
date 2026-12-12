@@ -323,6 +323,85 @@ describe('the device name', () => {
   });
 });
 
+describe('joining the Pro waitlist from the board', () => {
+  it('sends the typed address to the cloud as a board sign-up without signing in', async () => {
+    const { board, cloud } = await accountBoard();
+    expect(
+      await board.api('POST', '/api/account/waitlist', { email: ' Bob@Example.com ' }),
+    ).toEqual({ status: 200, body: { joined: true, email: 'bob@example.com', plan: 'pro' } });
+    expect(cloud.requests).toEqual([
+      {
+        method: 'POST',
+        path: '/v1/waitlist',
+        authorization: undefined,
+        body: { email: 'Bob@Example.com', plan: 'pro', source: 'board' },
+      },
+    ]);
+  });
+
+  it('needs an address while signed out and asks the cloud nothing', async () => {
+    const { board, cloud } = await accountBoard();
+    expect(await board.api('POST', '/api/account/waitlist', { email: '  ' })).toEqual({
+      status: 400,
+      body: { error: 'Enter your email address' },
+    });
+    expect(cloud.requests).toEqual([]);
+  });
+
+  it('uses the account email of a signed-in board when no address is given', async () => {
+    const { board, cloud } = await signedInBoard();
+    expect(await board.api('POST', '/api/account/waitlist', {})).toEqual({
+      status: 200,
+      body: { joined: true, email: 'ann@example.com', plan: 'pro' },
+    });
+    expect(cloud.requests.at(-1)).toEqual({
+      method: 'POST',
+      path: '/v1/waitlist',
+      authorization: undefined,
+      body: { email: 'ann@example.com', plan: 'pro', source: 'board' },
+    });
+  });
+
+  it('uses another address a signed-in board types', async () => {
+    const { board, cloud } = await signedInBoard();
+    await board.api('POST', '/api/account/waitlist', { email: 'work@example.com' });
+    expect(cloud.requests.at(-1)?.body).toEqual({
+      email: 'work@example.com',
+      plan: 'pro',
+      source: 'board',
+    });
+  });
+
+  it('passes on the team plan and refuses any other', async () => {
+    const { board, cloud } = await accountBoard();
+    await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', plan: 'team' });
+    expect(cloud.requests.at(-1)?.body).toMatchObject({ plan: 'team' });
+    const asked = cloud.requests.length;
+    expect(
+      await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', plan: 'gold' }),
+    ).toEqual({ status: 400, body: { error: 'Choose the pro or the team plan' } });
+    expect(cloud.requests).toHaveLength(asked);
+  });
+
+  it('passes on what the cloud refuses and says when it is unreachable', async () => {
+    const { board, cloud } = await accountBoard();
+    expect(await board.api('POST', '/api/account/waitlist', { email: 'nope' })).toEqual({
+      status: 400,
+      body: { error: 'Enter a valid email address' },
+    });
+    cloud.waitlistLimited = true;
+    expect(await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com' })).toEqual({
+      status: 429,
+      body: { error: 'Too many sign-ups from this network; try later' },
+    });
+    cloud.unreachable = true;
+    expect(await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com' })).toEqual({
+      status: 503,
+      body: { error: 'The cloud is unreachable; try again later' },
+    });
+  });
+});
+
 describe('the account seen through the relay', () => {
   it('shows the plan without payments or boards, and refuses every change', async () => {
     const { relay, privateKey } = await enrolledRelay();
@@ -365,6 +444,7 @@ describe('the account seen through the relay', () => {
       ['POST', '/api/account/sign-in', { email: 'eve@example.com' }],
       ['POST', '/api/account/verify', { code: '123456' }],
       ['POST', '/api/account/buy', { planId: 'pro-1m' }],
+      ['POST', '/api/account/waitlist', { email: 'eve@example.com' }],
       ['DELETE', '/api/account/sessions/2', undefined],
       ['POST', '/api/account/sign-out', {}],
     ] as const) {

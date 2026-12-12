@@ -757,6 +757,14 @@ export interface AccountView {
   readonly viewer: Viewer;
 }
 
+export type WaitlistPlan = 'pro' | 'team';
+
+export interface WaitlistSignUp {
+  readonly joined: true;
+  readonly email: string;
+  readonly plan: WaitlistPlan;
+}
+
 export interface TourState {
   readonly welcomeDismissed: boolean;
   readonly demo: { readonly spaceId: number; readonly cardId: number } | null;

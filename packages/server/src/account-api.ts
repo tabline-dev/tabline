@@ -33,6 +33,14 @@ export const accountRoutes: readonly Route[] = [
     handle: async ({ account, body }) => ok(await account.buy(body['planId'])),
   },
   {
+    method: 'POST',
+    pattern: /^\/api\/account\/waitlist$/,
+    changesData: false,
+    access: 'board-machine',
+    handle: async ({ account, body }) =>
+      ok(await account.joinWaitlist(body['email'], body['plan'])),
+  },
+  {
     method: 'DELETE',
     pattern: /^\/api\/account\/sessions\/(\d{1,15})$/,
     changesData: false,

@@ -9,7 +9,14 @@ import {
   type StoredAccount,
   writeAccountFile,
 } from '@tracker/core/account';
-import type { AccountPlan, AccountView, CloudAccount, Viewer } from '@tracker/core/types';
+import type {
+  AccountPlan,
+  AccountView,
+  CloudAccount,
+  Viewer,
+  WaitlistPlan,
+  WaitlistSignUp,
+} from '@tracker/core/types';
 import { HttpError } from './http-json.ts';
 
 export const accountRefreshMs = 6 * 60 * 60 * 1000;
@@ -18,6 +25,7 @@ const cloudTimeoutMs = 15_000;
 export const cloudUnreachable = 'The cloud is unreachable; try again later';
 const cloudFailed = 'The cloud could not do that right now; try again later';
 const signedOutByCloud = 'The cloud signed this board out; sign in again';
+const waitlistPlans: readonly WaitlistPlan[] = ['pro', 'team'];
 
 export interface AccountServiceOptions {
   readonly home: string;
@@ -33,6 +41,7 @@ export interface AccountService {
   readonly requestCode: (email: unknown) => Promise<AccountView>;
   readonly verify: (code: unknown) => Promise<AccountView>;
   readonly buy: (planId: unknown) => Promise<{ readonly confirmationUrl: string }>;
+  readonly joinWaitlist: (email: unknown, plan: unknown) => Promise<WaitlistSignUp>;
   readonly revokeSession: (sessionId: number) => Promise<AccountView>;
   readonly signOut: () => Promise<AccountView>;
   readonly stop: () => void;
@@ -261,6 +270,25 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
     });
   };
 
+  const joinWaitlist = async (email: unknown, plan: unknown): Promise<WaitlistSignUp> => {
+    const typed = typeof email === 'string' ? email.trim() : '';
+    const address =
+      typed === '' && stored().token !== null ? (stored().lastMe?.email ?? '') : typed;
+    if (address === '') throw new HttpError(400, 'Enter your email address');
+    const wanted: WaitlistPlan | undefined =
+      plan === undefined ? 'pro' : waitlistPlans.find((candidate) => candidate === plan);
+    if (wanted === undefined) throw new HttpError(400, 'Choose the pro or the team plan');
+    return reaching(async () => {
+      const body = expect2xx(
+        await call('POST', '/v1/waitlist', { email: address, plan: wanted, source: 'board' }),
+        false,
+      );
+      const joined = fieldOf(body, 'email');
+      if (typeof joined !== 'string') throw new HttpError(502, cloudFailed);
+      return { joined: true, email: joined, plan: wanted };
+    });
+  };
+
   const revokeSession = async (sessionId: number): Promise<AccountView> => {
     const token = tokenOrRefuse();
     await reaching(async () => {
@@ -292,6 +320,7 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
     requestCode,
     verify,
     buy,
+    joinWaitlist,
     revokeSession,
     signOut,
     stop: () => {
