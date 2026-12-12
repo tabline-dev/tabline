@@ -167,6 +167,8 @@ describe('ProfileView', () => {
       'https://cloud.liubimba.ru/offer',
     );
     expect(screen.getByText(/By signing in you agree to the/)).toBeDefined();
+    expect(screen.getByText('Sign in to your Tabline account on this board.')).toBeDefined();
+    expect(screen.queryByText(/Tabline Pro/)).toBeNull();
   });
 
   it('offers to send the code again after a minute', async () => {
@@ -274,12 +276,14 @@ describe('ProfileView', () => {
     expect((email as HTMLInputElement).value).toBe('');
     const notify = within(billing).getByRole('button', { name: 'Notify me' });
     expect(notify.hasAttribute('disabled')).toBe(true);
+    const status = within(billing).getByRole('status');
+    expect(status.textContent).toBe('');
+    expect(within(billing).queryByRole('link', { name: 'Privacy policy' })).toBeNull();
     await userEvent.type(email, ' bob@example.com ');
     await userEvent.click(notify);
     expect(joinWaitlist).toHaveBeenCalledWith('bob@example.com');
-    expect((await within(billing).findByRole('status')).textContent).toBe(
-      "You're on the list as bob@example.com.",
-    );
+    expect(await within(billing).findByText("You're on the list as bob@example.com.")).toBe(status);
+    expect(document.activeElement).toBe(status);
     expect(within(billing).queryByRole('button', { name: 'Notify me' })).toBeNull();
   });
 
@@ -290,6 +294,9 @@ describe('ProfileView', () => {
     const billing = await screen.findByRole('region', { name: 'Plan and billing' });
     const email = within(billing).getByLabelText('Email for Pro news');
     expect((email as HTMLInputElement).value).toBe('ann@example.com');
+    const privacy = within(billing).getByRole('link', { name: 'Privacy policy' });
+    expect(privacy.getAttribute('href')).toBe('https://cloud.liubimba.ru/privacy');
+    expect(privacy.getAttribute('target')).toBe('_blank');
     await userEvent.click(within(billing).getByRole('button', { name: 'Notify me' }));
     expect(joinWaitlist).toHaveBeenCalledWith('ann@example.com');
     expect((await within(billing).findByRole('status')).textContent).toBe(

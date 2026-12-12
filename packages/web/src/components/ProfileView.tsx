@@ -94,7 +94,7 @@ function SignInForm({
           sendCode(email);
         }}
       >
-        <p>Sign in to use Tabline Pro on this board.</p>
+        <p>Sign in to your Tabline account on this board.</p>
         <label className="profile-field">
           <span>Email</span>
           <input
@@ -248,17 +248,40 @@ function SignedInBoards({
   );
 }
 
-function ProWaitlist({ prefilledEmail }: { readonly prefilledEmail: string }) {
+function ProWaitlist({
+  prefilledEmail,
+  privacyUrl,
+}: {
+  readonly prefilledEmail: string;
+  readonly privacyUrl: string | null;
+}) {
   const [email, setEmail] = useState(prefilledEmail);
   const [joinedAs, setJoinedAs] = useState<string | null>(null);
+  const status = useRef<HTMLParagraphElement>(null);
   const action = useAction();
+  useEffect(() => {
+    if (joinedAs !== null) status.current?.focus();
+  }, [joinedAs]);
   return (
     <>
       <Row
         label="Pro is coming"
-        hint="A hosted relay, push notifications and cloud sync. Leave an email and we will write when Pro opens."
+        hint={
+          <>
+            A hosted relay, push notifications and cloud sync. Leave an email and we will write when
+            Pro opens.
+            {privacyUrl !== null && (
+              <>
+                {' '}
+                <a href={privacyUrl} target="_blank" rel="noreferrer">
+                  Privacy policy
+                </a>
+              </>
+            )}
+          </>
+        }
       >
-        {joinedAs === null ? (
+        {joinedAs === null && (
           <form
             className="profile-waitlist"
             onSubmit={(event) => {
@@ -282,9 +305,10 @@ function ProWaitlist({ prefilledEmail }: { readonly prefilledEmail: string }) {
               Notify me
             </button>
           </form>
-        ) : (
-          <p role="status">{`You're on the list as ${joinedAs}.`}</p>
         )}
+        <p ref={status} role="status" tabIndex={-1} className="profile-waitlist-status">
+          {joinedAs === null ? '' : `You're on the list as ${joinedAs}.`}
+        </p>
       </Row>
       {action.error !== null && <p role="alert">{action.error}</p>}
     </>
@@ -297,7 +321,10 @@ function PlanAndBilling({ account }: { readonly account: AccountView }) {
       <Row label="Plan">
         <span className="profile-plan">{planLine(account)}</span>
       </Row>
-      <ProWaitlist prefilledEmail={account.signedIn ? (account.email ?? '') : ''} />
+      <ProWaitlist
+        prefilledEmail={account.signedIn ? (account.email ?? '') : ''}
+        privacyUrl={account.signedIn ? `${account.cloudUrl}/privacy` : null}
+      />
       <PaymentHistory payments={account.payments ?? []} />
     </Panel>
   );

@@ -1798,6 +1798,10 @@ label.setting-text {
   min-width: 0;
 }
 
+.profile-waitlist-status {
+  margin: 0;
+}
+
 .profile-payments {
   border-collapse: collapse;
   width: 100%;
