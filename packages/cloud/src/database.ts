@@ -137,6 +137,7 @@ const migrations: readonly string[] = [
     created_at INTEGER NOT NULL,
     PRIMARY KEY (email, plan)
   );
+  CREATE INDEX waitlist_by_time ON waitlist (created_at);
 
   CREATE TABLE waitlist_request (
     id INTEGER PRIMARY KEY,
