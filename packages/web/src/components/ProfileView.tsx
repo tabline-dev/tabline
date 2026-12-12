@@ -1,18 +1,16 @@
-import type { AccountView, CloudPayment, CloudPlan, CloudSession } from '@tracker/core/types';
+import type { AccountView, CloudPayment, CloudSession } from '@tracker/core/types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  buyPro,
   getAccount,
+  joinWaitlist,
   requestAccountCode,
   revokeAccountSession,
   signOutOfAccount,
   verifyAccountCode,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
-import { EmptyLine, Page, Panel, Row } from './Page.tsx';
+import { Page, Panel, Row } from './Page.tsx';
 
-export const paymentPollMs = 10_000;
-export const paymentWatchMs = 10 * 60_000;
 export const resendAfterMs = 60_000;
 
 const longDateFormat = new Intl.DateTimeFormat('en-GB', {
@@ -46,10 +44,6 @@ export function russianMonths(months: number): string {
 export function rubles(amount: string): string {
   const [whole = amount, cents = '00'] = amount.split('.');
   return cents === '00' ? `${whole} ₽` : `${whole},${cents} ₽`;
-}
-
-export function priceLabel(plan: CloudPlan): string {
-  return `${russianMonths(plan.months)} ${rubles(plan.price)}`;
 }
 
 const statusLabels: Readonly<Record<string, string>> = {
@@ -177,38 +171,41 @@ function SignInForm({
 }
 
 function PaymentHistory({ payments }: { readonly payments: readonly CloudPayment[] }) {
-  if (payments.length === 0) return <EmptyLine>No payments yet.</EmptyLine>;
+  if (payments.length === 0) return null;
   return (
-    <table className="profile-payments">
-      <thead>
-        <tr>
-          <th scope="col">Date</th>
-          <th scope="col">Plan</th>
-          <th scope="col">Amount</th>
-          <th scope="col">Status</th>
-          <th scope="col">Receipt</th>
-        </tr>
-      </thead>
-      <tbody>
-        {payments.map((payment) => (
-          <tr key={payment.id}>
-            <td>{longDate(payment.createdAt)}</td>
-            <td>{russianMonths(payment.months)}</td>
-            <td>{rubles(payment.amount)}</td>
-            <td>{statusLabels[payment.status] ?? payment.status}</td>
-            <td>
-              {payment.receiptUrl === null ? (
-                <span className="muted">None</span>
-              ) : (
-                <a href={payment.receiptUrl} target="_blank" rel="noreferrer">
-                  Receipt
-                </a>
-              )}
-            </td>
+    <>
+      <h3 className="panel-subheading">Payments</h3>
+      <table className="profile-payments">
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Plan</th>
+            <th scope="col">Amount</th>
+            <th scope="col">Status</th>
+            <th scope="col">Receipt</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {payments.map((payment) => (
+            <tr key={payment.id}>
+              <td>{longDate(payment.createdAt)}</td>
+              <td>{russianMonths(payment.months)}</td>
+              <td>{rubles(payment.amount)}</td>
+              <td>{statusLabels[payment.status] ?? payment.status}</td>
+              <td>
+                {payment.receiptUrl === null ? (
+                  <span className="muted">None</span>
+                ) : (
+                  <a href={payment.receiptUrl} target="_blank" rel="noreferrer">
+                    Receipt
+                  </a>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -251,118 +248,58 @@ function SignedInBoards({
   );
 }
 
-function usePaymentWatch(onChange: (account: AccountView) => void) {
-  const [watching, setWatching] = useState<{
-    readonly since: number;
-    readonly from: string | null;
-  } | null>(null);
-  const [paidUntil, setPaidUntil] = useState<string | null>(null);
-  const polling = useRef(false);
-  useEffect(() => {
-    if (watching === null) return;
-    const timer = window.setInterval(() => {
-      if (Date.now() - watching.since > paymentWatchMs) {
-        setWatching(null);
-        return;
-      }
-      if (polling.current) return;
-      polling.current = true;
-      getAccount(true)
-        .then(
-          (account) => {
-            onChange(account);
-            if (account.proUntil !== watching.from && account.proUntil !== null) {
-              setPaidUntil(account.proUntil);
-              setWatching(null);
-            }
-          },
-          () => undefined,
-        )
-        .finally(() => {
-          polling.current = false;
-        });
-    }, paymentPollMs);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [watching, onChange]);
-  const watch = useCallback((from: string | null) => {
-    setPaidUntil(null);
-    setWatching({ since: Date.now(), from });
-  }, []);
-  return { watching: watching !== null, paidUntil, watch };
-}
-
-function BuyPro({
-  account,
-  onChange,
-}: {
-  readonly account: AccountView;
-  readonly onChange: (account: AccountView) => void;
-}) {
+function ProWaitlist({ prefilledEmail }: { readonly prefilledEmail: string }) {
+  const [email, setEmail] = useState(prefilledEmail);
+  const [joinedAs, setJoinedAs] = useState<string | null>(null);
   const action = useAction();
-  const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
-  const { watching, paidUntil, watch } = usePaymentWatch(onChange);
-  const buy = (planId: string) => {
-    const tab = window.open('', '_blank');
-    setFallbackUrl(null);
-    action.perform(async () => {
-      try {
-        const { confirmationUrl } = await buyPro(planId);
-        if (tab === null) {
-          setFallbackUrl(confirmationUrl);
-        } else {
-          tab.opener = null;
-          tab.location.href = confirmationUrl;
-        }
-        watch(account.proUntil);
-      } catch (error) {
-        tab?.close();
-        throw error;
-      }
-    });
-  };
   return (
-    <div className="profile-buy">
-      <div className="profile-buy-buttons">
-        {account.plans.map((plan) => (
-          <button
-            key={plan.id}
-            type="button"
-            disabled={action.pending}
-            onClick={() => {
-              buy(plan.id);
+    <>
+      <Row
+        label="Pro is coming"
+        hint="A hosted relay, push notifications and cloud sync. Leave an email and we will write when Pro opens."
+      >
+        {joinedAs === null ? (
+          <form
+            className="profile-waitlist"
+            onSubmit={(event) => {
+              event.preventDefault();
+              action.perform(async () => {
+                setJoinedAs((await joinWaitlist(email.trim())).email);
+              });
             }}
           >
-            {priceLabel(plan)}
-          </button>
-        ))}
-      </div>
-      <p className="profile-legal muted">
-        <a href={`${account.cloudUrl}/offer`} target="_blank" rel="noreferrer">
-          Public offer
-        </a>
-        {' · '}
-        <a href={`${account.cloudUrl}/privacy`} target="_blank" rel="noreferrer">
-          Privacy policy
-        </a>
-      </p>
-      {fallbackUrl !== null && (
-        <p>
-          <a href={fallbackUrl} target="_blank" rel="noreferrer">
-            Open the payment page
-          </a>
-        </p>
-      )}
-      <p role="status" className="muted">
-        {watching
-          ? 'Waiting for the payment. This page updates by itself.'
-          : paidUntil === null
-            ? ''
-            : `Payment received. Pro until ${longDate(paidUntil)}.`}
-      </p>
+            <input
+              type="email"
+              autoComplete="email"
+              aria-label="Email for Pro news"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+              }}
+            />
+            <button type="submit" disabled={action.pending || email.trim() === ''}>
+              Notify me
+            </button>
+          </form>
+        ) : (
+          <p role="status">{`You're on the list as ${joinedAs}.`}</p>
+        )}
+      </Row>
       {action.error !== null && <p role="alert">{action.error}</p>}
-    </div>
+    </>
+  );
+}
+
+function PlanAndBilling({ account }: { readonly account: AccountView }) {
+  return (
+    <Panel id="profile-billing" title="Plan and billing">
+      <Row label="Plan">
+        <span className="profile-plan">{planLine(account)}</span>
+      </Row>
+      <ProWaitlist prefilledEmail={account.signedIn ? (account.email ?? '') : ''} />
+      <PaymentHistory payments={account.payments ?? []} />
+    </Panel>
   );
 }
 
@@ -392,14 +329,7 @@ function SignedIn({
         </Row>
         {signOut.error !== null && <p role="alert">{signOut.error}</p>}
       </Panel>
-      <Panel id="profile-billing" title="Plan and billing">
-        <Row label="Plan">
-          <span className="profile-plan">{planLine(account)}</span>
-        </Row>
-        <BuyPro account={account} onChange={onChange} />
-        <h3 className="panel-subheading">Payments</h3>
-        <PaymentHistory payments={account.payments ?? []} />
-      </Panel>
+      <PlanAndBilling account={account} />
       <Panel id="profile-boards" title="Signed-in boards">
         <SignedInBoards sessions={account.sessions ?? []} onChange={onChange} />
       </Panel>
@@ -465,9 +395,12 @@ export function ProfileView() {
               ) : account.signedIn ? (
                 <SignedIn account={account} onChange={change} />
               ) : (
-                <Panel id="profile-account" title="Account">
-                  <SignInForm account={account} onChange={change} />
-                </Panel>
+                <>
+                  <Panel id="profile-account" title="Account">
+                    <SignInForm account={account} onChange={change} />
+                  </Panel>
+                  <PlanAndBilling account={account} />
+                </>
               )}
               <CloudNote account={account} />
             </>

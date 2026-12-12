@@ -7,14 +7,14 @@ const {
   getAccount,
   requestAccountCode,
   verifyAccountCode,
-  buyPro,
+  joinWaitlist,
   revokeAccountSession,
   signOutOfAccount,
 } = vi.hoisted(() => ({
   getAccount: vi.fn(),
   requestAccountCode: vi.fn(),
   verifyAccountCode: vi.fn(),
-  buyPro: vi.fn(),
+  joinWaitlist: vi.fn(),
   revokeAccountSession: vi.fn(),
   signOutOfAccount: vi.fn(),
 }));
@@ -23,20 +23,14 @@ vi.mock('../src/api/client.ts', () => ({
   getAccount,
   requestAccountCode,
   verifyAccountCode,
-  buyPro,
+  joinWaitlist,
   revokeAccountSession,
   signOutOfAccount,
 }));
 
-const {
-  ProfileView,
-  paymentPollMs,
-  paymentWatchMs,
-  resendAfterMs,
-  russianMonths,
-  rubles,
-  planLine,
-} = await import('../src/components/ProfileView.tsx');
+const { ProfileView, resendAfterMs, russianMonths, rubles, planLine } = await import(
+  '../src/components/ProfileView.tsx'
+);
 
 const signedOut: AccountView = {
   signedIn: false,
@@ -133,7 +127,7 @@ describe('ProfileView', () => {
       getAccount,
       requestAccountCode,
       verifyAccountCode,
-      buyPro,
+      joinWaitlist,
       revokeAccountSession,
       signOutOfAccount,
     ]) {
@@ -204,14 +198,13 @@ describe('ProfileView', () => {
     );
   });
 
-  it('shows the email, the plan, prices in roubles, payments and boards when signed in', async () => {
+  it('shows the email, the plan, payments and boards but nothing to buy when signed in', async () => {
     getAccount.mockResolvedValue(signedIn);
     render(<ProfileView />);
     expect(await screen.findByText('ann@example.com')).toBeDefined();
     expect(screen.getByText('Pro until 5 March 2027')).toBeDefined();
-    for (const label of ['1 месяц 290 ₽', '3 месяца 790 ₽', '12 месяцев 2900 ₽']) {
-      expect(screen.getByRole('button', { name: label })).toBeDefined();
-    }
+    expect(screen.queryByRole('button', { name: /₽/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /buy/i })).toBeNull();
     const payment = within(screen.getByRole('table')).getAllByRole('row')[1];
     if (payment === undefined) throw new Error('No payment row');
     expect(
@@ -252,18 +245,7 @@ describe('ProfileView', () => {
     render(<ProfileView />);
     const account = await screen.findByRole('region', { name: 'Account' });
     expect(within(account).getByLabelText('Email')).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'Plan and billing' })).toBeNull();
-  });
-
-  it('links the offer and the privacy policy of the cloud under the buy buttons', async () => {
-    getAccount.mockResolvedValue(signedIn);
-    render(<ProfileView />);
-    const offer = await screen.findByRole('link', { name: 'Public offer' });
-    expect(offer.getAttribute('href')).toBe('https://cloud.liubimba.ru/offer');
-    expect(offer.getAttribute('target')).toBe('_blank');
-    expect(screen.getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
-      'https://cloud.liubimba.ru/privacy',
-    );
+    expect(within(account).queryByLabelText('Email for Pro news')).toBeNull();
   });
 
   it('shows a trial and the free plan', async () => {
@@ -278,94 +260,54 @@ describe('ProfileView', () => {
     getAccount.mockResolvedValue({ ...signedIn, plan: 'free', proUntil: null, payments: [] });
     render(<ProfileView />);
     expect(await screen.findByText('Free')).toBeDefined();
-    expect(screen.getByText('No payments yet.')).toBeDefined();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Payments' })).toBeNull();
   });
 
-  it('opens the payment page in a new tab and waits for the new end date', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
-    const open = vi.fn(() => tab);
-    vi.stubGlobal('open', open);
+  it('offers the Pro waitlist without signing in, with an empty address', async () => {
+    getAccount.mockResolvedValue(signedOut);
+    joinWaitlist.mockResolvedValue({ joined: true, email: 'bob@example.com', plan: 'pro' });
+    render(<ProfileView />);
+    const billing = await screen.findByRole('region', { name: 'Plan and billing' });
+    expect(within(billing).getByText('Pro is coming')).toBeDefined();
+    const email = within(billing).getByLabelText('Email for Pro news');
+    expect((email as HTMLInputElement).value).toBe('');
+    const notify = within(billing).getByRole('button', { name: 'Notify me' });
+    expect(notify.hasAttribute('disabled')).toBe(true);
+    await userEvent.type(email, ' bob@example.com ');
+    await userEvent.click(notify);
+    expect(joinWaitlist).toHaveBeenCalledWith('bob@example.com');
+    expect((await within(billing).findByRole('status')).textContent).toBe(
+      "You're on the list as bob@example.com.",
+    );
+    expect(within(billing).queryByRole('button', { name: 'Notify me' })).toBeNull();
+  });
+
+  it('fills the waitlist address with the signed-in email', async () => {
     getAccount.mockResolvedValue(signedIn);
-    buyPro.mockResolvedValue({ confirmationUrl: 'https://yoomoney.ru/checkout/x' });
+    joinWaitlist.mockResolvedValue({ joined: true, email: 'ann@example.com', plan: 'pro' });
     render(<ProfileView />);
-    await userEvent.click(await screen.findByRole('button', { name: '3 месяца 790 ₽' }));
-    expect(buyPro).toHaveBeenCalledWith('pro-3m');
-    expect(open).toHaveBeenCalledWith('', '_blank');
-    expect(tab.location.href).toBe('https://yoomoney.ru/checkout/x');
-    expect(tab.opener).toBeNull();
-    expect(await screen.findByText(/Waiting for the payment/)).toBeDefined();
-    getAccount.mockResolvedValue({ ...signedIn, proUntil: '2027-06-05T12:00:00.000Z' });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(paymentPollMs);
-    });
-    expect(getAccount).toHaveBeenLastCalledWith(true);
-    expect(screen.getByText('Payment received. Pro until 5 June 2027.')).toBeDefined();
-    expect(screen.getByText('Pro until 5 June 2027')).toBeDefined();
+    const billing = await screen.findByRole('region', { name: 'Plan and billing' });
+    const email = within(billing).getByLabelText('Email for Pro news');
+    expect((email as HTMLInputElement).value).toBe('ann@example.com');
+    await userEvent.click(within(billing).getByRole('button', { name: 'Notify me' }));
+    expect(joinWaitlist).toHaveBeenCalledWith('ann@example.com');
+    expect((await within(billing).findByRole('status')).textContent).toBe(
+      "You're on the list as ann@example.com.",
+    );
   });
 
-  it('stops waiting for the payment after ten minutes', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.stubGlobal(
-      'open',
-      vi.fn(() => ({ opener: {}, location: { href: '' }, close: vi.fn() })),
-    );
-    getAccount.mockResolvedValue(signedIn);
-    buyPro.mockResolvedValue({ confirmationUrl: 'https://yoomoney.ru/checkout/x' });
+  it('says why joining the waitlist failed and keeps the form', async () => {
+    getAccount.mockResolvedValue(signedOut);
+    joinWaitlist.mockRejectedValue(new Error('Too many sign-ups from this network; try later'));
     render(<ProfileView />);
-    await userEvent.click(await screen.findByRole('button', { name: '1 месяц 290 ₽' }));
-    await screen.findByText(/Waiting for the payment/);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(paymentWatchMs + 2 * paymentPollMs);
-    });
-    const calls = getAccount.mock.calls.length;
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5 * paymentPollMs);
-    });
-    expect(getAccount.mock.calls.length).toBe(calls);
-    expect(screen.queryByText(/Waiting for the payment/)).toBeNull();
-  });
-
-  it('does not ask again while the last check is still waiting for the cloud', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.stubGlobal(
-      'open',
-      vi.fn(() => ({ opener: {}, location: { href: '' }, close: vi.fn() })),
+    const billing = await screen.findByRole('region', { name: 'Plan and billing' });
+    await userEvent.type(within(billing).getByLabelText('Email for Pro news'), 'bob@example.com');
+    await userEvent.click(within(billing).getByRole('button', { name: 'Notify me' }));
+    expect((await within(billing).findByRole('alert')).textContent).toBe(
+      'Too many sign-ups from this network; try later',
     );
-    getAccount.mockResolvedValueOnce(signedIn).mockReturnValue(new Promise(() => undefined));
-    buyPro.mockResolvedValue({ confirmationUrl: 'https://yoomoney.ru/checkout/x' });
-    render(<ProfileView />);
-    await userEvent.click(await screen.findByRole('button', { name: '1 месяц 290 ₽' }));
-    await screen.findByText(/Waiting for the payment/);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3 * paymentPollMs);
-    });
-    expect(getAccount.mock.calls.filter(([refresh]) => refresh === true)).toHaveLength(1);
-  });
-
-  it('gives a link when the browser blocks the new tab, and closes the tab when buying fails', async () => {
-    vi.stubGlobal(
-      'open',
-      vi.fn(() => null),
-    );
-    getAccount.mockResolvedValue(signedIn);
-    buyPro.mockResolvedValue({ confirmationUrl: 'https://yoomoney.ru/checkout/x' });
-    const { unmount } = render(<ProfileView />);
-    await userEvent.click(await screen.findByRole('button', { name: '1 месяц 290 ₽' }));
-    expect(
-      (await screen.findByRole('link', { name: 'Open the payment page' })).getAttribute('href'),
-    ).toBe('https://yoomoney.ru/checkout/x');
-    unmount();
-    const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
-    vi.stubGlobal(
-      'open',
-      vi.fn(() => tab),
-    );
-    buyPro.mockRejectedValue(new Error('Unknown plan'));
-    render(<ProfileView />);
-    await userEvent.click(await screen.findByRole('button', { name: '1 месяц 290 ₽' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Unknown plan');
-    expect(tab.close).toHaveBeenCalled();
+    expect(within(billing).getByRole('button', { name: 'Notify me' })).toBeDefined();
   });
 
   it('revokes another board and signs out', async () => {
@@ -412,6 +354,7 @@ describe('ProfileView', () => {
     expect(screen.getByText("Manage your account on the board's own machine.")).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('ann@example.com')).toBeNull();
+    expect(screen.queryByText('Pro is coming')).toBeNull();
   });
 
   it('shows why the account could not be loaded', async () => {

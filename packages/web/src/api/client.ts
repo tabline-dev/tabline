@@ -43,6 +43,7 @@ import type {
   TelegramStatus,
   TourState,
   UsageSnapshot,
+  WaitlistSignUp,
 } from '@tracker/core/types';
 import { announceLaunchNotice, announceRelaunch } from '../launch-notices.ts';
 import type { LaunchProfileRequest } from '../workbench/launch-profiles.ts';
@@ -1045,10 +1046,11 @@ export function verifyAccountCode(code: string): Promise<AccountView> {
   return request('POST', '/api/account/verify', { code }) as Promise<AccountView>;
 }
 
-export function buyPro(planId: string): Promise<{ readonly confirmationUrl: string }> {
-  return request('POST', '/api/account/buy', { planId }) as Promise<{
-    readonly confirmationUrl: string;
-  }>;
+export function joinWaitlist(email: string): Promise<WaitlistSignUp> {
+  return request('POST', '/api/account/waitlist', {
+    email,
+    plan: 'pro',
+  }) as Promise<WaitlistSignUp>;
 }
 
 export function revokeAccountSession(sessionId: number): Promise<AccountView> {
