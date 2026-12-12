@@ -1565,119 +1565,38 @@ h2 {
   color: var(--text);
 }
 
-.clip-states {
-  display: flex;
-  gap: 8px;
-  margin: 0 0 16px;
+.compare + .compare {
+  margin-top: 96px;
 }
 
-.clip-states li {
-  flex: 0 0 auto;
-}
-
-.clip-states button {
-  padding: 8px 14px 10px;
-  border-radius: 8px;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.clip-states button:hover {
-  color: var(--text);
-}
-
-.clip-states .clip-bar {
-  top: auto;
-  bottom: 0;
-  left: 14px;
-  right: 14px;
-}
-
-.clip-states .is-active button {
-  background: var(--surface);
-  color: var(--text);
-}
-
-.tabs-stage {
-  position: relative;
-  display: grid;
-  gap: 48px;
-}
-
-.tabs-caption {
-  margin-bottom: 14px;
-  color: var(--text);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 26px;
-}
-
-.tabs {
-  --tabs-top: 65px;
-  --tabs-chrome: 216px;
-}
-
-.tabs:not(.is-scroll) .tabs-states {
-  display: none;
-}
-
-.tabs.is-scroll .tabs-track {
-  height: 240vh;
-}
-
-.tabs.is-scroll .tabs-sticky {
-  position: sticky;
-  top: var(--tabs-top);
+.compare-caption {
   display: flex;
   align-items: center;
-  height: calc(100svh - var(--tabs-top));
+  gap: 10px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
 }
 
-.tabs.is-scroll .tabs-column {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  width: 100%;
-  max-width: calc(
-    min(1200px, (100svh - var(--tabs-top) - var(--tabs-chrome)) * 1.5) +
-    2 *
-    var(--gutter)
-  );
+.compare-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--faint);
 }
 
-.tabs.is-scroll .tabs-heading {
-  margin-bottom: 24px;
+.compare-without .compare-dot {
+  background: #c4605a;
 }
 
-.tabs.is-scroll .tabs-states {
-  margin: 0 0 20px;
+.compare-with .compare-caption {
+  color: var(--text);
 }
 
-.tabs.is-scroll .tabs-stage {
-  grid-column: 1 / -1;
-  gap: 0;
-}
-
-.tabs.is-scroll .tabs-state {
-  grid-area: 1 / 1;
-}
-
-.tabs.is-scroll .tabs-board {
-  opacity: var(--mix, 0);
-  will-change: opacity;
-}
-
-.tabs.is-scroll .tabs-board.is-hidden {
-  visibility: hidden;
-}
-
-.tabs.is-scroll .tabs-caption {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.compare-with .compare-dot {
+  background: var(--accent);
 }
 
 .legend-states {
@@ -2094,33 +2013,8 @@ h2 {
     padding: 12px 0 14px;
   }
 
-  .clip-states button {
-    padding: 7px 12px 9px;
-    font-size: 14px;
-  }
-
-  .tabs {
-    --tabs-top: 57px;
-  }
-
-  .tabs.is-scroll .tabs-track {
-    height: 220vh;
-  }
-
-  .tabs.is-scroll .tabs-column {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tabs.is-scroll .tabs-heading {
-    margin-bottom: 20px;
-  }
-
-  .tabs.is-scroll .tabs-states {
-    margin-bottom: 14px;
-  }
-
-  .tabs-stage {
-    gap: 40px;
+  .compare + .compare {
+    margin-top: 64px;
   }
 
   .clip-label span {

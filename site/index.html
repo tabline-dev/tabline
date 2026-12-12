@@ -66,44 +66,42 @@
   </div>
 </section>
 
-<section class="block tabs" aria-labelledby="problem-title" data-tabs>
-  <div class="tabs-track">
-    <div class="tabs-sticky">
-      <div class="wrap tabs-column">
-        <div class="heading tabs-heading">
-          <p class="eyebrow">Plan</p>
-          <h2 id="problem-title">Ten tabs. Where did the plan go?</h2>
-        </div>
-        <ol class="clip-steps clip-states tabs-states">
-          <li><button type="button" data-progress="0.2" aria-pressed="true"><span class="clip-title">Without Tabline</span><i class="clip-bar" aria-hidden="true"></i></button></li>
-          <li><button type="button" data-progress="0.82" aria-pressed="false"><span class="clip-title">With Tabline</span><i class="clip-bar" aria-hidden="true"></i></button></li>
-        </ol>
-        <div class="tabs-stage">
-          <figure class="tabs-state tabs-chaos">
-            <figcaption class="tabs-caption">Without Tabline</figcaption>
-            <div class="window clip-frame">
-              <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/tabs-chaos-poster.webp" width="1200" height="800" aria-label="Recording without Tabline: a terminal with ten tabs, all named claude. The user switches tabs and scrolls. One session has rewritten its plan, another has its conversation compacted and asks which step to work on. In the last tab the user types: what was step 4 again? A search for the plan stops at an updated plan with a different step 4, then at the original plan, 130 messages up.">
-                <source data-src="assets/video/tabs-chaos.webm" type='video/webm; codecs="vp09.01.10.08"'>
-                <source data-src="assets/video/tabs-chaos.mp4" type="video/mp4">
-              </video>
-            </div>
-          </figure>
-          <figure class="tabs-state tabs-board">
-            <figcaption class="tabs-caption">With Tabline</figcaption>
-            <div class="window clip-frame">
-              <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/tabs-board-poster.webp" width="1200" height="800" aria-label="Recording with Tabline: the board with the Explorer. Clicking Invoice emails, Install docs and Landing page shows each card's plan with its states at once. On Landing page, step 4, Write the pricing block, is in progress, steps 5 and 6 are queued, step 7 waits.">
-                <source data-src="assets/video/tabs-board.webm" type='video/webm; codecs="vp09.01.10.08"'>
-                <source data-src="assets/video/tabs-board.mp4" type="video/mp4">
-              </video>
-            </div>
-          </figure>
+<section class="block" aria-labelledby="problem-title">
+  <div class="wrap">
+    <div class="heading">
+      <p class="eyebrow">Plan</p>
+      <h2 id="problem-title">Ten tabs. Where did the plan go?</h2>
+    </div>
+    <figure class="compare compare-without">
+      <figcaption class="compare-caption"><i class="compare-dot" aria-hidden="true"></i>Without Tabline</figcaption>
+      <div class="clip" data-clip>
+        <div class="window clip-frame">
+          <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/tabs-chaos-poster.webp" width="1200" height="800" aria-label="Recording without Tabline: a terminal with ten tabs, all named claude. The user switches tabs and scrolls. One session has rewritten its plan, another has its conversation compacted and asks which step to work on. In the last tab the user types: what was step 4 again? A search for the plan stops at an updated plan with a different step 4, then at the original plan, 130 messages up.">
+            <source data-src="assets/video/tabs-chaos.webm" type='video/webm; codecs="vp09.01.10.08"'>
+            <source data-src="assets/video/tabs-chaos.mp4" type="video/mp4">
+          </video>
           <button class="clip-play" type="button" hidden>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg>
             <span>Play</span>
           </button>
         </div>
       </div>
-    </div>
+    </figure>
+    <figure class="compare compare-with">
+      <figcaption class="compare-caption"><i class="compare-dot" aria-hidden="true"></i>With Tabline</figcaption>
+      <div class="clip" data-clip>
+        <div class="window clip-frame">
+          <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/tabs-board-poster.webp" width="1200" height="800" aria-label="Recording with Tabline: the board with the Explorer. Clicking Invoice emails, Install docs and Landing page shows each card's plan with its states at once. On Landing page, step 4, Write the pricing block, is in progress, steps 5 and 6 are queued, step 7 waits.">
+            <source data-src="assets/video/tabs-board.webm" type='video/webm; codecs="vp09.01.10.08"'>
+            <source data-src="assets/video/tabs-board.mp4" type="video/mp4">
+          </video>
+          <button class="clip-play" type="button" hidden>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg>
+            <span>Play</span>
+          </button>
+        </div>
+      </div>
+    </figure>
   </div>
 </section>
 
