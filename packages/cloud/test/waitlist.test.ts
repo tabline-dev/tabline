@@ -11,7 +11,7 @@ import {
 } from '../src/waitlist.ts';
 import { call, minute, start, startTestCloud, type TestCloud } from './cloud-harness.ts';
 
-const site = 'https://tabline.dev';
+const site = 'https://tabline.tech';
 
 function join(
   test: TestCloud,
@@ -311,7 +311,7 @@ describe('the waitlist from the landing page', () => {
     expect(await response.json()).toEqual({ error: 'Something went wrong' });
   });
 
-  it('allows https://tabline.dev when no origins are set', async () => {
+  it('allows https://tabline.tech when no origins are set', async () => {
     const test = await startTestCloud();
     const response = await rawPost(
       test,

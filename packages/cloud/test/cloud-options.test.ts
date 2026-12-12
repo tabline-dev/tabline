@@ -45,7 +45,7 @@ describe('cloud settings from the environment', () => {
       ownerName: null,
       ownerInn: null,
       pagesDir: '/etc/tracker-cloud/pages',
-      siteOrigins: ['https://tabline.dev'],
+      siteOrigins: ['https://tabline.tech'],
     });
   });
 
@@ -97,7 +97,7 @@ describe('cloud settings from the environment', () => {
       ownerName: null,
       ownerInn: null,
       pagesDir: '/etc/tracker-cloud/pages',
-      siteOrigins: ['https://tabline.dev'],
+      siteOrigins: ['https://tabline.tech'],
     });
   });
 
@@ -169,9 +169,9 @@ describe('cloud settings from the environment', () => {
     expect(
       cloudOptionsOf({
         ...required,
-        CLOUD_SITE_ORIGINS: 'https://tabline.dev, https://liubimba.ru  http://localhost:8000',
+        CLOUD_SITE_ORIGINS: 'https://tabline.tech, https://liubimba.ru  http://localhost:8000',
       }).siteOrigins,
-    ).toEqual(['https://tabline.dev', 'https://liubimba.ru', 'http://localhost:8000']);
+    ).toEqual(['https://tabline.tech', 'https://liubimba.ru', 'http://localhost:8000']);
   });
 
   it('allows no landing origin when the list is none', () => {
@@ -179,7 +179,7 @@ describe('cloud settings from the environment', () => {
   });
 
   it('refuses a landing origin with a path or another scheme', () => {
-    for (const value of ['https://tabline.dev/', 'ftp://tabline.dev', 'tabline.dev']) {
+    for (const value of ['https://tabline.tech/', 'ftp://tabline.tech', 'tabline.tech']) {
       expect(() => cloudOptionsOf({ ...required, CLOUD_SITE_ORIGINS: value })).toThrow(
         /CLOUD_SITE_ORIGINS/,
       );

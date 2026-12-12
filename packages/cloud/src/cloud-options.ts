@@ -162,7 +162,7 @@ function publicUrlOf(raw: string): string {
   return url.origin;
 }
 
-export const defaultSiteOrigins: readonly string[] = ['https://tabline.dev'];
+export const defaultSiteOrigins: readonly string[] = ['https://tabline.tech'];
 
 function siteOriginsOf(raw: string | undefined): readonly string[] {
   if (raw === undefined) return defaultSiteOrigins;
@@ -173,7 +173,7 @@ function siteOriginsOf(raw: string | undefined): readonly string[] {
     .map((entry) => {
       if (!isWebOrigin(entry)) {
         throw new CloudSettingInvalid(
-          `CLOUD_SITE_ORIGINS must list origins like https://tabline.dev, or be none; got ${entry}`,
+          `CLOUD_SITE_ORIGINS must list origins like https://tabline.tech, or be none; got ${entry}`,
         );
       }
       return entry;

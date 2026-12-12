@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://tabline.dev/sitemap.xml
+Sitemap: https://tabline.tech/sitemap.xml
