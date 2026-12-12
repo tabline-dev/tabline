@@ -85,6 +85,13 @@ function setClipTime(clip, time) {
   });
 }
 
+function loadVideo(video) {
+  if (video.dataset.loaded === 'true') return;
+  for (const source of video.querySelectorAll('source')) source.src = source.dataset.src;
+  video.dataset.loaded = 'true';
+  video.load();
+}
+
 function followClip(clip) {
   const video = clip.querySelector('video');
   const playButton = clip.querySelector('.clip-play');
@@ -93,12 +100,7 @@ function followClip(clip) {
     setClipTime(clip, video.currentTime);
     frame = video.paused ? 0 : requestAnimationFrame(tick);
   };
-  const load = () => {
-    if (video.dataset.loaded === 'true') return;
-    for (const source of video.querySelectorAll('source')) source.src = source.dataset.src;
-    video.dataset.loaded = 'true';
-    video.load();
-  };
+  const load = () => loadVideo(video);
   const play = () => {
     load();
     video.play().catch(() => {
@@ -141,6 +143,105 @@ function followClip(clip) {
 }
 
 for (const clip of document.querySelectorAll('[data-clip]')) followClip(clip);
+
+const clamp = (value) => Math.min(1, Math.max(0, value));
+
+function followTabs(section) {
+  if (reducedMotion.matches) return;
+  const track = section.querySelector('.tabs-track');
+  const sticky = section.querySelector('.tabs-sticky');
+  const states = [...section.querySelectorAll('.tabs-states li')];
+  const board = section.querySelector('.tabs-board');
+  const [chaosVideo, boardVideo] = section.querySelectorAll('.tabs-state video');
+  const playButton = section.querySelector('.clip-play');
+  const switchFrom = 0.5;
+  const switchTo = 0.62;
+  let near = false;
+  let boardShown = false;
+  let frame = 0;
+
+  section.classList.add('is-scroll');
+
+  const geometry = () => {
+    const stickyTop = parseFloat(getComputedStyle(sticky).top) || 0;
+    const room = Math.max(1, track.offsetHeight - sticky.offsetHeight);
+    const trackTop = track.getBoundingClientRect().top;
+    return { stickyTop, room, trackTop };
+  };
+
+  const keepPlaying = (video, visible) => {
+    if (near && visible) {
+      if (video.paused) {
+        video.play().catch(() => {
+          playButton.hidden = false;
+        });
+      }
+    } else if (!video.paused) {
+      video.pause();
+    }
+  };
+
+  const update = () => {
+    frame = 0;
+    const { stickyTop, room, trackTop } = geometry();
+    const progress = clamp((stickyTop - trackTop) / room);
+    const linear = clamp((progress - switchFrom) / (switchTo - switchFrom));
+    const mix = linear * linear * (3 - 2 * linear);
+    const onBoard = mix >= 0.5;
+    section.style.setProperty('--mix', mix.toFixed(3));
+    board.classList.toggle('is-hidden', mix === 0);
+    states.forEach((state, index) => {
+      const active = (index === 1) === onBoard;
+      state.classList.toggle('is-active', active);
+      state.querySelector('button').setAttribute('aria-pressed', String(active));
+    });
+    states[0].style.setProperty('--progress', clamp(progress / switchFrom).toFixed(3));
+    states[1].style.setProperty(
+      '--progress',
+      clamp((progress - switchTo) / (1 - switchTo)).toFixed(3),
+    );
+    if (mix > 0 && !boardShown) boardVideo.currentTime = 0;
+    boardShown = mix > 0;
+    keepPlaying(chaosVideo, mix < 1);
+    keepPlaying(boardVideo, mix > 0);
+  };
+
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(update);
+  };
+
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+
+  for (const button of section.querySelectorAll('[data-progress]')) {
+    button.addEventListener('click', () => {
+      const { stickyTop, room, trackTop } = geometry();
+      const target = window.scrollY + trackTop - stickyTop + Number(button.dataset.progress) * room;
+      window.scrollTo({ top: Math.round(target) });
+    });
+  }
+
+  playButton.addEventListener('click', () => {
+    playButton.hidden = true;
+    update();
+  });
+
+  const watcher = new IntersectionObserver(
+    ([entry]) => {
+      near = entry.isIntersecting;
+      if (near) {
+        loadVideo(chaosVideo);
+        loadVideo(boardVideo);
+      }
+      schedule();
+    },
+    { rootMargin: '200px 0px' },
+  );
+  watcher.observe(track);
+  update();
+}
+
+for (const section of document.querySelectorAll('[data-tabs]')) followTabs(section);
 
 for (const details of document.querySelectorAll('[data-details]')) {
   if (reducedMotion.matches) continue;
