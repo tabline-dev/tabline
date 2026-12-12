@@ -142,57 +142,13 @@ function followClip(clip) {
 
 for (const clip of document.querySelectorAll('[data-clip]')) followClip(clip);
 
-function followCompare(compare) {
-  const [before, after] = compare.querySelectorAll('video');
-  const videos = [before, after];
-  const playButton = compare.querySelector('.clip-play');
-  let frame = 0;
-  const load = () => {
-    for (const video of videos) {
-      if (video.dataset.loaded === 'true') continue;
-      for (const source of video.querySelectorAll('source')) source.src = source.dataset.src;
-      video.dataset.loaded = 'true';
-      video.load();
-    }
-  };
-  const keepInStep = () => {
-    if (Math.abs(before.currentTime - after.currentTime) > 0.08)
-      before.currentTime = after.currentTime;
-    frame = after.paused ? 0 : requestAnimationFrame(keepInStep);
-  };
-  const play = () => {
-    load();
-    before.currentTime = after.currentTime;
-    Promise.all(videos.map((video) => video.play())).catch(() => {
-      playButton.hidden = false;
-    });
-  };
-  const pause = () => {
-    for (const video of videos) video.pause();
-  };
-  after.addEventListener('play', () => {
-    playButton.hidden = true;
-    cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(keepInStep);
-  });
-  after.addEventListener('pause', () => {
-    before.pause();
-    if (reducedMotion.matches) playButton.hidden = false;
-  });
-  playButton.addEventListener('click', play);
-  if (reducedMotion.matches) {
-    for (const video of videos) video.loop = false;
-    playButton.hidden = false;
-    return;
-  }
+for (const details of document.querySelectorAll('[data-details]')) {
+  if (reducedMotion.matches) continue;
   const watcher = new IntersectionObserver(
     ([entry]) => {
-      if (entry.isIntersecting) play();
-      else if (!after.paused) pause();
+      details.classList.toggle('is-on', entry.isIntersecting);
     },
-    { rootMargin: '200px 0px', threshold: 0.15 },
+    { threshold: 0.3 },
   );
-  watcher.observe(compare);
+  watcher.observe(details);
 }
-
-for (const compare of document.querySelectorAll('[data-compare]')) followCompare(compare);

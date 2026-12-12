@@ -54,9 +54,7 @@
         <code><span class="prompt" aria-hidden="true">$</span> npm i -g tabline <span class="joiner">&amp;&amp;</span> tabline board</code>
         <button class="copy" type="button">Copy</button>
       </div>
-      <a class="button" href="https://github.com/tabline-dev/tabline">View on GitHub</a>
     </div>
-    <p class="fineprint">Runs on your machine in tmux. No account.</p>
   </div>
   <div class="wrap">
     <figure class="window hero-shot">
@@ -71,32 +69,24 @@
 <section class="block" aria-labelledby="problem-title">
   <div class="wrap">
     <div class="heading">
+      <p class="eyebrow">Plan</p>
       <h2 id="problem-title">Ten tabs. Where did the plan go?</h2>
-      <p class="lead">In a chat, the plan scrolls away. On a card, it stays put.</p>
     </div>
-    <div class="compare compare-clips" data-compare>
-      <figure class="compare-side">
-        <figcaption>Without Tabline</figcaption>
-        <div class="window compare-frame compare-before">
-          <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/compare-before-poster.webp" width="380" height="560" aria-label="Recording of a terminal with ten tabs, all named claude. The sessions scroll output. One posts an updated todo list, one has its conversation compacted and asks which step to work on. In the last tab the user types: what was step 4 again? A search for step 4 scrolls up past an updated plan with a different step 4, to the original plan 130 messages up.">
-            <source data-src="assets/video/compare-before.webm" type='video/webm; codecs="vp09.01.10.08"'>
-            <source data-src="assets/video/compare-before.mp4" type="video/mp4">
-          </video>
-        </div>
+    <div class="clip clip-ten" data-clip>
+      <ol class="clip-steps clip-states">
+        <li data-from="0"><button type="button" data-seek="0"><span class="clip-title">Without Tabline</span><i class="clip-bar" aria-hidden="true"></i></button></li>
+        <li data-from="12"><button type="button" data-seek="12"><span class="clip-title">With Tabline</span><i class="clip-bar" aria-hidden="true"></i></button></li>
+      </ol>
+      <figure class="window clip-frame">
+        <video class="clip-video" autoplay muted loop playsinline preload="none" poster="assets/video/ten-tabs-poster.webp" width="1200" height="800" aria-label="Recording. Without Tabline: a terminal with ten tabs, all named claude. The user switches tabs and scrolls. One session has rewritten its plan, another has its conversation compacted and asks which step to work on. In the last tab the user types: what was step 4 again? A search for the plan stops at an updated plan with a different step 4, then at the original plan, 130 messages up. With Tabline: the board with the Explorer. Clicking Invoice emails, Install docs and Landing page shows each card's plan with its states at once. On Landing page, step 4, Write the pricing block, is in progress, steps 5 and 6 are queued, step 7 waits.">
+          <source data-src="assets/video/ten-tabs.webm" type='video/webm; codecs="vp09.01.10.08"'>
+          <source data-src="assets/video/ten-tabs.mp4" type="video/mp4">
+        </video>
+        <button class="clip-play" type="button" hidden>
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg>
+          <span>Play</span>
+        </button>
       </figure>
-      <figure class="compare-side">
-        <figcaption>With Tabline</figcaption>
-        <div class="window compare-frame compare-after">
-          <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/compare-after-poster.webp" width="960" height="560" aria-label="Recording of the board at the same moments: clicking Rate limiting, Invoice emails, Install docs and Landing page in the Explorer shows each card's plan beside its terminal. On Landing page, step 4, Write the pricing block, is in progress, steps 5 and 6 are queued, step 7 waits.">
-            <source data-src="assets/video/compare-after.webm" type='video/webm; codecs="vp09.01.10.08"'>
-            <source data-src="assets/video/compare-after.mp4" type="video/mp4">
-          </video>
-        </div>
-      </figure>
-      <button class="clip-play" type="button" hidden>
-        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M5 3.2v11.6L14.6 9z" fill="currentColor"/></svg>
-        <span>Play</span>
-      </button>
     </div>
   </div>
 </section>
@@ -104,8 +94,8 @@
 <section class="block" id="features" aria-labelledby="flow-title">
   <div class="wrap">
     <div class="heading">
+      <p class="eyebrow">Sessions</p>
       <h2 id="flow-title">Write a step. Send it. Get a report.</h2>
-      <p class="lead">You add a step on the card and send it to a session. The session marks the step done and leaves a note.</p>
     </div>
     <div class="clip" data-clip>
       <figure class="window clip-frame clip-crop">
@@ -120,8 +110,8 @@
       </figure>
       <ol class="clip-steps">
         <li data-from="0"><button type="button" data-seek="0"><span class="clip-number">1</span><span class="clip-label"><b class="clip-title">Write</b><span>Add a step on the card.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
-        <li data-from="4.9"><button type="button" data-seek="4.9"><span class="clip-number">2</span><span class="clip-label"><b class="clip-title">Send</b><span>The session takes it and works.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
-        <li data-from="11.85"><button type="button" data-seek="11.85"><span class="clip-number">3</span><span class="clip-label"><b class="clip-title">Report</b><span>The step is checked, a note appears.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
+        <li data-from="4.2"><button type="button" data-seek="4.2"><span class="clip-number">2</span><span class="clip-label"><b class="clip-title">Send</b><span>The session takes it and works.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
+        <li data-from="11.25"><button type="button" data-seek="11.25"><span class="clip-number">3</span><span class="clip-label"><b class="clip-title">Report</b><span>The step is checked, a note appears.</span></span><i class="clip-bar" aria-hidden="true"></i></button></li>
       </ol>
       <ul class="legend legend-states" aria-label="Step states">
         <li><span class="state-icon state-queued" aria-hidden="true"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v3.2l2 1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>Queued</li>
@@ -137,8 +127,8 @@
 <section class="block" aria-labelledby="dashboard-title">
   <div class="wrap">
     <div class="heading">
+      <p class="eyebrow">Dashboard</p>
       <h2 id="dashboard-title">Done today, and what comes next.</h2>
-      <p class="lead">In the evening you see what got done, without going through tabs.</p>
     </div>
     <figure class="window">
       <picture>
@@ -152,8 +142,8 @@
 <section class="block" aria-labelledby="phone-title">
   <div class="wrap">
     <div class="heading">
+      <p class="eyebrow">Phone</p>
       <h2 id="phone-title">Your sessions, from your phone.</h2>
-      <p class="lead">Start a session and the board gives it a Telegram bot. Write to the bot, the session answers and updates the card.</p>
     </div>
     <div class="clip clip-phone" data-clip>
       <figure class="window clip-frame">
@@ -166,23 +156,23 @@
           <span>Play</span>
         </button>
       </figure>
-      <div class="link" aria-hidden="true" data-on="5.4" data-live="8.3">
-        <span class="link-line"><i data-at="12.55" class="link-pulse link-pulse-in"></i><i data-at="13.55" class="link-pulse link-pulse-out"></i></span>
+      <div class="link" aria-hidden="true" data-on="6.55" data-live="9.95">
+        <span class="link-line"><i data-at="14.25" class="link-pulse link-pulse-in"></i><i data-at="15.25" class="link-pulse link-pulse-out"></i></span>
         <span class="link-badge"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M1.8 8.2L16.2 2.2l-2.6 13.4-4.2-3.6-2.6 2.6v-4l6.4-5.8"/></svg></span>
       </div>
       <figure class="phone telegram" role="img" aria-label="Telegram chat with the Landing page bot. The bot says: Ready. Connected to session Landing page. Folder ~/Projects/site. Write here to talk to the session. You write: add a step: check the mobile menu. The bot answers: Added as step 7.">
-        <div class="tg-bar" data-on="7">
+        <div class="tg-bar" data-on="9">
           <span class="tg-back" aria-hidden="true">‹</span>
           <span class="tg-avatar" aria-hidden="true">L</span>
           <span class="tg-title"><b>Landing page</b><small><span class="tg-wait">connecting…</span><span class="tg-ready">bot</span></small></span>
         </div>
         <div class="tg-chat">
-          <p class="tg-day" data-at="8.6">Today</p>
-          <p class="tg-in" data-at="8.7">Ready. Connected to session “Landing page”.<br>Folder: ~/Projects/site<br>Write here to talk to the session.<small>18:20</small></p>
-          <p class="tg-out" data-at="12.55">add a step: check the mobile menu<small>18:20 ✓✓</small></p>
-          <p class="tg-in" data-at="13.55">Added as step 7<small>18:20</small></p>
+          <p class="tg-day" data-at="10.25">Today</p>
+          <p class="tg-in" data-at="10.35">Ready. Connected to session “Landing page”.<br>Folder: ~/Projects/site<br>Write here to talk to the session.<small>18:20</small></p>
+          <p class="tg-out" data-at="14.25">add a step: check the mobile menu<small>18:20 ✓✓</small></p>
+          <p class="tg-in" data-at="15.25">Added as step 7<small>18:20</small></p>
         </div>
-        <div class="tg-input"><span class="tg-typed" data-type="add a step: check the mobile menu" data-from="10.95" data-to="12.35" data-until="12.55"></span><span class="tg-placeholder">Message</span></div>
+        <div class="tg-input"><span class="tg-typed" data-type="add a step: check the mobile menu" data-from="12.65" data-to="14.05" data-until="14.25"></span><span class="tg-placeholder">Message</span></div>
       </figure>
     </div>
     <ul class="points points-row">
@@ -203,30 +193,86 @@
 </section>
 
 <section class="block" aria-labelledby="details-title">
-  <div class="wrap split split-details">
-    <figure class="window settings-shot">
-      <img src="assets/shots/session-settings.webp" width="632" height="1072" loading="lazy" decoding="async" alt="Session settings: name and icon, auto-send on, pause when usage reaches 85 percent, pause now and end session.">
-    </figure>
-    <div class="split-copy">
+  <div class="wrap">
+    <div class="heading">
+      <p class="eyebrow">Details</p>
       <h2 id="details-title">Small things that save time.</h2>
-      <p class="lead">The details you start to notice around the tenth session.</p>
-      <ul class="details">
-        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9a6 6 0 0012 0M10 15v3"/></svg><h3>Voice input</h3><p>Dictate a step instead of typing it.</p></li>
-        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M7 5v10M13 5v10"/></svg><h3>Pause at the limit</h3><p>Holds a session near the usage limit, resumes after the reset.</p></li>
-        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 6h14M3 14h14"/><circle cx="7" cy="6" r="2" fill="#161615"/><circle cx="13" cy="14" r="2" fill="#161615"/></svg><h3>Launch profiles</h3><p>Start sessions with saved settings in one click.</p></li>
-        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="7" height="6" rx="1"/><rect x="11" y="3" width="7" height="6" rx="1"/><rect x="2" y="11" width="7" height="6" rx="1"/><rect x="11" y="11" width="7" height="6" rx="1"/></svg><h3>Spaces</h3><p>Keep Work and Home projects apart.</p></li>
-        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M14 7l-6 6a2 2 0 01-3-3l7-7a3.5 3.5 0 015 5l-7 7"/></svg><h3>Attachments</h3><p>Add files or a phone photo to a step.</p></li>
-        <li><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M7.5 8a2.5 2.5 0 114 2c-1 .6-1.5 1.2-1.5 2.2M10 14.5v.5"/></svg><h3>Ask about a step</h3><p>Send the session a question about one step.</p></li>
-      </ul>
     </div>
+    <ul class="details" data-details>
+      <li>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-field mini-voice">
+            <span class="mini-typed">Check the mobile menu</span><span class="mini-caret"></span>
+            <span class="mini-mic"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="7" y="2" width="6" height="10" rx="3"/><path d="M4 9a6 6 0 0012 0M10 15v3"/></svg></span>
+          </div>
+        </div>
+        <h3>Voice input</h3><p>Dictate a step instead of typing it.</p>
+      </li>
+      <li>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-usage">
+            <div class="mini-usage-row"><span>5-hour window</span><b class="mini-usage-value"></b></div>
+            <div class="mini-bar"><span class="mini-fill"></span><span class="mini-mark"></span></div>
+            <span class="mini-badge"><svg aria-hidden="true" width="10" height="10" viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>Paused until 21:00</span>
+          </div>
+        </div>
+        <h3>Pause at the limit</h3><p>Holds a session near the usage limit, resumes after the reset.</p>
+      </li>
+      <li>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-select">
+            <span class="mini-select-button">Opus, plan mode<svg aria-hidden="true" width="10" height="10" viewBox="0 0 12 12"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+            <span class="mini-menu">
+              <span>Default</span>
+              <span class="mini-picked">Opus, plan mode</span>
+              <span>Sonnet, accept edits</span>
+            </span>
+          </div>
+        </div>
+        <h3>Launch profiles</h3><p>Start sessions with saved settings in one click.</p>
+      </li>
+      <li>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-spaces">
+            <span class="mini-space-glide"></span>
+            <span class="mini-space">All<small>9</small></span>
+            <span class="mini-space">Work<small>6</small></span>
+            <span class="mini-space">Home<small>3</small></span>
+          </div>
+        </div>
+        <h3>Spaces</h3><p>Keep Work and Home projects apart.</p>
+      </li>
+      <li>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-step mini-attach">
+            <span class="mini-box"></span><span class="mini-number">3</span>
+            <span class="mini-step-body">Fix the hero at 390 px
+              <span class="mini-chips"><span class="mini-thumb"><b></b><i></i><i></i></span><span class="mini-chip"><svg aria-hidden="true" width="11" height="11" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M14 7l-6 6a2 2 0 01-3-3l7-7a3.5 3.5 0 015 5l-7 7"/></svg>hero-390.png</span></span>
+            </span>
+          </div>
+        </div>
+        <h3>Attachments</h3><p>Add files or a phone photo to a step.</p>
+      </li>
+      <li>
+        <div class="mini" aria-hidden="true">
+          <div class="mini-step mini-ask">
+            <span class="mini-box"></span><span class="mini-number">5</span>
+            <span class="mini-step-body">Add the FAQ</span>
+            <span class="mini-q">?</span>
+            <span class="mini-bubble">Seven questions, or keep it to five?</span>
+          </div>
+        </div>
+        <h3>Ask about a step</h3><p>Send the session a question about one step.</p>
+      </li>
+    </ul>
   </div>
 </section>
 
 <section class="block" aria-labelledby="source-title">
   <div class="wrap split">
     <div class="split-copy">
+      <p class="eyebrow">License</p>
       <h2 id="source-title">Source-available. Runs on your machine.</h2>
-      <p class="lead">Free to use, modify and self-host. No account. No limits on cards or sessions.</p>
       <ul class="checks">
         <li>Cards, plans and sessions stay on your computer</li>
         <li>The board listens on 127.0.0.1 only</li>
@@ -255,8 +301,8 @@
 <section class="block" id="pricing" aria-labelledby="pricing-title">
   <div class="wrap">
     <div class="heading">
+      <p class="eyebrow">Pricing</p>
       <h2 id="pricing-title">Free for you. Pay for our servers.</h2>
-      <p class="lead">Pro will pay for hosted services, not unlock features. Today everything is free.</p>
     </div>
     <div class="plans">
       <article class="plan plan-free">
@@ -316,7 +362,10 @@
 
 <section class="block" id="faq" aria-labelledby="faq-title">
   <div class="wrap faq">
-    <h2 id="faq-title">Questions</h2>
+    <div class="heading">
+      <p class="eyebrow">FAQ</p>
+      <h2 id="faq-title">Questions</h2>
+    </div>
     <div class="faq-list">
       <details open><summary>Do I need an account?</summary><p>No. The board runs locally without one. An account will only be needed for hosted services.</p></details>
       <details><summary>Where do my code and data live?</summary><p>On your machine. The board listens on 127.0.0.1. A relay only forwards traffic to devices you paired.</p></details>
