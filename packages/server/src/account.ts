@@ -271,9 +271,7 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
   };
 
   const joinWaitlist = async (email: unknown, plan: unknown): Promise<WaitlistSignUp> => {
-    const typed = typeof email === 'string' ? email.trim() : '';
-    const address =
-      typed === '' && stored().token !== null ? (stored().lastMe?.email ?? '') : typed;
+    const address = typeof email === 'string' ? email.trim() : '';
     if (address === '') throw new HttpError(400, 'Enter your email address');
     const wanted: WaitlistPlan | undefined =
       plan === undefined ? 'pro' : waitlistPlans.find((candidate) => candidate === plan);

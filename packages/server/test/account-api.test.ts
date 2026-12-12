@@ -323,7 +323,7 @@ describe('the device name', () => {
   });
 });
 
-describe('joining the Pro waitlist from the board', () => {
+describe('joining a waitlist from the board', () => {
   it('sends the typed address to the cloud as a board sign-up without signing in', async () => {
     const { board, cloud } = await accountBoard();
     expect(
@@ -348,18 +348,14 @@ describe('joining the Pro waitlist from the board', () => {
     expect(cloud.requests).toEqual([]);
   });
 
-  it('uses the account email of a signed-in board when no address is given', async () => {
+  it('needs a typed address on a signed-in board too, without using the account email', async () => {
     const { board, cloud } = await signedInBoard();
+    const asked = cloud.requests.length;
     expect(await board.api('POST', '/api/account/waitlist', {})).toEqual({
-      status: 200,
-      body: { joined: true, email: 'ann@example.com', plan: 'pro' },
+      status: 400,
+      body: { error: 'Enter your email address' },
     });
-    expect(cloud.requests.at(-1)).toEqual({
-      method: 'POST',
-      path: '/v1/waitlist',
-      authorization: undefined,
-      body: { email: 'ann@example.com', plan: 'pro', source: 'board' },
-    });
+    expect(cloud.requests).toHaveLength(asked);
   });
 
   it('uses another address a signed-in board types', async () => {
