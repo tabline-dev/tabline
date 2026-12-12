@@ -16,6 +16,7 @@ try {
     stateDir: options.stateDir,
     trialDays: options.trialDays,
     newAddressCodesPerHour: options.newAddressCodesPerHour,
+    newWaitlistEntriesPerHour: options.newWaitlistEntriesPerHour,
     signingKey,
     mailer,
     publicUrl: options.publicUrl,

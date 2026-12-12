@@ -158,6 +158,70 @@ describe('the waitlist rate limit', () => {
     expect(refused.status).toBe(429);
   });
 
+  it('counts every IPv6 address of one /64 network as one browser', async () => {
+    const test = await startTestCloud();
+    for (let index = 1; index <= waitlistRequestsPerHour; index += 1) {
+      const answer = await join(
+        test,
+        { email: `user${String(index)}@example.com`, plan: 'pro', source: 'site' },
+        { realIp: `2001:db8:1:1::${String(index)}` },
+      );
+      expect(answer.status).toBe(200);
+    }
+    const sameNetwork = await join(
+      test,
+      { email: 'late@example.com', plan: 'pro', source: 'site' },
+      { realIp: '2001:db8:1:1:ffff::1' },
+    );
+    expect(sameNetwork.status).toBe(429);
+    const nextNetwork = await join(
+      test,
+      { email: 'late@example.com', plan: 'pro', source: 'site' },
+      { realIp: '2001:db8:1:2::1' },
+    );
+    expect(nextNetwork.status).toBe(200);
+  });
+
+  it('takes at most the cloud-wide number of new entries an hour and tells the owner once', async () => {
+    const test = await startTestCloud({ newWaitlistEntriesPerHour: 3 });
+    const fromNetwork = (index: number) => `2001:db8:${String(index)}::1`;
+    for (let index = 1; index <= 3; index += 1) {
+      const answer = await join(
+        test,
+        { email: `user${String(index)}@example.com`, plan: 'pro', source: 'site' },
+        { realIp: fromNetwork(index) },
+      );
+      expect(answer.status).toBe(200);
+    }
+    for (const index of [4, 5]) {
+      expect(
+        await join(
+          test,
+          { email: `user${String(index)}@example.com`, plan: 'pro', source: 'site' },
+          { realIp: fromNetwork(index) },
+        ),
+      ).toEqual({ status: 429, body: { error: 'Too many sign-ups right now; try later' } });
+    }
+    const repeated = await join(
+      test,
+      { email: 'user1@example.com', plan: 'pro', source: 'board' },
+      { realIp: fromNetwork(6) },
+    );
+    expect(repeated.status).toBe(200);
+    const owner = test.logged.filter((line) => line.includes('OWNER ACTION'));
+    expect(owner).toEqual([
+      'tracker-cloud: OWNER ACTION the cloud took 3 new waitlist entries in the last hour and stopped taking more; check for abuse',
+    ]);
+    expect(entriesOf(test)).toHaveLength(3);
+    test.advance(60 * minute);
+    const later = await join(
+      test,
+      { email: 'user4@example.com', plan: 'pro', source: 'site' },
+      { realIp: fromNetwork(7) },
+    );
+    expect(later.status).toBe(200);
+  });
+
   it('counts a repeated sign-up of the same address too', async () => {
     const test = await startTestCloud();
     for (let index = 0; index < waitlistRequestsPerHour; index += 1) {
@@ -232,6 +296,21 @@ describe('the waitlist from the landing page', () => {
     expect(entriesOf(test)).toEqual([]);
   });
 
+  it('keeps the CORS headers on an answer that failed inside the cloud', async () => {
+    const test = await startTestCloud({ siteOrigins: [site] });
+    const db = openCloudDatabase(test.stateDir);
+    db.exec('DROP TABLE waitlist');
+    db.close();
+    const response = await rawPost(
+      test,
+      { origin: site, 'content-type': 'application/json' },
+      JSON.stringify({ email: 'ann@example.com', plan: 'pro', source: 'site' }),
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get('access-control-allow-origin')).toBe(site);
+    expect(await response.json()).toEqual({ error: 'Something went wrong' });
+  });
+
   it('allows https://tabline.dev when no origins are set', async () => {
     const test = await startTestCloud();
     const response = await rawPost(
@@ -289,6 +368,31 @@ describe('exporting the waitlist', () => {
         '',
       ].join('\n'),
     );
+  });
+
+  it('keeps a spreadsheet from reading an address as a formula', () => {
+    const at = start.getTime();
+    const lines = waitlistCsvOf(
+      ['=cmd@example.com', '+sum@example.com', '-x@example.com', '@at@example.com'].map(
+        (email) => ({ email, plan: 'pro' as const, source: 'site' as const, createdAt: at }),
+      ),
+    )
+      .split('\n')
+      .slice(1, -1);
+    expect(lines.map((line) => line.split(',')[0])).toEqual([
+      "'=cmd@example.com",
+      "'+sum@example.com",
+      "'-x@example.com",
+      "'@at@example.com",
+    ]);
+  });
+
+  it('quotes a cell that holds a comma or a quote', () => {
+    expect(
+      waitlistCsvOf([
+        { email: 'a,"b"@example.com', plan: 'pro', source: 'site', createdAt: start.getTime() },
+      ]).split('\n')[1],
+    ).toBe('"a,""b""@example.com",pro,site,2027-01-10T12:00:00.000Z');
   });
 
   it('prints the list from the operator command', async () => {

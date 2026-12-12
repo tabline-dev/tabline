@@ -7,6 +7,7 @@ export const waitlistPlans = ['pro', 'team'] as const;
 export const waitlistSources = ['board', 'site'] as const;
 export const waitlistRequestsPerHour = 10;
 export const waitlistRequestsPerWideBucketHour = 100;
+export const defaultNewWaitlistEntriesPerHour = 200;
 
 export type WaitlistPlan = (typeof waitlistPlans)[number];
 export type WaitlistSource = (typeof waitlistSources)[number];
@@ -25,9 +26,10 @@ export interface WaitlistSignUp extends ClientBuckets {
   readonly plan: WaitlistPlan;
   readonly source: WaitlistSource;
   readonly now: Date;
+  readonly newEntriesPerHour: number;
 }
 
-export type WaitlistOutcome = 'joined' | 'limited';
+export type WaitlistOutcome = 'joined' | 'limited' | 'cloud_limited';
 
 export function joinWaitlist(db: DatabaseSync, signUp: WaitlistSignUp): WaitlistOutcome {
   return inTransaction(db, () => {
@@ -43,6 +45,8 @@ export function joinWaitlist(db: DatabaseSync, signUp: WaitlistSignUp): Waitlist
       signUp.wideIp,
       at,
     );
+    const isNew = !isOnWaitlist(db, signUp.email, signUp.plan);
+    if (isNew && newEntriesSince(db, since) >= signUp.newEntriesPerHour) return 'cloud_limited';
     db.prepare(
       `INSERT INTO waitlist (email, plan, source, created_at) VALUES (?, ?, ?, ?)
        ON CONFLICT (email, plan) DO NOTHING`,
@@ -65,6 +69,19 @@ function requestsSince(
   return row === undefined ? 0 : integer(row, 'requested');
 }
 
+function isOnWaitlist(db: DatabaseSync, email: string, plan: WaitlistPlan): boolean {
+  return (
+    db.prepare('SELECT 1 FROM waitlist WHERE email = ? AND plan = ?').get(email, plan) !== undefined
+  );
+}
+
+function newEntriesSince(db: DatabaseSync, since: number): number {
+  const row = db
+    .prepare('SELECT count(*) AS entries FROM waitlist WHERE created_at > ?')
+    .get(since);
+  return row === undefined ? 0 : integer(row, 'entries');
+}
+
 export function waitlistEntries(db: DatabaseSync, plan?: WaitlistPlan): WaitlistEntry[] {
   const rows =
     plan === undefined
@@ -82,7 +99,14 @@ export function waitlistEntries(db: DatabaseSync, plan?: WaitlistPlan): Waitlist
 
 export function waitlistCsvOf(entries: readonly WaitlistEntry[]): string {
   const lines = entries.map((entry) =>
-    [entry.email, entry.plan, entry.source, new Date(entry.createdAt).toISOString()].join(','),
+    [entry.email, entry.plan, entry.source, new Date(entry.createdAt).toISOString()]
+      .map(csvCellOf)
+      .join(','),
   );
   return `${['email,plan,source,created_at', ...lines].join('\n')}\n`;
+}
+
+function csvCellOf(value: string): string {
+  const inert = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(inert) ? `"${inert.replaceAll('"', '""')}"` : inert;
 }

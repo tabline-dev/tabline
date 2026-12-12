@@ -30,6 +30,7 @@ describe('cloud settings from the environment', () => {
       signingKeyPath: '/etc/tracker-cloud/signing.pem',
       trialDays: 14,
       newAddressCodesPerHour: 300,
+      newWaitlistEntriesPerHour: 200,
       plans: defaultPlans,
       smtp: {
         host: 'smtp.example',
@@ -65,6 +66,7 @@ describe('cloud settings from the environment', () => {
         CLOUD_STATE_DIR: '/tmp/cloud',
         CLOUD_TRIAL_DAYS: '30',
         CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR: '50',
+        CLOUD_NEW_WAITLIST_ENTRIES_PER_HOUR: '40',
         CLOUD_PLANS: '[{"id":"pro-6m","months":6,"price":"1500.00"}]',
         SMTP_PORT: '465',
         SMTP_USER: 'mailer',
@@ -78,6 +80,7 @@ describe('cloud settings from the environment', () => {
       signingKeyPath: '/etc/tracker-cloud/signing.pem',
       trialDays: 30,
       newAddressCodesPerHour: 50,
+      newWaitlistEntriesPerHour: 40,
       plans: [{ id: 'pro-6m', months: 6, price: '1500.00' }],
       smtp: {
         host: 'smtp.example',
@@ -192,6 +195,14 @@ describe('cloud settings from the environment', () => {
     for (const name of Object.keys(required)) {
       const env = Object.fromEntries(Object.entries(required).filter(([key]) => key !== name));
       expect(() => cloudOptionsOf(env)).toThrow(new RegExp(name));
+    }
+  });
+
+  it('refuses a cap on new waitlist entries that is not a whole number from 1', () => {
+    for (const value of ['0', '-1', 'many', '100001']) {
+      expect(() =>
+        cloudOptionsOf({ ...required, CLOUD_NEW_WAITLIST_ENTRIES_PER_HOUR: value }),
+      ).toThrow(/CLOUD_NEW_WAITLIST_ENTRIES_PER_HOUR/);
     }
   });
 

@@ -37,7 +37,12 @@ import {
   issueSignInCode,
   redeemSignInCode,
 } from './sign-in-codes.ts';
-import { joinWaitlist, waitlistPlans, waitlistSources } from './waitlist.ts';
+import {
+  defaultNewWaitlistEntriesPerHour,
+  joinWaitlist,
+  waitlistPlans,
+  waitlistSources,
+} from './waitlist.ts';
 import { type YooKassa, yookassaIdPattern } from './yookassa.ts';
 import { isYooKassaAddress } from './yookassa-addresses.ts';
 
@@ -47,6 +52,7 @@ export interface CloudServerOptions {
   readonly stateDir: string;
   readonly trialDays: number;
   readonly newAddressCodesPerHour?: number;
+  readonly newWaitlistEntriesPerHour?: number;
   readonly signingKey: KeyObject;
   readonly mailer: Mailer;
   readonly now?: () => Date;
@@ -149,6 +155,9 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
   };
   const newAddressCodesPerHour = options.newAddressCodesPerHour ?? defaultNewAddressCodesPerHour;
   const siteOrigins = options.siteOrigins ?? defaultSiteOrigins;
+  const newWaitlistEntriesPerHour =
+    options.newWaitlistEntriesPerHour ?? defaultNewWaitlistEntriesPerHour;
+  let waitlistLimitToldUntil = 0;
   const allowedOriginOf = (request: IncomingMessage): string | null => {
     const origin = request.headers.origin;
     return origin !== undefined && siteOrigins.includes(origin) ? origin : null;
@@ -171,15 +180,26 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
     if (plan === undefined) throw new Refusal(400, 'Choose the pro or the team plan');
     const source = waitlistSources.find((candidate) => candidate === body['source']);
     if (source === undefined) throw new Refusal(400, 'The source must be board or site');
+    const at = now();
     const outcome = joinWaitlist(db, {
       email,
       plan,
       source,
       ...clientBucketsOf(request),
-      now: now(),
+      now: at,
+      newEntriesPerHour: newWaitlistEntriesPerHour,
     });
     if (outcome === 'limited') {
       throw new Refusal(429, 'Too many sign-ups from this network; try later');
+    }
+    if (outcome === 'cloud_limited') {
+      if (at.getTime() >= waitlistLimitToldUntil) {
+        waitlistLimitToldUntil = at.getTime() + 60 * 60 * 1000;
+        log(
+          `tracker-cloud: OWNER ACTION the cloud took ${String(newWaitlistEntriesPerHour)} new waitlist entries in the last hour and stopped taking more; check for abuse`,
+        );
+      }
+      throw new Refusal(429, 'Too many sign-ups right now; try later');
     }
     return { joined: true, email, plan };
   };
@@ -373,7 +393,7 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
         log(
           `tracker-cloud: ${request.method ?? 'GET'} ${pathOf(request.url ?? '/')} failed: ${messageOf(error)}`,
         );
-        sendJson(response, 500, { error: 'Something went wrong' });
+        sendJson(response, 500, { error: 'Something went wrong' }, extraHeaders);
       },
     );
   });

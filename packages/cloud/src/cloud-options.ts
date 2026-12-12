@@ -33,6 +33,7 @@ export interface CloudOptions {
   readonly signingKeyPath: string;
   readonly trialDays: number;
   readonly newAddressCodesPerHour: number;
+  readonly newWaitlistEntriesPerHour: number;
   readonly plans: readonly Plan[];
   readonly smtp: SmtpSettings;
   readonly yookassa: YooKassaShop | null;
@@ -69,6 +70,7 @@ export function cloudOptionsOf(env: NodeJS.ProcessEnv): CloudOptions {
     signingKeyPath: requiredText(env, 'CLOUD_SIGNING_KEY'),
     trialDays: trialDaysOf(textOf(env, 'CLOUD_TRIAL_DAYS')),
     newAddressCodesPerHour: countOf(env, 'CLOUD_NEW_SIGNIN_EMAILS_PER_HOUR', 300, 100_000),
+    newWaitlistEntriesPerHour: countOf(env, 'CLOUD_NEW_WAITLIST_ENTRIES_PER_HOUR', 200, 100_000),
     plans: plansOf(textOf(env, 'CLOUD_PLANS')),
     smtp: smtpOf(env),
     yookassa: yookassaShopOf(env),
