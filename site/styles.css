@@ -1335,6 +1335,10 @@ h2 {
   display: none;
 }
 
+.signup-reply.is-error {
+  color: var(--paused);
+}
+
 .promise {
   max-width: 640px;
   margin-top: 32px;

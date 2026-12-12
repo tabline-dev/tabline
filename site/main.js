@@ -39,11 +39,45 @@ for (const command of document.querySelectorAll('.command')) {
   });
 }
 
+function showSignupReply(form, text, failed) {
+  const reply = form.querySelector('.signup-reply');
+  reply.setAttribute('role', failed ? 'alert' : 'status');
+  reply.classList.toggle('is-error', failed);
+  reply.textContent = text;
+}
+
+async function joinWaitlist(form) {
+  const fields = new FormData(form);
+  const response = await fetch(form.action, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: fields.get('email'),
+      plan: fields.get('plan'),
+      source: fields.get('source'),
+    }),
+  });
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.error ?? 'Could not sign you up. Try again later.');
+  return answer.email;
+}
+
 for (const form of document.querySelectorAll('.signup')) {
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    form.querySelector('.signup-reply').textContent =
-      'Sign-up is not open yet. Watch the GitHub repository for news.';
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+      const email = await joinWaitlist(form);
+      form.querySelector('input[type="email"]').value = '';
+      showSignupReply(form, `You're on the list as ${email}.`, false);
+    } catch (error) {
+      const message =
+        error instanceof TypeError ? 'Could not reach the server. Try again later.' : error.message;
+      showSignupReply(form, message, true);
+    } finally {
+      button.disabled = false;
+    }
   });
 }
 

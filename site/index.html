@@ -344,7 +344,9 @@
           <li>Several machines, one account</li>
           <li>Hosted Telegram bot</li>
         </ul>
-        <form class="signup" action="#" method="post">
+        <form class="signup" action="https://cloud.liubimba.ru/v1/waitlist" method="post">
+          <input type="hidden" name="plan" value="pro">
+          <input type="hidden" name="source" value="site">
           <label class="visually-hidden" for="pro-email">Email for Pro news</label>
           <input id="pro-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
           <button class="button" type="submit">Notify me</button>
@@ -362,7 +364,9 @@
           <li>Launch policies</li>
           <li>SSO</li>
         </ul>
-        <form class="signup" action="#" method="post">
+        <form class="signup" action="https://cloud.liubimba.ru/v1/waitlist" method="post">
+          <input type="hidden" name="plan" value="team">
+          <input type="hidden" name="source" value="site">
           <label class="visually-hidden" for="team-email">Work email for Team news</label>
           <input id="team-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required>
           <button class="button" type="submit">I want Team</button>
