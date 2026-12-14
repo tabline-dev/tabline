@@ -1,0 +1,11 @@
+{
+  "name": "tabline-docs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../docs-site/dist",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "workers_dev": false,
+  "routes": [{ "pattern": "docs.tabline.tech", "custom_domain": true }]
+}

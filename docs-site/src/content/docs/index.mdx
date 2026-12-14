@@ -1,0 +1,36 @@
+---
+title: Tabline
+description: A local board and workbench for running several Claude Code sessions at once.
+template: splash
+hero:
+  tagline: A local task board and workbench for people who run several Claude Code sessions at once, across different projects.
+  actions:
+    - text: Get started
+      link: /getting-started/install/
+      icon: right-arrow
+    - text: tabline.tech
+      link: https://tabline.tech
+      variant: minimal
+      icon: external
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+Each card holds a plan: a checklist of what is done and what is left, plus notes. A session attaches to a card and keeps it current while it works. You edit cards in the web UI and work in the session behind a card in an embedded terminal, next to its plan.
+
+Status: early. Cards, plans and notes work from the command line, from Claude Code sessions and from the web workbench, and the workbench opens each card's session in a browser terminal.
+
+<CardGrid>
+  <Card title="Getting started" icon="rocket">
+    Install Tabline, start the board and set up a new machine. [Install](/getting-started/install/)
+  </Card>
+  <Card title="The board" icon="laptop">
+    The workbench, plans and lists, notes and files, spaces. [Workbench](/board/workbench/)
+  </Card>
+  <Card title="Sessions" icon="terminal">
+    Sessions in tmux, pausing at a usage limit, Telegram bots. [tmux](/sessions/tmux/)
+  </Card>
+  <Card title="Remote access" icon="phone">
+    Reach the board from a phone through your own relay. [Relay](/remote/phone-and-relay/)
+  </Card>
+</CardGrid>

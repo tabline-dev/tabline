@@ -3,7 +3,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  { ignores: ['**/node_modules/', '**/dist/', 'docs/', '.claude/'] },
+  { ignores: ['**/node_modules/', '**/dist/', '**/.astro/', 'docs/', '.claude/'] },
   tseslint.configs.strictTypeChecked,
   {
     languageOptions: {

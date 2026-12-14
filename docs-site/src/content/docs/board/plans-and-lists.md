@@ -1,0 +1,42 @@
+---
+
+title: Plans and lists
+description: The Plan pane, working lists, sending steps to a session and step references.
+---
+
+The Plan pane shows a card's steps and the session history. In the Plan pane, the field for a new step wraps long text and grows with it; Enter adds, Shift+Enter starts a new line. Hover a step to delete it; the toast that follows, at the bottom of its pane, offers ✓ (keep it deleted) and ✕ (undo the delete) for six seconds, takes the keyboard focus on ✕ and waits while the pointer is over it. `trk plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.
+
+## Lists
+
+A card's plan can hold several lists, shown as tabs in the Plan pane's title bar (on a phone, in a strip under it): Main, plus any you add with +, such as Bugs or Ideas. Each list numbers its own steps.
+
+One list is the working list, marked with a dot:
+
+- the session sees only its steps when it starts or takes the card;
+- `trk card show` prints it with one line naming the other lists;
+- `trk plan` commands act on it unless given `--list <name>`;
+- Auto-send and Send open steps take from it.
+
+The other lists are yours; a single step from any of them can still be sent with its own arrow, and the message tells the session which list it is in. The ⌄ menu beside the tabs makes the shown list the working one, renames it, moves it left or right, or deletes it (a list with steps asks first; the last list stays). A step's ⇄ button moves it to the end of another list. `trk plan lists` prints the lists with their open and total steps. The dashboard's Up next takes the working list; step counts include every list.
+
+## Sending steps to a session
+
+Two icons sit right after the Plan pane's title: the order icon switches the steps between the order they were added in and grouped by state, and Send open steps (the paper plane, shown while some step is open) is greyed out with the reason in its tooltip until a session can take it.
+
+When the card's session is live in tmux, Send open steps types the open steps into the session as one message and presses Enter; the arrow on a step's row sends that step alone. A working session queues the message, and the board says so. The board types only into a pane that still runs the session's own Claude Code; if the pane now runs something else, it sends nothing and says why.
+
+The step the agent is on shows a spinner instead of its checkbox: the agent marks it with `trk plan start <n>`, which moves the spinner from any other step, or with `trk plan start <n> --also` when it works on several steps at once; checking the step clears it. Each message also asks the agent to run `trk plan start <n>` and `trk plan check <n>` as it goes.
+
+The Auto-send switch in the session settings (the gear in the card's editor tab, next to the session name) makes the board send each step you add (from the board, or with `trk plan add` outside the card's own session) once the session is ready or idle, never while it works or asks you something, one message for the steps added within two seconds; it never interrupts a working session.
+
+## Refreshing steps from the session
+
+A step the session reworded carries a small "edited" mark; its tooltip says when. The circular arrows beside Send open steps, Refresh steps from the session, ask the card's live session to compare the plan with your conversation and bring it up to date with `trk`: add missing steps, reword, check or remove the others. It is queued like Send open steps when the session is working.
+
+## Step order
+
+The plan's order is the order the session works in. Drag steps on the board to change it; when the Plan pane shows steps by state, a step moves only among the steps in the same state. A session that takes a step out of turn moves it first with `trk plan move <n> <to>`, and Send open steps asks for the steps in that order. Step numbers can change when someone reorders or deletes steps; `trk plan check`, `uncheck`, `edit`, `remove` and `move` echo the step they touched so an agent can notice.
+
+## References
+
+Step and note references become links: `step 3`, `steps 4-6`, `note 2` and their Russian forms (`пункт 3`, `заметка 2`) in notes, in steps and in the card's terminal. Following one brings the Plan or Notes pane into view, scrolls to the step or note and highlights it. A step's number is its position in the plan, and a note's number is the `#N` beside its date, counting from 1 for the oldest; `trk card show` prints the same `note N`, so sessions write references the board can follow.

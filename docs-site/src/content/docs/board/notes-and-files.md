@@ -1,0 +1,27 @@
+---
+
+title: Notes and files
+description: Notes, attachments, dictation and the Files pane.
+---
+
+## Notes
+
+In the Notes pane, the field for a new note wraps long text and grows with it; Enter adds, Shift+Enter starts a new line. Hover a note to delete it; the same undo toast as for steps follows. A note's number is the `#N` beside its date. From the command line, `trk note "<text>"` adds one.
+
+## Attachments
+
+Next to the new step and new note fields, the paperclip attaches files; you can also paste them or drop them on the field. A step or note takes up to 10 files of at most 25 MB each, and a step with files and no text is named after them. Images show as thumbnails and other files as chips that download them.
+
+The board keeps the files in `~/.tracker/attachments/<card id>/` (under `$TRK_HOME` when that is set), readable only by you, and gives sessions their absolute paths: `trk card show` and the messages that send steps list them as `attachment: <path>` lines, and the session reads them from there. Files you attached but never added are removed the first time the board starts after they are a day old; deleting a step or note keeps its files.
+
+## Dictation
+
+The microphone beside the paperclip dictates into the field, in browsers that offer speech recognition. Settings → Dictation language chooses the language (the browser's own by default). Chrome and Edge send the audio to their speech service, so what you dictate leaves your machine; Safari may recognise it on the device. The words show in the field as you speak, and Add saves what the field shows.
+
+## The Files pane
+
+The Files pane lists the files the card's session created or changed with Claude Code's Write, Edit, MultiEdit and NotebookEdit tools, newest change first, with the folder (relative to the session's folder when inside it), size and age of each; click a file to download it. Files made by shell commands are not tracked.
+
+A session offers a file on purpose with `trk share <path> ["<title>"]`, any file it can read, inside its folder or not. The file is marked "Shared as <title>" in Files, the card gets a note whose title is a link that downloads it, and if the session has its own Telegram bot, the bot sends the file to you as a document with the title as caption (a file over 50 MB, the most a bot can send, gets a message saying so instead). `trk share --list` prints the session's files; a session with a bot is told to answer `/files` in Telegram with that list and send the file you pick.
+
+Downloads go through the board itself, so they work the same on the board's machine and on a paired device through [remote access](/remote/phone-and-relay/); a device downloads only the files of sessions it may see.

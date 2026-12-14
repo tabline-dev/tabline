@@ -1,0 +1,54 @@
+---
+
+title: Setup on a new machine
+description: Install trk, the plugin and the status line, then start the board.
+---
+
+Check the [requirements](/getting-started/install/) first.
+
+1. Install `trk`:
+
+   ```sh
+   git clone https://github.com/tabline-dev/tabline && cd tabline
+   npm install
+   npm run build
+   (cd packages/cli && npm link)
+   ```
+
+   Or install the released package from npm, which puts `trk` (and the same command as `tabline`) on the PATH and carries the plugin:
+
+   ```sh
+   npm install -g tabline
+   cd "$(npm root -g)/tabline"
+   ```
+
+2. Add the plugin marketplace and install the plugin, which brings the hooks and the `tracker` skill:
+
+   ```sh
+   claude plugin marketplace add "$PWD"
+   claude plugin install tracker@tracker
+   ```
+
+3. Install the status line, so the board sees your Claude usage:
+
+   ```sh
+   trk statusline --install
+   ```
+
+   It prints what it writes to `settings.json` in `$CLAUDE_CONFIG_DIR` when that is set, else in `~/.claude`. The command it writes names `node` and the `trk` entry by absolute paths, so it works in shells where `trk` is not on the PATH; run it again after moving or upgrading Node. It refuses to replace a status line you already have unless you pass `--replace`.
+
+4. Start the board:
+
+   ```sh
+   trk board
+   ```
+
+Then see [Your first board](/getting-started/first-board/).
+
+## Upgrading
+
+Stop `trk board` first, then `git pull`, run `npm install && npm run build` again and start `trk board`. Run `claude plugin update tracker@tracker` so sessions get the current hooks and skill, and restart running sessions to load it.
+
+The first `trk` command or hook after the pull upgrades the database, and an older `trk` cannot read it again: a board still running from before the pull answers "The Tabline database is newer than this trk; restart trk board / update trk" until you restart it.
+
+Version 0.5.0 of the plugin adds the PostToolUse, PostToolUseFailure, PermissionDenied, Interrupt and SubagentStop hooks. They keep a session marked working while it or its subagents use tools, end Asking once the main agent's tool has run or was denied, and mark the turn done when you deny a permission or press Esc. They need Claude Code 2.1.335 or newer; until you update and restart, a session whose subagents work alone shows as ready or idle.
