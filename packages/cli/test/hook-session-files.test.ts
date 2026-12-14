@@ -432,21 +432,23 @@ describe('files a shell command creates', () => {
     expect(recordedPaths(sandbox)).toEqual([named]);
   });
 
-  it('does not walk a folder that holds several projects', () => {
+  it('walks a folder that holds several repositories without entering the repositories', () => {
     const sandbox = createSandbox();
     startedSession(sandbox);
     const projects = join(sandbox.root, 'projects');
     mkdirSync(join(projects, 'one', '.git'), { recursive: true });
     mkdirSync(join(projects, 'two', '.git'), { recursive: true });
+    const written = join(projects, 'notes', 'summary.docx');
     bashRun(
       sandbox,
       'node sync.js',
       () => {
         writeFile(join(projects, 'one', 'changed.md'));
+        writeFile(written);
       },
       { cwd: projects },
     );
-    expect(recordedPaths(sandbox)).toEqual([]);
+    expect(recordedPaths(sandbox)).toEqual([written]);
   });
 
   it('walks a plain folder only a few levels deep and skips hidden files', () => {

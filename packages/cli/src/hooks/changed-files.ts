@@ -28,7 +28,6 @@ const skippedFolders: ReadonlySet<string> = new Set([
 
 const gitOutputLimit = 16 * 1024 * 1024;
 const walkDepthLimit = 4;
-const projectsInAFolderOfProjects = 2;
 
 export function changedFileAt(path: string, sinceMs: number): ChangedFile | null {
   const stats = statSync(path, { throwIfNoEntry: false });
@@ -87,7 +86,7 @@ function statusPathsOf(porcelain: string, root: string): string[] {
 }
 
 function walkedCandidatesUnder(root: string, home: string, budget: ScanBudget): string[] {
-  if (pathIsInsideFolder(resolve(home), resolve(root)) || holdsSeveralProjects(root)) return [];
+  if (pathIsInsideFolder(resolve(home), resolve(root))) return [];
   const files: string[] = [];
   const folders = [{ path: root, depth: 0 }];
   let seen = 0;
@@ -101,20 +100,14 @@ function walkedCandidatesUnder(root: string, home: string, budget: ScanBudget): 
       else if (
         entry.isDirectory() &&
         !isSkippedFolder(entry.name) &&
-        folder.depth < walkDepthLimit
+        folder.depth < walkDepthLimit &&
+        !existsSync(join(path, '.git'))
       ) {
         folders.push({ path, depth: folder.depth + 1 });
       }
     }
   }
   return files;
-}
-
-function holdsSeveralProjects(root: string): boolean {
-  const projects = entriesOf(root).filter(
-    (entry) => entry.isDirectory() && existsSync(join(root, entry.name, '.git')),
-  );
-  return projects.length >= projectsInAFolderOfProjects;
 }
 
 function entriesOf(folder: string): Dirent[] {
