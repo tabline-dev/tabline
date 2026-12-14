@@ -42,7 +42,7 @@ import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
 import { EditableText } from './EditableText.tsx';
-import { FilesPane } from './FilesPane.tsx';
+import { AllFilesToggle, FilesPane } from './FilesPane.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
@@ -631,6 +631,7 @@ export function CardEditor({
             {undoToastIn('notes')}
           </div>
         }
+        filesTools={<AllFilesToggle />}
         filesPane={<FilesPane cardId={cardId} labelsSessions={sessions.length > 1} />}
         terminalPane={(shown) => (
           <TerminalPane

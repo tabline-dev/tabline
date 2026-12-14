@@ -4,12 +4,46 @@ import { downloadSessionFile, listCardFiles } from '../api/client.ts';
 import { useLive } from '../api/use-live.ts';
 import { dateTime, timeSince } from '../time.ts';
 import { filesMatching, highlightedSegments } from '../workbench/file-search.ts';
+import { allSessionFilesSetting } from '../workbench/settings.ts';
+import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { FileIcon } from './Attachments.tsx';
 import { FilePreview } from './FilePreview.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 
 export const noFilesYet = 'Files the session writes appear here.';
+
+const allFilesTitles = {
+  shared: 'Showing files shared with you; show every file the session changed',
+  all: 'Showing every file the session changed; show only files shared with you',
+} as const;
+
+export function AllFilesToggle() {
+  const showingAll = useStoredSetting(allSessionFilesSetting);
+  return (
+    <button
+      type="button"
+      className="pane-button"
+      aria-label="Show all session files"
+      title={allFilesTitles[showingAll ? 'all' : 'shared']}
+      aria-pressed={showingAll}
+      onClick={() => {
+        allSessionFilesSetting.write(!showingAll);
+      }}
+    >
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path
+          d="M2 3.5h5l1.5 1.5H14v7.5H2zM2 7h12"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
 
 export function FilesPane({
   cardId,
@@ -20,6 +54,7 @@ export function FilesPane({
 }) {
   const files = useLive(`files:card:${String(cardId)}`, () => listCardFiles(cardId));
   const now = useMinuteClock();
+  const showingAll = useStoredSetting(allSessionFilesSetting);
   const [query, setQuery] = useState('');
   const searchField = useRef<HTMLInputElement>(null);
   const focusSearchOnFind = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -33,13 +68,28 @@ export function FilesPane({
     setQuery('');
     searchField.current?.focus();
   };
-  const visible = files.status === 'ready' ? filesMatching(files.value, query) : [];
+  const shown =
+    files.status === 'ready' ? files.value.filter((file) => showingAll || file.offered) : [];
+  const visible = filesMatching(shown, query);
   return (
     <section className="files-pane" aria-label="Files" tabIndex={-1} onKeyDown={focusSearchOnFind}>
       {files.status !== 'ready' ? (
         <LiveStatus live={files} />
       ) : files.value.length === 0 ? (
         <p className="muted">{noFilesYet}</p>
+      ) : shown.length === 0 ? (
+        <p className="muted files-nothing-shared">
+          Nothing shared yet.
+          <button
+            type="button"
+            className="files-clear-search"
+            onClick={() => {
+              allSessionFilesSetting.write(true);
+            }}
+          >
+            {`Show all ${String(files.value.length)} files`}
+          </button>
+        </p>
       ) : (
         <>
           <input

@@ -42,6 +42,12 @@ export const allSessionsSetting = createStoredSetting(
   (enabled) => (enabled ? 'on' : 'off'),
 );
 
+export const allSessionFilesSetting = createStoredSetting(
+  'tracker.allSessionFiles',
+  (raw) => raw === 'on',
+  (enabled) => (enabled ? 'on' : 'off'),
+);
+
 export const terminalKeysSetting = createStoredSetting(
   'tracker.terminalKeys',
   (raw) => raw === 'shown',

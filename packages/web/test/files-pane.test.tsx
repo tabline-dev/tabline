@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import type { CardFileEntry } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FilesPane } from '../src/components/FilesPane.tsx';
+import { AllFilesToggle, FilesPane } from '../src/components/FilesPane.tsx';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { emulateScreenWidth } from './screen-width.ts';
 
@@ -66,6 +66,7 @@ function answerWith(
 }
 
 beforeEach(() => {
+  localStorage.setItem('tracker.allSessionFiles', 'on');
   fetchMock.mockReset();
   navigations.length = 0;
   vi.stubGlobal('fetch', fetchMock);
@@ -453,5 +454,95 @@ describe('previewing a file', () => {
     } finally {
       emulateScreenWidth(1200);
     }
+  });
+});
+
+describe('choosing between shared files and every session file', () => {
+  const shared = entry({ id: 1, name: 'shared.pdf', offered: true, title: 'Shared one' });
+  const scratch = entry({ id: 2, name: 'scratch.log' });
+  const names = () =>
+    screen
+      .queryAllByRole('listitem')
+      .map((row) => row.querySelector('.session-file-name')?.textContent);
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  function renderPane() {
+    return render(
+      <>
+        <AllFilesToggle />
+        <FilesPane cardId={cardId} labelsSessions={false} />
+      </>,
+    );
+  }
+
+  const toggle = () => screen.getByRole('button', { name: 'Show all session files' });
+
+  it('hides files that were not shared until the toggle shows every file', async () => {
+    answerWith([shared, scratch]);
+    renderPane();
+    await screen.findAllByRole('listitem');
+    expect(names()).toEqual(['shared.pdf']);
+    await userEvent.click(toggle());
+    expect(names()).toEqual(['shared.pdf', 'scratch.log']);
+  });
+
+  it('keeps the choice in one stored setting', async () => {
+    answerWith([shared, scratch]);
+    const view = renderPane();
+    await screen.findAllByRole('listitem');
+    await userEvent.click(toggle());
+    expect(localStorage.getItem('tracker.allSessionFiles')).toBe('on');
+    view.unmount();
+    renderPane();
+    await screen.findAllByRole('listitem');
+    expect(names()).toEqual(['shared.pdf', 'scratch.log']);
+    await userEvent.click(toggle());
+    expect(localStorage.getItem('tracker.allSessionFiles')).toBe('off');
+  });
+
+  it('says in aria-pressed and the title which set is shown', async () => {
+    answerWith([shared, scratch]);
+    renderPane();
+    await screen.findAllByRole('listitem');
+    expect(toggle().getAttribute('aria-pressed')).toBe('false');
+    expect(toggle().title).toBe(
+      'Showing files shared with you; show every file the session changed',
+    );
+    await userEvent.click(toggle());
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+    expect(toggle().title).toBe(
+      'Showing every file the session changed; show only files shared with you',
+    );
+  });
+
+  it('offers to show all files when none is shared yet', async () => {
+    answerWith([scratch, entry({ id: 3, name: 'other.log' })]);
+    renderPane();
+    expect(await screen.findByText('Nothing shared yet.')).toBeDefined();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Show all 2 files' }));
+    expect(names()).toEqual(['scratch.log', 'other.log']);
+    expect(toggle().getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps the plain empty text when the session has no files at all', async () => {
+    answerWith([]);
+    renderPane();
+    expect(await screen.findByText('Files the session writes appear here.')).toBeDefined();
+    expect(screen.queryByText('Nothing shared yet.')).toBeNull();
+  });
+
+  it('searches only inside the shown set', async () => {
+    answerWith([shared, entry({ id: 4, name: 'shared-notes.txt' })]);
+    renderPane();
+    await screen.findAllByRole('listitem');
+    const field = screen.getByRole('searchbox', { name: 'Search files' });
+    await userEvent.type(field, 'notes');
+    expect(screen.getByText('No files match')).toBeDefined();
+    await userEvent.click(toggle());
+    expect(names()).toEqual(['shared-notes.txt']);
   });
 });

@@ -139,6 +139,7 @@ export interface CardPanesProps {
   readonly cardId: number;
   readonly cardPane: ReactNode;
   readonly planTools?: ReactNode;
+  readonly filesTools?: ReactNode;
   readonly phoneHeading?: ReactNode;
   readonly phonePlanHeading?: ReactNode;
   readonly notesPane: ReactNode;
@@ -179,6 +180,7 @@ export function CardPanes({
   cardId,
   cardPane,
   planTools,
+  filesTools,
   phoneHeading,
   phonePlanHeading,
   notesPane,
@@ -260,6 +262,11 @@ export function CardPanes({
     const start = rect.top + (rect.height * region.top) / 100;
     return ((pointer.y - start) / ((rect.height * region.height) / 100)) * 100;
   };
+  const toolsOf = (pane: PaneName) => {
+    if (pane === 'card') return planTools;
+    if (pane === 'files') return filesTools;
+    return undefined;
+  };
   const frameOf = (pane: PaneName, content: ReactNode) => {
     const region = maximized === pane ? fullRegion : (regions.get(pane) ?? fullRegion);
     return (
@@ -278,9 +285,9 @@ export function CardPanes({
         dropSide={drag?.target?.pane === pane ? drag.target.side : null}
         movable={!narrow}
         maximizable={!phone}
-        titled={!phone || pane === 'card'}
+        titled={!phone || pane === 'card' || pane === 'files'}
         heading={phone && pane === 'card' ? phonePlanHeading : undefined}
-        tools={pane === 'card' ? planTools : undefined}
+        tools={toolsOf(pane)}
         onMove={(side) => {
           changeLayout((current) => layoutAfterDock(current, pane, side));
         }}

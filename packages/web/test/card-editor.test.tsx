@@ -741,6 +741,16 @@ describe('CardEditor', () => {
     expect(localStorage.getItem('tracker.stepOrder')).toBe('added');
   });
 
+  it('puts the show-all-files toggle in the Files title bar', async () => {
+    renderEditor({ items: [] as never[] });
+    await heading();
+    const bar = screen.getByRole('region', { name: 'Files pane' }).querySelector('.pane-title-bar');
+    expect(bar).not.toBeNull();
+    expect(
+      within(bar as HTMLElement).getByRole('button', { name: 'Show all session files' }),
+    ).toBeDefined();
+  });
+
   it('puts Send open steps as an icon in the Plan title bar', async () => {
     renderEditor({
       sessions: [runningSession],
