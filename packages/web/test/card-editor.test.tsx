@@ -814,7 +814,7 @@ describe('CardEditor', () => {
     });
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
-    expect(client.sendSteps).toHaveBeenCalledWith(1, []);
+    expect(client.sendSteps).toHaveBeenCalledWith(1, [], 1);
     const status = await screen.findByText('Queued for the session');
     expect(status.closest('.pane-title-group')).not.toBeNull();
     expect(status.previousElementSibling?.getAttribute('aria-label')).toBe('Send open steps');
@@ -902,7 +902,7 @@ describe('CardEditor', () => {
     });
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
-    expect(client.sendSteps).toHaveBeenCalledWith(1, [7]);
+    expect(client.sendSteps).toHaveBeenCalledWith(1, [7], 1);
     expect(await screen.findByText('Sent to the session')).toBeDefined();
   });
 
@@ -1322,6 +1322,29 @@ describe('CardEditor plan lists', () => {
     await showList('Bugs');
     expect(stepTexts()).toEqual(['Done: Crash on save']);
     expect(listButton().getAttribute('aria-label')).toBe('Plan list: Bugs');
+  });
+
+  it('sends the open steps of the shown list, not of the working list', async () => {
+    client.sendSteps.mockResolvedValue({ queued: false });
+    renderEditor({ ...withLists, sessions: [runningSession] });
+    await heading();
+    await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
+    expect(client.sendSteps).toHaveBeenLastCalledWith(1, [], 1);
+    await showList('Bugs');
+    await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
+    expect(client.sendSteps).toHaveBeenLastCalledWith(1, [], 2);
+  });
+
+  it('offers to send open steps only when the shown list has some', async () => {
+    renderEditor({
+      ...withLists,
+      items: [listed(10, 1, 1, 'Reproduce', true), listed(20, 2, 1, 'Crash on save')],
+      sessions: [runningSession],
+    });
+    await heading();
+    expect(screen.queryByRole('button', { name: 'Send open steps' })).toBeNull();
+    await showList('Bugs');
+    expect(screen.getByRole('button', { name: 'Send open steps' })).not.toBeNull();
   });
 
   it('puts one list menu right after the Plan title instead of list tabs', async () => {

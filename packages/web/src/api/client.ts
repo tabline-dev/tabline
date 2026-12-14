@@ -622,8 +622,12 @@ export interface SentSteps {
   readonly queued: boolean;
 }
 
-export function sendSteps(cardId: number, itemIds: readonly number[]): Promise<SentSteps> {
-  return request('POST', `${cardPath(cardId)}/send`, { itemIds }) as Promise<SentSteps>;
+export function sendSteps(
+  cardId: number,
+  itemIds: readonly number[],
+  listId: number,
+): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/send`, { itemIds, listId }) as Promise<SentSteps>;
 }
 
 export function refreshPlan(cardId: number): Promise<SentSteps> {

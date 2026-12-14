@@ -98,7 +98,12 @@ function refuseUndelivered(
   }
 }
 
-function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[]): PlanItem[] {
+function chosenSteps(
+  db: DatabaseSync,
+  cardId: number,
+  itemIds: readonly number[],
+  listId: number | undefined,
+): PlanItem[] {
   const items = listPlanItems(db, cardId);
   for (const itemId of itemIds) {
     const item = items.find((candidate) => candidate.id === itemId);
@@ -106,9 +111,10 @@ function chosenSteps(db: DatabaseSync, cardId: number, itemIds: readonly number[
     if (item.done) throw new HttpError(409, `Step ${String(item.position)} is already done`);
   }
   if (itemIds.length === 0) {
-    const workingListId = workingListIdOf(db, cardId);
+    const openListId =
+      listId === undefined ? workingListIdOf(db, cardId) : getPlanList(db, cardId, listId).id;
     return items.filter(
-      (item) => !item.done && item.pausedAt === null && item.listId === workingListId,
+      (item) => !item.done && item.pausedAt === null && item.listId === openListId,
     );
   }
   const chosen = items.filter((item) => itemIds.includes(item.id));
@@ -123,8 +129,9 @@ async function sendChosenSteps(
   session: Session | undefined,
   cardId: number,
   itemIds: readonly number[],
+  listId: number | undefined,
 ): Promise<SentSteps> {
-  const steps = chosenSteps(sender.db, cardId, itemIds);
+  const steps = chosenSteps(sender.db, cardId, itemIds, listId);
   if (steps.length === 0) throw new HttpError(409, 'The card has no open steps to send');
   const choice: StepsChoice = itemIds.length === 0 ? 'open-steps' : 'chosen-steps';
   const delivery =
@@ -142,11 +149,12 @@ export async function sendStepsToSession(
   sender: StepSender,
   cardId: number,
   itemIds: readonly number[],
+  listId?: number,
 ): Promise<SentSteps> {
   const session = currentSessionOfCard(sender.db, cardId);
-  if (session === undefined) return await sendChosenSteps(sender, session, cardId, itemIds);
+  if (session === undefined) return await sendChosenSteps(sender, session, cardId, itemIds, listId);
   return await sender.sends.hold(session.id, () =>
-    sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds),
+    sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds, listId),
   );
 }
 

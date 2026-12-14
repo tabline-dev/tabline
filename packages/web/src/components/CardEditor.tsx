@@ -323,7 +323,6 @@ export function CardEditor({
   const workingList = lists.find((list) => list.working) ?? lists[0];
   const shownList = lists.find((list) => list.id === chosenListId) ?? workingList;
   const shownListId = shownList?.id ?? 0;
-  const workingSteps = items.filter((item) => item.listId === workingList?.id);
   const shownSteps = items.filter((item) => item.listId === shownListId);
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
@@ -349,7 +348,7 @@ export function CardEditor({
   const send = (itemIds: readonly number[]) => {
     if (!sendable) return;
     perform(async () => {
-      const { queued } = await sendSteps(cardId, itemIds);
+      const { queued } = await sendSteps(cardId, itemIds, shownListId);
       showSendStatus(queued ? 'Queued for the session' : 'Sent to the session');
     });
   };
@@ -362,7 +361,7 @@ export function CardEditor({
       );
     });
   };
-  const hasOpenSteps = workingSteps.some((item) => !item.done && (item.pausedAt ?? null) === null);
+  const hasOpenSteps = shownSteps.some((item) => !item.done && (item.pausedAt ?? null) === null);
   const listOfReference = (reference: Reference) => {
     const wanted = reference.list?.toLocaleLowerCase();
     return wanted === undefined

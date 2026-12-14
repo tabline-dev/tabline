@@ -67,6 +67,10 @@ export function requiredPositiveInteger(body: JsonObject, field: string): number
   return value;
 }
 
+export function optionalPositiveInteger(body: JsonObject, field: string): number | undefined {
+  return body[field] === undefined ? undefined : requiredPositiveInteger(body, field);
+}
+
 export function optionalIdList(body: JsonObject, field: string): number[] | undefined {
   const value: unknown = body[field];
   if (value === undefined) return undefined;

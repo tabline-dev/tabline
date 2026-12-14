@@ -71,6 +71,27 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     await waitFor(() => recorder.received() === expected);
   });
 
+  it('sends only the open steps of the chosen list when the body names a list that is not the working one', async () => {
+    const { server, cardId, recorder, sendPath, pasted } = await boardWithSessionInTmux();
+    const bugs = addPlanList(server.seed, cardId, 'Bugs');
+    addPlanItem(server.seed, cardId, 'Crash', 'user', { listId: bugs.id });
+    addPlanItem(server.seed, cardId, 'Typo', 'user', { listId: bugs.id });
+    expect(await server.api('POST', sendPath, { itemIds: [], listId: bugs.id })).toEqual({
+      status: 200,
+      body: { queued: false },
+    });
+    const expected = pasted(
+      `Work on the open steps of list Bugs of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Crash\n2. Typo\nRun \`trk plan start <n> --list Bugs\` when you begin a step and \`trk plan check <n> --list Bugs\` when it is done.`,
+    );
+    await waitFor(() => recorder.received() === expected);
+  });
+
+  it('refuses a list that is not a list of the card', async () => {
+    const { server, sendPath } = await boardWithSessionInTmux();
+    expect((await server.api('POST', sendPath, { itemIds: [], listId: 9999 })).status).toBe(404);
+    expect((await server.api('POST', sendPath, { itemIds: [], listId: 'Bugs' })).status).toBe(400);
+  });
+
   it('names the working list once the card has several, so a later switch keeps the numbers it sent on that list', async () => {
     const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
     const bugs = addPlanList(server.seed, cardId, 'Bugs');
