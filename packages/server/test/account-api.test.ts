@@ -60,7 +60,7 @@ describe('the board account while signed out', () => {
 
   it('uses the production cloud when nothing else is set', async () => {
     const board = await startTestServer({ env: { ...isolatedEnv(), TRK_CLOUD_URL: '' } });
-    expect((await accountOf(board)).cloudUrl).toBe('https://cloud.liubimba.ru');
+    expect((await accountOf(board)).cloudUrl).toBe('https://cloud.tabline.tech');
   });
 
   it('uses the cloud named in account.json', async () => {

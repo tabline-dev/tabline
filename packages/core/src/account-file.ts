@@ -69,7 +69,7 @@ export function writeAccountFile(home: string, account: StoredAccount): void {
   }
 }
 
-export const defaultCloudUrl = 'https://cloud.liubimba.ru';
+export const defaultCloudUrl = 'https://cloud.tabline.tech';
 
 const pinnedCloudKeys: Readonly<Record<string, string>> = {
   [defaultCloudUrl]:

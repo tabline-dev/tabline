@@ -39,7 +39,7 @@ describe('ProfileView', () => {
   beforeEach(() => {
     getCloudUrl.mockReset();
     joinWaitlist.mockReset();
-    getCloudUrl.mockResolvedValue('https://cloud.liubimba.ru');
+    getCloudUrl.mockResolvedValue('https://cloud.tabline.tech');
   });
 
   it('opens with one page heading saying everything is free and nothing is for sale yet', async () => {
