@@ -12,6 +12,14 @@ export default defineConfig({
       head: [
         {
           tag: 'script',
+          attrs: {
+            type: 'module',
+            src: 'https://static.cloudflareinsights.com/beacon.min.js',
+            'data-cf-beacon': '{"token": "db7c84ae0e794e4f824a2269c65de752"}',
+          },
+        },
+        {
+          tag: 'script',
           content:
             "try{if(!localStorage.getItem('starlight-theme'))localStorage.setItem('starlight-theme','dark')}catch(e){}",
         },
