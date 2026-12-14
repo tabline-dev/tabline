@@ -1,13 +1,12 @@
-import { type PointerEvent, useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { sessionDetailsOf } from '../workbench/session-switcher.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
+import { useSwipeDismiss } from '../workbench/use-swipe-dismiss.ts';
 import type { EditorTab } from './EditorTabs.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
 import { TabSessionSettings } from './TabSessionSettings.tsx';
-
-const swipeDismissPixels = 48;
 
 interface SwitcherRowProps {
   readonly tab: EditorTab;
@@ -86,7 +85,7 @@ export function SessionSwitcher({
   onDismiss,
 }: SessionSwitcherProps) {
   const { dialogProps } = useModalPicker(onDismiss);
-  const swipeStart = useRef<number | null>(null);
+  const swipeDismiss = useSwipeDismiss(onDismiss);
   const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
     const current = list.current?.querySelector<HTMLElement>('[aria-current="true"]');
@@ -96,24 +95,10 @@ export function SessionSwitcher({
     onCloseTab(cardId);
     dialogProps.ref.current?.focus();
   };
-  const endSwipe = (event: PointerEvent<HTMLElement>) => {
-    const start = swipeStart.current;
-    swipeStart.current = null;
-    if (start !== null && event.clientY - start >= swipeDismissPixels) onDismiss();
-  };
   return (
     <dialog {...dialogProps} className="session-switcher" aria-label="Sessions" tabIndex={-1}>
       <div className="session-switcher-sheet">
-        <div
-          className="session-switcher-grip"
-          onPointerDown={(event) => {
-            swipeStart.current = event.clientY;
-          }}
-          onPointerUp={endSwipe}
-          onPointerCancel={() => {
-            swipeStart.current = null;
-          }}
-        >
+        <div className="session-switcher-grip" {...swipeDismiss}>
           <span className="session-switcher-handle" aria-hidden="true" />
           <span className="session-switcher-heading">Sessions</span>
         </div>
