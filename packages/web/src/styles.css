@@ -4694,6 +4694,10 @@ button.session-file-row:focus-visible {
   .compose-input .compose-field {
     min-height: calc(var(--compose-tool-size) + 8px);
   }
+
+  .files-search {
+    min-height: 52px;
+  }
 }
 
 .dictation-notice {
@@ -7985,8 +7989,6 @@ button.compose-send-outline:focus-visible {
   box-sizing: border-box;
   width: 100%;
   margin: 0 0 8px;
-  padding: 4px 8px;
-  font-size: 0.875rem;
 }
 
 .files-pane:focus {
