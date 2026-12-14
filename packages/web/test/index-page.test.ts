@@ -17,6 +17,6 @@ describe('the board page', () => {
     expect(href).toBe('/favicon.svg');
     const icon = readFileSync(join(import.meta.dirname, '../public', href), 'utf8');
     expect(icon).toMatch(/^<svg /);
-    expect(icon).toContain('fill="#6d9bff"');
+    expect(icon).toContain('fill="#90b2ff"');
   });
 });

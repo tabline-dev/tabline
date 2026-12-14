@@ -8,8 +8,8 @@
   --dark-muted: #9a9a94;
   --light-line: #e0e0db;
   --dark-line: #30302d;
-  --light-accent: #2f6fed;
-  --dark-accent: #6d9bff;
+  --light-accent: #3461da;
+  --dark-accent: #90b2ff;
   --bg: light-dark(var(--light-bg), var(--dark-bg));
   --surface: light-dark(var(--light-surface), var(--dark-surface));
   --surface-sunk: light-dark(#efefec, #121211);

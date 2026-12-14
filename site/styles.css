@@ -8,7 +8,7 @@
   --text: #ececea;
   --muted: #9a9a94;
   --faint: #6b6b66;
-  --accent: #6d9bff;
+  --accent: #90b2ff;
   --on-accent: #0e1420;
   --working: #2fb36a;
   --waiting: #d97706;
@@ -1592,8 +1592,8 @@ h2 {
 
 .compare-with {
   --compare-tone: var(--accent);
-  --compare-line: rgba(109, 155, 255, 0.4);
-  --compare-tint: rgba(109, 155, 255, 0.14);
+  --compare-line: rgba(144, 178, 255, 0.4);
+  --compare-tint: rgba(144, 178, 255, 0.14);
 }
 
 .compare + .compare {
