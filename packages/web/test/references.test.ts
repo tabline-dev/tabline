@@ -280,6 +280,20 @@ describe('reports of a finished step', () => {
       list: 'Bugs',
     });
   });
+
+  it('reads the list after в списке, в список, из списка, in list and from list', () => {
+    const listOf = (text: string) => referenceSegments(text, anything).find((s) => s.reference);
+    expect(listOf('Добавил шагом 2 в список Bugs')).toEqual({
+      text: 'шагом 2 в список Bugs',
+      reference: { kind: 'step', number: 2, list: 'Bugs' },
+    });
+    expect(listOf('шаг 2 в списке Bugs закрыт')?.reference?.list).toBe('Bugs');
+    expect(listOf('пункт 3 из списка «Bug fixes»')?.reference?.list).toBe('Bug fixes');
+    expect(listOf('step 2 in list Bugs')?.reference?.list).toBe('Bugs');
+    expect(listOf('step 2 in the list Bugs')?.reference?.list).toBe('Bugs');
+    expect(listOf('step 2 from list Bugs')?.reference?.list).toBe('Bugs');
+    expect(listOf('шаг 2 в Landing')?.reference?.list).toBeUndefined();
+  });
 });
 
 describe('referencedStepStateOf', () => {

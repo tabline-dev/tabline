@@ -28,7 +28,7 @@ const referenceStart = new RegExp(
 );
 const rangeEnd = new RegExp(`${space}*[-–]${space}*${numberAtEnd}`, 'uy');
 const namedList = new RegExp(
-  `${space}+(?:of${space}+list|списка)${space}+(?:"([^"\\n]+)"|([\\p{L}\\p{N}_]+(?:[.-][\\p{L}\\p{N}_]+)*))`,
+  `${space}+(?:(?:of|in|from)${space}+(?:the${space}+)?list|(?:(?:в|из)${space}+)?спис(?:ка|ке|ок))${space}+(?:["«]([^"«»\\n]+)["»]|([\\p{L}\\p{N}_]+(?:[.-][\\p{L}\\p{N}_]+)*))`,
   'iuy',
 );
 const nextInList = new RegExp(
