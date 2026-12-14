@@ -604,11 +604,12 @@ body {
 }
 
 .category-content {
+  --page-band: color-mix(in srgb, var(--text) 3%, var(--surface));
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 32px 40px 48px;
+  padding: 0 max(40px, calc((100% - 760px) / 2)) 64px;
 }
 
 .raised-panel > .page {
@@ -616,13 +617,16 @@ body {
 }
 
 .category-page-head {
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  padding: 44px 0 24px;
+  background: var(--page-band);
+  box-shadow: 0 0 0 100vmax var(--page-band);
+  clip-path: inset(0 -100vmax);
 }
 
 .category-page-title {
   margin: 0;
-  font-size: 1.625rem;
+  font-size: 1.875rem;
   font-weight: 600;
   line-height: 1.25;
 }
@@ -634,9 +638,9 @@ body {
 }
 
 .category-page-description {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 
 .settings-section + .settings-section {
@@ -645,10 +649,20 @@ body {
 
 .setting {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 8px 40px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 40px;
   padding: 20px 0;
   border-bottom: 1px solid var(--line);
+}
+
+.setting:has(
+  > .setting-control
+    :is(input:not([type="checkbox"], [type="radio"]), select, textarea, ul, [role="radiogroup"])
+),
+.settings-section[data-category="notifications"] .setting {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
 }
 
 .setting-filling {
@@ -668,21 +682,28 @@ label.setting-text {
 }
 
 .setting-label {
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-}
-
-.setting-description {
-  color: var(--muted);
-  font-size: 0.875rem;
 }
 
 .setting-control {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
+}
+
+.category-content :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  padding: 9px 12px;
+  border-radius: 8px;
+}
+
+.category-content
+  :is(.setting-control, .remote-section)
+  button:not([role="radio"], [role="switch"], [aria-pressed]) {
+  padding: 9px 18px;
+  border-radius: 8px;
 }
 
 .setting-note {
@@ -1031,11 +1052,6 @@ label.setting-text {
 }
 
 @container (max-width: 1100px) {
-  .setting {
-    grid-template-columns: 220px minmax(0, 1fr);
-    column-gap: 24px;
-  }
-
   .choice-cards {
     gap: 12px;
   }
@@ -7032,7 +7048,11 @@ button.compose-send-outline:focus-visible {
   }
 
   .category-content {
-    padding: 20px 16px 32px;
+    padding: 0 16px 32px;
+  }
+
+  .category-page-head {
+    padding: 20px 0 16px;
   }
 
   .remote-blocks {

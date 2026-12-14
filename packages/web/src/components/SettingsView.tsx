@@ -418,7 +418,7 @@ function SettingItem({
       <span className="setting-label" id={ids.labelId}>
         <Highlighted text={entry.label} query={query} />
       </span>
-      <span className="setting-description" id={ids.descriptionId}>
+      <span className="visually-hidden" id={ids.descriptionId}>
         <Highlighted text={entry.description} query={query} />
       </span>
     </>
@@ -453,6 +453,7 @@ function SettingsSection({
   return (
     <section
       className="settings-section"
+      data-category={group.category}
       aria-labelledby={headingId}
       aria-describedby={descriptionId}
     >
