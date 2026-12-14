@@ -56,15 +56,29 @@ import { UndoToast } from './UndoToast.tsx';
 
 const sendStatusMs = 5000;
 
-const stepDeletedMessages: Readonly<Record<SessionNotice, string>> = {
-  told: 'Step deleted',
-  none: 'Step deleted',
-  'not-told': 'Step deleted; the session was not told',
-  interrupted: 'Step deleted; the session was interrupted but not told why',
+const sessionNoticeSuffixes: Readonly<Record<SessionNotice, string>> = {
+  told: '',
+  none: '',
+  'not-told': '; the session was not told',
+  interrupted: '; the session was interrupted but not told why',
 };
+const noticesByWeight: readonly SessionNotice[] = ['interrupted', 'not-told', 'told', 'none'];
+
+function stepsDeletedMessage(notices: readonly SessionNotice[]): string {
+  const weightiest = noticesByWeight.find((notice) => notices.includes(notice)) ?? 'none';
+  const subject = notices.length === 1 ? 'Step' : `${String(notices.length)} steps`;
+  return `${subject} deleted${sessionNoticeSuffixes[weightiest]}`;
+}
 const pausedSessionReason = 'The session is paused; resume it first';
 const stepListGoneMessage = 'Its list was deleted, so the step cannot be brought back';
 const stepGoneMessage = 'The step can no longer be brought back';
+
+async function eachInTurn<Value>(
+  values: readonly Value[],
+  act: (value: Value) => Promise<unknown>,
+): Promise<void> {
+  for (const value of values) await act(value);
+}
 
 function isNotFound(error: unknown): boolean {
   return error instanceof Error && 'status' in error && error.status === 404;
@@ -345,6 +359,14 @@ export function CardEditor({
       const { queued } = await askAboutStep(cardId, itemId, question);
       showSendStatus(queued ? 'Question queued for the session' : 'Asked the session');
     });
+  const restoreStep = async (itemId: number) => {
+    try {
+      return await restoreItem(cardId, itemId);
+    } catch (cause) {
+      if (isNotFound(cause)) throw new Error(stepGoneMessage);
+      throw cause;
+    }
+  };
   const send = (itemIds: readonly number[]) => {
     if (!sendable) return;
     perform(async () => {
@@ -586,19 +608,46 @@ export function CardEditor({
               onMove={(itemId, placement) => {
                 perform(() => moveItem(cardId, itemId, placement));
               }}
+              onToggleSteps={(itemIds, done) => {
+                perform(() =>
+                  eachInTurn(itemIds, (itemId) => updateItem(cardId, itemId, { done })),
+                );
+              }}
+              onSetStepStatuses={(changes) => {
+                perform(() =>
+                  eachInTurn(changes, ({ itemId, status }) =>
+                    updateItem(cardId, itemId, { status }),
+                  ),
+                );
+              }}
+              onMoveStepsToList={(itemIds, listId) => {
+                perform(() =>
+                  eachInTurn(itemIds, (itemId) => moveItemToList(cardId, itemId, listId)),
+                );
+              }}
+              onDeleteSteps={(itemIds, returnFocus) => {
+                deleteThenOfferUndo(
+                  'card',
+                  (notices: readonly SessionNotice[]) => stepsDeletedMessage(notices),
+                  async () => {
+                    const notices: SessionNotice[] = [];
+                    for (const itemId of itemIds) {
+                      notices.push((await deleteItem(cardId, itemId)).sessionNotice);
+                    }
+                    return notices;
+                  },
+                  () => eachInTurn(itemIds, (itemId) => restoreStep(itemId)),
+                  returnFocus,
+                  shownListId,
+                );
+              }}
+              selectionScope={`${String(cardId)}:${String(shownListId)}`}
               onDelete={(itemId, returnFocus) => {
                 deleteThenOfferUndo(
                   'card',
-                  ({ sessionNotice }) => stepDeletedMessages[sessionNotice],
+                  ({ sessionNotice }) => stepsDeletedMessage([sessionNotice]),
                   () => deleteItem(cardId, itemId),
-                  async () => {
-                    try {
-                      return await restoreItem(cardId, itemId);
-                    } catch (cause) {
-                      if (isNotFound(cause)) throw new Error(stepGoneMessage);
-                      throw cause;
-                    }
-                  },
+                  () => restoreStep(itemId),
                   returnFocus,
                   items.find((item) => item.id === itemId)?.listId ?? null,
                 );

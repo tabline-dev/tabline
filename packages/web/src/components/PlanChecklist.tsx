@@ -17,6 +17,7 @@ import {
   type ReactNode,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -27,6 +28,7 @@ import { clockTime, dateTime, momentText, timeSinceOrDate } from '../time.ts';
 import { type DoneHighlights, doneHighlights } from '../workbench/done-highlights.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
+import { isPausedByHand, resumedStatusOf } from '../workbench/step-pause.ts';
 import { stepProgressLines, type WorkingStepList } from '../workbench/step-progress.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
@@ -36,13 +38,16 @@ import {
 } from '../workbench/use-reference-highlight.ts';
 import { tapKeepsRowHidden, useRevealedRow } from '../workbench/use-revealed-row.ts';
 import { useTouchLayout } from '../workbench/use-screen.ts';
+import { useStepSelection } from '../workbench/use-step-selection.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
+import { PauseGlyph } from './PauseGlyph.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
+import { SelectedStepsToolbar, type StepStatusChange } from './SelectedStepsToolbar.tsx';
 import { SendButton } from './SendButton.tsx';
 import { StepCheck } from './StepCheck.tsx';
 
@@ -95,7 +100,7 @@ function StepMark({
   readonly queueMark: StepQueueMark | undefined;
   readonly now: number;
 }) {
-  const pausedByHand = !item.done && (item.pausedAt ?? null) !== null;
+  const pausedByHand = isPausedByHand(item);
   return (
     <span className="step-mark">
       {item.done && item.doneAt !== null && (
@@ -185,6 +190,17 @@ function stepActionCount(item: PlanItem, movesToLists: boolean): number {
   return gripCount + deleteCount + moveCount + openStepCount;
 }
 
+function startsOnSelectionlessPart(target: EventTarget): boolean {
+  return (
+    startsOnControl(target) ||
+    (target instanceof Element && target.closest('.step-grip, .step-check-anchor') !== null)
+  );
+}
+
+function selectionClickOf(event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) {
+  return { range: event.shiftKey, toggle: !event.shiftKey && (event.ctrlKey || event.metaKey) };
+}
+
 function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
@@ -262,8 +278,13 @@ export interface PlanChecklistProps {
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
+  readonly onToggleSteps: (itemIds: readonly number[], done: boolean) => void;
+  readonly onSetStepStatuses: (changes: readonly StepStatusChange[]) => void;
+  readonly onDeleteSteps: (itemIds: readonly number[], returnFocus: () => void) => void;
   readonly otherLists?: readonly PlanList[];
   readonly onMoveToList?: (itemId: number, listId: number) => void;
+  readonly onMoveStepsToList?: (itemIds: readonly number[], listId: number) => void;
+  readonly selectionScope?: string;
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
   readonly doneHighlights?: DoneHighlights;
@@ -283,7 +304,7 @@ function PauseStepButton({
   readonly onSetStatus: (status: SettableStepStatus) => void;
 }) {
   const paused = (item.pausedAt ?? null) !== null;
-  const resumedStatus = item.startedAt === null ? 'waiting' : 'in-progress';
+  const resumedStatus = resumedStatusOf(item);
   return (
     <button
       type="button"
@@ -294,25 +315,7 @@ function PauseStepButton({
         onSetStatus(paused ? resumedStatus : 'paused');
       }}
     >
-      <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-        {paused ? (
-          <path
-            d="M5 3.5v9l7-4.5z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.3"
-            strokeLinejoin="round"
-          />
-        ) : (
-          <path
-            d="M5.5 3.5v9M10.5 3.5v9"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          />
-        )}
-      </svg>
+      <PauseGlyph paused={paused} />
     </button>
   );
 }
@@ -346,8 +349,13 @@ export function PlanChecklist({
   onRename,
   onMove,
   onDelete,
+  onToggleSteps,
+  onSetStepStatuses,
+  onDeleteSteps,
   otherLists = [],
   onMoveToList,
+  onMoveStepsToList,
+  selectionScope = '',
   links,
   highlight = null,
   doneHighlights: highlights = doneHighlights,
@@ -423,12 +431,34 @@ export function PlanChecklist({
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const selectionRegions = useMemo(() => [list, toolbar], []);
+  const selection = useStepSelection(
+    shown.map((step) => step.id),
+    selectionScope,
+    !touch,
+    selectionRegions,
+  );
+  const selectedSteps = shown.filter((step) => selection.selectedIds.includes(step.id));
+  const selectionAnnouncement =
+    selectedSteps.length >= 2 ? `${String(selectedSteps.length)} steps selected` : '';
   const newStepField = useRef<HTMLTextAreaElement>(null);
+  const rowOf = (itemId: number) =>
+    list.current?.querySelector<HTMLElement>(`[data-step-id="${String(itemId)}"]`);
+  const extendByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
+    if (touch || event.target instanceof HTMLTextAreaElement) return;
+    if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
+    if (!event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    const neighbour = shown[event.key === 'ArrowUp' ? index - 1 : index + 1];
+    if (neighbour === undefined) return;
+    event.preventDefault();
+    selection.extend(item.id, neighbour.id);
+    rowOf(neighbour.id)?.querySelector<HTMLElement>('.editable')?.focus();
+  };
   const flash = useReferenceHighlight(highlight, (number) => {
     const target = items.find((candidate) => candidate.position === number);
-    return target === undefined
-      ? null
-      : list.current?.querySelector(`[data-step-id="${String(target.id)}"]`);
+    return target === undefined ? null : rowOf(target.id);
   });
   const focusAfterDeleting = (nextId: number | undefined) => () => {
     const nextDelete =
@@ -457,6 +487,7 @@ export function PlanChecklist({
           const next = shown[index + 1];
           const status = statusOf(item);
           const revealed = touch && revealedStepId === item.id;
+          const selected = selection.selectedIds.includes(item.id);
           const grip = (
             <span className="step-grip" aria-hidden="true">
               ⋮⋮
@@ -502,7 +533,8 @@ export function PlanChecklist({
               )}
               {movesToLists && (
                 <MoveToListMenu
-                  stepText={item.text}
+                  buttonLabel={`Move step ${item.text} to another list`}
+                  menuLabel={`Move ${item.text} to`}
                   lists={otherLists}
                   onMove={(listId) => {
                     onMoveToList(item.id, listId);
@@ -525,7 +557,7 @@ export function PlanChecklist({
             <li
               key={item.id}
               data-step-id={item.id}
-              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === shown.length - 1 ? ' step-gap-after' : ''}`}
+              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === shown.length - 1 ? ' step-gap-after' : ''}${selected ? ' step-selected' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
                   ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
@@ -555,23 +587,44 @@ export function PlanChecklist({
               }}
               onPointerCancel={endDrag}
               onLostPointerCapture={endDrag}
+              onMouseDown={(event) => {
+                if (touch || startsOnSelectionlessPart(event.target)) return;
+                const how = selectionClickOf(event);
+                if (how.range || how.toggle) event.preventDefault();
+              }}
               onClickCapture={(event) => {
-                if (!touch || revealedStepId === item.id) return;
+                if (!touch) {
+                  if (startsOnSelectionlessPart(event.target)) return;
+                  const how = selectionClickOf(event);
+                  if (how.range || how.toggle) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                  selection.click(item.id, how);
+                  return;
+                }
+                if (revealedStepId === item.id) return;
                 if (tapKeepsRowHidden(event.target)) return;
                 revealStep(item.id);
                 if (event.target instanceof Element && event.target.closest('.editable') !== null) {
                   event.stopPropagation();
                 }
               }}
-              aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
+              aria-keyshortcuts={
+                touch
+                  ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown'
+                  : 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown Shift+ArrowUp Shift+ArrowDown'
+              }
               onKeyDown={(event) => {
                 moveByKey(event, item, index);
+                extendByKey(event, item, index);
               }}
               onKeyUp={(event) => {
                 if (touch && event.key === 'Tab' && revealedStepId !== item.id) revealStep(item.id);
               }}
             >
               {!touch && grip}
+              {selected && <span className="visually-hidden">Selected</span>}
               <StepCheck
                 item={item}
                 status={status}
@@ -634,8 +687,28 @@ export function PlanChecklist({
           );
         })}
       </ol>
+      {selectedSteps.length >= 2 && (
+        <SelectedStepsToolbar
+          ref={toolbar}
+          steps={selectedSteps}
+          rowOf={rowOf}
+          sendable={sendable}
+          unsendableReason={unsendableReason}
+          otherLists={otherLists}
+          onSend={onSend}
+          onToggle={onToggleSteps}
+          onSetStatuses={onSetStepStatuses}
+          onMoveToList={movesToLists && onMoveStepsToList !== undefined ? onMoveStepsToList : null}
+          onDelete={(itemIds) => {
+            const lastIndex = shown.findLastIndex((step) => itemIds.includes(step.id));
+            const nextKept = shown.slice(lastIndex + 1).find((step) => !itemIds.includes(step.id));
+            onDeleteSteps(itemIds, focusAfterDeleting(nextKept?.id));
+          }}
+          onClear={selection.clear}
+        />
+      )}
       <p role="status" className="visually-hidden">
-        {announcement}
+        {[announcement, selectionAnnouncement].filter((text) => text !== '').join('. ')}
       </p>
     </div>
   );

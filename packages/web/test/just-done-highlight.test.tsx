@@ -51,6 +51,9 @@ const handlers = {
   onRename: vi.fn(),
   onMove: vi.fn(),
   onDelete: vi.fn(),
+  onToggleSteps: vi.fn(),
+  onSetStepStatuses: vi.fn(),
+  onDeleteSteps: vi.fn(),
 };
 
 type ObserverCallback = (entries: readonly Partial<IntersectionObserverEntry>[]) => void;

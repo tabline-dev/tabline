@@ -3329,6 +3329,14 @@ button.status-item:hover {
   opacity: 0.4;
 }
 
+.checklist {
+  position: relative;
+}
+
+.step-selected {
+  background: var(--row-active);
+}
+
 .step-gap-before::before,
 .step-gap-after::after {
   content: "";
@@ -8550,4 +8558,84 @@ button.compose-send-outline:focus-visible {
     grid-row: auto;
     padding: 20px;
   }
+}
+
+.selected-steps-toolbar {
+  position: absolute;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.selected-steps-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 2px 2px 8px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.selected-steps-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+}
+
+.selected-steps-clear:hover,
+.selected-steps-clear:focus-visible {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+}
+
+.selected-steps-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.selected-steps-actions [type="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 26px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+}
+
+.selected-steps-actions [type="button"]:hover,
+.selected-steps-actions [type="button"]:focus-visible {
+  background: var(--row-hover);
+}
+
+.selected-steps-actions .send-button:not([aria-disabled="true"]):hover,
+.selected-steps-actions .send-button:not([aria-disabled="true"]):focus-visible {
+  color: var(--accent);
+}
+
+.selected-steps-actions .delete-button:hover,
+.selected-steps-actions .delete-button:focus-visible {
+  color: var(--danger);
 }

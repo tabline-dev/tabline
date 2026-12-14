@@ -17,6 +17,9 @@ const checklistHandlers = {
   onRename: vi.fn(),
   onMove: vi.fn(),
   onDelete: vi.fn(),
+  onToggleSteps: vi.fn(),
+  onSetStepStatuses: vi.fn(),
+  onDeleteSteps: vi.fn(),
 };
 
 interface HeldAnswer {

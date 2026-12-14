@@ -51,6 +51,9 @@ const noHandlers = {
   onRename: vi.fn(),
   onMove: vi.fn(),
   onDelete: vi.fn(),
+  onToggleSteps: vi.fn(),
+  onSetStepStatuses: vi.fn(),
+  onDeleteSteps: vi.fn(),
 };
 
 function renderChecklist() {
@@ -64,6 +67,9 @@ function renderChecklist() {
     onRename: vi.fn(),
     onMove: vi.fn(),
     onDelete: vi.fn(),
+    onToggleSteps: vi.fn(),
+    onSetStepStatuses: vi.fn(),
+    onDeleteSteps: vi.fn(),
   };
   render(<PlanChecklist items={items} {...handlers} />);
   return handlers;
@@ -894,10 +900,12 @@ describe('PlanChecklist', () => {
       expect(screen.getByRole('status').textContent).toBe('');
     });
 
-    it('advertises the keyboard shortcut on every step', () => {
+    it('advertises the move and the select shortcuts on every step', () => {
       renderChecklist();
       for (const row of screen.getAllByRole('listitem')) {
-        expect(row.getAttribute('aria-keyshortcuts')).toBe('Alt+Shift+ArrowUp Alt+Shift+ArrowDown');
+        expect(row.getAttribute('aria-keyshortcuts')).toBe(
+          'Alt+Shift+ArrowUp Alt+Shift+ArrowDown Shift+ArrowUp Shift+ArrowDown',
+        );
       }
     });
 
@@ -1380,5 +1388,359 @@ describe('PlanChecklist dictation', () => {
       expect(screen.queryByRole('menu')).toBeNull();
       expect(document.activeElement).toBe(button);
     });
+  });
+});
+
+describe('PlanChecklist selecting several steps', () => {
+  const steps = [
+    item(1, 'Reproduce', { done: true, doneAt: '2026-11-27T12:21:00.000Z', doneBy: 'user' }),
+    item(2, 'Patch'),
+    item(3, 'Test', { pausedAt: '2026-11-27T12:30:00.000Z' }),
+    item(4, 'Ship'),
+  ];
+  const otherLists = [{ id: 2, cardId: 1, name: 'Bugs', position: 2, working: false }];
+
+  const rowOf = (text: string): HTMLElement => {
+    const row = screen.getByRole('button', { name: `Edit step ${String(stepNumberOf(text))}` });
+    const listItem = row.closest('li');
+    if (listItem === null) throw new Error(`no step ${text}`);
+    return listItem;
+  };
+  const stepNumberOf = (text: string) => {
+    const found = steps.find((step) => step.text === text);
+    if (found === undefined) throw new Error(`no step ${text}`);
+    return found.position;
+  };
+  const selectedTexts = () =>
+    screen
+      .getAllByRole('listitem')
+      .filter((row) => row.classList.contains('step-selected'))
+      .map((row) => steps.find((step) => String(step.id) === row.dataset['stepId'])?.text);
+  const toolbar = () => screen.queryByRole('toolbar', { name: 'Selected steps' });
+  const shownToolbar = () => {
+    const found = toolbar();
+    if (found === null) throw new Error('no toolbar');
+    return found;
+  };
+
+  function renderSelectable(overrides: Partial<Parameters<typeof PlanChecklist>[0]> = {}) {
+    const handlers = {
+      ...noHandlers,
+      sendable: true,
+      onSend: vi.fn(),
+      onToggle: vi.fn(),
+      onToggleSteps: vi.fn(),
+      onSetStepStatuses: vi.fn(),
+      onDeleteSteps: vi.fn(),
+      onMoveStepsToList: vi.fn(),
+      onMoveToList: vi.fn(),
+      onRename: vi.fn(),
+    };
+    const view = render(
+      <PlanChecklist items={steps} otherLists={otherLists} {...handlers} {...overrides} />,
+    );
+    return { ...handlers, view, user: userEvent.setup() };
+  }
+
+  async function selectRange(user: ReturnType<typeof userEvent.setup>, from: string, to: string) {
+    await user.click(rowOf(from));
+    await user.keyboard('{Shift>}');
+    await user.click(rowOf(to));
+    await user.keyboard('{/Shift}');
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('names each selected step as selected and announces how many are', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Patch', 'Test');
+    expect(within(rowOf('Patch')).getByText('Selected')).toBeDefined();
+    expect(within(rowOf('Ship')).queryByText('Selected')).toBeNull();
+    expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+      '2 steps selected',
+    );
+  });
+
+  it('selects the steps from the one clicked before to the one Shift-clicked', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Reproduce', 'Test');
+    expect(selectedTexts()).toEqual(['Reproduce', 'Patch', 'Test']);
+  });
+
+  it('selects a range upwards too', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Ship', 'Patch');
+    expect(selectedTexts()).toEqual(['Patch', 'Test', 'Ship']);
+  });
+
+  it('does not start editing a step that is Shift-clicked on its text', async () => {
+    const { user } = renderSelectable();
+    await user.click(rowOf('Reproduce'));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: 'Edit step 2' }));
+    await user.keyboard('{/Shift}');
+    expect(screen.queryByRole('textbox', { name: 'step 2' })).toBeNull();
+    expect(selectedTexts()).toEqual(['Reproduce', 'Patch']);
+  });
+
+  it('adds and removes single steps with Ctrl-click and Cmd-click', async () => {
+    const { user } = renderSelectable();
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Patch'));
+    await user.click(rowOf('Ship'));
+    await user.keyboard('{/Control}');
+    expect(selectedTexts()).toEqual(['Patch', 'Ship']);
+    await user.keyboard('{Meta>}');
+    await user.click(rowOf('Patch'));
+    await user.keyboard('{/Meta}');
+    expect(selectedTexts()).toEqual(['Ship']);
+  });
+
+  it('extends a range from the step Ctrl-clicked last', async () => {
+    const { user } = renderSelectable();
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Reproduce'));
+    await user.click(rowOf('Test'));
+    await user.keyboard('{/Control}{Shift>}');
+    await user.click(rowOf('Ship'));
+    await user.keyboard('{/Shift}');
+    expect(selectedTexts()).toEqual(['Test', 'Ship']);
+  });
+
+  it('clears the selection on a plain click and still edits the clicked step', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Reproduce', 'Test');
+    await user.click(screen.getByRole('button', { name: 'Edit step 4' }));
+    expect(selectedTexts()).toEqual([]);
+    expect(screen.getByRole('textbox', { name: 'step 4' })).toBeDefined();
+  });
+
+  it('selects nothing from a Shift-click on the checkbox, which still ticks the step', async () => {
+    const { user, onToggle } = renderSelectable();
+    await user.click(rowOf('Reproduce'));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', { name: 'Done: Test' }));
+    await user.keyboard('{/Shift}');
+    expect(selectedTexts()).toEqual([]);
+    expect(onToggle).toHaveBeenCalledWith(30, true);
+  });
+
+  it('selects nothing from a Shift-click on the drag handle or a step action', async () => {
+    const { user } = renderSelectable();
+    await user.click(rowOf('Reproduce'));
+    await user.keyboard('{Shift>}');
+    const grip = rowOf('Test').querySelector('.step-grip');
+    if (grip === null) throw new Error('no grip');
+    await user.click(grip);
+    await user.click(screen.getByRole('button', { name: 'Delete step Ship' }));
+    await user.keyboard('{/Shift}');
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('shows the toolbar with the count only while two or more steps are selected', async () => {
+    const { user } = renderSelectable();
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Patch'));
+    expect(toolbar()).toBeNull();
+    await user.click(rowOf('Ship'));
+    await user.keyboard('{/Control}');
+    expect(within(shownToolbar()).getByText('2 selected')).toBeDefined();
+  });
+
+  it('floats the toolbar above the first selected step, or below the last when no room is above', async () => {
+    const { user } = renderSelectable();
+    screen.getAllByRole('listitem').forEach((row, index) => {
+      row.getBoundingClientRect = () => new DOMRect(0, index * 40, 300, 40);
+    });
+    await selectRange(user, 'Patch', 'Test');
+    expect(shownToolbar().style.top).toBe('36px');
+    expect(shownToolbar().dataset['side']).toBe('above');
+    await selectRange(user, 'Reproduce', 'Patch');
+    expect(shownToolbar().style.top).toBe('84px');
+    expect(shownToolbar().dataset['side']).toBe('below');
+  });
+
+  it('clears the selection with Escape', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Patch', 'Ship');
+    await user.keyboard('{Escape}');
+    expect(selectedTexts()).toEqual([]);
+    expect(toolbar()).toBeNull();
+  });
+
+  it('clears the selection on a click outside the steps', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Patch', 'Ship');
+    await user.click(screen.getByRole('textbox', { name: 'New step' }));
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('clears the selection with its clear button', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Patch', 'Ship');
+    await user.click(within(shownToolbar()).getByRole('button', { name: 'Clear selection' }));
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('clears the selection when another list or card is shown', async () => {
+    const { user, view } = renderSelectable({ selectionScope: '1:1' });
+    await selectRange(user, 'Patch', 'Ship');
+    view.rerender(
+      <PlanChecklist
+        items={steps}
+        {...noHandlers}
+        otherLists={otherLists}
+        onMoveToList={vi.fn()}
+        selectionScope="1:2"
+      />,
+    );
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('sends the open steps that are not paused in one call, in list order', async () => {
+    const { user, onSend } = renderSelectable();
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Ship'));
+    await user.click(rowOf('Test'));
+    await user.click(rowOf('Patch'));
+    await user.click(rowOf('Reproduce'));
+    await user.keyboard('{/Control}');
+    await user.click(
+      within(shownToolbar()).getByRole('button', { name: 'Send selected steps to the session' }),
+    );
+    expect(onSend).toHaveBeenCalledTimes(1);
+    expect(onSend).toHaveBeenCalledWith([20, 40]);
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('says why the selected steps cannot be sent while no session is live', async () => {
+    const { user, onSend } = renderSelectable({ sendable: false });
+    await selectRange(user, 'Patch', 'Ship');
+    const send = within(shownToolbar()).getByRole('button', {
+      name: 'Send selected steps to the session',
+    });
+    expect(send.getAttribute('aria-disabled')).toBe('true');
+    expect(send.title).toBe('Start or open the session first');
+    await user.click(send);
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it('offers no send when every selected step is done or paused', async () => {
+    const { user } = renderSelectable();
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Reproduce'));
+    await user.click(rowOf('Test'));
+    await user.keyboard('{/Control}');
+    expect(
+      within(shownToolbar()).queryByRole('button', { name: 'Send selected steps to the session' }),
+    ).toBeNull();
+  });
+
+  it('marks the open selected steps done in list order', async () => {
+    const { user, onToggleSteps } = renderSelectable();
+    await selectRange(user, 'Ship', 'Reproduce');
+    await user.click(
+      within(shownToolbar()).getByRole('button', { name: 'Mark selected steps done' }),
+    );
+    expect(onToggleSteps).toHaveBeenCalledWith([20, 30, 40], true);
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('offers to mark steps not done only when a selected step is done', async () => {
+    const { user, onToggleSteps } = renderSelectable();
+    await selectRange(user, 'Patch', 'Ship');
+    expect(
+      within(shownToolbar()).queryByRole('button', { name: 'Mark selected steps not done' }),
+    ).toBeNull();
+    await selectRange(user, 'Reproduce', 'Patch');
+    await user.click(
+      within(shownToolbar()).getByRole('button', { name: 'Mark selected steps not done' }),
+    );
+    expect(onToggleSteps).toHaveBeenCalledWith([10], false);
+  });
+
+  it('pauses the open selected steps that are not paused yet', async () => {
+    const { user, onSetStepStatuses } = renderSelectable();
+    await selectRange(user, 'Reproduce', 'Ship');
+    await user.click(within(shownToolbar()).getByRole('button', { name: 'Pause selected steps' }));
+    expect(onSetStepStatuses).toHaveBeenCalledWith([
+      { itemId: 20, status: 'paused' },
+      { itemId: 40, status: 'paused' },
+    ]);
+  });
+
+  it('resumes the selected steps when every open one is paused', async () => {
+    const paused = [
+      item(1, 'Patch', { pausedAt: '2026-11-27T12:30:00.000Z' }),
+      item(2, 'Test', {
+        pausedAt: '2026-11-27T12:30:00.000Z',
+        startedAt: '2026-11-27T12:00:00.000Z',
+      }),
+    ];
+    const onSetStepStatuses = vi.fn();
+    const user = userEvent.setup();
+    render(<PlanChecklist items={paused} {...noHandlers} onSetStepStatuses={onSetStepStatuses} />);
+    await user.click(screen.getByRole('button', { name: 'Edit step 1' }).closest('li') as Element);
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('button', { name: 'Edit step 2' }).closest('li') as Element);
+    await user.keyboard('{/Shift}');
+    expect(screen.queryByRole('button', { name: 'Pause selected steps' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Resume selected steps' }));
+    expect(onSetStepStatuses).toHaveBeenCalledWith([
+      { itemId: 10, status: 'waiting' },
+      { itemId: 20, status: 'in-progress' },
+    ]);
+  });
+
+  it('moves the selected steps to the list chosen from the same menu a step offers', async () => {
+    const { user, onMoveStepsToList } = renderSelectable();
+    await selectRange(user, 'Patch', 'Test');
+    await user.click(
+      within(shownToolbar()).getByRole('button', { name: 'Move selected steps to another list' }),
+    );
+    const menu = screen.getByRole('menu', { name: 'Move selected steps to' });
+    await user.click(within(menu).getByRole('menuitem', { name: 'Bugs' }));
+    expect(onMoveStepsToList).toHaveBeenCalledWith([20, 30], 2);
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('offers no move when the card has no other list', async () => {
+    const { user } = renderSelectable({ otherLists: [] });
+    await selectRange(user, 'Patch', 'Test');
+    expect(
+      within(shownToolbar()).queryByRole('button', { name: 'Move selected steps to another list' }),
+    ).toBeNull();
+  });
+
+  it('deletes the selected steps in list order in one go', async () => {
+    const { user, onDeleteSteps, onDelete } = renderSelectable();
+    await selectRange(user, 'Test', 'Patch');
+    await user.click(within(shownToolbar()).getByRole('button', { name: 'Delete selected steps' }));
+    expect(onDeleteSteps).toHaveBeenCalledWith([20, 30], expect.any(Function));
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(selectedTexts()).toEqual([]);
+  });
+
+  it('extends the selection with Shift and the arrow keys from a focused step', async () => {
+    const { user } = renderSelectable();
+    screen.getByRole('button', { name: 'Edit step 2' }).focus();
+    await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
+    expect(selectedTexts()).toEqual(['Patch', 'Test', 'Ship']);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit step 4' }));
+    await user.keyboard('{Shift>}{ArrowUp}{/Shift}');
+    expect(selectedTexts()).toEqual(['Patch', 'Test']);
+  });
+
+  it('selects nothing and shows no toolbar on a touch screen', async () => {
+    emulateTouchScreen(true);
+    const { user } = renderSelectable();
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Patch'));
+    await user.click(rowOf('Ship'));
+    await user.keyboard('{/Control}');
+    expect(selectedTexts()).toEqual([]);
+    expect(toolbar()).toBeNull();
   });
 });

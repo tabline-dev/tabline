@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { moveFocusWithin } from '../menu-focus.ts';
 
 export interface MoveToListMenuProps {
-  readonly stepText: string;
+  readonly buttonLabel: string;
+  readonly menuLabel: string;
   readonly lists: readonly PlanList[];
   readonly onMove: (listId: number) => void;
 }
 
-export function MoveToListMenu({ stepText, lists, onMove }: MoveToListMenuProps) {
+export function MoveToListMenu({ buttonLabel, menuLabel, lists, onMove }: MoveToListMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -36,7 +37,7 @@ export function MoveToListMenu({ stepText, lists, onMove }: MoveToListMenuProps)
         ref={button}
         type="button"
         className="move-to-list-button"
-        aria-label={`Move step ${stepText} to another list`}
+        aria-label={buttonLabel}
         title="Move to list"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -50,7 +51,7 @@ export function MoveToListMenu({ stepText, lists, onMove }: MoveToListMenuProps)
         <div
           ref={menu}
           role="menu"
-          aria-label={`Move ${stepText} to`}
+          aria-label={menuLabel}
           className="pane-menu-popup move-to-list-popup"
           tabIndex={-1}
           onKeyDown={(event) => {

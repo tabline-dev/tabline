@@ -1149,6 +1149,137 @@ describe('CardEditor', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
     expect(onMissing).not.toHaveBeenCalled();
   });
+
+  describe('acting on several selected steps', () => {
+    const openStep = (id: number, position: number, text: string) => ({
+      id,
+      cardId: 1,
+      listId: 1,
+      position,
+      text,
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      startedAt: null,
+      pausedAt: null,
+      editedAt: null,
+      editedBy: null,
+      attachments: [],
+    });
+    const twoSteps = [openStep(7, 1, 'Patch'), openStep(8, 2, 'Test')] as never[];
+    const rowOf = (position: number) => {
+      const row = screen
+        .getByRole('button', { name: `Edit step ${String(position)}` })
+        .closest('li');
+      if (row === null) throw new Error(`no step ${String(position)}`);
+      return row;
+    };
+    const selectBoth = async () => {
+      const user = userEvent.setup();
+      await heading();
+      await user.click(rowOf(1));
+      await user.keyboard('{Shift>}');
+      await user.click(rowOf(2));
+      await user.keyboard('{/Shift}');
+      return within(screen.getByRole('toolbar', { name: 'Selected steps' }));
+    };
+
+    it('sends the selected steps in one request, in list order', async () => {
+      client.sendSteps.mockResolvedValue({ queued: false });
+      renderEditor({ sessions: [runningSession], items: twoSteps });
+      const toolbar = await selectBoth();
+      await userEvent.click(
+        toolbar.getByRole('button', { name: 'Send selected steps to the session' }),
+      );
+      expect(client.sendSteps).toHaveBeenCalledTimes(1);
+      expect(client.sendSteps).toHaveBeenCalledWith(1, [7, 8], 1);
+      expect(await screen.findByText('Sent to the session')).toBeDefined();
+    });
+
+    it('marks each selected step done, one after another in list order', async () => {
+      client.updateItem.mockResolvedValue(view);
+      renderEditor({ items: twoSteps });
+      const toolbar = await selectBoth();
+      await userEvent.click(toolbar.getByRole('button', { name: 'Mark selected steps done' }));
+      await waitFor(() => {
+        expect(client.updateItem).toHaveBeenCalledTimes(2);
+      });
+      expect(client.updateItem.mock.calls).toEqual([
+        [1, 7, { done: true }],
+        [1, 8, { done: true }],
+      ]);
+    });
+
+    it('shows the error of a step that could not be changed', async () => {
+      client.updateItem.mockRejectedValue(new Error('Step not found'));
+      renderEditor({ items: twoSteps });
+      const toolbar = await selectBoth();
+      await userEvent.click(toolbar.getByRole('button', { name: 'Pause selected steps' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('Step not found');
+      expect(client.updateItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves each selected step to the chosen list in list order', async () => {
+      client.moveItemToList.mockResolvedValue(view);
+      renderEditor({
+        lists: [
+          { id: 1, cardId: 1, name: 'Main', position: 1, working: true },
+          { id: 2, cardId: 1, name: 'Bugs', position: 2, working: false },
+        ],
+        items: twoSteps,
+      });
+      const toolbar = await selectBoth();
+      await userEvent.click(
+        toolbar.getByRole('button', { name: 'Move selected steps to another list' }),
+      );
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Bugs' }));
+      await waitFor(() => {
+        expect(client.moveItemToList).toHaveBeenCalledTimes(2);
+      });
+      expect(client.moveItemToList.mock.calls).toEqual([
+        [1, 7, 2],
+        [1, 8, 2],
+      ]);
+    });
+
+    it('deletes the selected steps and brings them all back from one Undo toast', async () => {
+      client.deleteItem.mockResolvedValue({ ...view, sessionNotice: 'none' });
+      client.restoreItem.mockResolvedValue(view);
+      renderEditor({ items: twoSteps });
+      const toolbar = await selectBoth();
+      await userEvent.click(toolbar.getByRole('button', { name: 'Delete selected steps' }));
+      const undo = await screen.findByRole('button', { name: 'Undo delete' });
+      expect(client.deleteItem.mock.calls).toEqual([
+        [1, 7],
+        [1, 8],
+      ]);
+      expect(screen.getAllByRole('button', { name: 'Undo delete' })).toHaveLength(1);
+      expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+        '2 steps deleted',
+      );
+      await userEvent.click(undo);
+      await waitFor(() => {
+        expect(client.restoreItem).toHaveBeenCalledTimes(2);
+      });
+      expect(client.restoreItem.mock.calls).toEqual([
+        [1, 7],
+        [1, 8],
+      ]);
+    });
+
+    it('says when the session was not told about a step deleted with others', async () => {
+      client.deleteItem
+        .mockResolvedValueOnce({ ...view, sessionNotice: 'none' })
+        .mockResolvedValueOnce({ ...view, sessionNotice: 'not-told' });
+      renderEditor({ items: twoSteps });
+      const toolbar = await selectBoth();
+      await userEvent.click(toolbar.getByRole('button', { name: 'Delete selected steps' }));
+      await screen.findByRole('button', { name: 'Undo delete' });
+      expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
+        '2 steps deleted; the session was not told',
+      );
+    });
+  });
 });
 
 describe('CardEditor references', () => {
