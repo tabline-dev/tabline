@@ -20,6 +20,8 @@ export const runningElsewhereMessage = 'This session runs in another terminal';
 
 export const startingMessage = 'Starting…';
 
+export const resumingLabel = 'Resuming…';
+
 export type MoveState = 'idle' | 'moving' | 'failed' | 'unidentified';
 
 export interface SessionControlsProps {
@@ -30,6 +32,37 @@ export interface SessionControlsProps {
   readonly onMove: (sessionId: string) => void;
   readonly disabled?: boolean;
   readonly starting?: boolean;
+  readonly resuming?: boolean;
+}
+
+export interface ResumeButtonProps {
+  readonly label: string;
+  readonly resuming: boolean;
+  readonly disabled: boolean;
+  readonly onResume: () => void;
+  readonly describedBy?: string;
+}
+
+export function ResumeButton({
+  label,
+  resuming,
+  disabled,
+  onResume,
+  describedBy,
+}: ResumeButtonProps) {
+  return (
+    <button
+      type="button"
+      className="resume-button"
+      disabled={disabled || resuming}
+      {...(resuming ? { 'aria-busy': true } : {})}
+      {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
+      onClick={onResume}
+    >
+      {resuming && <span className="indicator indicator-spinner" aria-hidden="true" />}
+      {resuming ? resumingLabel : label}
+    </button>
+  );
 }
 
 export function SessionControls({
@@ -40,6 +73,7 @@ export function SessionControls({
   onMove,
   disabled = false,
   starting = false,
+  resuming = false,
 }: SessionControlsProps) {
   switch (action.kind) {
     case 'open':
@@ -56,15 +90,14 @@ export function SessionControls({
       );
     case 'resume':
       return (
-        <button
-          type="button"
+        <ResumeButton
+          label="Resume"
+          resuming={resuming}
           disabled={disabled}
-          onClick={() => {
+          onResume={() => {
             onStart(action.sessionId);
           }}
-        >
-          Resume
-        </button>
+        />
       );
     case 'resume-here':
       if (move === 'moving') {
@@ -94,16 +127,15 @@ export function SessionControls({
       }
       return (
         <div className="session-controls">
-          <button
-            type="button"
+          <ResumeButton
+            label="Resume here"
+            resuming={resuming}
             disabled={disabled}
-            aria-describedby={resumeHereWarningId}
-            onClick={() => {
+            describedBy={resumeHereWarningId}
+            onResume={() => {
               onStart(action.sessionId);
             }}
-          >
-            Resume here
-          </button>
+          />
           <p id={resumeHereWarningId} className="warning">
             {resumeHereWarning}
           </p>

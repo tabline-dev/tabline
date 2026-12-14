@@ -2641,6 +2641,22 @@ label.setting-text {
   border-right-color: currentColor;
 }
 
+.resume-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resume-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.resume-button .indicator-spinner {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+}
+
 .settings-space-form {
   max-width: 32rem;
 }

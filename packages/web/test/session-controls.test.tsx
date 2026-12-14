@@ -5,12 +5,13 @@ import {
   type MoveState,
   movingMessage,
   resumeHereWarning,
+  resumingLabel,
   SessionControls,
   workingElsewhereMessage,
 } from '../src/components/SessionControls.tsx';
 import type { TerminalAction } from '../src/terminal-action.ts';
 
-function setup(action: TerminalAction, move: MoveState = 'failed') {
+function setup(action: TerminalAction, move: MoveState = 'failed', resuming = false) {
   const onOpen = vi.fn();
   const onStart = vi.fn();
   const onMove = vi.fn();
@@ -21,6 +22,8 @@ function setup(action: TerminalAction, move: MoveState = 'failed') {
       onOpen={onOpen}
       onStart={onStart}
       onMove={onMove}
+      disabled={resuming}
+      resuming={resuming}
     />,
   );
   return { onOpen, onStart, onMove };
@@ -87,5 +90,34 @@ describe('SessionControls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move here' }));
     expect(onMove).toHaveBeenCalledWith('s3');
     expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
+  });
+
+  it('shows Resuming… with a spinner on a disabled, busy Resume while the resume is in flight', () => {
+    setup({ kind: 'resume', sessionId: 's2' }, 'idle', true);
+    const button = screen.getByRole('button', { name: resumingLabel });
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.querySelector('.indicator-spinner')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull();
+  });
+
+  it('shows Resuming… on Resume here while the resume is in flight', () => {
+    setup({ kind: 'resume-here', sessionId: 's3', busy: null }, 'unidentified', true);
+    const button = screen.getByRole('button', { name: resumingLabel });
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Resume here' })).toBeNull();
+  });
+
+  it('keeps Resume plain while no resume is in flight', () => {
+    setup({ kind: 'resume', sessionId: 's2' }, 'idle');
+    const button = screen.getByRole('button', { name: 'Resume' });
+    expect(button.hasAttribute('aria-busy')).toBe(false);
+    expect(button.querySelector('.indicator-spinner')).toBeNull();
+  });
+
+  it('never marks Move here or Open terminal busy', () => {
+    setup({ kind: 'resume-here', sessionId: 's3', busy: null }, 'idle', true);
+    expect(screen.getByRole('button', { name: 'Move here' }).hasAttribute('aria-busy')).toBe(false);
   });
 });

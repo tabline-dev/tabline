@@ -7,6 +7,7 @@ import {
   askingElsewhereMessage,
   movingMessage,
   resumeHereWarning,
+  resumingLabel,
   runningElsewhereMessage,
   startingMessage,
   workingElsewhereMessage,
@@ -497,6 +498,43 @@ describe('TerminalPane', () => {
       expect(terminalMounts.sources).toEqual([{ sessionId: 's1' }]);
     });
     expect(startSession).toHaveBeenCalledWith(1, 's1');
+  });
+
+  it('shows Resuming… on the pressed Resume while the request is pending and Resume again when it fails', async () => {
+    const resuming = Promise.withResolvers<never>();
+    startSession.mockReturnValue(resuming.promise);
+    renderPane([session({ state: 'ended' })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    const busy = await screen.findByRole('button', { name: resumingLabel });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      resuming.reject(new Error('tmux is not installed'));
+      await Promise.resolve();
+    });
+    const again = await screen.findByRole('button', { name: 'Resume' });
+    expect(again.hasAttribute('aria-busy')).toBe(false);
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('alert').textContent).toBe('tmux is not installed');
+  });
+
+  it('shows Resuming… on the Resume of a session that ended in the open terminal while it resumes', async () => {
+    const resuming = Promise.withResolvers<never>();
+    startSession.mockReturnValue(resuming.promise);
+    const update = renderPane([session()]);
+    await screen.findByTestId('terminal-view');
+    update([session({ state: 'ended' })]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Resume' }));
+    const busy = await screen.findByRole('button', { name: resumingLabel });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      resuming.reject(new Error('tmux is not installed'));
+      await Promise.resolve();
+    });
+    expect((await screen.findByRole('button', { name: 'Resume' })).hasAttribute('aria-busy')).toBe(
+      false,
+    );
   });
 
   it('keeps the launched terminal once its session shows up', async () => {

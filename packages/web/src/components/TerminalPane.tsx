@@ -39,7 +39,7 @@ import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.t
 import { CopiesWarning } from './CopiesWarning.tsx';
 import { LaunchProgress } from './LaunchProgress.tsx';
 import { PausedSessionNotice } from './PausedSessionNotice.tsx';
-import { type MoveState, SessionControls } from './SessionControls.tsx';
+import { type MoveState, ResumeButton, SessionControls } from './SessionControls.tsx';
 import { StoppedProcessNotice } from './StoppedProcessNotice.tsx';
 
 export const endedSessionMessage = 'The session ended';
@@ -217,6 +217,7 @@ export function TerminalPane({
           move={moveState}
           disabled={launch.pending || move.pending || terminal.launching}
           starting={action.kind === 'start' && (launch.pending || terminal.launching)}
+          resuming={action.kind !== 'start' && launch.pending}
           onOpen={(sessionId) => {
             setFocusOnAttach(true);
             dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
@@ -227,15 +228,14 @@ export function TerminalPane({
       ) : (
         <div className="session-controls">
           <p>{endedSessionMessage}</p>
-          <button
-            type="button"
-            disabled={launch.pending || move.pending}
-            onClick={() => {
+          <ResumeButton
+            label="Resume"
+            resuming={launch.pending}
+            disabled={move.pending}
+            onResume={() => {
               startHere(endedSessionId);
             }}
-          >
-            Resume
-          </button>
+          />
         </div>
       )}
     </>
