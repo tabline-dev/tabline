@@ -176,11 +176,17 @@ interface TelegramOfLaunch {
   readonly telegramNotice?: string;
 }
 
+interface TelegramOfResume extends TelegramOfLaunch {
+  readonly chatOpened: Promise<void>;
+}
+
+const chatAlreadyOpen: Promise<void> = Promise.resolve();
+
 async function telegramOfResume(
   context: RouteContext,
   session: Session,
   cardId: number | null,
-): Promise<TelegramOfLaunch> {
+): Promise<TelegramOfResume> {
   const storedArgs = session.claudeArgs ?? [];
   const stateDir = context.bots.stateDirOfSession(session.id);
   const channelAtLaunch = hasTelegramChannelAtLaunch(context, session.id, storedArgs);
@@ -188,22 +194,26 @@ async function telegramOfResume(
     return {
       claudeArgs: channelAtLaunch ? storedArgs : withTelegramChannel(storedArgs),
       telegramStateDir: stateDir,
+      chatOpened: chatAlreadyOpen,
     };
   }
   if (channelAtLaunch || telegramDeclined(context.db, session.id)) {
-    return { claudeArgs: storedArgs };
+    return { claudeArgs: storedArgs, chatOpened: chatAlreadyOpen };
   }
   const giving = await context.bots.giveToSession(
     session.id,
     botDisplayNameOfSession(context.db, session, cardId),
   );
-  if (giving.kind === 'failed') return { claudeArgs: storedArgs, telegramNotice: giving.notice };
-  if (giving.kind === 'none') return { claudeArgs: storedArgs };
+  if (giving.kind === 'failed') {
+    return { claudeArgs: storedArgs, telegramNotice: giving.notice, chatOpened: chatAlreadyOpen };
+  }
+  if (giving.kind === 'none') return { claudeArgs: storedArgs, chatOpened: chatAlreadyOpen };
   const claudeArgs = withTelegramChannel(storedArgs);
   replaceClaudeArgs(context.db, session.id, claudeArgs);
   return {
     claudeArgs,
     telegramStateDir: giving.stateDir,
+    chatOpened: giving.chatOpened,
     ...(giving.notice === undefined ? {} : { telegramNotice: giving.notice }),
   };
 }
@@ -240,7 +250,7 @@ async function launchResumed(
     claudePid: pane?.pid ?? session.claudePid,
   });
   recordRunStart(context.db, session.id);
-  greetFromBotOfSession(context, session, cardId, folder);
+  greetFromBotOfSession(context, session, cardId, folder, telegram.chatOpened);
   return created({ target: name, sessionId: session.id, ...noticeOf(telegram) });
 }
 
@@ -249,14 +259,19 @@ function greetFromBotOfSession(
   session: Session,
   cardId: number | null,
   folder: string,
+  chatOpened: Promise<void>,
 ): void {
   const bot = telegramBotOfSession(context.db, session.id);
   if (bot === null) return;
-  context.greetings.greet(bot, {
-    sessionName: botDisplayNameOfSession(context.db, session, cardId),
-    folder,
-    card: cardId === null ? null : { id: cardId, title: getCard(context.db, cardId).title },
-  });
+  context.greetings.greetOnceChatOpens(
+    bot,
+    {
+      sessionName: botDisplayNameOfSession(context.db, session, cardId),
+      folder,
+      card: cardId === null ? null : { id: cardId, title: getCard(context.db, cardId).title },
+    },
+    chatOpened,
+  );
 }
 
 async function closeDeadPaneOf(context: RouteContext, session: Session): Promise<void> {

@@ -76,3 +76,38 @@ describe('greeting from a bot whose chat the user never opened', () => {
     expect(telegramBotGreeted(db, bot.id)).toBe(false);
   });
 });
+
+describe('greeting once the chat of the bot opens', () => {
+  it('says the bot is ready only after its chat has opened', async () => {
+    const home = tempFolder('trk-greeting-');
+    const db = openDatabase(databasePath(home));
+    onTestFinished(() => {
+      db.close();
+    });
+    const bot = addTelegramBot(db, {
+      telegramBotId: '7000000001',
+      username: 'trk_00000001_bot',
+      token: `7000000001:${'A'.repeat(35)}`,
+    });
+    writeBotFolder(home, bot, '777000123');
+    const botApi = fakeBotApi();
+    const greeter = createBotGreeter({
+      db,
+      home,
+      userHome: '/home/ada',
+      botApi: () => botApi,
+      logFailure: () => undefined,
+    });
+    const chatOpening = Promise.withResolvers<undefined>();
+    greeter.greetOnceChatOpens(
+      bot,
+      { sessionName: 'app', folder: '/work/app', card: null },
+      chatOpening.promise,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(botApi.events).toEqual([]);
+    chatOpening.resolve(undefined);
+    await waitFor(() => telegramBotGreeted(db, bot.id));
+    expect(botApi.events).toEqual(['sendMessage 777000123']);
+  });
+});

@@ -16,6 +16,11 @@ export interface SessionGreeting {
 
 export interface BotGreeter {
   readonly greet: (bot: TelegramBot, greeting: SessionGreeting) => void;
+  readonly greetOnceChatOpens: (
+    bot: TelegramBot,
+    greeting: SessionGreeting,
+    chatOpened: Promise<void>,
+  ) => void;
 }
 
 export interface BotGreeterOptions {
@@ -86,16 +91,25 @@ export function createBotGreeter(options: BotGreeterOptions): BotGreeter {
     markTelegramBotGreeted(db, bot.id);
   };
 
+  const greet = (bot: TelegramBot, session: SessionGreeting) => {
+    if (greeting.has(bot.id) || telegramBotGreeted(db, bot.id)) return;
+    if (unopenedChats.has(bot.id) && !telegramBotChatOpened(db, bot.id)) return;
+    greeting.add(bot.id);
+    void sendGreeting(bot, greetingText(session, options.userHome))
+      .catch(options.logFailure)
+      .finally(() => {
+        greeting.delete(bot.id);
+      });
+  };
+
   return {
-    greet: (bot, session) => {
-      if (greeting.has(bot.id) || telegramBotGreeted(db, bot.id)) return;
-      if (unopenedChats.has(bot.id) && !telegramBotChatOpened(db, bot.id)) return;
-      greeting.add(bot.id);
-      void sendGreeting(bot, greetingText(session, options.userHome))
-        .catch(options.logFailure)
-        .finally(() => {
-          greeting.delete(bot.id);
-        });
+    greet,
+    greetOnceChatOpens: (bot, session, chatOpened) => {
+      void chatOpened
+        .then(() => {
+          greet(bot, session);
+        })
+        .catch(options.logFailure);
     },
   };
 }

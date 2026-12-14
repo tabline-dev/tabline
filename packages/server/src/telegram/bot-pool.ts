@@ -95,6 +95,7 @@ export type BotGiving =
       readonly kind: 'given';
       readonly bot: TelegramBot;
       readonly stateDir: string;
+      readonly chatOpened: Promise<void>;
       readonly notice?: string;
     }
   | { readonly kind: 'none' }
@@ -148,6 +149,8 @@ type FoundBot =
     }
   | { readonly kind: 'missing'; readonly reason: string; readonly reclaimable: boolean };
 
+type ChatOpening = 'before-giving' | 'after-giving';
+
 type Waited<T> =
   | { readonly kind: 'done'; readonly value: T }
   | { readonly kind: 'failed'; readonly error: unknown }
@@ -179,6 +182,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
   let limitBlock: CreationBlock | null = null;
   let spareCheck: Promise<void> = Promise.resolve();
   let reclaiming: Promise<unknown> = Promise.resolve();
+  const afterGiving = new Set<Promise<void>>();
   let closed = false;
 
   const startNext = () => {
@@ -390,11 +394,29 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     }
   };
 
+  const runAfterGiving = (work: Promise<void>) => {
+    const running = work.catch(options.logFailure).finally(() => {
+      afterGiving.delete(running);
+    });
+    afterGiving.add(running);
+  };
+
+  const finishGiving = async (bot: TelegramBot, name: string, named: boolean) => {
+    if (!named && !profile.isNamed(bot, name)) await rename(bot, name);
+    profile.onGiven(bot);
+    keepSpare();
+  };
+
+  const allAfterGiving = async () => {
+    while (afterGiving.size > 0) await Promise.all(afterGiving);
+  };
+
   const give = async (
     claim: (bot: TelegramBot) => void,
     displayName: string,
     reportAnyStage: BotStageReport,
     requesterSessionId: string | null,
+    chatOpening: ChatOpening,
   ): Promise<BotGiving> => {
     const reportStage = reportingEachStageOnce(reportAnyStage);
     const account = options.account();
@@ -415,15 +437,22 @@ export function createBotPool(options: BotPoolOptions): BotPool {
       bot = reclaimed.bot;
       notice = `Took @${bot.username} from «${reclaimed.holderName}» (card done)`;
     }
-    if (!telegramBotChatOpened(db, bot.id)) reportStage('bot-chat');
-    await openChat(bot);
-    const stateDir = writeBotFolder(home, bot, account.userId);
-    if (!named && !profile.isNamed(bot, name)) await rename(bot, name);
-    profile.onGiven(bot);
-    keepSpare();
+    let chatOpened: Promise<void>;
+    let stateDir: string;
+    if (chatOpening === 'after-giving') {
+      stateDir = writeBotFolder(home, bot, account.userId);
+      chatOpened = openChat(bot);
+      runAfterGiving(chatOpened.then(() => finishGiving(bot, name, named)));
+    } else {
+      if (!telegramBotChatOpened(db, bot.id)) reportStage('bot-chat');
+      await openChat(bot);
+      chatOpened = Promise.resolve();
+      stateDir = writeBotFolder(home, bot, account.userId);
+      await finishGiving(bot, name, named);
+    }
     return notice === null
-      ? { kind: 'given', bot, stateDir }
-      : { kind: 'given', bot, stateDir, notice };
+      ? { kind: 'given', bot, stateDir, chatOpened }
+      : { kind: 'given', bot, stateDir, chatOpened, notice };
   };
 
   return {
@@ -435,6 +464,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
         displayName,
         reportStage,
         null,
+        'before-giving',
       ),
     giveToSession: (sessionId, displayName) =>
       give(
@@ -444,6 +474,7 @@ export function createBotPool(options: BotPoolOptions): BotPool {
         displayName,
         ignoreStage,
         sessionId,
+        'after-giving',
       ),
     cancelReservation: (bot) => {
       cancelTelegramBotReservation(db, bot.id);
@@ -463,13 +494,16 @@ export function createBotPool(options: BotPoolOptions): BotPool {
     },
     keepSpare,
     settled: async () => {
+      await allAfterGiving();
       await spareCheck;
       while (markDrained !== null) await drained;
     },
     close: async () => {
       closed = true;
       await waitWithin(
-        spareCheck.then(() => drained),
+        allAfterGiving()
+          .then(() => spareCheck)
+          .then(() => drained),
         closeWaitMs,
       );
     },

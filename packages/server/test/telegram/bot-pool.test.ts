@@ -567,22 +567,95 @@ describe('opening the chats of bots', () => {
     expect(opened[0]).toBe(bot.username);
   });
 
-  it('opens the chat of a stored bot before it is given to a session', async () => {
+  it('opens the chat of a stored bot once the bot is bound to the session', async () => {
     const opened: string[] = [];
-    let openedBeforeGiven = false;
+    let boundWhenOpened = false;
     const { pool, db, botFather } = poolWith({
       openChat: (bot) => {
         opened.push(bot.username);
-        openedBeforeGiven = telegramBotOfSession(db, sessionId) !== null;
+        boundWhenOpened = telegramBotOfSession(db, sessionId) !== null;
         return Promise.resolve();
       },
     });
     const stored = storedBot(db, botFather, 'trk_00000001_bot');
-    const giving = pool.giveToSession(sessionId, 'tracker');
-    const { bot } = given(await giving);
+    const { bot } = given(await pool.giveToSession(sessionId, 'tracker'));
+    await pool.settled();
     expect(bot.id).toBe(stored.id);
     expect(opened).toEqual(['trk_00000001_bot']);
-    expect(openedBeforeGiven).toBe(true);
+    expect(boundWhenOpened).toBe(true);
+  });
+
+  it('gives a bot to a session without waiting for its chat to open', async () => {
+    const opening = Promise.withResolvers<undefined>();
+    const { pool, db, botFather } = poolWith({ openChat: () => opening.promise });
+    const stored = storedBot(db, botFather, 'trk_00000001_bot');
+    const giving = await pool.giveToSession(sessionId, 'tracker');
+    expect(giving).toMatchObject({ kind: 'given', bot: { id: stored.id } });
+    expect(existsSync(join(given(giving).stateDir, '.env'))).toBe(true);
+    opening.resolve(undefined);
+    await pool.settled();
+  });
+
+  it('gives a bot to a session without waiting for BotFather to rename it', async () => {
+    const renaming = Promise.withResolvers<undefined>();
+    const { pool, db, botFather } = poolWith({}, (fake) => ({
+      ...fake,
+      setName: async (username, name) => {
+        await renaming.promise;
+        await fake.setName(username, name);
+      },
+    }));
+    storedBot(db, botFather, 'trk_00000001_bot');
+    const giving = await pool.giveToSession(sessionId, 'tracker');
+    expect(giving.kind).toBe('given');
+    expect(botFather.bots.get('trk_00000001_bot')?.name).toBe('Old name');
+    renaming.resolve(undefined);
+    await pool.settled();
+    expect(botFather.bots.get('trk_00000001_bot')?.name).toBe('tracker');
+  });
+
+  it('tells the session when the chat of its bot has opened', async () => {
+    const opening = Promise.withResolvers<undefined>();
+    const { pool, db, botFather } = poolWith({ openChat: () => opening.promise });
+    storedBot(db, botFather, 'trk_00000001_bot');
+    const giving = await pool.giveToSession(sessionId, 'tracker');
+    if (giving.kind !== 'given') throw new Error('no bot');
+    let chatOpened = false;
+    void giving.chatOpened.then(() => {
+      chatOpened = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(chatOpened).toBe(false);
+    opening.resolve(undefined);
+    await waitFor(() => chatOpened);
+  });
+
+  it('waits for the chat of a bot given to a session before it is settled', async () => {
+    const opening = Promise.withResolvers<undefined>();
+    let opened = false;
+    const { pool, db, botFather } = poolWith({
+      openChat: async () => {
+        await opening.promise;
+        opened = true;
+      },
+    });
+    storedBot(db, botFather, 'trk_00000001_bot');
+    given(await pool.giveToSession(sessionId, 'tracker'));
+    const settling = pool.settled();
+    opening.resolve(undefined);
+    await settling;
+    expect(opened).toBe(true);
+  });
+
+  it('gives a bot to a session and logs the failure when opening its chat fails', async () => {
+    const { pool, db, botFather, logged } = poolWith({
+      openChat: () => Promise.reject(new Error('Telegram is away')),
+    });
+    const stored = storedBot(db, botFather, 'trk_00000001_bot');
+    const { bot } = given(await pool.giveToSession(sessionId, 'tracker'));
+    await pool.settled();
+    expect(bot.id).toBe(stored.id);
+    expect(logged).toContainEqual(new Error('Telegram is away'));
   });
 
   it('never presses Start in a spare bot, only in the one a launch takes', async () => {

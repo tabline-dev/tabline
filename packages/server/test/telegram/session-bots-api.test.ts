@@ -312,6 +312,34 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     ]);
   });
 
+  it('starts a resumed session before the chat of its new bot opens and greets only after its /start', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, []);
+    const startedBots: string[] = [];
+    board.telegram.world.onStartBot = (username) => {
+      board.botApi.events.push(`startBot ${username}`);
+      startedBots.push(username);
+    };
+    const response = await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(response.status).toBe(201);
+    await board.launchSeen();
+    await waitFor(() => startedBots.length === 1);
+    expect(board.sent).toEqual([]);
+    const bot = telegramBotOfSession(board.server.seed, sessionId);
+    board.botApi.queueUpdate(bot?.token ?? '', '/start board');
+    await waitFor(() => board.sent.length === 1);
+    const { events } = board.botApi;
+    const started = events.indexOf(`startBot ${bot?.username ?? ''}`);
+    const confirmed = events.findIndex(
+      (event, index) => index > started && event.startsWith('getUpdates 1'),
+    );
+    expect(started).toBeGreaterThanOrEqual(0);
+    expect(confirmed).toBeGreaterThan(started);
+    expect(events.indexOf(`sendMessage ${userId}`)).toBeGreaterThan(confirmed);
+  });
+
   it('stays quiet when a session resumes with the bot that already said it is ready', async () => {
     const board = await boardWithBots();
     sessionOnCard(board, ['--channels', telegramChannel]);
