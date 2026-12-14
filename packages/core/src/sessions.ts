@@ -242,10 +242,12 @@ const minuteOf = (time: string) => `substr(${time}, 1, 16)`;
 
 const toolActivityChangesSession = `id = ?1 AND state NOT IN ('paused', 'ended')
   AND (state != 'asking' OR ?2)
+  AND (state NOT IN ('done', 'idle') OR NOT ?3)
   AND (state != 'working' OR ${minuteOf('last_activity_at')} != ${minuteOf(nowSql)})`;
 
 export interface ToolActivity {
   readonly endsAsking: boolean;
+  readonly fromSubagent: boolean;
 }
 
 export function recordToolActivity(
@@ -254,14 +256,15 @@ export function recordToolActivity(
   activity: ToolActivity,
 ): void {
   const endsAsking = activity.endsAsking ? 1 : 0;
+  const fromSubagent = activity.fromSubagent ? 1 : 0;
   const due = db
     .prepare(`SELECT 1 FROM session WHERE ${toolActivityChangesSession}`)
-    .get(sessionId, endsAsking);
+    .get(sessionId, endsAsking, fromSubagent);
   if (due === undefined) return;
   db.prepare(
     `UPDATE session SET state = 'working', asking_message = NULL, last_activity_at = ${nowSql}
      WHERE ${toolActivityChangesSession}`,
-  ).run(sessionId, endsAsking);
+  ).run(sessionId, endsAsking, fromSubagent);
 }
 
 export function pauseSession(

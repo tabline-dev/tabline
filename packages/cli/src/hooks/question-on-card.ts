@@ -101,7 +101,10 @@ export async function askOnTheCard(input: HookInput, db: DatabaseSync, io: Io): 
   const home = trackerHome(io.env);
   const pending = pendingQuestionOf(input, db, home);
   if (pending === null) {
-    recordToolActivity(db, input.sessionId, { endsAsking: false });
+    recordToolActivity(db, input.sessionId, {
+      endsAsking: false,
+      fromSubagent: input.agentId !== null,
+    });
     return;
   }
   await abortedOnHangup(async (hungUp) => {

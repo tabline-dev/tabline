@@ -180,7 +180,10 @@ export async function handleHook(
     case 'post-tool-use-failure':
     case 'permission-denied':
       if (input.toolUseId !== null) settleQuestionOfToolUse(db, input.toolUseId);
-      recordToolActivity(db, input.sessionId, { endsAsking: input.agentId === null });
+      recordToolActivity(db, input.sessionId, {
+        endsAsking: input.agentId === null,
+        fromSubagent: input.agentId !== null,
+      });
       if (event === 'post-tool-use') recordWrittenFile(input, db, io.env);
       if (input.toolName === shellTool) {
         const startedAtMs = shellRunStartOf(input, db);
@@ -305,7 +308,10 @@ function recordShellWrittenFiles(
 function startTool(input: HookInput, db: DatabaseSync, io: Io): void {
   const abandonedQuestion = input.agentId === null && settleQuestionsOfSession(db, input.sessionId);
   if (deniedWhilePaused(input, db, io)) return;
-  recordToolActivity(db, input.sessionId, { endsAsking: abandonedQuestion });
+  recordToolActivity(db, input.sessionId, {
+    endsAsking: abandonedQuestion,
+    fromSubagent: input.agentId !== null,
+  });
   if (input.toolName === shellTool) {
     recordToolRunStart(db, input.sessionId, shellRunKeyOf(input), Date.now());
   }

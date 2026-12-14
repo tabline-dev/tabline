@@ -107,4 +107,21 @@ describe('session state hooks', () => {
     });
     expect(sessionIn(sandbox, 's1').state).toBe('working');
   });
+
+  it('stays done when an internal agent uses a tool after the turn ended', () => {
+    const sandbox = createSandbox();
+    const internalAgent = { overrides: { agent_id: 'a1b2c3d4' } };
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1', internalAgent);
+    expect(sessionIn(sandbox, 's1').state).toBe('done');
+  });
+
+  it('works again when the main agent uses a tool after the turn ended', () => {
+    const sandbox = createSandbox();
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    expect(sessionIn(sandbox, 's1').state).toBe('working');
+  });
 });

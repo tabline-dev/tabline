@@ -301,17 +301,40 @@ describe('tool activity', () => {
       recordSession(db, sighting());
       setSessionState(db, 's1', state);
       db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
-      recordToolActivity(db, 's1', { endsAsking: false });
+      recordToolActivity(db, 's1', { endsAsking: false, fromSubagent: false });
       expect(getSession(db, 's1').state).toBe('working');
       expect(lastActivityAt(db)).not.toBe(longAgo);
     },
   );
 
+  it.each(['done', 'idle'] as const)(
+    'leaves a %s session alone when only a subagent uses a tool after the turn ended',
+    (state) => {
+      const { db, sighting } = setup();
+      recordSession(db, sighting());
+      setSessionState(db, 's1', state);
+      db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
+      recordToolActivity(db, 's1', { endsAsking: false, fromSubagent: true });
+      expect(getSession(db, 's1').state).toBe(state);
+      expect(lastActivityAt(db)).toBe(longAgo);
+    },
+  );
+
+  it('refreshes a working session from subagent tool activity', () => {
+    const { db, sighting } = setup();
+    recordSession(db, sighting());
+    setSessionState(db, 's1', 'working');
+    db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
+    recordToolActivity(db, 's1', { endsAsking: false, fromSubagent: true });
+    expect(getSession(db, 's1').state).toBe('working');
+    expect(lastActivityAt(db)).not.toBe(longAgo);
+  });
+
   it('keeps a session asking when the tool activity cannot have answered the question', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     recordQuestion(db, 's1', 'Claude needs your permission to use Bash');
-    recordToolActivity(db, 's1', { endsAsking: false });
+    recordToolActivity(db, 's1', { endsAsking: false, fromSubagent: false });
     expect(getSession(db, 's1')).toMatchObject({
       state: 'asking',
       askingMessage: 'Claude needs your permission to use Bash',
@@ -322,7 +345,7 @@ describe('tool activity', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     recordQuestion(db, 's1', 'Claude needs your permission to use Bash');
-    recordToolActivity(db, 's1', { endsAsking: true });
+    recordToolActivity(db, 's1', { endsAsking: true, fromSubagent: false });
     expect(getSession(db, 's1')).toMatchObject({ state: 'working', askingMessage: null });
   });
 
@@ -330,7 +353,7 @@ describe('tool activity', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     setSessionState(db, 's1', 'ended');
-    recordToolActivity(db, 's1', { endsAsking: true });
+    recordToolActivity(db, 's1', { endsAsking: true, fromSubagent: false });
     expect(getSession(db, 's1').state).toBe('ended');
   });
 
@@ -339,7 +362,7 @@ describe('tool activity', () => {
     recordSession(db, sighting());
     setSessionState(db, 's1', 'working');
     db.prepare("UPDATE session SET last_activity_at = ? WHERE id = 's1'").run(longAgo);
-    recordToolActivity(db, 's1', { endsAsking: false });
+    recordToolActivity(db, 's1', { endsAsking: false, fromSubagent: false });
     expect(lastActivityAt(db)).not.toBe(longAgo);
   });
 
@@ -352,7 +375,7 @@ describe('tool activity', () => {
     const before = lastActivityAt(db);
     const totalChanges = () => db.prepare('SELECT total_changes() AS n').get()?.['n'];
     const changesBefore = totalChanges();
-    recordToolActivity(db, 's1', { endsAsking: true });
+    recordToolActivity(db, 's1', { endsAsking: true, fromSubagent: false });
     expect(totalChanges()).toBe(changesBefore);
     expect(lastActivityAt(db)).toBe(before);
   });
@@ -361,7 +384,7 @@ describe('tool activity', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     pauseSession(db, 's1', 'usage', '2030-01-01T00:00:00.000Z');
-    recordToolActivity(db, 's1', { endsAsking: true });
+    recordToolActivity(db, 's1', { endsAsking: true, fromSubagent: false });
     expect(getSession(db, 's1')).toMatchObject({
       state: 'paused',
       pauseReason: 'usage',
@@ -371,7 +394,7 @@ describe('tool activity', () => {
 
   it('records nothing for a session it has never seen', () => {
     const db = tempDatabase();
-    recordToolActivity(db, 'ghost', { endsAsking: true });
+    recordToolActivity(db, 'ghost', { endsAsking: true, fromSubagent: false });
     expect(db.prepare('SELECT count(*) AS n FROM session').get()?.['n']).toBe(0);
   });
 });
