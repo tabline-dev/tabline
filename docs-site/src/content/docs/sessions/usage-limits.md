@@ -6,7 +6,7 @@ description: How the board reads Claude usage and pauses sessions at a threshold
 
 Claude Code reports the plan's usage only to its status line command, so `trk statusline` is that command (installed in [step 3 of the setup](/getting-started/new-machine/)). It prints `5h 23% · 7d 41%` for the 5-hour and 7-day windows, plus `· paused` when the session is paused, and records the latest usage for the board.
 
-On a desktop the status bar shows the same numbers; click them to see both windows as bars with their reset times. On a phone the status bar has no room for them, so the Sessions view shows the same line at its top; tap it to see the bars. Usage older than ten minutes is shown muted, "as of" the time it was seen. Usage appears only for subscription plans and after the first reply of a session.
+On a desktop the status bar shows the same numbers; click them to see both windows as bars with their reset times. On a phone the board does not show usage yet. Usage older than ten minutes is shown muted, "as of" the time it was seen. Usage appears only for subscription plans and after the first reply of a session.
 
 ## Pausing at a threshold
 
