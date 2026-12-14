@@ -7,6 +7,7 @@ import {
   telegramBotChatOpened,
 } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
+import { BotApiRefused } from '../../src/telegram/bot-api.ts';
 import {
   type BotChatOptions,
   createBotChatOpener,
@@ -151,6 +152,25 @@ describe('opening the chat of a bot', () => {
     const messages = messagesOf(logged);
     expect(messages).toEqual([
       '@trk_00000001_bot could not confirm its /start in Telegram: fetch failed for /bot<token>/getUpdates',
+    ]);
+  });
+
+  it('gives way quietly when the Telegram channel of the session starts reading the updates of the bot', async () => {
+    const { db, bot, botApi, logged, open } = chatSetup();
+    botApi.updatesFailure = new BotApiRefused(
+      'Conflict: terminated by other getUpdates request; make sure that only one bot instance is running',
+    );
+    await open(bot);
+    expect(telegramBotChatOpened(db, bot.id)).toBe(true);
+    expect(logged).toEqual([]);
+  });
+
+  it('still logs a refusal of the updates that is not a conflict with another reader', async () => {
+    const { bot, botApi, logged, open } = chatSetup();
+    botApi.updatesFailure = new BotApiRefused('Unauthorized');
+    await open(bot);
+    expect(messagesOf(logged)).toEqual([
+      '@trk_00000001_bot could not confirm its /start in Telegram: Unauthorized',
     ]);
   });
 

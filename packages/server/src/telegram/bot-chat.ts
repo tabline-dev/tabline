@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { markTelegramBotChatOpened, type TelegramBot, telegramBotChatOpened } from '@tracker/core';
-import { type BotApi, type BotUpdate, withoutToken } from './bot-api.ts';
+import { type BotApi, BotApiRefused, type BotUpdate, withoutToken } from './bot-api.ts';
 
 export const boardStartParam = 'board';
 const unconfirmedPollPauseMs = 1000;
@@ -74,6 +74,7 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
         `no /start arrived within ${String(waits.updatesMs)} ms`,
       );
     } catch (error) {
+      if (isAnotherUpdatesReader(error)) return;
       logFailureOf(bot, 'could not confirm its /start in Telegram', error);
     }
   };
@@ -88,6 +89,10 @@ export function createBotChatOpener(options: BotChatOptions): BotChatOpener {
     opening.set(bot.id, started);
     return started;
   };
+}
+
+function isAnotherUpdatesReader(error: unknown): boolean {
+  return error instanceof BotApiRefused && error.message.startsWith('Conflict:');
 }
 
 function isStartCommand(update: BotUpdate): boolean {
