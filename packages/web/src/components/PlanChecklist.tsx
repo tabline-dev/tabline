@@ -60,7 +60,7 @@ const noQueueMarks: ReadonlyMap<number, StepQueueMark> = new Map();
 const queueMarkTitles: Readonly<Record<StepQueueMark['kind'], string>> = {
   queued: 'Sent to the session, waiting for its turn',
   'up-next': 'Auto-send will hand this to the session when it is free',
-  'not-taken': 'Sent to the session, which finished without taking it; send it again',
+  'not-taken': 'Sent to the session, which finished without taking it. Click to clear the mark',
 };
 
 function queueMarkLabel(mark: StepQueueMark): string {
@@ -95,10 +95,12 @@ function StepMark({
   item,
   queueMark,
   now,
+  onClearSend,
 }: {
   readonly item: PlanItem;
   readonly queueMark: StepQueueMark | undefined;
   readonly now: number;
+  readonly onClearSend: () => void;
 }) {
   const pausedByHand = isPausedByHand(item);
   return (
@@ -123,7 +125,19 @@ function StepMark({
           <QueueGlyph kind="paused" />
         </span>
       )}
-      {!pausedByHand && queueMark !== undefined && (
+      {!pausedByHand && queueMark?.kind === 'not-taken' && (
+        <button
+          type="button"
+          className="step-mark-label step-mark-clear"
+          data-queue={queueMark.kind}
+          aria-label={`${queueMarkLabel(queueMark)}, clear the mark`}
+          title={queueMarkTitles[queueMark.kind]}
+          onClick={onClearSend}
+        >
+          <QueueGlyph kind={queueMark.kind} />
+        </button>
+      )}
+      {!pausedByHand && queueMark !== undefined && queueMark.kind !== 'not-taken' && (
         <span
           className="step-mark-label"
           data-queue={queueMark.kind}
@@ -669,7 +683,14 @@ export function PlanChecklist({
               </div>
               <SessionRewordMark item={item} />
               {!touch && tools}
-              <StepMark item={item} queueMark={queueMarks.get(item.id)} now={now} />
+              <StepMark
+                item={item}
+                queueMark={queueMarks.get(item.id)}
+                now={now}
+                onClearSend={() => {
+                  onSetStatus(item.id, 'waiting');
+                }}
+              />
               {item.done && <JustDoneHighlight stepId={item.id} highlights={highlights} />}
               <AttachmentList attachments={item.attachments} className="step-attachments" />
               {askedStepId === item.id && (

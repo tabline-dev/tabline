@@ -2812,6 +2812,18 @@ button.status-item:hover {
   --tone: var(--paused);
 }
 
+.step-mark-clear {
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+}
+
+.step-mark-clear:hover,
+.step-mark-clear:focus-visible {
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+}
+
 .step-edited {
   display: flex;
   align-items: center;

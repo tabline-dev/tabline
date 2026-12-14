@@ -271,6 +271,14 @@ describe('queue marks on a card', () => {
     expect(viewMarks(db, card.id)[1]).toEqual({ kind: 'queued', place: 1 });
   });
 
+  it('forgets the send of a waiting step set to waiting again', () => {
+    const { db, card } = cardWithSession();
+    const patch = idsOf(db, card.id)[1] ?? 0;
+    markStepsSent(db, card.id, [patch]);
+    setStepStatus(db, card.id, patch, 'waiting', 'user');
+    expect(viewMarks(db, card.id)[1]).toBeNull();
+  });
+
   it('keeps the send of a paused step and queues it again once resumed', () => {
     const { db, card } = cardWithSession();
     const patch = idsOf(db, card.id)[1] ?? 0;

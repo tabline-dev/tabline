@@ -179,7 +179,8 @@ export function startPlanItem(
 }
 
 const openStatusChanges: Readonly<Record<Exclude<SettableStepStatus, 'done'>, string>> = {
-  waiting: 'started_at = NULL, paused_at = NULL',
+  waiting: `started_at = NULL, paused_at = NULL,
+    sent_at = CASE WHEN paused_at IS NULL THEN NULL ELSE sent_at END`,
   'in-progress': `started_at = coalesce(started_at, ${nowSql}),
     taken_at = CASE WHEN started_at IS NULL THEN ${nowSql} ELSE taken_at END, paused_at = NULL, awaiting_send = 0`,
   paused: `paused_at = coalesce(paused_at, ${nowSql})`,

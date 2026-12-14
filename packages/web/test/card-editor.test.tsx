@@ -645,7 +645,7 @@ describe('CardEditor', () => {
         items: [step(7, 1, 'Patch', { sentAt: '2026-11-27T10:03:00.000Z' })] as never[],
       });
       await heading();
-      expect(screen.getByLabelText('Sent, not taken')).toBeDefined();
+      expect(screen.getByLabelText('Sent, not taken, clear the mark')).toBeDefined();
     });
 
     it('shows a step sent to a live session out of reach as plainly queued, without a place', async () => {
@@ -659,7 +659,7 @@ describe('CardEditor', () => {
       expect(mark?.textContent).toBe('');
       expect(mark?.getAttribute('aria-label')).toBe('Queued');
       expect(mark?.getAttribute('title')).toBe('Sent to the session, waiting for its turn');
-      expect(screen.queryByLabelText('Sent, not taken')).toBeNull();
+      expect(screen.queryByLabelText('Sent, not taken, clear the mark')).toBeNull();
     });
 
     it('offers Send open steps for a step whose pause is missing', async () => {

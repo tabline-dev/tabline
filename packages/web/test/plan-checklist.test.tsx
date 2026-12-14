@@ -579,11 +579,28 @@ describe('PlanChecklist', () => {
       render(<PlanChecklist items={[item(4, 'Ship')]} {...noHandlers} queueMarks={queueMarks} />);
       expect(markOf('Ship')?.textContent).toBe('');
       expect(markOf('Ship')?.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe(
-        'Sent, not taken',
+        'Sent, not taken, clear the mark',
       );
       expect(markOf('Ship')?.querySelector('[title]')?.getAttribute('title')).toMatch(
-        /send it again/,
+        /Click to clear the mark/,
       );
+    });
+
+    it('sets a step the session did not take back to waiting when its mark is clicked', async () => {
+      const onSetStatus = vi.fn();
+      const queueMarks = new Map([[40, { kind: 'not-taken' } as const]]);
+      render(
+        <PlanChecklist
+          items={[item(4, 'Ship')]}
+          {...noHandlers}
+          onSetStatus={onSetStatus}
+          queueMarks={queueMarks}
+        />,
+      );
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Sent, not taken, clear the mark' }),
+      );
+      expect(onSetStatus).toHaveBeenCalledWith(40, 'waiting');
     });
 
     it('marks a step paused by hand', () => {
