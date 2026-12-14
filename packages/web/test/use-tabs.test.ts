@@ -259,12 +259,12 @@ describe('useTabs in another view', () => {
 
   it('puts the view in the address instead of the active card', () => {
     const { result, rerender } = renderHook(({ view }) => useTabs(view), {
-      initialProps: { view: 'dashboard' as ViewName },
+      initialProps: { view: 'remote' as ViewName },
     });
     act(() => {
       result.current.openCard(7);
     });
-    expect(window.location.hash).toBe('#dashboard');
+    expect(window.location.hash).toBe('#remote');
     rerender({ view: 'sessions' });
     expect(window.location.hash).toBe('#card/7');
     rerender({ view: 'settings' });
@@ -273,10 +273,10 @@ describe('useTabs in another view', () => {
 
   it('keeps the view named in the address on load', () => {
     localStorage.setItem('tracker.tabs', JSON.stringify({ open: [3], active: 3 }));
-    window.history.replaceState(null, '', '/board#dashboard');
-    const { result } = renderHook(() => useTabs('dashboard'));
+    window.history.replaceState(null, '', '/board#profile');
+    const { result } = renderHook(() => useTabs('profile'));
     expect(result.current.tabs).toEqual({ open: [3], active: 3 });
-    expect(window.location.hash).toBe('#dashboard');
+    expect(window.location.hash).toBe('#profile');
   });
 
   it('leaves an address that has just named another view when a tab opens before the view follows it', () => {

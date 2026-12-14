@@ -5,14 +5,6 @@ import type { ViewName } from '../workbench/view.ts';
 import { ActivityIcon } from './ActivityIcon.tsx';
 
 const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
-  dashboard: (
-    <ActivityIcon>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
-    </ActivityIcon>
-  ),
   sessions: (
     <ActivityIcon>
       <rect x="2.5" y="4" width="19" height="16" rx="2" />
@@ -44,7 +36,6 @@ const viewIcons: Readonly<Record<ViewName, ReactNode>> = {
 };
 
 const viewTitles: Readonly<Record<ViewName, string>> = {
-  dashboard: 'Dashboard',
   sessions: 'Sessions',
   remote: 'Remote',
   settings: 'Settings',

@@ -31,7 +31,7 @@ const planCards: readonly PlanCard[] = [
     features: [
       'Board, cards, plans, notes, files',
       'Unlimited sessions in tmux',
-      'Dashboard, terminals, voice input',
+      'Terminals and voice input',
       'Mobile layout and QR pairing',
       'Your own relay and Telegram bots',
       'Pause at the usage limit',

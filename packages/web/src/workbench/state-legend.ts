@@ -26,8 +26,7 @@ export const stateLegendEntries: readonly StateLegendEntry[] = [
   {
     name: 'Ready',
     group: 'ready',
-    meaning:
-      'The turn is done and Claude asked nothing. Listed under Ready on the Dashboard, with no notification.',
+    meaning: 'The turn is done and Claude asked nothing. No notification is sent.',
   },
   {
     name: 'Idle',

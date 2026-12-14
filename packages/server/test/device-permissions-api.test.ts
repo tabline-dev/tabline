@@ -411,7 +411,7 @@ describe('a limited device and the sessions it may not see', () => {
     expect((await guest.call('GET', `/api/sessions/${ownSession}/process`)).status).toBe(200);
   });
 
-  it('shows the dashboard step statuses of the sessions it sees, as its Plan does', async () => {
+  it('shows the next step statuses of the sessions it sees, as its Plan does', async () => {
     const where = folders();
     const guest = await boardWithLimitedDevice(limited());
     const { seed } = guest.board;

@@ -17,7 +17,7 @@ One list is the working list, marked with a dot:
 - `trk plan` commands act on it unless given `--list <name>`;
 - Auto-send and Send open steps take from it.
 
-The other lists are yours; a single step from any of them can still be sent with its own arrow, and the message tells the session which list it is in. The ⌄ menu beside the tabs makes the shown list the working one, renames it, moves it left or right, or deletes it (a list with steps asks first; the last list stays). A step's ⇄ button moves it to the end of another list. `trk plan lists` prints the lists with their open and total steps. The dashboard's Up next takes the working list; step counts include every list.
+The other lists are yours; a single step from any of them can still be sent with its own arrow, and the message tells the session which list it is in. The ⌄ menu beside the tabs makes the shown list the working one, renames it, moves it left or right, or deletes it (a list with steps asks first; the last list stays). A step's ⇄ button moves it to the end of another list. `trk plan lists` prints the lists with their open and total steps. Step counts include every list.
 
 ## Sending steps to a session
 

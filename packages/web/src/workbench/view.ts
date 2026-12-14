@@ -1,4 +1,4 @@
-export type ViewName = 'dashboard' | 'sessions' | 'remote' | 'settings' | 'profile';
+export type ViewName = 'sessions' | 'remote' | 'settings' | 'profile';
 
 export interface CategoryAddress<Category extends string> {
   readonly prefix: string;
@@ -64,7 +64,6 @@ export function settingsCategoryFromHash(hash: string): SettingsCategory | null 
 }
 
 export function viewFromHash(hash: string): ViewName {
-  if (hash === '#dashboard') return 'dashboard';
   if (hash === '#remote' || hash.startsWith(remoteAddress.prefix)) return 'remote';
   if (hash === '#settings' || hash.startsWith(settingsAddress.prefix)) return 'settings';
   if (hash === '#profile') return 'profile';

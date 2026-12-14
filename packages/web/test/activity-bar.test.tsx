@@ -7,13 +7,13 @@ import { emulateScreenWidth } from './screen-width.ts';
 const views = () => screen.getByRole('navigation', { name: 'Views' });
 
 describe('ActivityBar', () => {
-  it('offers the dashboard, sessions, remote, settings and profile views in that order', () => {
+  it('offers the sessions, remote, settings and profile views in that order', () => {
     render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
     expect(
       within(views())
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile']);
+    ).toEqual(['Sessions', 'Remote', 'Settings', 'Profile']);
   });
 
   it('offers a paired device to sign out after its views, and only a paired device', async () => {
@@ -39,7 +39,7 @@ describe('ActivityBar', () => {
       within(top as HTMLElement)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings']);
+    ).toEqual(['Sessions', 'Remote', 'Settings']);
     const profile = screen.getByRole('button', { name: 'Profile' });
     expect(top?.contains(profile)).toBe(false);
     expect(profile.closest('.activity-account')).not.toBeNull();
@@ -70,8 +70,8 @@ describe('ActivityBar', () => {
   });
 
   it('marks only the current view as the current page', () => {
-    render(<ActivityBar view="dashboard" waitingCount={0} onSelect={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Dashboard' }).getAttribute('aria-current')).toBe(
+    render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Sessions' }).getAttribute('aria-current')).toBe(
       'page',
     );
     expect(screen.getByRole('button', { name: 'Settings' }).hasAttribute('aria-current')).toBe(
@@ -106,18 +106,18 @@ describe('ActivityBar', () => {
   it('switches to the view that is clicked', async () => {
     const onSelect = vi.fn();
     render(<ActivityBar view="sessions" waitingCount={0} onSelect={onSelect} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-    expect(onSelect).toHaveBeenCalledWith('dashboard');
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(onSelect).toHaveBeenCalledWith('settings');
   });
 
   it('shows how many sessions need you on the sessions view', () => {
-    render(<ActivityBar view="dashboard" waitingCount={3} onSelect={vi.fn()} />);
+    render(<ActivityBar view="remote" waitingCount={3} onSelect={vi.fn()} />);
     const sessions = screen.getByRole('button', { name: 'Sessions, 3 need you' });
     expect(sessions.querySelector('.activity-badge')?.textContent).toBe('3');
   });
 
   it('shows no badge when nothing needs you', () => {
-    render(<ActivityBar view="dashboard" waitingCount={0} onSelect={vi.fn()} />);
+    render(<ActivityBar view="remote" waitingCount={0} onSelect={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Sessions' }).querySelector('.activity-badge')).toBe(
       null,
     );
@@ -138,7 +138,7 @@ describe('ActivityBar', () => {
         within(views())
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Dashboard', 'Sessions', 'Remote', 'Settings', 'Profile', 'Open']);
+      ).toEqual(['Sessions', 'Remote', 'Settings', 'Profile', 'Open']);
     });
 
     it('opens the card picker from a search button labelled short enough for a phone bar, since the status bar has no Ctrl+K hint', async () => {
@@ -165,7 +165,7 @@ describe('ActivityBar', () => {
         <ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} onOpenPicker={vi.fn()} />,
       );
       expect(views().classList.contains('activity-bar-bottom')).toBe(false);
-      expect(screen.getByRole('button', { name: 'Dashboard' }).textContent).toBe('');
+      expect(screen.getByRole('button', { name: 'Settings' }).textContent).toBe('');
       expect(screen.queryByRole('button', { name: 'Open a card' })).toBeNull();
     });
   });

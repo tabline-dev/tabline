@@ -245,7 +245,7 @@ describe('useNotifications', () => {
     setVisibility('visible');
     const { result, rerender } = renderNotifications({ ...sessionsView, activeCardId: 1 });
     await enable(result);
-    rerender({ cards: [waiting], view: 'dashboard', activeCardId: 1 });
+    rerender({ cards: [waiting], view: 'settings', activeCardId: 1 });
     expect(shown).toHaveLength(1);
   });
 

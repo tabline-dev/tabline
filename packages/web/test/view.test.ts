@@ -8,8 +8,7 @@ import {
 } from '../src/workbench/view.ts';
 
 describe('viewFromHash', () => {
-  it('reads the dashboard, remote, settings and profile views from the address', () => {
-    expect(viewFromHash('#dashboard')).toBe('dashboard');
+  it('reads the remote, settings and profile views from the address', () => {
     expect(viewFromHash('#remote')).toBe('remote');
     expect(viewFromHash('#settings')).toBe('settings');
     expect(viewFromHash('#profile')).toBe('profile');
@@ -25,14 +24,16 @@ describe('viewFromHash', () => {
     expect(viewFromHash('#settings/shortcuts')).toBe('settings');
   });
 
-  it.each(['', '#', '#card/4', '#elsewhere', '#Dashboard'])('shows the sessions for %j', (hash) => {
-    expect(viewFromHash(hash)).toBe('sessions');
-  });
+  it.each(['', '#', '#card/4', '#elsewhere', '#dashboard', '#Dashboard'])(
+    'shows the sessions for %j',
+    (hash) => {
+      expect(viewFromHash(hash)).toBe('sessions');
+    },
+  );
 });
 
 describe('hashOfView', () => {
-  it('names the dashboard and settings views whatever card is active', () => {
-    expect(hashOfView('dashboard', 4)).toBe('#dashboard');
+  it('names the settings, remote and profile views whatever card is active', () => {
     expect(hashOfView('settings', null)).toBe('#settings');
     expect(hashOfView('remote', 4)).toBe('#remote');
     expect(hashOfView('profile', 4)).toBe('#profile');
@@ -49,8 +50,8 @@ describe('hashOfView', () => {
   it('keeps the settings category the address already names', () => {
     expect(hashOfView('settings', 4, '#settings/layout')).toBe('#settings/layout');
     expect(hashOfView('settings', null, '#settings/elsewhere')).toBe('#settings');
-    expect(hashOfView('settings', null, '#dashboard')).toBe('#settings');
-    expect(hashOfView('dashboard', null, '#settings/layout')).toBe('#dashboard');
+    expect(hashOfView('settings', null, '#profile')).toBe('#settings');
+    expect(hashOfView('profile', null, '#settings/layout')).toBe('#profile');
   });
 
   it('keeps the remote category the address already names', () => {

@@ -4,9 +4,8 @@ title: The workbench
 description: Views, session tabs and states, panes, the card picker and notifications.
 ---
 
-The web page is laid out like an editor. An activity bar on the left switches between five views:
+The web page is laid out like an editor. An activity bar on the left switches between four views:
 
-- **Dashboard**: a calm look at your day: what needs you, the steps done today, yesterday or in the last 7 days, and the next open step of each active card.
 - **Sessions**
 - **Remote**: remote access, your own relay server and Telegram, with a one-line summary of what is on.
 - **Settings**: theme, text size, terminal colors, notifications, spaces, projects, a legend of the session states, pane layout and the shortcut list.

@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import type { AccessView, UsageSnapshot } from '@tracker/core/types';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clockTime } from '../src/time.ts';
 import { phonePaneOf, withEntryPane, withPhonePane } from '../src/workbench/pane-layout.ts';
 import { phonePanesSetting } from '../src/workbench/settings.ts';
 import { summaryOf } from './card-summaries.ts';
@@ -1137,9 +1136,9 @@ describe('Workbench views', () => {
     startWithTabs([1], 1);
     render(<Workbench />);
     await cardsLoaded();
-    await userEvent.click(view('Dashboard'));
-    expect(screen.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeDefined();
-    expect(window.location.hash).toBe('#dashboard');
+    await userEvent.click(view('Remote'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Remote' })).toBeDefined();
+    expect(window.location.hash).toBe('#remote/access');
     expect(screen.queryByRole('region', { name: 'Card editor' })).toBeNull();
     expect(screen.getByRole('region', { name: 'Card editor', hidden: true })).toBeDefined();
     await userEvent.click(view('Settings'));
@@ -1151,7 +1150,7 @@ describe('Workbench views', () => {
     expect(screen.getByRole('contentinfo')).toBeDefined();
   });
 
-  it('shows a limited device only the dashboard and sessions and leaves a refused view', async () => {
+  it('shows a limited device only the sessions and leaves a refused view', async () => {
     client.getAccess.mockResolvedValue({
       viewer: 'remote',
       permissions: { ...fullAccessView.permissions, access: 'limited', canCreateSessions: false },
@@ -1163,7 +1162,7 @@ describe('Workbench views', () => {
         within(screen.getByRole('navigation', { name: 'Views' }))
           .getAllByRole('button')
           .map((button) => button.getAttribute('aria-label')),
-      ).toEqual(['Dashboard', expect.stringMatching(/^Sessions/) as unknown, 'Sign out']);
+      ).toEqual([expect.stringMatching(/^Sessions/) as unknown, 'Sign out']);
     });
     expect(screen.queryByRole('heading', { level: 1, name: 'Settings' })).toBeNull();
     await waitFor(() => {
@@ -1312,11 +1311,11 @@ describe('Workbench views', () => {
 
   it('opens on the view named in the address and follows the address', async () => {
     startWithTabs([1], 1);
-    window.history.replaceState(null, '', '/#dashboard');
+    window.history.replaceState(null, '', '/#remote');
     render(<Workbench />);
     await cardsLoaded();
-    expect(currentView()).toBe('Dashboard');
-    expect(window.location.hash).toBe('#dashboard');
+    expect(currentView()).toBe('Remote');
+    expect(window.location.hash).toBe('#remote/access');
     act(() => {
       window.history.pushState(null, '', '/#settings');
       window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -1330,16 +1329,25 @@ describe('Workbench views', () => {
     expect(within(editor()).getByText('editing card 3')).toBeDefined();
   });
 
+  it('falls back to the sessions view when the address still names the removed dashboard', async () => {
+    startWithTabs([1], 1);
+    window.history.replaceState(null, '', '/#dashboard');
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(currentView()).toMatch(/^Sessions/);
+    expect(within(editor()).getByText('editing card 1')).toBeDefined();
+  });
+
   it('opens the card named by a hash change even when the address was rewritten meanwhile', async () => {
     startWithTabs([7], 7);
-    window.history.replaceState(null, '', '/#dashboard');
+    window.history.replaceState(null, '', '/#settings');
     render(<Workbench />);
     await cardsLoaded();
     act(() => {
       window.history.replaceState(null, '', '/#card/7');
       window.dispatchEvent(
         new HashChangeEvent('hashchange', {
-          oldURL: 'http://localhost:3000/#dashboard',
+          oldURL: 'http://localhost:3000/#settings',
           newURL: 'http://localhost:3000/#card/3',
         }),
       );
@@ -1347,28 +1355,6 @@ describe('Workbench views', () => {
     expect(currentView()).toMatch(/^Sessions/);
     expect(within(editor()).getByText('editing card 3')).toBeDefined();
     expect(window.location.hash).toBe('#card/3');
-  });
-
-  it('opens a card from the dashboard in its tab on the sessions view', async () => {
-    startWithTabs([], null);
-    window.history.replaceState(null, '', '/#dashboard');
-    render(<Workbench />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Beta asking, needs you' }));
-    expect(currentView()).toMatch(/^Sessions/);
-    expect(within(editor()).getByRole('tab', { name: 'Beta asking, needs you' })).toBeDefined();
-    expect(within(editor()).getByText('editing card 2')).toBeDefined();
-    expect(window.location.hash).toBe('#card/2');
-  });
-
-  it('shows on the Dashboard only the cards of the chosen space', async () => {
-    startWithTabs([], null);
-    localStorage.setItem('tracker.space', '1');
-    window.history.replaceState(null, '', '/#dashboard');
-    render(<Workbench />);
-    await screen.findByRole('button', { name: 'Space: Work' });
-    const needsYou = screen.getByRole('region', { name: 'Needs you' });
-    expect(within(needsYou).getByText('Alpha asking')).toBeDefined();
-    expect(within(needsYou).queryByText('Beta asking')).toBeNull();
   });
 
   it('opens a card picked on another view on the sessions view', async () => {
@@ -1384,7 +1370,7 @@ describe('Workbench views', () => {
 
   it('goes to a tab with Alt and a digit from another view but leaves Alt+W to the page there', async () => {
     startWithTabs([1, 3], 1);
-    window.history.replaceState(null, '', '/#dashboard');
+    window.history.replaceState(null, '', '/#settings');
     render(<Workbench />);
     await cardsLoaded();
     expect(press({ key: 'w', code: 'KeyW', altKey: true })).toBe(true);
@@ -1401,17 +1387,6 @@ describe('Workbench views', () => {
     await userEvent.click(await statusBarNeedsYou());
     expect(currentView()).toMatch(/^Sessions/);
     expect(within(editor()).getByText('editing card 1')).toBeDefined();
-  });
-
-  it('keeps focus in the editor when the active card is opened from the dashboard', async () => {
-    startWithTabs([1], 1);
-    window.history.replaceState(null, '', '/#dashboard');
-    render(<Workbench />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Alpha asking, needs you' }));
-    expect(currentView()).toMatch(/^Sessions/);
-    expect(document.activeElement).toBe(
-      within(editor()).getByRole('tab', { name: 'Alpha asking, needs you' }),
-    );
   });
 
   it('notifies when a session starts waiting and opens that card from the notification', async () => {
@@ -1738,14 +1713,6 @@ describe('Workbench on a phone', () => {
     expect(rememberedPane(1)).toBe('terminal');
   });
 
-  it('shows the terminal first for a card opened from the dashboard', async () => {
-    render(<Workbench />);
-    await cardsLoaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Beta asking, needs you' }));
-    expect(rememberedPane(2)).toBe('terminal');
-  });
-
   it('shows the terminal first for a session opened from +', async () => {
     client.listSessions.mockResolvedValue([looseWaiting]);
     client.createCardForSession.mockResolvedValue({ card: { id: 8 } });
@@ -1770,7 +1737,6 @@ describe('Workbench on a phone', () => {
     expect(rememberedPane(1)).toBe('card');
   });
 
-  const openDashboard = () => userEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
   it('shows no usage in the Sessions view on a phone', async () => {
     client.getUsage.mockResolvedValue(phoneUsage);
     startWithTabs([1], 1);
@@ -1783,48 +1749,11 @@ describe('Workbench on a phone', () => {
     expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
   });
 
-  it('shows Claude usage as bars in the Usage widget of the Dashboard on a phone', async () => {
-    client.getUsage.mockResolvedValue(phoneUsage);
-    render(<Workbench />);
-    await cardsLoaded();
-    await openDashboard();
-    const widget = await screen.findByRole('region', { name: 'Usage' });
-    expect(await within(widget).findByRole('meter', { name: '5-hour window' })).toBeDefined();
-    expect(within(widget).getByRole('meter', { name: '7-day window' })).toBeDefined();
-    expect(within(widget).getByText('40%')).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
-  });
-
-  it('marks phone usage older than ten minutes with when it was seen', async () => {
-    const observedAt = new Date(Date.now() - 15 * 60_000).toISOString();
-    client.getUsage.mockResolvedValue({ ...phoneUsage, observedAt });
-    render(<Workbench />);
-    await cardsLoaded();
-    await openDashboard();
-    const widget = await screen.findByRole('region', { name: 'Usage' });
-    const note = await within(widget).findByText(`as of ${clockTime(observedAt)}`);
-    expect(note.closest('.usage-stale')).not.toBeNull();
-  });
-
-  it('says in the Usage widget on a phone that no usage is reported yet', async () => {
-    client.getUsage.mockResolvedValue(null);
-    render(<Workbench />);
-    await cardsLoaded();
-    await openDashboard();
-    await waitFor(() => {
-      expect(client.getUsage).toHaveBeenCalled();
-    });
-    const widget = screen.getByRole('region', { name: 'Usage' });
-    expect(within(widget).getByText(/No usage reported yet/)).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^Claude usage/ })).toBeNull();
-  });
-
   it('keeps usage in the status bar alone while the screen is wider than a phone', async () => {
     emulateScreenWidth(1200);
     client.getUsage.mockResolvedValue(phoneUsage);
     render(<Workbench />);
     await cardsLoaded();
-    await openDashboard();
     const usage = await screen.findByRole('button', { name: /^Claude usage/ });
     expect(usage.closest('.status-bar')).not.toBeNull();
     expect(screen.getAllByRole('button', { name: /^Claude usage/ })).toHaveLength(1);

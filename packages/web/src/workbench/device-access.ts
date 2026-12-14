@@ -12,15 +12,9 @@ export const fullAccess: DevicePermissions = {
   sessionLimit: null,
 };
 
-export const allViews: readonly ViewName[] = [
-  'dashboard',
-  'sessions',
-  'remote',
-  'settings',
-  'profile',
-];
+export const allViews: readonly ViewName[] = ['sessions', 'remote', 'settings', 'profile'];
 
-const limitedViews: readonly ViewName[] = ['dashboard', 'sessions'];
+const limitedViews: readonly ViewName[] = ['sessions'];
 
 export const DeviceAccessContext = createContext<DevicePermissions | null>(null);
 

@@ -144,19 +144,6 @@ export const tourStopDefinitions: readonly TourStopDefinition[] = [
     phone: 'skipped',
   },
   {
-    id: 'dashboard',
-    title: 'Dashboard',
-    place: { kind: 'view', view: 'dashboard' },
-    desktop: same(
-      'dashboard',
-      'What got done and what waits for you, across every session of the space.',
-    ),
-    phone: same(
-      'dashboard',
-      'What got done and what waits for you, across every session of the space.',
-    ),
-  },
-  {
     id: 'spaces',
     title: 'Spaces',
     place: { kind: 'here' },

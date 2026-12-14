@@ -3,7 +3,7 @@ import { fullAccess } from '../src/workbench/device-access.ts';
 import { offersWelcome, tourStopsFor } from '../src/workbench/tour.ts';
 
 describe('the tour stops', () => {
-  it('go from the session and its plan to the dashboard, spaces, Remote Access and Telegram', () => {
+  it('go from the session and its plan to spaces, Remote Access and Telegram', () => {
     expect(tourStopsFor('desktop').map((stop) => stop.id)).toEqual([
       'session',
       'terminal',
@@ -12,7 +12,6 @@ describe('the tour stops', () => {
       'send-step',
       'notes',
       'session-settings',
-      'dashboard',
       'spaces',
       'remote-access',
       'telegram',

@@ -46,7 +46,6 @@ import { useView } from '../workbench/use-view.ts';
 import { hashAfterChange, remoteHashOf, type ViewName } from '../workbench/view.ts';
 import { ActivityBar } from './ActivityBar.tsx';
 import { CardPicker } from './CardPicker.tsx';
-import { DashboardView } from './DashboardView.tsx';
 import { type EditorTab, editorTabId } from './EditorTabs.tsx';
 import { ProfileView } from './ProfileView.tsx';
 import { RefusalToast } from './RefusalToast.tsx';
@@ -405,18 +404,6 @@ export function Workbench() {
           onMove={moveCard}
           onSessionRefusal={setSessionRefusal}
         />
-        {view === 'dashboard' && (
-          <main className="view view-scroll" data-tour="dashboard">
-            <DashboardView
-              cards={loadedSpaceCards}
-              sessions={spaceSessions}
-              usage={usage}
-              onOpenCard={(cardId) => {
-                openInEditor(cardId, 'terminal');
-              }}
-            />
-          </main>
-        )}
         {view === 'remote' && mayShow('remote') && (
           <main className="view">
             <RemoteView />

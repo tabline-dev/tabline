@@ -53,22 +53,10 @@ describe('the summary of a device access', () => {
 });
 
 describe('the views a device may open', () => {
-  it('keeps every view for full access or while the access is unknown, and only the dashboard and sessions for a limited device', () => {
-    expect(viewsAllowedBy(fullAccess)).toEqual([
-      'dashboard',
-      'sessions',
-      'remote',
-      'settings',
-      'profile',
-    ]);
-    expect(viewsAllowedBy(limited)).toEqual(['dashboard', 'sessions']);
-    expect(viewsAllowedBy(null)).toEqual([
-      'dashboard',
-      'sessions',
-      'remote',
-      'settings',
-      'profile',
-    ]);
+  it('keeps every view for full access or while the access is unknown, and only the sessions for a limited device', () => {
+    expect(viewsAllowedBy(fullAccess)).toEqual(['sessions', 'remote', 'settings', 'profile']);
+    expect(viewsAllowedBy(limited)).toEqual(['sessions']);
+    expect(viewsAllowedBy(null)).toEqual(['sessions', 'remote', 'settings', 'profile']);
   });
 });
 
