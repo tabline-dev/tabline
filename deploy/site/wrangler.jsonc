@@ -1,0 +1,14 @@
+{
+  "name": "tabline",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../../site",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "workers_dev": false,
+  "routes": [
+    { "pattern": "tabline.tech", "custom_domain": true },
+    { "pattern": "www.tabline.tech", "custom_domain": true }
+  ]
+}
