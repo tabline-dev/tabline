@@ -100,15 +100,19 @@ export function stepQueueMarksOf(
   stepsInPlanOrder: readonly QueueStep[],
   runStartedAt: string | null,
   liveSessionOutOfReach = false,
+  turnEndedAt: string | null = null,
 ): ReadonlyMap<number, StepQueueMark> {
   const marks = new Map<number, StepQueueMark>();
   const waiting = stepsInPlanOrder.filter(waitsForTheSession);
-  const sentInThisRun = (sentAt: string) => runStartedAt !== null && sentAt >= runStartedAt;
+  const stillAhead = (sentAt: string) =>
+    runStartedAt !== null &&
+    sentAt >= runStartedAt &&
+    (turnEndedAt === null || sentAt >= turnEndedAt);
   const queued = waiting
     .map((step, planIndex) => ({ step, planIndex, sentAt: untakenSendOf(step) }))
     .filter(
       (entry): entry is { step: QueueStep; planIndex: number; sentAt: string } =>
-        entry.sentAt !== null && sentInThisRun(entry.sentAt),
+        entry.sentAt !== null && stillAhead(entry.sentAt),
     )
     .toSorted(
       (left, right) => left.sentAt.localeCompare(right.sentAt) || left.planIndex - right.planIndex,
@@ -132,6 +136,13 @@ export function runStartedAtOf(sessions: readonly Session[]): string | null {
   return currentSessionOf(sessions)?.runStartedAt ?? null;
 }
 
+const turnOverStates: ReadonlySet<Session['state']> = new Set(['done', 'idle']);
+
+export function turnEndedAtOf(sessions: readonly Session[]): string | null {
+  const session = currentSessionOf(sessions);
+  return session !== null && turnOverStates.has(session.state) ? session.lastActivityAt : null;
+}
+
 export function stepQueueMarksOfView(
   view: Pick<CardView, 'items' | 'sessions' | 'liveSessionOutOfReach'>,
 ): ReadonlyMap<number, StepQueueMark> {
@@ -139,5 +150,6 @@ export function stepQueueMarksOfView(
     view.items,
     runStartedAtOf(view.sessions),
     view.liveSessionOutOfReach === true,
+    turnEndedAtOf(view.sessions),
   );
 }

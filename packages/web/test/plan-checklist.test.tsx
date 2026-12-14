@@ -574,7 +574,7 @@ describe('PlanChecklist', () => {
       );
     });
 
-    it('says a step sent to an earlier run of the session was not taken', () => {
+    it('says a step the session finished without taking was not taken', () => {
       const queueMarks = new Map([[40, { kind: 'not-taken' } as const]]);
       render(<PlanChecklist items={[item(4, 'Ship')]} {...noHandlers} queueMarks={queueMarks} />);
       expect(markOf('Ship')?.textContent).toBe('');

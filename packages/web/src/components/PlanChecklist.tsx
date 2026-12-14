@@ -60,7 +60,7 @@ const noQueueMarks: ReadonlyMap<number, StepQueueMark> = new Map();
 const queueMarkTitles: Readonly<Record<StepQueueMark['kind'], string>> = {
   queued: 'Sent to the session, waiting for its turn',
   'up-next': 'Auto-send will hand this to the session when it is free',
-  'not-taken': 'Sent to an earlier run of the session, which never took it; send it again',
+  'not-taken': 'Sent to the session, which finished without taking it; send it again',
 };
 
 function queueMarkLabel(mark: StepQueueMark): string {

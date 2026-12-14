@@ -50,8 +50,9 @@ function marksOf(
   steps: readonly QueueStep[],
   runStartedAt: string | null,
   liveSessionOutOfReach = false,
+  turnEndedAt: string | null = null,
 ) {
-  const marks = stepQueueMarksOf(steps, runStartedAt, liveSessionOutOfReach);
+  const marks = stepQueueMarksOf(steps, runStartedAt, liveSessionOutOfReach, turnEndedAt);
   return steps.map((each) => marks.get(each.id) ?? null);
 }
 
@@ -99,6 +100,15 @@ describe('the queue of steps sent to a session', () => {
   it('says a step sent before the current run of the session was not taken', () => {
     const steps = [step(1, { sentAt: before }), step(2, { sentAt: firstSend })];
     expect(marksOf(steps, runStart)).toEqual([{ kind: 'not-taken' }, { kind: 'queued', place: 1 }]);
+  });
+
+  it('says a step was not taken once the session finished a turn after it was sent', () => {
+    const turnEnd = '2026-12-11T10:05:30.000Z';
+    const steps = [step(1, { sentAt: firstSend }), step(2, { sentAt: laterSend })];
+    expect(marksOf(steps, runStart, false, turnEnd)).toEqual([
+      { kind: 'not-taken' },
+      { kind: 'queued', place: 1 },
+    ]);
   });
 
   it('says every sent step was not taken while the card has no live session', () => {
