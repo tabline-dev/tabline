@@ -4527,6 +4527,257 @@ button.session-file-row:focus-visible {
   white-space: nowrap;
 }
 
+.session-file-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  border-radius: 6px;
+}
+
+.session-file-entry > .session-file-open {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-file-download {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+}
+
+.session-file-download:hover,
+.session-file-download:focus-visible {
+  background: var(--row-hover);
+  color: var(--text);
+}
+
+.file-preview {
+  width: min(900px, calc(100vw - 32px));
+  max-width: none;
+  max-height: 85vh;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
+  overflow: hidden;
+}
+
+.file-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.file-preview::backdrop {
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+}
+
+.file-preview-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.file-preview-heading {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.file-preview-name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+
+.file-preview-size {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.file-preview-download,
+.file-preview-close {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.file-preview-download {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.file-preview-close {
+  border: none;
+  background: none;
+  color: var(--accent);
+}
+
+.file-preview-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.file-preview-note {
+  margin: 0;
+  padding: 32px 18px;
+  text-align: center;
+}
+
+.file-preview-text {
+  margin: 0;
+  padding: 14px 18px;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.file-preview-body-image {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.file-preview-image {
+  max-width: 100%;
+  max-height: calc(85vh - 90px);
+  object-fit: contain;
+}
+
+.file-preview-body-pdf {
+  display: flex;
+  overflow: hidden;
+}
+
+.file-preview-frame {
+  flex: 1;
+  width: 100%;
+  height: calc(85vh - 60px);
+  border: 0;
+}
+
+.file-preview-document {
+  padding: 14px 22px 24px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.file-preview-document img {
+  max-width: 100%;
+  height: auto;
+}
+
+.file-preview-document table {
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+
+.file-preview-document td,
+.file-preview-document th {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.file-preview-document td > p,
+.file-preview-document th > p {
+  margin: 0;
+}
+
+.file-preview-grip {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 8px 16px 2px;
+  touch-action: none;
+}
+
+.file-preview-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+@media (pointer: coarse) {
+  .session-file-download {
+    width: 44px;
+    height: 44px;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 599px) {
+  .file-preview {
+    inset: auto 0 0;
+    width: 100%;
+    max-height: 85vh;
+    margin: 0;
+    border: none;
+    border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 0.24);
+    padding-bottom: env(safe-area-inset-bottom);
+    animation: file-preview-rise 0.22s ease-out;
+  }
+
+  .file-preview-header {
+    padding: 4px 8px 8px 16px;
+  }
+
+  .file-preview-download,
+  .file-preview-close {
+    min-height: 44px;
+  }
+
+  .file-preview-image {
+    max-height: calc(85vh - 110px);
+  }
+
+  .file-preview-frame {
+    height: calc(85vh - 80px);
+  }
+}
+
+@keyframes file-preview-rise {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .file-preview {
+    animation: none;
+  }
+}
+
 .send-status {
   min-width: 0;
   padding-left: 4px;

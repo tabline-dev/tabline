@@ -6,6 +6,7 @@ import { dateTime, timeSince } from '../time.ts';
 import { filesMatching, highlightedSegments } from '../workbench/file-search.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { FileIcon } from './Attachments.tsx';
+import { FilePreview } from './FilePreview.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 
 export const noFilesYet = 'Files the session writes appear here.';
@@ -116,6 +117,7 @@ function SessionFileRow({
   readonly query: string;
 }) {
   const [failed, setFailed] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const details = (
     <>
       <span className="session-file-icon">
@@ -142,19 +144,62 @@ function SessionFileRow({
   );
   if (!file.exists) return <div className="session-file-row session-file-gone">{details}</div>;
   return (
-    <button
-      type="button"
-      className="session-file-row"
-      aria-label={`Download ${file.name}`}
-      title={`Download ${file.name}`}
-      onClick={() => {
-        setFailed(false);
-        downloadSessionFile(file.id).catch(() => {
-          setFailed(true);
-        });
-      }}
+    <div className="session-file-entry">
+      <button
+        type="button"
+        className="session-file-row session-file-open"
+        aria-label={`Preview ${file.name}`}
+        title={`Preview ${file.name}`}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          setPreviewing(true);
+        }}
+      >
+        {details}
+      </button>
+      <button
+        type="button"
+        className="session-file-download"
+        aria-label={`Download ${file.name}`}
+        title={`Download ${file.name}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setFailed(false);
+          downloadSessionFile(file.id).catch(() => {
+            setFailed(true);
+          });
+        }}
+      >
+        <DownloadIcon />
+      </button>
+      {previewing && (
+        <FilePreview
+          file={file}
+          onClose={() => {
+            setPreviewing(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
     >
-      {details}
-    </button>
+      <path d="M12 4v11" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
   );
 }

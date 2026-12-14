@@ -1,13 +1,22 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { CardFileEntry } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilesPane } from '../src/components/FilesPane.tsx';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
+import { emulateScreenWidth } from './screen-width.ts';
 
 vi.mock('../src/api/token.ts', () => ({
   currentToken: () => 'secret',
   rejectToken: vi.fn(),
+}));
+
+const convertToHtml = vi.fn();
+vi.mock('mammoth', () => ({
+  default: {
+    convertToHtml,
+    images: { imgElement: (convert: unknown) => ({ convert }) },
+  },
 }));
 
 const sessionId = '11111111-1111-4111-8111-111111111111';
@@ -33,8 +42,14 @@ function entry(overrides: Partial<CardFileEntry>): CardFileEntry {
 const fetchMock = vi.fn();
 const navigations: { readonly href: string; readonly download: string | null }[] = [];
 
-function answerWith(files: readonly CardFileEntry[]) {
+function answerWith(
+  files: readonly CardFileEntry[],
+  contents: Readonly<Record<number, () => Response>> = {},
+) {
   fetchMock.mockImplementation((url: string) => {
+    const contentOf = /^\/api\/files\/(\d+)\/download$/.exec(url);
+    const content = contentOf === null ? undefined : contents[Number(contentOf[1])];
+    if (content !== undefined) return Promise.resolve(content());
     if (url.endsWith('/files')) {
       return Promise.resolve(new Response(JSON.stringify(files), { status: 200 }));
     }
@@ -100,10 +115,12 @@ describe('FilesPane', () => {
     expect(within(rows[1] as HTMLElement).getByText('Session 11111111')).toBeDefined();
   });
 
-  it('downloads a file on click by letting the browser open a one-time download link', async () => {
+  it('downloads a file from its download button through a one-time download link', async () => {
     answerWith([entry({ id: 7, name: 'отчёт.txt' })]);
     render(<FilesPane cardId={cardId} labelsSessions={false} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Download отчёт.txt' }));
+    const download = await screen.findByRole('button', { name: 'Download отчёт.txt' });
+    expect(download.getAttribute('title')).toBe('Download отчёт.txt');
+    await userEvent.click(download);
     await waitFor(() => {
       expect(navigations).toEqual([{ href: '/api/files/download?ticket=t7', download: '' }]);
     });
@@ -115,6 +132,19 @@ describe('FilesPane', () => {
     expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain(
       '/api/files/download?ticket=t7',
     );
+  });
+
+  it('says the download failed when the board refuses it', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith('/files')
+          ? new Response(JSON.stringify([entry({ id: 7, name: 'a.txt' })]), { status: 200 })
+          : new Response('null', { status: 500 }),
+      ),
+    );
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Download a.txt' }));
+    expect(await screen.findByText('The download failed')).toBeDefined();
   });
 
   it('marks a deleted file as gone and does not offer to download it', async () => {
@@ -226,7 +256,7 @@ describe('searching the files', () => {
     expect(document.activeElement).toBe(outside);
     outside.remove();
 
-    const row = container.querySelector('button.session-file-row') as HTMLElement;
+    const row = container.querySelector('.session-file-open') as HTMLElement;
     row.focus();
     await userEvent.keyboard('{Control>}f{/Control}');
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search files' }));
@@ -234,7 +264,7 @@ describe('searching the files', () => {
 
   it('focuses the search on Cmd+F inside the pane', async () => {
     const { container } = await openPane();
-    (container.querySelector('button.session-file-row') as HTMLElement).focus();
+    (container.querySelector('.session-file-open') as HTMLElement).focus();
     await userEvent.keyboard('{Meta>}f{/Meta}');
     expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search files' }));
   });
@@ -285,5 +315,143 @@ describe('a shared file in a note', () => {
       screen.getByText('[click](https://evil.example) [x](javascript:alert(1))'),
     ).toBeDefined();
     expect(screen.queryByRole('link')).toBeNull();
+  });
+});
+
+describe('previewing a file', () => {
+  const createObjectURL = vi.fn<(blob: Blob) => string>(() => 'blob:preview-1');
+  const revokeObjectURL = vi.fn();
+
+  beforeEach(() => {
+    createObjectURL.mockClear();
+    revokeObjectURL.mockClear();
+    convertToHtml.mockReset();
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+  });
+
+  const textOf = (body: string) => () => new Response(body, { status: 200 });
+
+  async function openPreview(file: CardFileEntry, contents: Record<number, () => Response> = {}) {
+    answerWith([file], contents);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: `Preview ${file.name}` }));
+    return screen.getByRole('dialog', { name: file.name });
+  }
+
+  it('opens the preview on click instead of downloading', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'notes.txt', size: 5 }), {
+      3: textOf('hello'),
+    });
+    expect(within(dialog).getByText('notes.txt')).toBeDefined();
+    expect(within(dialog).getByText('5 B')).toBeDefined();
+    expect(navigations).toEqual([]);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/files/3/ticket');
+  });
+
+  it('shows text with its whitespace kept, fetched with the board token in a header', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'main.ts', size: 20 }), {
+      3: textOf('const a = 1;\n  return a;'),
+    });
+    const text = await within(dialog).findByText(/const a = 1;/);
+    expect(text.tagName).toBe('PRE');
+    expect(text.textContent).toBe('const a = 1;\n  return a;');
+    const contentCall = fetchMock.mock.calls.find(([url]) => url === '/api/files/3/download');
+    expect(contentCall?.[1]).toMatchObject({ headers: { authorization: 'Bearer secret' } });
+  });
+
+  it('shows an image through a blob URL and revokes it on close', async () => {
+    const dialog = await openPreview(entry({ id: 4, name: 'chart.svg', size: 300 }), {
+      4: textOf('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+    });
+    const image = await within(dialog).findByRole('img', { name: 'chart.svg' });
+    expect(image.getAttribute('src')).toBe('blob:preview-1');
+    expect(createObjectURL.mock.calls[0]?.[0].type).toBe('image/svg+xml');
+    expect(dialog.querySelector('svg circle, object, iframe')).toBeNull();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
+  });
+
+  it('shows a PDF in a frame from a blob URL', async () => {
+    const dialog = await openPreview(entry({ id: 6, name: 'q3.pdf', size: 300 }), {
+      6: textOf('%PDF-1.4'),
+    });
+    await waitFor(() => {
+      expect(dialog.querySelector('iframe')?.getAttribute('src')).toBe('blob:preview-1');
+    });
+    expect(createObjectURL.mock.calls[0]?.[0].type).toBe('application/pdf');
+  });
+
+  it('offers only a download for a file it cannot show', async () => {
+    const dialog = await openPreview(entry({ id: 8, name: 'archive.zip', size: 300 }));
+    expect(within(dialog).getByText('No preview for this file')).toBeDefined();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/files/8/download');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Download' }));
+    await waitFor(() => {
+      expect(navigations).toEqual([{ href: '/api/files/download?ticket=t8', download: '' }]);
+    });
+  });
+
+  it('does not read a text file over 2 MB', async () => {
+    const dialog = await openPreview(entry({ id: 9, name: 'big.log', size: 3 * 1024 * 1024 }));
+    expect(within(dialog).getByText('No preview for this file')).toBeDefined();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('/api/files/9/download');
+  });
+
+  it('says it could not open the file and keeps the download', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'notes.txt', size: 5 }), {
+      3: () => new Response('null', { status: 500 }),
+    });
+    expect(await within(dialog).findByText('Could not open the file')).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Download' })).toBeDefined();
+  });
+
+  it('converts a Word document and shows only its safe markup', async () => {
+    convertToHtml.mockResolvedValue({
+      value: '<h1>Plan</h1><p onclick="steal()">Body<script>steal()</script></p>',
+      messages: [],
+    });
+    const dialog = await openPreview(entry({ id: 5, name: 'plan.docx', size: 1000 }), {
+      5: textOf('PK'),
+    });
+    expect(await within(dialog).findByRole('heading', { name: 'Plan' })).toBeDefined();
+    expect(convertToHtml).toHaveBeenCalledWith(
+      expect.objectContaining({ arrayBuffer: expect.any(ArrayBuffer) as unknown }),
+      expect.anything(),
+    );
+    const body = within(dialog).getByText('Body');
+    expect(body.getAttribute('onclick')).toBeNull();
+    expect(dialog.querySelector('script')).toBeNull();
+  });
+
+  it('closes on Escape and gives focus back to the row', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'notes.txt', size: 5 }), {
+      3: textOf('hello'),
+    });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview notes.txt' }));
+  });
+
+  it('opens the preview from the keyboard', async () => {
+    answerWith([entry({ id: 3, name: 'notes.txt', size: 5 })], { 3: textOf('hello') });
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
+    (await screen.findByRole('button', { name: 'Preview notes.txt' })).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('dialog', { name: 'notes.txt' })).toBeDefined();
+  });
+
+  it('opens as a bottom sheet on a phone', async () => {
+    emulateScreenWidth(390);
+    try {
+      const dialog = await openPreview(entry({ id: 3, name: 'notes.txt', size: 5 }), {
+        3: textOf('hello'),
+      });
+      expect(dialog.classList.contains('file-preview-sheet')).toBe(true);
+      expect(dialog.querySelector('.file-preview-handle')).not.toBeNull();
+    } finally {
+      emulateScreenWidth(1200);
+    }
   });
 });

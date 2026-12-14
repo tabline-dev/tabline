@@ -751,6 +751,18 @@ export function listCardFiles(cardId: number): Promise<readonly CardFileEntry[]>
   return request('GET', `/api/cards/${String(cardId)}/files`) as Promise<readonly CardFileEntry[]>;
 }
 
+export async function fetchSessionFile(fileId: number): Promise<Blob> {
+  const token = currentToken();
+  const response = await fetch(`/api/files/${String(fileId)}/download`, {
+    headers: token === '' ? {} : { authorization: `Bearer ${token}` },
+    cache: 'no-store',
+  });
+  if (response.status === 401) rejectToken(token);
+  if (!response.ok)
+    throw new ApiError(response.status, `The server answered ${String(response.status)}`);
+  return response.blob();
+}
+
 export async function downloadSessionFile(fileId: number): Promise<void> {
   const { url } = (await request('POST', `/api/files/${String(fileId)}/ticket`, {})) as {
     url: string;
