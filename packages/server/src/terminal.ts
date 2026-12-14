@@ -4,6 +4,7 @@ import type { Duplex } from 'node:stream';
 import { getSession, SessionNotFound } from '@tracker/core';
 import { type IPty, spawn } from 'node-pty';
 import { WebSocket, WebSocketServer } from 'ws';
+import { makePtySpawnHelperExecutable } from './pty-spawn-helper.ts';
 import { type LivePane, livePaneOfSession, liveTarget } from './session-pane.ts';
 import { attachArgs, createTmux, hideStatusLine, type Tmux, withoutOuterSession } from './tmux.ts';
 
@@ -43,6 +44,7 @@ export function createTerminals(
   logFailure: (error: unknown) => void,
   maxTerminals: number = defaultMaxTerminals,
 ): Terminals {
+  makePtySpawnHelperExecutable();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: maxPasteBytes });
   return {
     accept: async (request, socket, head) => {
