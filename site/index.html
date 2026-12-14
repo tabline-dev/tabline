@@ -60,11 +60,11 @@
 <section class="hero" id="top">
   <div class="wrap hero-copy">
     <p class="pill">Source-available, for Claude Code</p>
-    <h1>The plan lives outside the session.</h1>
+    <h1><span class="phrase">The plan lives</span> <span class="phrase">outside the session.</span></h1>
     <p class="lead">A board for dozens of Claude Code sessions, where every task keeps its own plan.</p>
     <div class="actions" id="install">
       <div class="command" data-command="npm i -g tabline &amp;&amp; tabline board">
-        <code><span class="prompt" aria-hidden="true">$</span> npm i -g tabline <span class="joiner">&amp;&amp;</span> tabline board</code>
+        <code><span class="phrase"><span class="prompt" aria-hidden="true">$</span> npm i -g tabline</span> <span class="phrase"><span class="joiner">&amp;&amp;</span> tabline board</span></code>
         <button class="copy" type="button">Copy</button>
       </div>
     </div>
@@ -83,10 +83,10 @@
   <div class="wrap">
     <div class="heading">
       <p class="eyebrow">Plan</p>
-      <h2 id="problem-title">Ten tabs. Where did the plan go?</h2>
+      <h2 id="problem-title"><span class="phrase">Ten tabs.</span> <span class="phrase">Where did the plan go?</span></h2>
     </div>
     <figure class="compare compare-without">
-      <figcaption class="compare-caption"><i class="compare-dot" aria-hidden="true"></i>Without Tabline</figcaption>
+      <figcaption class="compare-caption"><span class="compare-mark"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>Without Tabline</figcaption>
       <div class="clip" data-clip>
         <div class="window clip-frame">
           <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/tabs-chaos-poster.webp" width="1200" height="800" aria-label="Recording without Tabline: a terminal with ten tabs, all named claude. The user switches tabs and scrolls. One session has rewritten its plan, another has its conversation compacted and asks which step to work on. In the last tab the user types: what was step 4 again? A search for the plan stops at an updated plan with a different step 4, then at the original plan, 130 messages up.">
@@ -101,7 +101,7 @@
       </div>
     </figure>
     <figure class="compare compare-with">
-      <figcaption class="compare-caption"><i class="compare-dot" aria-hidden="true"></i>With Tabline</figcaption>
+      <figcaption class="compare-caption"><span class="compare-mark"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.8 8.4l2.7 2.7 5.7-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>With Tabline</figcaption>
       <div class="clip" data-clip>
         <div class="window clip-frame">
           <video class="clip-video" muted loop playsinline preload="none" poster="assets/video/tabs-board-poster.webp" width="1200" height="800" aria-label="Recording with Tabline: the board with the Explorer. Clicking Invoice emails, Install docs and Landing page shows each card's plan with its states at once. On Landing page, step 4, Write the pricing block, is in progress, steps 5 and 6 are queued, step 7 waits.">
@@ -122,7 +122,7 @@
   <div class="wrap">
     <div class="heading">
       <p class="eyebrow">Sessions</p>
-      <h2 id="flow-title">Write a step. Send it. Get a report.</h2>
+      <h2 id="flow-title"><span class="phrase">Write a step.</span> <span class="phrase">Send it. Get a report.</span></h2>
     </div>
     <div class="clip" data-clip>
       <figure class="window clip-frame clip-crop">
@@ -151,26 +151,11 @@
   </div>
 </section>
 
-<section class="block" aria-labelledby="dashboard-title">
-  <div class="wrap">
-    <div class="heading">
-      <p class="eyebrow">Dashboard</p>
-      <h2 id="dashboard-title">Done today, and what comes next.</h2>
-    </div>
-    <figure class="window">
-      <picture>
-        <source media="(max-width: 640px)" srcset="assets/shots/mobile-dashboard-top.webp" width="780" height="1240">
-        <img src="assets/shots/dashboard-1440.webp" srcset="assets/shots/dashboard-1440.webp 1440w, assets/shots/dashboard.webp 2880w" sizes="(min-width: 1280px) 1200px, 100vw" width="1440" height="720" loading="lazy" decoding="async" alt="The dashboard: one session needs you, four cards with their next step, usage of the 5-hour and 7-day windows, and the cards with steps done today.">
-      </picture>
-    </figure>
-  </div>
-</section>
-
 <section class="block" aria-labelledby="phone-title">
   <div class="wrap">
     <div class="heading">
       <p class="eyebrow">Phone</p>
-      <h2 id="phone-title">Your sessions, from your phone.</h2>
+      <h2 id="phone-title"><span class="phrase">Your sessions,</span> <span class="phrase">from your phone.</span></h2>
     </div>
     <div class="clip clip-phone" data-clip>
       <figure class="window clip-frame">
@@ -223,7 +208,7 @@
   <div class="wrap">
     <div class="heading">
       <p class="eyebrow">Details</p>
-      <h2 id="details-title">Small things that save time.</h2>
+      <h2 id="details-title"><span class="phrase">Small things</span> <span class="phrase">that save time.</span></h2>
     </div>
     <ul class="details" data-details>
       <li>
@@ -299,7 +284,7 @@
   <div class="wrap split">
     <div class="split-copy">
       <p class="eyebrow">License</p>
-      <h2 id="source-title">Source-available. Runs on your machine.</h2>
+      <h2 id="source-title"><span class="phrase">Source-available.</span> <span class="phrase">Runs on your machine.</span></h2>
       <ul class="checks">
         <li>Cards, plans and sessions stay on your computer</li>
         <li>The board listens on 127.0.0.1 only</li>
@@ -329,7 +314,7 @@
   <div class="wrap">
     <div class="heading">
       <p class="eyebrow">Pricing</p>
-      <h2 id="pricing-title">Free for you. Pay for our servers.</h2>
+      <h2 id="pricing-title"><span class="phrase">Free for you.</span> <span class="phrase">Pay for our servers.</span></h2>
     </div>
     <div class="plans">
       <article class="plan plan-free">

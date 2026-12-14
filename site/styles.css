@@ -260,6 +260,10 @@ h2 {
   text-wrap: balance;
 }
 
+.phrase {
+  display: inline-block;
+}
+
 .eyebrow {
   margin-bottom: 16px;
   color: var(--accent);
@@ -1573,38 +1577,49 @@ h2 {
   color: var(--text);
 }
 
+.compare {
+  padding: 28px;
+  border: 1px solid var(--compare-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--compare-tint), transparent 70%), var(--surface);
+}
+
+.compare-without {
+  --compare-tone: #e0857f;
+  --compare-line: rgba(196, 96, 90, 0.35);
+  --compare-tint: rgba(196, 96, 90, 0.14);
+}
+
+.compare-with {
+  --compare-tone: var(--accent);
+  --compare-line: rgba(109, 155, 255, 0.4);
+  --compare-tint: rgba(109, 155, 255, 0.14);
+}
+
 .compare + .compare {
-  margin-top: 96px;
+  margin-top: 40px;
 }
 
 .compare-caption {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 16px;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
+  gap: 12px;
+  margin-bottom: 24px;
+  color: var(--compare-tone);
+  font-size: 20px;
+  font-weight: 640;
+  line-height: 28px;
+  letter-spacing: -0.01em;
 }
 
-.compare-dot {
-  width: 8px;
-  height: 8px;
+.compare-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--compare-line);
   border-radius: 50%;
-  background: var(--faint);
-}
-
-.compare-without .compare-dot {
-  background: #c4605a;
-}
-
-.compare-with .compare-caption {
-  color: var(--text);
-}
-
-.compare-with .compare-dot {
-  background: var(--accent);
+  background: var(--compare-tint);
 }
 
 .legend-states {
@@ -1872,6 +1887,10 @@ h2 {
     gap: 40px;
   }
 
+  .split h2 {
+    font-size: clamp(26px, 3.7vw, 40px);
+  }
+
   .clip-phone {
     grid-template-columns: minmax(0, 1fr) 28px 210px;
   }
@@ -1894,6 +1913,10 @@ h2 {
 }
 
 @media (max-width: 760px) {
+  h1 {
+    font-size: clamp(30px, 8.7vw, 40px);
+  }
+
   :root {
     --gutter: 20px;
   }
@@ -2021,8 +2044,18 @@ h2 {
     padding: 12px 0 14px;
   }
 
+  .compare {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
   .compare + .compare {
-    margin-top: 64px;
+    margin-top: 24px;
+  }
+
+  .compare-caption {
+    margin-bottom: 16px;
+    font-size: 17px;
   }
 
   .clip-label span {
