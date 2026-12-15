@@ -652,7 +652,7 @@ export function PlanChecklist({
                   asked.length > 0 && (
                     <PastQuestionCount
                       stepText={item.text}
-                      count={asked.length}
+                      count={asked.flatMap(({ exchanges }) => exchanges).length}
                       shown={showsAnswers}
                       onShow={(show) => {
                         const others = [...answersShownFor].filter((id) => id !== item.id);

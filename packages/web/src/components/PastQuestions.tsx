@@ -1,4 +1,4 @@
-import type { PastQuestion, PlanItem } from '@tracker/core/types';
+import type { PastQuestion } from '@tracker/core/types';
 import { dateTime } from '../time.ts';
 import { LineIcon } from './LineIcon.tsx';
 
@@ -24,7 +24,7 @@ export function PastQuestionCount({
       className="substep-count past-question-count"
       aria-expanded={shown}
       aria-label={`${counted}, step ${stepText}`}
-      title={`${counted}. ${shown ? 'Hide the answers' : 'Show the answers'}`}
+      title={`${counted}. ${shown ? 'Hide the questions' : 'Show the questions'}`}
       onClick={() => {
         onShow(!shown);
       }}
@@ -37,55 +37,29 @@ export function PastQuestionCount({
   );
 }
 
-export function PastQuestionList({
-  questions,
-  steps = [],
-}: {
-  readonly questions: readonly PastQuestion[];
-  readonly steps?: readonly PlanItem[];
-}) {
+export function PastQuestionList({ questions }: { readonly questions: readonly PastQuestion[] }) {
+  const rows = questions.flatMap(({ id, askedAt, exchanges }) =>
+    exchanges.map((exchange) => ({
+      ...exchange,
+      askedAt,
+      key: `${String(id)} ${exchange.question}`,
+    })),
+  );
   return (
     <ul className="past-questions">
-      {questions.map((asked) => {
-        const step = steps.find((item) => item.id === asked.itemId);
-        return (
-          <li key={asked.id} className="past-question">
-            {step !== undefined && (
-              <div className="past-question-step">{`${String(step.position)}. ${step.text}`}</div>
-            )}
-            {asked.exchanges.map(({ question, answer }) => (
-              <div key={question} className="past-question-exchange">
-                <div className="past-question-text">{question}</div>
-                <div className={answer === null ? 'muted' : 'past-question-answer'}>
-                  {answer ?? 'No answer recorded'}
-                </div>
-              </div>
-            ))}
-            <time className="card-event-time" dateTime={asked.askedAt}>
-              {dateTime(asked.askedAt)}
+      {rows.map(({ key, question, answer, askedAt }) => (
+        <li key={key}>
+          <details className="past-question" open={rows.length === 1}>
+            <summary title={question}>{question}</summary>
+            <div className={answer === null ? 'muted' : 'past-question-answer'}>
+              {answer ?? 'No answer recorded'}
+            </div>
+            <time className="card-event-time" dateTime={askedAt}>
+              {dateTime(askedAt)}
             </time>
-          </li>
-        );
-      })}
+          </details>
+        </li>
+      ))}
     </ul>
-  );
-}
-
-export function QuestionHistory({
-  questions,
-  steps,
-}: {
-  readonly questions: readonly PastQuestion[];
-  readonly steps: readonly PlanItem[];
-}) {
-  return (
-    <details className="session-history">
-      <summary>{`Questions (${String(questions.length)})`}</summary>
-      {questions.length === 0 ? (
-        <p className="muted">No session has asked a question on this card.</p>
-      ) : (
-        <PastQuestionList questions={questions} steps={steps} />
-      )}
-    </details>
   );
 }

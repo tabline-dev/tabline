@@ -115,12 +115,15 @@ describe('PlanChecklist', () => {
       sessionId: 's1',
       itemId: 10,
       askedAt: '2026-12-15T09:00:00.000Z',
-      exchanges: [{ question: 'Which database?', answer: 'SQLite' }],
+      exchanges: [
+        { question: 'Which database?', answer: 'SQLite' },
+        { question: 'Which platforms?', answer: 'Linux' },
+      ],
     };
     render(<PlanChecklist items={items} {...noHandlers} pastQuestions={[asked]} />);
     expect(screen.queryByText('SQLite')).toBeNull();
     const count = screen.getByRole('button', {
-      name: '1 question from the session, step Reproduce',
+      name: '2 questions from the session, step Reproduce',
     });
     await userEvent.click(count);
     expect(screen.getByText('SQLite')).toBeDefined();

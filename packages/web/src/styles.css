@@ -3113,35 +3113,30 @@ button.status-item:hover {
   grid-column: 1 / -1;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
   min-width: 0;
-  margin: 0 0 10px;
-  padding: 0;
+  margin: 2px 0 8px 24px;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--line);
   list-style: none;
   font-size: 0.875rem;
-}
-
-.step .past-questions {
-  margin: 2px 0 8px 24px;
-  padding-left: 10px;
-  border-left: 2px solid var(--line);
 }
 
 .past-question {
   overflow-wrap: anywhere;
 }
 
-.past-question-step {
+.past-question > summary {
+  overflow: hidden;
+  padding: 3px 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.past-question-exchange {
-  margin-bottom: 4px;
-}
-
-.past-question-text {
-  color: var(--muted);
+.past-question[open] > summary {
+  white-space: pre-wrap;
 }
 
 .past-question-answer {

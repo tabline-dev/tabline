@@ -58,7 +58,6 @@ import { AllFilesToggle, FilesPane } from './FilesPane.tsx';
 import { ListIndicators } from './ListIndicators.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
-import { QuestionHistory } from './PastQuestions.tsx';
 import { noLiveSessionReason, PlanChecklist, type PlanChecklistProps } from './PlanChecklist.tsx';
 import { type AllLists, allLists, PlanListMenu, WorkingMark } from './PlanListMenu.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
@@ -792,7 +791,6 @@ export function CardEditor({
               ) : (
                 <PlanChecklist {...checklistProps} {...checklistPropsOf(shownListId)} />
               )}
-              <QuestionHistory questions={pastQuestions} steps={items} />
               <SessionHistory sessions={sessions} />
               <CardHistory view={view.value} viewer={authors.viewer} />
               {undoToastIn('card')}
