@@ -88,6 +88,7 @@ const view = {
   notes: [],
   sessions: [] as unknown[],
   question: null as unknown,
+  pastQuestions: [] as unknown[],
 };
 
 const runningSession = {

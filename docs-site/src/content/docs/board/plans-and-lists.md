@@ -21,7 +21,7 @@ The other lists are yours; a single step from any of them can still be sent with
 
 ## Questions from a session
 
-When a session asks you something with Claude Code's question dialog, the question opens at the bottom of its card, under the panes, with its Answer button always in sight. It waits there for up to 12 hours; "Answer in the terminal" hands it to the terminal instead.
+When a session asks you something with Claude Code's question dialog, the question opens at the bottom of its card, under the panes, with its Answer button always in sight. It waits there for up to 12 hours; "Answer in the terminal" hands it to the terminal instead. Once it is answered, on the card or in the terminal, the question and its answer stay with the step that was in progress: a small count on the step opens them. Questions, under the plan, lists everything the sessions of the card have asked, newest first.
 
 ## Who did what
 

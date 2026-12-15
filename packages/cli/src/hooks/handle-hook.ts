@@ -69,7 +69,7 @@ import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import { type ChangedFile, changedFileAt, filesChangedUnder } from './changed-files.ts';
 import type { HookInput } from './hook-input.ts';
 import { promptGuidanceOf } from './prompt-guidance.ts';
-import { askOnTheCard, askUserQuestionTool } from './question-on-card.ts';
+import { askOnTheCard, askUserQuestionTool, keepAnswers } from './question-on-card.ts';
 import { shellOutputPathsOf } from './shell-output-paths.ts';
 import { writtenFileOf } from './written-file.ts';
 
@@ -183,6 +183,7 @@ export async function handleHook(
     case 'post-tool-use':
     case 'post-tool-use-failure':
     case 'permission-denied':
+      if (event === 'post-tool-use') keepAnswers(input, db);
       if (input.toolUseId !== null) settleQuestionOfToolUse(db, input.toolUseId);
       recordToolActivity(db, input.sessionId, {
         endsAsking: input.agentId === null,

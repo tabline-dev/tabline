@@ -58,6 +58,7 @@ import { AllFilesToggle, FilesPane } from './FilesPane.tsx';
 import { ListIndicators } from './ListIndicators.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
+import { QuestionHistory } from './PastQuestions.tsx';
 import { noLiveSessionReason, PlanChecklist, type PlanChecklistProps } from './PlanChecklist.tsx';
 import { type AllLists, allLists, PlanListMenu, WorkingMark } from './PlanListMenu.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
@@ -354,8 +355,17 @@ export function CardEditor({
       </div>
     );
   }
-  const { card, project, lists, items, notes, sessions, question, liveSessionOutOfReach } =
-    view.value;
+  const {
+    card,
+    project,
+    lists,
+    items,
+    notes,
+    sessions,
+    question,
+    pastQuestions,
+    liveSessionOutOfReach,
+  } = view.value;
   const workingList = lists.find((list) => list.working) ?? lists[0];
   const showsAllLists = chosenListId === allLists && lists.length > 1;
   const shownList = lists.find((list) => list.id === chosenListId) ?? workingList;
@@ -565,6 +575,7 @@ export function CardEditor({
             },
     },
     queueMarks,
+    pastQuestions,
     order: stepOrder,
     links,
     onSend: send,
@@ -781,6 +792,7 @@ export function CardEditor({
               ) : (
                 <PlanChecklist {...checklistProps} {...checklistPropsOf(shownListId)} />
               )}
+              <QuestionHistory questions={pastQuestions} steps={items} />
               <SessionHistory sessions={sessions} />
               <CardHistory view={view.value} viewer={authors.viewer} />
               {undoToastIn('card')}

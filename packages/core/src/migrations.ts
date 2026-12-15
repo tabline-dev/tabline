@@ -457,6 +457,21 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE plan_item ADD COLUMN done_unseen INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  ALTER TABLE session_question ADD COLUMN card_id INTEGER REFERENCES card (id) ON DELETE CASCADE;
+  ALTER TABLE session_question ADD COLUMN plan_item_id INTEGER REFERENCES plan_item (id) ON DELETE SET NULL;
+  CREATE INDEX session_question_by_card ON session_question (card_id, id);
+  UPDATE session_question
+    SET card_id = (SELECT session.card_id FROM session WHERE session.id = session_question.session_id);
+  UPDATE session_question SET plan_item_id = (
+    SELECT plan_item.id FROM card_event
+      JOIN plan_item ON plan_item.card_id = card_event.card_id AND plan_item.text = card_event.text
+    WHERE card_event.card_id = session_question.card_id
+      AND card_event.subject = 'step' AND card_event.action = 'started'
+      AND card_event.at <= session_question.created_at
+      AND (plan_item.done_at IS NULL OR plan_item.done_at >= session_question.created_at)
+    ORDER BY card_event.id DESC, plan_item.id DESC LIMIT 1);
+  `,
 ];
 
 export const schemaVersion = migrations.length;

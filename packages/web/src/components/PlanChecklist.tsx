@@ -7,6 +7,7 @@ import {
 import {
   type ItemPlacement,
   isSessionAuthor,
+  type PastQuestion,
   type PlanItem,
   type PlanList,
   type Session,
@@ -52,6 +53,7 @@ import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
+import { PastQuestionCount, PastQuestionList } from './PastQuestions.tsx';
 import { PauseGlyph } from './PauseGlyph.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SelectedStepsToolbar, type StepStatusChange } from './SelectedStepsToolbar.tsx';
@@ -104,17 +106,20 @@ function StepMark({
   queueMark,
   now,
   substepCount,
+  questionCount,
   onClearSend,
 }: {
   readonly item: PlanItem;
   readonly queueMark: StepQueueMark | undefined;
   readonly now: number;
   readonly substepCount: ReactNode;
+  readonly questionCount: ReactNode;
   readonly onClearSend: () => void;
 }) {
   const pausedByHand = isPausedByHand(item);
   return (
     <span className="step-mark">
+      {questionCount}
       {substepCount}
       {item.done && item.doneAt !== null && (
         <time
@@ -185,7 +190,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .reference-link, .attachments, .substeps, .substep-count',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .reference-link, .attachments, .substeps, .substep-count, .past-questions',
     ) !== null
   );
 }
@@ -253,6 +258,7 @@ export interface PlanChecklistProps {
   readonly unsendableReason?: string;
   readonly session?: CardSessionFacts;
   readonly queueMarks?: ReadonlyMap<number, StepQueueMark>;
+  readonly pastQuestions?: readonly PastQuestion[];
   readonly order?: StepOrder;
   readonly offersNewStep?: boolean;
   readonly onSend: (itemIds: readonly number[]) => void;
@@ -324,12 +330,15 @@ function SessionRewordMark({ item }: { readonly item: PlanItem }) {
   );
 }
 
+const noPastQuestions: readonly PastQuestion[] = [];
+
 export function PlanChecklist({
   items,
   sendable,
   unsendableReason = noLiveSessionReason,
   session = noSession,
   queueMarks = noQueueMarks,
+  pastQuestions = noPastQuestions,
   order = 'added',
   offersNewStep = true,
   onSend,
@@ -397,6 +406,7 @@ export function PlanChecklist({
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const [addingUnderId, setAddingUnderId] = useState<number | null>(null);
+  const [answersShownFor, setAnswersShownFor] = useState<ReadonlySet<number>>(new Set());
   const [substepsShown, setSubstepsShown] = useState<ReadonlyMap<number, boolean>>(new Map());
   const list = useRef<HTMLOListElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -458,6 +468,8 @@ export function PlanChecklist({
           const revealed = touch && revealedStepId === item.id;
           const selected = selection.selectedIds.includes(item.id);
           const adding = addingUnderId === item.id;
+          const asked = pastQuestions.filter((question) => question.itemId === item.id);
+          const showsAnswers = asked.length > 0 && answersShownFor.has(item.id);
           const showsSubsteps = adding || (substepsShown.get(item.id) ?? !item.done);
           const grip = (
             <span className="step-grip" aria-hidden="true">
@@ -636,6 +648,19 @@ export function PlanChecklist({
                 item={item}
                 queueMark={queueMarks.get(item.id)}
                 now={now}
+                questionCount={
+                  asked.length > 0 && (
+                    <PastQuestionCount
+                      stepText={item.text}
+                      count={asked.length}
+                      shown={showsAnswers}
+                      onShow={(show) => {
+                        const others = [...answersShownFor].filter((id) => id !== item.id);
+                        setAnswersShownFor(new Set(show ? [...others, item.id] : others));
+                      }}
+                    />
+                  )
+                }
                 substepCount={
                   item.substeps.length > 0 && (
                     <SubstepCount
@@ -681,6 +706,7 @@ export function PlanChecklist({
                   }}
                 />
               )}
+              {showsAnswers && <PastQuestionList questions={asked} />}
               {askedStepId === item.id && (
                 <StepQuestion
                   stepText={item.text}

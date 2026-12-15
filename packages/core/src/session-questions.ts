@@ -6,7 +6,13 @@ import {
   SessionQuestionNotFound,
 } from './errors.ts';
 import { nowSql } from './sql.ts';
-import type { AskedQuestion, QuestionAnswers, QuestionOption, SessionQuestion } from './types.ts';
+import type {
+  AskedQuestion,
+  PastQuestion,
+  QuestionAnswers,
+  QuestionOption,
+  SessionQuestion,
+} from './types.ts';
 
 export const maxQuestionsPerCall = 4;
 
@@ -22,6 +28,13 @@ export type QuestionReply =
   | { readonly kind: 'released' };
 
 const stillOpen = 'answers IS NULL AND released_at IS NULL AND settled_at IS NULL';
+
+const cardOfSession = '(SELECT session.card_id FROM session WHERE session.id = ?)';
+const stepInWork = `(
+  SELECT plan_item.id FROM plan_item
+  WHERE plan_item.card_id = ${cardOfSession} AND plan_item.deleted_at IS NULL
+    AND plan_item.done = 0 AND plan_item.started_at IS NOT NULL AND plan_item.paused_at IS NULL
+  ORDER BY plan_item.started_at DESC, plan_item.id DESC LIMIT 1)`;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -70,9 +83,16 @@ function toSessionQuestion(row: column.Row): SessionQuestion {
 
 export function openSessionQuestion(db: DatabaseSync, asked: QuestionAsked): number {
   db.prepare(
-    `INSERT INTO session_question (session_id, tool_use_id, questions) VALUES (?, ?, ?)
+    `INSERT INTO session_question (session_id, tool_use_id, questions, card_id, plan_item_id)
+     VALUES (?, ?, ?, ${cardOfSession}, ${stepInWork})
      ON CONFLICT (tool_use_id) DO NOTHING`,
-  ).run(asked.sessionId, asked.toolUseId, JSON.stringify(asked.questions));
+  ).run(
+    asked.sessionId,
+    asked.toolUseId,
+    JSON.stringify(asked.questions),
+    asked.sessionId,
+    asked.sessionId,
+  );
   const row = db
     .prepare('SELECT id FROM session_question WHERE tool_use_id = ?')
     .get(asked.toolUseId);
@@ -154,14 +174,55 @@ export function releaseSessionQuestion(
   if (changed.changes === 0) throw new SessionQuestionClosed(questionId);
 }
 
-function answersOf(stored: string): QuestionAnswers {
-  const value: unknown = JSON.parse(stored);
-  if (!isRecord(value)) throw new TypeError('Column answers holds no answers object');
+function textAnswersOf(value: Readonly<Record<string, unknown>>): QuestionAnswers {
   return Object.fromEntries(
     Object.entries(value).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string',
     ),
   );
+}
+
+function answersOf(stored: string): QuestionAnswers {
+  const value: unknown = JSON.parse(stored);
+  if (!isRecord(value)) throw new TypeError('Column answers holds no answers object');
+  return textAnswersOf(value);
+}
+
+export function recordQuestionAnswers(
+  db: DatabaseSync,
+  asked: QuestionAsked,
+  given: unknown,
+): void {
+  if (!isRecord(given) || askedQuestionsOf(asked.questions) === null) return;
+  const answers = textAnswersOf(given);
+  if (Object.keys(answers).length === 0) return;
+  const questionId = openSessionQuestion(db, asked);
+  db.prepare(
+    `UPDATE session_question
+     SET answers = coalesce(answers, ?), settled_at = coalesce(settled_at, ${nowSql}) WHERE id = ?`,
+  ).run(JSON.stringify(answers), questionId);
+}
+
+function toPastQuestion(row: column.Row): PastQuestion {
+  const { id, sessionId, questions, createdAt } = toSessionQuestion(row);
+  const stored = column.nullableText(row, 'answers');
+  const answers = stored === null ? {} : answersOf(stored);
+  return {
+    id,
+    sessionId,
+    itemId: column.nullableInteger(row, 'plan_item_id'),
+    askedAt: createdAt,
+    exchanges: questions.map(({ question }) => ({ question, answer: answers[question] ?? null })),
+  };
+}
+
+export function pastQuestionsOfCard(db: DatabaseSync, cardId: number): PastQuestion[] {
+  return db
+    .prepare(
+      `SELECT * FROM session_question WHERE card_id = ? AND NOT (${stillOpen}) ORDER BY id DESC`,
+    )
+    .all(cardId)
+    .map(toPastQuestion);
 }
 
 export function questionReplyOf(db: DatabaseSync, questionId: number): QuestionReply {

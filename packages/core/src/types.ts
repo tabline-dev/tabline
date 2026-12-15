@@ -476,6 +476,19 @@ export interface SessionQuestion {
   readonly createdAt: string;
 }
 
+export interface QuestionExchange {
+  readonly question: string;
+  readonly answer: string | null;
+}
+
+export interface PastQuestion {
+  readonly id: number;
+  readonly sessionId: string;
+  readonly itemId: number | null;
+  readonly askedAt: string;
+  readonly exchanges: readonly QuestionExchange[];
+}
+
 export const multiSelectSeparator = ', ';
 
 export interface CardView {
@@ -486,6 +499,7 @@ export interface CardView {
   readonly notes: readonly Note[];
   readonly sessions: readonly Session[];
   readonly question: SessionQuestion | null;
+  readonly pastQuestions: readonly PastQuestion[];
   readonly liveSessionOutOfReach?: true;
   readonly deviceNames?: Readonly<Record<string, string>>;
   readonly viewedBy?: string;

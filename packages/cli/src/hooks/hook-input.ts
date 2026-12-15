@@ -13,6 +13,7 @@ export interface HookInput {
   readonly toolName: string | null;
   readonly toolUseId: string | null;
   readonly toolInput: unknown;
+  readonly toolResponse: unknown;
   readonly durationMs: number | null;
   readonly runningAgents: number | null;
 }
@@ -35,6 +36,7 @@ export function parseHookInput(raw: string): HookInput {
     toolName: optionalString(data, 'tool_name'),
     toolUseId: optionalString(data, 'tool_use_id'),
     toolInput: data['tool_input'] ?? null,
+    toolResponse: data['tool_response'] ?? null,
     durationMs: optionalDuration(data, 'duration_ms'),
     runningAgents: runningAgentsOf(data),
   };

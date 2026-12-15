@@ -184,6 +184,7 @@ export function cardViewWithinReach(reach: Reach, view: CardView): CardView {
     ...signedView(reach, view),
     sessions: view.sessions.filter((session) => reach.sessionIds.has(session.id)),
     question,
+    pastQuestions: view.pastQuestions.filter((asked) => reach.sessionIds.has(asked.sessionId)),
     ...(liveSessionOutOfReach ? { liveSessionOutOfReach: true } : {}),
   };
 }

@@ -56,6 +56,7 @@ const view = (overrides: Partial<CardView> = {}): CardView => ({
   notes: [note(1, 'user', 'Check Safari'), note(2, '0123456789abcdef', 'Patched cookie path')],
   sessions: [],
   question: null,
+  pastQuestions: [],
   ...overrides,
 });
 

@@ -45,6 +45,7 @@ function cardView(): CardView {
     notes: [],
     sessions: [],
     question: null,
+    pastQuestions: [],
   };
 }
 

@@ -6,7 +6,7 @@ import { listNotes } from './notes.ts';
 import { listPlanItems } from './plan.ts';
 import { listPlanLists } from './plan-lists.ts';
 import { getProject } from './projects.ts';
-import { openQuestionOfCard } from './session-questions.ts';
+import { openQuestionOfCard, pastQuestionsOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
 import { spaceMembershipSql } from './spaces.ts';
 import {
@@ -39,6 +39,7 @@ export function getCardView(db: DatabaseSync, cardId: number): CardView {
     notes: listNotes(db, cardId),
     sessions: sessionsOfCard(db, cardId),
     question: openQuestionOfCard(db, cardId),
+    pastQuestions: pastQuestionsOfCard(db, cardId),
     ...(Object.keys(deviceNames).length === 0 ? {} : { deviceNames }),
   };
 }

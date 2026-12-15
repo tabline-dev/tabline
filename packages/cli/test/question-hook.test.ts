@@ -324,3 +324,25 @@ describe('the plugin hook for AskUserQuestion', () => {
     });
   });
 });
+
+describe('trk hook post-tool-use for AskUserQuestion', () => {
+  it('keeps the answers given in the terminal on the card', () => {
+    const sandbox = sessionOnCard();
+    sendHook(sandbox, 'post-tool-use', fixture, 's1', {
+      overrides: {
+        hook_event_name: 'PostToolUse',
+        tool_response: {
+          questions: originalQuestions(),
+          answers: { [cacheQuestion]: 'SQLite', [platformQuestion]: 'Linux, macOS' },
+        },
+      },
+    });
+    const past = inDatabase(sandbox, (db) => getCardView(db, 1).pastQuestions);
+    expect(past.map((asked) => asked.exchanges)).toEqual([
+      [
+        { question: cacheQuestion, answer: 'SQLite' },
+        { question: platformQuestion, answer: 'Linux, macOS' },
+      ],
+    ]);
+  });
+});

@@ -5,12 +5,16 @@ import {
   boardIsRunning,
   createCard,
   ensureProject,
+  fullAccess,
+  getCardView,
   openSessionQuestion,
   questionReplyOf,
+  recordQuestionAnswers,
   recordSession,
   setSessionState,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
+import { cardViewWithinReach, type LimitedReach } from '../src/reach.ts';
 import { startTestServer, type TestServer } from './harness.ts';
 
 const sessionId = '0b8e5a52-7c1d-4a8e-9f00-3c1f2b6e1a01';
@@ -64,6 +68,26 @@ const releasePath = (questionId: number) =>
   `/api/sessions/${sessionId}/questions/${String(questionId)}/release`;
 
 describe('the question of a card session', () => {
+  it('shows its past questions only to a device that sees the session', async () => {
+    const server = await startTestServer();
+    askedOnCard(server);
+    recordQuestionAnswers(
+      server.seed,
+      { sessionId, toolUseId: 'toolu_1', questions },
+      { [cacheQuestion]: 'SQLite' },
+    );
+    const view = getCardView(server.seed, 1);
+    const reachOf = (sessionIds: readonly string[]): LimitedReach => ({
+      kind: 'limited',
+      deviceId: 1,
+      permissions: fullAccess,
+      cardIds: new Set([1]),
+      sessionIds: new Set(sessionIds),
+    });
+    expect(cardViewWithinReach(reachOf([sessionId]), view).pastQuestions).toHaveLength(1);
+    expect(cardViewWithinReach(reachOf([]), view).pastQuestions).toEqual([]);
+  });
+
   it('comes with the card view while it waits for an answer', async () => {
     const server = await startTestServer();
     const questionId = askedOnCard(server);

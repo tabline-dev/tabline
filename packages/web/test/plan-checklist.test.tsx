@@ -109,6 +109,25 @@ describe('PlanChecklist', () => {
     expect(onToggle).toHaveBeenCalledWith(20, true);
   });
 
+  it('opens the answers given during a step from its question count', async () => {
+    const asked = {
+      id: 1,
+      sessionId: 's1',
+      itemId: 10,
+      askedAt: '2026-12-15T09:00:00.000Z',
+      exchanges: [{ question: 'Which database?', answer: 'SQLite' }],
+    };
+    render(<PlanChecklist items={items} {...noHandlers} pastQuestions={[asked]} />);
+    expect(screen.queryByText('SQLite')).toBeNull();
+    const count = screen.getByRole('button', {
+      name: '1 question from the session, step Reproduce',
+    });
+    await userEvent.click(count);
+    expect(screen.getByText('SQLite')).toBeDefined();
+    await userEvent.click(count);
+    expect(screen.queryByText('SQLite')).toBeNull();
+  });
+
   it('unchecks a done step', async () => {
     const { onToggle } = renderChecklist();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Reproduce' }));

@@ -3103,6 +3103,52 @@ button.status-item:hover {
   background: color-mix(in srgb, var(--tone) 14%, transparent);
 }
 
+.past-question-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.past-questions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.step .past-questions {
+  margin: 2px 0 8px 24px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line);
+}
+
+.past-question {
+  overflow-wrap: anywhere;
+}
+
+.past-question-step {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.past-question-exchange {
+  margin-bottom: 4px;
+}
+
+.past-question-text {
+  color: var(--muted);
+}
+
+.past-question-answer {
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+
 .substep-count-left-open {
   --tone: var(--waiting);
 }

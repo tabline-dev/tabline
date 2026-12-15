@@ -10,6 +10,7 @@ import {
   type QuestionReply,
   questionReplyOf,
   recordQuestion,
+  recordQuestionAnswers,
   recordToolActivity,
   SessionNotFound,
   settleSessionQuestion,
@@ -58,6 +59,17 @@ function pendingQuestionOf(
   if (questions === null) return null;
   if (!sessionHasCard(db, input.sessionId) || !boardIsRunning(home)) return null;
   return { sessionId: input.sessionId, toolUseId: input.toolUseId, original, questions };
+}
+
+export function keepAnswers(input: HookInput, db: DatabaseSync): void {
+  const { sessionId, toolName, toolUseId, toolInput, toolResponse } = input;
+  if (toolName !== askUserQuestionTool || toolUseId === null) return;
+  if (!isRecord(toolInput) || !isRecord(toolResponse) || !sessionHasCard(db, sessionId)) return;
+  recordQuestionAnswers(
+    db,
+    { sessionId, toolUseId, questions: toolInput['questions'] },
+    toolResponse['answers'],
+  );
 }
 
 function waitMsOf(env: NodeJS.ProcessEnv): number {

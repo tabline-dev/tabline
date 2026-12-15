@@ -54,6 +54,7 @@ describe('Workbench with the card editor', () => {
       notes: [],
       sessions: [],
       question: null,
+      pastQuestions: [],
     });
     localStorage.clear();
     window.history.replaceState(null, '', '/#card/1');
