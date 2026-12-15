@@ -237,6 +237,7 @@ export interface PlanChecklistProps {
   readonly session?: CardSessionFacts;
   readonly queueMarks?: ReadonlyMap<number, StepQueueMark>;
   readonly order?: StepOrder;
+  readonly offersNewStep?: boolean;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
@@ -312,6 +313,7 @@ export function PlanChecklist({
   session = noSession,
   queueMarks = noQueueMarks,
   order = 'added',
+  offersNewStep = true,
   onSend,
   onAsk,
   onToggle,
@@ -420,16 +422,18 @@ export function PlanChecklist({
   };
   return (
     <div className="checklist">
-      <ComposeField
-        ref={newStepField}
-        label="New step"
-        placeholder="Add a step"
-        submitLabel="Add step"
-        tourTarget="add-step"
-        cleanText={singleLine}
-        onAdd={onAdd}
-        onUpload={onUpload}
-      />
+      {offersNewStep && (
+        <ComposeField
+          ref={newStepField}
+          label="New step"
+          placeholder="Add a step"
+          submitLabel="Add step"
+          tourTarget="add-step"
+          cleanText={singleLine}
+          onAdd={onAdd}
+          onUpload={onUpload}
+        />
+      )}
       <ol ref={list} className={draggedId === null ? undefined : 'reordering'}>
         {shown.map((item, index) => {
           const next = shown[index + 1];

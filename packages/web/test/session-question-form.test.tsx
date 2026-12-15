@@ -113,6 +113,12 @@ describe('SessionQuestionForm', () => {
     expect(answerButton()).toHaveProperty('disabled', true);
   });
 
+  it('keeps Answer in the row under the questions, not placed over a corner like a compose button', () => {
+    renderForm();
+    expect(answerButton().classList.contains('compose-button')).toBe(false);
+    expect(answerButton().parentElement?.firstElementChild).toBe(answerButton());
+  });
+
   it('hands the question to the terminal', async () => {
     const user = userEvent.setup();
     const { onRelease, onAnswer } = renderForm();

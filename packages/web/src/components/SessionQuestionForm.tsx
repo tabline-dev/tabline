@@ -159,7 +159,7 @@ export function SessionQuestionForm({
         ))}
       </div>
       <div className="session-question-actions">
-        <button type="submit" className="compose-button" disabled={!complete || sending}>
+        <button type="submit" className="session-question-answer" disabled={!complete || sending}>
           Answer
         </button>
         <button type="button" className="session-question-release" onClick={onRelease}>

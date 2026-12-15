@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem, PlanList } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -87,18 +87,20 @@ describe('PlanListMenu', () => {
     const menu = await openMenu();
     const choices = within(menu).getAllByRole('menuitemradio');
     expect(choices.map((each) => each.getAttribute('aria-label'))).toEqual([
+      'All lists',
       'Main, working list',
       'Bugs',
       'Ideas',
     ]);
     expect(choices.map((each) => each.getAttribute('aria-checked'))).toEqual([
       'false',
+      'false',
       'true',
       'false',
     ]);
-    expect(choices[0]?.querySelector('.plan-list-working')).not.toBeNull();
-    expect(choices[0]?.textContent).toContain('Working list');
-    expect(choices[1]?.textContent).not.toContain('Working list');
+    expect(choices[1]?.querySelector('.plan-list-working')).not.toBeNull();
+    expect(choices[1]?.textContent).toContain('Working list');
+    expect(choices[2]?.textContent).not.toContain('Working list');
   });
 
   it('shows the list chosen in the menu and closes it with the focus on its button', async () => {
@@ -342,12 +344,23 @@ describe('PlanListMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('offers All lists only when there are several', async () => {
+    const { onShow } = renderMenu([main, bugs], 1);
+    const menu = await openMenu();
+    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'All lists' }));
+    expect(onShow).toHaveBeenCalledWith('all');
+    cleanup();
+    renderMenu([main], 1);
+    const single = await openMenu();
+    expect(within(single).queryByRole('menuitemradio', { name: 'All lists' })).toBeNull();
+  });
+
   it('marks the row of the shown list as current, icons included', async () => {
     renderMenu([main, bugs, ideas], 2);
     const menu = await openMenu();
     const rows = [...menu.querySelectorAll<HTMLElement>('.plan-list-row')];
-    expect(rows.map((row) => row.dataset['current'])).toEqual(['false', 'true', 'false']);
-    const current = rows[1];
+    expect(rows.map((row) => row.dataset['current'])).toEqual(['false', 'false', 'true', 'false']);
+    const current = rows[2];
     expect(current?.querySelector('[aria-checked="true"]')).not.toBeNull();
     expect(current?.querySelector('.plan-list-row-actions')).not.toBeNull();
   });

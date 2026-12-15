@@ -31,9 +31,11 @@ import {
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
+import { singleLine } from '../single-line.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { cardStatusLabels } from '../workbench/card-status.ts';
 import { cardGroupOf } from '../workbench/groups.ts';
+import { type ListCounts, listCountsOf, listsSeenSetting } from '../workbench/list-counts.ts';
 import {
   type Reference,
   type ReferenceLinks,
@@ -46,20 +48,24 @@ import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
+import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
 import { AllFilesToggle, FilesPane } from './FilesPane.tsx';
+import { ListIndicators, MarkListsSeen } from './ListIndicators.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
-import { noLiveSessionReason, PlanChecklist } from './PlanChecklist.tsx';
-import { PlanListMenu } from './PlanListMenu.tsx';
+import { noLiveSessionReason, PlanChecklist, type PlanChecklistProps } from './PlanChecklist.tsx';
+import { type AllLists, allLists, PlanListMenu, WorkingMark } from './PlanListMenu.tsx';
 import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
 import { SessionSwitchButton } from './SessionSwitchButton.tsx';
+import type { SubstepActions } from './SubstepList.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
 
 const sendStatusMs = 5000;
+const noListCounts: ListCounts = { inProgress: 0, queued: 0, doneUnseen: 0 };
 
 const sessionNoticeSuffixes: Readonly<Record<SessionNotice, string>> = {
   told: '',
@@ -190,10 +196,15 @@ type DeletionPane = 'card' | 'notes';
 interface FollowedReference {
   readonly reference: Reference;
   readonly key: number;
+  readonly listId: number | null;
 }
 
-function highlightOf(followed: FollowedReference | null, kind: Reference['kind']) {
-  return followed?.reference.kind === kind
+function highlightOf(
+  followed: FollowedReference | null,
+  kind: Reference['kind'],
+  listId: number | null,
+) {
+  return followed?.reference.kind === kind && followed.listId === listId
     ? { number: followed.reference.number, key: followed.key }
     : null;
 }
@@ -247,10 +258,12 @@ export function CardEditor({
     return maximized === null || maximized === 'terminal';
   });
   const stepOrder = useStoredSetting(stepOrderSetting);
+  const listsSeen = useStoredSetting(listsSeenSetting);
+  const newStepField = useRef<HTMLTextAreaElement>(null);
   const phone = usePhoneScreen();
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
-  const [chosenListId, setChosenListId] = useState<number | null>(null);
+  const [chosenListId, setChosenListId] = useState<number | AllLists | null>(null);
   const followCount = useRef(0);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
@@ -340,8 +353,10 @@ export function CardEditor({
   const { card, project, lists, items, notes, sessions, question, liveSessionOutOfReach } =
     view.value;
   const workingList = lists.find((list) => list.working) ?? lists[0];
+  const showsAllLists = chosenListId === allLists && lists.length > 1;
   const shownList = lists.find((list) => list.id === chosenListId) ?? workingList;
   const shownListId = shownList?.id ?? 0;
+  const shownLists = showsAllLists ? lists : lists.filter((list) => list.id === shownListId);
   const shownSteps = items.filter((item) => item.listId === shownListId);
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
@@ -438,9 +453,10 @@ export function CardEditor({
     },
     follow: (reference) => {
       panes.current?.show(reference.kind === 'step' ? 'card' : 'notes');
-      if (reference.kind === 'step') setChosenListId(listOfReference(reference)?.id ?? null);
+      const listId = reference.kind === 'step' ? (listOfReference(reference)?.id ?? null) : null;
+      if (reference.kind === 'step' && !showsAllLists) setChosenListId(listId);
       followCount.current += 1;
-      setFollowed({ reference, key: followCount.current });
+      setFollowed({ reference, key: followCount.current, listId });
     },
   };
   const askedStep = items
@@ -504,11 +520,123 @@ export function CardEditor({
     </select>
   );
   const group = cardGroupOf(card, sessions[0] ?? null);
+  const addStepTo =
+    (listId: number) => (text: string, attachmentIds: readonly number[], requestId: string) =>
+      performAndWait(() => addItem(cardId, text, attachmentIds, requestId, listId));
+  const substepActions: SubstepActions = {
+    onAdd: (stepId, text, requestId) =>
+      performAndWait(() => addSubstep(cardId, stepId, text, requestId)),
+    onToggle: (substepId, done) => {
+      perform(() => updateSubstep(cardId, substepId, { done }));
+    },
+    onRename: (substepId, text) => {
+      perform(() => updateSubstep(cardId, substepId, { text }));
+    },
+    onMove: (substepId, placement) => {
+      perform(() => moveSubstep(cardId, substepId, placement));
+    },
+    onDelete: (substepId, returnFocus) => {
+      deleteThenOfferUndo(
+        'card',
+        () => 'Sub-step deleted',
+        () => deleteSubstep(cardId, substepId),
+        () => restoreSubstep(cardId, substepId),
+        returnFocus,
+        items.find((item) => item.substeps.some((substep) => substep.id === substepId))?.listId ??
+          null,
+      );
+    },
+  };
+  const checklistProps = {
+    sendable,
+    unsendableReason,
+    session: sessionFacts,
+    progress: {
+      session: currentSession,
+      working:
+        workingList === undefined
+          ? null
+          : {
+              name: workingList.name,
+              steps: items.filter((step) => step.listId === workingList.id),
+            },
+    },
+    queueMarks,
+    order: stepOrder,
+    links,
+    onSend: send,
+    onAsk: ask,
+    onToggle: (itemId, done) => {
+      perform(() => updateItem(cardId, itemId, { done }));
+    },
+    onSetStatus: (itemId, status) => {
+      perform(() => updateItem(cardId, itemId, { status }));
+    },
+    onMoveToList: (itemId, toListId) => {
+      perform(() => moveItemToList(cardId, itemId, toListId));
+    },
+    onUpload: (file, onProgress) => uploadAttachment(cardId, file, onProgress),
+    onRename: (itemId, text) => {
+      perform(() => updateItem(cardId, itemId, { text }));
+    },
+    onMove: (itemId, placement) => {
+      perform(() => moveItem(cardId, itemId, placement));
+    },
+    substepActions,
+    onToggleSteps: (itemIds, done) => {
+      perform(() => eachInTurn(itemIds, (itemId) => updateItem(cardId, itemId, { done })));
+    },
+    onSetStepStatuses: (changes) => {
+      perform(() =>
+        eachInTurn(changes, ({ itemId, status }) => updateItem(cardId, itemId, { status })),
+      );
+    },
+    onMoveStepsToList: (itemIds, listId) => {
+      perform(() => eachInTurn(itemIds, (itemId) => moveItemToList(cardId, itemId, listId)));
+    },
+    onDeleteSteps: (itemIds, returnFocus) => {
+      deleteThenOfferUndo(
+        'card',
+        (notices: readonly SessionNotice[]) => stepsDeletedMessage(notices),
+        async () => {
+          const notices: SessionNotice[] = [];
+          for (const itemId of itemIds) {
+            notices.push((await deleteItem(cardId, itemId)).sessionNotice);
+          }
+          return notices;
+        },
+        () => eachInTurn(itemIds, (itemId) => restoreStep(itemId)),
+        returnFocus,
+        items.find((item) => itemIds.includes(item.id))?.listId ?? null,
+      );
+    },
+    onDelete: (itemId, returnFocus) => {
+      deleteThenOfferUndo(
+        'card',
+        ({ sessionNotice }) => stepsDeletedMessage([sessionNotice]),
+        () => deleteItem(cardId, itemId),
+        () => restoreStep(itemId),
+        returnFocus,
+        items.find((item) => item.id === itemId)?.listId ?? null,
+      );
+    },
+  } satisfies Partial<PlanChecklistProps>;
+  const checklistPropsOf = (listId: number) => ({
+    items: items.filter((item) => item.listId === listId),
+    highlight: highlightOf(followed, 'step', listId),
+    onAdd: addStepTo(listId),
+    otherLists: lists.filter((list) => list.id !== listId),
+    selectionScope: `${String(cardId)}:${String(listId)}`,
+  });
+  const listCounts = new Map(
+    lists.map((list) => [list.id, listCountsOf(list.id, items, queueMarks, listsSeen)]),
+  );
   const planListMenu = (
     <PlanListMenu
       lists={lists}
       items={items}
-      shownListId={shownListId}
+      shownListId={showsAllLists ? allLists : shownListId}
+      counts={listCounts}
       onShow={setChosenListId}
       onAdd={(name) =>
         performAndWait(async () => {
@@ -594,115 +722,55 @@ export function CardEditor({
                 {error}
               </p>
             )}
-            <PlanChecklist
-              items={shownSteps}
-              sendable={sendable}
-              unsendableReason={unsendableReason}
-              session={sessionFacts}
-              progress={{
-                session: currentSession,
-                working:
-                  workingList === undefined
-                    ? null
-                    : {
-                        name: workingList.name,
-                        steps: items.filter((step) => step.listId === workingList.id),
-                      },
-              }}
-              queueMarks={queueMarks}
-              order={stepOrder}
-              links={links}
-              highlight={highlightOf(followed, 'step')}
-              onSend={send}
-              onAsk={ask}
-              onToggle={(itemId, done) => {
-                perform(() => updateItem(cardId, itemId, { done }));
-              }}
-              onSetStatus={(itemId, status) => {
-                perform(() => updateItem(cardId, itemId, { status }));
-              }}
-              onAdd={(text, attachmentIds, requestId) =>
-                performAndWait(() => addItem(cardId, text, attachmentIds, requestId, shownListId))
-              }
-              otherLists={lists.filter((list) => list.id !== shownListId)}
-              onMoveToList={(itemId, listId) => {
-                perform(() => moveItemToList(cardId, itemId, listId));
-              }}
-              onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
-              onRename={(itemId, text) => {
-                perform(() => updateItem(cardId, itemId, { text }));
-              }}
-              onMove={(itemId, placement) => {
-                perform(() => moveItem(cardId, itemId, placement));
-              }}
-              substepActions={{
-                onAdd: (stepId, text, requestId) =>
-                  performAndWait(() => addSubstep(cardId, stepId, text, requestId)),
-                onToggle: (substepId, done) => {
-                  perform(() => updateSubstep(cardId, substepId, { done }));
-                },
-                onRename: (substepId, text) => {
-                  perform(() => updateSubstep(cardId, substepId, { text }));
-                },
-                onMove: (substepId, placement) => {
-                  perform(() => moveSubstep(cardId, substepId, placement));
-                },
-                onDelete: (substepId, returnFocus) => {
-                  deleteThenOfferUndo(
-                    'card',
-                    () => 'Sub-step deleted',
-                    () => deleteSubstep(cardId, substepId),
-                    () => restoreSubstep(cardId, substepId),
-                    returnFocus,
-                    shownListId,
-                  );
-                },
-              }}
-              onToggleSteps={(itemIds, done) => {
-                perform(() =>
-                  eachInTurn(itemIds, (itemId) => updateItem(cardId, itemId, { done })),
-                );
-              }}
-              onSetStepStatuses={(changes) => {
-                perform(() =>
-                  eachInTurn(changes, ({ itemId, status }) =>
-                    updateItem(cardId, itemId, { status }),
-                  ),
-                );
-              }}
-              onMoveStepsToList={(itemIds, listId) => {
-                perform(() =>
-                  eachInTurn(itemIds, (itemId) => moveItemToList(cardId, itemId, listId)),
-                );
-              }}
-              onDeleteSteps={(itemIds, returnFocus) => {
-                deleteThenOfferUndo(
-                  'card',
-                  (notices: readonly SessionNotice[]) => stepsDeletedMessage(notices),
-                  async () => {
-                    const notices: SessionNotice[] = [];
-                    for (const itemId of itemIds) {
-                      notices.push((await deleteItem(cardId, itemId)).sessionNotice);
-                    }
-                    return notices;
-                  },
-                  () => eachInTurn(itemIds, (itemId) => restoreStep(itemId)),
-                  returnFocus,
-                  shownListId,
-                );
-              }}
-              selectionScope={`${String(cardId)}:${String(shownListId)}`}
-              onDelete={(itemId, returnFocus) => {
-                deleteThenOfferUndo(
-                  'card',
-                  ({ sessionNotice }) => stepsDeletedMessage([sessionNotice]),
-                  () => deleteItem(cardId, itemId),
-                  () => restoreStep(itemId),
-                  returnFocus,
-                  items.find((item) => item.id === itemId)?.listId ?? null,
-                );
-              }}
+            <MarkListsSeen
+              lists={lists}
+              shownListIds={shownLists.map((list) => list.id)}
+              items={items}
+              visible={visible}
             />
+            {showsAllLists && workingList !== undefined ? (
+              <>
+                <ComposeField
+                  ref={newStepField}
+                  label="New step"
+                  placeholder={`Add a step to ${workingList.name}`}
+                  submitLabel="Add step"
+                  tourTarget="add-step"
+                  cleanText={singleLine}
+                  onAdd={addStepTo(workingList.id)}
+                  onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
+                />
+                {lists.map((list) => (
+                  <section key={list.id} className="plan-section" aria-label={`List ${list.name}`}>
+                    <h3 className="plan-section-heading">
+                      <button
+                        type="button"
+                        className="plan-section-name"
+                        title={`Show only ${list.name}`}
+                        onClick={() => {
+                          setChosenListId(list.id);
+                        }}
+                      >
+                        {list.working && <WorkingMark />}
+                        {list.name}
+                      </button>
+                      <ListIndicators counts={listCounts.get(list.id) ?? noListCounts} />
+                    </h3>
+                    {items.some((item) => item.listId === list.id) ? (
+                      <PlanChecklist
+                        {...checklistProps}
+                        {...checklistPropsOf(list.id)}
+                        offersNewStep={false}
+                      />
+                    ) : (
+                      <p className="muted">No steps.</p>
+                    )}
+                  </section>
+                ))}
+              </>
+            ) : (
+              <PlanChecklist {...checklistProps} {...checklistPropsOf(shownListId)} />
+            )}
             <SessionHistory sessions={sessions} />
             {undoToastIn('card')}
           </div>
@@ -712,7 +780,7 @@ export function CardEditor({
             <NotesFeed
               notes={notes}
               links={links}
-              highlight={highlightOf(followed, 'note')}
+              highlight={highlightOf(followed, 'note', null)}
               onAdd={(body, attachmentIds, requestId) =>
                 performAndWait(() => addNote(cardId, body, attachmentIds, requestId))
               }

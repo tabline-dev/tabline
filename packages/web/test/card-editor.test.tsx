@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emulateScreenWidth } from './screen-width.ts';
@@ -1534,6 +1534,56 @@ describe('CardEditor plan lists', () => {
     await showList('Bugs');
     expect(stepTexts()).toEqual(['Done: Crash on save']);
     expect(listButton().getAttribute('aria-label')).toBe('Plan list: Bugs');
+  });
+
+  it('shows the steps of every list under its name, and one list again by a click on the name', async () => {
+    renderEditor(withLists);
+    await heading();
+    await showList('All lists');
+    const section = (name: string) => screen.getByRole('region', { name: `List ${name}` });
+    expect(
+      within(section('Main'))
+        .getAllByRole('checkbox')
+        .map((box) => box.getAttribute('aria-label')),
+    ).toEqual(['Done: Reproduce', 'Done: Patch']);
+    expect(
+      within(section('Bugs')).getByRole('checkbox', { name: 'Done: Crash on save' }),
+    ).toBeDefined();
+    expect(screen.getAllByRole('textbox', { name: 'New step' })).toHaveLength(1);
+    await userEvent.click(within(section('Bugs')).getByRole('button', { name: 'Bugs' }));
+    expect(listButton().getAttribute('aria-label')).toBe('Plan list: Bugs');
+  });
+
+  it('adds a step written under All lists to the working list and sends the open steps of it', async () => {
+    client.sendSteps.mockResolvedValue({ queued: false });
+    renderEditor({ ...withLists, sessions: [runningSession] });
+    await heading();
+    await showList('All lists');
+    await userEvent.type(screen.getByRole('textbox', { name: 'New step' }), 'Deploy{Enter}');
+    expect(client.addItem).toHaveBeenCalledWith(1, 'Deploy', [], expect.any(String), 1);
+    await userEvent.click(screen.getByRole('button', { name: 'Send open steps' }));
+    expect(client.sendSteps).toHaveBeenCalledWith(1, [], 1);
+  });
+
+  it('counts the steps a session did in another list until that list is shown', async () => {
+    renderEditor(withLists);
+    await heading();
+    cleanup();
+    const done = {
+      ...listed(20, 2, 1, 'Crash on save', true),
+      doneAt: '2026-12-15T10:00:00.000Z',
+      doneBy: 's1',
+    };
+    const started = { ...listed(21, 2, 2, 'Slow start'), startedAt: '2026-12-15T10:01:00.000Z' };
+    renderEditor({ ...withLists, items: [done, started] });
+    await heading();
+    expect(listButton().getAttribute('aria-label')).toBe(
+      'Plan list: Main, steps done in other lists',
+    );
+    await showList('Bugs, 1 in progress, 1 done since you looked');
+    await showList('Main, working list');
+    await userEvent.click(listButton());
+    expect(screen.getByRole('menuitemradio', { name: 'Bugs, 1 in progress' })).toBeDefined();
   });
 
   it('sends the open steps of the shown list, not of the working list', async () => {

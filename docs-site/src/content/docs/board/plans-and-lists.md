@@ -8,7 +8,7 @@ The Plan pane shows a card's steps and the session history. In the Plan pane, th
 
 ## Lists
 
-A card's plan can hold several lists, shown as tabs in the Plan pane's title bar (on a phone, in a strip under it): Main, plus any you add with +, such as Bugs or Ideas. Each list numbers its own steps.
+A card's plan can hold several lists, chosen in the list menu of the Plan pane's title bar: Main, plus any you add there, such as Bugs or Ideas. Each list numbers its own steps.
 
 One list is the working list, marked with a dot:
 
@@ -17,7 +17,11 @@ One list is the working list, marked with a dot:
 - `trk plan` commands act on it unless given `--list <name>`;
 - Auto-send and Send open steps take from it.
 
-The other lists are yours; a single step from any of them can still be sent with its own arrow, and the message tells the session which list it is in. The ⌄ menu beside the tabs makes the shown list the working one, renames it, moves it left or right, or deletes it (a list with steps asks first; the last list stays). A step's ⇄ button moves it to the end of another list. `trk plan lists` prints the lists with their open and total steps. Step counts include every list.
+The other lists are yours; a single step from any of them can still be sent with its own arrow, and the message tells the session which list it is in. The buttons on a list's row in the menu make it the working one, rename it or delete it (a list with steps asks first; the last list stays). All lists, at the top of the menu, shows every list one under another; a click on a list's name there shows that list alone, and a step added there goes to the working list. Each list shows how many of its steps are in progress, how many are queued, and how many sessions finished since you last looked at it; a dot on the menu's button says there are such steps in a list not shown. What you have looked at is remembered by each browser. A step's ⇄ button moves it to the end of another list. `trk plan lists` prints the lists with their open and total steps. Step counts include every list.
+
+## Questions from a session
+
+When a session asks you something with Claude Code's question dialog, the question opens at the bottom of its card, under the panes, with its Answer button always in sight. It waits there for up to 12 hours; "Answer in the terminal" hands it to the terminal instead.
 
 ## Sub-steps
 

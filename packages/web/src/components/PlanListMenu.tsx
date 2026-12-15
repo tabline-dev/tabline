@@ -7,14 +7,20 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { ListCounts } from '../workbench/list-counts.ts';
 import { LineIcon } from './LineIcon.tsx';
+import { ListIndicators, listCountsText } from './ListIndicators.tsx';
 import { NewItemTab } from './NewItemTab.tsx';
+
+export const allLists = 'all';
+export type AllLists = typeof allLists;
 
 export interface PlanListMenuProps {
   readonly lists: readonly PlanList[];
   readonly items: readonly PlanItem[];
-  readonly shownListId: number;
-  readonly onShow: (listId: number) => void;
+  readonly shownListId: number | AllLists;
+  readonly counts?: ReadonlyMap<number, ListCounts>;
+  readonly onShow: (listId: number | AllLists) => void;
   readonly onAdd: (name: string) => Promise<void>;
   readonly onRename: (listId: number, name: string) => void;
   readonly onMakeWorking: (listId: number) => void;
@@ -26,6 +32,7 @@ type Popup =
   | { readonly kind: 'menu'; readonly focusListId: number | null }
   | { readonly kind: 'confirm-delete'; readonly list: PlanList; readonly stepCount: number };
 
+const noCounts: ReadonlyMap<number, ListCounts> = new Map();
 const workingListTitle = 'Working list: the session works from it';
 const rowSelector = '.plan-list-choice, .plan-list-new';
 const windowMargin = 8;
@@ -82,7 +89,7 @@ function stepWord(count: number): string {
   return count === 1 ? 'step' : 'steps';
 }
 
-function WorkingMark() {
+export function WorkingMark() {
   return <span className="plan-list-working" aria-hidden="true" />;
 }
 
@@ -202,6 +209,7 @@ export function PlanListMenu({
   lists,
   items,
   shownListId,
+  counts = noCounts,
   onShow,
   onAdd,
   onRename,
@@ -254,6 +262,12 @@ export function PlanListMenu({
   }, [popup.kind]);
   const shown = lists.find((list) => list.id === shownListId) ?? lists[0];
   if (shown === undefined) return null;
+  const showsAll = shownListId === allLists && lists.length > 1;
+  const isShown = (list: PlanList) => !showsAll && list.id === shown.id;
+  const buttonName = showsAll ? 'All lists' : shown.name;
+  const newsElsewhere = lists.some(
+    (list) => !showsAll && !isShown(list) && (counts.get(list.id)?.doneUnseen ?? 0) > 0,
+  );
   const deletable = lists.length > 1;
   const closeAndRefocus = () => {
     setRenamedListId(null);
@@ -336,13 +350,47 @@ export function PlanListMenu({
     }
     if (menu.current !== null && moveAlongRows(menu.current, event.key)) event.preventDefault();
   };
+  const allListsRow = (
+    <div className="plan-list-row" data-list-id={allLists} data-current={showsAll}>
+      <button
+        type="button"
+        role="menuitemradio"
+        tabIndex={-1}
+        className="plan-list-choice"
+        aria-label="All lists"
+        aria-checked={showsAll}
+        onClick={() => {
+          closeThen(() => {
+            onShow(allLists);
+          });
+        }}
+      >
+        <span className="plan-list-check-slot">{showsAll && <CheckMark />}</span>
+        <span className="plan-list-choice-name">All lists</span>
+      </button>
+    </div>
+  );
+  const labelOf = (list: PlanList) => {
+    const listCounts = counts.get(list.id);
+    return [
+      list.name,
+      ...(list.working ? ['working list'] : []),
+      ...(listCounts === undefined ? [] : [listCountsText(listCounts)]),
+    ]
+      .filter((part) => part !== '')
+      .join(', ');
+  };
+  const countsOf = (list: PlanList) => {
+    const listCounts = counts.get(list.id);
+    return listCounts === undefined ? null : <ListIndicators counts={listCounts} />;
+  };
   const rowOf = (list: PlanList) => (
     <fieldset
       key={list.id}
       aria-label={list.name}
       className="plan-list-row"
       data-list-id={list.id}
-      data-current={list.id === shown.id}
+      data-current={isShown(list)}
     >
       {renamedListId === list.id ? (
         <NameField
@@ -362,8 +410,8 @@ export function PlanListMenu({
           role="menuitemradio"
           tabIndex={-1}
           className="plan-list-choice"
-          aria-checked={list.id === shown.id}
-          aria-label={list.working ? `${list.name}, working list` : list.name}
+          aria-checked={isShown(list)}
+          aria-label={labelOf(list)}
           aria-keyshortcuts={deletable ? 'F2 Delete' : 'F2'}
           title={list.working ? workingListTitle : undefined}
           onClick={() => {
@@ -372,8 +420,9 @@ export function PlanListMenu({
             });
           }}
         >
-          <span className="plan-list-check-slot">{list.id === shown.id && <CheckMark />}</span>
+          <span className="plan-list-check-slot">{isShown(list) && <CheckMark />}</span>
           <span className="plan-list-choice-name">{list.name}</span>
+          {countsOf(list)}
           {list.working && (
             <span className="plan-list-choice-hint">
               <WorkingMark />
@@ -439,8 +488,14 @@ export function PlanListMenu({
           type="button"
           className="plan-list-button"
           data-single={lists.length === 1}
-          aria-label={`Plan list: ${shown.name}`}
-          title={shown.working ? workingListTitle : 'Plan list'}
+          aria-label={`Plan list: ${buttonName}${newsElsewhere ? ', steps done in other lists' : ''}`}
+          title={
+            newsElsewhere
+              ? 'Steps were done in other lists since you looked'
+              : shown.working && !showsAll
+                ? workingListTitle
+                : 'Plan list'
+          }
           aria-haspopup="menu"
           aria-expanded={popup.kind === 'menu'}
           onClick={() => {
@@ -454,8 +509,9 @@ export function PlanListMenu({
             setPopup({ kind: 'menu', focusListId: null });
           }}
         >
-          {shown.working && <WorkingMark />}
-          <span className="plan-list-button-name">{shown.name}</span>
+          {shown.working && !showsAll && <WorkingMark />}
+          <span className="plan-list-button-name">{buttonName}</span>
+          {newsElsewhere && <span className="plan-list-news" aria-hidden="true" />}
           <Caret />
         </button>
       )}
@@ -469,7 +525,10 @@ export function PlanListMenu({
           onKeyDown={onMenuKey}
         >
           <NewItemTab label="New list" onChoose={startAddingList} />
-          <div className="pane-menu-popup plan-list-popup">{lists.map(rowOf)}</div>
+          <div className="pane-menu-popup plan-list-popup">
+            {lists.length > 1 && allListsRow}
+            {lists.map(rowOf)}
+          </div>
         </div>
       )}
       {popup.kind === 'confirm-delete' && (
