@@ -22,6 +22,7 @@ function step(id: number, overrides: Partial<PlanItem> = {}): PlanItem {
     sentAt: null,
     takenAt: null,
     awaitingSend: false,
+    doneUnseen: false,
     substeps: [],
     addedBy: 'user',
     editedAt: null,

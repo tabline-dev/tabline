@@ -67,8 +67,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutSubstepFiles =
-  'DROP INDEX attachment_by_substep; ALTER TABLE attachment DROP COLUMN substep_id;';
+const withoutUnseenDone = 'ALTER TABLE plan_item DROP COLUMN done_unseen;';
+const withoutSubstepFiles = `${withoutUnseenDone} DROP INDEX attachment_by_substep; ALTER TABLE attachment DROP COLUMN substep_id;`;
 const withoutAgentCounts = `${withoutSubstepFiles} ALTER TABLE session DROP COLUMN running_agents;`;
 const withoutCardEvents = `${withoutAgentCounts} DROP TABLE card_event;`;
 const withoutSubsteps = `${withoutCardEvents} DROP TABLE substep;`;

@@ -268,6 +268,7 @@ export interface PlanItem {
   readonly sentAt: string | null;
   readonly takenAt: string | null;
   readonly awaitingSend: boolean;
+  readonly doneUnseen: boolean;
   readonly addedBy: string;
   readonly editedAt: string | null;
   readonly editedBy: string | null;

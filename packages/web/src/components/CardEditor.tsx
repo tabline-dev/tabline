@@ -37,7 +37,7 @@ import { singleLine } from '../single-line.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { cardStatusLabels } from '../workbench/card-status.ts';
 import { cardGroupOf } from '../workbench/groups.ts';
-import { type ListCounts, listCountsOf, listsSeenSetting } from '../workbench/list-counts.ts';
+import { type ListCounts, listCountsOf } from '../workbench/list-counts.ts';
 import {
   type Reference,
   type ReferenceLinks,
@@ -49,12 +49,13 @@ import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
 import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useSeenDoneSteps } from '../workbench/use-seen-done-steps.ts';
 import { CardHistory } from './CardHistory.tsx';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
 import { AllFilesToggle, FilesPane } from './FilesPane.tsx';
-import { ListIndicators, MarkListsSeen } from './ListIndicators.tsx';
+import { ListIndicators } from './ListIndicators.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 import { NotesFeed } from './NotesFeed.tsx';
 import { noLiveSessionReason, PlanChecklist, type PlanChecklistProps } from './PlanChecklist.tsx';
@@ -256,12 +257,12 @@ export function CardEditor({
   const heading = useRef<HTMLHeadingElement>(null);
   const sessionSwitch = useRef<HTMLButtonElement>(null);
   const settled = useRef(false);
+  const reportDoneSeen = useSeenDoneSteps(cardId);
   const [terminalCanTakeFocus] = useState(() => {
     const { maximized } = paneLayoutSetting.read();
     return maximized === null || maximized === 'terminal';
   });
   const stepOrder = useStoredSetting(stepOrderSetting);
-  const listsSeen = useStoredSetting(listsSeenSetting);
   const newStepField = useRef<HTMLTextAreaElement>(null);
   const phone = usePhoneScreen();
   const panes = useRef<CardPanesHandle>(null);
@@ -359,7 +360,6 @@ export function CardEditor({
   const showsAllLists = chosenListId === allLists && lists.length > 1;
   const shownList = lists.find((list) => list.id === chosenListId) ?? workingList;
   const shownListId = shownList?.id ?? 0;
-  const shownLists = showsAllLists ? lists : lists.filter((list) => list.id === shownListId);
   const shownSteps = items.filter((item) => item.listId === shownListId);
   const currentSession = sessions.find((session) => session.state !== 'ended') ?? null;
   const sessionIcon = iconOfSessions(currentSession, sessions[0] ?? null);
@@ -575,6 +575,7 @@ export function CardEditor({
     onSetStatus: (itemId, status) => {
       perform(() => updateItem(cardId, itemId, { status }));
     },
+    onDoneSeen: reportDoneSeen,
     onMoveToList: (itemId, toListId) => {
       perform(() => moveItemToList(cardId, itemId, toListId));
     },
@@ -633,10 +634,7 @@ export function CardEditor({
   });
   const authors = authorsOfCard(view.value);
   const listCounts = new Map(
-    lists.map((list) => [
-      list.id,
-      listCountsOf(list.id, items, queueMarks, listsSeen, authors.viewer),
-    ]),
+    lists.map((list) => [list.id, listCountsOf(list.id, items, queueMarks, authors.viewer)]),
   );
   const planListMenu = (
     <PlanListMenu
@@ -736,12 +734,6 @@ export function CardEditor({
                   {error}
                 </p>
               )}
-              <MarkListsSeen
-                lists={lists}
-                shownListIds={shownLists.map((list) => list.id)}
-                items={items}
-                visible={visible}
-              />
               {showsAllLists && workingList !== undefined ? (
                 <>
                   <ComposeField

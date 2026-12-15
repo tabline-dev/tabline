@@ -16,7 +16,6 @@ import {
   type PointerEvent,
   type ReactNode,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -280,6 +279,7 @@ export interface PlanChecklistProps {
   readonly links?: ReferenceLinks;
   readonly highlight?: ReferenceHighlight | null;
   readonly doneHighlights?: DoneHighlights;
+  readonly onDoneSeen?: (itemId: number) => void;
   readonly progress?: StepProgressContext | null;
 }
 
@@ -352,12 +352,10 @@ export function PlanChecklist({
   links,
   highlight = null,
   doneHighlights: highlights = doneHighlights,
+  onDoneSeen = () => undefined,
   progress = null,
 }: PlanChecklistProps) {
   const now = useMinuteClock();
-  useLayoutEffect(() => {
-    highlights.observe(items, Date.now());
-  }, [items, highlights]);
   const movesToLists = otherLists.length > 0 && onMoveToList !== undefined;
   const statusOf = (item: PlanItem) => stepStatusOf(item, session);
   const shown = stepsInOrder(items, order, statusOf);
@@ -654,7 +652,14 @@ export function PlanChecklist({
                   onSetStatus(item.id, 'waiting');
                 }}
               />
-              {item.done && <JustDoneHighlight stepId={item.id} highlights={highlights} />}
+              {item.done && (
+                <JustDoneHighlight
+                  key={item.doneAt}
+                  step={item}
+                  highlights={highlights}
+                  onPlayed={onDoneSeen}
+                />
+              )}
               <AttachmentList attachments={item.attachments} className="step-attachments" />
               {revealed && (
                 <div className="step-actions">

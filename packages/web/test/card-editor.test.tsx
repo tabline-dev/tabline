@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emulateScreenWidth } from './screen-width.ts';
@@ -20,6 +20,7 @@ const client = vi.hoisted(() => ({
   listSessionCopies: vi.fn(() => Promise.resolve({ copies: [] })),
   getSessionProcess: vi.fn(() => Promise.resolve({ state: 'running' })),
   continueSession: vi.fn(),
+  markDoneStepsSeen: vi.fn(),
   sendSteps: vi.fn(),
   refreshPlan: vi.fn(),
   askAboutStep: vi.fn(),
@@ -635,6 +636,7 @@ describe('CardEditor', () => {
       sentAt: null,
       takenAt: null,
       awaitingSend: false,
+      doneUnseen: false,
       addedBy: 'user',
       editedAt: null,
       editedBy: null,
@@ -1582,12 +1584,11 @@ describe('CardEditor plan lists', () => {
     expect(client.sendSteps).toHaveBeenCalledWith(1, [], 1);
   });
 
-  it('counts the steps a session did in another list until that list is shown', async () => {
-    renderEditor(withLists);
-    await heading();
-    cleanup();
+  it('counts the steps a session did in another list and reports them once that list has shown them', async () => {
+    client.markDoneStepsSeen.mockResolvedValue({});
     const done = {
       ...listed(20, 2, 1, 'Crash on save', true),
+      doneUnseen: true,
       doneAt: '2026-12-15T10:00:00.000Z',
       doneBy: 's1',
     };
@@ -1598,9 +1599,13 @@ describe('CardEditor plan lists', () => {
       'Plan list: Main, steps done in other lists',
     );
     await showList('Bugs, 1 in progress, 1 done since you looked');
-    await showList('Main, working list');
-    await userEvent.click(listButton());
-    expect(screen.getByRole('menuitemradio', { name: 'Bugs, 1 in progress' })).toBeDefined();
+    expect(client.markDoneStepsSeen).not.toHaveBeenCalled();
+    await waitFor(
+      () => {
+        expect(client.markDoneStepsSeen).toHaveBeenCalledExactlyOnceWith(1, [20]);
+      },
+      { timeout: 4_000 },
+    );
   });
 
   it('sends the open steps of the shown list, not of the working list', async () => {

@@ -1,4 +1,4 @@
-import { schemaVersion } from '@tracker/core';
+import { type CardView, schemaVersion } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { startTestServer, type TestServer } from './harness.ts';
 
@@ -221,6 +221,26 @@ describe('plan', () => {
       doneBy: null,
       editedBy: 'user',
     });
+  });
+
+  it('remembers which done steps the board has not shown until it says they were', async () => {
+    const { server, cardId } = await withCard();
+    const [first] = await itemIds(server, cardId);
+    const cardPath = `/api/cards/${String(cardId)}`;
+    const unseen = async () => {
+      const view = (await server.api('GET', cardPath)).body as CardView;
+      return view.items.filter((item) => item.doneUnseen).map((item) => item.id);
+    };
+    await server.api('PATCH', `${cardPath}/items/${String(first)}`, { done: true });
+    expect(await unseen()).toEqual([first]);
+    await server.api('POST', `${cardPath}/items/seen`, { itemIds: [first] });
+    await server.api('PATCH', `${cardPath}/items/${String(first)}`, { done: true });
+    expect(await unseen()).toEqual([]);
+    await server.api('PATCH', `${cardPath}/items/${String(first)}`, { done: false });
+    await server.api('PATCH', `${cardPath}/items/${String(first)}`, { done: true });
+    expect(await unseen()).toEqual([first]);
+    await server.api('PATCH', `${cardPath}/items/${String(first)}`, { status: 'waiting' });
+    expect(await unseen()).toEqual([]);
   });
 
   it('sets the status of a step the user picks', async () => {

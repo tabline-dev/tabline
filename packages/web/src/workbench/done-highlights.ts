@@ -2,46 +2,23 @@ import type { PlanItem } from '@tracker/core/types';
 
 export const doneHighlightHoldMs = 15_000;
 export const doneHighlightFadeMs = 1_000;
-export const doneHighlightWaitMs = 30 * 60_000;
 
-type StepDoneFacts = Pick<PlanItem, 'id' | 'done' | 'doneAt'>;
+export type DoneStep = Pick<PlanItem, 'id' | 'doneAt' | 'doneUnseen'>;
 
-function earliestKnown(now: number, doneAt: number): number {
-  return Number.isNaN(doneAt) ? now : Math.min(now, doneAt);
+function doneKeyOf(step: DoneStep): string {
+  return `${String(step.id)} ${step.doneAt ?? ''}`;
 }
 
 export class DoneHighlights {
-  readonly #openedAt: number;
-  readonly #seenOpen = new Set<number>();
-  readonly #doneSince = new Map<number, number>();
-  readonly #played = new Set<number>();
+  readonly #played = new Set<string>();
 
-  constructor(openedAt: number) {
-    this.#openedAt = openedAt;
+  waits(step: DoneStep): boolean {
+    return step.doneUnseen && !this.#played.has(doneKeyOf(step));
   }
 
-  observe(steps: readonly StepDoneFacts[], now: number): void {
-    for (const step of steps) {
-      if (!step.done) {
-        this.#seenOpen.add(step.id);
-        this.#doneSince.delete(step.id);
-        continue;
-      }
-      if (this.#doneSince.has(step.id)) continue;
-      const doneAt = step.doneAt === null ? Number.NaN : Date.parse(step.doneAt);
-      if (this.#seenOpen.has(step.id)) this.#doneSince.set(step.id, earliestKnown(now, doneAt));
-      else if (doneAt >= this.#openedAt) this.#doneSince.set(step.id, doneAt);
-    }
-  }
-
-  waits(stepId: number, now: number): boolean {
-    const since = this.#doneSince.get(stepId);
-    return !this.#played.has(stepId) && since !== undefined && now - since <= doneHighlightWaitMs;
-  }
-
-  markPlayed(stepId: number): void {
-    this.#played.add(stepId);
+  markPlayed(step: DoneStep): void {
+    this.#played.add(doneKeyOf(step));
   }
 }
 
-export const doneHighlights = new DoneHighlights(Date.now());
+export const doneHighlights = new DoneHighlights();

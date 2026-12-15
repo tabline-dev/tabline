@@ -614,6 +614,10 @@ export function updateItem(
   ) as Promise<CardView>;
 }
 
+export function markDoneStepsSeen(cardId: number, itemIds: readonly number[]): Promise<unknown> {
+  return request('POST', `${cardPath(cardId)}/items/seen`, { itemIds });
+}
+
 export function moveItem(
   cardId: number,
   itemId: number,

@@ -164,6 +164,7 @@ export {
   editPlanItem,
   forgetStepStart,
   listPlanItems,
+  markDoneStepsSeen,
   markStepsSent,
   movePlanItem,
   moveStepToList,

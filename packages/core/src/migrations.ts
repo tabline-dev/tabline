@@ -454,6 +454,9 @@ const migrations: readonly string[] = [
   ALTER TABLE attachment ADD COLUMN substep_id INTEGER REFERENCES substep (id) ON DELETE CASCADE;
   CREATE INDEX attachment_by_substep ON attachment (substep_id) WHERE substep_id IS NOT NULL;
   `,
+  `
+  ALTER TABLE plan_item ADD COLUMN done_unseen INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

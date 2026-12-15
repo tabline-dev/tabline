@@ -1,7 +1,4 @@
-import type { PlanItem, PlanList } from '@tracker/core/types';
-import { useEffect } from 'react';
-import { type ListCounts, listsSeenAfter, listsSeenSetting } from '../workbench/list-counts.ts';
-import { usePageVisible } from '../workbench/use-page-visible.ts';
+import type { ListCounts } from '../workbench/list-counts.ts';
 import { LineIcon } from './LineIcon.tsx';
 
 export function listCountsText({ inProgress, queued, doneUnseen }: ListCounts): string {
@@ -44,29 +41,4 @@ export function ListIndicators({ counts }: { readonly counts: ListCounts }) {
       )}
     </span>
   );
-}
-
-export function MarkListsSeen({
-  lists,
-  shownListIds,
-  items,
-  visible,
-}: {
-  readonly lists: readonly PlanList[];
-  readonly shownListIds: readonly number[];
-  readonly items: readonly PlanItem[];
-  readonly visible: boolean;
-}) {
-  const looking = usePageVisible() && visible;
-  useEffect(() => {
-    const seen = listsSeenSetting.read();
-    const next = listsSeenAfter(
-      seen,
-      lists.map((list) => list.id),
-      looking ? shownListIds : [],
-      items,
-    );
-    if (next !== seen) listsSeenSetting.write(next);
-  }, [lists, shownListIds, items, looking]);
-  return null;
 }

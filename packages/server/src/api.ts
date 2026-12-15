@@ -23,6 +23,7 @@ import {
   listCardSummaries,
   listLiveSessions,
   listProjects,
+  markDoneStepsSeen,
   movePlanItem,
   moveStepToList,
   noteOfRequest,
@@ -244,6 +245,17 @@ export const apiRoutes: readonly Route[] = [
         });
       });
       return created(viewOf(db, reach, cardId));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/items/seen'),
+    changesData: true,
+    access: ofCard,
+    handle: ({ db, params, body }) => {
+      const itemIds = optionalIdList(body, 'itemIds') ?? [];
+      markDoneStepsSeen(db, numberParam(params, 0), itemIds);
+      return ok({ seen: itemIds.length });
     },
   },
   {

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   type DoneHighlights,
+  type DoneStep,
   doneHighlightFadeMs,
   doneHighlightHoldMs,
 } from '../workbench/done-highlights.ts';
@@ -22,16 +23,19 @@ function rowIsSeen(entry: IntersectionObserverEntry): boolean {
 }
 
 export interface JustDoneHighlightProps {
-  readonly stepId: number;
+  readonly step: DoneStep;
   readonly highlights: DoneHighlights;
+  readonly onPlayed: (stepId: number) => void;
 }
 
-export function JustDoneHighlight({ stepId, highlights }: JustDoneHighlightProps) {
+export function JustDoneHighlight({ step, highlights, onPlayed }: JustDoneHighlightProps) {
+  const [shownStep] = useState(step);
+  const reportPlayed = useEffectEvent(onPlayed);
   const anchor = useRef<HTMLSpanElement>(null);
   const [motion, setMotion] = useState<HighlightMotion | null>(null);
   useEffect(() => {
     const row = anchor.current?.closest('li');
-    if (row == null || !highlights.waits(stepId, Date.now())) return;
+    if (row == null || !highlights.waits(shownStep)) return;
     let rowInView = false;
     let endTimer: number | undefined;
     let playedTimer: number | undefined;
@@ -52,9 +56,10 @@ export function JustDoneHighlight({ stepId, highlights }: JustDoneHighlightProps
     function playWhenSeen() {
       if (!rowInView || document.visibilityState !== 'visible') return;
       stopWatching();
-      if (!highlights.waits(stepId, Date.now())) return;
+      if (!highlights.waits(shownStep)) return;
       playedTimer = window.setTimeout(() => {
-        highlights.markPlayed(stepId);
+        highlights.markPlayed(shownStep);
+        reportPlayed(shownStep.id);
       }, playedAfterMs);
       const reduced = prefersReducedMotion();
       setMotion(reduced ? 'reduced' : 'full');
@@ -77,7 +82,7 @@ export function JustDoneHighlight({ stepId, highlights }: JustDoneHighlightProps
       window.clearTimeout(playedTimer);
       window.clearTimeout(endTimer);
     };
-  }, [stepId, highlights]);
+  }, [shownStep, highlights]);
   return (
     <span ref={anchor} className="step-highlight-anchor" aria-hidden="true">
       {motion !== null && <span className="step-just-done" data-motion={motion} />}

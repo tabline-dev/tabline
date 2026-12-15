@@ -157,12 +157,12 @@ export function setPlanItemDone(
     const row = done
       ? db
           .prepare(
-            `UPDATE plan_item SET done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, paused_at = NULL, taken_at = ${nowSql}, awaiting_send = 0 WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
+            `UPDATE plan_item SET done_unseen = CASE WHEN done = 1 THEN done_unseen ELSE 1 END, done = 1, done_at = ${nowSql}, done_by = ?, started_at = NULL, paused_at = NULL, taken_at = ${nowSql}, awaiting_send = 0 WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
           )
           .get(by, cardId, listId, position)
       : db
           .prepare(
-            'UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *',
+            'UPDATE plan_item SET done = 0, done_unseen = 0, done_at = NULL, done_by = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *',
           )
           .get(cardId, listId, position);
     const step = toPlanItem(
@@ -181,6 +181,17 @@ function isDoneAt(db: DatabaseSync, cardId: number, listId: number, position: nu
     )
     .get(cardId, listId, position);
   return done !== undefined;
+}
+
+export function markDoneStepsSeen(
+  db: DatabaseSync,
+  cardId: number,
+  itemIds: readonly number[],
+): void {
+  const mark = db.prepare('UPDATE plan_item SET done_unseen = 0 WHERE card_id = ? AND id = ?');
+  inTransaction(db, () => {
+    for (const itemId of itemIds) mark.run(cardId, itemId);
+  });
 }
 
 export type StartedSteps = 'only-this' | 'alongside-others';
@@ -242,7 +253,7 @@ export function setStepStatus(
     touchCard(db, cardId);
     const wasDone = isDoneAt(db, cardId, listId, position);
     db.prepare(
-      `UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL, ${openStatusChanges[status]} WHERE id = ?`,
+      `UPDATE plan_item SET done = 0, done_unseen = 0, done_at = NULL, done_by = NULL, ${openStatusChanges[status]} WHERE id = ?`,
     ).run(itemId);
     const action = wasDone && status === 'waiting' ? 'unchecked' : openStatusActions[status];
     return recorded(db, toPlanItem(db, itemRow(db, cardId, itemId)), { by, action });
@@ -492,6 +503,7 @@ function toPlanItem(db: DatabaseSync, row: column.Row): PlanItem {
     pausedAt: column.nullableText(row, 'paused_at'),
     sentAt: column.nullableText(row, 'sent_at'),
     takenAt: column.nullableText(row, 'taken_at'),
+    doneUnseen: column.integer(row, 'done_unseen') === 1,
     awaitingSend: column.integer(row, 'awaiting_send') === 1,
     addedBy: column.text(row, 'added_by'),
     editedAt: column.nullableText(row, 'edited_at'),
