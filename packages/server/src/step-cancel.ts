@@ -1,8 +1,20 @@
 import { setTimeout as waitMs } from 'node:timers/promises';
-import { deletePlanItem, forgetStepStart, type PlanItem, type Session } from '@tracker/core';
-import { currentSessionOfCard, listNameForSession, type StepSender } from './send-steps.ts';
+import {
+  agentsAwaitedBy,
+  deletePlanItem,
+  forgetStepStart,
+  type PlanItem,
+  type Session,
+  turnEndedAtOf,
+} from '@tracker/core';
+import {
+  currentSessionOfCard,
+  deliverMessage,
+  listNameForSession,
+  type StepSender,
+} from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { stepCancelledMessage } from './step-message.ts';
+import { sentStepRemovedMessage, stepCancelledMessage } from './step-message.ts';
 import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
 
 export type SessionNotice = 'told' | 'interrupted' | 'not-told' | 'none';
@@ -11,6 +23,27 @@ const interruptSettleMs = 250;
 
 function isInProgress(step: PlanItem): boolean {
   return step.startedAt !== null && !step.done;
+}
+
+function stillExpectsStep(session: Session, step: PlanItem): boolean {
+  if (step.done || step.sentAt === null || step.sentAt < session.runStartedAt) return false;
+  const turnEndedAt = turnEndedAtOf([session]);
+  return turnEndedAt === null || step.sentAt >= turnEndedAt || agentsAwaitedBy(session) > 0;
+}
+
+async function tellSessionSentStepRemoved(
+  sender: StepSender,
+  session: Session,
+  cardId: number,
+  step: PlanItem,
+): Promise<SessionNotice> {
+  if (session.state === 'paused' || session.state === 'asking') return 'not-told';
+  const message = sentStepRemovedMessage(cardId, step, listNameForSession(sender.db, cardId, step));
+  try {
+    return (await deliverMessage(sender, session, message)) === 'sent' ? 'told' : 'not-told';
+  } catch {
+    return 'not-told';
+  }
 }
 
 async function tellSessionStepCancelled(
@@ -44,13 +77,16 @@ export async function deleteStepTellingSession(
   by: string,
 ): Promise<SessionNotice> {
   const step = deletePlanItem(sender.db, cardId, itemId, by);
-  if (!isInProgress(step)) return 'none';
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) return 'none';
   const notice = await sender.sends.hold(session.id, async () => {
     const current = currentSessionOfCard(sender.db, cardId);
     if (current === undefined) return 'none';
-    return await tellSessionStepCancelled(sender, current, cardId, step);
+    if (isInProgress(step)) return await tellSessionStepCancelled(sender, current, cardId, step);
+    if (stillExpectsStep(current, step)) {
+      return await tellSessionSentStepRemoved(sender, current, cardId, step);
+    }
+    return 'none';
   });
   if (notice === 'told' || notice === 'interrupted') forgetStepStart(sender.db, cardId, itemId);
   return notice;

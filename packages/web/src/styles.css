@@ -3018,24 +3018,31 @@ button.status-item:hover {
 .step-question {
   --compose-tool-size: 1.75rem;
   grid-column: 1 / -1;
-  position: relative;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
   margin-left: 24px;
 }
 
 .step-question-field {
   flex: 1;
   min-width: 0;
-  padding-right: calc(0.5rem + var(--compose-tool-size));
+}
+
+.step-question-tools {
+  flex: none;
+  display: flex;
+}
+
+.step-question .dictation-notice {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .step-question .compose-send {
-  position: absolute;
-  top: 50%;
-  right: 4px;
   width: var(--compose-tool-size);
   height: var(--compose-tool-size);
-  transform: translateY(-50%);
 }
 
 @media (pointer: coarse) {

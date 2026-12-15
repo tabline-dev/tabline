@@ -4,7 +4,7 @@ title: Plans and lists
 description: The Plan pane, working lists, sending steps to a session and step references.
 ---
 
-The Plan pane shows a card's steps and the session history. In the Plan pane, the field for a new step wraps long text and grows with it; Enter adds, Shift+Enter starts a new line. Hover a step to delete it; the toast that follows, at the bottom of its pane, offers ✓ (keep it deleted) and ✕ (undo the delete) for six seconds, takes the keyboard focus on ✕ and waits while the pointer is over it. `trk plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.
+The Plan pane shows a card's steps and the session history. In the Plan pane, the field for a new step wraps long text and grows with it; Enter adds, Shift+Enter starts a new line. Hover a step to delete it; the toast that follows, at the bottom of its pane, offers ✓ (keep it deleted) and ✕ (undo the delete) for six seconds, takes the keyboard focus on ✕ and waits while the pointer is over it. Deleting a step the session is working on interrupts it and says why; deleting one that was sent but not started tells the session without interrupting it. If it cannot be told, because it is paused or waits for your answer, the board says so. `trk plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.
 
 ## Lists
 

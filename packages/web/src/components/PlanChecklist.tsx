@@ -30,6 +30,7 @@ import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { isPausedByHand, resumedStatusOf } from '../workbench/step-pause.ts';
 import { stepProgressLines, type WorkingStepList } from '../workbench/step-progress.ts';
+import { useDictation } from '../workbench/use-dictation.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import {
   type ReferenceHighlight,
@@ -42,6 +43,12 @@ import { useStepSelection } from '../workbench/use-step-selection.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { DeviceSignature } from './DeviceSignature.tsx';
+import {
+  DictateButton,
+  DictationNotice,
+  dictatedField,
+  stopDictationOnEscape,
+} from './Dictation.tsx';
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
@@ -196,9 +203,12 @@ function StepQuestion({ stepText, onAsk, onClose }: StepQuestionProps) {
   useEffect(() => {
     field.current?.focus();
   }, []);
+  const dictation = useDictation(question, setQuestion);
+  const dictated = dictatedField(dictation, question);
   const ask = () => {
-    const text = singleLine(question);
+    const text = singleLine(dictated.value);
     if (text === '') return;
+    dictation.commitInterim();
     onAsk(text).then(onClose, () => undefined);
   };
   return (
@@ -212,21 +222,28 @@ function StepQuestion({ stepText, onAsk, onClose }: StepQuestionProps) {
       <input
         ref={field}
         type="text"
-        className="step-question-field"
+        className={`step-question-field${dictated.className}`}
         aria-label={`Question about step ${stepText}`}
         placeholder="Ask the session about this step"
-        value={question}
+        value={dictated.value}
         onChange={(event) => {
+          dictation.interrupt();
           setQuestion(event.target.value);
         }}
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
+          stopDictationOnEscape(dictation)(event);
+          if (event.isPropagationStopped()) return;
           event.preventDefault();
           event.stopPropagation();
           onClose();
         }}
       />
-      {question.trim() !== '' && <SendButton label="Ask" />}
+      <span className="step-question-tools">
+        {dictation.available && <DictateButton dictation={dictation} keepsFieldFocused />}
+        {dictated.value.trim() !== '' && <SendButton label="Ask" />}
+      </span>
+      {dictation.available && <DictationNotice dictation={dictation} />}
     </form>
   );
 }

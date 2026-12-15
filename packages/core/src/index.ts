@@ -330,6 +330,7 @@ export {
   stepStatusesOfView,
   stepStatusLabels,
   stepStatusOf,
+  turnEndedAtOf,
 } from './step-status.ts';
 export {
   addSubstep,

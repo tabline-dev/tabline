@@ -1295,6 +1295,21 @@ describe('PlanChecklist dictation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('dictates a question about a step', async () => {
+    offerSpeechRecognition();
+    const onAsk = vi.fn(() => Promise.resolve());
+    render(<PlanChecklist items={items} {...noHandlers} sendable onAsk={onAsk} />);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Ask about step/ })[0] as Element);
+    const form = screen.getByRole('textbox', { name: /^Question about step/ }).closest('form');
+    if (form === null) throw new Error('no question form');
+    await userEvent.click(within(form).getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'Why twice', isFinal: true }]);
+    });
+    await userEvent.click(within(form).getByRole('button', { name: 'Ask' }));
+    expect(onAsk).toHaveBeenCalledWith(expect.any(Number), 'Why twice');
+  });
+
   it('dictates a new step into the field and leaves adding it to the user', async () => {
     offerSpeechRecognition();
     const handlers = renderChecklist();

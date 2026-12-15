@@ -100,6 +100,14 @@ export function stepCancelledMessage(
   return `The user cancelled step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}. Stop working on it and do not redo it.`;
 }
 
+export function sentStepRemovedMessage(
+  cardId: number,
+  step: PlanItem,
+  listName: string | null = null,
+): string {
+  return `The user removed step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" from card #${String(cardId)} after sending it to you. Do not start it, and stop if you already have; carry on with the rest of your work.`;
+}
+
 export function stepQuestionMessage(
   cardId: number,
   step: PlanItem,

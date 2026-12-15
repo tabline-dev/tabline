@@ -264,10 +264,9 @@ export function resumeStep(
 }
 
 export function forgetStepStart(db: DatabaseSync, cardId: number, itemId: number): void {
-  db.prepare('UPDATE plan_item SET started_at = NULL WHERE card_id = ? AND id = ?').run(
-    cardId,
-    itemId,
-  );
+  db.prepare(
+    'UPDATE plan_item SET started_at = NULL, sent_at = NULL WHERE card_id = ? AND id = ?',
+  ).run(cardId, itemId);
 }
 
 export function cardsWithStepsAwaitingSend(db: DatabaseSync): number[] {

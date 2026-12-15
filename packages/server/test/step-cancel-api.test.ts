@@ -1,4 +1,11 @@
-import { listPlanItems, pauseSession, startPlanItem } from '@tracker/core';
+import {
+  listPlanItems,
+  markStepsSent,
+  pauseSession,
+  recordStop,
+  setSessionState,
+  startPlanItem,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { boardWithSessionInTmux, sessionId } from './session-in-tmux.ts';
@@ -76,6 +83,38 @@ describe.skipIf(!tmuxAvailable())('DELETE /api/cards/:id/items/:itemId', () => {
     expect(response).toMatchObject({ status: 200, body: { sessionNotice: 'none' } });
     expect(listPlanItems(server.seed, cardId)).toHaveLength(2);
     await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(recorder.received()).toBe('');
+  });
+
+  it('tells the session without interrupting it that a step sent but not started is gone', async () => {
+    const { server, cardId, recorder, stepId, stepPath, pasted } = await boardWorkingOnPatch();
+    const ship = stepId('Ship');
+    markStepsSent(server.seed, cardId, [ship]);
+    const response = await server.api('DELETE', stepPath('Ship'));
+    expect(response).toMatchObject({ status: 200, body: { sessionNotice: 'told' } });
+    const message = `The user removed step 3 "Ship" from card #${String(cardId)} after sending it to you. Do not start it, and stop if you already have; carry on with the rest of your work.`;
+    await waitFor(() => recorder.received() === pasted(message));
+    await server.api('POST', `/api/cards/${String(cardId)}/items/${String(ship)}/restore`);
+    expect(listPlanItems(server.seed, cardId).find((item) => item.id === ship)?.sentAt).toBe(null);
+  });
+
+  it('pastes nothing into an open question and says the session was not told', async () => {
+    const { server, cardId, recorder, stepId, stepPath } = await boardWorkingOnPatch();
+    markStepsSent(server.seed, cardId, [stepId('Ship')]);
+    setSessionState(server.seed, sessionId, 'asking');
+    const response = await server.api('DELETE', stepPath('Ship'));
+    expect(response).toMatchObject({ status: 200, body: { sessionNotice: 'not-told' } });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(recorder.received()).toBe('');
+  });
+
+  it('does not wake a session that finished its turn after the step was sent', async () => {
+    const { server, cardId, recorder, stepId, stepPath } = await boardWorkingOnPatch();
+    markStepsSent(server.seed, cardId, [stepId('Ship')]);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    recordStop(server.seed, sessionId, 'Done');
+    const response = await server.api('DELETE', stepPath('Ship'));
+    expect(response).toMatchObject({ status: 200, body: { sessionNotice: 'none' } });
     expect(recorder.received()).toBe('');
   });
 
