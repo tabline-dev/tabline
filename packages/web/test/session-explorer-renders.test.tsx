@@ -8,6 +8,7 @@ const indicator = vi.hoisted(() => ({ renders: 0 }));
 
 vi.mock('../src/api/client.ts', () => ({ createCardForSession: vi.fn() }));
 vi.mock('../src/components/SessionIndicator.tsx', () => ({
+  stateNameOf: () => 'working',
   groupStateNames: {},
   SessionIndicator: () => {
     indicator.renders += 1;

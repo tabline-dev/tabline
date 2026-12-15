@@ -37,7 +37,30 @@ function Check() {
   );
 }
 
-export function SessionIndicator({ group }: { readonly group: GroupName }) {
+export function agentsText(count: number): string {
+  return `${String(count)} ${count === 1 ? 'agent' : 'agents'} at work`;
+}
+
+export function stateNameOf(group: GroupName, agents = 0): string {
+  return agents === 0 ? groupStateNames[group] : `${groupStateNames[group]}, ${agentsText(agents)}`;
+}
+
+export interface SessionIndicatorProps {
+  readonly group: GroupName;
+  readonly agents?: number;
+}
+
+export function SessionIndicator({ group, agents = 0 }: SessionIndicatorProps) {
+  if (agents === 0) return <GroupMark group={group} />;
+  return (
+    <span className="indicator-with-agents" title={agentsText(agents)} aria-hidden="true">
+      <GroupMark group={group} />
+      <span className="indicator-agents">{agents}</span>
+    </span>
+  );
+}
+
+function GroupMark({ group }: { readonly group: GroupName }) {
   return (
     <span className={`indicator ${indicatorClasses[group]}`} aria-hidden="true">
       {group === 'needs-you' && <QuestionMark />}

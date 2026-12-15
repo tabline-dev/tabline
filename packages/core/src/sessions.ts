@@ -71,6 +71,7 @@ export function recordSession(db: DatabaseSync, sighting: SessionSighting): Sess
          claude_args = CASE WHEN ? THEN coalesce(excluded.claude_args, session.claude_args)
            ELSE coalesce(session.claude_args, excluded.claude_args) END,
          run_started_at = CASE WHEN session.state = 'ended' THEN ${nowSql} ELSE session.run_started_at END,
+         running_agents = CASE WHEN session.state = 'ended' THEN 0 ELSE session.running_agents END,
          state = CASE WHEN session.state = 'ended' THEN 'idle' ELSE session.state END`,
     ).run(
       sighting.id,
@@ -112,7 +113,9 @@ export function recordLaunch(db: DatabaseSync, sessionId: string, launch: Sessio
 
 export function recordRunStart(db: DatabaseSync, sessionId: string): Session {
   const row = db
-    .prepare(`UPDATE session SET run_started_at = ${nowSql} WHERE id = ? RETURNING *`)
+    .prepare(
+      `UPDATE session SET run_started_at = ${nowSql}, running_agents = 0 WHERE id = ? RETURNING *`,
+    )
     .get(sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
@@ -216,6 +219,13 @@ export function recordStop(
     )
     .get(lastMessage, sessionId);
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
+}
+
+export function recordRunningAgents(db: DatabaseSync, sessionId: string, count: number): void {
+  db.prepare('UPDATE session SET running_agents = ?1 WHERE id = ?2 AND running_agents != ?1').run(
+    count,
+    sessionId,
+  );
 }
 
 export function recordQuestion(
@@ -592,6 +602,7 @@ export function toSession(row: column.Row): Session {
     askingMessage: column.nullableText(row, 'asking_message'),
     claudeArgs: column.nullableTextList(row, 'claude_args'),
     icon: column.nullableText(row, 'icon'),
+    runningAgents: column.integer(row, 'running_agents'),
   };
 }
 

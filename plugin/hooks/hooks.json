@@ -46,6 +46,9 @@
       { "hooks": [{ "type": "command", "command": "trk hook notification", "timeout": 10 }] }
     ],
     "Stop": [{ "hooks": [{ "type": "command", "command": "trk hook stop", "timeout": 10 }] }],
+    "SubagentStop": [
+      { "hooks": [{ "type": "command", "command": "trk hook subagent-stop", "timeout": 5 }] }
+    ],
     "Interrupt": [
       { "hooks": [{ "type": "command", "command": "trk hook interrupt", "timeout": 5 }] }
     ],

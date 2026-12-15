@@ -74,6 +74,7 @@ function PendingPhoneHeader({
       <SessionSwitchButton
         title={tab.title ?? `#${String(tab.cardId)}`}
         group={tab.group}
+        agents={tab.agents ?? 0}
         icon={
           summary === null ? null : iconOfSessions(summary.currentSession, summary.latestSession)
         }

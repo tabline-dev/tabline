@@ -1,5 +1,5 @@
 import { cardSessionFactsOf, stepQueueMarksOfView, stepStatusOf } from '@tracker/core/step-status';
-import { cardStatuses, numberNotes } from '@tracker/core/types';
+import { agentsAwaitedBy, cardStatuses, numberNotes } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   addItem,
@@ -689,6 +689,11 @@ export function CardEditor({
                   ref={sessionSwitch}
                   title={card.title}
                   group={group}
+                  agents={
+                    group === 'working' && sessions[0] !== undefined
+                      ? agentsAwaitedBy(sessions[0])
+                      : 0
+                  }
                   icon={sessionIcon}
                   onOpen={onOpenSessions}
                 />

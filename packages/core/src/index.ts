@@ -274,6 +274,7 @@ export {
   recordIdlePrompt,
   recordLaunch,
   recordQuestion,
+  recordRunningAgents,
   recordRunStart,
   recordSession,
   recordSessionReadings,

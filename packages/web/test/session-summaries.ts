@@ -42,6 +42,7 @@ export function sessionSummaryOf(id: string, options: SessionSummaryOptions = {}
       askingMessage: options.askingMessage ?? null,
       claudeArgs: null,
       icon: options.icon ?? null,
+      runningAgents: 0,
     },
     projectName: options.projectName ?? 'alpha',
     projectPath: options.projectPath ?? `/work/${options.projectName ?? 'alpha'}`,

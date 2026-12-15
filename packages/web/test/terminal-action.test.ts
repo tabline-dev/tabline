@@ -22,6 +22,7 @@ function session(id: string, overrides: Partial<Session> = {}): Session {
     askingMessage: null,
     claudeArgs: null,
     icon: null,
+    runningAgents: 0,
     state: 'idle',
     startedAt: '2026-11-27T12:00:00.000Z',
     runStartedAt: '2026-11-27T12:00:00.000Z',

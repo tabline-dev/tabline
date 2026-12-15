@@ -3,13 +3,14 @@ import { timeSince } from '../time.ts';
 import type { GroupName } from '../workbench/groups.ts';
 import type { VisibleTreeRow } from '../workbench/session-tree.ts';
 import { SessionIcon } from './SessionIcon.tsx';
-import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
+import { SessionIndicator, stateNameOf } from './SessionIndicator.tsx';
 
 export interface SessionTreeEntry {
   readonly title: string;
   readonly icon: string | null;
   readonly lastActivityAt: string;
   readonly group: GroupName | null;
+  readonly agents?: number;
   readonly running: boolean;
   readonly makesCard: boolean;
   readonly closable?: boolean;
@@ -40,8 +41,8 @@ function countOf(sessionCount: number): string {
 export function rowLabelOf(row: VisibleTreeRow<SessionTreeEntry>, now: number): string {
   const { node } = row;
   if (node.kind === 'folder') return `${node.label}, ${countOf(node.sessionCount)}`;
-  const { title, group, running, lastActivityAt } = node.item;
-  const state = group !== null ? `, ${groupStateNames[group]}` : running ? '' : ', not running';
+  const { title, group, agents, running, lastActivityAt } = node.item;
+  const state = group !== null ? `, ${stateNameOf(group, agents)}` : running ? '' : ', not running';
   return `${title}${state}, ${timeSince(lastActivityAt, now)}`;
 }
 
@@ -93,6 +94,7 @@ function sameRow(
       a.icon === b.icon &&
       a.lastActivityAt === b.lastActivityAt &&
       a.group === b.group &&
+      a.agents === b.agents &&
       a.running === b.running &&
       a.makesCard === b.makesCard &&
       a.closable === b.closable
@@ -189,7 +191,7 @@ const SessionTreeRow = memo(function SessionTreeRow({
       ) : (
         <>
           {node.item.group !== null ? (
-            <SessionIndicator group={node.item.group} />
+            <SessionIndicator group={node.item.group} agents={node.item.agents ?? 0} />
           ) : (
             <span className="tree-leaf-mark" aria-hidden="true" />
           )}

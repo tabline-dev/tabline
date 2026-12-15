@@ -13,7 +13,7 @@ import type { GroupName } from '../workbench/groups.ts';
 import { iconOfSessions } from '../workbench/session-icon.ts';
 import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { SessionIcon } from './SessionIcon.tsx';
-import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
+import { SessionIndicator, stateNameOf } from './SessionIndicator.tsx';
 import { TabSessionSettings } from './TabSessionSettings.tsx';
 
 export interface EditorTab {
@@ -21,6 +21,7 @@ export interface EditorTab {
   readonly title: string | null;
   readonly projectName: string | null;
   readonly group: GroupName | null;
+  readonly agents?: number;
   readonly summary: CardSummary | null;
 }
 
@@ -212,7 +213,9 @@ export function EditorTabs({
                       if (event.button === middleButton) event.preventDefault();
                     }}
                   >
-                    {tab.group !== null && <SessionIndicator group={tab.group} />}
+                    {tab.group !== null && (
+                      <SessionIndicator group={tab.group} agents={tab.agents ?? 0} />
+                    )}
                     <SessionIcon
                       icon={
                         tab.summary === null
@@ -222,7 +225,7 @@ export function EditorTabs({
                     />
                     <span className="editor-tab-label">{tab.title ?? '…'}</span>
                     {tab.group !== null && tab.title !== null && (
-                      <span className="visually-hidden">{`, ${groupStateNames[tab.group]}`}</span>
+                      <span className="visually-hidden">{`, ${stateNameOf(tab.group, tab.agents)}`}</span>
                     )}
                   </button>
                   {tab.summary !== null && (

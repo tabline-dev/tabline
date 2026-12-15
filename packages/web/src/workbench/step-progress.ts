@@ -1,5 +1,5 @@
 import type { StepQueueMark } from '@tracker/core/step-status';
-import type { PlanItem, Session } from '@tracker/core/types';
+import { agentsAwaitedBy, type PlanItem, type Session } from '@tracker/core/types';
 import { clockTime, timeSince } from '../time.ts';
 
 export interface WorkingStepList {
@@ -70,6 +70,9 @@ function sessionText(session: Session | null, openQuestion: boolean): string {
     return question === '' ? stateTexts.asking : `${stateTexts.asking}: ${question}`;
   }
   if (session.state === 'paused') return pausedText(session);
+  const agents = agentsAwaitedBy(session);
+  if (agents > 0)
+    return `waiting for ${String(agents)} ${agents === 1 ? 'agent' : 'agents'} at work`;
   return stateTexts[session.state];
 }
 

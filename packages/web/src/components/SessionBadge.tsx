@@ -1,5 +1,6 @@
-import type { Session } from '@tracker/core/types';
+import { agentsAwaitedBy, type Session } from '@tracker/core/types';
 import { clockTime } from '../time.ts';
+import { agentsText } from './SessionIndicator.tsx';
 
 export interface Badge {
   readonly label: string;
@@ -7,6 +8,8 @@ export interface Badge {
 }
 
 export function badgeOf(session: Session | null): Badge {
+  const agents = session === null ? 0 : agentsAwaitedBy(session);
+  if (agents > 0) return { label: `Working, ${agentsText(agents)}`, tone: 'working' };
   switch (session?.state) {
     case 'working':
       return { label: 'Working', tone: 'working' };

@@ -447,6 +447,9 @@ const migrations: readonly string[] = [
   );
   CREATE INDEX card_event_by_card ON card_event (card_id, id);
   `,
+  `
+  ALTER TABLE session ADD COLUMN running_agents INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

@@ -24,6 +24,7 @@ function session(overrides: Partial<Session>): Session {
     askingMessage: null,
     claudeArgs: null,
     icon: null,
+    runningAgents: 0,
     state: 'ended',
     startedAt: '2026-11-27T10:00:00.000Z',
     runStartedAt: '2026-11-27T10:00:00.000Z',

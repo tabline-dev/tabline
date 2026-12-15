@@ -1,6 +1,6 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { SessionIndicator } from '../src/components/SessionIndicator.tsx';
+import { SessionIndicator, stateNameOf } from '../src/components/SessionIndicator.tsx';
 import type { GroupName } from '../src/workbench/groups.ts';
 
 const everyGroup: readonly GroupName[] = [
@@ -58,5 +58,16 @@ describe('SessionIndicator', () => {
     for (const group of everyGroup) {
       expect(indicatorOf(group).getAttribute('aria-hidden')).toBe('true');
     }
+  });
+
+  it('shows how many agents are at work beside the mark', () => {
+    render(<SessionIndicator group="working" agents={3} />);
+    expect(screen.getByTitle('3 agents at work').textContent).toBe('3');
+    expect(stateNameOf('working', 1)).toBe('working, 1 agent at work');
+  });
+
+  it('shows the mark alone when no agent is', () => {
+    expect(indicatorOf('working').textContent).toBe('');
+    expect(stateNameOf('working')).toBe('working');
   });
 });

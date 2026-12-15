@@ -1,6 +1,6 @@
 import type { CardStatus, CardSummary, SessionState } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
-import { groupCards, groupOf, groupTitles } from '../src/workbench/groups.ts';
+import { agentsOf, groupCards, groupOf, groupTitles } from '../src/workbench/groups.ts';
 
 function summary(
   id: number,
@@ -52,6 +52,7 @@ function summary(
             askingMessage: null,
             claudeArgs: null,
             icon: null,
+            runningAgents: 0,
             state: sessionState,
             startedAt: '2026-12-01T10:00:00.000Z',
             runStartedAt: '2026-12-01T10:00:00.000Z',
@@ -85,6 +86,16 @@ describe('groupOf', () => {
   it('puts a card whose session is paused in paused', () => {
     expect(groupOf(summary(1, 'in_progress', 'paused'))).toBe('paused');
     expect(groupOf(summary(2, 'done', 'paused'))).toBe('done');
+  });
+
+  it('puts a card whose finished session waits for its agents in working, not in ready', () => {
+    const finished = summary(1, 'in_progress', 'done');
+    const { latestSession } = finished;
+    if (latestSession === null) throw new Error('no session');
+    const waiting = { ...finished, latestSession: { ...latestSession, runningAgents: 2 } };
+    expect(groupOf(waiting)).toBe('working');
+    expect(agentsOf(waiting)).toBe(2);
+    expect(agentsOf(finished)).toBe(0);
   });
 
   it('puts a backlog card with a working session in working', () => {

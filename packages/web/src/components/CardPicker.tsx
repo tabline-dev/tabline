@@ -4,10 +4,10 @@ import { addProject, createCard } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { questionOf } from '../workbench/attention.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
-import { type GroupName, groupCards, groupOf, groupTitles } from '../workbench/groups.ts';
+import { agentsOf, type GroupName, groupCards, groupOf, groupTitles } from '../workbench/groups.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
-import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
+import { SessionIndicator, stateNameOf } from './SessionIndicator.tsx';
 import { SheetBar } from './SheetBar.tsx';
 import { allSpacesName } from './SpaceMenu.tsx';
 
@@ -117,9 +117,9 @@ function RowContent({ row, title }: RowContentProps) {
           : '';
       return (
         <>
-          <SessionIndicator group={row.group} />
+          <SessionIndicator group={row.group} agents={agentsOf(row.summary)} />
           <span className="picker-title">{card.title}</span>
-          <span className="visually-hidden">{`, ${groupStateNames[row.group]}`}</span>
+          <span className="visually-hidden">{`, ${stateNameOf(row.group, agentsOf(row.summary))}`}</span>
           <span className="picker-aside">{projectName}</span>
           {itemCount > 0 && (
             <span className="picker-aside picker-progress">{`${String(doneCount)}/${String(itemCount)}`}</span>

@@ -2140,6 +2140,20 @@ label.setting-text {
   stroke-width: 2.4;
 }
 
+.indicator-with-agents {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.indicator-agents {
+  color: var(--ready);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .indicator-spinner {
   width: 0.75em;
   height: 0.75em;

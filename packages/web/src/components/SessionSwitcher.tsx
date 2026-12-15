@@ -5,7 +5,7 @@ import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useSwipeDismiss } from '../workbench/use-swipe-dismiss.ts';
 import type { EditorTab } from './EditorTabs.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
-import { groupStateNames, SessionIndicator } from './SessionIndicator.tsx';
+import { SessionIndicator, stateNameOf } from './SessionIndicator.tsx';
 import { TabSessionSettings } from './TabSessionSettings.tsx';
 
 interface SwitcherRowProps {
@@ -19,7 +19,7 @@ interface SwitcherRowProps {
 function SwitcherRow({ tab, active, onSwitch, onCloseTab, onSessionRefusal }: SwitcherRowProps) {
   const detailsId = useId();
   const name = tab.title ?? `#${String(tab.cardId)}`;
-  const label = tab.group === null ? name : `${name}, ${groupStateNames[tab.group]}`;
+  const label = tab.group === null ? name : `${name}, ${stateNameOf(tab.group, tab.agents)}`;
   const { summary } = tab;
   return (
     <li className={`session-switcher-row${active ? ' session-switcher-row-active' : ''}`}>
@@ -42,7 +42,7 @@ function SwitcherRow({ tab, active, onSwitch, onCloseTab, onSessionRefusal }: Sw
             }
           />
           <span className="session-switcher-title">{tab.title ?? '…'}</span>
-          {tab.group !== null && <SessionIndicator group={tab.group} />}
+          {tab.group !== null && <SessionIndicator group={tab.group} agents={tab.agents ?? 0} />}
         </span>
         <span id={detailsId} className="session-switcher-details">
           {sessionDetailsOf(tab)}

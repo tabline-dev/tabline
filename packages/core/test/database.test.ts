@@ -67,7 +67,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutCardEvents = 'DROP TABLE card_event;';
+const withoutAgentCounts = 'ALTER TABLE session DROP COLUMN running_agents;';
+const withoutCardEvents = `${withoutAgentCounts} DROP TABLE card_event;`;
 const withoutSubsteps = `${withoutCardEvents} DROP TABLE substep;`;
 const withoutStartInstructions = `${withoutSubsteps} ALTER TABLE session DROP COLUMN telegram_instructions_at_start;`;
 const withoutBotNames = `${withoutStartInstructions} ALTER TABLE telegram_bot DROP COLUMN name;`;

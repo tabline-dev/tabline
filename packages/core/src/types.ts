@@ -323,6 +323,11 @@ export interface Session {
   readonly askingMessage: string | null;
   readonly claudeArgs: readonly string[] | null;
   readonly icon: string | null;
+  readonly runningAgents: number;
+}
+
+export function agentsAwaitedBy(session: Pick<Session, 'state' | 'runningAgents'>): number {
+  return session.state === 'done' || session.state === 'idle' ? session.runningAgents : 0;
 }
 
 export interface ProxySetting {

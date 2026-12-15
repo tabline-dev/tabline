@@ -28,6 +28,7 @@ import {
   recordIdlePrompt,
   recordLaunchedProfile,
   recordQuestion,
+  recordRunningAgents,
   recordSession,
   recordSessionFileChange,
   recordSessionFileWrite,
@@ -193,6 +194,9 @@ export async function handleHook(
       }
       return;
     case 'subagent-stop':
+      if (input.runningAgents !== null) {
+        recordRunningAgents(db, input.sessionId, input.runningAgents);
+      }
       return;
     case 'user-prompt-submit':
       submitPrompt(input, db, io);
@@ -209,6 +213,7 @@ export async function handleHook(
             : shorten(input.lastAssistantMessage, lastMessageLimit);
         recordStop(db, sight(input, db, io).id, message);
       }
+      recordRunningAgents(db, input.sessionId, input.runningAgents ?? 0);
       return;
     case 'interrupt':
       settleQuestionsOfSession(db, input.sessionId);

@@ -16,7 +16,8 @@ export const stateLegendEntries: readonly StateLegendEntry[] = [
   {
     name: 'Working',
     group: 'working',
-    meaning: 'A prompt or a tool call is in progress, including the tool calls of subagents.',
+    meaning:
+      'A prompt or a tool call is in progress, or the turn is done but agents still work in the background. The number says how many.',
   },
   {
     name: 'Paused',

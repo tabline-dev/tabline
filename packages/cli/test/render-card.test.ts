@@ -136,6 +136,7 @@ describe('renderCard', () => {
       askingMessage: null,
       claudeArgs: null,
       icon: null,
+      runningAgents: 0,
     };
     const rendered = renderCard(
       view({

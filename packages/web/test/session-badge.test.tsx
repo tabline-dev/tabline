@@ -23,6 +23,7 @@ function session(overrides: Partial<Session> = {}): Session {
     askingMessage: null,
     claudeArgs: null,
     icon: null,
+    runningAgents: 0,
     state: 'working',
     startedAt: '2026-11-27T12:00:00.000Z',
     runStartedAt: '2026-11-27T12:00:00.000Z',
@@ -41,6 +42,15 @@ describe('badgeOf', () => {
     ['ended', 'Ended', 'none'],
   ] as const)('labels the %s state as %s', (state, label, tone) => {
     expect(badgeOf(session({ state }))).toEqual({ label, tone });
+  });
+
+  it('labels a finished session as working while its agents are', () => {
+    expect(badgeOf(session({ state: 'done', runningAgents: 3 }))).toEqual({
+      label: 'Working, 3 agents at work',
+      tone: 'working',
+    });
+    expect(badgeOf(session({ state: 'asking', runningAgents: 3 })).tone).toBe('asking');
+    expect(badgeOf(session({ state: 'ended', runningAgents: 3 })).tone).toBe('none');
   });
 
   it('labels a card without sessions as having none', () => {

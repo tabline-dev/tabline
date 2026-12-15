@@ -15,11 +15,6 @@ describe('recorded hook payloads', () => {
 describe('the plugin hooks', () => {
   const pluginHooks = fileURLToPath(new URL('../../../plugin/hooks/hooks.json', import.meta.url));
 
-  it('does not run trk when a subagent stops', () => {
-    const config = JSON.parse(readFileSync(pluginHooks, 'utf8')) as { hooks: object };
-    expect(Object.keys(config.hooks)).not.toContain('SubagentStop');
-  });
-
   it.each([
     ['PreToolUse', 'trk hook pre-tool-use'],
     ['PostToolUse', 'trk hook post-tool-use'],
@@ -28,6 +23,7 @@ describe('the plugin hooks', () => {
     ['Interrupt', 'trk hook interrupt'],
     ['Notification', 'trk hook notification'],
     ['Stop', 'trk hook stop'],
+    ['SubagentStop', 'trk hook subagent-stop'],
   ])('runs trk on every %s', (hookEventName, command) => {
     const config: unknown = JSON.parse(readFileSync(pluginHooks, 'utf8'));
     expect(config).toMatchObject({

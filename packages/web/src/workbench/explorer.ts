@@ -1,5 +1,10 @@
-import type { CardSummary, Project, SessionState, SessionSummary } from '@tracker/core/types';
-import { type GroupName, groupOf, groupOfSessionState } from './groups.ts';
+import {
+  agentsAwaitedBy,
+  type CardSummary,
+  type Project,
+  type SessionSummary,
+} from '@tracker/core/types';
+import { agentsOf, type GroupName, groupOf, groupOfSession } from './groups.ts';
 import { iconOfSessions } from './session-icon.ts';
 import { sessionTitleOf } from './session-list.ts';
 import { ancestorKeysOf, shownPathOf, type TreeLeafInput, type TreeNode } from './session-tree.ts';
@@ -10,6 +15,7 @@ export interface ExplorerItem {
   readonly icon: string | null;
   readonly lastActivityAt: string;
   readonly group: GroupName;
+  readonly agents: number;
   readonly running: true;
   readonly makesCard: false;
   readonly closable: boolean;
@@ -39,10 +45,6 @@ function explorerKeyOfSession(sessionId: string): string {
   return `session:${sessionId}`;
 }
 
-function groupOfSession(state: SessionState): GroupName {
-  return groupOfSessionState(state) ?? 'idle';
-}
-
 function cardLeaf(summary: CardSummary, projects: readonly Project[]): TreeLeafInput<ExplorerItem> {
   const session = summary.currentSession ?? summary.latestSession;
   const projectPath = projects.find((project) => project.id === summary.card.projectId)?.path;
@@ -54,6 +56,7 @@ function cardLeaf(summary: CardSummary, projects: readonly Project[]): TreeLeafI
       icon: iconOfSessions(summary.currentSession, summary.latestSession),
       lastActivityAt: summary.latestSession?.lastActivityAt ?? summary.card.updatedAt,
       group: groupOf(summary),
+      agents: agentsOf(summary),
       running: true,
       makesCard: false,
       closable: true,
@@ -72,7 +75,8 @@ function sessionLeaf(summary: SessionSummary): TreeLeafInput<ExplorerItem> {
       title: sessionTitleOf(summary),
       icon: session.icon,
       lastActivityAt: session.lastActivityAt,
-      group: groupOfSession(session.state),
+      group: groupOfSession(session) ?? 'idle',
+      agents: agentsAwaitedBy(session),
       running: true,
       makesCard: false,
       closable: false,

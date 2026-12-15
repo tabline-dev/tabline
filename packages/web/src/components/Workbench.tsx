@@ -19,7 +19,7 @@ import {
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
 import { allViews, DeviceAccessContext, viewsAllowedBy } from '../workbench/device-access.ts';
 import { explorerShownSetting } from '../workbench/explorer.ts';
-import { groupOf } from '../workbench/groups.ts';
+import { agentsOf, groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
 import { type PaneName, withEntryPane, withPhonePane } from '../workbench/pane-layout.ts';
 import { phonePanesSetting } from '../workbench/settings.ts';
@@ -229,6 +229,7 @@ export function Workbench() {
         title: loadedCards === null ? null : `#${String(cardId)}`,
         projectName: null,
         group: null,
+        agents: 0,
         summary: null,
       };
     }
@@ -237,6 +238,7 @@ export function Workbench() {
       title: summary.card.title,
       projectName: summary.projectName,
       group: groupOf(summary),
+      agents: agentsOf(summary),
       summary,
     };
   };

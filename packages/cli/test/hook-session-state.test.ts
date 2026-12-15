@@ -1,4 +1,4 @@
-import { pauseSession, SessionNotFound } from '@tracker/core';
+import { agentsAwaitedBy, pauseSession, SessionNotFound } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { inDatabase, sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox } from './sandbox.ts';
@@ -87,6 +87,38 @@ describe('session state hooks', () => {
     sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: false } });
     sendHook(sandbox, 'subagent-stop', 'subagent-stop', 's1', { overrides: { agent_type: '' } });
     expect(sessionIn(sandbox, 's1').state).toBe('done');
+  });
+
+  it('counts the agents a finished session waits for, down to none', () => {
+    const sandbox = createSandbox();
+    const agent = (id: string, status = 'running') => ({ id, type: 'subagent', status });
+    const shell = { id: 'b1', type: 'shell', status: 'running', command: 'npm run dev' };
+    const awaited = () => agentsAwaitedBy(sessionIn(sandbox, 's1'));
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: { background_tasks: [agent('a1'), agent('a2'), agent('a3', 'completed'), shell] },
+    });
+    expect(sessionIn(sandbox, 's1').state).toBe('done');
+    expect(awaited()).toBe(2);
+    sendHook(sandbox, 'notification', 'notification-idle-prompt', 's1');
+    expect(awaited()).toBe(2);
+    sendHook(sandbox, 'subagent-stop', 'subagent-stop', 's1', {
+      overrides: { agent_id: 'a1', background_tasks: [agent('a1'), agent('a2'), shell] },
+    });
+    expect(awaited()).toBe(1);
+    sendHook(sandbox, 'subagent-stop', 'subagent-stop', 's1', { overrides: { agent_type: '' } });
+    expect(awaited()).toBe(1);
+    sendHook(sandbox, 'stop', 'stop', 's1');
+    expect(awaited()).toBe(0);
+  });
+
+  it('forgets the agents of the run before when a session starts again', () => {
+    const sandbox = createSandbox();
+    const background_tasks = [{ id: 'a1', type: 'subagent', status: 'running' }];
+    sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { background_tasks } });
+    sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1');
+    expect(agentsAwaitedBy(sessionIn(sandbox, 's1'))).toBe(0);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
+    expect(sessionIn(sandbox, 's1').runningAgents).toBe(0);
   });
 
   it.each(['post-tool-use', 'subagent-stop'])('keeps a paused session paused on %s', (event) => {

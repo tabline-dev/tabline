@@ -13,6 +13,7 @@ export interface HookInput {
   readonly toolUseId: string | null;
   readonly toolInput: unknown;
   readonly durationMs: number | null;
+  readonly runningAgents: number | null;
 }
 
 export function parseHookInput(raw: string): HookInput {
@@ -33,7 +34,30 @@ export function parseHookInput(raw: string): HookInput {
     toolUseId: optionalString(data, 'tool_use_id'),
     toolInput: data['tool_input'] ?? null,
     durationMs: optionalDuration(data, 'duration_ms'),
+    runningAgents: runningAgentsOf(data),
   };
+}
+
+const agentTaskTypes: ReadonlySet<unknown> = new Set(['subagent', 'teammate', 'workflow']);
+const finishedTaskStatuses: ReadonlySet<unknown> = new Set([
+  'completed',
+  'failed',
+  'killed',
+  'stopped',
+  'cancelled',
+]);
+
+function runningAgentsOf(data: Record<string, unknown>): number | null {
+  const tasks = data['background_tasks'];
+  if (!Array.isArray(tasks)) return null;
+  const stoppedAgentId = data['agent_id'];
+  return tasks.filter(
+    (task) =>
+      isRecord(task) &&
+      agentTaskTypes.has(task['type']) &&
+      !finishedTaskStatuses.has(task['status']) &&
+      (typeof stoppedAgentId !== 'string' || task['id'] !== stoppedAgentId),
+  ).length;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
