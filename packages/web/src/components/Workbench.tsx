@@ -360,7 +360,6 @@ export function Workbench() {
           view={view}
           waitingCount={needYouCount}
           onSelect={setView}
-          onOpenPicker={openPicker}
           onSignOut={
             isPairedDevice
               ? () => {

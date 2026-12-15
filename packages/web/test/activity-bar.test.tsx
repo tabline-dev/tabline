@@ -130,43 +130,20 @@ describe('ActivityBar', () => {
 
     it('becomes a bottom tab bar that names each view under its icon', () => {
       emulateScreenWidth(390);
-      render(
-        <ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} onOpenPicker={vi.fn()} />,
-      );
+      render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
       expect(views().classList.contains('activity-bar-bottom')).toBe(true);
       expect(
         within(views())
           .getAllByRole('button')
           .map((button) => button.textContent),
-      ).toEqual(['Sessions', 'Remote', 'Settings', 'Profile', 'Open']);
-    });
-
-    it('opens the card picker from a search button labelled short enough for a phone bar, since the status bar has no Ctrl+K hint', async () => {
-      emulateScreenWidth(390);
-      const onOpenPicker = vi.fn();
-      render(
-        <ActivityBar
-          view="sessions"
-          waitingCount={0}
-          onSelect={vi.fn()}
-          onOpenPicker={onOpenPicker}
-        />,
-      );
-      const search = within(views()).getByRole('button', { name: 'Open a card' });
-      expect(search.textContent).toBe('Open');
-      expect(search.hasAttribute('aria-current')).toBe(false);
-      await userEvent.click(search);
-      expect(onOpenPicker).toHaveBeenCalledOnce();
+      ).toEqual(['Sessions', 'Remote', 'Settings', 'Profile']);
     });
 
     it('keeps each view a plain icon rail on a wider screen', () => {
       emulateScreenWidth(1200);
-      render(
-        <ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} onOpenPicker={vi.fn()} />,
-      );
+      render(<ActivityBar view="sessions" waitingCount={0} onSelect={vi.fn()} />);
       expect(views().classList.contains('activity-bar-bottom')).toBe(false);
       expect(screen.getByRole('button', { name: 'Settings' }).textContent).toBe('');
-      expect(screen.queryByRole('button', { name: 'Open a card' })).toBeNull();
     });
   });
 });

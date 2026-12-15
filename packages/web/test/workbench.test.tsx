@@ -1542,17 +1542,6 @@ describe('Workbench on a phone', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens the card picker from the search button of the bottom tab bar', async () => {
-    render(<Workbench />);
-    await cardsLoaded();
-    await userEvent.click(
-      within(screen.getByRole('navigation', { name: 'Views' })).getByRole('button', {
-        name: 'Open a card',
-      }),
-    );
-    expect(picker()).toBeDefined();
-  });
-
   const switcher = () => screen.getByRole('dialog', { name: 'Sessions' });
   const switcherRows = () =>
     [...switcher().querySelectorAll('.session-switcher-entry')].map((button) =>
@@ -1699,7 +1688,8 @@ describe('Workbench on a phone', () => {
     startWithTabs([], null);
     render(<Workbench />);
     await cardsLoaded();
-    await userEvent.click(screen.getByRole('button', { name: 'Open a card' }));
+    await userEvent.click(screen.getByRole('button', { name: 'No session' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Open a card…' }));
     await userEvent.click(within(picker()).getByRole('option', { name: /Alpha working/ }));
     expect(rememberedPane(3)).toBe('card');
   });

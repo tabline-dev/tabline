@@ -46,7 +46,6 @@ export interface ActivityBarProps {
   readonly view: ViewName;
   readonly waitingCount: number;
   readonly onSelect: (view: ViewName) => void;
-  readonly onOpenPicker?: () => void;
   readonly views?: readonly ViewName[];
   readonly onSignOut?: (() => void) | null;
 }
@@ -94,7 +93,6 @@ export function ActivityBar({
   view,
   waitingCount,
   onSelect,
-  onOpenPicker,
   views = allViews,
   onSignOut = null,
 }: ActivityBarProps) {
@@ -150,24 +148,6 @@ export function ActivityBar({
   return (
     <nav className="activity-bar activity-bar-bottom" aria-label="Views">
       {views.map(viewButton)}
-      {onOpenPicker !== undefined && (
-        <button
-          type="button"
-          className="activity-item side-nav-item"
-          data-tour="activity-open"
-          title="Open a card"
-          aria-label="Open a card"
-          onClick={onOpenPicker}
-        >
-          <ActivityIcon>
-            <circle cx="10.5" cy="10.5" r="6" />
-            <path d="M15 15l5.5 5.5" />
-          </ActivityIcon>
-          <span className="activity-label" aria-hidden="true">
-            Open
-          </span>
-        </button>
-      )}
       {onSignOut !== null && <SignOutButton onSignOut={onSignOut} />}
     </nav>
   );

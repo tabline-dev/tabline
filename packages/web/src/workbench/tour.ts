@@ -152,8 +152,8 @@ export const tourStopDefinitions: readonly TourStopDefinition[] = [
       'One space per project keeps its cards and sessions apart. The tour made a Tour space; switch spaces here.',
     ),
     phone: same(
-      'activity-open',
-      'One space per project keeps its cards and sessions apart. The tour made a Tour space; switch spaces from Open.',
+      'session-switch',
+      'One space per project keeps its cards and sessions apart. To switch spaces, tap the name here, then Open a card.',
     ),
   },
   {

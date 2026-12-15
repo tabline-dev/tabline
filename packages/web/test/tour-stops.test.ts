@@ -23,7 +23,7 @@ describe('the tour stops', () => {
     const phone = tourStopsFor('phone');
     expect(phone.map((stop) => stop.id)).not.toContain('session-settings');
     expect(phone.find((stop) => stop.id === 'session')?.target).toBe('session-switch');
-    expect(phone.find((stop) => stop.id === 'spaces')?.target).toBe('activity-open');
+    expect(phone.find((stop) => stop.id === 'spaces')?.target).toBe('session-switch');
     expect(phone.find((stop) => stop.id === 'send-step')?.target).toBe('send-open-steps');
   });
 
