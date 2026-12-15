@@ -4313,6 +4313,8 @@ button.session-file-row:focus-visible {
 }
 
 .session-file-name {
+  flex-shrink: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -4329,6 +4331,8 @@ button.session-file-row:focus-visible {
 }
 
 .session-file-meta {
+  flex-wrap: wrap;
+  row-gap: 0;
   color: var(--muted);
   font-size: 0.8125rem;
 }
@@ -4340,6 +4344,11 @@ button.session-file-row:focus-visible {
 
 .session-file-failed {
   color: var(--danger);
+}
+
+.session-file-meta > .session-file-failed {
+  flex-shrink: 1;
+  white-space: normal;
 }
 
 .session-file-meta > .session-file-session {
@@ -4375,7 +4384,7 @@ button.session-file-row:focus-visible {
   min-width: 0;
 }
 
-.session-file-download {
+.session-file-action {
   flex: none;
   display: inline-grid;
   place-items: center;
@@ -4389,8 +4398,8 @@ button.session-file-row:focus-visible {
   color: var(--muted);
 }
 
-.session-file-download:hover,
-.session-file-download:focus-visible {
+.session-file-action:hover,
+.session-file-action:focus-visible {
   background: var(--row-hover);
   color: var(--text);
 }
@@ -4452,6 +4461,7 @@ button.session-file-row:focus-visible {
 }
 
 .file-preview-source,
+.file-preview-native,
 .file-preview-download,
 .file-preview-close {
   flex: none;
@@ -4461,7 +4471,8 @@ button.session-file-row:focus-visible {
   font-weight: 600;
 }
 
-.file-preview-source {
+.file-preview-source,
+.file-preview-native {
   border: 1px solid var(--line);
   background: none;
   color: var(--text);
@@ -4677,7 +4688,7 @@ button.session-file-row:focus-visible {
 }
 
 @media (pointer: coarse) {
-  .session-file-download {
+  .session-file-action {
     width: 44px;
     height: 44px;
     margin-top: 0;
@@ -4699,12 +4710,20 @@ button.session-file-row:focus-visible {
   }
 
   .file-preview-header {
+    flex-wrap: wrap;
     padding: 4px 8px 8px 16px;
   }
 
+  .file-preview-heading {
+    flex-basis: 100%;
+  }
+
+  .file-preview-source,
+  .file-preview-native,
   .file-preview-download,
   .file-preview-close {
     min-height: 44px;
+    padding: 0 10px;
   }
 
   .file-preview-image {

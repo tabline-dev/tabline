@@ -1,6 +1,7 @@
 import { fileSizeText } from '@tracker/core/types';
-import { useEffect, useRef, useState } from 'react';
-import { downloadSessionFile, fetchSessionFile } from '../api/client.ts';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { fetchSessionFile } from '../api/client.ts';
+import { OpensFilesContext } from '../workbench/device-access.ts';
 import { docxPreviewOf } from '../workbench/docx-preview.ts';
 import {
   blobTypeOf,
@@ -11,6 +12,7 @@ import {
 } from '../workbench/file-preview.ts';
 import { markdownPreviewOf } from '../workbench/markdown-preview.ts';
 import { type TablePreview, tablePreviewOf } from '../workbench/table-preview.ts';
+import { useFileActions } from '../workbench/use-file-actions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { useSwipeDismiss } from '../workbench/use-swipe-dismiss.ts';
@@ -105,11 +107,12 @@ function ConvertedDocument({ fragment }: { readonly fragment: DocumentFragment }
 }
 
 function HtmlPage({ html, name }: { readonly html: string; readonly name: string }) {
+  const opensFiles = useContext(OpensFilesContext);
   return (
     <>
       {usesScripts(html) && (
         <p className="muted file-preview-limit">
-          Scripts are off in this preview. Download the file to see the whole page.
+          {`Scripts are off in this preview. ${opensFiles ? 'Open' : 'Download'} the file to see the whole page.`}
         </p>
       )}
       <iframe
@@ -210,13 +213,7 @@ export function FilePreview({
   const [showsSource, setShowsSource] = useState(false);
   const hasSource = 'text' in content && content.status !== 'text';
   const shownStatus = showsSource && hasSource ? 'text' : content.status;
-  const [downloadFailed, setDownloadFailed] = useState(false);
-  const download = () => {
-    setDownloadFailed(false);
-    downloadSessionFile(file.id).catch(() => {
-      setDownloadFailed(true);
-    });
-  };
+  const { failure, download, openOnComputer } = useFileActions(file.id);
   return (
     <dialog
       {...dialogProps}
@@ -238,7 +235,7 @@ export function FilePreview({
           {file.size !== null && (
             <span className="file-preview-size">{fileSizeText(file.size)}</span>
           )}
-          {downloadFailed && <span className="session-file-failed">The download failed</span>}
+          {failure !== null && <span className="session-file-failed">{failure}</span>}
         </div>
         {hasSource && (
           <button
@@ -250,6 +247,16 @@ export function FilePreview({
             }}
           >
             Source
+          </button>
+        )}
+        {openOnComputer !== null && (
+          <button
+            type="button"
+            className="file-preview-native"
+            title="Open on this computer, in its own program"
+            onClick={openOnComputer}
+          >
+            Open
           </button>
         )}
         <button type="button" className="file-preview-download" onClick={download}>

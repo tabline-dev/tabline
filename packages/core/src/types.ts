@@ -735,6 +735,7 @@ export interface ListedDevice extends Device {
 
 export interface AccessView {
   readonly viewer: Viewer;
+  readonly opensFiles: boolean;
   readonly permissions: DevicePermissions;
 }
 

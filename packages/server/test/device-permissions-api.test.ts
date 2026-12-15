@@ -320,6 +320,7 @@ describe('pairing a device with a permission profile', () => {
     const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
     expect(await jsonOf<AccessView>(await guest.call('GET', '/api/access'))).toEqual({
       viewer: 'remote',
+      opensFiles: false,
       permissions: limited({ allowedFolders: [where.work] }),
     });
     expect((await guest.board.api('GET', '/api/access')).body).toMatchObject({

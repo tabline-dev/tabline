@@ -17,7 +17,12 @@ import {
   waitingSessionsWithoutCard,
 } from '../workbench/attention.ts';
 import { cardsToAutoOpen } from '../workbench/auto-tabs.ts';
-import { allViews, DeviceAccessContext, viewsAllowedBy } from '../workbench/device-access.ts';
+import {
+  allViews,
+  DeviceAccessContext,
+  OpensFilesContext,
+  viewsAllowedBy,
+} from '../workbench/device-access.ts';
 import { explorerShownSetting } from '../workbench/explorer.ts';
 import { agentsOf, groupOf } from '../workbench/groups.ts';
 import { defaultFolderOf } from '../workbench/new-session.ts';
@@ -356,155 +361,160 @@ export function Workbench() {
   });
   return (
     <DeviceAccessContext value={permissions}>
-      <div className="workbench">
-        <ActivityBar
-          views={shownViews}
-          view={view}
-          waitingCount={needYouCount}
-          onSelect={setView}
-          onSignOut={
-            isPairedDevice
-              ? () => {
-                  setSigningOut(true);
-                }
-              : null
-          }
-        />
-        {signingOut && (
-          <SignOutDialog
-            onClose={() => {
-              setSigningOut(false);
-            }}
+      <OpensFilesContext value={access?.opensFiles ?? false}>
+        <div className="workbench">
+          <ActivityBar
+            views={shownViews}
+            view={view}
+            waitingCount={needYouCount}
+            onSelect={setView}
+            onSignOut={
+              isPairedDevice
+                ? () => {
+                    setSigningOut(true);
+                  }
+                : null
+            }
           />
-        )}
-        <SessionsView
-          hidden={view !== 'sessions'}
-          tabs={tabs}
-          sessions={spaceSessions}
-          projects={knownProjects}
-          userHome={userHome}
-          spaceId={space?.id ?? null}
-          openedByUser={openedByUser}
-          editorTabOf={editorTabOf}
-          editorTakesFocus={editorTakesFocus}
-          tabFocusRequest={tabFocusRequest}
-          someoneWaits={needYouCount > 0}
-          onOpenWaiting={() => {
-            openWaiting(firstWaitingCardId);
-          }}
-          onActivate={(cardId) => {
-            setEditorTakesFocus(false);
-            openCard(cardId);
-          }}
-          onOpenCard={(cardId) => {
-            openInEditor(cardId, 'terminal');
-          }}
-          onClose={closeFromTab}
-          onMissing={closeCard}
-          onAddSession={() => {
-            openSessionList(null);
-          }}
-          onOpenCardPicker={openPicker}
-          onMove={moveCard}
-          onSessionRefusal={setSessionRefusal}
-        />
-        {view === 'remote' && mayShow('remote') && (
-          <main className="view">
-            <RemoteView />
-          </main>
-        )}
-        {view === 'profile' && mayShow('profile') && (
-          <main className="view">
-            <ProfileView viewer={access?.viewer ?? null} />
-          </main>
-        )}
-        {view === 'settings' && mayShow('settings') && (
-          <main className="view">
-            <SettingsView
-              projects={projects}
-              spaces={spaces}
-              notifications={{
-                enabled: notifications.enabled,
-                onToggle: notifications.toggle,
-                unavailableReason: notifications.unavailableReason,
+          {signingOut && (
+            <SignOutDialog
+              onClose={() => {
+                setSigningOut(false);
               }}
-              onTakeTour={tour.openWelcome}
             />
-          </main>
-        )}
-        <StatusBar
-          waitingCount={needYouCount}
-          workingCount={workingCount}
-          pausedCount={pausedCount}
-          usage={usage}
-          onOpenWaiting={() => {
-            openWaiting(firstWaitingCardId);
-          }}
-          connection={cardsLive.status === 'ready' ? projectsLive : cardsLive}
-          spaces={spaces ?? []}
-          spaceId={space?.id ?? null}
-          onSpaceChange={chooseSpace}
-          onOpenPicker={openPicker}
-          release={release}
-          notifications={{
-            enabled: notifications.enabled,
-            unavailableReason: notifications.unavailableReason,
-            onToggle: notifications.toggle,
-          }}
-        />
-        {sessionListRequest !== null && (
-          <SessionPicker
+          )}
+          <SessionsView
+            hidden={view !== 'sessions'}
+            tabs={tabs}
             sessions={spaceSessions}
-            openCardIds={openCardIds}
-            highlightedSessionId={sessionListRequest.highlightedSessionId}
-            failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
-            projects={projects}
-            space={space}
-            defaultFolder={defaultFolderOf(knownProjects, space, spaceCards, active)}
+            projects={knownProjects}
             userHome={userHome}
+            spaceId={space?.id ?? null}
+            openedByUser={openedByUser}
+            editorTabOf={editorTabOf}
+            editorTakesFocus={editorTakesFocus}
+            tabFocusRequest={tabFocusRequest}
+            someoneWaits={needYouCount > 0}
+            onOpenWaiting={() => {
+              openWaiting(firstWaitingCardId);
+            }}
+            onActivate={(cardId) => {
+              setEditorTakesFocus(false);
+              openCard(cardId);
+            }}
             onOpenCard={(cardId) => {
               openInEditor(cardId, 'terminal');
             }}
-            onClose={() => {
-              setSessionListRequest(null);
+            onClose={closeFromTab}
+            onMissing={closeCard}
+            onAddSession={() => {
+              openSessionList(null);
             }}
+            onOpenCardPicker={openPicker}
+            onMove={moveCard}
+            onSessionRefusal={setSessionRefusal}
           />
-        )}
-        {pickerOpen && (
-          <CardPicker
-            cards={loadedSpaceCards}
-            projects={projectsInSpace(knownProjects, space)}
+          {view === 'remote' && mayShow('remote') && (
+            <main className="view">
+              <RemoteView />
+            </main>
+          )}
+          {view === 'profile' && mayShow('profile') && (
+            <main className="view">
+              <ProfileView viewer={access?.viewer ?? null} />
+            </main>
+          )}
+          {view === 'settings' && mayShow('settings') && (
+            <main className="view">
+              <SettingsView
+                projects={projects}
+                spaces={spaces}
+                notifications={{
+                  enabled: notifications.enabled,
+                  onToggle: notifications.toggle,
+                  unavailableReason: notifications.unavailableReason,
+                }}
+                onTakeTour={tour.openWelcome}
+              />
+            </main>
+          )}
+          <StatusBar
+            waitingCount={needYouCount}
+            workingCount={workingCount}
+            pausedCount={pausedCount}
+            usage={usage}
+            onOpenWaiting={() => {
+              openWaiting(firstWaitingCardId);
+            }}
+            connection={cardsLive.status === 'ready' ? projectsLive : cardsLive}
             spaces={spaces ?? []}
             spaceId={space?.id ?? null}
-            onOpenCard={(cardId) => {
-              openInEditor(cardId, 'card');
-            }}
             onSpaceChange={chooseSpace}
-            {...(notifications.unavailableReason === null
-              ? {
-                  notifications: { enabled: notifications.enabled, onToggle: notifications.toggle },
-                }
-              : {})}
-            onClose={() => {
-              setPickerOpen(false);
+            onOpenPicker={openPicker}
+            release={release}
+            notifications={{
+              enabled: notifications.enabled,
+              unavailableReason: notifications.unavailableReason,
+              onToggle: notifications.toggle,
             }}
           />
-        )}
-        {tour.welcomeShown && (
-          <WelcomeDialog onTakeTour={tour.takeTour} onClose={tour.closeWelcome} />
-        )}
-        {tourIsShown && (
-          <GuidedTour
-            cardId={runningTour.cardId}
-            layout={phone ? 'phone' : 'desktop'}
-            navigation={tour.navigation}
-            onEnd={tour.endTour}
-          />
-        )}
-        {sessionRefusal !== null && (
-          <RefusalToast message={sessionRefusal} onDismiss={dismissSessionRefusal} />
-        )}
-      </div>
+          {sessionListRequest !== null && (
+            <SessionPicker
+              sessions={spaceSessions}
+              openCardIds={openCardIds}
+              highlightedSessionId={sessionListRequest.highlightedSessionId}
+              failure={sessionsLive.status === 'failed' ? sessionsLive.message : null}
+              projects={projects}
+              space={space}
+              defaultFolder={defaultFolderOf(knownProjects, space, spaceCards, active)}
+              userHome={userHome}
+              onOpenCard={(cardId) => {
+                openInEditor(cardId, 'terminal');
+              }}
+              onClose={() => {
+                setSessionListRequest(null);
+              }}
+            />
+          )}
+          {pickerOpen && (
+            <CardPicker
+              cards={loadedSpaceCards}
+              projects={projectsInSpace(knownProjects, space)}
+              spaces={spaces ?? []}
+              spaceId={space?.id ?? null}
+              onOpenCard={(cardId) => {
+                openInEditor(cardId, 'card');
+              }}
+              onSpaceChange={chooseSpace}
+              {...(notifications.unavailableReason === null
+                ? {
+                    notifications: {
+                      enabled: notifications.enabled,
+                      onToggle: notifications.toggle,
+                    },
+                  }
+                : {})}
+              onClose={() => {
+                setPickerOpen(false);
+              }}
+            />
+          )}
+          {tour.welcomeShown && (
+            <WelcomeDialog onTakeTour={tour.takeTour} onClose={tour.closeWelcome} />
+          )}
+          {tourIsShown && (
+            <GuidedTour
+              cardId={runningTour.cardId}
+              layout={phone ? 'phone' : 'desktop'}
+              navigation={tour.navigation}
+              onEnd={tour.endTour}
+            />
+          )}
+          {sessionRefusal !== null && (
+            <RefusalToast message={sessionRefusal} onDismiss={dismissSessionRefusal} />
+          )}
+        </div>
+      </OpensFilesContext>
     </DeviceAccessContext>
   );
 }

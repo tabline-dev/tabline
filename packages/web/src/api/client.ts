@@ -838,6 +838,10 @@ export async function downloadSessionFile(fileId: number): Promise<void> {
   link.remove();
 }
 
+export async function openSessionFile(fileId: number): Promise<void> {
+  await request('POST', `/api/files/${String(fileId)}/open`, {});
+}
+
 export interface Launched {
   readonly target: string;
   readonly sessionId: string | null;

@@ -53,6 +53,13 @@ export const sessionFileRoutes: readonly Route[] = [
     handle: issueDownloadTicket,
   },
   {
+    method: 'POST',
+    pattern: /^\/api\/files\/([1-9][0-9]{0,14})\/open$/,
+    changesData: false,
+    access: 'board-machine',
+    handle: openOnDesktop,
+  },
+  {
     method: 'GET',
     pattern: /^\/api\/files\/download$/,
     changesData: false,
@@ -66,6 +73,19 @@ function issueDownloadTicket({ db, params, reach, downloadTickets }: RouteContex
   const holder = holderOf(db, reach);
   const ticket = downloadTickets.issue(file.id, holder);
   return ok({ url: `${ticketDownloadPath}?${new URLSearchParams({ ticket }).toString()}` });
+}
+
+async function openOnDesktop({ db, params, desktopFiles }: RouteContext): Promise<RouteResult> {
+  const { realPath } = presentFile(getSessionFile(db, numberParam(params, 0)));
+  if (!desktopFiles.available) {
+    throw new HttpError(409, 'The board has no desktop to open files on');
+  }
+  const opening = await desktopFiles.open(realPath);
+  if (opening === 'is-a-program') {
+    throw new HttpError(409, 'This file would run as a program, so the board does not open it');
+  }
+  if (opening === 'failed') throw new HttpError(409, 'No program on this computer opened the file');
+  return ok({ opened: true });
 }
 
 function holderOf(db: DatabaseSync, reach: Reach): TicketHolder {
@@ -154,8 +174,7 @@ export function regularFileSizeOf(path: string): number | null {
   }
 }
 
-function servedSessionFile(db: DatabaseSync, fileId: number): RouteResult {
-  const file = getSessionFile(db, fileId);
+function presentFile(file: SessionFile): { readonly realPath: string; readonly size: number } {
   const gone = new HttpError(404, `The file of session file ${String(file.id)} is gone`);
   let realPath: string;
   try {
@@ -165,6 +184,12 @@ function servedSessionFile(db: DatabaseSync, fileId: number): RouteResult {
   }
   const size = regularFileSizeOf(realPath);
   if (size === null) throw gone;
+  return { realPath, size };
+}
+
+function servedSessionFile(db: DatabaseSync, fileId: number): RouteResult {
+  const file = getSessionFile(db, fileId);
+  const { realPath, size } = presentFile(file);
   return {
     status: 200,
     body: null,

@@ -124,8 +124,12 @@ export const remoteRoutes: readonly Route[] = [
     pattern: /^\/api\/access$/,
     changesData: false,
     access: 'signed-in',
-    handle: ({ viewer, reach }) => {
-      const view: AccessView = { viewer, permissions: permissionsOfReach(reach) };
+    handle: ({ viewer, reach, desktopFiles }) => {
+      const view: AccessView = {
+        viewer,
+        opensFiles: viewer === 'local' && desktopFiles.available,
+        permissions: permissionsOfReach(reach),
+      };
       return ok(view);
     },
   },

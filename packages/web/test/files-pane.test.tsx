@@ -4,6 +4,7 @@ import type { CardFileEntry } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllFilesToggle, FilesPane } from '../src/components/FilesPane.tsx';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
+import { OpensFilesContext } from '../src/workbench/device-access.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
 vi.mock('../src/api/token.ts', () => ({
@@ -575,5 +576,57 @@ describe('choosing between shared files and every session file', () => {
     expect(screen.getByText('No files match')).toBeDefined();
     await userEvent.click(toggle());
     expect(names()).toEqual(['shared-notes.txt']);
+  });
+});
+
+describe('opening a file in its own program', () => {
+  const report = entry({ id: 7, name: 'report.html', size: 40 });
+
+  function renderAtBoardMachine() {
+    render(
+      <OpensFilesContext value={true}>
+        <FilesPane cardId={cardId} labelsSessions={false} />
+      </OpensFilesContext>,
+    );
+  }
+
+  const openCalls = () =>
+    fetchMock.mock.calls.filter(([url]) => url === '/api/files/7/open').length;
+
+  it('opens from the row and from the preview without downloading', async () => {
+    answerWith([report], { 7: () => new Response('<script>go()</script>') });
+    renderAtBoardMachine();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Open report.html on this computer' }),
+    );
+    expect(openCalls()).toBe(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Preview report.html' }));
+    const dialog = screen.getByRole('dialog', { name: 'report.html' });
+    expect(await within(dialog).findByText(/Open the file to see the whole page/)).toBeDefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+    expect(openCalls()).toBe(2);
+    expect(navigations).toEqual([]);
+  });
+
+  it('shows why the file did not open', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.endsWith('/files')
+          ? new Response(JSON.stringify([report]), { status: 200 })
+          : new Response(JSON.stringify({ error: 'No program opened it' }), { status: 409 }),
+      ),
+    );
+    renderAtBoardMachine();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Open report.html on this computer' }),
+    );
+    expect(await screen.findByText('No program opened it')).toBeDefined();
+  });
+
+  it('offers only the download away from the board machine', async () => {
+    answerWith([report]);
+    render(<FilesPane cardId={cardId} labelsSessions={false} />);
+    expect(await screen.findByRole('button', { name: 'Download report.html' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /on this computer/ })).toBeNull();
   });
 });

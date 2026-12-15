@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { databasePath, openDatabase, TelegramRequestFailed } from '@tracker/core';
 import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
+import type { DesktopFiles } from '../src/desktop-files.ts';
 import { startServer } from '../src/index.ts';
 import type { ProxyCheckTarget } from '../src/proxy-check.ts';
 import type { LatestRelease } from '../src/release-watch.ts';
@@ -54,6 +55,7 @@ export interface TestServerOptions {
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
   readonly downloadTicketLifetimeMs?: number;
+  readonly desktopFiles?: DesktopFiles;
   readonly latestRelease?: LatestRelease | null;
 }
 
@@ -69,6 +71,11 @@ const botApiOutOfReach: BotApi = {
   sendMessage: () => Promise.reject(new Error('Tests never reach the Bot API')),
   sendDocument: () => Promise.reject(new Error('Tests never reach the Bot API')),
   getUpdates: () => Promise.reject(new Error('Tests never reach the Bot API')),
+};
+
+const noDesktop: DesktopFiles = {
+  available: false,
+  open: () => Promise.reject(new Error('Tests never open a program')),
 };
 
 const telegramOutOfReach: TelegramConnector = () =>
@@ -127,6 +134,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { downloadTicketLifetimeMs: options.downloadTicketLifetimeMs }),
     claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
+    desktopFiles: options.desktopFiles ?? noDesktop,
     latestRelease: options.latestRelease ?? null,
     ...(options.machineScanWaitMs === undefined
       ? {}

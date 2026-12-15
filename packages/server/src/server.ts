@@ -59,6 +59,7 @@ import {
   stopClaudeProcess,
 } from './claude-process.ts';
 import { type ClientErrorLog, createClientErrorLog } from './client-error-log.ts';
+import { createDesktopFiles, type DesktopFiles } from './desktop-files.ts';
 import { createDeviceAccess, type DeviceAccess } from './device-access.ts';
 import {
   createDownloadTickets,
@@ -165,6 +166,7 @@ export interface ServerOptions {
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
   readonly downloadTicketLifetimeMs?: number;
+  readonly desktopFiles?: DesktopFiles;
   readonly latestRelease?: LatestRelease | null;
 }
 
@@ -205,6 +207,7 @@ interface Setup {
   readonly account: AccountService;
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
+  readonly desktopFiles: DesktopFiles;
   readonly clientErrors: ClientErrorLog;
   readonly release: ReleaseWatch;
 }
@@ -416,6 +419,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     relayServer,
     account,
     proxyCheckTarget: options.proxyCheckTarget ?? anthropicCheckTarget,
+    desktopFiles: options.desktopFiles ?? createDesktopFiles({ platform: process.platform, env }),
     downloadTickets: createDownloadTickets({
       lifetimeMs: options.downloadTicketLifetimeMs ?? defaultDownloadTicketLifetimeMs,
     }),
@@ -667,6 +671,7 @@ async function dispatch(
     account: setup.account,
     proxyCheckTarget: setup.proxyCheckTarget,
     downloadTickets: setup.downloadTickets,
+    desktopFiles: setup.desktopFiles,
     clientErrors: setup.clientErrors,
     release: setup.release,
   });

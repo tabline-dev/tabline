@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@tracker/core';
 import type { CardFileEntry, DevicePermissions, SessionFileEntry } from '@tracker/core/types';
 import { describe, expect, it } from 'vitest';
+import type { DesktopOpening } from '../src/desktop-files.ts';
 import { rawRequest, startTestServer, type TestServer } from './harness.ts';
 import { boardBehindRelay, claim, pairDevice, remoteFetch } from './paired-device-harness.ts';
 import { tempFolder } from './temp-folder.ts';
@@ -479,5 +480,63 @@ describe('downloading a session file with a ticket', () => {
     });
     expect(unsigned.status).toBe(401);
     expect((await board.api('POST', '/api/files/999/ticket')).status).toBe(404);
+  });
+});
+
+describe('opening a file on the board machine', () => {
+  async function boardWithDesktop(opening: DesktopOpening) {
+    const opened: string[] = [];
+    const board = await startTestServer({
+      desktopFiles: {
+        available: true,
+        open: (path) => {
+          opened.push(path);
+          return Promise.resolve(opening);
+        },
+      },
+    });
+    const folder = tempFolder('trk-files-');
+    seedSession(board.seed, sessionId, folder);
+    const path = join(folder, 'report.html');
+    const fileId = written(board.seed, path, '<h1>Report</h1>');
+    const open = () => board.api('POST', `/api/files/${String(fileId)}/open`, {});
+    return { board, path, opened, open };
+  }
+
+  it('hands the file itself to the desktop and tells the board page that it can', async () => {
+    const { board, path, opened, open } = await boardWithDesktop('opened');
+    expect((await board.api('GET', '/api/access')).body).toMatchObject({ opensFiles: true });
+    expect((await open()).status).toBe(200);
+    expect(opened).toEqual([realpathSync(path)]);
+  });
+
+  it('says why a file did not open', async () => {
+    expect(await (await boardWithDesktop('failed')).open()).toEqual({
+      status: 409,
+      body: { error: 'No program on this computer opened the file' },
+    });
+    expect(await (await boardWithDesktop('is-a-program')).open()).toEqual({
+      status: 409,
+      body: { error: 'This file would run as a program, so the board does not open it' },
+    });
+  });
+
+  it('answers not found for a deleted file and opens nothing', async () => {
+    const { path, opened, open } = await boardWithDesktop('opened');
+    rmSync(path);
+    expect((await open()).status).toBe(404);
+    expect(opened).toEqual([]);
+  });
+
+  it('refuses a paired device, which is not at the board machine', async () => {
+    const paired = await boardBehindRelay();
+    const folder = tempFolder('trk-files-');
+    seedSession(paired.board.seed, sessionId, folder);
+    const fileId = written(paired.board.seed, join(folder, 'report.html'), 'x');
+    const token = await pairDevice(paired, 'Phone');
+    const response = await remoteFetch(paired.relay, `/api/files/${String(fileId)}/open`, token, {
+      method: 'POST',
+    });
+    expect(response.status).toBe(403);
   });
 });

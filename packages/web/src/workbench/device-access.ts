@@ -17,6 +17,7 @@ export const allViews: readonly ViewName[] = ['sessions', 'remote', 'settings', 
 const limitedViews: readonly ViewName[] = ['sessions'];
 
 export const DeviceAccessContext = createContext<DevicePermissions | null>(null);
+export const OpensFilesContext = createContext(false);
 
 export function useDevicePermissions(): DevicePermissions | null {
   return useContext(DeviceAccessContext);

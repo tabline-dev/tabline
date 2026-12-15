@@ -1,14 +1,16 @@
 import { type CardFileEntry, fileSizeText } from '@tracker/core/types';
 import { type KeyboardEvent, useRef, useState } from 'react';
-import { downloadSessionFile, listCardFiles } from '../api/client.ts';
+import { listCardFiles } from '../api/client.ts';
 import { useLive } from '../api/use-live.ts';
 import { dateTime, timeSince } from '../time.ts';
 import { filesMatching, highlightedSegments } from '../workbench/file-search.ts';
 import { allSessionFilesSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { useFileActions } from '../workbench/use-file-actions.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { FileIcon } from './Attachments.tsx';
 import { FilePreview } from './FilePreview.tsx';
+import { LineIcon } from './LineIcon.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 
 export const noFilesYet = 'Files the session writes appear here.';
@@ -166,7 +168,7 @@ function SessionFileRow({
   readonly labelsSession: boolean;
   readonly query: string;
 }) {
-  const [failed, setFailed] = useState(false);
+  const { failure, download, openOnComputer } = useFileActions(file.id);
   const [previewing, setPreviewing] = useState(false);
   const details = (
     <>
@@ -184,7 +186,7 @@ function SessionFileRow({
           <span>{file.size === null ? 'Deleted' : fileSizeText(file.size)}</span>
           <span title={dateTime(file.lastChangedAt)}>{timeSince(file.lastChangedAt, now)}</span>
           {labelsSession && <span className="session-file-session">{sessionNameOf(file)}</span>}
-          {failed && <span className="session-file-failed">The download failed</span>}
+          {failure !== null && <span className="session-file-failed">{failure}</span>}
         </span>
         {file.offered && (
           <span className="session-file-offer">{`Shared as ${file.title ?? file.name}`}</span>
@@ -207,18 +209,27 @@ function SessionFileRow({
       >
         {details}
       </button>
+      {openOnComputer !== null && (
+        <button
+          type="button"
+          className="session-file-action"
+          aria-label={`Open ${file.name} on this computer`}
+          title={`Open ${file.name} on this computer, in its own program`}
+          onClick={openOnComputer}
+        >
+          <LineIcon className="session-file-open-icon" size={16}>
+            <path d="M14 4h6v6" />
+            <path d="m20 4-9 9" />
+            <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+          </LineIcon>
+        </button>
+      )}
       <button
         type="button"
-        className="session-file-download"
+        className="session-file-action"
         aria-label={`Download ${file.name}`}
         title={`Download ${file.name}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          setFailed(false);
-          downloadSessionFile(file.id).catch(() => {
-            setFailed(true);
-          });
-        }}
+        onClick={download}
       >
         <DownloadIcon />
       </button>

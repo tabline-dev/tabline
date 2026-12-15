@@ -10,6 +10,7 @@ import { emulateScreenWidth } from './screen-width.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 
 const fullAccessView: AccessView = {
+  opensFiles: false,
   viewer: 'local',
   permissions: {
     access: 'full',
@@ -1153,6 +1154,7 @@ describe('Workbench views', () => {
   it('shows a limited device only the sessions and leaves a refused view', async () => {
     client.getAccess.mockResolvedValue({
       viewer: 'remote',
+      opensFiles: false,
       permissions: { ...fullAccessView.permissions, access: 'limited', canCreateSessions: false },
     });
     window.history.replaceState(null, '', '/#settings/appearance');
@@ -1193,6 +1195,7 @@ describe('Workbench views', () => {
   it('offers a limited device only its allowed folders for a new session', async () => {
     client.getAccess.mockResolvedValue({
       viewer: 'remote',
+      opensFiles: false,
       permissions: {
         ...fullAccessView.permissions,
         access: 'limited',
@@ -1255,6 +1258,7 @@ describe('Workbench views', () => {
     client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
     client.getAccess.mockResolvedValue({
       viewer: 'remote',
+      opensFiles: false,
       permissions: { ...fullAccessView.permissions, access: 'limited' },
     });
     render(<Workbench />);
