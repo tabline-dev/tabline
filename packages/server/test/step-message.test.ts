@@ -5,6 +5,7 @@ import {
   stepCancelledMessage,
   stepQuestionMessage,
   stepsMessage,
+  substepsMessage,
   workingListChangedMessage,
 } from '../src/step-message.ts';
 
@@ -224,6 +225,36 @@ describe('messages about a step outside the working list', () => {
     );
     expect(stepQuestionMessage(6, step(2, 'Patch'), 'Why?', 'Bugs')).toBe(
       'Question about step 2 of list Bugs "Patch" on card #6: Why. Answer it; do not start work on the step.',
+    );
+  });
+});
+
+describe('substepsMessage', () => {
+  const substep = (position: number, text: string): Substep => ({
+    id: position,
+    stepId: 30,
+    position,
+    text,
+    done: false,
+    doneAt: null,
+    doneBy: null,
+    addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
+    attachments: [],
+  });
+
+  it('asks for one sub-step, names its step and keeps the session to that part', () => {
+    expect(substepsMessage(6, step(3, 'Ship'), [substep(2, 'Publish\nit')], 'Later')).toBe(
+      'Work on sub-step 3.2 of list Later of tracker card #6 and keep the card current: Publish it\nStep 3, which they belong to: Ship\nDo only what is listed here, not the rest of the step. Run `trk plan start 3 --list Later` when you begin and `trk plan check 3.2 --list Later` as soon as a sub-step is done. Check step 3 itself only when nothing of it is left.',
+    );
+  });
+
+  it('lists several sub-steps by their numbers', () => {
+    expect(
+      substepsMessage(6, step(3, 'Ship'), [substep(1, 'Tag'), substep(2, 'Publish')]),
+    ).toContain(
+      'Work on these sub-steps of step 3 of tracker card #6, in order, and keep the card current:\n3.1. Tag\n3.2. Publish\nStep 3, which they belong to: Ship\n',
     );
   });
 });

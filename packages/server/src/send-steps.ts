@@ -5,17 +5,26 @@ import {
   listPlanItems,
   listPlanLists,
   markStepsSent,
+  markSubstepsSent,
   type PlanItem,
   PlanItemNotFound,
   type Session,
+  type Substep,
+  SubstepNotFound,
   sessionsOfCard,
+  substepNumber,
   workingListIdOf,
 } from '@tracker/core';
 import type { ProcessTable } from './claude-process.ts';
 import { HttpError } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { planRefreshMessage, type StepsChoice, stepsMessage } from './step-message.ts';
+import {
+  planRefreshMessage,
+  type StepsChoice,
+  stepsMessage,
+  substepsMessage,
+} from './step-message.ts';
 import { pasteIntoPane } from './tmux.ts';
 
 export interface SentSteps {
@@ -160,6 +169,70 @@ export async function sendStepsToSession(
   return await sender.sends.hold(session.id, () =>
     sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds, listId, by),
   );
+}
+
+function chosenSubsteps(
+  cardId: number,
+  step: PlanItem,
+  substepIds: readonly number[],
+): readonly Substep[] {
+  if (step.done) throw new HttpError(409, `Step ${String(step.position)} is already done`);
+  for (const substepId of substepIds) {
+    const substep = step.substeps.find((candidate) => candidate.id === substepId);
+    if (substep === undefined) {
+      throw new SubstepNotFound(cardId, `with id ${String(substepId)} under this step`);
+    }
+    if (substep.done) {
+      throw new HttpError(409, `Sub-step ${substepNumber(step, substep)} is already done`);
+    }
+  }
+  const chosen = step.substeps.filter((substep) =>
+    substepIds.length === 0 ? !substep.done : substepIds.includes(substep.id),
+  );
+  if (chosen.length === 0) throw new HttpError(409, 'The step has no open sub-steps to send');
+  return chosen;
+}
+
+async function sendChosenSubsteps(
+  sender: StepSender,
+  cardId: number,
+  stepId: number,
+  substepIds: readonly number[],
+  by: string,
+): Promise<SentSteps> {
+  const step = listPlanItems(sender.db, cardId).find((candidate) => candidate.id === stepId);
+  if (step === undefined) throw new PlanItemNotFound(cardId, stepId, 'id');
+  const substeps = chosenSubsteps(cardId, step, substepIds);
+  const session = currentSessionOfCard(sender.db, cardId);
+  const message = substepsMessage(
+    cardId,
+    step,
+    substeps,
+    listNameForSession(sender.db, cardId, step),
+  );
+  const delivery =
+    session === undefined ? 'no-pane' : await deliverMessage(sender, session, message);
+  refuseUndelivered(session, delivery);
+  markSubstepsSent(
+    sender.db,
+    cardId,
+    stepId,
+    substeps.map((substep) => substep.id),
+    by,
+  );
+  return { queued: session.state === 'working' };
+}
+
+export async function sendSubstepsToSession(
+  sender: StepSender,
+  cardId: number,
+  stepId: number,
+  substepIds: readonly number[],
+  by: string,
+): Promise<SentSteps> {
+  const send = () => sendChosenSubsteps(sender, cardId, stepId, substepIds, by);
+  const session = currentSessionOfCard(sender.db, cardId);
+  return session === undefined ? await send() : await sender.sends.hold(session.id, send);
 }
 
 async function sendPlanRefresh(sender: StepSender, cardId: number): Promise<SentSteps> {

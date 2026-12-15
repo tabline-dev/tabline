@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { recordPendingAttachment, removeStalePendingAttachments } from '../src/attachments.ts';
+import { cardHistory } from '../src/card-history.ts';
 import { createCard } from '../src/cards.ts';
 import {
   AttachmentNotPending,
@@ -7,7 +8,13 @@ import {
   SubstepNotFound,
   TooManyAttachments,
 } from '../src/errors.ts';
-import { deletePlanItem, listPlanItems, restorePlanItem, setPlanItemDone } from '../src/plan.ts';
+import {
+  deletePlanItem,
+  listPlanItems,
+  markSubstepsSent,
+  restorePlanItem,
+  setPlanItemDone,
+} from '../src/plan.ts';
 import { addPlanList, deletePlanList } from '../src/plan-lists.ts';
 import { ensureProject } from '../src/projects.ts';
 import {
@@ -192,6 +199,18 @@ describe('sub-steps of a step', () => {
     expect(() => editSubstep(db, cardId, idOf('Schema'), 'x', 'user')).toThrow(SubstepNotFound);
     restorePlanItem(db, cardId, stepId);
     expect(shown()).toEqual(['2.1 Schema', '2.2 Routes', '2.3 Screen']);
+  });
+
+  it('mark their step as sent and are named in the history when they are sent', () => {
+    const { db, cardId, stepId, idOf } = cardWithSubsteps();
+    markSubstepsSent(db, cardId, stepId, [idOf('Routes'), idOf('Screen')], 'user');
+    const build = listPlanItems(db, cardId).find((step) => step.id === stepId);
+    expect(build?.sentAt).not.toBeNull();
+    const sent = cardHistory(db, cardId).filter((event) => event.action === 'sent');
+    expect(sent.map(({ subject, place, text }) => [subject, place, text]).toSorted()).toEqual([
+      ['substep', '2.2', 'Routes'],
+      ['substep', '2.3', 'Screen'],
+    ]);
   });
 
   it('are found by their shown number in a list', () => {

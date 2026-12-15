@@ -699,6 +699,8 @@ export function PlanChecklist({
                   touch={touch}
                   toolsShown={!touch || revealed}
                   adding={adding}
+                  sendable={sendable}
+                  unsendableReason={unsendableReason}
                   actions={substepActions}
                   links={links}
                   onCloseAdding={() => {

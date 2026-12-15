@@ -1,4 +1,4 @@
-import { attachmentLine, type PlanItem, substepNumber } from '@tracker/core';
+import { attachmentLine, type PlanItem, type Substep, substepNumber } from '@tracker/core';
 
 export type StepsChoice = 'open-steps' | 'chosen-steps';
 
@@ -30,6 +30,10 @@ function withDetails(line: string, step: PlanItem): string {
       ...substep.attachments.map((attachment) => `    ${attachmentLine(attachment)}`),
     ]),
   ].join('\n');
+}
+
+function withFiles(line: string, { attachments }: Pick<PlanItem, 'attachments'>): string {
+  return [line, ...attachments.map((attachment) => `  ${attachmentLine(attachment)}`)].join('\n');
 }
 
 function numbered(steps: readonly PlanItem[]): string {
@@ -90,6 +94,39 @@ export function stepsMessage(
   listName: string | null = null,
 ): string {
   return `${workRequest(cardId, steps, choice, listName)}\n${progressRequest(steps, listName)}`;
+}
+
+export function substepsMessage(
+  cardId: number,
+  step: PlanItem,
+  substeps: readonly Substep[],
+  listName: string | null = null,
+): string {
+  const place = `${ofList(listName)} of tracker card #${String(cardId)}`;
+  const option = listOption(listName);
+  const stepNumber = String(step.position);
+  const [first] = substeps;
+  const only = substeps.length === 1 ? first : undefined;
+  const request =
+    only === undefined
+      ? [
+          `Work on these sub-steps of step ${stepNumber}${place}, in order, and keep the card current:`,
+          ...substeps.map((substep) =>
+            withFiles(`${substepNumber(step, substep)}. ${pastableText(substep.text)}`, substep),
+          ),
+        ]
+      : [
+          withFiles(
+            `Work on sub-step ${substepNumber(step, only)}${place} and keep the card current: ${pastableText(only.text)}`,
+            only,
+          ),
+        ];
+  const checked = only === undefined ? '<n.m>' : substepNumber(step, only);
+  return [
+    ...request,
+    withFiles(`Step ${stepNumber}, which they belong to: ${pastableText(step.text)}`, step),
+    `Do only what is listed here, not the rest of the step. Run \`trk plan start ${stepNumber}${option}\` when you begin and \`trk plan check ${checked}${option}\` as soon as a sub-step is done. Check step ${stepNumber} itself only when nothing of it is left.`,
+  ].join('\n');
 }
 
 export function stepCancelledMessage(

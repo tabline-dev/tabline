@@ -3046,7 +3046,7 @@ button.status-item:hover {
   min-width: 2.5ch;
 }
 
-.substep-delete {
+.substep-tool {
   min-height: var(--step-line-box);
   padding: 0 6px;
   border: none;
@@ -3054,17 +3054,46 @@ button.status-item:hover {
   color: var(--muted);
 }
 
+.substeps-send {
+  display: block;
+  min-height: 24px;
+  margin-left: auto;
+  padding: 0 6px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .substep-grip,
-.substep-delete {
+.substep > .substep-tool,
+.substeps > .substeps-send {
   opacity: 0;
 }
 
 .step-touch .substep-grip,
-.step-touch .substep-delete,
+.step-touch .substep-tool,
 .substep:hover .substep-grip,
-.substep:hover .substep-delete,
-.substep:focus-within .substep-delete {
+.substep:hover .substep-tool,
+.substep:focus-within .substep-tool,
+.step-touch .substeps-send,
+.step:hover .substeps-send,
+.step:focus-within .substeps-send {
   opacity: 1;
+}
+
+.step-touch .substep-tool[aria-disabled="true"],
+.substep:hover .substep-tool[aria-disabled="true"],
+.substep:focus-within .substep-tool[aria-disabled="true"],
+.step-touch .substeps-send[aria-disabled="true"],
+.step:hover .substeps-send[aria-disabled="true"],
+.step:focus-within .substeps-send[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.step-touch .substeps-send {
+  min-height: 44px;
 }
 
 .step-touch .substeps {
@@ -3075,7 +3104,7 @@ button.status-item:hover {
   --step-line-box: 44px;
 }
 
-.step-touch .substep-delete {
+.step-touch .substep-tool {
   min-width: 44px;
 }
 
@@ -4178,6 +4207,8 @@ button.status-item:hover {
   cursor: pointer;
 }
 
+.substeps .send-button:not([aria-disabled="true"]):hover,
+.substeps .send-button:not([aria-disabled="true"]):focus-visible,
 .step-tools .send-button:not([aria-disabled="true"]):hover,
 .step-tools .send-button:not([aria-disabled="true"]):focus-visible,
 .send-all-button:not([aria-disabled="true"]):hover,
@@ -4185,7 +4216,7 @@ button.status-item:hover {
   color: var(--accent);
 }
 
-[aria-disabled="true"].send-button,
+[aria-disabled="true"].send-button:not(.substep-tool, .substeps-send),
 [aria-disabled="true"].send-all-button,
 [aria-disabled="true"].refresh-steps-button {
   opacity: 0.5;

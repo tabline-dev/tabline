@@ -32,6 +32,7 @@ import {
   requireAttachmentsWithinReach,
 } from './reach.ts';
 import { created, ok, type Route } from './routes.ts';
+import { sendSubstepsToSession } from './send-steps.ts';
 
 const id = '([1-9][0-9]{0,14})';
 const ofCardWrite = { cardWrite: 0 } as const;
@@ -76,6 +77,22 @@ export const substepRoutes: readonly Route[] = [
       });
       return created(viewOf(db, reach, cardId));
     },
+  },
+  {
+    method: 'POST',
+    pattern: new RegExp(`^/api/cards/${id}/items/${id}/substeps/send$`),
+    changesData: true,
+    access: ofCardWrite,
+    handle: async ({ db, reach, env, processes, sends, params, body }) =>
+      ok(
+        await sendSubstepsToSession(
+          { db, env, processes, sends },
+          numberParam(params, 0),
+          numberParam(params, 1),
+          optionalIdList(body, 'substepIds') ?? [],
+          authorOfReach(reach),
+        ),
+      ),
   },
   {
     method: 'PATCH',

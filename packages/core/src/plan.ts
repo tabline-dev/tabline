@@ -7,7 +7,7 @@ import { DoneStepNotPausable, PlanItemAlreadyDone, PlanItemNotFound } from './er
 import { getPlanList, workingListIdOf } from './plan-lists.ts';
 import { nowSql } from './sql.ts';
 import type { SettableStepStatus } from './step-status.ts';
-import { substepsOf } from './substeps.ts';
+import { recordSubstepSent, substepsOf } from './substeps.ts';
 import { inTransaction } from './transaction.ts';
 import { type PlanItem, userAuthor } from './types.ts';
 
@@ -322,6 +322,19 @@ export function markStepsSent(
         recordStepEvent(db, toPlanItem(db, itemRow(db, cardId, itemId)), { by, action: 'sent' });
       }
     }
+  });
+}
+
+export function markSubstepsSent(
+  db: DatabaseSync,
+  cardId: number,
+  stepId: number,
+  substepIds: readonly number[],
+  by: string,
+): void {
+  inTransaction(db, () => {
+    markStepsSent(db, cardId, [stepId]);
+    for (const substepId of substepIds) recordSubstepSent(db, cardId, substepId, by);
   });
 }
 

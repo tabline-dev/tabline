@@ -166,6 +166,7 @@ export {
   listPlanItems,
   markDoneStepsSeen,
   markStepsSent,
+  markSubstepsSent,
   movePlanItem,
   moveStepToList,
   type NewStepOptions,

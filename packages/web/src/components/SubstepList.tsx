@@ -18,6 +18,7 @@ import { EditableText } from './EditableText.tsx';
 import { linkedText } from './ReferenceText.tsx';
 
 export interface SubstepActions {
+  readonly onSend: (stepId: number, substepIds: readonly number[]) => void;
   readonly onAdd: (
     stepId: number,
     text: string,
@@ -103,6 +104,8 @@ export interface SubstepListProps {
   readonly touch: boolean;
   readonly toolsShown: boolean;
   readonly adding: boolean;
+  readonly sendable: boolean;
+  readonly unsendableReason: string;
   readonly actions: SubstepActions;
   readonly links: ReferenceLinks | undefined;
   readonly onUpload: UploadFile | undefined;
@@ -114,6 +117,8 @@ export function SubstepList({
   touch,
   toolsShown,
   adding,
+  sendable,
+  unsendableReason,
   actions,
   links,
   onUpload,
@@ -122,6 +127,7 @@ export function SubstepList({
   const list = useRef<HTMLOListElement>(null);
   const authors = useAuthors();
   const { substeps } = step;
+  const openCount = step.done ? 0 : substeps.filter((substep) => !substep.done).length;
   const { draggedId, markedGap, press, rowHandlers } = useRowDrag({
     rows: substeps,
     rowSelector: '.substep',
@@ -160,7 +166,7 @@ export function SubstepList({
                   if (event.button !== primaryButton || !(event.target instanceof Element)) return;
                   if (
                     event.target.closest(
-                      'input, textarea, .delete-button, .step-editor, .attachments',
+                      'input, textarea, .send-button, .delete-button, .step-editor, .attachments',
                     ) !== null
                   )
                     return;
@@ -209,10 +215,24 @@ export function SubstepList({
                     className="substep-attachments"
                   />
                 </div>
+                {toolsShown && !substep.done && !step.done && (
+                  <button
+                    type="button"
+                    className="send-button substep-tool"
+                    aria-label={`Send sub-step ${substep.text} to the session`}
+                    aria-disabled={!sendable}
+                    title={sendable ? 'Send to the session' : unsendableReason}
+                    onClick={() => {
+                      if (sendable) actions.onSend(step.id, [substep.id]);
+                    }}
+                  >
+                    ➤
+                  </button>
+                )}
                 {toolsShown && (
                   <button
                     type="button"
-                    className="delete-button substep-delete"
+                    className="delete-button substep-tool"
                     aria-label={`Delete sub-step ${substep.text}`}
                     onClick={() => {
                       actions.onDelete(
@@ -228,6 +248,20 @@ export function SubstepList({
             );
           })}
         </ol>
+      )}
+      {toolsShown && openCount >= 2 && (
+        <button
+          type="button"
+          className="send-button substeps-send"
+          aria-label={`Send open sub-steps of ${step.text} to the session`}
+          aria-disabled={!sendable}
+          title={sendable ? 'Send the open sub-steps to the session, in order' : unsendableReason}
+          onClick={() => {
+            if (sendable) actions.onSend(step.id, []);
+          }}
+        >
+          {`➤ Send ${String(openCount)} open`}
+        </button>
       )}
       {adding && (
         <NewSubstepField

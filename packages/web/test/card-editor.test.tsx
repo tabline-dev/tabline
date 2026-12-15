@@ -36,6 +36,7 @@ const client = vi.hoisted(() => ({
   deletePlanList: vi.fn(),
   moveItemToList: vi.fn(),
   addSubstep: vi.fn(),
+  sendSubsteps: vi.fn(),
   updateSubstep: vi.fn(),
   moveSubstep: vi.fn(),
   deleteSubstep: vi.fn(),
@@ -999,6 +1000,54 @@ describe('CardEditor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
     expect(client.sendSteps).toHaveBeenCalledWith(1, [7], 1);
     expect(await screen.findByText('Sent to the session')).toBeDefined();
+  });
+
+  it('sends one sub-step, or all the open ones, from the rows of its step', async () => {
+    client.sendSubsteps.mockResolvedValue({ queued: true });
+    const part = (id: number, position: number, text: string) => ({
+      id,
+      stepId: 7,
+      position,
+      text,
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      addedBy: 'user',
+      editedAt: null,
+      editedBy: null,
+      attachments: [],
+    });
+    renderEditor({
+      sessions: [runningSession],
+      items: [
+        {
+          id: 7,
+          cardId: 1,
+          listId: 1,
+          position: 1,
+          text: 'Patch',
+          done: false,
+          doneAt: null,
+          doneBy: null,
+          pausedAt: null,
+          editedAt: null,
+          editedBy: null,
+          substeps: [part(71, 1, 'Schema'), part(72, 2, 'Routes')],
+          addedBy: 'user',
+          attachments: [],
+        },
+      ] as never[],
+    });
+    await heading();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Send sub-step Routes to the session' }),
+    );
+    expect(client.sendSubsteps).toHaveBeenLastCalledWith(1, 7, [72]);
+    expect(await screen.findByText('Queued for the session')).toBeDefined();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Send open sub-steps of Patch to the session' }),
+    );
+    expect(client.sendSubsteps).toHaveBeenLastCalledWith(1, 7, []);
   });
 
   it('keeps Send open steps unavailable until a session is live', async () => {

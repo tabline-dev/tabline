@@ -52,14 +52,17 @@ const withSubsteps = step(1, 'Build', {
   substeps: [substep(1, 'Schema', true), substep(2, 'Routes'), substep(3, 'Screen')],
 });
 
-function renderSteps(items: readonly PlanItem[] = [withSubsteps, step(2, 'Ship')]) {
+function renderSteps(
+  items: readonly PlanItem[] = [withSubsteps, step(2, 'Ship')],
+  sendable = true,
+) {
   const actions = noSubstepActions();
   const onMove = vi.fn();
   const onToggle = vi.fn();
   render(
     <PlanChecklist
       items={items}
-      sendable
+      sendable={sendable}
       onSetStatus={vi.fn()}
       onSend={vi.fn()}
       onAsk={vi.fn(() => Promise.resolve())}
@@ -151,6 +154,29 @@ describe('sub-steps on the board', () => {
     expect(actions.onRename).toHaveBeenCalledWith(102, 'Routes and undo', []);
     await userEvent.click(screen.getByRole('button', { name: 'Delete sub-step Routes' }));
     expect(actions.onDelete).toHaveBeenCalledWith(102, expect.any(Function));
+  });
+
+  it('offer sending only while open, and all at once only from two open ones', () => {
+    renderSteps([
+      withSubsteps,
+      step(2, 'Ship', { substeps: [{ ...substep(4, 'Tag'), stepId: 20 }] }),
+    ]);
+    expect(screen.queryByRole('button', { name: /^Send sub-step Schema/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Send sub-step Routes/ })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /^Send open sub-steps of Build/ }).textContent,
+    ).toContain('2 open');
+    expect(screen.queryByRole('button', { name: /^Send open sub-steps of Ship/ })).toBeNull();
+  });
+
+  it('are not sent without a live session', async () => {
+    const { actions } = renderSteps(undefined, false);
+    for (const name of [/^Send sub-step Routes/, /^Send open sub-steps of Build/]) {
+      const send = screen.getByRole('button', { name });
+      expect(send.title).toBe('Start or open the session first');
+      await userEvent.click(send);
+    }
+    expect(actions.onSend).not.toHaveBeenCalled();
   });
 
   it('are reworded and added by voice', async () => {

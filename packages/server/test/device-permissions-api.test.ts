@@ -194,6 +194,7 @@ function cardRoutes(cardId: number, itemId: number, noteId: number): [string, st
     ['POST', `${item}/restore`],
     ['POST', `${item}/question`, { question: 'What?' }],
     ['POST', `${card}/send`, {}],
+    ['POST', `${item}/substeps/send`, {}],
     ['POST', `${card}/refresh-plan`],
     ['POST', `${card}/notes`, { body: 'Injected' }],
     ['DELETE', note],

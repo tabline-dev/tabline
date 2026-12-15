@@ -646,6 +646,16 @@ export function sendSteps(
   return request('POST', `${cardPath(cardId)}/send`, { itemIds, listId }) as Promise<SentSteps>;
 }
 
+export function sendSubsteps(
+  cardId: number,
+  stepId: number,
+  substepIds: readonly number[],
+): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/items/${String(stepId)}/substeps/send`, {
+    substepIds,
+  }) as Promise<SentSteps>;
+}
+
 export function refreshPlan(cardId: number): Promise<SentSteps> {
   return request('POST', `${cardPath(cardId)}/refresh-plan`, {}) as Promise<SentSteps>;
 }

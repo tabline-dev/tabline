@@ -26,6 +26,15 @@ function recorded(
   return substep;
 }
 
+export function recordSubstepSent(
+  db: DatabaseSync,
+  cardId: number,
+  substepId: number,
+  by: string,
+): void {
+  recorded(db, cardId, shownSubstep(db, cardId, substepId), { by, action: 'sent' });
+}
+
 export function substepsOf(db: DatabaseSync, stepId: number): Substep[] {
   return db
     .prepare(

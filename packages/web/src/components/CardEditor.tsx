@@ -21,8 +21,10 @@ import {
   restoreItem,
   restoreNote,
   restoreSubstep,
+  type SentSteps,
   type SessionNotice,
   sendSteps,
+  sendSubsteps,
   updateCard,
   updateItem,
   updatePlanList,
@@ -399,12 +401,15 @@ export function CardEditor({
       throw cause;
     }
   };
-  const send = (itemIds: readonly number[]) => {
+  const sendAndReport = (deliver: () => Promise<SentSteps>) => {
     if (!sendable) return;
     perform(async () => {
-      const { queued } = await sendSteps(cardId, itemIds, shownListId);
+      const { queued } = await deliver();
       showSendStatus(queued ? 'Queued for the session' : 'Sent to the session');
     });
+  };
+  const send = (itemIds: readonly number[]) => {
+    sendAndReport(() => sendSteps(cardId, itemIds, shownListId));
   };
   const refresh = () => {
     if (!sendable) return;
@@ -536,6 +541,9 @@ export function CardEditor({
     (listId: number) => (text: string, attachmentIds: readonly number[], requestId: string) =>
       performAndWait(() => addItem(cardId, text, attachmentIds, requestId, listId));
   const substepActions: SubstepActions = {
+    onSend: (stepId, substepIds) => {
+      sendAndReport(() => sendSubsteps(cardId, stepId, substepIds));
+    },
     onAdd: (stepId, text, attachmentIds, requestId) =>
       performAndWait(() => addSubstep(cardId, stepId, text, attachmentIds, requestId)),
     onToggle: (substepId, done) => {
