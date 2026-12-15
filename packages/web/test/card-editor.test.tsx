@@ -77,6 +77,7 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
 
 const { CardEditor } = await import('../src/components/CardEditor.tsx');
 const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
+const { paneLayoutSetting } = await import('../src/workbench/settings.ts');
 
 const view = {
   card: { id: 1, title: 'Card one', description: '', status: 'backlog', pauseAtPercent: null },
@@ -146,6 +147,55 @@ describe('CardEditor', () => {
     client.updateCard.mockResolvedValue(view);
     client.addItem.mockResolvedValue(view);
     client.addNote.mockResolvedValue(view);
+  });
+
+  describe('a question of the session', () => {
+    const question = {
+      id: 7,
+      sessionId: 's1',
+      toolUseId: 'toolu_1',
+      createdAt: '2026-12-04T10:00:00.000Z',
+      questions: [
+        {
+          question: 'Which database?',
+          header: '',
+          multiSelect: false,
+          options: [{ label: 'SQLite', description: '' }],
+        },
+      ],
+    };
+    const startedStep = {
+      id: 5,
+      cardId: 1,
+      listId: 1,
+      position: 3,
+      text: 'Cache',
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      startedAt: '2026-12-04T09:00:00.000Z',
+      pausedAt: null,
+      substeps: [],
+      editedAt: null,
+      editedBy: null,
+      attachments: [],
+    };
+    const form = () => screen.findByRole('form', { name: 'The session asks' });
+
+    it('sits under the panes in one place, whatever step is in progress', async () => {
+      renderEditor({ question, items: [startedStep] });
+      const shown = await form();
+      expect(shown.parentElement?.className).toBe('card-editor');
+      expect(shown.parentElement?.lastElementChild).toBe(shown);
+      expect(shown.textContent).toContain('The session asks about step 3');
+    });
+
+    it('stays in sight with its Answer button while another pane is maximized', async () => {
+      paneLayoutSetting.write({ ...defaultPaneLayout, maximized: 'terminal' });
+      renderEditor({ sessions: [runningSession], question });
+      expect(within(await form()).getByRole('button', { name: 'Answer' })).toBeDefined();
+      expect((await form()).textContent).not.toContain('about step');
+    });
   });
 
   it('shows the project folder name without the card number, with the path as tooltip', async () => {

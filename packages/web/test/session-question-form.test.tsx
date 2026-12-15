@@ -1,10 +1,8 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PlanItem, SessionQuestion } from '@tracker/core/types';
+import type { SessionQuestion } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
-import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { SessionQuestionForm } from '../src/components/SessionQuestionForm.tsx';
-import { noSubstepActions } from './substep-actions.ts';
 
 const cacheQuestion = 'Which database should the cache use?';
 const platformQuestion = 'Which platforms should it run on?';
@@ -121,70 +119,5 @@ describe('SessionQuestionForm', () => {
     await user.click(screen.getByRole('button', { name: 'Answer in the terminal' }));
     expect(onRelease).toHaveBeenCalledOnce();
     expect(onAnswer).not.toHaveBeenCalled();
-  });
-});
-
-function step(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
-  return {
-    id: position * 10,
-    cardId: 1,
-    listId: 1,
-    position,
-    text,
-    done: false,
-    doneAt: null,
-    doneBy: null,
-    startedAt: null,
-    pausedAt: null,
-    sentAt: null,
-    takenAt: null,
-    awaitingSend: false,
-    substeps: [],
-    addedBy: 'user',
-    editedAt: null,
-    editedBy: null,
-    attachments: [],
-    ...overrides,
-  };
-}
-
-function renderPlan(items: readonly PlanItem[]) {
-  render(
-    <PlanChecklist
-      items={items}
-      sendable
-      question={<p data-testid="question">The session asks</p>}
-      onSend={vi.fn()}
-      onAsk={vi.fn(() => Promise.resolve())}
-      onToggle={vi.fn()}
-      onSetStatus={vi.fn()}
-      onAdd={vi.fn(() => Promise.resolve())}
-      onRename={vi.fn()}
-      onMove={vi.fn()}
-      onDelete={vi.fn()}
-      onToggleSteps={vi.fn()}
-      onSetStepStatuses={vi.fn()}
-      substepActions={noSubstepActions()}
-      onDeleteSteps={vi.fn()}
-    />,
-  );
-}
-
-describe('the session question in the plan', () => {
-  it('sits on the step in progress', () => {
-    renderPlan([
-      step(1, 'Reproduce', { done: true, startedAt: '2026-12-04T09:00:00.000Z' }),
-      step(2, 'Patch', { startedAt: '2026-12-04T09:30:00.000Z' }),
-      step(3, 'Test'),
-    ]);
-    const shown = screen.getByTestId('question');
-    expect(shown.closest('[data-step-id]')?.getAttribute('data-step-id')).toBe('20');
-  });
-
-  it('sits at the top of the plan when no step is in progress', () => {
-    renderPlan([step(1, 'Reproduce', { done: true }), step(2, 'Patch')]);
-    const shown = screen.getByTestId('question');
-    expect(shown.closest('[data-step-id]')).toBeNull();
-    expect(shown.parentElement?.firstElementChild).toBe(shown);
   });
 });

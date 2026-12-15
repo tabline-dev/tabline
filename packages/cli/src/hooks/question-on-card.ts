@@ -21,7 +21,7 @@ import type { HookInput } from './hook-input.ts';
 
 export const askUserQuestionTool = 'AskUserQuestion';
 export const questionPollMs = 500;
-export const questionWaitMs = 540_000;
+export const questionWaitMs = 43_140_000;
 
 const hangupSignals: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT', 'SIGHUP'];
 

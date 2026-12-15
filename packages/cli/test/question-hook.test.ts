@@ -11,6 +11,7 @@ import {
   type SessionQuestion,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
+import { questionWaitMs } from '../src/hooks/question-on-card.ts';
 import {
   createCardIn,
   hookInput,
@@ -299,15 +300,24 @@ describe('the plugin hook for AskUserQuestion', () => {
     expect(matching).toHaveLength(expected);
   });
 
-  it('gives the question ten minutes before Claude Code stops waiting for it', () => {
+  it('keeps the question on the board for twelve hours and says in the terminal where to answer it', () => {
     const pluginHooks = fileURLToPath(new URL('../../../plugin/hooks/hooks.json', import.meta.url));
     const config: unknown = JSON.parse(readFileSync(pluginHooks, 'utf8'));
+    expect(questionWaitMs).toBeLessThan(43_200_000);
+    expect(questionWaitMs).toBeGreaterThan(43_000_000);
     expect(config).toMatchObject({
       hooks: {
         PreToolUse: expect.arrayContaining([
           {
             matcher: 'AskUserQuestion',
-            hooks: [{ type: 'command', command: 'trk hook pre-tool-use', timeout: 600 }],
+            hooks: [
+              {
+                type: 'command',
+                command: 'trk hook pre-tool-use',
+                timeout: 43_200,
+                statusMessage: expect.stringContaining('on the Tabline board') as unknown,
+              },
+            ],
           },
         ]) as unknown,
       },

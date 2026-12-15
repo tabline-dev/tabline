@@ -178,7 +178,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .session-question, .reference-link, .attachments, .substeps, .substep-count',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .reference-link, .attachments, .substeps, .substep-count',
     ) !== null
   );
 }
@@ -237,7 +237,6 @@ export interface PlanChecklistProps {
   readonly session?: CardSessionFacts;
   readonly queueMarks?: ReadonlyMap<number, StepQueueMark>;
   readonly order?: StepOrder;
-  readonly question?: ReactNode;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
@@ -313,7 +312,6 @@ export function PlanChecklist({
   session = noSession,
   queueMarks = noQueueMarks,
   order = 'added',
-  question = null,
   onSend,
   onAsk,
   onToggle,
@@ -357,7 +355,6 @@ export function PlanChecklist({
     while (sameGroup(fromIndex, shown[high])) high += 1;
     return Math.min(Math.max(gap, low), high);
   };
-  const stepInProgress = shown.find((item) => item.startedAt !== null && !item.done);
   const { draggedId, markedGap, press, rowHandlers } = useRowDrag({
     rows: shown,
     rowSelector: '.step',
@@ -423,7 +420,6 @@ export function PlanChecklist({
   };
   return (
     <div className="checklist">
-      {stepInProgress === undefined && question}
       <ComposeField
         ref={newStepField}
         label="New step"
@@ -662,7 +658,6 @@ export function PlanChecklist({
                   }}
                 />
               )}
-              {stepInProgress?.id === item.id && question}
               {flash?.number === item.position && <ReferenceFlash key={flash.key} />}
             </li>
           );

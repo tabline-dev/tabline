@@ -3003,20 +3003,25 @@ button.status-item:hover {
 }
 
 .session-question {
-  grid-column: 1 / -1;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin: 6px 0 6px 24px;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--waiting) 55%, var(--line));
-  border-left: 3px solid var(--waiting);
-  border-radius: var(--radius);
+  min-height: 0;
+  max-height: 60%;
+  padding: 12px 20px;
+  border-top: 2px solid var(--waiting);
   background: color-mix(in srgb, var(--waiting) 7%, var(--surface));
 }
 
-.checklist > .session-question {
-  margin-left: 0;
+.session-question-items {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .session-question-title {
@@ -3078,6 +3083,7 @@ button.status-item:hover {
 }
 
 .session-question-actions {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;

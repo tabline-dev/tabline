@@ -443,11 +443,21 @@ export function CardEditor({
       setFollowed({ reference, key: followCount.current });
     },
   };
+  const askedStep = items
+    .filter((item) => item.startedAt !== null && !item.done && item.pausedAt === null)
+    .toSorted((one, other) => (other.startedAt ?? '').localeCompare(one.startedAt ?? ''))[0];
+  const askedStepList =
+    lists.length === 1 ? undefined : lists.find((list) => list.id === askedStep?.listId);
   const questionForm =
     question === null ? null : (
       <SessionQuestionForm
         key={question.id}
         question={question}
+        about={
+          askedStep === undefined
+            ? null
+            : `step ${String(askedStep.position)}${askedStepList === undefined ? '' : ` of list ${askedStepList.name}`}`
+        }
         onAnswer={(answers) =>
           performAndWait(() => answerQuestion(question.sessionId, question.id, answers))
         }
@@ -601,7 +611,6 @@ export function CardEditor({
               }}
               queueMarks={queueMarks}
               order={stepOrder}
-              question={questionForm}
               links={links}
               highlight={highlightOf(followed, 'step')}
               onSend={send}
@@ -734,6 +743,7 @@ export function CardEditor({
           />
         )}
       />
+      {questionForm}
     </div>
   );
 }

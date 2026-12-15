@@ -104,11 +104,17 @@ function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps)
 
 export interface SessionQuestionFormProps {
   readonly question: SessionQuestion;
+  readonly about?: string | null;
   readonly onAnswer: (answers: QuestionAnswers) => Promise<void>;
   readonly onRelease: () => void;
 }
 
-export function SessionQuestionForm({ question, onAnswer, onRelease }: SessionQuestionFormProps) {
+export function SessionQuestionForm({
+  question,
+  about = null,
+  onAnswer,
+  onRelease,
+}: SessionQuestionFormProps) {
   const [choices, setChoices] = useState<readonly Choice[]>(() =>
     question.questions.map(() => noChoice),
   );
@@ -136,18 +142,22 @@ export function SessionQuestionForm({ question, onAnswer, onRelease }: SessionQu
         submit();
       }}
     >
-      <p className="session-question-title">The session asks</p>
-      {question.questions.map((asked, index) => (
-        <QuestionField
-          key={asked.question}
-          name={`session-question-${String(question.id)}-${String(index)}`}
-          question={asked}
-          choice={choices[index] ?? noChoice}
-          onChoose={(choice) => {
-            setChoices(choices.map((kept, at) => (at === index ? choice : kept)));
-          }}
-        />
-      ))}
+      <p className="session-question-title">
+        {about === null ? 'The session asks' : `The session asks about ${about}`}
+      </p>
+      <div className="session-question-items">
+        {question.questions.map((asked, index) => (
+          <QuestionField
+            key={asked.question}
+            name={`session-question-${String(question.id)}-${String(index)}`}
+            question={asked}
+            choice={choices[index] ?? noChoice}
+            onChoose={(choice) => {
+              setChoices(choices.map((kept, at) => (at === index ? choice : kept)));
+            }}
+          />
+        ))}
+      </div>
       <div className="session-question-actions">
         <button type="submit" className="compose-button" disabled={!complete || sending}>
           Answer
