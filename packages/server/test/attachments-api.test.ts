@@ -122,6 +122,7 @@ describe('uploading an attachment', () => {
         cardId,
         noteId: null,
         planItemId: null,
+        substepId: null,
         name: 'screen shot.png',
         mime: 'image/png',
         size: png.length,

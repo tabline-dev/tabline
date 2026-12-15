@@ -4,21 +4,28 @@ import {
   type Substep,
   substepNumber,
 } from '@tracker/core/types';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useRef } from 'react';
+import type { UploadFile } from '../attachment-uploads.ts';
 import { type AuthorNames, authorName, useAuthors } from '../authors.ts';
-import { requestIdFor, type SentDraft } from '../compose-request.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { useRowDrag } from '../workbench/use-row-drag.ts';
+import { AttachmentList } from './Attachments.tsx';
+import { ComposeField } from './ComposeField.tsx';
 import { DeviceSignature } from './DeviceSignature.tsx';
 import { EditableText } from './EditableText.tsx';
 import { linkedText } from './ReferenceText.tsx';
 
 export interface SubstepActions {
-  readonly onAdd: (stepId: number, text: string, requestId: string) => Promise<void>;
+  readonly onAdd: (
+    stepId: number,
+    text: string,
+    attachmentIds: readonly number[],
+    requestId: string,
+  ) => Promise<void>;
   readonly onToggle: (substepId: number, done: boolean) => void;
-  readonly onRename: (substepId: number, text: string) => void;
+  readonly onRename: (substepId: number, text: string, attachmentIds: readonly number[]) => void;
   readonly onMove: (substepId: number, placement: ItemPlacement) => void;
   readonly onDelete: (substepId: number, returnFocus: () => void) => void;
 }
@@ -57,61 +64,31 @@ export function SubstepCount({
 function NewSubstepField({
   step,
   onAdd,
+  onUpload,
   onClose,
 }: {
   readonly step: PlanItem;
   readonly onAdd: SubstepActions['onAdd'];
+  readonly onUpload: UploadFile | undefined;
   readonly onClose: () => void;
 }) {
-  const [text, setText] = useState('');
-  const field = useRef<HTMLInputElement>(null);
-  const failedDraft = useRef<SentDraft | null>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     field.current?.focus();
   }, []);
-  const add = () => {
-    const cleaned = singleLine(text);
-    if (cleaned === '') return;
-    const requestId = requestIdFor(cleaned, [], failedDraft.current);
-    setText('');
-    onAdd(step.id, cleaned, requestId).then(
-      () => {
-        failedDraft.current = null;
-      },
-      () => {
-        failedDraft.current = { text: cleaned, attachmentIds: [], requestId };
-        setText((current) => (current === '' ? cleaned : `${cleaned} ${current}`));
-      },
-    );
-  };
   return (
-    <input
-      ref={field}
-      type="text"
-      className="substep-new"
-      aria-label={`New sub-step of ${step.text}`}
-      placeholder="Add a sub-step"
-      enterKeyHint="done"
-      value={text}
-      onChange={(event) => {
-        setText(event.target.value);
-      }}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          add();
-        }
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-      onBlur={() => {
-        if (singleLine(text) === '') onClose();
-      }}
-    />
+    <div className="substep-new">
+      <ComposeField
+        ref={field}
+        label={`New sub-step of ${step.text}`}
+        placeholder="Add a sub-step"
+        submitLabel="Add sub-step"
+        cleanText={singleLine}
+        onAdd={(text, attachmentIds, requestId) => onAdd(step.id, text, attachmentIds, requestId)}
+        onUpload={onUpload}
+        onDismiss={onClose}
+      />
+    </div>
   );
 }
 
@@ -128,6 +105,7 @@ export interface SubstepListProps {
   readonly adding: boolean;
   readonly actions: SubstepActions;
   readonly links: ReferenceLinks | undefined;
+  readonly onUpload: UploadFile | undefined;
   readonly onCloseAdding: () => void;
 }
 
@@ -138,6 +116,7 @@ export function SubstepList({
   adding,
   actions,
   links,
+  onUpload,
   onCloseAdding,
 }: SubstepListProps) {
   const list = useRef<HTMLOListElement>(null);
@@ -179,7 +158,12 @@ export function SubstepList({
                 aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
                 onPointerDown={(event) => {
                   if (event.button !== primaryButton || !(event.target instanceof Element)) return;
-                  if (event.target.closest('input, textarea, .delete-button') !== null) return;
+                  if (
+                    event.target.closest(
+                      'input, textarea, .delete-button, .step-editor, .attachments',
+                    ) !== null
+                  )
+                    return;
                   const byFinger = event.pointerType === 'touch' || event.pointerType === 'pen';
                   if (byFinger && event.target.closest('.step-grip') === null) return;
                   press(event, substep.id, index);
@@ -213,11 +197,17 @@ export function SubstepList({
                       linkedText(substep.text, links) ?? (touch ? substep.text : undefined)
                     }
                     label={`sub-step ${number}`}
-                    onSave={(text) => {
-                      actions.onRename(substep.id, text);
+                    onUpload={onUpload}
+                    heldFileCount={substep.attachments.length}
+                    onSave={(text, attachmentIds) => {
+                      actions.onRename(substep.id, text, attachmentIds);
                     }}
                   />
                   <DeviceSignature signed={substep} />
+                  <AttachmentList
+                    attachments={substep.attachments}
+                    className="substep-attachments"
+                  />
                 </div>
                 {toolsShown && (
                   <button
@@ -239,7 +229,14 @@ export function SubstepList({
           })}
         </ol>
       )}
-      {adding && <NewSubstepField step={step} onAdd={actions.onAdd} onClose={onCloseAdding} />}
+      {adding && (
+        <NewSubstepField
+          step={step}
+          onAdd={actions.onAdd}
+          onUpload={onUpload}
+          onClose={onCloseAdding}
+        />
+      )}
     </div>
   );
 }

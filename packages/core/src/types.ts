@@ -152,6 +152,7 @@ export interface Attachment {
   readonly cardId: number;
   readonly noteId: number | null;
   readonly planItemId: number | null;
+  readonly substepId: number | null;
   readonly name: string;
   readonly mime: string;
   readonly size: number;
@@ -250,6 +251,7 @@ export interface Substep {
   readonly addedBy: string;
   readonly editedAt: string | null;
   readonly editedBy: string | null;
+  readonly attachments: readonly Attachment[];
 }
 
 export interface PlanItem {

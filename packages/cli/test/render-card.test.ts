@@ -175,6 +175,7 @@ describe('renderCard', () => {
       cardId: 12,
       noteId: null,
       planItemId: null,
+      substepId: null,
       name,
       mime,
       size,

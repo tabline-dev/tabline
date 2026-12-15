@@ -62,7 +62,10 @@ function planLines(view: CardView): string[] {
     ...steps.flatMap((item) => [
       `  ${formatStepWithStatus(item, statuses.get(item.id) ?? 'waiting')}${queueSuffixOf(queueMarks.get(item.id))}`,
       ...attachmentLines(item.attachments, '    '),
-      ...item.substeps.map((substep) => `    ${formatSubstep(item, substep)}`),
+      ...item.substeps.flatMap((substep) => [
+        `    ${formatSubstep(item, substep)}`,
+        ...attachmentLines(substep.attachments, '      '),
+      ]),
     ]),
     ...(others.length === 0 ? [] : [otherListsLine(others, view.items)]),
   ];

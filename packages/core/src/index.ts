@@ -333,12 +333,15 @@ export {
 } from './step-status.ts';
 export {
   addSubstep,
+  attachToStep,
+  attachToSubstep,
   deleteSubstep,
   editSubstep,
   moveSubstep,
   restoreSubstep,
   setSubstepDone,
   substepAt,
+  substepOfRequest,
   substepPositionBeside,
 } from './substeps.ts';
 export {

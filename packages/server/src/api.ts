@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   addNote,
   addPlanItem,
+  attachToStep,
   type CardChanges,
   type CardEventAction,
   type CardView,
@@ -256,7 +257,9 @@ export const apiRoutes: readonly Route[] = [
       const text = optionalNonEmptyText(body, 'text');
       const done = optionalBoolean(body, 'done');
       const status = optionalStepStatus(body, 'status');
-      requireSomeChange({ text, done, status });
+      const attachmentIds = optionalIdList(body, 'attachmentIds');
+      requireSomeChange({ text, done, status, attachmentIds });
+      requireAttachmentsWithinReach(db, reach, cardId, attachmentIds ?? []);
       if (done !== undefined && status !== undefined) {
         throw new HttpError(400, 'Give done or status, not both');
       }
@@ -264,6 +267,7 @@ export const apiRoutes: readonly Route[] = [
         const { listId, position } = placeOfItem(db, cardId, itemId);
         if (text !== undefined)
           editPlanItem(db, cardId, position, text, authorOfReach(reach), listId);
+        if (attachmentIds !== undefined) attachToStep(db, cardId, itemId, attachmentIds);
         if (done !== undefined)
           setPlanItemDone(db, cardId, position, done, authorOfReach(reach), listId);
         if (status !== undefined) setStepStatus(db, cardId, itemId, status, authorOfReach(reach));

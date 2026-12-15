@@ -37,6 +37,30 @@ describe('sub-steps over the API', () => {
     expect((await server.api('POST', `${stepPath}/substeps`, { text: ' ' })).status).toBe(400);
   });
 
+  it('attaches files to a sub-step and to a step that exist', async () => {
+    const { server, stepPath, shown, pathOf } = await cardWithSubsteps();
+    const uploaded = async (name: string) => {
+      const response = await fetch(
+        `${server.url}${stepPath.replace(/items.*/, `attachments?name=${name}`)}`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/octet-stream',
+            authorization: `Bearer ${server.token}`,
+          },
+          body: 'hello',
+        },
+      );
+      return ((await response.json()) as { id: number }).id;
+    };
+    await server.api('POST', `${stepPath}/substeps`, { attachmentIds: [await uploaded('a.txt')] });
+    expect((await shown())[3]).toMatchObject({ text: 'a.txt', attachments: [{ name: 'a.txt' }] });
+    await server.api('PATCH', await pathOf('Logs'), { attachmentIds: [await uploaded('b.txt')] });
+    expect((await shown())[0]).toMatchObject({ text: 'Logs', attachments: [{ name: 'b.txt' }] });
+    const step = await server.api('PATCH', stepPath, { attachmentIds: [await uploaded('c.txt')] });
+    expect((step.body as CardView).items[0]?.attachments).toMatchObject([{ name: 'c.txt' }]);
+  });
+
   it('checks and rewords a sub-step', async () => {
     const { server, shown, pathOf } = await cardWithSubsteps();
     const path = await pathOf('Logs');

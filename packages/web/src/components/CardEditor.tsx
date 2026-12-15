@@ -28,6 +28,7 @@ import {
   updatePlanList,
   updateSubstep,
   uploadAttachment,
+  withAttachments,
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
@@ -526,13 +527,13 @@ export function CardEditor({
     (listId: number) => (text: string, attachmentIds: readonly number[], requestId: string) =>
       performAndWait(() => addItem(cardId, text, attachmentIds, requestId, listId));
   const substepActions: SubstepActions = {
-    onAdd: (stepId, text, requestId) =>
-      performAndWait(() => addSubstep(cardId, stepId, text, requestId)),
+    onAdd: (stepId, text, attachmentIds, requestId) =>
+      performAndWait(() => addSubstep(cardId, stepId, text, attachmentIds, requestId)),
     onToggle: (substepId, done) => {
       perform(() => updateSubstep(cardId, substepId, { done }));
     },
-    onRename: (substepId, text) => {
-      perform(() => updateSubstep(cardId, substepId, { text }));
+    onRename: (substepId, text, attachmentIds) => {
+      perform(() => updateSubstep(cardId, substepId, { text, ...withAttachments(attachmentIds) }));
     },
     onMove: (substepId, placement) => {
       perform(() => moveSubstep(cardId, substepId, placement));
@@ -578,8 +579,8 @@ export function CardEditor({
       perform(() => moveItemToList(cardId, itemId, toListId));
     },
     onUpload: (file, onProgress) => uploadAttachment(cardId, file, onProgress),
-    onRename: (itemId, text) => {
-      perform(() => updateItem(cardId, itemId, { text }));
+    onRename: (itemId, text, attachmentIds) => {
+      perform(() => updateItem(cardId, itemId, { text, ...withAttachments(attachmentIds) }));
     },
     onMove: (itemId, placement) => {
       perform(() => moveItem(cardId, itemId, placement));

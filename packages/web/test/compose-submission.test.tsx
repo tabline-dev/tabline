@@ -61,6 +61,7 @@ function photo(id: number): Attachment {
     cardId: 1,
     noteId: null,
     planItemId: null,
+    substepId: null,
     name: 'photo.jpg',
     mime: 'image/jpeg',
     size: 2048,

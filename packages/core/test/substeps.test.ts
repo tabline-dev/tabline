@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { recordPendingAttachment, removeStalePendingAttachments } from '../src/attachments.ts';
 import { createCard } from '../src/cards.ts';
-import { PlanItemNotFound, SubstepNotFound } from '../src/errors.ts';
+import {
+  AttachmentNotPending,
+  PlanItemNotFound,
+  SubstepNotFound,
+  TooManyAttachments,
+} from '../src/errors.ts';
 import { deletePlanItem, listPlanItems, restorePlanItem, setPlanItemDone } from '../src/plan.ts';
 import { addPlanList, deletePlanList } from '../src/plan-lists.ts';
 import { ensureProject } from '../src/projects.ts';
 import {
   addSubstep,
+  attachToStep,
+  attachToSubstep,
   deleteSubstep,
   editSubstep,
   moveSubstep,
@@ -50,6 +58,54 @@ describe('sub-steps of a step', () => {
     const first = addSubstep(db, cardId, stepId, 'Schema', 'user', 'request-1');
     expect(addSubstep(db, cardId, stepId, 'Schema', 'user', 'request-1')).toEqual(first);
     expect(shown()).toEqual(['2.1 Schema']);
+  });
+
+  it('hold files given when they are added or later, which no longer wait to be attached', () => {
+    const { db, cardId, stepId, idOf } = cardWithSubsteps();
+    const pending = (name: string) =>
+      recordPendingAttachment(db, {
+        cardId,
+        name,
+        mime: 'image/png',
+        size: 4,
+        storedName: `1/ab-${name}`,
+        createdBy: 'user',
+      }).id;
+    const first = pending('first.png');
+    const added = addSubstep(db, cardId, stepId, 'With a file', 'user', null, [first]);
+    expect(added.attachments.map((file) => file.name)).toEqual(['first.png']);
+    attachToSubstep(db, cardId, idOf('Routes'), [pending('second.png')]);
+    const held = listPlanItems(db, cardId).flatMap((step) =>
+      step.substeps.flatMap((substep) => substep.attachments.map((file) => file.name)),
+    );
+    expect(held).toEqual(['second.png', 'first.png']);
+    expect(() => {
+      attachToStep(db, cardId, stepId, [first]);
+    }).toThrow(AttachmentNotPending);
+    db.prepare("UPDATE attachment SET created_at = '2020-01-01T00:00:00.000Z'").run();
+    expect(removeStalePendingAttachments(db)).toEqual([]);
+  });
+
+  it('hold at most ten files, however many times files are added', () => {
+    const { db, cardId, idOf } = cardWithSubsteps();
+    const pending = (index: number) =>
+      recordPendingAttachment(db, {
+        cardId,
+        name: 'a.png',
+        mime: 'image/png',
+        size: 4,
+        storedName: `1/${String(index)}-a.png`,
+        createdBy: 'user',
+      }).id;
+    attachToSubstep(
+      db,
+      cardId,
+      idOf('Routes'),
+      Array.from({ length: 10 }, (_, index) => pending(index)),
+    );
+    expect(() => {
+      attachToSubstep(db, cardId, idOf('Routes'), [pending(11)]);
+    }).toThrow(TooManyAttachments);
   });
 
   it('are not added to a step of another card or a deleted step', () => {

@@ -2719,7 +2719,7 @@ button.status-item:hover {
   line-height: var(--step-text-line);
 }
 
-.step-body > .editable-field {
+.step-editor .editable-field {
   display: block;
   padding: 4px 6px;
 }
@@ -2914,7 +2914,7 @@ button.status-item:hover {
 }
 
 .substep-body > .editable,
-.substep-body > .editable-field {
+.substep-body .editable-field {
   padding-block: 3px;
 }
 
@@ -2963,11 +2963,8 @@ button.status-item:hover {
 
 .substep-new {
   width: 100%;
+  margin-top: 6px;
   font-size: 0.875rem;
-}
-
-.step-touch .substep-new {
-  min-height: 44px;
 }
 
 .substep-count {
@@ -4509,6 +4506,29 @@ button.session-file-row:focus-visible {
   cursor: progress;
 }
 
+.step-editor {
+  --compose-tool-size: 1.75rem;
+}
+
+.step-editor-tools {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.step-editor .compose-send {
+  width: var(--compose-tool-size);
+  height: var(--compose-tool-size);
+}
+
+.step-editor .compose-send svg {
+  width: 60%;
+  height: 60%;
+}
+
+.step:has(.step-body .step-editor) > .step-tools {
+  display: none;
+}
+
 .compose-input {
   position: relative;
   --compose-tool-size: 1.75rem;
@@ -4611,7 +4631,8 @@ button.session-file-row:focus-visible {
 }
 
 @media (pointer: coarse) {
-  .compose-input {
+  .compose-input,
+  .step-editor {
     --compose-tool-size: 44px;
   }
 
@@ -7935,7 +7956,7 @@ button.compose-send-outline:focus-visible {
   outline: none;
 }
 
-.files-no-match {
+.files-notice {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;

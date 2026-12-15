@@ -249,7 +249,7 @@ export interface PlanChecklistProps {
     requestId: string,
   ) => Promise<void>;
   readonly onUpload?: UploadFile;
-  readonly onRename: (itemId: number, text: string) => void;
+  readonly onRename: (itemId: number, text: string, attachmentIds: readonly number[]) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
   readonly substepActions: SubstepActions;
@@ -607,8 +607,10 @@ export function PlanChecklist({
                   value={item.text}
                   linkedValue={linkedText(item.text, links) ?? (touch ? item.text : undefined)}
                   label={`step ${String(item.position)}`}
-                  onSave={(text) => {
-                    onRename(item.id, text);
+                  onUpload={onUpload}
+                  heldFileCount={item.attachments.length}
+                  onSave={(text, attachmentIds) => {
+                    onRename(item.id, text, attachmentIds);
                   }}
                 />
                 <DeviceSignature signed={item} />
@@ -645,6 +647,7 @@ export function PlanChecklist({
               )}
               {showsSubsteps && (adding || item.substeps.length > 0) && (
                 <SubstepList
+                  onUpload={onUpload}
                   step={item}
                   touch={touch}
                   toolsShown={!touch || revealed}

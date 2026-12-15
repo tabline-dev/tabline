@@ -20,13 +20,20 @@ export interface PendingAttachmentInput {
 
 export type AttachmentOwner =
   | { readonly kind: 'note'; readonly id: number }
-  | { readonly kind: 'plan-item'; readonly id: number };
+  | { readonly kind: 'plan-item'; readonly id: number }
+  | { readonly kind: 'substep'; readonly id: number };
 
 export function attachmentLine(attachment: Attachment): string {
   return `attachment: ${attachment.path} (${attachment.mime}, ${fileSizeText(attachment.size)})`;
 }
 
-const ownerColumns = { note: 'note_id', 'plan-item': 'plan_item_id' } as const;
+const ownerColumns = {
+  note: 'note_id',
+  'plan-item': 'plan_item_id',
+  substep: 'substep_id',
+} as const;
+
+const isPending = 'note_id IS NULL AND plan_item_id IS NULL AND substep_id IS NULL';
 
 export function recordPendingAttachment(
   db: DatabaseSync,
@@ -65,12 +72,14 @@ export function attachPendingFiles(
   owner: AttachmentOwner,
   attachmentIds: readonly number[],
 ): void {
-  if (new Set(attachmentIds).size > attachmentsPerEntryLimit) {
+  if (attachmentIds.length === 0) return;
+  const heldCount = attachmentsOf(db, owner).length;
+  if (heldCount + new Set(attachmentIds).size > attachmentsPerEntryLimit) {
     throw new TooManyAttachments(attachmentsPerEntryLimit);
   }
   const attach = db.prepare(
     `UPDATE attachment SET ${ownerColumns[owner.kind]} = ?
-     WHERE id = ? AND card_id = ? AND note_id IS NULL AND plan_item_id IS NULL RETURNING id`,
+     WHERE id = ? AND card_id = ? AND ${isPending} RETURNING id`,
   );
   for (const attachmentId of new Set(attachmentIds)) {
     if (attach.get(owner.id, attachmentId, cardId) === undefined) {
@@ -95,7 +104,7 @@ export function removeStalePendingAttachments(db: DatabaseSync): string[] {
   return db
     .prepare(
       `DELETE FROM attachment
-       WHERE note_id IS NULL AND plan_item_id IS NULL
+       WHERE ${isPending}
          AND created_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
        RETURNING stored_name`,
     )
@@ -116,7 +125,7 @@ export function pendingAttachmentsOf(
   attachmentIds: readonly number[],
 ): Attachment[] {
   const pending = db.prepare(
-    'SELECT * FROM attachment WHERE id = ? AND card_id = ? AND note_id IS NULL AND plan_item_id IS NULL',
+    `SELECT * FROM attachment WHERE id = ? AND card_id = ? AND ${isPending}`,
   );
   return attachmentIds.map((attachmentId) =>
     toAttachment(
@@ -141,6 +150,7 @@ function toAttachment(db: DatabaseSync, row: column.Row): Attachment {
     cardId: column.integer(row, 'card_id'),
     noteId: column.nullableInteger(row, 'note_id'),
     planItemId: column.nullableInteger(row, 'plan_item_id'),
+    substepId: column.nullableInteger(row, 'substep_id'),
     name: column.text(row, 'name'),
     mime: column.text(row, 'mime'),
     size: column.integer(row, 'size'),

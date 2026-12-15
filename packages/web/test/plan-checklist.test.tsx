@@ -765,7 +765,7 @@ describe('PlanChecklist', () => {
     const { onRename } = renderChecklist();
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 3' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'step 3' }), ' on Safari{Enter}');
-    expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari');
+    expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari', []);
   });
 
   it('renames a step in a field that wraps, keeping a line break as a space', async () => {
@@ -774,7 +774,7 @@ describe('PlanChecklist', () => {
     const field = screen.getByRole('textbox', { name: 'step 3' });
     expect(field.tagName).toBe('TEXTAREA');
     await userEvent.type(field, '{Shift>}{Enter}{/Shift}on Safari{Enter}');
-    expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari');
+    expect(onRename).toHaveBeenCalledWith(30, 'Test on Safari', []);
   });
 
   describe('reordering', () => {
@@ -1027,7 +1027,7 @@ describe('PlanChecklist', () => {
       await userEvent.type(screen.getByRole('textbox', { name: 'step 2' }), '!{Enter}');
       expect(onSend).toHaveBeenCalledWith([20]);
       expect(onDelete).toHaveBeenCalledWith(20, expect.any(Function));
-      expect(onRename).toHaveBeenCalledWith(20, 'Patch!');
+      expect(onRename).toHaveBeenCalledWith(20, 'Patch!', []);
     });
 
     it('does not start a drag from the send and delete buttons', () => {

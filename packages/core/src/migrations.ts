@@ -450,6 +450,10 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN running_agents INTEGER NOT NULL DEFAULT 0;
   `,
+  `
+  ALTER TABLE attachment ADD COLUMN substep_id INTEGER REFERENCES substep (id) ON DELETE CASCADE;
+  CREATE INDEX attachment_by_substep ON attachment (substep_id) WHERE substep_id IS NOT NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

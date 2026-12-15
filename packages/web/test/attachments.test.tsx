@@ -54,6 +54,7 @@ function attachment(id: number, name: string, mime: string, size: number): Attac
     cardId: 1,
     noteId: null,
     planItemId: null,
+    substepId: null,
     name,
     mime,
     size,
@@ -455,6 +456,76 @@ describe('attaching files to a new step', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Add step' }));
     expect(onAdd).toHaveBeenCalledWith('', [8], expect.any(String));
+  });
+});
+
+describe('attaching files to a step or sub-step that exists', () => {
+  const onRename = vi.fn();
+  const onAdd = vi.fn(() => Promise.resolve());
+
+  function renderStepWith(upload: UploadFile) {
+    onRename.mockReset();
+    const held = step([attachment(1, 'old.png', 'image/png', 2048)]);
+    render(
+      <PlanChecklist
+        items={[held]}
+        {...checklistHandlers}
+        substepActions={{ ...noSubstepActions(), onAdd }}
+        onRename={onRename}
+        onAdd={vi.fn(() => Promise.resolve())}
+        onUpload={upload}
+      />,
+    );
+  }
+
+  it('keeps the step open for editing until its file is uploaded, then saves both', async () => {
+    const { started, upload } = fakeUploads();
+    renderStepWith(upload);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 1' }));
+    const field = screen.getByRole('textbox', { name: 'step 1' });
+    fireEvent.drop(field, {
+      dataTransfer: { files: [fileNamed('mockup.png', 'image/png')], types: ['Files'] },
+    });
+    await userEvent.click(document.body);
+    expect(onRename).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'step 1' })).toBe(field);
+    await act(async () => {
+      started[0]?.finish(attachment(8, 'mockup.png', 'image/png', 2048));
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onRename).toHaveBeenCalledWith(30, 'Match the mockup', [8]);
+    expect(screen.queryByRole('textbox', { name: 'step 1' })).toBeNull();
+  });
+
+  it('counts the files the step already has towards its ten', async () => {
+    const { started, upload } = fakeUploads();
+    renderStepWith(upload);
+    await userEvent.click(screen.getByRole('button', { name: 'Edit step 1' }));
+    fireEvent.drop(screen.getByRole('textbox', { name: 'step 1' }), {
+      dataTransfer: {
+        files: Array.from({ length: 10 }, (_, index) =>
+          fileNamed(`${String(index)}.png`, 'image/png'),
+        ),
+        types: ['Files'],
+      },
+    });
+    expect(started).toHaveLength(9);
+  });
+
+  it('adds a sub-step from a file', async () => {
+    const { started, upload } = fakeUploads();
+    renderStepWith(upload);
+    await userEvent.click(screen.getByRole('button', { name: /^Add a sub-step to/ }));
+    fireEvent.drop(screen.getByRole('textbox', { name: /^New sub-step of/ }), {
+      dataTransfer: { files: [fileNamed('crash.log', 'text/plain')], types: ['Files'] },
+    });
+    await act(async () => {
+      started[0]?.finish(attachment(9, 'crash.log', 'text/plain', 2048));
+      await Promise.resolve();
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Add sub-step' }));
+    expect(onAdd).toHaveBeenCalledWith(30, '', [9], expect.any(String));
   });
 });
 

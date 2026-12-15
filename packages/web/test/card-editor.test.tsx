@@ -432,6 +432,7 @@ describe('CardEditor', () => {
       cardId: 1,
       noteId: null,
       planItemId: null,
+      substepId: null,
       name: 'photo.jpg',
       mime: 'image/jpeg',
       size: 10,

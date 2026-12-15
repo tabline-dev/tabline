@@ -1,11 +1,14 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import type { UploadFile } from '../attachment-uploads.ts';
 import { singleLine } from '../single-line.ts';
-import { AutoGrowTextArea } from './AutoGrowTextArea.tsx';
+import { StepTextEditor } from './StepTextEditor.tsx';
 
 export interface EditableTextProps {
   readonly value: string;
   readonly label: string;
-  readonly onSave: (value: string) => void;
+  readonly onSave: (value: string, attachmentIds: readonly number[]) => void;
+  readonly onUpload?: UploadFile | undefined;
+  readonly heldFileCount?: number;
   readonly wraps?: boolean;
   readonly className?: string;
   readonly linkedValue?: ReactNode;
@@ -18,6 +21,8 @@ export function EditableText({
   wraps = false,
   className = '',
   linkedValue,
+  onUpload,
+  heldFileCount = 0,
 }: EditableTextProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const endedByKeyboard = useRef(false);
@@ -60,9 +65,25 @@ export function EditableText({
       </button>
     );
   }
+  if (wraps) {
+    return (
+      <StepTextEditor
+        value={value}
+        label={label}
+        className={className}
+        heldFileCount={heldFileCount}
+        onUpload={onUpload}
+        onSave={onSave}
+        onClose={(byKeyboard) => {
+          endedByKeyboard.current = byKeyboard;
+          setDraft(null);
+        }}
+      />
+    );
+  }
   const save = () => {
     const next = singleLine(draft);
-    if (next !== value && next !== '') onSave(next);
+    if (next !== value && next !== '') onSave(next, []);
     setDraft(null);
   };
   const saveByKeyboard = () => {
@@ -75,7 +96,7 @@ export function EditableText({
       endedByKeyboard.current = true;
       setDraft(null);
     }
-    if (event.key === 'Enter' && !wraps) {
+    if (event.key === 'Enter') {
       event.preventDefault();
       saveByKeyboard();
     }
@@ -90,17 +111,6 @@ export function EditableText({
     },
     onKeyDown,
   };
-  if (wraps) {
-    return (
-      <AutoGrowTextArea
-        {...shared}
-        onEnter={saveByKeyboard}
-        onChange={(event) => {
-          setDraft(event.target.value);
-        }}
-      />
-    );
-  }
   return (
     <input
       {...shared}

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanItem, Substep } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
+import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateTouchScreen } from './screen-width.ts';
 import { noSubstepActions } from './substep-actions.ts';
 
@@ -18,6 +19,7 @@ function substep(position: number, text: string, done = false): Substep {
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    attachments: [],
   };
 }
 
@@ -136,7 +138,7 @@ describe('sub-steps on the board', () => {
     const field = screen.getByRole('textbox', { name: 'New sub-step of Ship' });
     expect((field as HTMLInputElement).value).toBe('Tag');
     await userEvent.keyboard('{Enter}');
-    const requestIds = actions.onAdd.mock.calls.map((call: readonly unknown[]) => call[2]);
+    const requestIds = actions.onAdd.mock.calls.map((call: readonly unknown[]) => call[3]);
     expect(requestIds[0]).toBe(requestIds[1]);
   });
 
@@ -145,9 +147,28 @@ describe('sub-steps on the board', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit sub-step 1.2' }));
     await userEvent.clear(screen.getByRole('textbox', { name: 'sub-step 1.2' }));
     await userEvent.keyboard('Routes and undo{Enter}');
-    expect(actions.onRename).toHaveBeenCalledWith(102, 'Routes and undo');
+    expect(actions.onRename).toHaveBeenCalledWith(102, 'Routes and undo', []);
     await userEvent.click(screen.getByRole('button', { name: 'Delete sub-step Routes' }));
     expect(actions.onDelete).toHaveBeenCalledWith(102, expect.any(Function));
+  });
+
+  it('are reworded and added by voice', async () => {
+    offerSpeechRecognition();
+    const { actions } = renderSteps();
+    await userEvent.click(screen.getByRole('button', { name: 'Edit sub-step 1.2' }));
+    const editor = screen.getByRole('textbox', { name: 'sub-step 1.2' }).closest('form');
+    if (editor === null) throw new Error('no editor');
+    await userEvent.click(within(editor).getByRole('button', { name: 'Dictate' }));
+    act(() => {
+      latestRecognition().hear([{ transcript: 'and undo', isFinal: true }]);
+    });
+    await userEvent.keyboard('{Enter}');
+    expect(actions.onRename).toHaveBeenCalledWith(102, 'Routes and undo', []);
+    await userEvent.click(screen.getByRole('button', { name: 'Add a sub-step to Ship' }));
+    const field = screen.getByRole('textbox', { name: 'New sub-step of Ship' }).closest('form');
+    if (field === null) throw new Error('no field');
+    expect(within(field).getByRole('button', { name: 'Dictate' })).toBeDefined();
+    vi.unstubAllGlobals();
   });
 
   it('move by keys and by dragging without moving their step', () => {

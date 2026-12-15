@@ -78,7 +78,7 @@ export function FilesPane({
       ) : files.value.length === 0 ? (
         <p className="muted">{noFilesYet}</p>
       ) : shown.length === 0 ? (
-        <p className="muted files-nothing-shared">
+        <p className="muted files-notice">
           Nothing shared yet.
           <button
             type="button"
@@ -111,7 +111,7 @@ export function FilesPane({
             }}
           />
           {visible.length === 0 ? (
-            <p className="muted files-no-match">
+            <p className="muted files-notice">
               No files match
               <button type="button" className="files-clear-search" onClick={clearSearch}>
                 Clear search

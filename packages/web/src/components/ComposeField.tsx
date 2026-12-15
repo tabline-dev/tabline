@@ -1,4 +1,11 @@
-import { type Ref, useCallback, useRef, useState } from 'react';
+import {
+  type FocusEvent,
+  type KeyboardEvent,
+  type Ref,
+  useCallback,
+  useRef,
+  useState,
+} from 'react';
 import { type UploadFile, usePendingUploads } from '../attachment-uploads.ts';
 import { requestIdFor, type SentDraft } from '../compose-request.ts';
 import { useDictation } from '../workbench/use-dictation.ts';
@@ -28,6 +35,7 @@ export interface ComposeFieldProps {
   readonly onUpload: UploadFile | undefined;
   readonly ref: Ref<HTMLTextAreaElement>;
   readonly tourTarget?: string;
+  readonly onDismiss?: () => void;
 }
 
 export function ComposeField({
@@ -40,6 +48,7 @@ export function ComposeField({
   onUpload,
   ref,
   tourTarget,
+  onDismiss,
 }: ComposeFieldProps) {
   const phone = usePhoneScreen();
   const touch = useCoarsePointer();
@@ -97,6 +106,20 @@ export function ComposeField({
       },
     );
   };
+  const dismissal = {
+    onBlur: (event: FocusEvent<HTMLFormElement>) => {
+      const form = event.currentTarget;
+      const windowLostFocus = !document.hasFocus() && form.contains(document.activeElement);
+      if (windowLostFocus || form.contains(event.relatedTarget)) return;
+      if (!offersAdd && !inFlight) onDismiss?.();
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => {
+      if (event.key !== 'Escape' || onDismiss === undefined) return;
+      event.preventDefault();
+      event.stopPropagation();
+      onDismiss();
+    },
+  };
   const newlineOnEnter = phone && touch && multiline;
   const field = (
     <AutoGrowTextArea
@@ -131,6 +154,7 @@ export function ComposeField({
       <form
         className="compose compose-phone"
         data-tour={tourTarget}
+        {...dismissal}
         onSubmit={(event) => {
           event.preventDefault();
           add();
@@ -160,6 +184,7 @@ export function ComposeField({
     <form
       className="compose"
       data-tour={tourTarget}
+      {...dismissal}
       onSubmit={(event) => {
         event.preventDefault();
         add();

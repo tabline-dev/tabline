@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { attachmentsOf, attachPendingFiles } from './attachments.ts';
 import { listNameAmongSeveral, type NewCardEvent, recordCardEvent } from './card-history.ts';
 import { touchCard } from './cards.ts';
 import * as column from './columns.ts';
@@ -31,7 +32,7 @@ export function substepsOf(db: DatabaseSync, stepId: number): Substep[] {
       'SELECT * FROM substep WHERE plan_item_id = ? AND deleted_at IS NULL ORDER BY position',
     )
     .all(stepId)
-    .map(toSubstep);
+    .map((row) => toSubstep(db, row));
 }
 
 export function substepAt(
@@ -49,11 +50,23 @@ export function substepAt(
     )
     .get(cardId, listId, stepPosition, position);
   return toSubstep(
+    db,
     column.requireRow(
       row,
       () => new SubstepNotFound(cardId, `${String(stepPosition)}.${String(position)}`),
     ),
   );
+}
+
+export function substepOfRequest(
+  db: DatabaseSync,
+  stepId: number,
+  requestId: string,
+): Substep | null {
+  const row = db
+    .prepare('SELECT * FROM substep WHERE plan_item_id = ? AND request_id = ?')
+    .get(stepId, requestId);
+  return row === undefined ? null : toSubstep(db, row);
 }
 
 export function addSubstep(
@@ -63,16 +76,12 @@ export function addSubstep(
   text: string,
   by: string,
   requestId: string | null = null,
+  attachmentIds: readonly number[] = [],
 ): Substep {
   return inTransaction(db, () => {
     requireShownStep(db, cardId, stepId);
-    const repeated =
-      requestId === null
-        ? undefined
-        : db
-            .prepare('SELECT * FROM substep WHERE plan_item_id = ? AND request_id = ?')
-            .get(stepId, requestId);
-    if (repeated !== undefined) return toSubstep(repeated);
+    const repeated = requestId === null ? null : substepOfRequest(db, stepId, requestId);
+    if (repeated !== null) return repeated;
     touchCard(db, cardId);
     const added = db
       .prepare(
@@ -80,10 +89,12 @@ export function addSubstep(
          VALUES (?, ?, ?, ?, ?) RETURNING *`,
       )
       .get(stepId, substepsOf(db, stepId).length + 1, text, by, requestId);
-    const substep = toSubstep(
+    const { id } = toSubstep(
+      db,
       column.requireRow(added, () => new TypeError('Sub-step insert returned no row')),
     );
-    return recorded(db, cardId, substep, { by, action: 'added' });
+    attachPendingFiles(db, cardId, { kind: 'substep', id }, attachmentIds);
+    return recorded(db, cardId, shownSubstep(db, cardId, id), { by, action: 'added' });
   });
 }
 
@@ -124,6 +135,32 @@ export function editSubstep(
     const edited = shownSubstep(db, cardId, substepId);
     if (before === text) return edited;
     return recorded(db, cardId, edited, { by, action: 'edited', before });
+  });
+}
+
+export function attachToSubstep(
+  db: DatabaseSync,
+  cardId: number,
+  substepId: number,
+  attachmentIds: readonly number[],
+): void {
+  inTransaction(db, () => {
+    shownSubstep(db, cardId, substepId);
+    touchCard(db, cardId);
+    attachPendingFiles(db, cardId, { kind: 'substep', id: substepId }, attachmentIds);
+  });
+}
+
+export function attachToStep(
+  db: DatabaseSync,
+  cardId: number,
+  stepId: number,
+  attachmentIds: readonly number[],
+): void {
+  inTransaction(db, () => {
+    requireShownStep(db, cardId, stepId);
+    touchCard(db, cardId);
+    attachPendingFiles(db, cardId, { kind: 'plan-item', id: stepId }, attachmentIds);
   });
 }
 
@@ -193,8 +230,8 @@ export function restoreSubstep(
 ): Substep {
   return inTransaction(db, () => {
     const row = substepRow(db, cardId, substepId);
-    if (column.nullableText(row, 'deleted_at') === null) return toSubstep(row);
-    const { stepId, position } = toSubstep(row);
+    if (column.nullableText(row, 'deleted_at') === null) return toSubstep(db, row);
+    const { stepId, position } = toSubstep(db, row);
     touchCard(db, cardId);
     const shownIds = substepsOf(db, stepId).map((substep) => substep.id);
     db.prepare('UPDATE substep SET deleted_at = NULL WHERE id = ?').run(substepId);
@@ -233,7 +270,7 @@ function shownSubstep(db: DatabaseSync, cardId: number, substepId: number): Subs
   if (column.nullableText(row, 'deleted_at') !== null) {
     throw new SubstepNotFound(cardId, `with id ${String(substepId)}`);
   }
-  return toSubstep(row);
+  return toSubstep(db, row);
 }
 
 function renumber(db: DatabaseSync, substepIds: readonly number[]): void {
@@ -243,10 +280,11 @@ function renumber(db: DatabaseSync, substepIds: readonly number[]): void {
   });
 }
 
-function toSubstep(row: column.Row): Substep {
+function toSubstep(db: DatabaseSync, row: column.Row): Substep {
+  const id = column.integer(row, 'id');
   const doneAt = column.nullableText(row, 'done_at');
   return {
-    id: column.integer(row, 'id'),
+    id,
     stepId: column.integer(row, 'plan_item_id'),
     position: column.integer(row, 'position'),
     text: column.text(row, 'text'),
@@ -256,5 +294,6 @@ function toSubstep(row: column.Row): Substep {
     addedBy: column.text(row, 'added_by'),
     editedAt: column.nullableText(row, 'edited_at'),
     editedBy: column.nullableText(row, 'edited_by'),
+    attachments: attachmentsOf(db, { kind: 'substep', id }),
   };
 }

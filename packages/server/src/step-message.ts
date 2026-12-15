@@ -25,10 +25,10 @@ function withDetails(line: string, step: PlanItem): string {
   return [
     line,
     ...step.attachments.map((attachment) => `  ${attachmentLine(attachment)}`),
-    ...step.substeps.map(
-      (substep) =>
-        `  ${substepNumber(step, substep)}. ${pastableText(substep.text)}${substep.done ? ' (done)' : ''}`,
-    ),
+    ...step.substeps.flatMap((substep) => [
+      `  ${substepNumber(step, substep)}. ${pastableText(substep.text)}${substep.done ? ' (done)' : ''}`,
+      ...substep.attachments.map((attachment) => `    ${attachmentLine(attachment)}`),
+    ]),
   ].join('\n');
 }
 

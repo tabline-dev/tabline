@@ -84,6 +84,7 @@ export interface ItemChanges {
   readonly text?: string;
   readonly done?: boolean;
   readonly status?: SettableStepStatus;
+  readonly attachmentIds?: readonly number[];
 }
 
 export interface TerminalColors {
@@ -542,7 +543,7 @@ export function updateCard(cardId: number, changes: CardChanges): Promise<CardVi
   return request('PATCH', cardPath(cardId), changes) as Promise<CardView>;
 }
 
-function withAttachments(attachmentIds: readonly number[]): { attachmentIds?: number[] } {
+export function withAttachments(attachmentIds: readonly number[]): { attachmentIds?: number[] } {
   return attachmentIds.length === 0 ? {} : { attachmentIds: [...attachmentIds] };
 }
 
@@ -672,10 +673,12 @@ export function addSubstep(
   cardId: number,
   itemId: number,
   text: string,
+  attachmentIds: readonly number[],
   requestId: string,
 ): Promise<CardView> {
   return request('POST', `${cardPath(cardId)}/items/${String(itemId)}/substeps`, {
     text,
+    ...withAttachments(attachmentIds),
     requestId,
   }) as Promise<CardView>;
 }
@@ -683,7 +686,11 @@ export function addSubstep(
 export function updateSubstep(
   cardId: number,
   substepId: number,
-  changes: { readonly text?: string; readonly done?: boolean },
+  changes: {
+    readonly text?: string;
+    readonly done?: boolean;
+    readonly attachmentIds?: readonly number[];
+  },
 ): Promise<CardView> {
   return request('PATCH', substepPath(cardId, substepId), changes) as Promise<CardView>;
 }

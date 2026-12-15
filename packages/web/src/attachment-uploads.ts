@@ -45,7 +45,10 @@ export function isPreviewable(file: File): boolean {
   return file.type.startsWith('image/');
 }
 
-export function usePendingUploads(upload: UploadFile | undefined): PendingUploads {
+export function usePendingUploads(
+  upload: UploadFile | undefined,
+  heldFileCount = 0,
+): PendingUploads {
   const [uploads, setUploads] = useState<readonly PendingUpload[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const shown = useRef<readonly PendingUpload[]>([]);
@@ -116,7 +119,7 @@ export function usePendingUploads(upload: UploadFile | undefined): PendingUpload
     return { ...entry, error: null };
   };
   const add = (files: readonly File[]) => {
-    const room = attachmentsPerEntryLimit - shown.current.length;
+    const room = attachmentsPerEntryLimit - heldFileCount - shown.current.length;
     setNotice(files.length > room ? tooManyFilesNotice : null);
     const accepted = files.slice(0, Math.max(room, 0));
     if (accepted.length === 0) return;

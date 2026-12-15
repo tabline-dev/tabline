@@ -50,6 +50,7 @@ describe('stepsMessage', () => {
       addedBy: 'user',
       editedAt: null,
       editedBy: null,
+      attachments: [],
     });
     const withSubsteps = {
       ...step(3, 'Ship'),
@@ -58,6 +59,39 @@ describe('stepsMessage', () => {
     expect(stepsMessage(6, [withSubsteps], 'chosen-steps', 'Later')).toBe(
       'Work on step 3 of list Later of tracker card #6 and keep the card current: Ship\n  3.1. Tag it (done)\n  3.2. Publish\nRun `trk plan start <n> --list Later` when you begin a step and `trk plan check <n> --list Later` when it is done. Check each sub-step with `trk plan check <n.m> --list Later` as soon as it is done, before its step.',
     );
+  });
+
+  it('gives the path of each file on a sub-step under the sub-step', () => {
+    const file = {
+      id: 1,
+      cardId: 6,
+      noteId: null,
+      planItemId: null,
+      substepId: 1,
+      name: 'log.txt',
+      mime: 'text/plain',
+      size: 2048,
+      storedName: '6/ab-log.txt',
+      path: '/files/log.txt',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      createdBy: 'user',
+    };
+    const substep: Substep = {
+      id: 1,
+      stepId: 30,
+      position: 1,
+      text: 'Read the log',
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      addedBy: 'user',
+      editedAt: null,
+      editedBy: null,
+      attachments: [file],
+    };
+    expect(
+      stepsMessage(6, [{ ...step(3, 'Ship'), substeps: [substep] }], 'chosen-steps'),
+    ).toContain('\n  3.1. Read the log\n    attachment: /files/log.txt (text/plain, 2 KB)\n');
   });
 
   it('asks for one step by its number with its text', () => {
@@ -75,6 +109,7 @@ describe('stepsMessage', () => {
           cardId: 6,
           noteId: null,
           planItemId: position * 10,
+          substepId: null,
           name,
           mime: 'image/png',
           size: 2048,

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
   addSubstep,
+  attachToSubstep,
   type CardView,
   deleteSubstep,
   editSubstep,
@@ -10,19 +11,26 @@ import {
   moveSubstep,
   restoreSubstep,
   setSubstepDone,
+  substepOfRequest,
   substepPositionBeside,
 } from '@tracker/core';
+import { attachmentIdsOf, stepTextOf } from './attachment-api.ts';
 import {
   itemPlacementOf,
   numberParam,
   optionalBoolean,
+  optionalIdList,
   optionalNonEmptyText,
   optionalRequestId,
-  requiredText,
   requireSomeChange,
 } from './fields.ts';
 import { HttpError } from './http-json.ts';
-import { authorOfReach, cardViewWithinReach, type Reach } from './reach.ts';
+import {
+  authorOfReach,
+  cardViewWithinReach,
+  type Reach,
+  requireAttachmentsWithinReach,
+} from './reach.ts';
 import { created, ok, type Route } from './routes.ts';
 
 const id = '([1-9][0-9]{0,14})';
@@ -57,14 +65,15 @@ export const substepRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
-      addSubstep(
-        db,
-        cardId,
-        numberParam(params, 1),
-        requiredText(body, 'text'),
-        authorOfReach(reach),
-        optionalRequestId(body, 'requestId') ?? null,
-      );
+      const stepId = numberParam(params, 1);
+      const attachmentIds = attachmentIdsOf(body);
+      requireAttachmentsWithinReach(db, reach, cardId, attachmentIds);
+      const requestId = optionalRequestId(body, 'requestId') ?? null;
+      inTransaction(db, () => {
+        if (requestId !== null && substepOfRequest(db, stepId, requestId) !== null) return;
+        const text = stepTextOf(db, cardId, body, attachmentIds);
+        addSubstep(db, cardId, stepId, text, authorOfReach(reach), requestId, attachmentIds);
+      });
       return created(viewOf(db, reach, cardId));
     },
   },
@@ -78,9 +87,12 @@ export const substepRoutes: readonly Route[] = [
       const substepId = numberParam(params, 1);
       const text = optionalNonEmptyText(body, 'text');
       const done = optionalBoolean(body, 'done');
-      requireSomeChange({ text, done });
+      const attachmentIds = optionalIdList(body, 'attachmentIds');
+      requireSomeChange({ text, done, attachmentIds });
+      requireAttachmentsWithinReach(db, reach, cardId, attachmentIds ?? []);
       inTransaction(db, () => {
         if (text !== undefined) editSubstep(db, cardId, substepId, text, authorOfReach(reach));
+        if (attachmentIds !== undefined) attachToSubstep(db, cardId, substepId, attachmentIds);
         if (done !== undefined) setSubstepDone(db, cardId, substepId, done, authorOfReach(reach));
       });
       return ok(viewOf(db, reach, cardId));

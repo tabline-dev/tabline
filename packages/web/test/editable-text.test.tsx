@@ -11,7 +11,7 @@ describe('EditableText', () => {
     const field = screen.getByRole('textbox', { name: 'title' });
     await userEvent.clear(field);
     await userEvent.type(field, 'Fix login on Safari{Enter}');
-    expect(onSave).toHaveBeenCalledWith('Fix login on Safari');
+    expect(onSave).toHaveBeenCalledWith('Fix login on Safari', []);
   });
 
   it('does not save when Escape cancels the edit', async () => {
@@ -59,6 +59,6 @@ describe('EditableText', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit title' }));
     await userEvent.type(screen.getByRole('textbox', { name: 'title' }), '!');
     await userEvent.tab();
-    expect(onSave).toHaveBeenCalledWith('Fix login!');
+    expect(onSave).toHaveBeenCalledWith('Fix login!', []);
   });
 });
