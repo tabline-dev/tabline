@@ -160,7 +160,9 @@ function startItem(args: readonly string[], context: Context): number {
   const started = values.also === true ? 'alongside-others' : 'only-this';
   const listId = listIdOf(context.db, cardId, values.list);
   context.io.out(
-    formatStepWithSubsteps(startPlanItem(context.db, cardId, position, started, listId)),
+    formatStepWithSubsteps(
+      startPlanItem(context.db, cardId, position, started, listId, authorOf(context)),
+    ),
   );
   return 0;
 }
@@ -174,7 +176,7 @@ function holdItem(args: readonly string[], context: Context, hold: 'pause' | 're
   const held =
     hold === 'pause'
       ? setStepStatus(context.db, cardId, item.id, 'paused', authorOf(context))
-      : resumeStep(context.db, cardId, item.id);
+      : resumeStep(context.db, cardId, item.id, authorOf(context));
   context.io.out(formatWithStatus(context.db, held));
   return 0;
 }
@@ -235,12 +237,18 @@ function removeItem(args: readonly string[], context: Context): number {
   const cardId = resolveCardId(context, values.card, usage.remove);
   const listId = listIdOf(context.db, cardId, values.list);
   const substep = substepOf(context.db, cardId, number, listId);
+  const by = authorOf(context);
   const removed =
     substep === null
       ? formatPlanItem(
-          deletePlanItem(context.db, cardId, stepAt(context.db, cardId, number.step, listId).id),
+          deletePlanItem(
+            context.db,
+            cardId,
+            stepAt(context.db, cardId, number.step, listId).id,
+            by,
+          ),
         )
-      : formatSubstep({ position: number.step }, deleteSubstep(context.db, cardId, substep.id));
+      : formatSubstep({ position: number.step }, deleteSubstep(context.db, cardId, substep.id, by));
   context.io.out(`Removed ${removed}`);
   return 0;
 }
@@ -258,13 +266,18 @@ function moveItem(args: readonly string[], context: Context): number {
         `A sub-step moves only within its step: trk plan move 3.2 3.1\nUsage: ${usage.move}`,
       );
     }
-    const placed = moveSubstep(context.db, cardId, substep.id, to.substep);
+    const placed = moveSubstep(context.db, cardId, substep.id, to.substep, authorOf(context));
     context.io.out(formatSubstep({ position: from.step }, placed));
     return 0;
   }
-  const moved = movePlanItem(context.db, cardId, from.step, to.step, listId).find(
-    (item) => item.position === to.step,
-  );
+  const moved = movePlanItem(
+    context.db,
+    cardId,
+    from.step,
+    to.step,
+    listId,
+    authorOf(context),
+  ).find((item) => item.position === to.step);
   if (moved === undefined) throw new PlanItemNotFound(cardId, to.step);
   context.io.out(formatPlanItem(moved));
   return 0;

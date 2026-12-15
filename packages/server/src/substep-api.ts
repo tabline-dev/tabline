@@ -11,7 +11,6 @@ import {
   restoreSubstep,
   setSubstepDone,
   substepPositionBeside,
-  userAuthor,
 } from '@tracker/core';
 import {
   itemPlacementOf,
@@ -23,7 +22,7 @@ import {
   requireSomeChange,
 } from './fields.ts';
 import { HttpError } from './http-json.ts';
-import { cardViewWithinReach, type Reach } from './reach.ts';
+import { authorOfReach, cardViewWithinReach, type Reach } from './reach.ts';
 import { created, ok, type Route } from './routes.ts';
 
 const id = '([1-9][0-9]{0,14})';
@@ -63,7 +62,7 @@ export const substepRoutes: readonly Route[] = [
         cardId,
         numberParam(params, 1),
         requiredText(body, 'text'),
-        userAuthor,
+        authorOfReach(reach),
         optionalRequestId(body, 'requestId') ?? null,
       );
       return created(viewOf(db, reach, cardId));
@@ -81,8 +80,8 @@ export const substepRoutes: readonly Route[] = [
       const done = optionalBoolean(body, 'done');
       requireSomeChange({ text, done });
       inTransaction(db, () => {
-        if (text !== undefined) editSubstep(db, cardId, substepId, text, userAuthor);
-        if (done !== undefined) setSubstepDone(db, cardId, substepId, done, userAuthor);
+        if (text !== undefined) editSubstep(db, cardId, substepId, text, authorOfReach(reach));
+        if (done !== undefined) setSubstepDone(db, cardId, substepId, done, authorOfReach(reach));
       });
       return ok(viewOf(db, reach, cardId));
     },
@@ -97,7 +96,13 @@ export const substepRoutes: readonly Route[] = [
       const substepId = numberParam(params, 1);
       const placement = itemPlacementOf(body);
       inTransaction(db, () => {
-        moveSubstep(db, cardId, substepId, positionOfPlacement(db, cardId, substepId, placement));
+        moveSubstep(
+          db,
+          cardId,
+          substepId,
+          positionOfPlacement(db, cardId, substepId, placement),
+          authorOfReach(reach),
+        );
       });
       return ok(viewOf(db, reach, cardId));
     },
@@ -109,7 +114,7 @@ export const substepRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
-      deleteSubstep(db, cardId, numberParam(params, 1));
+      deleteSubstep(db, cardId, numberParam(params, 1), authorOfReach(reach));
       return ok(viewOf(db, reach, cardId));
     },
   },
@@ -120,7 +125,7 @@ export const substepRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
-      restoreSubstep(db, cardId, numberParam(params, 1));
+      restoreSubstep(db, cardId, numberParam(params, 1), authorOfReach(reach));
       return ok(viewOf(db, reach, cardId));
     },
   },

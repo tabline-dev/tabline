@@ -20,7 +20,7 @@ import {
   requireSomeChange,
 } from './fields.ts';
 import { HttpError } from './http-json.ts';
-import { cardViewWithinReach, type Reach } from './reach.ts';
+import { authorOfReach, cardViewWithinReach, type Reach } from './reach.ts';
 import { created, ok, type Route, type RouteContext } from './routes.ts';
 import { tellSessionWorkingListChanged } from './working-list-notice.ts';
 
@@ -53,7 +53,7 @@ export const planListRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
-      addPlanList(db, cardId, requiredText(body, 'name'));
+      addPlanList(db, cardId, requiredText(body, 'name'), authorOfReach(reach));
       return created(viewOf(db, reach, cardId));
     },
   },
@@ -72,7 +72,7 @@ export const planListRoutes: readonly Route[] = [
       requireWorkingTrue(working);
       const previous = getPlanList(db, cardId, workingListIdOf(db, cardId));
       inTransaction(db, () => {
-        if (name !== undefined) renamePlanList(db, cardId, listId, name);
+        if (name !== undefined) renamePlanList(db, cardId, listId, name, authorOfReach(reach));
         if (working === true) setWorkingList(db, cardId, listId);
       });
       if (previous.id !== workingListIdOf(db, cardId)) {
@@ -103,7 +103,7 @@ export const planListRoutes: readonly Route[] = [
       const listId = numberParam(params, 1);
       const deletion = query.get('withSteps') === '1' ? 'with-steps' : 'only-if-empty';
       const wasWorking = workingListIdOf(db, cardId) === listId;
-      deletePlanList(db, cardId, listId, deletion);
+      deletePlanList(db, cardId, listId, deletion, authorOfReach(reach));
       if (wasWorking) await tellSessionWorkingListChanged(senderOf(context), cardId, null);
       return ok(viewOf(db, reach, cardId));
     },

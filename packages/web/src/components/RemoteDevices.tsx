@@ -1,6 +1,6 @@
 import type { ListedDevice } from '@tracker/core/types';
 import { useCallback, useEffect, useState } from 'react';
-import { listDevices, revokeDevice } from '../api/client.ts';
+import { listDevices, renameDevice, revokeDevice } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { dateTime, timeSince } from '../time.ts';
 import { permissionSummaryOf } from '../workbench/device-access.ts';
@@ -9,6 +9,7 @@ import { useUserHome } from '../workbench/use-user-home.ts';
 import { DeviceLinkDialog } from './DeviceLinkDialog.tsx';
 import { useNow } from './DevicePairing.tsx';
 import { type DeviceDialogMode, DevicePermissionsDialog } from './DevicePermissionsDialog.tsx';
+import { EditableText } from './EditableText.tsx';
 import { RemoteBlock, remoteBlockIcons } from './RemoteTab.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
@@ -75,6 +76,7 @@ function DeviceRow({
   onRevoke,
   onEditPermissions,
   onNewLink,
+  onRename,
   pending,
 }: {
   readonly device: ListedDevice;
@@ -83,13 +85,19 @@ function DeviceRow({
   readonly onRevoke: () => void;
   readonly onEditPermissions: () => void;
   readonly onNewLink: () => void;
+  readonly onRename: (name: string) => void;
   readonly pending: boolean;
 }) {
   const state = deviceStateOf(device, now);
   const status = deviceStatusOf(state);
   return (
     <li className="settings-device">
-      <span className="settings-device-name">{device.name}</span>
+      <EditableText
+        className="settings-device-name"
+        value={device.name}
+        label={`name of ${device.name}`}
+        onSave={onRename}
+      />
       <StatusIndicator tone={status.tone} label={status.label} />
       <span className="muted">{`Paired ${dateTime(device.pairedAt)}`}</span>
       <span className="muted">{deviceFactOf(device, state, now)}</span>
@@ -171,6 +179,11 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
               }}
               onNewLink={() => {
                 setLinkFor(device);
+              }}
+              onRename={(name) => {
+                perform(async () => {
+                  replace(await renameDevice(device.id, name));
+                });
               }}
               onRevoke={() => {
                 perform(async () => {

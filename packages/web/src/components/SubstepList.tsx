@@ -5,12 +5,13 @@ import {
   substepNumber,
 } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { authorName } from '../authors.ts';
+import { type AuthorNames, authorName, useAuthors } from '../authors.ts';
 import { requestIdFor, type SentDraft } from '../compose-request.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { useRowDrag } from '../workbench/use-row-drag.ts';
+import { DeviceSignature } from './DeviceSignature.tsx';
 import { EditableText } from './EditableText.tsx';
 import { linkedText } from './ReferenceText.tsx';
 
@@ -114,10 +115,10 @@ function NewSubstepField({
   );
 }
 
-function signatureOf(substep: Substep): string | undefined {
+function signatureOf(substep: Substep, authors: AuthorNames): string | undefined {
   return substep.doneBy === null || substep.doneAt === null
     ? undefined
-    : `${authorName(substep.doneBy)}, ${clockTime(substep.doneAt)}`;
+    : `${authorName(substep.doneBy, authors)}, ${clockTime(substep.doneAt)}`;
 }
 
 export interface SubstepListProps {
@@ -140,6 +141,7 @@ export function SubstepList({
   onCloseAdding,
 }: SubstepListProps) {
   const list = useRef<HTMLOListElement>(null);
+  const authors = useAuthors();
   const { substeps } = step;
   const { draggedId, markedGap, press, rowHandlers } = useRowDrag({
     rows: substeps,
@@ -173,7 +175,7 @@ export function SubstepList({
                 key={substep.id}
                 data-substep-id={substep.id}
                 className={`substep${substep.done ? ' substep-done' : ''}${draggedId === substep.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === substeps.length - 1 ? ' step-gap-after' : ''}`}
-                title={signatureOf(substep)}
+                title={signatureOf(substep, authors)}
                 aria-keyshortcuts="Alt+Shift+ArrowUp Alt+Shift+ArrowDown"
                 onPointerDown={(event) => {
                   if (event.button !== primaryButton || !(event.target instanceof Element)) return;
@@ -215,6 +217,7 @@ export function SubstepList({
                       actions.onRename(substep.id, text);
                     }}
                   />
+                  <DeviceSignature signed={substep} />
                 </div>
                 {toolsShown && (
                   <button

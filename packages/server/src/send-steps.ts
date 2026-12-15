@@ -130,6 +130,7 @@ async function sendChosenSteps(
   cardId: number,
   itemIds: readonly number[],
   listId: number | undefined,
+  by: string,
 ): Promise<SentSteps> {
   const steps = chosenSteps(sender.db, cardId, itemIds, listId);
   if (steps.length === 0) throw new HttpError(409, 'The card has no open steps to send');
@@ -141,6 +142,7 @@ async function sendChosenSteps(
     sender.db,
     cardId,
     steps.map((step) => step.id),
+    by,
   );
   return { queued: session.state === 'working' };
 }
@@ -149,12 +151,14 @@ export async function sendStepsToSession(
   sender: StepSender,
   cardId: number,
   itemIds: readonly number[],
-  listId?: number,
+  listId: number | undefined,
+  by: string,
 ): Promise<SentSteps> {
   const session = currentSessionOfCard(sender.db, cardId);
-  if (session === undefined) return await sendChosenSteps(sender, session, cardId, itemIds, listId);
+  if (session === undefined)
+    return await sendChosenSteps(sender, session, cardId, itemIds, listId, by);
   return await sender.sends.hold(session.id, () =>
-    sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds, listId),
+    sendChosenSteps(sender, currentSessionOfCard(sender.db, cardId), cardId, itemIds, listId, by),
   );
 }
 

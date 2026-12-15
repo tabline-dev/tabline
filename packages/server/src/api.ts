@@ -2,6 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import {
   addNote,
   addPlanItem,
+  type CardChanges,
+  type CardEventAction,
   type CardView,
   createCard,
   createCardForSession,
@@ -12,6 +14,7 @@ import {
   getCard,
   getCardView,
   getProject,
+  getSession,
   type ItemPlacement,
   inTransaction,
   isTourSession,
@@ -25,6 +28,7 @@ import {
   placeOfItem,
   planItemOfRequest,
   positionBeside,
+  recordCardEvent,
   restoreNote,
   restorePlanItem,
   SessionAlreadyHasCard,
@@ -35,10 +39,10 @@ import {
   setStepStatus,
   tourDemoOf,
   updateCard,
-  userAuthor,
 } from '@tracker/core';
 import { accountRoutes } from './account-api.ts';
 import { attachmentIdsOf, attachmentRoutes, noteBodyOf, stepTextOf } from './attachment-api.ts';
+import { cardHistoryRoutes } from './card-history-api.ts';
 import { clientErrorRoutes } from './client-error-log.ts';
 import {
   absolutePath,
@@ -71,6 +75,7 @@ import { planListRoutes } from './plan-list-api.ts';
 import { proxyRoutes } from './proxy-api.ts';
 import { questionRoutes } from './question-api.ts';
 import {
+  authorOfReach,
   cardSummaryWithinReach,
   cardViewWithinReach,
   notForThisDevice,
@@ -84,7 +89,7 @@ import {
 import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
 import { releaseRoutes } from './release-api.ts';
 import { remoteRoutes } from './remote-api.ts';
-import { created, ok, type Route, type RouteResult } from './routes.ts';
+import { created, ok, type Route, type RouteContext, type RouteResult } from './routes.ts';
 import { askSessionToRefreshPlan, sendStepsToSession } from './send-steps.ts';
 import { resumeWithinAllowance, startWithinAllowance } from './session-allowance.ts';
 import { endSessionFromBoard } from './session-end.ts';
@@ -136,6 +141,7 @@ export const apiRoutes: readonly Route[] = [
   ...tourRoutes,
   ...planListRoutes,
   ...substepRoutes,
+  ...cardHistoryRoutes,
   ...clientErrorRoutes,
   {
     method: 'GET',
@@ -200,7 +206,7 @@ export const apiRoutes: readonly Route[] = [
         pauseAtPercent: optionalPauseThreshold(body, 'pauseAtPercent'),
       };
       requireSomeChange(changes);
-      updateCard(db, cardId, withoutUndefined(changes));
+      updateCardRecorded(db, cardId, withoutUndefined(changes), authorOfReach(reach));
       return ok(viewOf(db, reach, cardId));
     },
   },
@@ -230,7 +236,7 @@ export const apiRoutes: readonly Route[] = [
       inTransaction(db, () => {
         if (requestId !== null && planItemOfRequest(db, cardId, requestId) !== null) return;
         const text = stepTextOf(db, cardId, body, attachmentIds);
-        addPlanItem(db, cardId, text, userAuthor, {
+        addPlanItem(db, cardId, text, authorOfReach(reach), {
           attachmentIds,
           requestId,
           ...(listId === undefined ? {} : { listId }),
@@ -256,9 +262,11 @@ export const apiRoutes: readonly Route[] = [
       }
       inTransaction(db, () => {
         const { listId, position } = placeOfItem(db, cardId, itemId);
-        if (text !== undefined) editPlanItem(db, cardId, position, text, userAuthor, listId);
-        if (done !== undefined) setPlanItemDone(db, cardId, position, done, userAuthor, listId);
-        if (status !== undefined) setStepStatus(db, cardId, itemId, status, userAuthor);
+        if (text !== undefined)
+          editPlanItem(db, cardId, position, text, authorOfReach(reach), listId);
+        if (done !== undefined)
+          setPlanItemDone(db, cardId, position, done, authorOfReach(reach), listId);
+        if (status !== undefined) setStepStatus(db, cardId, itemId, status, authorOfReach(reach));
       });
       return ok(viewOf(db, reach, cardId));
     },
@@ -275,7 +283,7 @@ export const apiRoutes: readonly Route[] = [
       inTransaction(db, () => {
         const to = positionOfPlacement(db, cardId, itemId, placement);
         const { listId, position } = placeOfItem(db, cardId, itemId);
-        movePlanItem(db, cardId, position, to, listId);
+        movePlanItem(db, cardId, position, to, listId, authorOfReach(reach));
       });
       return ok(viewOf(db, reach, cardId));
     },
@@ -287,7 +295,13 @@ export const apiRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params, body }) => {
       const cardId = numberParam(params, 0);
-      moveStepToList(db, cardId, numberParam(params, 1), requiredPositiveInteger(body, 'listId'));
+      moveStepToList(
+        db,
+        cardId,
+        numberParam(params, 1),
+        requiredPositiveInteger(body, 'listId'),
+        authorOfReach(reach),
+      );
       return ok(viewOf(db, reach, cardId));
     },
   },
@@ -302,6 +316,7 @@ export const apiRoutes: readonly Route[] = [
         { db, env, processes, sends },
         cardId,
         numberParam(params, 1),
+        authorOfReach(reach),
       );
       return ok({ ...viewOf(db, reach, cardId), sessionNotice });
     },
@@ -313,7 +328,7 @@ export const apiRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
-      restorePlanItem(db, cardId, numberParam(params, 1));
+      restorePlanItem(db, cardId, numberParam(params, 1), authorOfReach(reach));
       return ok(viewOf(db, reach, cardId));
     },
   },
@@ -322,13 +337,14 @@ export const apiRoutes: readonly Route[] = [
     pattern: cardRoute(`/items/${id}/question`),
     changesData: false,
     access: ofCardWrite,
-    handle: async ({ db, env, processes, sends, params, body }) =>
+    handle: async ({ db, reach, env, processes, sends, params, body }) =>
       ok(
         await askAboutStep(
           { db, env, processes, sends },
           numberParam(params, 0),
           numberParam(params, 1),
           requiredText(body, 'question'),
+          authorOfReach(reach),
         ),
       ),
   },
@@ -337,13 +353,14 @@ export const apiRoutes: readonly Route[] = [
     pattern: cardRoute('/send'),
     changesData: true,
     access: ofCardWrite,
-    handle: async ({ db, env, processes, sends, params, body }) =>
+    handle: async ({ db, reach, env, processes, sends, params, body }) =>
       ok(
         await sendStepsToSession(
           { db, env, processes, sends },
           numberParam(params, 0),
           optionalIdList(body, 'itemIds') ?? [],
           optionalPositiveInteger(body, 'listId'),
+          authorOfReach(reach),
         ),
       ),
   },
@@ -367,7 +384,14 @@ export const apiRoutes: readonly Route[] = [
       const requestId = optionalRequestId(body, 'requestId') ?? null;
       inTransaction(db, () => {
         if (requestId !== null && noteOfRequest(db, cardId, requestId) !== null) return;
-        addNote(db, cardId, userAuthor, noteBodyOf(body, attachmentIds), attachmentIds, requestId);
+        addNote(
+          db,
+          cardId,
+          authorOfReach(reach),
+          noteBodyOf(body, attachmentIds),
+          attachmentIds,
+          requestId,
+        );
       });
       return created(viewOf(db, reach, cardId));
     },
@@ -379,7 +403,7 @@ export const apiRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
-      deleteNote(db, cardId, numberParam(params, 1));
+      deleteNote(db, cardId, numberParam(params, 1), authorOfReach(reach));
       return ok(viewOf(db, reach, cardId));
     },
   },
@@ -390,7 +414,7 @@ export const apiRoutes: readonly Route[] = [
     access: ofCardWrite,
     handle: ({ db, reach, params }) => {
       const cardId = numberParam(params, 0);
-      restoreNote(db, cardId, numberParam(params, 1));
+      restoreNote(db, cardId, numberParam(params, 1), authorOfReach(reach));
       return ok(viewOf(db, reach, cardId));
     },
   },
@@ -407,8 +431,8 @@ export const apiRoutes: readonly Route[] = [
     pattern: cardRoute('/sessions'),
     changesData: true,
     access: ofCardWrite,
-    handle: (context) => {
-      const { db, params, body } = context;
+    handle: async (context) => {
+      const { db, params, body, reach } = context;
       const resume = optionalSessionId(body, 'resume') ?? null;
       const claudeArgs = optionalClaudeArgs(body, 'claudeArgs');
       if (resume !== null && claudeArgs !== undefined) {
@@ -434,15 +458,28 @@ export const apiRoutes: readonly Route[] = [
       if (tourDemo?.cardId === cardId && (resume === null || isTourSession(db, resume))) {
         return startTourSession(context, tourDemo);
       }
+      const started = (result: RouteResult) => {
+        recordCardEvent(db, cardId, {
+          by: authorOfReach(reach),
+          action: resume === null ? 'started' : 'resumed',
+          subject: 'session',
+          text: resume ?? '',
+        });
+        return result;
+      };
       if (resume === null) {
-        return startWithinAllowance(context, cardId, project.path, () =>
-          startCardSession(context, cardId, project.path, claudeArgs ?? [], profileId),
+        return started(
+          await startWithinAllowance(context, cardId, project.path, () =>
+            startCardSession(context, cardId, project.path, claudeArgs ?? [], profileId),
+          ),
         );
       }
       if (!sessionsOfCard(db, cardId).some((session) => session.id === resume)) {
         throw new SessionNotOnCard(resume, cardId);
       }
-      return resumeWithinAllowance(context, resume, () => resumeSession(context, resume, cardId));
+      return started(
+        await resumeWithinAllowance(context, resume, () => resumeSession(context, resume, cardId)),
+      );
     },
   },
   {
@@ -486,14 +523,24 @@ export const apiRoutes: readonly Route[] = [
     pattern: /^\/api\/sessions\/([^/]+)\/pause$/,
     changesData: true,
     access: ofSession,
-    handle: (context) => pauseSessionByHand(context, sessionIdParam(context.params, 0, 'session')),
+    handle: async (context) =>
+      recordedOnCard(
+        context,
+        'paused',
+        await pauseSessionByHand(context, sessionIdParam(context.params, 0, 'session')),
+      ),
   },
   {
     method: 'POST',
     pattern: /^\/api\/sessions\/([^/]+)\/unpause$/,
     changesData: true,
     access: ofSession,
-    handle: (context) => resumePausedSession(context, sessionIdParam(context.params, 0, 'session')),
+    handle: async (context) =>
+      recordedOnCard(
+        context,
+        'resumed',
+        await resumePausedSession(context, sessionIdParam(context.params, 0, 'session')),
+      ),
   },
   {
     method: 'GET',
@@ -573,7 +620,12 @@ export const apiRoutes: readonly Route[] = [
     pattern: /^\/api\/sessions\/([^/]+)\/end$/,
     changesData: true,
     access: ofSession,
-    handle: (context) => endSessionFromBoard(context, sessionIdParam(context.params, 0, 'session')),
+    handle: async (context) =>
+      recordedOnCard(
+        context,
+        'ended',
+        await endSessionFromBoard(context, sessionIdParam(context.params, 0, 'session')),
+      ),
   },
   {
     method: 'POST',
@@ -584,6 +636,49 @@ export const apiRoutes: readonly Route[] = [
       continueSessionProcess(context, sessionIdParam(context.params, 0, 'session')),
   },
 ];
+
+function recordedOnCard(
+  { db, params, reach }: RouteContext,
+  action: CardEventAction,
+  result: RouteResult,
+): RouteResult {
+  const { id: sessionId, cardId } = getSession(db, sessionIdParam(params, 0, 'session'));
+  if (cardId !== null) {
+    const by = authorOfReach(reach);
+    recordCardEvent(db, cardId, { by, action, subject: 'session', text: sessionId });
+  }
+  return result;
+}
+
+function updateCardRecorded(
+  db: DatabaseSync,
+  cardId: number,
+  changes: CardChanges,
+  by: string,
+): void {
+  inTransaction(db, () => {
+    const before = getCard(db, cardId);
+    const after = updateCard(db, cardId, changes);
+    if (after.title !== before.title) {
+      recordCardEvent(db, cardId, {
+        by,
+        action: 'edited',
+        subject: 'card',
+        text: after.title,
+        before: before.title,
+      });
+    }
+    if (after.status !== before.status) {
+      recordCardEvent(db, cardId, {
+        by,
+        action: 'moved',
+        subject: 'card',
+        text: after.status,
+        before: before.status,
+      });
+    }
+  });
+}
 
 function viewOf(db: DatabaseSync, reach: Reach, cardId: number): CardView {
   return cardViewWithinReach(reach, getCardView(db, cardId));

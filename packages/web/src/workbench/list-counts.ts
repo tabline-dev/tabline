@@ -1,5 +1,5 @@
 import type { StepQueueMark } from '@tracker/core/step-status';
-import { type PlanItem, userAuthor } from '@tracker/core/types';
+import type { PlanItem } from '@tracker/core/types';
 import { createStoredSetting } from './stored-setting.ts';
 
 export interface ListCounts {
@@ -55,11 +55,11 @@ export function listsSeenAfter(
   return Object.fromEntries([...kept, ...changes].slice(-rememberedLists));
 }
 
-function isUnseen(step: PlanItem, seenAt: string | undefined): boolean {
+function isUnseen(step: PlanItem, seenAt: string | undefined, viewer: string): boolean {
   return (
     seenAt !== undefined &&
     step.done &&
-    step.doneBy !== userAuthor &&
+    step.doneBy !== viewer &&
     step.doneAt !== null &&
     step.doneAt > seenAt
   );
@@ -70,6 +70,7 @@ export function listCountsOf(
   items: readonly PlanItem[],
   queueMarks: ReadonlyMap<number, StepQueueMark>,
   seen: ListsSeen,
+  viewer: string,
 ): ListCounts {
   const steps = items.filter((step) => step.listId === listId);
   const waitsInQueue = (step: PlanItem) => {
@@ -81,6 +82,6 @@ export function listCountsOf(
       (step) => !step.done && step.startedAt !== null && step.pausedAt === null,
     ).length,
     queued: steps.filter(waitsInQueue).length,
-    doneUnseen: steps.filter((step) => isUnseen(step, seen[String(listId)])).length,
+    doneUnseen: steps.filter((step) => isUnseen(step, seen[String(listId)], viewer)).length,
   };
 }

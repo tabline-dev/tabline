@@ -31,6 +31,7 @@ import {
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { useLive } from '../api/use-live.ts';
+import { AuthorsContext, authorsOfCard } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { terminalActionOf } from '../terminal-action.ts';
 import { cardStatusLabels } from '../workbench/card-status.ts';
@@ -47,6 +48,7 @@ import { paneLayoutSetting, stepOrderSetting } from '../workbench/settings.ts';
 import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { CardHistory } from './CardHistory.tsx';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { EditableText } from './EditableText.tsx';
@@ -628,8 +630,12 @@ export function CardEditor({
     otherLists: lists.filter((list) => list.id !== listId),
     selectionScope: `${String(cardId)}:${String(listId)}`,
   });
+  const authors = authorsOfCard(view.value);
   const listCounts = new Map(
-    lists.map((list) => [list.id, listCountsOf(list.id, items, queueMarks, listsSeen)]),
+    lists.map((list) => [
+      list.id,
+      listCountsOf(list.id, items, queueMarks, listsSeen, authors.viewer),
+    ]),
   );
   const planListMenu = (
     <PlanListMenu
@@ -657,161 +663,169 @@ export function CardEditor({
     />
   );
   return (
-    <div className="card-editor">
-      {!phone && (
-        <header className="card-editor-header">
-          {origin}
-          {titleHeading}
-          {statusChoice}
-        </header>
-      )}
-      <CardPanes
-        ref={panes}
-        cardId={card.id}
-        sessionIcon={sessionIcon}
-        phoneHeading={
-          <h2
-            className="card-editor-heading"
-            data-tour="session-switch"
-            tabIndex={-1}
-            ref={heading}
-            aria-label={card.title}
-          >
-            <SessionSwitchButton
-              ref={sessionSwitch}
-              title={card.title}
-              group={group}
-              icon={sessionIcon}
-              onOpen={onOpenSessions}
-            />
-          </h2>
-        }
-        phonePlanHeading={
-          <span className="phone-plan-heading">
-            {editableTitle}
+    <AuthorsContext value={authors}>
+      <div className="card-editor">
+        {!phone && (
+          <header className="card-editor-header">
+            {origin}
+            {titleHeading}
             {statusChoice}
-          </span>
-        }
-        planTools={
-          <>
-            {planListMenu}
-            <StepOrderToggle />
-            <RefreshStepsButton
-              refreshable={sendable}
-              unrefreshableReason={unsendableReason}
-              onRefresh={refresh}
-            />
-            {hasOpenSteps && (
-              <SendOpenStepsButton
-                sendable={sendable}
-                unsendableReason={unsendableReason}
-                onSend={() => {
-                  send([]);
+          </header>
+        )}
+        <CardPanes
+          ref={panes}
+          cardId={card.id}
+          sessionIcon={sessionIcon}
+          phoneHeading={
+            <div className="phone-card-heading">
+              <h2
+                className="card-editor-heading"
+                data-tour="session-switch"
+                tabIndex={-1}
+                ref={heading}
+                aria-label={card.title}
+              >
+                <SessionSwitchButton
+                  ref={sessionSwitch}
+                  title={card.title}
+                  group={group}
+                  icon={sessionIcon}
+                  onOpen={onOpenSessions}
+                />
+              </h2>
+              <span className="phone-card-status">
+                <span aria-hidden="true">{cardStatusLabels[card.status]}</span>
+                {statusChoice}
+              </span>
+            </div>
+          }
+          phonePlanHeading={<span className="phone-plan-heading">{editableTitle}</span>}
+          planTools={
+            <>
+              {planListMenu}
+              <StepOrderToggle />
+              <RefreshStepsButton
+                refreshable={sendable}
+                unrefreshableReason={unsendableReason}
+                onRefresh={refresh}
+              />
+              {hasOpenSteps && (
+                <SendOpenStepsButton
+                  sendable={sendable}
+                  unsendableReason={unsendableReason}
+                  onSend={() => {
+                    send([]);
+                  }}
+                />
+              )}
+              <span role="status" className="send-status">
+                {sendStatus?.text ?? ''}
+              </span>
+            </>
+          }
+          cardPane={
+            <div className="card-pane">
+              {error !== null && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              <MarkListsSeen
+                lists={lists}
+                shownListIds={shownLists.map((list) => list.id)}
+                items={items}
+                visible={visible}
+              />
+              {showsAllLists && workingList !== undefined ? (
+                <>
+                  <ComposeField
+                    ref={newStepField}
+                    label="New step"
+                    placeholder={`Add a step to ${workingList.name}`}
+                    submitLabel="Add step"
+                    tourTarget="add-step"
+                    cleanText={singleLine}
+                    onAdd={addStepTo(workingList.id)}
+                    onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
+                  />
+                  {lists.map((list) => (
+                    <section
+                      key={list.id}
+                      className="plan-section"
+                      aria-label={`List ${list.name}`}
+                    >
+                      <h3 className="plan-section-heading">
+                        <button
+                          type="button"
+                          className="plan-section-name"
+                          title={`Show only ${list.name}`}
+                          onClick={() => {
+                            setChosenListId(list.id);
+                          }}
+                        >
+                          {list.working && <WorkingMark />}
+                          {list.name}
+                        </button>
+                        <ListIndicators counts={listCounts.get(list.id) ?? noListCounts} />
+                      </h3>
+                      {items.some((item) => item.listId === list.id) ? (
+                        <PlanChecklist
+                          {...checklistProps}
+                          {...checklistPropsOf(list.id)}
+                          offersNewStep={false}
+                        />
+                      ) : (
+                        <p className="muted">No steps.</p>
+                      )}
+                    </section>
+                  ))}
+                </>
+              ) : (
+                <PlanChecklist {...checklistProps} {...checklistPropsOf(shownListId)} />
+              )}
+              <SessionHistory sessions={sessions} />
+              <CardHistory view={view.value} viewer={authors.viewer} />
+              {undoToastIn('card')}
+            </div>
+          }
+          notesPane={
+            <div className="notes-pane">
+              <NotesFeed
+                notes={notes}
+                links={links}
+                highlight={highlightOf(followed, 'note', null)}
+                onAdd={(body, attachmentIds, requestId) =>
+                  performAndWait(() => addNote(cardId, body, attachmentIds, requestId))
+                }
+                onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
+                onDelete={(noteId, returnFocus) => {
+                  deleteThenOfferUndo(
+                    'notes',
+                    () => 'Note deleted',
+                    () => deleteNote(cardId, noteId),
+                    () => restoreNote(cardId, noteId),
+                    returnFocus,
+                  );
                 }}
               />
-            )}
-            <span role="status" className="send-status">
-              {sendStatus?.text ?? ''}
-            </span>
-          </>
-        }
-        cardPane={
-          <div className="card-pane">
-            {error !== null && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-            <MarkListsSeen
-              lists={lists}
-              shownListIds={shownLists.map((list) => list.id)}
-              items={items}
-              visible={visible}
+              {undoToastIn('notes')}
+            </div>
+          }
+          filesTools={<AllFilesToggle />}
+          filesPane={<FilesPane cardId={cardId} labelsSessions={sessions.length > 1} />}
+          terminalPane={(shown) => (
+            <TerminalPane
+              cardId={cardId}
+              sessions={sessions}
+              takeFocus={focusOnLoad && terminalCanTakeFocus}
+              visible={visible && shown}
+              openedByUser={openedByUser}
+              references={links}
             />
-            {showsAllLists && workingList !== undefined ? (
-              <>
-                <ComposeField
-                  ref={newStepField}
-                  label="New step"
-                  placeholder={`Add a step to ${workingList.name}`}
-                  submitLabel="Add step"
-                  tourTarget="add-step"
-                  cleanText={singleLine}
-                  onAdd={addStepTo(workingList.id)}
-                  onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
-                />
-                {lists.map((list) => (
-                  <section key={list.id} className="plan-section" aria-label={`List ${list.name}`}>
-                    <h3 className="plan-section-heading">
-                      <button
-                        type="button"
-                        className="plan-section-name"
-                        title={`Show only ${list.name}`}
-                        onClick={() => {
-                          setChosenListId(list.id);
-                        }}
-                      >
-                        {list.working && <WorkingMark />}
-                        {list.name}
-                      </button>
-                      <ListIndicators counts={listCounts.get(list.id) ?? noListCounts} />
-                    </h3>
-                    {items.some((item) => item.listId === list.id) ? (
-                      <PlanChecklist
-                        {...checklistProps}
-                        {...checklistPropsOf(list.id)}
-                        offersNewStep={false}
-                      />
-                    ) : (
-                      <p className="muted">No steps.</p>
-                    )}
-                  </section>
-                ))}
-              </>
-            ) : (
-              <PlanChecklist {...checklistProps} {...checklistPropsOf(shownListId)} />
-            )}
-            <SessionHistory sessions={sessions} />
-            {undoToastIn('card')}
-          </div>
-        }
-        notesPane={
-          <div className="notes-pane">
-            <NotesFeed
-              notes={notes}
-              links={links}
-              highlight={highlightOf(followed, 'note', null)}
-              onAdd={(body, attachmentIds, requestId) =>
-                performAndWait(() => addNote(cardId, body, attachmentIds, requestId))
-              }
-              onUpload={(file, onProgress) => uploadAttachment(cardId, file, onProgress)}
-              onDelete={(noteId, returnFocus) => {
-                deleteThenOfferUndo(
-                  'notes',
-                  () => 'Note deleted',
-                  () => deleteNote(cardId, noteId),
-                  () => restoreNote(cardId, noteId),
-                  returnFocus,
-                );
-              }}
-            />
-            {undoToastIn('notes')}
-          </div>
-        }
-        filesTools={<AllFilesToggle />}
-        filesPane={<FilesPane cardId={cardId} labelsSessions={sessions.length > 1} />}
-        terminalPane={(shown) => (
-          <TerminalPane
-            cardId={cardId}
-            sessions={sessions}
-            takeFocus={focusOnLoad && terminalCanTakeFocus}
-            visible={visible && shown}
-            openedByUser={openedByUser}
-            references={links}
-          />
-        )}
-      />
-      {questionForm}
-    </div>
+          )}
+        />
+        {questionForm}
+      </div>
+    </AuthorsContext>
   );
 }

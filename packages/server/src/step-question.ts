@@ -1,4 +1,4 @@
-import { listPlanItems, type PlanItem, PlanItemNotFound } from '@tracker/core';
+import { listPlanItems, type PlanItem, PlanItemNotFound, recordCardEvent } from '@tracker/core';
 import { HttpError } from './http-json.ts';
 import {
   currentSessionOfCard,
@@ -26,6 +26,7 @@ async function pasteQuestion(
   cardId: number,
   itemId: number,
   question: string,
+  by: string,
 ): Promise<SentSteps> {
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
@@ -46,6 +47,14 @@ async function pasteQuestion(
     pane.paneId,
     stepQuestionMessage(cardId, step, question, listName),
   );
+  recordCardEvent(sender.db, cardId, {
+    by,
+    action: 'asked',
+    subject: 'step',
+    text: question,
+    place: String(step.position),
+    list: listName,
+  });
   return { queued: session.state === 'working' };
 }
 
@@ -54,9 +63,12 @@ export async function askAboutStep(
   cardId: number,
   itemId: number,
   question: string,
+  by: string,
 ): Promise<SentSteps> {
   stepOf(sender, cardId, itemId);
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
-  return await sender.sends.hold(session.id, () => pasteQuestion(sender, cardId, itemId, question));
+  return await sender.sends.hold(session.id, () =>
+    pasteQuestion(sender, cardId, itemId, question, by),
+  );
 }

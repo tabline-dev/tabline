@@ -1,7 +1,7 @@
 import { type Note, numberNotes } from '@tracker/core/types';
 import { useRef } from 'react';
 import type { UploadFile } from '../attachment-uploads.ts';
-import { authorName } from '../authors.ts';
+import { authorName, useAuthors } from '../authors.ts';
 import { dateTime } from '../time.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import {
@@ -39,6 +39,7 @@ export function NotesFeed({
   const list = useRef<HTMLUListElement>(null);
   const noteField = useRef<HTMLTextAreaElement>(null);
   const touch = useTouchLayout();
+  const authors = useAuthors();
   const { revealedId, reveal } = useRevealedRow('data-note-id');
   const numbered = numberNotes(notes);
   const idOfNumber = (number: number) => numbered.find((entry) => entry.number === number)?.note.id;
@@ -85,7 +86,7 @@ export function NotesFeed({
             >
               <div className="note-header">
                 <span>
-                  <span className="note-meta">{`${authorName(note.author)} · ${dateTime(note.createdAt)}`}</span>
+                  <span className="note-meta">{`${authorName(note.author, authors)} · ${dateTime(note.createdAt)}`}</span>
                   <span className="note-number">{`#${String(number)}`}</span>
                 </span>
                 {(!touch || revealedId === note.id) && (

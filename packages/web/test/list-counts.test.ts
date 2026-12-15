@@ -42,13 +42,17 @@ describe('the counts of a list', () => {
       [3, { kind: 'queued', place: 1 }],
       [4, { kind: 'not-taken' }],
     ]);
-    expect(listCountsOf(1, steps, marks, {})).toEqual({ inProgress: 1, queued: 1, doneUnseen: 0 });
+    expect(listCountsOf(1, steps, marks, {}, 'user')).toEqual({
+      inProgress: 1,
+      queued: 1,
+      doneUnseen: 0,
+    });
   });
 
   it('count the steps a session did since the list was seen, not those the user did', () => {
     const steps = [step(1, doneAt('t1')), step(2, doneAt('t3')), step(3, doneAt('t3', 'user'))];
     const unseen = (seen: Record<string, string>) =>
-      listCountsOf(1, steps, new Map(), seen).doneUnseen;
+      listCountsOf(1, steps, new Map(), seen, 'user').doneUnseen;
     expect(unseen({ 1: 't2' })).toBe(1);
     expect(unseen({ 1: '' })).toBe(2);
     expect(unseen({})).toBe(0);

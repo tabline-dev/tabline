@@ -23,6 +23,10 @@ The other lists are yours; a single step from any of them can still be sent with
 
 When a session asks you something with Claude Code's question dialog, the question opens at the bottom of its card, under the panes, with its Answer button always in sight. It waits there for up to 12 hours; "Answer in the terminal" hands it to the terminal instead.
 
+## Who did what
+
+What a paired device adds, edits or checks carries that device's name, such as "added by Anna's Pixel"; on the device itself it reads as yours. Rename a device by clicking its name in Remote, and its earlier signatures follow. History, under the Plan pane's Sessions, lists who added, edited, checked, moved, deleted or restored steps, sub-steps, lists and notes, sent steps to the session, and started or stopped it. Deleted steps stay readable there. It starts with the version that brought it, so older changes are not listed.
+
 ## Sub-steps
 
 A step can have sub-steps, one level deep, numbered after it: 3.1, 3.2. The branch icon on a step's row opens a field under it: Enter adds a sub-step and keeps the field open, Escape closes it. Sub-steps are checked, reworded, dragged and deleted like steps, but are not sent, paused or given files on their own; a step goes to the session with its sub-steps, and the session checks each one as it goes. The count on the step's row (`1/3`) folds and unfolds them. A step is checked separately from its sub-steps: one checked early keeps the rest open, folded, with the count in the waiting colour. From the command line: `trk plan add "<text>" --under 3`, `trk plan check 3.1`, and `uncheck`, `edit`, `remove` and `move 3.2 3.1` with the same numbers.

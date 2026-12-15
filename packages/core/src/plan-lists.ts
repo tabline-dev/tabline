@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { recordCardEvent } from './card-history.ts';
 import { touchCard } from './cards.ts';
 import * as column from './columns.ts';
 import {
@@ -10,7 +11,7 @@ import {
   PlanListNotFound,
 } from './errors.ts';
 import { inTransaction } from './transaction.ts';
-import { type PlanList, planListNameLimit } from './types.ts';
+import { type PlanList, planListNameLimit, userAuthor } from './types.ts';
 
 export type ListDeletion = 'only-if-empty' | 'with-steps';
 
@@ -62,7 +63,12 @@ function checkedName(db: DatabaseSync, cardId: number, name: string, listId: num
   return trimmed;
 }
 
-export function addPlanList(db: DatabaseSync, cardId: number, name: string): PlanList {
+export function addPlanList(
+  db: DatabaseSync,
+  cardId: number,
+  name: string,
+  by: string = userAuthor,
+): PlanList {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = db
@@ -72,10 +78,12 @@ export function addPlanList(db: DatabaseSync, cardId: number, name: string): Pla
          RETURNING *`,
       )
       .get(cardId, checkedName(db, cardId, name, null));
-    return toPlanList(
+    const list = toPlanList(
       column.requireRow(row, () => new TypeError('Plan list insert returned no row')),
       workingListIdOf(db, cardId),
     );
+    recordCardEvent(db, cardId, { by, action: 'added', subject: 'list', text: list.name });
+    return list;
   });
 }
 
@@ -84,15 +92,26 @@ export function renamePlanList(
   cardId: number,
   listId: number,
   name: string,
+  by: string = userAuthor,
 ): PlanList {
   return inTransaction(db, () => {
-    getPlanList(db, cardId, listId);
+    const before = getPlanList(db, cardId, listId).name;
     touchCard(db, cardId);
     db.prepare('UPDATE plan_list SET name = ? WHERE id = ?').run(
       checkedName(db, cardId, name, listId),
       listId,
     );
-    return getPlanList(db, cardId, listId);
+    const renamed = getPlanList(db, cardId, listId);
+    if (renamed.name !== before) {
+      recordCardEvent(db, cardId, {
+        by,
+        action: 'edited',
+        subject: 'list',
+        text: renamed.name,
+        before,
+      });
+    }
+    return renamed;
   });
 }
 
@@ -141,6 +160,7 @@ export function deletePlanList(
   cardId: number,
   listId: number,
   deletion: ListDeletion,
+  by: string = userAuthor,
 ): void {
   inTransaction(db, () => {
     const list = getPlanList(db, cardId, listId);
@@ -154,6 +174,13 @@ export function deletePlanList(
       throw new PlanListNotEmpty(cardId, list.name, stepCount);
     }
     touchCard(db, cardId);
+    recordCardEvent(db, cardId, {
+      by,
+      action: 'deleted',
+      subject: 'list',
+      text: list.name,
+      ...(stepCount === 0 ? {} : { before: String(stepCount) }),
+    });
     db.prepare('DELETE FROM plan_item WHERE list_id = ?').run(listId);
     db.prepare('DELETE FROM plan_list WHERE id = ?').run(listId);
     const left = lists.filter((other) => other.id !== listId);

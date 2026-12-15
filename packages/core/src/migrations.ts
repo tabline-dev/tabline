@@ -432,6 +432,21 @@ const migrations: readonly string[] = [
   );
   CREATE INDEX substep_by_step ON substep (plan_item_id, position);
   `,
+  `
+  CREATE TABLE card_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    at TEXT NOT NULL DEFAULT (${nowSql}),
+    by TEXT NOT NULL,
+    action TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    text TEXT NOT NULL,
+    place TEXT,
+    list TEXT,
+    before TEXT
+  );
+  CREATE INDEX card_event_by_card ON card_event (card_id, id);
+  `,
 ];
 
 export const schemaVersion = migrations.length;

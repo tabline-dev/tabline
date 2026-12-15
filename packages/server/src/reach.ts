@@ -4,6 +4,7 @@ import {
   AttachmentNotPending,
   CardNotFound,
   type DeviceReach,
+  deviceAuthor,
   devicePermissionsOf,
   folderContains,
   fullAccess,
@@ -16,6 +17,7 @@ import {
   SessionFileNotFound,
   SessionNotFound,
   sessionCreatedByDevice,
+  userAuthor,
 } from '@tracker/core';
 import type {
   CardSummary,
@@ -56,6 +58,14 @@ export const cannotStartSessions = 'This device cannot start sessions';
 export const cardShared =
   'Another session works on this card, so this device may only read it until that session ends';
 export const notItsSession = 'This device may change that only on the sessions it started';
+
+export function authorOfReach(reach: Reach): string {
+  return reach.deviceId === null ? userAuthor : deviceAuthor(reach.deviceId);
+}
+
+function signedView(reach: Reach, view: CardView): CardView {
+  return reach.deviceId === null ? view : { ...view, viewedBy: authorOfReach(reach) };
+}
 
 export function reachOfRequester(db: DatabaseSync, requester: Requester): Reach {
   if (requester.kind !== 'remote' || requester.deviceId === null) return everything;
@@ -164,14 +174,14 @@ export function requireAttachmentsWithinReach(
 }
 
 export function cardViewWithinReach(reach: Reach, view: CardView): CardView {
-  if (reach.kind === 'everything') return view;
+  if (reach.kind === 'everything') return signedView(reach, view);
   const question =
     view.question !== null && reach.sessionIds.has(view.question.sessionId) ? view.question : null;
   const liveSessionOutOfReach = view.sessions.some(
     (session) => session.state !== 'ended' && !reach.sessionIds.has(session.id),
   );
   return {
-    ...view,
+    ...signedView(reach, view),
     sessions: view.sessions.filter((session) => reach.sessionIds.has(session.id)),
     question,
     ...(liveSessionOutOfReach ? { liveSessionOutOfReach: true } : {}),

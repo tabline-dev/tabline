@@ -106,6 +106,13 @@ export const remoteRoutes: readonly Route[] = [
   },
   {
     method: 'PUT',
+    pattern: /^\/api\/remote\/devices\/(\d+)\/name$/,
+    changesData: true,
+    access: 'board-machine',
+    handle: ({ devices, params, body }) => ok(devices.rename(Number(params[0]), body['name'])),
+  },
+  {
+    method: 'PUT',
     pattern: /^\/api\/remote\/devices\/(\d+)\/permissions$/,
     changesData: true,
     access: 'board-machine',

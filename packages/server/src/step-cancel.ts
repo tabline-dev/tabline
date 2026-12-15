@@ -41,8 +41,9 @@ export async function deleteStepTellingSession(
   sender: StepSender,
   cardId: number,
   itemId: number,
+  by: string,
 ): Promise<SessionNotice> {
-  const step = deletePlanItem(sender.db, cardId, itemId);
+  const step = deletePlanItem(sender.db, cardId, itemId, by);
   if (!isInProgress(step)) return 'none';
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) return 'none';

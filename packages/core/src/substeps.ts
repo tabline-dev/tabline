@@ -1,11 +1,29 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { listNameAmongSeveral, type NewCardEvent, recordCardEvent } from './card-history.ts';
 import { touchCard } from './cards.ts';
 import * as column from './columns.ts';
 import { PlanItemNotFound, SubstepNotFound } from './errors.ts';
 import { workingListIdOf } from './plan-lists.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
-import type { PlanItem, Substep } from './types.ts';
+import { type Substep, substepNumber, userAuthor } from './types.ts';
+
+function recorded(
+  db: DatabaseSync,
+  cardId: number,
+  substep: Substep,
+  event: Pick<NewCardEvent, 'by' | 'action' | 'before'>,
+): Substep {
+  const step = requireShownStep(db, cardId, substep.stepId);
+  recordCardEvent(db, cardId, {
+    ...event,
+    subject: 'substep',
+    text: substep.text,
+    place: substepNumber(step, substep),
+    list: listNameAmongSeveral(db, step.listId),
+  });
+  return substep;
+}
 
 export function substepsOf(db: DatabaseSync, stepId: number): Substep[] {
   return db
@@ -62,9 +80,10 @@ export function addSubstep(
          VALUES (?, ?, ?, ?, ?) RETURNING *`,
       )
       .get(stepId, substepsOf(db, stepId).length + 1, text, by, requestId);
-    return toSubstep(
+    const substep = toSubstep(
       column.requireRow(added, () => new TypeError('Sub-step insert returned no row')),
     );
+    return recorded(db, cardId, substep, { by, action: 'added' });
   });
 }
 
@@ -82,7 +101,10 @@ export function setSubstepDone(
     db.prepare(
       `UPDATE substep SET done_at = ${done ? nowSql : 'NULL'}, done_by = ? WHERE id = ?`,
     ).run(done ? by : null, substepId);
-    return shownSubstep(db, cardId, substepId);
+    return recorded(db, cardId, shownSubstep(db, cardId, substepId), {
+      by,
+      action: done ? 'checked' : 'unchecked',
+    });
   });
 }
 
@@ -94,12 +116,14 @@ export function editSubstep(
   by: string,
 ): Substep {
   return inTransaction(db, () => {
-    shownSubstep(db, cardId, substepId);
+    const before = shownSubstep(db, cardId, substepId).text;
     touchCard(db, cardId);
     db.prepare(
       `UPDATE substep SET text = ?, edited_at = ${nowSql}, edited_by = ? WHERE id = ?`,
     ).run(text, by, substepId);
-    return shownSubstep(db, cardId, substepId);
+    const edited = shownSubstep(db, cardId, substepId);
+    if (before === text) return edited;
+    return recorded(db, cardId, edited, { by, action: 'edited', before });
   });
 }
 
@@ -108,9 +132,10 @@ export function moveSubstep(
   cardId: number,
   substepId: number,
   to: number,
+  by: string = userAuthor,
 ): Substep {
   return inTransaction(db, () => {
-    const { stepId } = shownSubstep(db, cardId, substepId);
+    const { stepId, position: from } = shownSubstep(db, cardId, substepId);
     const others = substepsOf(db, stepId).filter((substep) => substep.id !== substepId);
     if (to < 1 || to > others.length + 1) {
       const step = requireShownStep(db, cardId, stepId);
@@ -118,7 +143,10 @@ export function moveSubstep(
     }
     touchCard(db, cardId);
     renumber(db, others.map((substep) => substep.id).toSpliced(to - 1, 0, substepId));
-    return shownSubstep(db, cardId, substepId);
+    const moved = shownSubstep(db, cardId, substepId);
+    if (from === to) return moved;
+    const before = substepNumber(requireShownStep(db, cardId, stepId), { position: from });
+    return recorded(db, cardId, moved, { by, action: 'moved', before });
   });
 }
 
@@ -139,7 +167,12 @@ export function substepPositionBeside(
   return moved.position < wanted ? wanted - 1 : wanted;
 }
 
-export function deleteSubstep(db: DatabaseSync, cardId: number, substepId: number): Substep {
+export function deleteSubstep(
+  db: DatabaseSync,
+  cardId: number,
+  substepId: number,
+  by: string = userAuthor,
+): Substep {
   return inTransaction(db, () => {
     const substep = shownSubstep(db, cardId, substepId);
     touchCard(db, cardId);
@@ -148,11 +181,16 @@ export function deleteSubstep(db: DatabaseSync, cardId: number, substepId: numbe
       db,
       substepsOf(db, substep.stepId).map((left) => left.id),
     );
-    return substep;
+    return recorded(db, cardId, substep, { by, action: 'deleted' });
   });
 }
 
-export function restoreSubstep(db: DatabaseSync, cardId: number, substepId: number): Substep {
+export function restoreSubstep(
+  db: DatabaseSync,
+  cardId: number,
+  substepId: number,
+  by: string = userAuthor,
+): Substep {
   return inTransaction(db, () => {
     const row = substepRow(db, cardId, substepId);
     if (column.nullableText(row, 'deleted_at') === null) return toSubstep(row);
@@ -161,20 +199,23 @@ export function restoreSubstep(db: DatabaseSync, cardId: number, substepId: numb
     const shownIds = substepsOf(db, stepId).map((substep) => substep.id);
     db.prepare('UPDATE substep SET deleted_at = NULL WHERE id = ?').run(substepId);
     renumber(db, shownIds.toSpliced(position - 1, 0, substepId));
-    return shownSubstep(db, cardId, substepId);
+    return recorded(db, cardId, shownSubstep(db, cardId, substepId), { by, action: 'restored' });
   });
 }
 
-function requireShownStep(
-  db: DatabaseSync,
-  cardId: number,
-  stepId: number,
-): Pick<PlanItem, 'position'> {
+interface StepPlace {
+  readonly listId: number;
+  readonly position: number;
+}
+
+function requireShownStep(db: DatabaseSync, cardId: number, stepId: number): StepPlace {
   const row = db
-    .prepare('SELECT position FROM plan_item WHERE card_id = ? AND id = ? AND deleted_at IS NULL')
+    .prepare(
+      'SELECT list_id, position FROM plan_item WHERE card_id = ? AND id = ? AND deleted_at IS NULL',
+    )
     .get(cardId, stepId);
   const step = column.requireRow(row, () => new PlanItemNotFound(cardId, stepId, 'id'));
-  return { position: column.integer(step, 'position') };
+  return { listId: column.integer(step, 'list_id'), position: column.integer(step, 'position') };
 }
 
 function substepRow(db: DatabaseSync, cardId: number, substepId: number): column.Row {

@@ -6,10 +6,10 @@ import {
 } from '@tracker/core/step-status';
 import {
   type ItemPlacement,
+  isSessionAuthor,
   type PlanItem,
   type PlanList,
   type Session,
-  userAuthor,
 } from '@tracker/core/types';
 import {
   type KeyboardEvent,
@@ -22,7 +22,7 @@ import {
   useState,
 } from 'react';
 import type { UploadFile } from '../attachment-uploads.ts';
-import { authorName } from '../authors.ts';
+import { authorName, useAuthors } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime, dateTime, momentText, timeSinceOrDate } from '../time.ts';
 import { type DoneHighlights, doneHighlights } from '../workbench/done-highlights.ts';
@@ -41,6 +41,7 @@ import { useTouchLayout } from '../workbench/use-screen.ts';
 import { useStepSelection } from '../workbench/use-step-selection.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
+import { DeviceSignature } from './DeviceSignature.tsx';
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
@@ -295,7 +296,7 @@ function PauseStepButton({
 }
 
 function SessionRewordMark({ item }: { readonly item: PlanItem }) {
-  if (item.editedBy === null || item.editedBy === userAuthor || item.editedAt === null) {
+  if (item.editedBy === null || !isSessionAuthor(item.editedBy) || item.editedAt === null) {
     return null;
   }
   const description = `Reworded by the session ${momentText(item.editedAt, new Date())}`;
@@ -377,6 +378,7 @@ export function PlanChecklist({
     setAnnouncement(`Step moved to ${String(neighbour.position)} of ${String(items.length)}`);
   };
   const touch = useTouchLayout();
+  const authors = useAuthors();
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
   const [addingUnderId, setAddingUnderId] = useState<number | null>(null);
@@ -530,7 +532,7 @@ export function PlanChecklist({
               className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${draggedId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === shown.length - 1 ? ' step-gap-after' : ''}${selected ? ' step-selected' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
-                  ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
+                  ? `${authorName(item.doneBy, authors)}, ${clockTime(item.doneAt)}`
                   : undefined
               }
               onPointerDown={(event) => {
@@ -609,6 +611,7 @@ export function PlanChecklist({
                     onRename(item.id, text);
                   }}
                 />
+                <DeviceSignature signed={item} />
               </div>
               <SessionRewordMark item={item} />
               {!touch && tools}

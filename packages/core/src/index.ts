@@ -26,8 +26,17 @@ export {
   saveTelegramBotProfile,
   telegramBotProfile,
 } from './bot-profile.ts';
+export {
+  type CardHistoryFilter,
+  cardEventPage,
+  cardHistory,
+  deviceNamesOnCard,
+  type NewCardEvent,
+  recordCardEvent,
+} from './card-history.ts';
 export { type CardFilter, getCardView, listCardSummaries } from './card-view.ts';
 export {
+  type CardChanges,
   cardExists,
   createCard,
   deleteEmptyCard,
@@ -63,6 +72,7 @@ export {
   type DeviceInput,
   listDevices,
   markDeviceSeen,
+  renameDevice,
   replaceDeviceToken,
   revokeDevice,
   signOutDevice,

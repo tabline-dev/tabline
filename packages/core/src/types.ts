@@ -46,6 +46,54 @@ export const cardCreators = ['user', 'agent'] as const;
 export type CardCreator = (typeof cardCreators)[number];
 
 export const userAuthor = 'user';
+export const deviceAuthorPrefix = 'device:';
+
+export function deviceAuthor(deviceId: number): string {
+  return `${deviceAuthorPrefix}${String(deviceId)}`;
+}
+
+export function isSessionAuthor(author: string): boolean {
+  return author !== userAuthor && !author.startsWith(deviceAuthorPrefix);
+}
+
+export const cardEventActions = [
+  'added',
+  'edited',
+  'checked',
+  'unchecked',
+  'moved',
+  'deleted',
+  'restored',
+  'started',
+  'paused',
+  'resumed',
+  'returned',
+  'sent',
+  'asked',
+  'ended',
+] as const;
+export type CardEventAction = (typeof cardEventActions)[number];
+
+export const cardEventSubjects = ['card', 'list', 'step', 'substep', 'note', 'session'] as const;
+export type CardEventSubject = (typeof cardEventSubjects)[number];
+
+export interface CardEvent {
+  readonly id: number;
+  readonly at: string;
+  readonly by: string;
+  readonly action: CardEventAction;
+  readonly subject: CardEventSubject;
+  readonly text: string;
+  readonly place: string | null;
+  readonly list: string | null;
+  readonly before: string | null;
+}
+
+export interface CardHistoryPage {
+  readonly events: readonly CardEvent[];
+  readonly hasOlder: boolean;
+  readonly deviceNames: Readonly<Record<string, string>>;
+}
 
 export type ItemPlacement =
   | { readonly to: number; readonly before?: never; readonly after?: never }
@@ -225,7 +273,10 @@ export interface PlanItem {
   readonly attachments: readonly Attachment[];
 }
 
-export function substepNumber(step: Pick<PlanItem, 'position'>, substep: Substep): string {
+export function substepNumber(
+  step: Pick<PlanItem, 'position'>,
+  substep: Pick<Substep, 'position'>,
+): string {
   return `${String(step.position)}.${String(substep.position)}`;
 }
 
@@ -428,6 +479,8 @@ export interface CardView {
   readonly sessions: readonly Session[];
   readonly question: SessionQuestion | null;
   readonly liveSessionOutOfReach?: true;
+  readonly deviceNames?: Readonly<Record<string, string>>;
+  readonly viewedBy?: string;
 }
 
 export interface DoneStep {

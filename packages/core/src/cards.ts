@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { recordCardEvent } from './card-history.ts';
 import * as column from './columns.ts';
 import { recordCardCreatedByDevice } from './device-permissions.ts';
 import { CardNotEmpty, CardNotFound } from './errors.ts';
@@ -10,6 +11,8 @@ import {
   type CardStatus,
   cardCreators,
   cardStatuses,
+  deviceAuthor,
+  userAuthor,
 } from './types.ts';
 
 export interface NewCard {
@@ -19,6 +22,11 @@ export interface NewCard {
   readonly createdBy: CardCreator;
   readonly items?: readonly string[];
   readonly createdByDevice?: number;
+  readonly author?: string;
+}
+
+function authorOfDevice(deviceId: number | undefined): string {
+  return deviceId === undefined ? userAuthor : deviceAuthor(deviceId);
 }
 
 export function createCard(db: DatabaseSync, input: NewCard): Card {
@@ -35,6 +43,7 @@ export function createCard(db: DatabaseSync, input: NewCard): Card {
     if (input.createdByDevice !== undefined) {
       recordCardCreatedByDevice(db, cardId, input.createdByDevice);
     }
+    const author = input.author ?? authorOfDevice(input.createdByDevice);
     const listId = column.integer(
       column.requireRow(
         db
@@ -48,10 +57,16 @@ export function createCard(db: DatabaseSync, input: NewCard): Card {
     );
     db.prepare('UPDATE card SET working_list_id = ? WHERE id = ?').run(listId, cardId);
     const insertItem = db.prepare(
-      'INSERT INTO plan_item (card_id, list_id, position, text) VALUES (?, ?, ?, ?)',
+      'INSERT INTO plan_item (card_id, list_id, position, text, added_by) VALUES (?, ?, ?, ?, ?)',
     );
     (input.items ?? []).forEach((itemText, index) => {
-      insertItem.run(cardId, listId, index + 1, itemText);
+      insertItem.run(cardId, listId, index + 1, itemText, author);
+    });
+    recordCardEvent(db, cardId, {
+      by: author,
+      action: 'added',
+      subject: 'card',
+      text: input.title,
     });
     return getCard(db, cardId);
   });

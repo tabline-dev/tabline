@@ -8,7 +8,6 @@ import {
   getCard,
   pendingAttachmentsOf,
   recordPendingAttachment,
-  userAuthor,
 } from '@tracker/core';
 import {
   contentDisposition,
@@ -19,6 +18,7 @@ import {
 } from './attachment-files.ts';
 import { numberParam, optionalIdList, optionalText, requiredText } from './fields.ts';
 import { HttpError, type JsonObject } from './http-json.ts';
+import { authorOfReach } from './reach.ts';
 import { created, type Route, type RouteContext, type RouteResult } from './routes.ts';
 
 export const attachmentPolicy = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'";
@@ -42,7 +42,7 @@ export const attachmentRoutes: readonly Route[] = [
 ];
 
 async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
-  const { db, params, query, request } = context;
+  const { db, reach, params, query, request } = context;
   const cardId = numberParam(params, 0);
   getCard(db, cardId);
   if (mediaTypeOf(request.headers['content-type']) !== 'application/octet-stream') {
@@ -59,7 +59,7 @@ async function receiveAttachment(context: RouteContext): Promise<RouteResult> {
         mime: mimeOfUpload(image, query.get('type')),
         size: stored.size,
         storedName: stored.storedName,
-        createdBy: userAuthor,
+        createdBy: authorOfReach(reach),
       }),
     );
   } catch (error) {

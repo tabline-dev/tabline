@@ -9,6 +9,7 @@ import {
   isTracked,
   listDevices,
   markDeviceSeen,
+  renameDevice,
   replaceDeviceToken,
   revokeDevice,
   setDevicePermissions,
@@ -61,6 +62,7 @@ export interface DeviceAccess {
   readonly list: () => ListedDevice[];
   readonly revoke: (deviceId: number) => void;
   readonly signOut: (deviceId: number) => void;
+  readonly rename: (deviceId: number, name: unknown) => ListedDevice;
   readonly setPermissions: (deviceId: number, permissions: DevicePermissions) => ListedDevice;
   readonly holdSocket: (deviceId: number, socket: Duplex, isAllowed: () => boolean) => void;
 }
@@ -132,6 +134,11 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
     for (const { socket } of held ?? []) socket.destroy();
   };
 
+  const listedDevice = (deviceId: number): ListedDevice => {
+    const device = list().find((listed) => listed.id === deviceId);
+    if (device === undefined) throw new DeviceNotFound(deviceId);
+    return device;
+  };
   const list = (): ListedDevice[] =>
     listDevices(db).map((device) => ({ ...device, linkExpiresAt: linkExpiryOf(device.id) }));
 
@@ -207,15 +214,17 @@ export function createDeviceAccess(options: DeviceAccessOptions): DeviceAccess {
       signOutDevice(db, deviceId);
       closeSockets(deviceId);
     },
+    rename: (deviceId, name) => {
+      renameDevice(db, deviceId, deviceNameOf(name));
+      return listedDevice(deviceId);
+    },
     setPermissions: (deviceId, permissions) => {
       setDevicePermissions(db, deviceId, permissions);
       options.beforeSocketCheck?.(deviceId);
       for (const held of sockets.get(deviceId) ?? []) {
         if (!held.isAllowed()) held.socket.destroy();
       }
-      const device = list().find((listed) => listed.id === deviceId);
-      if (device === undefined) throw new TypeError('A device with permissions was not listed');
-      return device;
+      return listedDevice(deviceId);
     },
     holdSocket: (deviceId, socket, isAllowed) => {
       const held = sockets.get(deviceId) ?? new Set<HeldSocket>();

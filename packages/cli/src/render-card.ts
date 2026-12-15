@@ -2,6 +2,7 @@ import {
   type Attachment,
   attachmentLine,
   type CardView,
+  isSessionAuthor,
   type Note,
   numberNotes,
   type PlanItem,
@@ -37,7 +38,7 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
           '',
           notes.length < view.notes.length ? 'Recent notes:' : 'Notes:',
           ...notes.flatMap(({ note, number }) => [
-            formatNote(note, number),
+            formatNote(note, number, view.deviceNames),
             ...attachmentLines(note.attachments, '  '),
           ]),
         ]),
@@ -102,9 +103,15 @@ function attachmentLines(attachments: readonly Attachment[], indent: string): st
   return attachments.map((attachment) => `${indent}${attachmentLine(attachment)}`);
 }
 
-function formatNote(note: Note, number: number): string {
+function noteAuthor(author: string, deviceNames: CardView['deviceNames']): string {
+  if (author === userAuthor) return 'you';
+  if (isSessionAuthor(author)) return `session ${author.slice(0, 8)}`;
+  return deviceNames?.[author] ?? 'a removed device';
+}
+
+function formatNote(note: Note, number: number, deviceNames: CardView['deviceNames']): string {
   const when = note.createdAt.slice(0, 16).replace('T', ' ');
-  const who = note.author === userAuthor ? 'you' : `session ${note.author.slice(0, 8)}`;
+  const who = noteAuthor(note.author, deviceNames);
   return `- note ${String(number)}, ${when} UTC, ${who}: ${note.body}`;
 }
 

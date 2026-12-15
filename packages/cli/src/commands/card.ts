@@ -15,7 +15,7 @@ import {
   setCardStatus,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
-import { type Context, requireSessionId, resolveCardId } from '../context.ts';
+import { authorOf, type Context, requireSessionId, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
 import { renderCard } from '../render-card.ts';
 
@@ -102,6 +102,7 @@ function newCard(args: readonly string[], context: Context): number {
       description: values.description ?? '',
       createdBy: session === null ? 'user' : 'agent',
       items: values.item ?? [],
+      author: authorOf(context),
     });
     if (session !== null) bindByAgent(context.db, session.id, created.id);
     return created;

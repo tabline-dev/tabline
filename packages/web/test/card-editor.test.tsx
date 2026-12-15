@@ -176,6 +176,7 @@ describe('CardEditor', () => {
       startedAt: '2026-12-04T09:00:00.000Z',
       pausedAt: null,
       substeps: [],
+      addedBy: 'user',
       editedAt: null,
       editedBy: null,
       attachments: [],
@@ -333,13 +334,15 @@ describe('CardEditor', () => {
       expect(await sessionsButton('Card one, backlog')).toBeDefined();
     });
 
-    it('keeps no second row and no header, with the status in the Plan pane title bar', async () => {
+    it('keeps no header, with the status under the session name and not beside the list menu', async () => {
       emulateScreenWidth(390);
       renderEditor();
       await heading();
       expect(document.querySelector('.pane-details-row')).toBeNull();
       expect(document.querySelector('.card-editor-header')).toBeNull();
-      expect(within(planTitleBar()).getByRole('combobox', { name: 'Status' })).toBeDefined();
+      expect(within(planTitleBar()).queryByRole('combobox')).toBeNull();
+      const status = within(titleLine()).getByRole('combobox', { name: 'Status' });
+      expect(status.closest('.phone-card-heading')?.textContent).toContain('Card one');
       expect(
         within(planTitleBar()).getByRole('button', { name: 'Order steps by state' }),
       ).toBeDefined();
@@ -479,6 +482,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -514,6 +518,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -544,6 +549,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
           startedAt: '2026-11-27T10:01:00.000Z',
           pausedAt: null,
@@ -575,6 +581,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
           startedAt: '2026-11-27T10:01:00.000Z',
           pausedAt: null,
@@ -757,6 +764,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
         {
@@ -772,6 +780,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -830,6 +839,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -882,6 +892,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -912,6 +923,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -943,6 +955,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -973,6 +986,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -999,6 +1013,7 @@ describe('CardEditor', () => {
           editedAt: null,
           editedBy: null,
           substeps: [],
+          addedBy: 'user',
           attachments: [],
         },
       ] as never[],
@@ -1233,6 +1248,7 @@ describe('CardEditor', () => {
       editedAt: null,
       editedBy: null,
       substeps: [],
+      addedBy: 'user',
       attachments: [],
     });
     const twoSteps = [openStep(7, 1, 'Patch'), openStep(8, 2, 'Test')] as never[];

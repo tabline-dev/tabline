@@ -67,6 +67,13 @@ export function markDeviceSeen(db: DatabaseSync, deviceId: number): void {
   db.prepare(`UPDATE device SET last_seen_at = ${nowSql} WHERE id = ?`).run(deviceId);
 }
 
+export function renameDevice(db: DatabaseSync, deviceId: number, name: string): void {
+  const { changes } = db
+    .prepare('UPDATE device SET name = ? WHERE id = ? AND revoked_at IS NULL')
+    .run(name, deviceId);
+  if (Number(changes) === 0) throw new DeviceNotFound(deviceId);
+}
+
 export function revokeDevice(db: DatabaseSync, deviceId: number): void {
   const { changes } = db
     .prepare(`UPDATE device SET revoked_at = ${nowSql} WHERE id = ? AND revoked_at IS NULL`)

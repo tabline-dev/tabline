@@ -7,6 +7,7 @@ import type {
   BotMenuCommand,
   BotProfileQueue,
   CardFileEntry,
+  CardHistoryPage,
   CardStatus,
   CardSummary,
   CardView,
@@ -532,6 +533,11 @@ export function getCard(cardId: number): Promise<CardView> {
   return request('GET', cardPath(cardId)) as Promise<CardView>;
 }
 
+export function getCardHistory(cardId: number, olderThan?: number): Promise<CardHistoryPage> {
+  const query = olderThan === undefined ? '' : `?olderThan=${String(olderThan)}`;
+  return request('GET', `${cardPath(cardId)}/history${query}`) as Promise<CardHistoryPage>;
+}
+
 export function updateCard(cardId: number, changes: CardChanges): Promise<CardView> {
   return request('PATCH', cardPath(cardId), changes) as Promise<CardView>;
 }
@@ -1006,6 +1012,12 @@ export function startDeviceLink(deviceId: number): Promise<PairingLink> {
 
 export async function signOutThisDevice(): Promise<void> {
   await request('POST', '/api/remote/sign-out', {});
+}
+
+export function renameDevice(deviceId: number, name: string): Promise<ListedDevice> {
+  return request('PUT', `/api/remote/devices/${String(deviceId)}/name`, {
+    name,
+  }) as Promise<ListedDevice>;
 }
 
 export function saveDevicePermissions(

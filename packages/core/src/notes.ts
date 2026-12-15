@@ -1,11 +1,17 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { attachmentsOf, attachPendingFiles } from './attachments.ts';
+import { recordCardEvent } from './card-history.ts';
 import { getCard, touchCard } from './cards.ts';
 import * as column from './columns.ts';
 import { NoteNotFound } from './errors.ts';
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
-import type { Note } from './types.ts';
+import { type CardEventAction, type Note, userAuthor } from './types.ts';
+
+function recorded(db: DatabaseSync, note: Note, by: string, action: CardEventAction): Note {
+  recordCardEvent(db, note.cardId, { by, action, subject: 'note', text: note.body });
+  return note;
+}
 
 export function addNote(
   db: DatabaseSync,
@@ -26,7 +32,7 @@ export function addNote(
       () => new TypeError('Note insert returned no row'),
     );
     attachPendingFiles(db, cardId, { kind: 'note', id: column.integer(row, 'id') }, attachmentIds);
-    return toNote(db, row);
+    return recorded(db, toNote(db, row), author, 'added');
   });
 }
 
@@ -45,7 +51,12 @@ export function listNotes(db: DatabaseSync, cardId: number): Note[] {
     .map((row) => toNote(db, row));
 }
 
-export function deleteNote(db: DatabaseSync, cardId: number, noteId: number): Note {
+export function deleteNote(
+  db: DatabaseSync,
+  cardId: number,
+  noteId: number,
+  by: string = userAuthor,
+): Note {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = db
@@ -53,23 +64,30 @@ export function deleteNote(db: DatabaseSync, cardId: number, noteId: number): No
         `UPDATE note SET deleted_at = ${nowSql} WHERE card_id = ? AND id = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(cardId, noteId);
-    return toNote(
+    const note = toNote(
       db,
       column.requireRow(row, () => new NoteNotFound(cardId, noteId)),
     );
+    return recorded(db, note, by, 'deleted');
   });
 }
 
-export function restoreNote(db: DatabaseSync, cardId: number, noteId: number): Note {
+export function restoreNote(
+  db: DatabaseSync,
+  cardId: number,
+  noteId: number,
+  by: string = userAuthor,
+): Note {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = db
       .prepare('UPDATE note SET deleted_at = NULL WHERE card_id = ? AND id = ? RETURNING *')
       .get(cardId, noteId);
-    return toNote(
+    const note = toNote(
       db,
       column.requireRow(row, () => new NoteNotFound(cardId, noteId)),
     );
+    return recorded(db, note, by, 'restored');
   });
 }
 

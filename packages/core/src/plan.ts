@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { attachmentsOf, attachPendingFiles } from './attachments.ts';
+import { listNameAmongSeveral, type NewCardEvent, recordCardEvent } from './card-history.ts';
 import { getCard, touchCard } from './cards.ts';
 import * as column from './columns.ts';
 import { DoneStepNotPausable, PlanItemAlreadyDone, PlanItemNotFound } from './errors.ts';
@@ -28,6 +29,29 @@ export function stepsOfList(db: DatabaseSync, cardId: number, listId: number): P
     .prepare('SELECT * FROM plan_item WHERE list_id = ? AND deleted_at IS NULL ORDER BY position')
     .all(listId)
     .map((row) => toPlanItem(db, row));
+}
+
+function recordStepEvent(
+  db: DatabaseSync,
+  step: PlanItem,
+  event: Pick<NewCardEvent, 'by' | 'action' | 'before'>,
+): void {
+  recordCardEvent(db, step.cardId, {
+    ...event,
+    subject: 'step',
+    text: step.text,
+    place: String(step.position),
+    list: listNameAmongSeveral(db, step.listId),
+  });
+}
+
+function recorded(
+  db: DatabaseSync,
+  step: PlanItem,
+  event: Pick<NewCardEvent, 'by' | 'action' | 'before'>,
+): PlanItem {
+  recordStepEvent(db, step, event);
+  return step;
 }
 
 export interface StepPlace {
@@ -104,7 +128,7 @@ export function addPlanItem(
       { kind: 'plan-item', id: column.integer(added, 'id') },
       options.attachmentIds ?? [],
     );
-    return toPlanItem(db, added);
+    return recorded(db, toPlanItem(db, added), { by: addedBy, action: 'added' });
   });
 }
 
@@ -129,6 +153,7 @@ export function setPlanItemDone(
 ): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
+    const wasDone = isDoneAt(db, cardId, listId, position);
     const row = done
       ? db
           .prepare(
@@ -140,11 +165,22 @@ export function setPlanItemDone(
             'UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *',
           )
           .get(cardId, listId, position);
-    return toPlanItem(
+    const step = toPlanItem(
       db,
       column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
     );
+    if (done !== wasDone) recordStepEvent(db, step, { by, action: done ? 'checked' : 'unchecked' });
+    return step;
   });
+}
+
+function isDoneAt(db: DatabaseSync, cardId: number, listId: number, position: number): boolean {
+  const done = db
+    .prepare(
+      'SELECT 1 FROM plan_item WHERE card_id = ? AND list_id = ? AND position = ? AND done = 1 AND deleted_at IS NULL',
+    )
+    .get(cardId, listId, position);
+  return done !== undefined;
 }
 
 export type StartedSteps = 'only-this' | 'alongside-others';
@@ -155,14 +191,10 @@ export function startPlanItem(
   position: number,
   started: StartedSteps = 'only-this',
   listId: number = workingListIdOf(db, cardId),
+  by: string = userAuthor,
 ): PlanItem {
   return inTransaction(db, () => {
-    const done = db
-      .prepare(
-        'SELECT 1 FROM plan_item WHERE card_id = ? AND list_id = ? AND position = ? AND done = 1 AND deleted_at IS NULL',
-      )
-      .get(cardId, listId, position);
-    if (done !== undefined) throw new PlanItemAlreadyDone(cardId, position);
+    if (isDoneAt(db, cardId, listId, position)) throw new PlanItemAlreadyDone(cardId, position);
     touchCard(db, cardId);
     if (started === 'only-this') {
       db.prepare('UPDATE plan_item SET started_at = NULL WHERE card_id = ?').run(cardId);
@@ -172,12 +204,19 @@ export function startPlanItem(
         `UPDATE plan_item SET started_at = ${nowSql}, taken_at = ${nowSql}, paused_at = NULL WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(cardId, listId, position);
-    return toPlanItem(
+    const step = toPlanItem(
       db,
       column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
     );
+    return recorded(db, step, { by, action: 'started' });
   });
 }
+
+const openStatusActions = {
+  waiting: 'returned',
+  'in-progress': 'started',
+  paused: 'paused',
+} as const;
 
 const openStatusChanges: Readonly<Record<Exclude<SettableStepStatus, 'done'>, string>> = {
   waiting: `started_at = NULL, paused_at = NULL,
@@ -201,19 +240,26 @@ export function setStepStatus(
       throw new DoneStepNotPausable(cardId, position);
     }
     touchCard(db, cardId);
+    const wasDone = isDoneAt(db, cardId, listId, position);
     db.prepare(
       `UPDATE plan_item SET done = 0, done_at = NULL, done_by = NULL, ${openStatusChanges[status]} WHERE id = ?`,
     ).run(itemId);
-    return toPlanItem(db, itemRow(db, cardId, itemId));
+    const action = wasDone && status === 'waiting' ? 'unchecked' : openStatusActions[status];
+    return recorded(db, toPlanItem(db, itemRow(db, cardId, itemId)), { by, action });
   });
 }
 
-export function resumeStep(db: DatabaseSync, cardId: number, itemId: number): PlanItem {
+export function resumeStep(
+  db: DatabaseSync,
+  cardId: number,
+  itemId: number,
+  by: string = userAuthor,
+): PlanItem {
   return inTransaction(db, () => {
     itemRow(db, cardId, itemId);
     touchCard(db, cardId);
     db.prepare('UPDATE plan_item SET paused_at = NULL WHERE id = ?').run(itemId);
-    return toPlanItem(db, itemRow(db, cardId, itemId));
+    return recorded(db, toPlanItem(db, itemRow(db, cardId, itemId)), { by, action: 'resumed' });
   });
 }
 
@@ -248,14 +294,24 @@ export function stepsAwaitingSend(db: DatabaseSync, cardId: number): PlanItem[] 
     .map((row) => toPlanItem(db, row));
 }
 
-export function markStepsSent(db: DatabaseSync, cardId: number, itemIds: readonly number[]): void {
+export function markStepsSent(
+  db: DatabaseSync,
+  cardId: number,
+  itemIds: readonly number[],
+  by: string | null = null,
+): void {
   const markSent = db.prepare(
     `UPDATE plan_item SET awaiting_send = 0,
        sent_at = CASE WHEN started_at IS NULL THEN ${nowSql} ELSE sent_at END
      WHERE card_id = ? AND id = ?`,
   );
   inTransaction(db, () => {
-    for (const itemId of itemIds) markSent.run(cardId, itemId);
+    for (const itemId of itemIds) {
+      markSent.run(cardId, itemId);
+      if (by !== null) {
+        recordStepEvent(db, toPlanItem(db, itemRow(db, cardId, itemId)), { by, action: 'sent' });
+      }
+    }
   });
 }
 
@@ -269,15 +325,20 @@ export function editPlanItem(
 ): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
+    const before = stepsOfList(db, cardId, listId).find((step) => step.position === position)?.text;
     const row = db
       .prepare(
         `UPDATE plan_item SET text = ?, edited_at = ${nowSql}, edited_by = ? WHERE card_id = ? AND list_id = ? AND position = ? AND deleted_at IS NULL RETURNING *`,
       )
       .get(itemText, by, cardId, listId, position);
-    return toPlanItem(
+    const step = toPlanItem(
       db,
       column.requireRow(row, () => new PlanItemNotFound(cardId, position)),
     );
+    if (before !== undefined && before !== itemText) {
+      recordStepEvent(db, step, { by, action: 'edited', before });
+    }
+    return step;
   });
 }
 
@@ -287,6 +348,7 @@ export function movePlanItem(
   from: number,
   to: number,
   listId: number = workingListIdOf(db, cardId),
+  by: string = userAuthor,
 ): PlanItem[] {
   return inTransaction(db, () => {
     touchCard(db, cardId);
@@ -307,11 +369,21 @@ export function movePlanItem(
         'UPDATE plan_item SET position = ? WHERE list_id = ? AND position = 0 AND deleted_at IS NULL',
       ).run(to, listId);
     }
-    return stepsOfList(db, cardId, listId);
+    const steps = stepsOfList(db, cardId, listId);
+    const moved = steps.find((step) => step.position === to);
+    if (from !== to && moved !== undefined) {
+      recordStepEvent(db, moved, { by, action: 'moved', before: String(from) });
+    }
+    return steps;
   });
 }
 
-export function deletePlanItem(db: DatabaseSync, cardId: number, itemId: number): PlanItem {
+export function deletePlanItem(
+  db: DatabaseSync,
+  cardId: number,
+  itemId: number,
+  by: string = userAuthor,
+): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const { listId, position } = placeOfItem(db, cardId, itemId);
@@ -319,14 +391,20 @@ export function deletePlanItem(db: DatabaseSync, cardId: number, itemId: number)
       .prepare(`UPDATE plan_item SET deleted_at = ${nowSql} WHERE id = ? RETURNING *`)
       .get(itemId);
     shiftShownItems(db, listId, -1, position + 1, Number.MAX_SAFE_INTEGER);
-    return toPlanItem(
+    const step = toPlanItem(
       db,
       column.requireRow(row, () => new PlanItemNotFound(cardId, itemId, 'id')),
     );
+    return recorded(db, step, { by, action: 'deleted' });
   });
 }
 
-export function restorePlanItem(db: DatabaseSync, cardId: number, itemId: number): PlanItem {
+export function restorePlanItem(
+  db: DatabaseSync,
+  cardId: number,
+  itemId: number,
+  by: string = userAuthor,
+): PlanItem {
   return inTransaction(db, () => {
     touchCard(db, cardId);
     const row = column.requireRow(
@@ -341,10 +419,11 @@ export function restorePlanItem(db: DatabaseSync, cardId: number, itemId: number
     const restored = db
       .prepare('UPDATE plan_item SET deleted_at = NULL, position = ? WHERE id = ? RETURNING *')
       .get(position, itemId);
-    return toPlanItem(
+    const step = toPlanItem(
       db,
       column.requireRow(restored, () => new PlanItemNotFound(cardId, itemId, 'id')),
     );
+    return recorded(db, step, { by, action: 'restored' });
   });
 }
 
@@ -353,6 +432,7 @@ export function moveStepToList(
   cardId: number,
   itemId: number,
   listId: number,
+  by: string = userAuthor,
 ): PlanItem {
   return inTransaction(db, () => {
     getPlanList(db, cardId, listId);
@@ -368,7 +448,11 @@ export function moveStepToList(
        WHERE id = ?2`,
     ).run(listId, itemId);
     shiftShownItems(db, from.listId, -1, from.position + 1, Number.MAX_SAFE_INTEGER);
-    return toPlanItem(db, itemRow(db, cardId, itemId));
+    return recorded(db, toPlanItem(db, itemRow(db, cardId, itemId)), {
+      by,
+      action: 'moved',
+      before: `${String(from.position)} of list ${getPlanList(db, cardId, from.listId).name}`,
+    });
   });
 }
 

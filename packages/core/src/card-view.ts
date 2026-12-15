@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { deviceNamesOnCard } from './card-history.ts';
 import { getCard, toCard } from './cards.ts';
 import * as column from './columns.ts';
 import { listNotes } from './notes.ts';
@@ -29,6 +30,7 @@ const summarySql = `
 
 export function getCardView(db: DatabaseSync, cardId: number): CardView {
   const card = getCard(db, cardId);
+  const deviceNames = deviceNamesOnCard(db, cardId);
   return {
     card,
     project: getProject(db, card.projectId),
@@ -37,6 +39,7 @@ export function getCardView(db: DatabaseSync, cardId: number): CardView {
     notes: listNotes(db, cardId),
     sessions: sessionsOfCard(db, cardId),
     question: openQuestionOfCard(db, cardId),
+    ...(Object.keys(deviceNames).length === 0 ? {} : { deviceNames }),
   };
 }
 
