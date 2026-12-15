@@ -11,6 +11,7 @@ import {
   setSessionTelegramInstructions,
   type TelegramBot,
   telegramBotOfSession,
+  telegramDeclined,
   telegramInstructionsAtStart,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
@@ -55,6 +56,16 @@ describe('Telegram bots in the session hooks', () => {
     const bot = poolBot(sandbox);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: botEnv(sandbox) });
     expect(botOf(sandbox, 's1')?.id).toBe(bot.id);
+  });
+
+  it('remembers that a session was started without a bot, across /clear too', () => {
+    const sandbox = createSandbox();
+    const env = { TRK_TELEGRAM_DECLINED: '1' };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env });
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's3');
+    const declined = (id: string) => withDatabase(sandbox, (db) => telegramDeclined(db, id));
+    expect(['s1', 's2', 's3'].map(declined)).toEqual([true, true, false]);
   });
 
   it('binds no bot for a Telegram folder outside the tracker home', () => {

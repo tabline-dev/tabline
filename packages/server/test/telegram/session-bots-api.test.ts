@@ -83,7 +83,7 @@ async function boardWithBots(setup: BoardSetup = {}) {
   if (setup.prerequisites !== false) installPrerequisites(configFolder, bunFolder);
   const seen = join(tempFolder('trk-seen-'), 'seen');
   const claude = fakeClaude(
-    `printf '%s\\n%s\\n%s\\n' "$TELEGRAM_STATE_DIR" "$TRK_CLAUDE_ARGS" "$*" > "${seen}"; ${setup.claudeScript ?? 'sleep 30'}`,
+    `printf '%s\\n%s\\n%s\\n%s\\n' "$TELEGRAM_STATE_DIR" "$TRK_CLAUDE_ARGS" "$*" "$TRK_TELEGRAM_DECLINED" > "${seen}"; ${setup.claudeScript ?? 'sleep 30'}`,
   );
   const { env } = privateTmux({
     TRK_CLAUDE: setup.claudeMissing === true ? '/nonexistent/claude' : claude,
@@ -121,9 +121,12 @@ async function boardWithBots(setup: BoardSetup = {}) {
   const card = await server.api('POST', '/api/cards', { projectId, title: 'Fix login' });
   const cardId = (card.body as { card: { id: number } }).card.id;
   const launchSeen = async () => {
-    await waitFor(() => existsSync(seen) && readFileSync(seen, 'utf8').split('\n').length >= 4);
-    const [stateDir = '', argsEnv = '', args = ''] = readFileSync(seen, 'utf8').split('\n');
-    return { stateDir, argsEnv, args };
+    await waitFor(() => existsSync(seen) && readFileSync(seen, 'utf8').split('\n').length >= 5);
+    const [stateDir = '', argsEnv = '', args = '', declined = ''] = readFileSync(
+      seen,
+      'utf8',
+    ).split('\n');
+    return { stateDir, argsEnv, args, declined };
   };
   return {
     server,
@@ -144,8 +147,8 @@ async function boardWithBots(setup: BoardSetup = {}) {
 
 type Board = Awaited<ReturnType<typeof boardWithBots>>;
 
-function startNewSession(board: Board) {
-  return board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {});
+function startNewSession(board: Board, body: Record<string, unknown> = {}) {
+  return board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, body);
 }
 
 function boardBot(board: Board, username: string) {
@@ -210,6 +213,18 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     expect(readFileSync(join(stateDir, 'access.json'), 'utf8')).toBe(
       `{"dmPolicy":"allowlist","allowFrom":["${userId}"],"groups":{}}`,
     );
+  });
+
+  it('starts a new session without a bot when asked to, telling its hooks so', async () => {
+    const board = await boardWithBots();
+    const response = await startNewSession(board, { telegramBot: false });
+    expect(response).toMatchObject({ status: 201, body: { stages: ['claude'] } });
+    expect(await board.launchSeen()).toEqual({
+      stateDir: '',
+      argsEnv: '[]',
+      args: '',
+      declined: '1',
+    });
   });
 
   it('starts a new session with the given Claude arguments and the Telegram channel after them', async () => {

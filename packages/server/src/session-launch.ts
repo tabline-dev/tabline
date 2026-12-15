@@ -716,6 +716,7 @@ export function startCardSession(
   cwd: string,
   claudeArgs: readonly string[],
   profileId: number | null = null,
+  telegramBot = true,
 ): Promise<RouteResult> {
   requireTmux(context.env);
   const profile: LaunchProfile | null =
@@ -746,7 +747,11 @@ export function startCardSession(
     const stages: LaunchStage[] = [];
     context.launchStages.set(cardId, stages);
     try {
-      return await launchNewCardSession(context, { cardId, cwd, claudeArgs, profile }, stages);
+      return await launchNewCardSession(
+        context,
+        { cardId, cwd, claudeArgs, profile, telegramBot },
+        stages,
+      );
     } catch (error) {
       throw new CardLaunchFailed(error, stages);
     } finally {
@@ -760,11 +765,12 @@ interface NewCardSession {
   readonly cwd: string;
   readonly claudeArgs: readonly string[];
   readonly profile: LaunchProfile | null;
+  readonly telegramBot: boolean;
 }
 
 async function launchNewCardSession(
   context: RouteContext,
-  { cardId, cwd, claudeArgs, profile }: NewCardSession,
+  { cardId, cwd, claudeArgs, profile, telegramBot }: NewCardSession,
   stages: LaunchStage[],
 ): Promise<RouteResult> {
   const reportStage = (stage: LaunchStage) => {
@@ -777,9 +783,10 @@ async function launchNewCardSession(
     sessionTitle: null,
     folder: cwd,
   });
-  const telegram = hasTelegramChannel(profile?.args ?? [])
-    ? { claudeArgs, given: null }
-    : await telegramOfNewSession(context, launchName, sessionName, claudeArgs, reportStage);
+  const telegram =
+    !telegramBot || hasTelegramChannel(profile?.args ?? [])
+      ? { claudeArgs, given: null }
+      : await telegramOfNewSession(context, launchName, sessionName, claudeArgs, reportStage);
   reportStage('claude');
   let name: string;
   try {
@@ -791,6 +798,7 @@ async function launchNewCardSession(
       claudeArgs: telegram.claudeArgs,
       proxy: launchProxyOf(context.db, null),
       profile,
+      telegramDeclined: !telegramBot,
       ...(telegram.given === null ? {} : { telegramStateDir: telegram.given.stateDir }),
     });
   } catch (error) {

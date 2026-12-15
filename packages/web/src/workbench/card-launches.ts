@@ -6,6 +6,7 @@ import { rememberCardLaunch } from './pending-launches.ts';
 export interface LaunchRequest {
   readonly claudeArgs: readonly string[];
   readonly profileId: number | null;
+  readonly telegramBot: boolean;
 }
 
 export type CardLaunch =
@@ -111,7 +112,13 @@ export async function launchCardSession(
   publish(cardId, { kind: 'running', stages: [] });
   const stopFollowing = followStages(cardId, pollMs);
   try {
-    const { target } = await startSession(cardId, null, request.claudeArgs, request.profileId);
+    const { target } = await startSession(
+      cardId,
+      null,
+      request.claudeArgs,
+      request.profileId,
+      request.telegramBot,
+    );
     stopFollowing();
     requests.delete(cardId);
     rememberCardLaunch(cardId, target);

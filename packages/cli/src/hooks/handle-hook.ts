@@ -40,6 +40,7 @@ import {
   SessionNotFound,
   sessionLaunchProfileId,
   setSessionState,
+  setTelegramDeclined,
   settleQuestionOfToolUse,
   settleQuestionsOfSession,
   takeHandoff,
@@ -116,6 +117,7 @@ const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'TRK_CLAUDE_ARGS',
   'TRK_LAUNCH_NAME',
   'TRK_LAUNCH_PROFILE',
+  'TRK_TELEGRAM_DECLINED',
   'CLAUDE_ENV_FILE',
   'TELEGRAM_STATE_DIR',
 ]);
@@ -530,8 +532,19 @@ function recordLaunchProfileOfStart(
   if (profileId !== null) recordLaunchedProfile(db, sessionId, profileId);
 }
 
+function recordTelegramChoiceOfStart(
+  input: HookInput,
+  db: DatabaseSync,
+  sessionId: string,
+  env: NodeJS.ProcessEnv,
+): void {
+  const launched = input.source === 'startup' || input.source === 'clear';
+  if (launched && env['TRK_TELEGRAM_DECLINED'] === '1') setTelegramDeclined(db, sessionId, true);
+}
+
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
   const session = sightAtStart(input, db, io);
+  recordTelegramChoiceOfStart(input, db, session.id, io.env);
   recordLaunchProfileOfStart(input, db, session.id, io.env);
   exportSessionId(io.env['CLAUDE_ENV_FILE'], session.id);
   let bindFailure: Error | null = null;

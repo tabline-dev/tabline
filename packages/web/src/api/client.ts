@@ -855,6 +855,7 @@ export function startSession(
   resume: string | null,
   claudeArgs: readonly string[] = [],
   profileId: number | null = null,
+  telegramBot = true,
 ): Promise<Launched> {
   const body =
     resume !== null
@@ -862,6 +863,7 @@ export function startSession(
       : {
           ...(claudeArgs.length > 0 ? { claudeArgs } : {}),
           ...(profileId === null ? {} : { profileId }),
+          ...(telegramBot ? {} : { telegramBot }),
         };
   return launch(`${cardPath(cardId)}/sessions`, body);
 }

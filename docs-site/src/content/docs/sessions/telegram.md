@@ -1,7 +1,7 @@
 ---
 
 title: Telegram
-description: Sign the board in to Telegram so each session gets its own bot.
+description: Sign the board in to Telegram so each session gets its own bot. New session has a Telegram bot checkbox, checked each time you open the form; clear it to start the session without a bot, and it then gets none on a later Resume until you press Connect bot.
 ---
 
 Remote → Telegram signs the board in to your own Telegram account, so that it can later create a bot for each session through @BotFather. Enter the api_id and api_hash of an app you create on my.telegram.org and your phone number, then the login code Telegram sends and, if the account has one, its two-step password. The board keeps neither the code nor the password.

@@ -671,7 +671,7 @@ describe('TerminalPane', () => {
 });
 
 describe('TerminalPane during the launch of a new session', () => {
-  const request = { claudeArgs: [], profileId: null };
+  const request = { claudeArgs: [], profileId: null, telegramBot: true };
 
   function heldStart() {
     let finish: (value: { target: string; sessionId: null }) => void = () => undefined;

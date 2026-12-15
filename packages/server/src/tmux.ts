@@ -36,6 +36,7 @@ export interface Launch {
   readonly claudeArgs: readonly string[];
   readonly keepExitedPane: boolean;
   readonly telegramStateDir?: string;
+  readonly telegramDeclined?: boolean;
   readonly name?: string;
   readonly proxy?: LaunchProxy;
   readonly profile?: LaunchProfile | null;
@@ -189,6 +190,7 @@ const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
   'TRK_CLAUDE_ARGS',
   'TRK_LAUNCH_NAME',
   'TRK_LAUNCH_PROFILE',
+  'TRK_TELEGRAM_DECLINED',
 ]);
 
 export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -262,7 +264,9 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   ];
   const telegramEnv =
     launch.telegramStateDir === undefined
-      ? []
+      ? launch.telegramDeclined === true
+        ? ['-e', 'TRK_TELEGRAM_DECLINED=1']
+        : []
       : ['-e', `TELEGRAM_STATE_DIR=${launch.telegramStateDir}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
   const command: readonly [string, ...string[]] = launch.standIn?.command ?? [

@@ -37,7 +37,7 @@ function heldStart() {
   };
 }
 
-const request = { claudeArgs: ['--model', 'opus'], profileId: 3 };
+const request = { claudeArgs: ['--model', 'opus'], profileId: 3, telegramBot: true };
 
 describe('the launch of a new card session', () => {
   beforeEach(() => {
@@ -55,7 +55,7 @@ describe('the launch of a new card session', () => {
   it('starts the session with the arguments and profile chosen', async () => {
     client.startSession.mockResolvedValue({ target: 'trk-7', sessionId: null });
     await launchCardSession(7, request, 5);
-    expect(client.startSession).toHaveBeenCalledWith(7, null, ['--model', 'opus'], 3);
+    expect(client.startSession).toHaveBeenCalledWith(7, null, ['--model', 'opus'], 3, true);
   });
 
   it('shows the stages the board reports while the launch runs', async () => {
@@ -130,7 +130,7 @@ describe('the launch of a new card session', () => {
     await vi.waitFor(() => {
       expect(cardLaunchOf(7)).toBeNull();
     });
-    expect(client.startSession).toHaveBeenLastCalledWith(7, null, ['--model', 'opus'], 3);
+    expect(client.startSession).toHaveBeenLastCalledWith(7, null, ['--model', 'opus'], 3, true);
   });
 
   it('takes the stages a failed launch reached from the board answer, not from the last poll', async () => {

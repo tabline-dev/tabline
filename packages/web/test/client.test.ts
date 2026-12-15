@@ -266,6 +266,15 @@ describe('client requests', () => {
     );
   });
 
+  it('tells the server when a new session gets no Telegram bot', async () => {
+    answer(201, { target: 'trk-1', sessionId: null });
+    await startSession(1, null, [], null, false);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{"telegramBot":false}' }),
+    );
+  });
+
   it('asks the server to continue a paused session', async () => {
     answer(200, { state: 'running' });
     expect(await continueSession('s1')).toEqual({ state: 'running' });

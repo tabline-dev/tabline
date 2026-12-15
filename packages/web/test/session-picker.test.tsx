@@ -23,6 +23,7 @@ const client = vi.hoisted(() => ({
   listMachineSessions: vi.fn(),
   resumeMachineSession: vi.fn(),
   getLaunchProfiles: vi.fn(),
+  getTelegramStatus: vi.fn(),
   listFolders: vi.fn(),
   listRecentFolders: vi.fn(),
   createFolder: vi.fn(),
@@ -481,6 +482,8 @@ describe('SessionPicker with all sessions on this machine', () => {
   });
 });
 
+const readyTelegram = { state: 'signed-in', prerequisites: { plugin: true, bun: true } };
+
 describe('SessionPicker new session form', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -490,6 +493,7 @@ describe('SessionPicker new session form', () => {
     client.startSession.mockResolvedValue({ target: 'trk-12' });
     client.getLaunchStages.mockResolvedValue({ stages: [] });
     client.getLaunchProfiles.mockResolvedValue({ profiles: [] });
+    client.getTelegramStatus.mockResolvedValue(readyTelegram);
     client.listFolders.mockImplementation(emptyListingAt);
     client.listRecentFolders.mockResolvedValue([]);
     forgetCardLaunches();
@@ -549,6 +553,36 @@ describe('SessionPicker new session form', () => {
     expect(screen.getByText(note)).toBeDefined();
   });
 
+  const bot = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'Telegram bot' });
+
+  it('gives every new session a Telegram bot unless the checkbox is cleared, checked anew each time', async () => {
+    const first = renderPicker();
+    await openForm();
+    expect(bot().checked).toBe(true);
+    await userEvent.click(bot());
+    await userEvent.type(name(), 'Quiet{Enter}');
+    await waitFor(() => {
+      expect(client.startSession).toHaveBeenCalledWith(12, null, [], null, false);
+    });
+    first.unmount();
+    renderPicker();
+    await openForm();
+    expect(bot().checked).toBe(true);
+  });
+
+  it('says what is missing for a bot instead of offering one, without refusing it for later', async () => {
+    client.getTelegramStatus.mockResolvedValue({ ...readyTelegram, state: 'signed-out' });
+    renderPicker();
+    await openForm();
+    expect(await screen.findByText('Sign in to Telegram on the Remote tab first.')).toBeDefined();
+    expect(bot().disabled).toBe(true);
+    expect(bot().checked).toBe(false);
+    await userEvent.type(name(), 'Fix{Enter}');
+    await waitFor(() => {
+      expect(client.startSession).toHaveBeenCalledWith(12, null, [], null, true);
+    });
+  });
+
   it('asks for a session name and a folder before starting', async () => {
     renderPicker({ defaultFolder: '' });
     await openForm();
@@ -571,7 +605,7 @@ describe('SessionPicker new session form', () => {
     expect(client.addProject).not.toHaveBeenCalled();
     expect(client.createCard).toHaveBeenCalledWith({ projectId: 2, title: 'Fix login' });
     expect(client.updateCard).toHaveBeenCalledWith(12, { status: 'in_progress' });
-    expect(client.startSession).toHaveBeenCalledWith(12, null, [], null);
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [], null, true);
   });
 
   it('passes the Claude arguments, split like a shell, to the new session', async () => {
@@ -592,6 +626,7 @@ describe('SessionPicker new session form', () => {
       null,
       ['--model', 'opus', '--append-system-prompt', 'Be brief', '--name', 'my app'],
       null,
+      true,
     );
   });
 
@@ -695,7 +730,7 @@ describe('SessionPicker new session form', () => {
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
     });
-    expect(client.startSession).toHaveBeenCalledWith(12, null, [], 3);
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [], 3, true);
   });
 
   it('fills in the launch profile last used in the same folder', async () => {
@@ -786,7 +821,7 @@ describe('SessionPicker new session form', () => {
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
     });
-    expect(client.startSession).toHaveBeenCalledWith(12, null, [], null);
+    expect(client.startSession).toHaveBeenCalledWith(12, null, [], null, true);
   });
 
   it('keeps the card of a session that failed to start, for Retry in its tab', async () => {

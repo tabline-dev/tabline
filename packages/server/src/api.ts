@@ -486,7 +486,14 @@ export const apiRoutes: readonly Route[] = [
       if (resume === null) {
         return started(
           await startWithinAllowance(context, cardId, project.path, () =>
-            startCardSession(context, cardId, project.path, claudeArgs ?? [], profileId),
+            startCardSession(
+              context,
+              cardId,
+              project.path,
+              claudeArgs ?? [],
+              profileId,
+              optionalBoolean(body, 'telegramBot') ?? true,
+            ),
           ),
         );
       }

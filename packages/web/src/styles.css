@@ -5683,6 +5683,13 @@ button.compose-send-outline:focus-visible {
   color: var(--text);
 }
 
+.new-session-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+}
+
 .new-session-actions {
   display: flex;
   justify-content: flex-end;

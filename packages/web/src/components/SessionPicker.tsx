@@ -46,6 +46,7 @@ import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMachineSessions } from '../workbench/use-machine-sessions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
+import { useBotsUnavailableReason } from '../workbench/use-telegram-readiness.ts';
 import { FolderField } from './FolderPicker.tsx';
 import { SessionTree, type SessionTreeEntry } from './SessionTree.tsx';
 import { SheetBar } from './SheetBar.tsx';
@@ -102,6 +103,9 @@ function NewSessionForm({
   const starting = useRef(false);
   const progress = useRef(freshProgress());
   const argumentsHintId = useId();
+  const botHintId = useId();
+  const botsUnavailable = useBotsUnavailableReason(choosesProfiles);
+  const [wantsBot, setWantsBot] = useState(true);
   const argumentsErrorId = useId();
   const argumentsField = useRef<HTMLInputElement>(null);
   const claudeArguments = parseClaudeArguments(argumentsText);
@@ -139,7 +143,11 @@ function NewSessionForm({
         const cardId = await createSessionCard(folder, title, projects ?? [], progress.current);
         rememberClaudeArguments(folder, argumentsText);
         rememberProfileId(folder, shownProfileId);
-        void launchCardSession(cardId, { claudeArgs: args, profileId: shownProfileId });
+        void launchCardSession(cardId, {
+          claudeArgs: args,
+          profileId: shownProfileId,
+          telegramBot: wantsBot || botsUnavailable !== null,
+        });
         onStarted(cardId);
       } finally {
         starting.current = false;
@@ -245,6 +253,21 @@ function NewSessionForm({
       )}
       <p id={argumentsHintId} className="picker-note new-session-hint">
         Optional flags for claude; quotes group words. Type the first prompt in the session itself.
+      </p>
+      <label className="new-session-check">
+        <input
+          type="checkbox"
+          checked={wantsBot && botsUnavailable === null}
+          disabled={botsUnavailable !== null}
+          aria-describedby={botHintId}
+          onChange={(event) => {
+            setWantsBot(event.target.checked);
+          }}
+        />
+        Telegram bot
+      </label>
+      <p id={botHintId} className="picker-note new-session-hint">
+        {botsUnavailable ?? 'Connects a free bot to the session, or creates a new one.'}
       </p>
       {problem !== null && (
         <p role="alert" className="picker-error error">
