@@ -1,7 +1,7 @@
 ---
 
 title: Telegram
-description: Sign the board in to Telegram so each session gets its own bot. New session has a Telegram bot checkbox, checked each time you open the form; clear it to start the session without a bot, and it then gets none on a later Resume until you press Connect bot.
+description: Sign the board in to Telegram so each session gets its own bot.
 ---
 
 Remote → Telegram signs the board in to your own Telegram account, so that it can later create a bot for each session through @BotFather. Enter the api_id and api_hash of an app you create on my.telegram.org and your phone number, then the login code Telegram sends and, if the account has one, its two-step password. The board keeps neither the code nor the password.
@@ -12,7 +12,7 @@ Signing in to Telegram, its code, password and Start over, and Disconnect also w
 
 ## A bot for every session
 
-While the account is signed in and both are installed, every session the board starts with New session, and every session you move into the board from outside, gets its own bot. The board starts Claude Code with `--channels plugin:telegram@claude-plugins-official` and points the plugin at the bot's folder, `telegram/bots/<bot id>/` under the tracker home, which holds the bot's token and lets only your Telegram account write to it, so there is no pairing step.
+While the account is signed in and both are installed, every session the board starts with New session, and every session you move into the board from outside, gets its own bot. New session has a Telegram bot checkbox, checked each time you open the form; clear it to start the session without a bot, and it then gets none on a later Resume until you press Connect bot. The board starts Claude Code with `--channels plugin:telegram@claude-plugins-official` and points the plugin at the bot's folder, `telegram/bots/<bot id>/` under the tracker home, which holds the bot's token and lets only your Telegram account write to it, so there is no pairing step.
 
 Resume keeps the session's bot, or gives one to a session that has none, for example after End or when you resume a session from the `+` list. Ending a session, from the board or in Claude Code, gives its bot back to the board once its Claude Code has exited, and after a 30-second rest the next session that needs a bot gets a returned one, renamed after it, before the board creates a new one.
 
