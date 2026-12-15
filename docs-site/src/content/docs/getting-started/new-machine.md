@@ -47,7 +47,9 @@ Then see [Your first board](/getting-started/first-board/).
 
 ## Upgrading
 
-Stop `trk board` first, then `git pull`, run `npm install && npm run build` again and start `trk board`. Run `claude plugin update tracker@tracker` so sessions get the current hooks and skill, and restart running sessions to load it.
+If you installed the npm package, run `trk update`: it installs the latest release with `npm install -g tabline@<version>` and updates the plugin with `claude plugin marketplace update tracker` and `claude plugin update tracker@tracker`. Then restart `trk board` and the running sessions. The board checks npm once a day and shows **Update to &lt;version&gt;** in the status bar when a newer release is out; clicking it copies `trk update`.
+
+From a git checkout, stop `trk board` first, then `git pull`, run `npm install && npm run build` again and start `trk board`. Run `claude plugin update tracker@tracker` so sessions get the current hooks and skill, and restart running sessions to load it.
 
 The first `trk` command or hook after the pull upgrades the database, and an older `trk` cannot read it again: a board still running from before the pull answers "The Tabline database is newer than this trk; restart trk board / update trk" until you restart it.
 

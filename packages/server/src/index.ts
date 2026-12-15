@@ -1,3 +1,4 @@
+export { type LatestRelease, npmLatestRelease } from './release-watch.ts';
 export {
   defaultPort,
   defaultWebRoot,

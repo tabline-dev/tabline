@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { TrackerError } from '@tracker/core';
+import { packageVersion, TrackerError } from '@tracker/core';
 import { boardUsage, runBoardCommand } from './commands/board.ts';
 import { cardUsage, runCardCommand } from './commands/card.ts';
 import { noteUsage, runNoteCommand } from './commands/note.ts';
@@ -9,6 +8,7 @@ import { runRunCommand, runUsage } from './commands/run.ts';
 import { runSessionCommand, sessionUsage } from './commands/session.ts';
 import { runShareCommand, shareUsage } from './commands/share.ts';
 import { runSpaceCommand, spaceUsage } from './commands/space.ts';
+import { runUpdateCommand, updateUsage } from './commands/update.ts';
 import { openContext } from './context.ts';
 import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
 import { runHook } from './hooks/run-hook.ts';
@@ -28,6 +28,7 @@ const usage = [
   remoteUsage,
   runUsage,
   statusLineUsage,
+  updateUsage,
   'trk hook <event>',
   'trk --version',
 ].join('\n');
@@ -57,6 +58,7 @@ export async function run(io: Io): Promise<number> {
     if (group === 'board') return await runBoardCommand(rest, io);
     if (group === 'remote') return await runRemoteCommand(rest, io);
     if (group === 'share') return await runShareCommand(rest, io);
+    if (group === 'update') return await runUpdateCommand(rest, io);
     if (group === 'statusline') return installStatusLine(rest, io);
     return runCommand(group, rest, io);
   } catch (error) {
@@ -71,18 +73,6 @@ export async function run(io: Io): Promise<number> {
     io.err(unexpectedFailure(error, io.env['TRK_DEBUG'] === '1'));
     return 2;
   }
-}
-
-function packageVersion(): string {
-  const manifest: unknown = JSON.parse(
-    readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
-  );
-  const version =
-    typeof manifest === 'object' && manifest !== null && 'version' in manifest
-      ? manifest.version
-      : undefined;
-  if (typeof version !== 'string') throw new Error('The package manifest names no version');
-  return version;
 }
 
 export function unexpectedFailure(error: unknown, debug: boolean): string {

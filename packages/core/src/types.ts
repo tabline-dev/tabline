@@ -742,6 +742,12 @@ export interface CloudAccount {
   readonly sessions: readonly CloudSession[];
 }
 
+export interface ReleaseView {
+  readonly current: string;
+  readonly available: string | null;
+  readonly updateCommand: string | null;
+}
+
 export interface AccountView {
   readonly signedIn: boolean;
   readonly email: string | null;

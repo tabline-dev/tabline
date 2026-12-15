@@ -2442,6 +2442,10 @@ button.status-item:hover {
   color: var(--text);
 }
 
+.status-release {
+  color: var(--accent);
+}
+
 .status-connection {
   margin-left: auto;
   min-width: 0;

@@ -185,6 +185,13 @@ export {
 export { findProjectRoot, projectRootOf } from './project-root.ts';
 export { ensureProject, findProjectByPath, getProject, listProjects } from './projects.ts';
 export {
+  type InstallKind,
+  installKindOf,
+  isNewerVersion,
+  packageRoot,
+  packageVersion,
+} from './release-version.ts';
+export {
   forgetRemoteConfig,
   type RemoteConfig,
   readRemoteConfig,

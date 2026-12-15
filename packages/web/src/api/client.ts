@@ -26,6 +26,7 @@ import type {
   RelayJob,
   RelayServerSettings,
   RelayServerView,
+  ReleaseView,
   RemoteView,
   ServerCheck,
   Session,
@@ -1055,4 +1056,8 @@ export async function getCloudUrl(): Promise<string> {
 
 export function joinWaitlist(email: string, plan: WaitlistPlan): Promise<WaitlistSignUp> {
   return request('POST', '/api/account/waitlist', { email, plan }) as Promise<WaitlistSignUp>;
+}
+
+export function getRelease(): Promise<ReleaseView> {
+  return request('GET', '/api/release') as Promise<ReleaseView>;
 }

@@ -5,6 +5,7 @@ import { onTestFinished } from 'vitest';
 import type { ProcessTable } from '../src/claude-process.ts';
 import { startServer } from '../src/index.ts';
 import type { ProxyCheckTarget } from '../src/proxy-check.ts';
+import type { LatestRelease } from '../src/release-watch.ts';
 import type { RemoteAdmission } from '../src/remote-admission.ts';
 import type { BotApi } from '../src/telegram/bot-api.ts';
 import type { BotPoolWaits } from '../src/telegram/bot-pool.ts';
@@ -53,6 +54,7 @@ export interface TestServerOptions {
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
   readonly downloadTicketLifetimeMs?: number;
+  readonly latestRelease?: LatestRelease | null;
 }
 
 const unreachableCheckTarget: ProxyCheckTarget = {
@@ -125,6 +127,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { downloadTicketLifetimeMs: options.downloadTicketLifetimeMs }),
     claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
+    latestRelease: options.latestRelease ?? null,
     ...(options.machineScanWaitMs === undefined
       ? {}
       : { machineScanWaitMs: options.machineScanWaitMs }),

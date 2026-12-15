@@ -37,6 +37,7 @@ import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { spaceKeyOf } from '../workbench/tabs.ts';
 import { useGuidedTour } from '../workbench/use-guided-tour.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
+import { useRelease } from '../workbench/use-release.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { useSharedList } from '../workbench/use-shared-list.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
@@ -300,6 +301,7 @@ export function Workbench() {
     openSessionList(firstWaitingSessionId);
     return true;
   };
+  const release = useRelease();
   const notifications = useNotifications(loadedCards, loadedSessions, {
     view,
     activeCardId: active,
@@ -441,6 +443,7 @@ export function Workbench() {
           spaceId={space?.id ?? null}
           onSpaceChange={chooseSpace}
           onOpenPicker={openPicker}
+          release={release}
           notifications={{
             enabled: notifications.enabled,
             unavailableReason: notifications.unavailableReason,

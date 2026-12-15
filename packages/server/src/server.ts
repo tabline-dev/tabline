@@ -21,6 +21,7 @@ import {
   errorLogPath,
   getSession,
   InvalidSessionIcon,
+  installKindOf,
   LaunchProfileNotFound,
   NoteNotFound,
   openDatabase,
@@ -28,6 +29,7 @@ import {
   PlanListNameInvalid,
   PlanListNotFound,
   ProjectNotFound,
+  packageVersion,
   QuestionAnswersInvalid,
   SessionFileNotFound,
   SessionNotFound,
@@ -75,6 +77,13 @@ import {
   type DomainResolver,
   type RelayServer,
 } from './relay-deploy/relay-server.ts';
+import {
+  type LatestRelease,
+  npmLatestRelease,
+  type ReleaseWatch,
+  releaseCheckMs,
+  startReleaseWatch,
+} from './release-watch.ts';
 import { createRemoteAccess, type RemoteAccess } from './remote-access.ts';
 import {
   createRemoteAdmission,
@@ -155,6 +164,7 @@ export interface ServerOptions {
   readonly relayUrlOf?: (domain: string) => string;
   readonly proxyCheckTarget?: ProxyCheckTarget;
   readonly downloadTicketLifetimeMs?: number;
+  readonly latestRelease?: LatestRelease | null;
 }
 
 export interface RunningServer {
@@ -195,6 +205,7 @@ interface Setup {
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
   readonly clientErrors: ClientErrorLog;
+  readonly release: ReleaseWatch;
 }
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
@@ -355,6 +366,17 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     ...(options.relayUrlOf === undefined ? {} : { relayUrlOf: options.relayUrlOf }),
   });
   const account = createAccountService({ home: options.home, env, hostname: hostname() });
+  const release = startReleaseWatch({
+    current: packageVersion(),
+    latestRelease:
+      options.latestRelease === undefined
+        ? installKindOf() === 'npm-package'
+          ? npmLatestRelease(env)
+          : null
+        : options.latestRelease,
+    checkMs: releaseCheckMs,
+  });
+  void release.check();
   const setup: Setup = {
     home: options.home,
     db,
@@ -397,6 +419,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       lifetimeMs: options.downloadTicketLifetimeMs ?? defaultDownloadTicketLifetimeMs,
     }),
     clientErrors: createClientErrorLog({ home: options.home }),
+    release,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -422,6 +445,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       changes.stop();
       terminals.stop();
       updater.close();
+      release.stop();
       await bots.close();
       await telegram.close();
       server.closeAllConnections();
@@ -643,6 +667,7 @@ async function dispatch(
     proxyCheckTarget: setup.proxyCheckTarget,
     downloadTickets: setup.downloadTickets,
     clientErrors: setup.clientErrors,
+    release: setup.release,
   });
   if (result.notModified !== undefined) {
     response.writeHead(304, result.notModified.headers);

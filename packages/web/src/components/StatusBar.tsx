@@ -1,4 +1,4 @@
-import type { Space, UsageSnapshot } from '@tracker/core/types';
+import type { ReleaseView, Space, UsageSnapshot } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import type { Live } from '../api/use-live.ts';
 import { usageIsStale, usageLineOf, usageResetsText, usageText } from '../workbench/usage.ts';
@@ -103,6 +103,46 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
   );
 }
 
+const copiedShownMs = 3000;
+
+function StatusRelease({
+  available,
+  updateCommand,
+}: {
+  readonly available: string;
+  readonly updateCommand: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => {
+      setCopied(false);
+    }, copiedShownMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [copied]);
+  const explanation = `Tabline ${available} is out. Run ${updateCommand} in a terminal, then restart trk board`;
+  return (
+    <button
+      type="button"
+      className="status-item status-release"
+      aria-label={`${explanation}. Copy the command`}
+      title={explanation}
+      onClick={() => {
+        void navigator.clipboard.writeText(updateCommand).then(
+          () => {
+            setCopied(true);
+          },
+          () => undefined,
+        );
+      }}
+    >
+      {copied ? `Copied: ${updateCommand}` : `Update to ${available}`}
+    </button>
+  );
+}
+
 export interface StatusBarProps {
   readonly waitingCount: number;
   readonly workingCount: number;
@@ -115,6 +155,7 @@ export interface StatusBarProps {
   readonly onSpaceChange: (spaceId: number | null) => void;
   readonly onOpenPicker: () => void;
   readonly notifications: NotificationsControl;
+  readonly release: ReleaseView | null;
 }
 
 export function StatusBar({
@@ -129,6 +170,7 @@ export function StatusBar({
   onSpaceChange,
   onOpenPicker,
   notifications,
+  release,
 }: StatusBarProps) {
   const phone = usePhoneScreen();
   if (phone) {
@@ -163,6 +205,9 @@ export function StatusBar({
       <div className="status-connection">
         <LiveStatus live={connection} />
       </div>
+      {release?.available != null && release.updateCommand !== null && (
+        <StatusRelease available={release.available} updateCommand={release.updateCommand} />
+      )}
       <button
         type="button"
         className="status-item status-bell"

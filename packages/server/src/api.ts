@@ -82,6 +82,7 @@ import {
   seesSession,
 } from './reach.ts';
 import { relayServerRoutes } from './relay-deploy/relay-server-api.ts';
+import { releaseRoutes } from './release-api.ts';
 import { remoteRoutes } from './remote-api.ts';
 import { created, ok, type Route, type RouteResult } from './routes.ts';
 import { askSessionToRefreshPlan, sendStepsToSession } from './send-steps.ts';
@@ -127,6 +128,7 @@ export const apiRoutes: readonly Route[] = [
   ...botProfileRoutes,
   ...remoteRoutes,
   ...accountRoutes,
+  ...releaseRoutes,
   ...relayServerRoutes,
   ...attachmentRoutes,
   ...sessionFileRoutes,

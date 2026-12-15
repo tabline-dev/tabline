@@ -12,6 +12,7 @@ import type { MachineSessionScanner } from './machine-sessions.ts';
 import type { ProxyCheckTarget } from './proxy-check.ts';
 import type { Reach, ReachAccess } from './reach.ts';
 import type { RelayServer } from './relay-deploy/relay-server.ts';
+import type { ReleaseWatch } from './release-watch.ts';
 import type { RemoteAccess } from './remote-access.ts';
 import type { DeviceLaunches } from './session-allowance.ts';
 import type { BotGreeter } from './telegram/bot-greeting.ts';
@@ -57,6 +58,7 @@ export interface RouteContext {
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
   readonly clientErrors: ClientErrorLog;
+  readonly release: ReleaseWatch;
 }
 
 export interface ServedFile {

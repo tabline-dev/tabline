@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Space, UsageSnapshot } from '@tracker/core/types';
+import type { ReleaseView, Space, UsageSnapshot } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Live } from '../src/api/use-live.ts';
 import type { NotificationsControl } from '../src/components/StatusBar.tsx';
@@ -53,6 +53,7 @@ function renderStatusBar(
     notifications: NotificationsControl;
     pausedCount: number;
     usage: UsageSnapshot | null;
+    release: ReleaseView | null;
   }> = {},
 ) {
   return render(
@@ -68,6 +69,7 @@ function renderStatusBar(
       spaceId={null}
       onSpaceChange={vi.fn()}
       notifications={overrides.notifications ?? notificationsOff}
+      release={overrides.release ?? null}
     />,
   );
 }
@@ -166,9 +168,32 @@ describe('StatusBar usage and pauses', () => {
         spaceId={null}
         onSpaceChange={vi.fn()}
         notifications={notificationsOff}
+        release={null}
       />,
     );
     expect(screen.getByText('2 paused').querySelector('.indicator-paused')).not.toBeNull();
+  });
+});
+
+describe('StatusBar release', () => {
+  it('offers a newer release and copies the command that installs it', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderStatusBar({
+      release: { current: '0.1.0', available: '0.2.0', updateCommand: 'trk update' },
+    });
+    const offer = screen.getByRole('button', { name: /Tabline 0\.2\.0 is out/ });
+    expect(offer.textContent).toBe('Update to 0.2.0');
+    await userEvent.click(offer);
+    expect(writeText).toHaveBeenCalledWith('trk update');
+    await waitFor(() => {
+      expect(offer.textContent).toBe('Copied: trk update');
+    });
+  });
+
+  it('offers nothing while the installed release is the latest', () => {
+    renderStatusBar({ release: { current: '0.2.0', available: null, updateCommand: null } });
+    expect(screen.queryByRole('button', { name: /is out/ })).toBeNull();
   });
 });
 
@@ -228,6 +253,7 @@ describe('StatusBar', () => {
         spaceId={null}
         onSpaceChange={vi.fn()}
         notifications={{ ...notificationsOff, enabled: true }}
+        release={null}
       />,
     );
     expect(bell().getAttribute('aria-pressed')).toBe('true');
@@ -269,6 +295,7 @@ describe('StatusBar', () => {
         spaceId={null}
         onSpaceChange={vi.fn()}
         notifications={notificationsOff}
+        release={null}
       />,
     );
     expect(screen.getByRole('alert').textContent).toBe('The server answered 500');
