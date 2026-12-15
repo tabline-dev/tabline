@@ -6,7 +6,11 @@ import { summaryOf } from './card-summaries.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 import { expectSidePanelLook } from './side-panel-look.ts';
 
-const client = vi.hoisted(() => ({ createCardForSession: vi.fn() }));
+const client = vi.hoisted(() => ({
+  createCardForSession: vi.fn(),
+  resumeMachineSession: vi.fn(),
+  listMachineSessions: vi.fn(),
+}));
 
 vi.mock('../src/api/client.ts', () => client);
 
@@ -50,6 +54,7 @@ function renderExplorer(options: ExplorerOptions = {}) {
     onCloseTab: vi.fn(),
     onHide: vi.fn(),
   };
+  if (options.sessions !== undefined) localStorage.setItem('tracker.explorerAllSessions', 'on');
   const view = render(
     <SessionExplorer
       openCards={openCards}
@@ -57,6 +62,7 @@ function renderExplorer(options: ExplorerOptions = {}) {
       projects={projects}
       activeCardId={options.activeCardId === undefined ? 1 : options.activeCardId}
       userHome="/home/someone"
+      spaceId={null}
       width={260}
       {...handlers}
     />,
@@ -75,6 +81,9 @@ describe('SessionExplorer', () => {
   beforeEach(() => {
     localStorage.clear();
     client.createCardForSession.mockReset();
+    client.resumeMachineSession.mockReset();
+    client.listMachineSessions.mockReset();
+    client.listMachineSessions.mockResolvedValue({ home: null, machine: [], complete: true });
   });
 
   it('shows the open sessions as a folder tree in a titled Explorer panel', () => {
@@ -89,6 +98,48 @@ describe('SessionExplorer', () => {
       '/srv/infra',
       'Relay',
     ]);
+  });
+
+  it('shows only the open tabs until all sessions are asked for, then past ones as well', async () => {
+    client.listMachineSessions.mockResolvedValue({
+      home: '/home/someone',
+      complete: true,
+      machine: [
+        {
+          id: 'old',
+          title: 'Last month',
+          cwd: '/srv/infra',
+          lastActivityAt: '2026-11-01T10:00:00.000Z',
+        },
+        {
+          id: 'live',
+          title: 'Twice',
+          cwd: '/srv/infra',
+          lastActivityAt: '2026-11-01T10:00:00.000Z',
+        },
+      ],
+    });
+    client.resumeMachineSession.mockResolvedValue({ cardId: 12 });
+    const { onOpenCard } = renderExplorer({
+      sessions: [sessionSummaryOf('live', { title: 'Live', projectPath: '/srv/infra' })],
+    });
+    const toggle = screen.getByRole('button', { name: 'Show all sessions' });
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(rowNames()).not.toContain('Live');
+    expect(rowNames()).not.toContain('Last month');
+    await userEvent.click(toggle);
+    await vi.waitFor(() => {
+      expect(rowNames()).toContain('Last month');
+    });
+    expect(rowNames()).toContain('Live');
+    expect(rowNames()).not.toContain('Twice');
+    expect(row(/^Last month/).getAttribute('aria-label')).toContain('not running');
+    await userEvent.click(row(/^Last month/));
+    await vi.waitFor(() => {
+      expect(onOpenCard).toHaveBeenCalledWith(12);
+    });
+    expect(client.resumeMachineSession).toHaveBeenCalledWith('old');
   });
 
   it('draws itself as the shared side panel with a titled header, a filter and side panel rows', () => {
@@ -155,6 +206,7 @@ describe('SessionExplorer', () => {
         projects={projects}
         activeCardId={2}
         userHome="/home/someone"
+        spaceId={null}
         width={260}
         {...handlers}
       />,
@@ -347,6 +399,7 @@ describe('SessionExplorer', () => {
         projects={projects}
         activeCardId={null}
         userHome={null}
+        spaceId={null}
         width={260}
         onActivate={vi.fn()}
         onOpenCard={vi.fn()}
@@ -354,6 +407,6 @@ describe('SessionExplorer', () => {
         onHide={vi.fn()}
       />,
     );
-    expect(screen.getByText('No sessions in this space')).toBeDefined();
+    expect(screen.getByText('No open tabs')).toBeDefined();
   });
 });

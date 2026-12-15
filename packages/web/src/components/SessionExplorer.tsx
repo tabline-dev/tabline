@@ -10,9 +10,12 @@ import {
   useRef,
   useState,
 } from 'react';
+import { resumeMachineSession } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { useDevicePermissions } from '../workbench/device-access.ts';
 import {
   type ExplorerItem,
+  explorerAllSessionsSetting,
   explorerCollapsedSetting,
   explorerKeyOfCard,
   explorerLeavesOf,
@@ -23,9 +26,12 @@ import {
 import { ensureCardOfSession } from '../workbench/session-list.ts';
 import { buildSessionTree, treeKeyAction, visibleTreeRows } from '../workbench/session-tree.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
+import { useMachineSessions } from '../workbench/use-machine-sessions.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { SessionTree } from './SessionTree.tsx';
 import { SidePanelFilter, SidePanelHeader } from './SidePanel.tsx';
+
+const allSessionsTitle = 'Showing only open tabs; show all sessions, past ones too';
 
 export interface SessionExplorerProps {
   readonly openCards: readonly CardSummary[];
@@ -33,6 +39,7 @@ export interface SessionExplorerProps {
   readonly projects: readonly Project[];
   readonly activeCardId: number | null;
   readonly userHome: string | null;
+  readonly spaceId: number | null;
   readonly width: number;
   readonly onActivate: (cardId: number) => void;
   readonly onOpenCard: (cardId: number) => void;
@@ -46,6 +53,7 @@ export function SessionExplorer({
   projects,
   activeCardId,
   userHome,
+  spaceId,
   width,
   onActivate,
   onOpenCard,
@@ -65,9 +73,13 @@ export function SessionExplorer({
     setCursorFollows(activeKey);
     setCursorKey(activeKey);
   }
+  const limited = useDevicePermissions()?.access === 'limited';
+  const everySession = useStoredSetting(explorerAllSessionsSetting);
+  const machine = useMachineSessions(everySession && !limited, spaceId);
+  const pastSessions = machine.list?.machine;
   const leaves = useMemo(
-    () => explorerLeavesOf(openCards, sessions, projects),
-    [openCards, sessions, projects],
+    () => explorerLeavesOf(openCards, everySession ? sessions : [], projects, pastSessions),
+    [openCards, sessions, projects, everySession, pastSessions],
   );
   const filtering = query.trim() !== '';
   const fullTree = useMemo(() => buildSessionTree(leaves, userHome), [leaves, userHome]);
@@ -117,9 +129,8 @@ export function SessionExplorer({
         onActivate(item.cardId);
         return;
       }
-      const { session } = item;
-      if (session === null) return;
-      if (session.session.cardId !== null) {
+      const { session, pastSessionId } = item;
+      if (session !== null && session.session.cardId !== null) {
         onOpenCard(session.session.cardId);
         return;
       }
@@ -129,7 +140,10 @@ export function SessionExplorer({
       }
       setIgnoredWhilePending(false);
       perform(async () => {
-        onOpenCard(await ensureCardOfSession(session));
+        if (session !== null) onOpenCard(await ensureCardOfSession(session));
+        else if (pastSessionId !== null) {
+          onOpenCard((await resumeMachineSession(pastSessionId)).cardId);
+        }
       });
     },
     [onActivate, onOpenCard, pending, perform],
@@ -188,6 +202,20 @@ export function SessionExplorer({
         <button
           type="button"
           className="side-panel-tool"
+          aria-label="Show all sessions"
+          title={everySession ? 'Showing all sessions; show only open tabs' : allSessionsTitle}
+          aria-pressed={everySession}
+          onClick={() => {
+            explorerAllSessionsSetting.write(!everySession);
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 2.5L14 5.5 8 8.5 2 5.5zM2 8.2l6 3 6-3M2 10.9l6 3 6-3" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="side-panel-tool"
           aria-label={foldLabel}
           title={foldLabel}
           onClick={() => {
@@ -231,7 +259,16 @@ export function SessionExplorer({
           Still opening the previous session
         </p>
       )}
-      {leaves.length === 0 && <p className="explorer-note">No sessions in this space</p>}
+      {machine.failure !== null && (
+        <p role="alert" className="picker-error error">
+          {`Could not read the sessions on this machine: ${machine.failure}`}
+        </p>
+      )}
+      {leaves.length === 0 && (
+        <p className="explorer-note">
+          {everySession ? 'No sessions in this space' : 'No open tabs'}
+        </p>
+      )}
       {leaves.length > 0 && rows.length === 0 && (
         <p className="explorer-note">No matching sessions</p>
       )}

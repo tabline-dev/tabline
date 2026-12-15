@@ -383,6 +383,7 @@ export function Workbench() {
           sessions={spaceSessions}
           projects={knownProjects}
           userHome={userHome}
+          spaceId={space?.id ?? null}
           openedByUser={openedByUser}
           editorTabOf={editorTabOf}
           editorTakesFocus={editorTakesFocus}

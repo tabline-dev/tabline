@@ -468,6 +468,10 @@ body {
   color: var(--text);
 }
 
+.side-panel-tool[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 .side-panel-filter {
   position: relative;
   flex: none;

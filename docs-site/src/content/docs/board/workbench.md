@@ -42,6 +42,8 @@ The `+` button after the tabs lists the live sessions not already open, includin
 
 Check "All sessions on this machine" to add every Claude Code session recorded under `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`), ended ones included, placed by the folder it ran in; the board reads only the start and the end of each transcript and remembers what it read. Choosing one of those makes a card for it in the project of its folder, adding the project if it is new, and resumes it in tmux with `claude --resume`, unless a copy of it already runs.
 
+The Explorer on the left (Alt+E) lists the open tabs under their folders. Its layers button, Show all sessions, adds the running sessions without a tab and every past session of this machine, and clicking a past one resumes it as above; devices with limited access see only the running ones. The button's choice is remembered in this browser.
+
 New session, at the top of that list, asks for a folder and a session name, adds the folder as a project if it is new, makes a card with that name and starts Claude Code for it in tmux. The agent in that session learns about its new card with your next prompt: when a session's card changed since its context was last given, the prompt hook hands it the card the way session start does.
 
 Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.

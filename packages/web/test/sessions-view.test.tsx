@@ -16,6 +16,7 @@ function viewOf() {
       sessions={[]}
       projects={[]}
       userHome={null}
+      spaceId={null}
       openedByUser={new Set()}
       editorTabOf={(cardId) => ({
         cardId,

@@ -1,6 +1,7 @@
 import {
   agentsAwaitedBy,
   type CardSummary,
+  type MachineSession,
   type Project,
   type SessionSummary,
 } from '@tracker/core/types';
@@ -14,13 +15,14 @@ export interface ExplorerItem {
   readonly title: string;
   readonly icon: string | null;
   readonly lastActivityAt: string;
-  readonly group: GroupName;
+  readonly group: GroupName | null;
   readonly agents: number;
-  readonly running: true;
-  readonly makesCard: false;
+  readonly running: boolean;
+  readonly makesCard: boolean;
   readonly closable: boolean;
   readonly cardId: number | null;
   readonly session: SessionSummary | null;
+  readonly pastSessionId: string | null;
 }
 
 export const defaultExplorerWidth = 260;
@@ -62,6 +64,7 @@ function cardLeaf(summary: CardSummary, projects: readonly Project[]): TreeLeafI
       closable: true,
       cardId: summary.card.id,
       session: null,
+      pastSessionId: null,
     },
   };
 }
@@ -82,6 +85,27 @@ function sessionLeaf(summary: SessionSummary): TreeLeafInput<ExplorerItem> {
       closable: false,
       cardId: session.cardId,
       session: summary,
+      pastSessionId: null,
+    },
+  };
+}
+
+function pastSessionLeaf(machine: MachineSession): TreeLeafInput<ExplorerItem> {
+  return {
+    key: explorerKeyOfSession(machine.id),
+    folder: machine.cwd,
+    item: {
+      title: machine.title,
+      icon: null,
+      lastActivityAt: machine.lastActivityAt,
+      group: null,
+      agents: 0,
+      running: false,
+      makesCard: false,
+      closable: false,
+      cardId: null,
+      session: null,
+      pastSessionId: machine.id,
     },
   };
 }
@@ -99,8 +123,15 @@ export function explorerLeavesOf(
   openCards: readonly CardSummary[],
   sessions: readonly SessionSummary[],
   projects: readonly Project[],
+  pastSessions: readonly MachineSession[] = [],
 ): readonly TreeLeafInput<ExplorerItem>[] {
   const openCardIds = new Set(openCards.map((summary) => summary.card.id));
+  const shownSessionIds = new Set([
+    ...sessions.map((summary) => summary.session.id),
+    ...openCards.flatMap(({ currentSession, latestSession }) =>
+      [currentSession, latestSession].flatMap((session) => (session === null ? [] : [session.id])),
+    ),
+  ]);
   return [
     ...openCards.map((summary) => cardLeaf(summary, projects)),
     ...sessions
@@ -108,6 +139,7 @@ export function explorerLeavesOf(
         (summary) => summary.session.cardId === null || !openCardIds.has(summary.session.cardId),
       )
       .map(sessionLeaf),
+    ...pastSessions.filter((machine) => !shownSessionIds.has(machine.id)).map(pastSessionLeaf),
   ].sort(newestFirst);
 }
 
@@ -164,6 +196,12 @@ export const explorerShownSetting = createStoredSetting(
   'tracker.explorer',
   (raw) => raw !== 'hidden',
   (shown) => (shown ? 'shown' : 'hidden'),
+);
+
+export const explorerAllSessionsSetting = createStoredSetting(
+  'tracker.explorerAllSessions',
+  (raw) => raw === 'on',
+  (enabled) => (enabled ? 'on' : 'off'),
 );
 
 export const explorerWidthSetting = createStoredSetting(

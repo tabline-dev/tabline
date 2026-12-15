@@ -6,7 +6,11 @@ import { sessionSummaryOf } from './session-summaries.ts';
 
 const indicator = vi.hoisted(() => ({ renders: 0 }));
 
-vi.mock('../src/api/client.ts', () => ({ createCardForSession: vi.fn() }));
+vi.mock('../src/api/client.ts', () => ({
+  createCardForSession: vi.fn(),
+  resumeMachineSession: vi.fn(),
+  listMachineSessions: vi.fn(),
+}));
 vi.mock('../src/components/SessionIndicator.tsx', () => ({
   stateNameOf: () => 'working',
   groupStateNames: {},
@@ -38,6 +42,7 @@ function explorerOf(openCards: readonly CardSummary[], loose: readonly SessionSu
       projects={projects}
       activeCardId={1}
       userHome={null}
+      spaceId={null}
       width={260}
       onActivate={vi.fn()}
       onOpenCard={vi.fn()}

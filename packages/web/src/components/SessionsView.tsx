@@ -110,6 +110,7 @@ export interface SessionsViewProps {
   readonly sessions: readonly SessionSummary[] | null;
   readonly projects: readonly Project[];
   readonly userHome: string | null;
+  readonly spaceId: number | null;
   readonly openedByUser: ReadonlySet<number>;
   readonly editorTabOf: (cardId: number) => EditorTab;
   readonly editorTakesFocus: boolean;
@@ -134,6 +135,7 @@ export function SessionsView({
   sessions,
   projects,
   userHome,
+  spaceId,
   openedByUser,
   editorTabOf,
   editorTakesFocus,
@@ -196,6 +198,7 @@ export function SessionsView({
             projects={projects}
             activeCardId={active}
             userHome={userHome}
+            spaceId={spaceId}
             onActivate={onActivate}
             onOpenCard={onOpenCard}
             onCloseTab={onClose}

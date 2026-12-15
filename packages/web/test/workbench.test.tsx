@@ -29,6 +29,7 @@ const client = vi.hoisted(() => ({
   listSpaces: vi.fn(),
   addProject: vi.fn(),
   createCard: vi.fn(),
+  listMachineSessions: vi.fn(),
   listSessions: vi.fn(),
   getMachine: vi.fn(() => Promise.resolve({ userHome: '/home/someone' })),
   getUsage: vi.fn((): Promise<UsageSnapshot | null> => Promise.resolve(null)),
@@ -229,6 +230,8 @@ describe('Workbench', () => {
   it('shows in the Explorer only the tabs and live sessions of the chosen space', async () => {
     startWithTabs([1, 2, 3], 1);
     localStorage.setItem('tracker.space', '1');
+    localStorage.setItem('tracker.explorerAllSessions', 'on');
+    client.listMachineSessions.mockResolvedValue({ home: null, machine: [], complete: true });
     client.listSessions.mockResolvedValue([
       sessionSummaryOf('alpha-loose', {
         title: 'Alpha loose',
@@ -242,6 +245,7 @@ describe('Workbench', () => {
     await waitFor(() => {
       expect(explorerRows()).toEqual(['/a', 'Alpha asking', 'Alpha loose', 'Alpha working']);
     });
+    expect(client.listMachineSessions).toHaveBeenCalledWith(1);
   });
 
   it('switches tabs and closes them from the Explorer', async () => {
