@@ -67,6 +67,7 @@ import {
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 import { type ChangedFile, changedFileAt, filesChangedUnder } from './changed-files.ts';
 import type { HookInput } from './hook-input.ts';
+import { promptGuidanceOf } from './prompt-guidance.ts';
 import { askOnTheCard, askUserQuestionTool } from './question-on-card.ts';
 import { shellOutputPathsOf } from './shell-output-paths.ts';
 import { writtenFileOf } from './written-file.ts';
@@ -74,7 +75,7 @@ import { writtenFileOf } from './written-file.ts';
 export const contextLimit = 10_000;
 
 export const unattachedContext =
-  'No tracker card is attached to this session. Once the work has a plan of two or more steps, ' +
+  'No tracker card is attached to this session. Once the user asks for work, before starting it, ' +
   'create a card for it with `trk card new` or take an existing one with `trk card take <id>`. ' +
   'The tracker skill explains how.';
 
@@ -601,9 +602,15 @@ function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
     return;
   }
   const session = setSessionState(db, sighted.id, 'working');
-  if (session.cardId === null || session.cardId === session.contextCardId) return;
+  const guidance = promptGuidanceOf(db, session.cardId, input.prompt);
+  if (session.cardId === null || session.cardId === session.contextCardId) {
+    if (guidance !== null) writeContext(io, 'UserPromptSubmit', guidance);
+    return;
+  }
   const notice = cardAttachedNotice(session.cardId);
-  const additionalContext = notice + cardContext(db, session.cardId, contextLimit - notice.length);
+  const ending = guidance === null ? '' : `\n\n${guidance}`;
+  const limit = contextLimit - notice.length - ending.length;
+  const additionalContext = notice + cardContext(db, session.cardId, limit) + ending;
   recordCardContext(db, session.id, session.cardId);
   writeContext(io, 'UserPromptSubmit', additionalContext);
 }

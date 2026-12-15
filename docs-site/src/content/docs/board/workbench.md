@@ -44,7 +44,7 @@ Check "All sessions on this machine" to add every Claude Code session recorded u
 
 The Explorer on the left (Alt+E) lists the open tabs under their folders. Its layers button, Show all sessions, adds the running sessions without a tab and every past session of this machine, and clicking a past one resumes it as above; devices with limited access see only the running ones. The button's choice is remembered in this browser.
 
-New session, at the top of that list, asks for a folder and a session name, adds the folder as a project if it is new, makes a card with that name and starts Claude Code for it in tmux. The agent in that session learns about its new card with your next prompt: when a session's card changed since its context was last given, the prompt hook hands it the card the way session start does.
+New session, at the top of that list, asks for a folder and a session name, adds the folder as a project if it is new, makes a card with that name and starts Claude Code for it in tmux. The agent in that session learns about its new card with your next prompt: when a session's card changed since its context was last given, the prompt hook hands it the card the way session start does. With every prompt the hook also reminds the agent, in a few lines, to put the work on the card before starting it: make a card when the session has none, write the plan when the card has no steps, or find or add the step the prompt is about. Plain questions need no step, and messages the board sends about a step get no reminder.
 
 Alt+1 to Alt+9 jump to a tab, Alt+W closes the active tab and Alt+N opens the next card that needs you. Settings lists all shortcuts.
 

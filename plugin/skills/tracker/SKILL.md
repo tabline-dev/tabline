@@ -1,6 +1,6 @@
 ---
 name: tracker
-description: Use when this session has a tracker card in its context, when you have drawn up a plan of two or more steps, when you finish a plan step, when the plan changes, or before you stop working on a task.
+description: Use when this session has a tracker card in its context, when the user asks for any work, when you have drawn up a plan, when you finish a plan step, when the plan changes, or before you stop working on a task.
 ---
 
 # Keeping the tracker card current
@@ -12,7 +12,8 @@ All commands act on this session's card unless you pass `--card <id>`.
 ## Getting a card
 
 - The session start told you whether a card is attached. If it is, work from its plan.
-- No card, and the work has a plan of two or more steps: create one as soon as the plan exists.
+- Every message that asks for work goes through the card first: find the steps that cover it, add the ones that are missing (`trk plan add "<text>"`), start the first one, and only then begin. Small work is one step. A question or small talk that needs no work gets no step.
+- No card, and the user asks for work: create one before you begin, with the steps you are going to take.
 
       trk card new "Fix logout on Safari" --item "Reproduce in Safari" --item "Patch the cookie path" --item "Add a regression test"
 

@@ -1,6 +1,7 @@
 import { addPlanItem, addPlanList, attachSessionToCard } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { cardAttachedNotice, cardContextReminder } from '../src/hooks/handle-hook.ts';
+import { guidanceWithoutCard } from '../src/hooks/prompt-guidance.ts';
 import { contextOf, createCardIn, inDatabase, sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
@@ -22,42 +23,84 @@ describe('card context after the session started', () => {
     expect(context.startsWith(cardAttachedNotice(1))).toBe(true);
     expect(context).toContain('Tracker card #1: TG Bot [in_progress]');
     expect(context).toContain('[ ] 1. Write the plan');
-    expect(context.endsWith(cardContextReminder)).toBe(true);
+    expect(context).toContain(cardContextReminder);
+    expect(context).toContain('(1 open step)');
     expect(sessionIn(sandbox, 's1').state).toBe('working');
     const second = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
-    expect(second.stdout).toBe('');
+    expect(contextOf(second.stdout)).not.toContain('Write the plan');
   });
 
-  it('gives nothing more on a prompt to a session that started with its card', () => {
+  it('asks on every prompt for a plan while the card has no steps', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
       env: { TRK_CARD_ID: '1' },
     });
-    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+    for (const prompt of ['Fix the login', 'And the logout']) {
+      const context = contextOf(
+        sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+          overrides: { prompt },
+        }).stdout,
+      );
+      expect(context).toContain('card #1, whose plan is still empty');
+      expect(context).toContain('trk plan add');
+      expect(context).not.toContain('Tracker card #1');
+    }
   });
 
-  it('gives nothing on a prompt to a session without a card', () => {
+  it('asks on a prompt for a card when the session has none', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
-    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+    const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(contextOf(stdout)).toBe(guidanceWithoutCard);
   });
 
-  it('gives nothing on the next prompt after the agent created its own card', () => {
+  it('counts the open steps of the card and asks to find or add the one the message is about', () => {
+    const sandbox = createSandbox();
+    createCardIn(sandbox, 'Fix login', ['Reproduce', 'Patch']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CARD_ID: '1' },
+    });
+    const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(contextOf(stdout)).toContain('card #1 (2 open steps)');
+    expect(contextOf(stdout)).toContain('add what is missing');
+  });
+
+  it.each([
+    'Work on step 1 of tracker card #1 and keep the card current: Reproduce',
+    'Question about step 1 "Reproduce" on card #1: why. Answer it; do not start the step.',
+    '<task-notification>\n<task-id>b1</task-id>\n</task-notification>',
+  ])('adds nothing to a message that names its step or comes from Claude Code: %s', (prompt) => {
+    const sandbox = createSandbox();
+    createCardIn(sandbox, 'Fix login', ['Reproduce']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CARD_ID: '1' },
+    });
+    const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      overrides: { prompt },
+    });
+    expect(stdout).toBe('');
+  });
+
+  it('does not repeat the card on the next prompt after the agent created its own card', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
     sandbox.run(['card', 'new', 'TG Bot'], { env: { TRK_SESSION_ID: 's1' } });
     expect(sessionIn(sandbox, 's1').cardId).toBe(1);
-    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+    expect(
+      contextOf(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout),
+    ).not.toContain('Tracker card #1');
   });
 
-  it('gives nothing on the next prompt after the agent took a card', () => {
+  it('does not repeat the card on the next prompt after the agent took a card', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'TG Bot');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
     sandbox.run(['card', 'take', '1'], { env: { TRK_SESSION_ID: 's1' } });
     expect(sessionIn(sandbox, 's1').cardId).toBe(1);
-    expect(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout).toBe('');
+    expect(
+      contextOf(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout),
+    ).not.toContain('Tracker card #1');
   });
 
   it('words the card given after start neutrally', () => {

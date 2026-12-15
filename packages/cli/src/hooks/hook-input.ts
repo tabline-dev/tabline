@@ -6,6 +6,7 @@ export interface HookInput {
   readonly reason: string | null;
   readonly notificationType: string | null;
   readonly message: string | null;
+  readonly prompt: string | null;
   readonly agentId: string | null;
   readonly lastAssistantMessage: string | null;
   readonly stopHookActive: boolean;
@@ -27,6 +28,7 @@ export function parseHookInput(raw: string): HookInput {
     reason: optionalString(data, 'reason'),
     notificationType: optionalString(data, 'notification_type'),
     message: optionalString(data, 'message'),
+    prompt: optionalString(data, 'prompt'),
     agentId: optionalString(data, 'agent_id'),
     lastAssistantMessage: optionalString(data, 'last_assistant_message'),
     stopHookActive: data['stop_hook_active'] === true,
