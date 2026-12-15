@@ -20,4 +20,4 @@ trk space add <name> <folder>...
 trk space remove <name>
 ```
 
-In Settings and the New space form a folder is chosen with a folder picker: the folders of recent sessions at the top, then a browser of the board's machine that starts in your home folder (Show hidden lists dot folders), and a path field for typing one. On the command line a folder must be an absolute path to an existing directory on the board's machine; `~` stands for the home folder. Removing a space removes no cards or sessions.
+In Settings and the New space form a folder is chosen with a folder picker: the folders of recent sessions, a tree of the board's machine that starts in your home folder (Show hidden lists dot folders), and a path field that completes what you type. New folder makes one on the spot. On the command line a folder must be an absolute path to an existing directory on the board's machine; `~` stands for the home folder. Removing a space removes no cards or sessions.

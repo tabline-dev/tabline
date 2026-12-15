@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   MachineSession,
@@ -8,6 +8,7 @@ import type {
   Space,
 } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseFolder, emptyListingAt } from './folder-choice.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
 
@@ -22,6 +23,9 @@ const client = vi.hoisted(() => ({
   listMachineSessions: vi.fn(),
   resumeMachineSession: vi.fn(),
   getLaunchProfiles: vi.fn(),
+  listFolders: vi.fn(),
+  listRecentFolders: vi.fn(),
+  createFolder: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -486,10 +490,19 @@ describe('SessionPicker new session form', () => {
     client.startSession.mockResolvedValue({ target: 'trk-12' });
     client.getLaunchStages.mockResolvedValue({ stages: [] });
     client.getLaunchProfiles.mockResolvedValue({ profiles: [] });
+    client.listFolders.mockImplementation(emptyListingAt);
+    client.listRecentFolders.mockResolvedValue([]);
     forgetCardLaunches();
   });
 
-  const folder = () => screen.getByRole<HTMLInputElement>('combobox', { name: 'Folder' });
+  const folder = () => screen.getByRole('button', { name: /^Folder:/ });
+  const suggestedFolders = async () => {
+    await userEvent.click(folder());
+    const group = await screen.findByRole('group', { name: 'Suggested folders' });
+    return within(group)
+      .getAllByRole('treeitem')
+      .map((row) => row.textContent);
+  };
   const name = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Session name' });
   const start = () => screen.getByRole('button', { name: 'Start' });
   const openForm = () => userEvent.click(screen.getByRole('button', { name: 'New session' }));
@@ -514,22 +527,15 @@ describe('SessionPicker new session form', () => {
     renderPicker();
     await openForm();
     expect(screen.queryByRole('combobox', { name: 'Find a session' })).toBeNull();
-    expect(folder().value).toBe('/work/beta');
-    const suggestions = folder().list;
-    expect([...(suggestions?.options ?? [])].map((option) => option.value)).toEqual([
-      '/work/alpha',
-      '/work/beta',
-    ]);
+    expect(folder().textContent).toBe('/work/beta');
     expect(document.activeElement).toBe(name());
+    expect(await suggestedFolders()).toEqual(['/work/alpha', '/work/beta']);
   });
 
   it('suggests only the folders of the chosen space', async () => {
     renderPicker({ space: workSpace });
     await openForm();
-    expect([...(folder().list?.options ?? [])].map((option) => option.value)).toEqual([
-      '/work/beta',
-      '/srv',
-    ]);
+    expect(await suggestedFolders()).toEqual(['/work/beta', '/srv']);
   });
 
   it('says a folder outside the chosen space starts a session that will not show in it', async () => {
@@ -537,11 +543,9 @@ describe('SessionPicker new session form', () => {
     await openForm();
     const note = 'This folder is outside Work, so the session will not show in this space.';
     expect(screen.queryByText(note)).toBeNull();
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/srv/api');
+    await chooseFolder(folder(), '/srv/api');
     expect(screen.queryByText(note)).toBeNull();
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/work/betamax');
+    await chooseFolder(folder(), '/work/betamax');
     expect(screen.getByText(note)).toBeDefined();
   });
 
@@ -641,11 +645,9 @@ describe('SessionPicker new session form', () => {
     renderPicker();
     await openForm();
     expect(claudeArguments().value).toBe('--model opus');
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/work/alpha');
+    await chooseFolder(folder(), '/work/alpha');
     expect(claudeArguments().value).toBe('');
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/work/beta/');
+    await chooseFolder(folder(), '/work/beta/');
     expect(claudeArguments().value).toBe('--model opus');
   });
 
@@ -654,8 +656,7 @@ describe('SessionPicker new session form', () => {
     renderPicker();
     await openForm();
     await userEvent.type(claudeArguments(), '--verbose');
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/work/alpha');
+    await chooseFolder(folder(), '/work/alpha');
     expect(claudeArguments().value).toBe('--verbose');
   });
 
@@ -715,8 +716,7 @@ describe('SessionPicker new session form', () => {
     await openForm();
     await screen.findByRole('combobox', { name: 'Profile' });
     expect(profileSelect().value).toBe('3');
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/work/alpha');
+    await chooseFolder(folder(), '/work/alpha');
     expect(profileSelect().value).toBe('');
   });
 
@@ -724,8 +724,7 @@ describe('SessionPicker new session form', () => {
     client.addProject.mockResolvedValue({ id: 7, name: 'gamma', path: '/work/gamma' });
     const { onOpenCard } = renderPicker();
     await openForm();
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/work/gamma');
+    await chooseFolder(folder(), '/work/gamma');
     await userEvent.type(name(), 'Spike{Enter}');
     await waitFor(() => {
       expect(onOpenCard).toHaveBeenCalledWith(12);
@@ -811,8 +810,7 @@ describe('SessionPicker new session form', () => {
     client.addProject.mockRejectedValue(new Error('No such folder: /nowhere'));
     renderPicker();
     await openForm();
-    await userEvent.clear(folder());
-    await userEvent.type(folder(), '/nowhere');
+    await chooseFolder(folder(), '/nowhere');
     await userEvent.type(name(), 'Lost');
     await userEvent.click(start());
     expect((await screen.findByRole('alert')).textContent).toBe('No such folder: /nowhere');

@@ -7,18 +7,14 @@ import type { NotificationsControl } from '../src/components/StatusBar.tsx';
 import { chooseFolder, emptyListingAt } from './folder-choice.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const { addProject, checkSpaceFolder, createSpace, listFolders, listRecentFolders } = vi.hoisted(
-  () => ({
-    addProject: vi.fn(),
-    checkSpaceFolder: vi.fn((path: string) => Promise.resolve({ path, exists: true })),
-    createSpace: vi.fn(),
-    listFolders: vi.fn(),
-    listRecentFolders: vi.fn(() => Promise.resolve([])),
-  }),
-);
+const { checkSpaceFolder, createSpace, listFolders, listRecentFolders } = vi.hoisted(() => ({
+  checkSpaceFolder: vi.fn((path: string) => Promise.resolve({ path, exists: true })),
+  createSpace: vi.fn(),
+  listFolders: vi.fn(),
+  listRecentFolders: vi.fn(() => Promise.resolve([])),
+}));
 
 vi.mock('../src/api/client.ts', () => ({
-  addProject,
   checkSpaceFolder,
   createSpace,
   listFolders,
@@ -28,7 +24,6 @@ vi.mock('../src/api/client.ts', () => ({
 const { StatusBar } = await import('../src/components/StatusBar.tsx');
 const { clockTime } = await import('../src/time.ts');
 const { SpaceMenu } = await import('../src/components/SpaceMenu.tsx');
-const { AddProjectForm } = await import('../src/components/AddProjectForm.tsx');
 
 const spaces: Space[] = [
   { id: 1, name: 'alpha', folders: ['/a'], createdAt: '' },
@@ -303,16 +298,10 @@ describe('StatusBar', () => {
 });
 
 const menuButton = (value: string) => screen.getByRole('button', { name: `Space: ${value}` });
-const pathField = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
 
 async function openNewSpace() {
   await userEvent.click(menuButton('All spaces'));
   await userEvent.click(screen.getByRole('menuitem', { name: 'New space' }));
-}
-
-function renderAddProjectForm(onAdded = vi.fn(), onCancel = vi.fn()) {
-  render(<AddProjectForm className="settings-add-project" onAdded={onAdded} onCancel={onCancel} />);
-  return { onAdded, onCancel };
 }
 
 describe('StatusBar on a phone', () => {
@@ -452,50 +441,5 @@ describe('SpaceMenu', () => {
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('form', { name: 'New space' })).toBeNull();
     expect(document.activeElement).toBe(menuButton('All spaces'));
-  });
-});
-
-describe('AddProjectForm', () => {
-  beforeEach(() => {
-    addProject.mockReset();
-  });
-
-  it('adds the trimmed path and reports the new project', async () => {
-    addProject.mockResolvedValue({ id: 9, name: 'gamma', path: '/g' });
-    const { onAdded } = renderAddProjectForm();
-    await userEvent.type(pathField(), ' /g ');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    await waitFor(() => {
-      expect(onAdded).toHaveBeenCalledWith(9);
-    });
-    expect(addProject).toHaveBeenCalledWith('/g');
-  });
-
-  it('shows the error and keeps the path when adding the project fails', async () => {
-    addProject.mockRejectedValue(new Error('Not a directory'));
-    const { onAdded } = renderAddProjectForm();
-    await userEvent.type(pathField(), '/nope');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('Not a directory');
-    expect(pathField().value).toBe('/nope');
-    expect(onAdded).not.toHaveBeenCalled();
-  });
-
-  it('says a path is needed instead of ignoring an empty submit', async () => {
-    renderAddProjectForm();
-    fireEvent.submit(screen.getByRole('button', { name: 'Add' }));
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Enter the path of a project folder',
-    );
-    expect(addProject).not.toHaveBeenCalled();
-    await userEvent.type(pathField(), '/');
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('cancels on Escape', async () => {
-    const { onCancel } = renderAddProjectForm();
-    expect(document.activeElement).toBe(pathField());
-    await userEvent.keyboard('{Escape}');
-    expect(onCancel).toHaveBeenCalledOnce();
   });
 });

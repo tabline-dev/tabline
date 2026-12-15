@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
@@ -939,7 +939,7 @@ describe('SettingsView', () => {
     expect(rows.map((row) => row.textContent)).toEqual(['alpha/work/alpha', 'beta/work/beta']);
   });
 
-  it('adds a project by its path', async () => {
+  it('adds a project from the folder picker', async () => {
     addProject.mockResolvedValue({ id: 3, name: 'gamma', path: '/work/gamma' });
     openCategory('projects');
     render(
@@ -950,13 +950,13 @@ describe('SettingsView', () => {
         onTakeTour={takeTour}
       />,
     );
-    await userEvent.click(within(group('Projects')).getByRole('button', { name: 'Add project' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '/work/gamma');
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    const add = within(group('Projects')).getByRole('button', { name: 'Add project' });
+    await chooseFolder(add, '/work/gamma');
     expect(addProject).toHaveBeenCalledWith('/work/gamma');
-    expect(await within(group('Projects')).findByRole('button', { name: 'Add project' })).toBe(
-      document.activeElement,
-    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(document.activeElement).toBe(add);
   });
 
   it('resets the pane layout to the default', async () => {
@@ -1198,7 +1198,7 @@ describe('SettingsView', () => {
       const recent = await within(picker).findByRole('group', { name: 'Recent folders' });
       expect(
         within(recent)
-          .getAllByRole('option')
+          .getAllByRole('treeitem')
           .map((row) => row.textContent),
       ).toEqual(['/opt']);
     });

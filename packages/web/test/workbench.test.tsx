@@ -558,9 +558,7 @@ describe('Workbench', () => {
         .map((row) => row.getAttribute('aria-label')),
     ).toEqual([expect.stringContaining('Alpha working')]);
     await userEvent.click(within(sessionList()).getByRole('button', { name: 'New session' }));
-    expect(
-      within(sessionList()).getByRole<HTMLInputElement>('combobox', { name: 'Folder' }).value,
-    ).toBe('/a');
+    expect(within(sessionList()).getByRole('button', { name: /^Folder:/ }).textContent).toBe('/a');
   });
 
   it('suggests the folder of the active tab for a new session', async () => {
@@ -571,9 +569,7 @@ describe('Workbench', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
     await userEvent.click(within(sessionList()).getByRole('button', { name: 'New session' }));
-    expect(
-      within(sessionList()).getByRole<HTMLInputElement>('combobox', { name: 'Folder' }).value,
-    ).toBe('/b');
+    expect(within(sessionList()).getByRole('button', { name: /^Folder:/ }).textContent).toBe('/b');
   });
 
   it('opens a card from the picker in a tab, handing it focus, and closes the tab again', async () => {
@@ -1207,9 +1203,7 @@ describe('Workbench views', () => {
     await cardsLoaded();
     await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
     await userEvent.click(await screen.findByRole('button', { name: 'New session' }));
-    expect(screen.getByRole<HTMLInputElement>('combobox', { name: 'Folder' }).value).toBe(
-      '/home/someone/work',
-    );
+    expect(screen.getByRole('button', { name: /^Folder:/ }).textContent).toBe('/home/someone/work');
     expect(
       screen.getByText('This device starts sessions only in /home/someone/work.'),
     ).toBeDefined();

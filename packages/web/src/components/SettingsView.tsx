@@ -1,5 +1,5 @@
 import type { Project, Space } from '@tracker/core/types';
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import {
   type ScrollSpeed,
   scrollSpeeds,
@@ -34,11 +34,11 @@ import { type StoredSetting, useStoredSetting } from '../workbench/stored-settin
 import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
 import { type SettingsCategory, settingsAddress, settingsCategories } from '../workbench/view.ts';
-import { AddProjectForm } from './AddProjectForm.tsx';
 import { CategoryEditor } from './CategoryEditor.tsx';
 import { type ChoiceCardShape, ChoiceCards } from './ChoiceCards.tsx';
 import { LaunchProfilesSetting } from './LaunchProfilesSetting.tsx';
 import { EmptyLine } from './Page.tsx';
+import { ProjectFolderPicker } from './ProjectFolderPicker.tsx';
 import { ProxySetting } from './ProxySetting.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import {
@@ -247,15 +247,7 @@ function NotificationsSetting({
 
 function ProjectsSetting({ projects }: { readonly projects: readonly Project[] | null }) {
   const [adding, setAdding] = useState(false);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const addButtonWantsFocus = useRef(false);
-  useEffect(() => {
-    if (adding || !addButtonWantsFocus.current) return;
-    addButtonWantsFocus.current = false;
-    addButton.current?.focus();
-  }, [adding]);
   const stopAdding = () => {
-    addButtonWantsFocus.current = true;
     setAdding(false);
   };
   return (
@@ -272,22 +264,16 @@ function ProjectsSetting({ projects }: { readonly projects: readonly Project[] |
       ) : (
         <EmptyLine>{projects === null ? 'Loading…' : 'No projects yet.'}</EmptyLine>
       )}
-      {adding ? (
-        <AddProjectForm
-          className="settings-add-project"
-          onAdded={stopAdding}
-          onCancel={stopAdding}
-        />
-      ) : (
-        <button
-          ref={addButton}
-          type="button"
-          onClick={() => {
-            setAdding(true);
-          }}
-        >
-          Add project
-        </button>
+      <button
+        type="button"
+        onClick={() => {
+          setAdding(true);
+        }}
+      >
+        Add project
+      </button>
+      {adding && (
+        <ProjectFolderPicker projects={projects ?? []} onAdded={stopAdding} onClose={stopAdding} />
       )}
     </>
   );

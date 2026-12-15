@@ -1,12 +1,13 @@
 import type { CardSummary, Project, Space } from '@tracker/core/types';
 import { type KeyboardEvent, useEffect, useId, useState } from 'react';
-import { addProject, createCard } from '../api/client.ts';
+import { createCard } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
 import { questionOf } from '../workbench/attention.ts';
 import { fuzzyRank } from '../workbench/fuzzy.ts';
 import { agentsOf, type GroupName, groupCards, groupOf, groupTitles } from '../workbench/groups.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
+import { ProjectFolderPicker } from './ProjectFolderPicker.tsx';
 import { SessionIndicator, stateNameOf } from './SessionIndicator.tsx';
 import { SheetBar } from './SheetBar.tsx';
 import { allSpacesName } from './SpaceMenu.tsx';
@@ -19,7 +20,7 @@ export interface NotificationsSetting {
   readonly onToggle: () => void;
 }
 
-type PickerStep = 'cards' | 'spaces' | 'add-project';
+type PickerStep = 'cards' | 'spaces';
 
 type PickerRow =
   | { readonly kind: 'card'; readonly summary: CardSummary; readonly group: GroupName }
@@ -176,7 +177,7 @@ export function CardPicker({
   const [step, setStep] = useState<PickerStep>('cards');
   const [query, setQuery] = useState('');
   const [chosenIndex, setChosenIndex] = useState<number | null>(null);
-  const [inputMissing, setInputMissing] = useState(false);
+  const [addingProject, setAddingProject] = useState(false);
   const { error, pending, perform, clearError } = useAction();
   const { attachField, dialogProps } = useModalPicker(onClose);
   const closable = useNarrowScreen();
@@ -187,7 +188,6 @@ export function CardPicker({
     setStep(next);
     setQuery('');
     setChosenIndex(null);
-    setInputMissing(false);
     clearError();
   };
 
@@ -203,7 +203,7 @@ export function CardPicker({
       kind: 'command',
       label: 'Add project…',
       run: () => {
-        goTo('add-project');
+        setAddingProject(true);
       },
     },
     ...(notifications === undefined
@@ -257,8 +257,7 @@ export function CardPicker({
     return [{ key: 'spaces', label: null, rows }];
   };
 
-  const sections =
-    step === 'cards' ? sectionsOfCardsStep() : step === 'spaces' ? sectionsOfSpacesStep() : [];
+  const sections = step === 'cards' ? sectionsOfCardsStep() : sectionsOfSpacesStep();
   const rows = sections.flatMap((section) => section.rows);
   const activeIndex =
     rows.length === 0
@@ -309,132 +308,104 @@ export function CardPicker({
     if (row !== undefined) run(row);
   };
 
-  const addTypedProject = () => {
-    if (pending) return;
-    if (search === '') {
-      setInputMissing(true);
-      return;
-    }
-    perform(async () => {
-      await addProject(search);
-      goTo('cards');
-    });
-  };
-
   const dialogNames: Readonly<Record<PickerStep, string>> = {
     cards: 'Open a card',
     spaces: 'Switch space',
-    'add-project': 'Add project',
   };
 
   return (
     <dialog {...dialogProps} className="picker" aria-label={dialogNames[step]}>
       {closable && <SheetBar title={dialogNames[step]} onClose={onClose} />}
       <div className="picker-body">
-        {step === 'add-project' ? (
-          <form
-            className="picker-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addTypedProject();
-            }}
-          >
-            <input
-              ref={attachField}
-              className="picker-input"
-              aria-label="Project path"
-              placeholder="/absolute/path/to/project"
-              aria-invalid={inputMissing}
-              value={query}
-              readOnly={pending}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setInputMissing(false);
-              }}
-            />
-          </form>
-        ) : (
-          <input
-            ref={attachField}
-            className="picker-input"
-            role="combobox"
-            aria-label={step === 'cards' ? 'Find a card' : 'Find a space'}
-            placeholder={step === 'cards' ? 'Find a card or type a new title' : 'Switch to space'}
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={activeIndex === -1 ? undefined : optionId(activeIndex)}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setChosenIndex(null);
-            }}
-            onKeyDown={moveActive}
-          />
-        )}
-        {(inputMissing || error !== null) && (
+        <input
+          ref={attachField}
+          className="picker-input"
+          role="combobox"
+          aria-label={step === 'cards' ? 'Find a card' : 'Find a space'}
+          placeholder={step === 'cards' ? 'Find a card or type a new title' : 'Switch to space'}
+          aria-expanded="true"
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeIndex === -1 ? undefined : optionId(activeIndex)}
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setChosenIndex(null);
+          }}
+          onKeyDown={moveActive}
+        />
+        {error !== null && (
           <p role="alert" className="picker-error error">
-            {inputMissing ? 'Enter the path of a project folder' : error}
+            {error}
           </p>
         )}
         {step === 'cards' && cards === null && <p className="picker-note">Loading…</p>}
         {step === 'cards' && cards?.length === 0 && search === '' && (
           <p className="picker-note">No cards</p>
         )}
-        {step !== 'add-project' && (
-          <div
-            className="picker-list"
-            role="listbox"
-            id={listId}
-            aria-label={step === 'cards' ? 'Cards' : 'Spaces'}
-          >
-            {sections.map((section, sectionIndex) => {
-              const firstIndex = sections
-                .slice(0, sectionIndex)
-                .reduce((count, earlier) => count + earlier.rows.length, 0);
-              const options = section.rows.map((row, offset) => {
-                const index = firstIndex + offset;
-                const active = index === activeIndex;
-                return (
-                  <div
-                    key={rowKey(row)}
-                    id={optionId(index)}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={active}
-                    aria-disabled={row.kind === 'new-card' && pending ? true : undefined}
-                    className={active ? 'picker-row picker-row-active' : 'picker-row'}
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                    }}
-                    onMouseMove={() => {
-                      if (!active) setChosenIndex(index);
-                    }}
-                    onClick={() => {
-                      run(row);
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') run(row);
-                    }}
-                  >
-                    <RowContent row={row} title={search} />
-                  </div>
-                );
-              });
-              return section.label === null ? (
-                <div key={section.key} className="picker-section">
-                  {options}
+        <div
+          className="picker-list"
+          role="listbox"
+          id={listId}
+          aria-label={step === 'cards' ? 'Cards' : 'Spaces'}
+        >
+          {sections.map((section, sectionIndex) => {
+            const firstIndex = sections
+              .slice(0, sectionIndex)
+              .reduce((count, earlier) => count + earlier.rows.length, 0);
+            const options = section.rows.map((row, offset) => {
+              const index = firstIndex + offset;
+              const active = index === activeIndex;
+              return (
+                <div
+                  key={rowKey(row)}
+                  id={optionId(index)}
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={active}
+                  aria-disabled={row.kind === 'new-card' && pending ? true : undefined}
+                  className={active ? 'picker-row picker-row-active' : 'picker-row'}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                  }}
+                  onMouseMove={() => {
+                    if (!active) setChosenIndex(index);
+                  }}
+                  onClick={() => {
+                    run(row);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') run(row);
+                  }}
+                >
+                  <RowContent row={row} title={search} />
                 </div>
-              ) : (
-                <fieldset key={section.key} className="picker-section">
-                  <legend className="picker-heading">{section.label}</legend>
-                  {options}
-                </fieldset>
               );
-            })}
-          </div>
-        )}
+            });
+            return section.label === null ? (
+              <div key={section.key} className="picker-section">
+                {options}
+              </div>
+            ) : (
+              <fieldset key={section.key} className="picker-section">
+                <legend className="picker-heading">{section.label}</legend>
+                {options}
+              </fieldset>
+            );
+          })}
+        </div>
       </div>
+      {addingProject && (
+        <ProjectFolderPicker
+          projects={projects}
+          onAdded={() => {
+            setAddingProject(false);
+          }}
+          onClose={() => {
+            setAddingProject(false);
+          }}
+        />
+      )}
     </dialog>
   );
 }

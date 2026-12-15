@@ -9,6 +9,7 @@ const client = vi.hoisted(() => ({
   listRecentFolders: vi.fn(),
   checkSpaceFolder: vi.fn(),
   createSpace: vi.fn(),
+  createFolder: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -46,7 +47,7 @@ function expanded(path: string): string {
 }
 
 const dialog = () => screen.getByRole('dialog', { name: 'Choose a folder' });
-const option = (name: string) => within(dialog()).getByRole('option', { name });
+const option = (name: string) => within(dialog()).getByRole('treeitem', { name });
 const pathField = () =>
   within(dialog()).getByRole<HTMLInputElement>('combobox', { name: 'Folder path' });
 const form = () => screen.getByRole('form', { name: 'New space' });
@@ -62,7 +63,7 @@ async function openFolderRow(position: number) {
   await userEvent.click(
     within(form()).getByRole('button', { name: new RegExp(`^Folder ${String(position)}:`) }),
   );
-  await within(dialog()).findAllByRole('option');
+  await within(dialog()).findAllByRole('treeitem');
 }
 
 async function waitForListingOf(path: string) {
@@ -111,18 +112,17 @@ describe('the folder picker of a space folder row', () => {
     const folders = within(dialog()).getByRole('group', { name: 'Folders' });
     expect(
       within(folders)
-        .getAllByRole('option')
+        .getAllByRole('treeitem')
         .map((row) => row.textContent),
-    ).toEqual(['code', 'Documents']);
+    ).toEqual([userHome, 'code', 'Documents']);
   });
 
   it('shows hidden folders once Show hidden is on', async () => {
     renderForm();
     await openFolderRow(1);
     await waitForListingOf(userHome);
-    expect(client.listFolders).toHaveBeenLastCalledWith('~', false);
     await userEvent.click(within(dialog()).getByRole('checkbox', { name: 'Show hidden' }));
-    expect(await within(dialog()).findByRole('option', { name: '.config' })).toBeDefined();
+    expect(await within(dialog()).findByRole('treeitem', { name: '.config' })).toBeDefined();
     expect(client.listFolders).toHaveBeenLastCalledWith(userHome, true);
   });
 
@@ -189,7 +189,7 @@ describe('the folder picker of a space folder row', () => {
     const recentGroup = within(dialog()).getByRole('group', { name: 'Recent folders' });
     expect(
       within(recentGroup)
-        .getAllByRole('option')
+        .getAllByRole('treeitem')
         .map((row) => row.textContent),
     ).toEqual(recent.slice(1, 9));
     await userEvent.click(option('/srv/app-3'));
@@ -198,21 +198,141 @@ describe('the folder picker of a space folder row', () => {
     );
   });
 
-  it('moves through the list with the arrow keys, opening a folder or picking a recent one with Enter', async () => {
+  it('moves through the tree with the arrow keys from the chosen folder, opening one with Enter', async () => {
     client.listRecentFolders.mockResolvedValue(['/srv']);
     renderForm();
     await openFolderRow(1);
     await waitForListingOf(userHome);
     expect(document.activeElement).toBe(pathField());
-    expect(within(dialog()).queryByRole('option', { selected: true })).toBeNull();
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}');
-    expect(option('code').getAttribute('aria-selected')).toBe('true');
+    const activeRow = () =>
+      document.getElementById(pathField().getAttribute('aria-activedescendant') ?? '');
+    expect(activeRow()).toBeNull();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(activeRow()).toBe(option('code'));
     await userEvent.keyboard('{Enter}');
     await waitForListingOf(`${userHome}/code`);
-    expect(within(dialog()).queryByRole('option', { selected: true })).toBeNull();
-    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{ArrowUp}{Enter}');
+    expect(option('tracker').getAttribute('aria-level')).toBe('3');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{Enter}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(form()).getByRole('button', { name: /^Folder 1:/ }).textContent).toBe('/srv');
+  });
+
+  it('shows a folder outside the home folder under the top folder, with its siblings', async () => {
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.clear(pathField());
+    await userEvent.type(pathField(), '/home{Enter}');
+    await waitForListingOf('/home');
+    expect(
+      within(dialog())
+        .getAllByRole('treeitem')
+        .map((row) => [row.textContent, row.getAttribute('aria-level')]),
+    ).toEqual([
+      ['/', '1'],
+      ['home', '2'],
+      ['me', '3'],
+      ['srv', '2'],
+    ]);
+  });
+
+  it('keeps sibling folders in view when one is opened, and closes it with a second click', async () => {
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.click(option('code'));
+    await waitForListingOf(`${userHome}/code`);
+    expect(option('code').getAttribute('aria-expanded')).toBe('true');
+    expect(option('code').getAttribute('aria-selected')).toBe('true');
+    expect(option('Documents')).toBeDefined();
+    await userEvent.click(option('code'));
+    expect(option('code').getAttribute('aria-expanded')).toBe('false');
+    expect(within(dialog()).queryByRole('treeitem', { name: 'tracker' })).toBeNull();
+  });
+
+  it('offers the folders that match while a path is typed, and completes the first with Tab', async () => {
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.clear(pathField());
+    await userEvent.type(pathField(), '~/co');
+    await waitFor(() => {
+      expect(
+        within(dialog())
+          .getAllByRole('treeitem')
+          .map((row) => row.textContent),
+      ).toEqual(['code']);
+    });
+    await userEvent.tab();
+    expect(pathField().value).toBe(`${userHome}/code/`);
+    expect(document.activeElement).toBe(pathField());
+    expect(await within(dialog()).findByRole('treeitem', { name: 'tracker' })).toBeDefined();
+    await userEvent.type(pathField(), 'no{ArrowDown}{Enter}');
+    await waitFor(() => {
+      expect(
+        within(dialog()).getByText(`${userHome}/code/notes does not exist yet.`),
+      ).toBeDefined();
+    });
+  });
+
+  it('takes a typed name without a slash as a folder inside the chosen one', async () => {
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.clear(pathField());
+    await userEvent.type(pathField(), 'code{Enter}');
+    await waitForListingOf(`${userHome}/code`);
+  });
+
+  it('picks a path typed to the end with Choose this folder, without Enter first', async () => {
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    await userEvent.clear(pathField());
+    await userEvent.type(pathField(), '~/code');
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Choose this folder' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(within(form()).getByRole('button', { name: /^Folder 1:/ }).textContent).toBe(
+      `${userHome}/code`,
+    );
+  });
+
+  it('creates a folder inside the chosen one and chooses it', async () => {
+    const made = `${userHome}/code/shop`;
+    client.createFolder.mockImplementation((path: string) => {
+      disk.set(path, listingOf(path, []));
+      disk.set(`${userHome}/code`, listingOf(`${userHome}/code`, ['notes', 'shop', 'tracker']));
+      return Promise.resolve(disk.get(path));
+    });
+    renderForm();
+    await openFolderRow(1);
+    await userEvent.click(option('code'));
+    await waitForListingOf(`${userHome}/code`);
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'New folder' }));
+    const name = within(dialog()).getByRole('textbox', {
+      name: `Name of the new folder in ${userHome}/code`,
+    });
+    expect(document.activeElement).toBe(name);
+    await userEvent.type(name, 'shop{Enter}');
+    expect(client.createFolder).toHaveBeenCalledWith(made);
+    await waitForListingOf(made);
+    expect(option('shop').getAttribute('aria-selected')).toBe('true');
+    expect(client.createSpace).not.toHaveBeenCalled();
+  });
+
+  it('leaves the name field with Escape, not the picker, and shows why a folder was not created', async () => {
+    client.createFolder.mockRejectedValue(new Error('/x already exists'));
+    renderForm();
+    await openFolderRow(1);
+    await waitForListingOf(userHome);
+    const start = within(dialog()).getByRole('button', { name: 'New folder' });
+    await userEvent.click(start);
+    await userEvent.keyboard('x{Enter}');
+    expect((await within(dialog()).findByRole('alert')).textContent).toBe('/x already exists');
+    await userEvent.keyboard('{Escape}');
+    expect(within(dialog()).queryByRole('textbox', { name: /^Name of the new/ })).toBeNull();
   });
 
   it('picks a typed folder with a second Enter, even with recent folders listed', async () => {
@@ -241,17 +361,6 @@ describe('the folder picker of a space folder row', () => {
     await userEvent.keyboard('{Enter}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(within(form()).getByRole('button', { name: /^Folder 1:/ }).textContent).toBe('~/fresh');
-  });
-
-  it('keeps notes about the folder outside the list of choices', async () => {
-    renderForm();
-    await openFolderRow(1);
-    await userEvent.click(option('code'));
-    await waitForListingOf(`${userHome}/code`);
-    await userEvent.click(option('tracker'));
-    await waitForListingOf(`${userHome}/code/tracker`);
-    const note = within(dialog()).getByText('No folders inside.');
-    expect(note.closest('[role="listbox"]')).toBeNull();
   });
 
   it('closes on Escape without changing the row or closing the form', async () => {
@@ -284,7 +393,7 @@ describe('the folder picker of a space folder row', () => {
     expect(await within(form()).findByText('Will be created')).toBeDefined();
   });
 
-  it('opens in the parent of the folder already in the row, on that folder', async () => {
+  it('opens on the folder already in the row, with the folders above it open', async () => {
     renderForm();
     await openFolderRow(1);
     await userEvent.click(option('code'));
@@ -293,8 +402,8 @@ describe('the folder picker of a space folder row', () => {
     await waitForListingOf(`${userHome}/code/tracker`);
     await userEvent.click(within(dialog()).getByRole('button', { name: 'Choose this folder' }));
     await openFolderRow(1);
-    expect(client.listFolders).toHaveBeenLastCalledWith(`${userHome}/code`, false);
-    await waitForListingOf(`${userHome}/code`);
+    await waitForListingOf(`${userHome}/code/tracker`);
+    expect(option('notes')).toBeDefined();
     expect(option('tracker').getAttribute('aria-selected')).toBe('true');
   });
 
@@ -309,7 +418,7 @@ describe('the folder picker of a space folder row', () => {
     renderForm();
     await openFolderRow(1);
     await waitForListingOf(userHome);
-    client.listFolders.mockRejectedValueOnce(new Error("/root cannot be read by the board's user"));
+    client.listFolders.mockRejectedValue(new Error("/root cannot be read by the board's user"));
     await userEvent.clear(pathField());
     await userEvent.type(pathField(), '/root{Enter}');
     expect((await within(dialog()).findByRole('alert')).textContent).toBe(

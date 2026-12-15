@@ -3,9 +3,16 @@ import userEvent from '@testing-library/user-event';
 import type { CardSummary, Project, Space } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { summaryOf } from './card-summaries.ts';
+import { chooseFolder, emptyListingAt } from './folder-choice.ts';
 import { emulateScreenWidth } from './screen-width.ts';
 
-const client = vi.hoisted(() => ({ createCard: vi.fn(), addProject: vi.fn() }));
+const client = vi.hoisted(() => ({
+  createCard: vi.fn(),
+  addProject: vi.fn(),
+  listFolders: vi.fn(),
+  listRecentFolders: vi.fn(() => Promise.resolve([])),
+  createFolder: vi.fn(),
+}));
 
 vi.mock('../src/api/client.ts', () => client);
 
@@ -74,6 +81,7 @@ describe('CardPicker', () => {
   beforeEach(() => {
     client.createCard.mockReset();
     client.addProject.mockReset();
+    client.listFolders.mockImplementation(emptyListingAt);
   });
 
   it('opens as a dialog with a focused combobox that controls the list', () => {
@@ -336,36 +344,23 @@ describe('CardPicker', () => {
     expect(onSpaceChange).toHaveBeenCalledWith(null);
   });
 
-  it('adds a project from a path step and goes back to the cards', async () => {
+  it('adds the folder chosen in the folder picker as a project and goes back to the cards', async () => {
     client.addProject.mockResolvedValue({ id: 9, name: 'gamma', path: '/g' });
     renderPicker();
-    await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
-    const path = screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
-    expect(document.activeElement).toBe(path);
-    await userEvent.type(path, ' /g {Enter}');
-    expect(await screen.findByRole('dialog', { name: 'Open a card' })).toBeDefined();
+    await chooseFolder(screen.getByRole('option', { name: 'Add project…' }), '/g');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Choose a folder' })).toBeNull();
+    });
     expect(client.addProject).toHaveBeenCalledWith('/g');
+    expect(screen.getByRole('dialog', { name: 'Open a card' })).toBeDefined();
   });
 
-  it('shows the error and keeps the path when adding the project fails', async () => {
+  it('keeps the folder picker open with the reason when adding the project fails', async () => {
     client.addProject.mockRejectedValue(new Error('Not a directory'));
     renderPicker();
-    await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
-    const path = screen.getByRole<HTMLInputElement>('textbox', { name: 'Project path' });
-    await userEvent.type(path, '/nope{Enter}');
+    await chooseFolder(screen.getByRole('option', { name: 'Add project…' }), '/nope');
     expect((await screen.findByRole('alert')).textContent).toBe('Not a directory');
-    expect(path.value).toBe('/nope');
-    expect(document.activeElement).toBe(path);
-  });
-
-  it('says a path is needed instead of adding an empty one', async () => {
-    renderPicker();
-    await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '{Enter}');
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      'Enter the path of a project folder',
-    );
-    expect(client.addProject).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Choose a folder' })).toBeDefined();
   });
 
   it('offers the notifications command only when it is given, named by its state', async () => {
@@ -385,13 +380,14 @@ describe('CardPicker', () => {
     expect(screen.queryByRole('option', { name: /notifications/ })).toBeNull();
   });
 
-  it('closes on Escape from the card list and from the path step', async () => {
+  it('closes on Escape from the card list, and only the folder picker from the folder picker', async () => {
     const { onClose } = renderPicker();
     await userEvent.type(input(), '{Escape}');
     expect(onClose).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole('option', { name: 'Add project…' }));
-    await userEvent.type(screen.getByRole('textbox', { name: 'Project path' }), '{Escape}');
-    expect(onClose).toHaveBeenCalledTimes(2);
+    await userEvent.type(screen.getByRole('combobox', { name: 'Folder path' }), '{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Choose a folder' })).toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('closes on a click on the backdrop but not on a click inside', async () => {

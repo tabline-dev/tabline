@@ -1,11 +1,11 @@
-import { type Dirent, readdirSync, type Stats, statSync } from 'node:fs';
+import { type Dirent, existsSync, mkdirSync, readdirSync, type Stats, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { expandedHome, listSessionFoldersByRecency } from '@tracker/core';
 import type { FolderEntry, FolderListing } from '@tracker/core/types';
-import { requiredQueryText } from './fields.ts';
+import { requiredQueryText, requiredText } from './fields.ts';
 import { HttpError } from './http-json.ts';
-import { allowsFolder, notForThisDevice, startsSessionsIn } from './reach.ts';
-import { ok, type Route } from './routes.ts';
+import { allowsFolder, notForThisDevice, requireAllowedFolder, startsSessionsIn } from './reach.ts';
+import { created, ok, type Route } from './routes.ts';
 
 export const folderListingLimit = 1000;
 export const recentFolderLimit = 50;
@@ -58,10 +58,31 @@ function byNameIgnoringCase(left: FolderEntry, right: FolderEntry): number {
   return left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
 }
 
-export function listFolder(typed: string, userHome: string, includeHidden: boolean): FolderListing {
+function absoluteFolderOf(typed: string, userHome: string): string {
   const expanded = expandedHome(typed.trim(), userHome);
   if (!isAbsolute(expanded)) throw new HttpError(400, `${typed.trim()} is not an absolute path`);
-  const folder = resolve(expanded);
+  return resolve(expanded);
+}
+
+function nearestExistingFolder(path: string): string {
+  return existsSync(path) ? path : nearestExistingFolder(dirname(path));
+}
+
+function createFolder(folder: string): void {
+  if (existsSync(folder)) throw new HttpError(409, `${folder} already exists`);
+  try {
+    mkdirSync(folder, { recursive: true });
+  } catch (error) {
+    const code = errorCodeOf(error);
+    if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
+      throw new HttpError(403, `The board's user may not create ${folder}`);
+    }
+    throw new HttpError(400, `${folder} could not be created`);
+  }
+}
+
+export function listFolder(typed: string, userHome: string, includeHidden: boolean): FolderListing {
+  const folder = absoluteFolderOf(typed, userHome);
   if (!statOrRefuse(folder).isDirectory()) throw new HttpError(400, `${folder} is not a folder`);
   const folders = entriesOrRefuse(folder)
     .map((entry) => ({ entry, path: join(folder, entry.name) }))
@@ -110,6 +131,18 @@ export const folderRoutes: readonly Route[] = [
         throw new HttpError(403, notForThisDevice, 'folder-not-allowed');
       }
       return ok(listing);
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/folders$/,
+    changesData: false,
+    access: 'starts-sessions',
+    handle: ({ body, userHome, reach }) => {
+      const folder = absoluteFolderOf(requiredText(body, 'path'), userHome);
+      requireAllowedFolder(reach, nearestExistingFolder(folder));
+      createFolder(folder);
+      return created(listFolder(folder, userHome, false));
     },
   },
   {

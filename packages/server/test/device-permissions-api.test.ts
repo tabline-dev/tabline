@@ -675,6 +675,16 @@ describe('a limited device starting sessions', () => {
     expect((await guest.call('GET', `/api/folders?path=${where.root}`)).status).toBe(403);
   });
 
+  it('creates folders only inside its folders', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const create = async (path: string) =>
+      (await guest.call('POST', '/api/folders', { path })).status;
+    expect(await create(`${where.work}/fresh/deep`)).toBe(201);
+    expect(await create(`${where.root}/outside`)).toBe(403);
+    expect(await create(`${where.work}/../sideways`)).toBe(403);
+  });
+
   it('refuses a session over its limit, counting the live sessions it started', async () => {
     const where = folders();
     const guest = await boardWithLimitedDevice(

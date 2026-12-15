@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ensureProject, recordSession } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
@@ -219,5 +219,36 @@ describe('GET /api/recent-folders', () => {
     sessionIn(server, 'kept', kept, '2026-12-01T10:00:00.000Z');
     sessionIn(server, 'gone', join(root, 'gone'), '2026-12-02T10:00:00.000Z');
     expect((await server.api('GET', '/api/recent-folders')).body).toEqual([kept]);
+  });
+});
+
+describe('POST /api/folders', () => {
+  it('creates a folder, with the ones above it, and lists it', async () => {
+    const home = tempFolder('trk-home-');
+    const server = await serverWithHome(home);
+    const response = await server.api('POST', '/api/folders', { path: '~/code/app' });
+    expect(response).toMatchObject({
+      status: 201,
+      body: { path: join(home, 'code', 'app'), folders: [] },
+    });
+    expect(existsSync(join(home, 'code', 'app'))).toBe(true);
+  });
+
+  it('refuses a path that is already taken and one that is not absolute', async () => {
+    const root = tempFolder('trk-folders-');
+    const server = await startTestServer();
+    expect((await server.api('POST', '/api/folders', { path: root })).status).toBe(409);
+    expect((await server.api('POST', '/api/folders', { path: 'app' })).status).toBe(400);
+  });
+
+  it('says so when a file is in the way', async () => {
+    const root = tempFolder('trk-folders-');
+    writeFileSync(join(root, 'notes'), '');
+    const server = await startTestServer();
+    const response = await server.api('POST', '/api/folders', { path: join(root, 'notes', 'in') });
+    expect(response).toMatchObject({
+      status: 400,
+      body: { error: `${join(root, 'notes', 'in')} could not be created` },
+    });
   });
 });

@@ -215,6 +215,10 @@ export async function listFolders(
   return payloadOf(answer) as FolderListing;
 }
 
+export function createFolder(path: string): Promise<FolderListing> {
+  return request('POST', '/api/folders', { path }) as Promise<FolderListing>;
+}
+
 export function listRecentFolders(): Promise<readonly string[]> {
   return request('GET', '/api/recent-folders') as Promise<readonly string[]>;
 }

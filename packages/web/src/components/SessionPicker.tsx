@@ -46,6 +46,7 @@ import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useMachineSessions } from '../workbench/use-machine-sessions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
+import { FolderField } from './FolderPicker.tsx';
 import { SessionTree, type SessionTreeEntry } from './SessionTree.tsx';
 import { SheetBar } from './SheetBar.tsx';
 
@@ -61,6 +62,8 @@ export interface SessionPickerProps {
   readonly onOpenCard: (cardId: number) => void;
   readonly onClose: () => void;
 }
+
+const noFolders: readonly string[] = [];
 
 interface NewSessionFormProps {
   readonly projects: readonly Project[] | null;
@@ -98,7 +101,6 @@ function NewSessionForm({
   const launch = useAction();
   const starting = useRef(false);
   const progress = useRef(freshProgress());
-  const suggestionsId = useId();
   const argumentsHintId = useId();
   const argumentsErrorId = useId();
   const argumentsField = useRef<HTMLInputElement>(null);
@@ -160,25 +162,22 @@ function NewSessionForm({
         onBack();
       }}
     >
-      <label className="new-session-field">
-        <span>Folder</span>
-        <input
-          list={suggestionsId}
-          value={folder}
-          spellCheck={false}
-          onChange={(event) => {
-            setFolder(event.target.value);
-            if (!argumentsTyped) setArgumentsText(rememberedClaudeArgumentsOf(event.target.value));
-            if (!profileChosen) setProfileId(rememberedProfileIdOf(event.target.value));
+      <div className="new-session-field">
+        <span aria-hidden="true">Folder</span>
+        <FolderField
+          label="Folder"
+          path={folder}
+          chosenElsewhere={noFolders}
+          suggested={newSessionFoldersOf(permissions, folderSuggestionsOf(projects, space))}
+          mustExist
+          onChange={(path) => {
+            setFolder(path);
+            if (!argumentsTyped) setArgumentsText(rememberedClaudeArgumentsOf(path));
+            if (!profileChosen) setProfileId(rememberedProfileIdOf(path));
             progress.current = freshProgress();
           }}
         />
-      </label>
-      <datalist id={suggestionsId}>
-        {newSessionFoldersOf(permissions, folderSuggestionsOf(projects, space)).map((path) => (
-          <option key={path} value={path} />
-        ))}
-      </datalist>
+      </div>
       {permissions?.access === 'limited' && permissions.allowedFolders.length > 0 && (
         <p className="picker-note new-session-allowed">
           {`This device starts sessions only in ${permissions.allowedFolders.join(', ')}.`}
