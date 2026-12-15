@@ -17,7 +17,7 @@ import {
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
 import { authorOf, type Context, requireSessionId, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
-import { isNumberedPart, numberedPartAdvice } from '../numbered-step.ts';
+import { adviceOnNumbering } from '../numbered-step.ts';
 import { renderCard } from '../render-card.ts';
 
 const usage = {
@@ -109,7 +109,9 @@ function newCard(args: readonly string[], context: Context): number {
     return created;
   });
   context.io.out(`Created card #${String(card.id)}: ${card.title}`);
-  if ((values.item ?? []).some(isNumberedPart)) context.io.out(numberedPartAdvice);
+  for (const advice of new Set((values.item ?? []).map(adviceOnNumbering))) {
+    if (advice !== null) context.io.out(advice);
+  }
   return 0;
 }
 

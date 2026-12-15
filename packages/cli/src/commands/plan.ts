@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import {
   addPlanItem,
+  addPlanList,
   addSubstep,
   cardSessionFactsOf,
   deletePlanItem,
@@ -21,6 +22,7 @@ import {
   setPlanItemDone,
   setStepStatus,
   setSubstepDone,
+  setWorkingList,
   startPlanItem,
   stepStatusOf,
   stepsOfList,
@@ -31,7 +33,7 @@ import {
 import { type PlanNumber, parseOrExplain, parsePlanNumber, parsePositiveInteger } from '../args.ts';
 import { authorOf, type Context, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
-import { isNumberedPart, numberedPartAdvice } from '../numbered-step.ts';
+import { adviceOnNumbering, stageNeedsList, stageSharedWith } from '../numbered-step.ts';
 import { formatPlanItem, formatStepWithStatus, formatSubstep } from '../render-card.ts';
 
 const usage = {
@@ -45,6 +47,8 @@ const usage = {
   remove: 'trk plan remove <n|n.m> [--list <name>] [--card <id>]',
   move: 'trk plan move <n|n.m> <to> [--list <name>] [--card <id>]',
   lists: 'trk plan lists [--card <id>]',
+  addList: 'trk plan add-list "<name>" [--card <id>]',
+  workOn: 'trk plan work-on "<list name>" [--card <id>]',
 } as const;
 
 export const planUsage = Object.values(usage).join('\n');
@@ -111,6 +115,10 @@ export function runPlanCommand(args: readonly string[], context: Context): numbe
       return moveItem(rest, context);
     case 'lists':
       return printLists(rest, context);
+    case 'add-list':
+      return addList(rest, context);
+    case 'work-on':
+      return workOnList(rest, context);
     default:
       throw new UsageError(`Usage:\n${planUsage}`);
   }
@@ -203,8 +211,12 @@ function addItem(args: readonly string[], context: Context): number {
   const listId = listIdOf(context.db, cardId, values.list);
   const by = authorOf(context);
   if (values.under === undefined) {
+    const shown = stepsOfList(context.db, cardId, listId).map((item) => item.text);
+    const sharedStage = context.sessionId === null ? null : stageSharedWith(itemText, shown);
+    if (sharedStage !== null) throw new UsageError(stageNeedsList(sharedStage));
     context.io.out(formatPlanItem(addPlanItem(context.db, cardId, itemText, by, { listId })));
-    if (isNumberedPart(itemText)) context.io.out(numberedPartAdvice);
+    const advice = adviceOnNumbering(itemText);
+    if (advice !== null) context.io.out(advice);
     return 0;
   }
   const position = parsePositiveInteger(values.under, 'a plan item number', usage.add);
@@ -297,5 +309,45 @@ function printLists(args: readonly string[], context: Context): number {
       list.working ? `* ${list.name}: ${counts} (working)` : `  ${list.name}: ${counts}`,
     );
   }
+  return 0;
+}
+
+function parseListName(args: readonly string[], listUsage: string) {
+  const { values, positionals } = parseOrExplain(
+    () =>
+      parseArgs({
+        args: [...args],
+        allowPositionals: true,
+        options: { card: { type: 'string' } },
+      }),
+    listUsage,
+  );
+  const name = positionals.join(' ').trim();
+  if (name === '') throw new UsageError(`A list needs a name\nUsage: ${listUsage}`);
+  return { name, card: values.card };
+}
+
+function addList(args: readonly string[], context: Context): number {
+  const { name, card } = parseListName(args, usage.addList);
+  const cardId = resolveCardId(context, card, usage.addList);
+  const list = addPlanList(context.db, cardId, name, authorOf(context));
+  context.io.out(`Added list ${list.name}. Add its steps with --list "${list.name}"`);
+  return 0;
+}
+
+function workOnList(args: readonly string[], context: Context): number {
+  const { name, card } = parseListName(args, usage.workOn);
+  const cardId = resolveCardId(context, card, usage.workOn);
+  const list = planListNamed(context.db, cardId, name);
+  if (!list.working) {
+    const current = stepsOfList(context.db, cardId, workingListIdOf(context.db, cardId));
+    if (current.some((item) => item.awaitingSend && !item.done)) {
+      throw new UsageError(
+        `The working list has steps the user queued for sending, so it stays. Use --list "${list.name}" instead`,
+      );
+    }
+    setWorkingList(context.db, cardId, list.id);
+  }
+  context.io.out(`Working list: ${list.name}`);
   return 0;
 }

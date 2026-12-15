@@ -7,7 +7,8 @@ const harnessMessage = /^\s*<task-notification>/;
 const onlyForWork = 'A question or small talk that needs no work gets a plain answer and no step.';
 
 const partsAsSubsteps =
-  'Parts of one step are its sub-steps, `trk plan add "<part>" --under <n>`, never separate steps numbered 1.1, 1.2 by hand.';
+  'Parts of one step are its sub-steps, `trk plan add "<part>" --under <n>`, never separate steps numbered 1.1, 1.2 by hand. ' +
+  'A stage of several steps is a list of its own, `trk plan add-list "<stage>"`, never a "Stage 2: " prefix on each step.';
 
 export const guidanceWithoutCard =
   'The user follows this session on the Tabline board, and it has no card yet. If this message asks for work, ' +
