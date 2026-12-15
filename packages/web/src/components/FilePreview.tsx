@@ -1,6 +1,7 @@
 import { fileSizeText } from '@tracker/core/types';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { fetchSessionFile } from '../api/client.ts';
+import { copyImage, copyText } from '../workbench/copy-to-clipboard.ts';
 import { OpensFilesContext } from '../workbench/device-access.ts';
 import { docxPreviewOf } from '../workbench/docx-preview.ts';
 import {
@@ -16,6 +17,14 @@ import { useFileActions } from '../workbench/use-file-actions.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { useSwipeDismiss } from '../workbench/use-swipe-dismiss.ts';
+import {
+  CloseIcon,
+  CopiedIcon,
+  CopyIcon,
+  DownloadIcon,
+  OpenOnComputerIcon,
+  SourceIcon,
+} from './FileActionIcons.tsx';
 import { ZoomableImage } from './ZoomableImage.tsx';
 
 export interface PreviewedFile {
@@ -199,6 +208,69 @@ function PreviewBody({
   }
 }
 
+type CopyOutcome = 'copied' | 'failed';
+
+const copyOutcomeShownMs = 2000;
+
+const copyTitles: Readonly<Record<CopyOutcome, string>> = {
+  copied: 'Copied',
+  failed: 'Could not copy',
+};
+
+function copyOf(content: PreviewContent, shownText: () => string): (() => Promise<void>) | null {
+  if ('text' in content) return () => copyText(content.text);
+  if (content.status === 'image') return () => copyImage(content.url);
+  if (content.status === 'document') return () => copyText(shownText());
+  return null;
+}
+
+function CopyButton({
+  content,
+  shownText,
+}: {
+  readonly content: PreviewContent;
+  readonly shownText: () => string;
+}) {
+  const [outcome, setOutcome] = useState<CopyOutcome | null>(null);
+  useEffect(() => {
+    if (outcome === null) return;
+    const timer = setTimeout(() => {
+      setOutcome(null);
+    }, copyOutcomeShownMs);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [outcome]);
+  const copy = copyOf(content, shownText);
+  if (copy === null) return null;
+  const copyAndReport = async () => {
+    try {
+      await copy();
+      setOutcome('copied');
+    } catch {
+      setOutcome('failed');
+    }
+  };
+  return (
+    <>
+      <span role="status" className={outcome === 'failed' ? 'error' : 'visually-hidden'}>
+        {outcome === null ? '' : copyTitles[outcome]}
+      </span>
+      <button
+        type="button"
+        aria-label="Copy"
+        title={outcome === null ? 'Copy the contents' : copyTitles[outcome]}
+        data-outcome={outcome ?? undefined}
+        onClick={() => {
+          void copyAndReport();
+        }}
+      >
+        {outcome === 'copied' ? <CopiedIcon /> : <CopyIcon />}
+      </button>
+    </>
+  );
+}
+
 export function FilePreview({
   file,
   onClose,
@@ -211,6 +283,7 @@ export function FilePreview({
   const swipeDismiss = useSwipeDismiss(onClose);
   const content = usePreviewContent(file);
   const [showsSource, setShowsSource] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
   const hasSource = 'text' in content && content.status !== 'text';
   const shownStatus = showsSource && hasSource ? 'text' : content.status;
   const { failure, download, openOnComputer } = useFileActions(file.id);
@@ -237,36 +310,40 @@ export function FilePreview({
           )}
           {failure !== null && <span className="session-file-failed">{failure}</span>}
         </div>
-        {hasSource && (
-          <button
-            type="button"
-            className="file-preview-source"
-            aria-pressed={showsSource}
-            onClick={() => {
-              setShowsSource(!showsSource);
-            }}
-          >
-            Source
+        <div className="file-preview-tools">
+          {hasSource && (
+            <button
+              type="button"
+              aria-label="Source"
+              title={showsSource ? 'Show the file rendered' : 'Show the text of the file'}
+              aria-pressed={showsSource}
+              onClick={() => {
+                setShowsSource(!showsSource);
+              }}
+            >
+              <SourceIcon />
+            </button>
+          )}
+          <CopyButton content={content} shownText={() => body.current?.innerText ?? ''} />
+          {openOnComputer !== null && (
+            <button
+              type="button"
+              aria-label="Open"
+              title="Open on this computer, in its own program"
+              onClick={openOnComputer}
+            >
+              <OpenOnComputerIcon />
+            </button>
+          )}
+          <button type="button" aria-label="Download" title="Download" onClick={download}>
+            <DownloadIcon />
           </button>
-        )}
-        {openOnComputer !== null && (
-          <button
-            type="button"
-            className="file-preview-native"
-            title="Open on this computer, in its own program"
-            onClick={openOnComputer}
-          >
-            Open
+          <button type="button" aria-label="Close" title="Close" onClick={onClose}>
+            <CloseIcon />
           </button>
-        )}
-        <button type="button" className="file-preview-download" onClick={download}>
-          Download
-        </button>
-        <button type="button" className="file-preview-close" onClick={onClose}>
-          Close
-        </button>
+        </div>
       </header>
-      <div className={`file-preview-body file-preview-body-${shownStatus}`}>
+      <div ref={body} className={`file-preview-body file-preview-body-${shownStatus}`}>
         <PreviewBody content={content} name={file.name} showsSource={showsSource} />
       </div>
     </dialog>

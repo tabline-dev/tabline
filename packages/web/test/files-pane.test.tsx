@@ -436,6 +436,59 @@ describe('previewing a file', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview notes.txt' }));
   });
 
+  function grantClipboard() {
+    const clipboard = {
+      writeText: vi.fn<(text: string) => Promise<void>>(() => Promise.resolve()),
+      write: vi.fn<(items: readonly unknown[]) => Promise<void>>(() => Promise.resolve()),
+    };
+    Object.defineProperty(navigator, 'clipboard', { value: clipboard, configurable: true });
+    return clipboard;
+  }
+
+  it('copies the text of a rendered file as it is in the file', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'README.md', size: 20 }), {
+      3: () => new Response('# Title'),
+    });
+    const clipboard = grantClipboard();
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Copy' }));
+    expect(clipboard.writeText).toHaveBeenCalledWith('# Title');
+    expect(await within(dialog).findByText('Copied')).toBeDefined();
+  });
+
+  it('says so when copying fails', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'notes.txt', size: 5 }), {
+      3: () => new Response('hello'),
+    });
+    grantClipboard().writeText.mockRejectedValue(new Error('denied'));
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Copy' }));
+    expect(await within(dialog).findByText('Could not copy')).toBeDefined();
+  });
+
+  it('copies an image as an image', async () => {
+    vi.stubGlobal(
+      'ClipboardItem',
+      class {
+        readonly types: readonly string[];
+        constructor(data: Record<string, unknown>) {
+          this.types = Object.keys(data);
+          for (const part of Object.values(data)) Promise.resolve(part).catch(() => undefined);
+        }
+      },
+    );
+    const dialog = await openPreview(entry({ id: 4, name: 'chart.png', size: 300 }), {
+      4: () => new Response('png'),
+    });
+    const clipboard = grantClipboard();
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Copy' }));
+    expect(clipboard.write.mock.calls[0]?.[0]).toMatchObject([{ types: ['image/png'] }]);
+    vi.unstubAllGlobals();
+  });
+
+  it('offers no Copy for a file it cannot show', async () => {
+    const dialog = await openPreview(entry({ id: 8, name: 'archive.zip', size: 300 }));
+    expect(within(dialog).queryByRole('button', { name: 'Copy' })).toBeNull();
+  });
+
   it('renders Markdown, and shows its text with Source', async () => {
     const dialog = await openPreview(entry({ id: 3, name: 'README.md', size: 20 }), {
       3: () => new Response('# Plan'),

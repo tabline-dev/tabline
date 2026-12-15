@@ -9,8 +9,8 @@ import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { useFileActions } from '../workbench/use-file-actions.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import { FileIcon } from './Attachments.tsx';
+import { DownloadIcon, OpenOnComputerIcon } from './FileActionIcons.tsx';
 import { FilePreview } from './FilePreview.tsx';
-import { LineIcon } from './LineIcon.tsx';
 import { LiveStatus } from './LiveStatus.tsx';
 
 export const noFilesYet = 'Files the session writes appear here.';
@@ -217,11 +217,7 @@ function SessionFileRow({
           title={`Open ${file.name} on this computer, in its own program`}
           onClick={openOnComputer}
         >
-          <LineIcon className="session-file-open-icon" size={16}>
-            <path d="M14 4h6v6" />
-            <path d="m20 4-9 9" />
-            <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-          </LineIcon>
+          <OpenOnComputerIcon />
         </button>
       )}
       <button
@@ -242,25 +238,5 @@ function SessionFileRow({
         />
       )}
     </div>
-  );
-}
-
-function DownloadIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 4v11" />
-      <path d="m7 10 5 5 5-5" />
-      <path d="M5 20h14" />
-    </svg>
   );
 }
