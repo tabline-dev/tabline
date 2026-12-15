@@ -130,17 +130,22 @@ export function WelcomeDialog({ onTakeTour, onClose }: WelcomeDialogProps) {
 
 export interface RemoveDemoButtonProps {
   readonly onRemoved?: () => void;
+  readonly onConfirmingChange?: (confirming: boolean) => void;
 }
 
-export function RemoveDemoButton({ onRemoved }: RemoveDemoButtonProps) {
+export function RemoveDemoButton({ onRemoved, onConfirmingChange }: RemoveDemoButtonProps) {
   const [confirming, setConfirming] = useState(false);
   const { error, pending, perform } = useAction();
+  const confirm = (next: boolean) => {
+    setConfirming(next);
+    onConfirmingChange?.(next);
+  };
   if (!confirming) {
     return (
       <button
         type="button"
         onClick={() => {
-          setConfirming(true);
+          confirm(true);
         }}
       >
         Remove demo
@@ -156,7 +161,7 @@ export function RemoveDemoButton({ onRemoved }: RemoveDemoButtonProps) {
         <button
           type="button"
           onClick={() => {
-            setConfirming(false);
+            confirm(false);
           }}
         >
           Cancel
@@ -227,13 +232,18 @@ function goTo(place: TourPlace, cardId: number, navigation: TourNavigation): voi
 }
 
 function TourClosing({ onEnd }: { readonly onEnd: () => void }) {
+  const [confirmingRemoval, setConfirmingRemoval] = useState(false);
   return (
     <div className="tour-actions tour-closing">
-      <RemoveDemoButton onRemoved={onEnd} />
-      <span className="tour-actions-gap" />
-      <button type="button" className="button-primary" data-primary="true" onClick={onEnd}>
-        Keep the demo
-      </button>
+      <RemoveDemoButton onRemoved={onEnd} onConfirmingChange={setConfirmingRemoval} />
+      {!confirmingRemoval && (
+        <>
+          <span className="tour-actions-gap" />
+          <button type="button" className="button-primary" data-primary="true" onClick={onEnd}>
+            Keep the demo
+          </button>
+        </>
+      )}
     </div>
   );
 }

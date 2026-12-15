@@ -167,7 +167,7 @@ describe('GuidedTour', () => {
     expect(moves.showRemote).toHaveBeenCalledWith('access');
   });
 
-  it('closes with Remove demo and Keep the demo', async () => {
+  it('closes with Remove demo and Keep the demo, and asks about the removal on its own', async () => {
     const onEnd = vi.fn();
     render(
       <GuidedTour
@@ -184,7 +184,12 @@ describe('GuidedTour', () => {
       },
       { timeout: 4000 },
     );
-    expect(screen.getByRole('button', { name: 'Remove demo' })).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove demo' }));
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Cancel',
+      'Remove',
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await userEvent.click(screen.getByRole('button', { name: 'Keep the demo' }));
     expect(onEnd).toHaveBeenCalledOnce();
   });

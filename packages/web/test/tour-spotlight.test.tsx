@@ -84,6 +84,36 @@ describe('TourSpotlight', () => {
     });
   });
 
+  it('keeps the outline on the previous target until the next one shows up, then moves the same element', async () => {
+    placeTarget('first');
+    renderTour(stopsOf('first', 'late'));
+    const outline = await waitFor(() => {
+      const cutout = document.querySelector<HTMLElement>('.tour-cutout');
+      if (cutout === null) throw new Error('No outline yet');
+      return cutout;
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(document.querySelector('.tour-cutout')).toBe(outline);
+    expect(outline.style.left).toBe('94px');
+    const late = placeTarget('late');
+    late.getBoundingClientRect = () => new DOMRect(300, 200, 80, 30);
+    await waitFor(() => {
+      expect(outline.style.left).toBe('294px');
+    });
+    expect(document.querySelector('.tour-cutout')).toBe(outline);
+  });
+
+  it('draws the first outline as a new element, not as the dimmed page resized', async () => {
+    renderTour(stopsOf('late'));
+    const dim = document.querySelector('.tour-dim');
+    expect(dim).not.toBeNull();
+    placeTarget('late');
+    await waitFor(() => {
+      expect(document.querySelector('.tour-cutout')).not.toBeNull();
+    });
+    expect(document.querySelector('.tour-cutout')).not.toBe(dim);
+  });
+
   it('places the popover beside the column its stop names', async () => {
     placeTarget('first');
     const column = placeTarget('column');

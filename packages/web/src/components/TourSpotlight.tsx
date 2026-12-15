@@ -79,11 +79,13 @@ function sameBox(first: Box | null, second: Box | null): boolean {
   );
 }
 
-function useTargetBox(target: HTMLElement | null, pollMs: number): Box | null {
+function useLatestTargetBox(target: HTMLElement | null, pollMs: number): Box | null {
   const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
+    if (target === null) return;
     const measure = () => {
-      const next = target === null ? null : cutoutOf(boxOf(target), viewportSize());
+      if (!target.isConnected) return;
+      const next = cutoutOf(boxOf(target), viewportSize());
       setBox((current) => (sameBox(current, next) ? current : next));
     };
     measure();
@@ -146,7 +148,7 @@ export function TourSpotlight({
   const searching = stop?.target != null && target === null;
   const shownStopId = stop === undefined || searching ? null : stop.id;
   const last = index === stops.length - 1;
-  const box = useTargetBox(target, pollMs);
+  const box = useLatestTargetBox(target, pollMs);
   const move = useCallback(
     (step: Direction) => {
       const next = index + step;
@@ -294,13 +296,13 @@ export function TourSpotlight({
     docked,
     besideElement === null ? null : boxOf(besideElement),
   );
-  const interactive = stop.watchForProgress !== undefined && cutout !== null;
+  const interactive = stop.watchForProgress !== undefined && cutout !== null && target !== null;
   return createPortal(
     <div className="tour" data-searching={searching ? 'true' : undefined}>
       {cutout === null ? (
-        <div className="tour-dim" />
+        <div key="dim" className="tour-dim" />
       ) : (
-        <div className="tour-cutout" style={boxStyle(cutout)} />
+        <div key="cutout" className="tour-cutout" style={boxStyle(cutout)} />
       )}
       {interactive ? (
         blockersAround(cutout).map((blocker) => (
