@@ -33,11 +33,19 @@ describe('session state hooks', () => {
     expect(message).toBe(`${'a'.repeat(498)}…`);
   });
 
-  it('ignores a stop that a stop hook caused', () => {
+  it('ends the turn but keeps the earlier reply after a stop that a stop hook caused', () => {
     const sandbox = createSandbox();
-    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
-    sendHook(sandbox, 'stop', 'stop', 's1', { overrides: { stop_hook_active: true } });
-    expect(sessionIn(sandbox, 's1').state).toBe('working');
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: { last_assistant_message: 'All tests pass', stop_hook_active: false },
+    });
+    sendHook(sandbox, 'pre-tool-use', 'pre-tool-use', 's1');
+    sendHook(sandbox, 'stop', 'stop', 's1', {
+      overrides: { last_assistant_message: 'Noted', stop_hook_active: true },
+    });
+    expect(sessionIn(sandbox, 's1')).toMatchObject({
+      state: 'done',
+      lastMessage: 'All tests pass',
+    });
   });
 
   it('marks the turn done when the user interrupts with Esc', () => {

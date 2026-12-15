@@ -216,6 +216,8 @@ export {
   pathsWrittenByOtherSessionsSince,
   recordSessionFileChange,
   recordSessionFileWrite,
+  remindToShare,
+  sessionFilesNotOffered,
   sessionFilesOf,
 } from './session-files.ts';
 export {
@@ -277,6 +279,7 @@ export {
   recordIdlePrompt,
   recordLaunch,
   recordQuestion,
+  recordReplyBeforeStop,
   recordRunningAgents,
   recordRunStart,
   recordSession,

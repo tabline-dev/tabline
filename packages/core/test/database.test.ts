@@ -68,8 +68,8 @@ const withWaitingForYouState = `
   );
   CREATE INDEX session_by_card ON session (card_id);
 `;
-const withoutQuestionSteps =
-  'DROP INDEX session_question_by_card; ALTER TABLE session_question DROP COLUMN plan_item_id; ALTER TABLE session_question DROP COLUMN card_id;';
+const withoutShareReminders = 'ALTER TABLE session_file DROP COLUMN share_reminded_at;';
+const withoutQuestionSteps = `${withoutShareReminders} DROP INDEX session_question_by_card; ALTER TABLE session_question DROP COLUMN plan_item_id; ALTER TABLE session_question DROP COLUMN card_id;`;
 const withoutUnseenDone = `${withoutQuestionSteps} ALTER TABLE plan_item DROP COLUMN done_unseen;`;
 const withoutSubstepFiles = `${withoutUnseenDone} DROP INDEX attachment_by_substep; ALTER TABLE attachment DROP COLUMN substep_id;`;
 const withoutAgentCounts = `${withoutSubstepFiles} ALTER TABLE session DROP COLUMN running_agents;`;
@@ -707,7 +707,7 @@ describe('upgrading a database from before questions knew their step', () => {
       createdBy: 'user',
       items: ['Reproduce', 'Patch'],
     });
-    before.exec(`${withoutQuestionSteps} PRAGMA user_version = ${String(schemaVersion - 1)};
+    before.exec(`${withoutQuestionSteps} PRAGMA user_version = ${String(schemaVersion - 2)};
       INSERT INTO session (id, project_id, card_id) VALUES ('s1', ${String(project.id)}, ${String(card.id)});
       INSERT INTO card_event (card_id, at, by, action, subject, text)
         VALUES (${String(card.id)}, '2026-12-15T09:00:00.000Z', 's1', 'started', 'step', 'Patch');

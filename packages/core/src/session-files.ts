@@ -86,6 +86,21 @@ export function sessionFilesOf(db: DatabaseSync, sessionId: string): SessionFile
     .map(toSessionFile);
 }
 
+export function sessionFilesNotOffered(db: DatabaseSync, sessionId: string): SessionFile[] {
+  return db
+    .prepare(
+      `SELECT * FROM session_file
+       WHERE session_id = ? AND offered_at IS NULL AND share_reminded_at IS NULL
+       ORDER BY last_changed_at DESC, id DESC`,
+    )
+    .all(sessionId)
+    .map(toSessionFile);
+}
+
+export function remindToShare(db: DatabaseSync, fileId: number): void {
+  db.prepare(`UPDATE session_file SET share_reminded_at = ${nowSql} WHERE id = ?`).run(fileId);
+}
+
 function toSessionFile(row: column.Row): SessionFile {
   return {
     id: column.integer(row, 'id'),

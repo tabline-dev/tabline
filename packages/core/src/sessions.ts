@@ -221,6 +221,17 @@ export function recordStop(
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
+export function recordReplyBeforeStop(
+  db: DatabaseSync,
+  sessionId: string,
+  lastMessage: string,
+): void {
+  db.prepare(`UPDATE session SET last_message = ?, last_activity_at = ${nowSql} WHERE id = ?`).run(
+    lastMessage,
+    sessionId,
+  );
+}
+
 export function recordRunningAgents(db: DatabaseSync, sessionId: string, count: number): void {
   db.prepare('UPDATE session SET running_agents = ?1 WHERE id = ?2 AND running_agents != ?1').run(
     count,

@@ -1,7 +1,7 @@
 import { addPlanItem, addPlanList, attachSessionToCard } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { cardAttachedNotice, cardContextReminder } from '../src/hooks/handle-hook.ts';
-import { guidanceWithoutCard } from '../src/hooks/prompt-guidance.ts';
+import { guidanceWithoutCard, sharingRequestedFiles } from '../src/hooks/prompt-guidance.ts';
 import { contextOf, createCardIn, inDatabase, sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
@@ -68,10 +68,37 @@ describe('card context after the session started', () => {
   });
 
   it.each([
+    { state: 'without a card', cardTitle: null, steps: [] },
+    { state: 'with an empty plan', cardTitle: 'Fix login', steps: [] },
+    { state: 'with open steps', cardTitle: 'Fix login', steps: ['Reproduce'] },
+  ])('reminds a session $state on every prompt to share a file the user asked for', (session) => {
+    const sandbox = createSandbox();
+    if (session.cardTitle !== null) createCardIn(sandbox, session.cardTitle, session.steps);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: session.cardTitle === null ? {} : { TRK_CARD_ID: '1' },
+    });
+    const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(contextOf(stdout)).toContain(sharingRequestedFiles);
+    expect(sharingRequestedFiles).toContain('trk share <path> "<title>"');
+  });
+
+  it.each([
     'Work on step 1 of tracker card #1 and keep the card current: Reproduce',
     'Question about step 1 "Reproduce" on card #1: why. Answer it; do not start the step.',
-    '<task-notification>\n<task-id>b1</task-id>\n</task-notification>',
-  ])('adds nothing to a message that names its step or comes from Claude Code: %s', (prompt) => {
+  ])('reminds only about sharing files in a message that names its step: %s', (prompt) => {
+    const sandbox = createSandbox();
+    createCardIn(sandbox, 'Fix login', ['Reproduce']);
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+      env: { TRK_CARD_ID: '1' },
+    });
+    const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
+      overrides: { prompt },
+    });
+    expect(contextOf(stdout)).toBe(sharingRequestedFiles);
+  });
+
+  it('adds nothing to a message that comes from Claude Code', () => {
+    const prompt = '<task-notification>\n<task-id>b1</task-id>\n</task-notification>';
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login', ['Reproduce']);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {

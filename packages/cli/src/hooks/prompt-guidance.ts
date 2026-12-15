@@ -10,18 +10,23 @@ const partsAsSubsteps =
   'Parts of one step are its sub-steps, `trk plan add "<part>" --under <n>`, never separate steps numbered 1.1, 1.2 by hand. ' +
   'A stage of several steps is a list of its own, `trk plan add-list "<stage>"`, never a "Stage 2: " prefix on each step.';
 
+export const sharingRequestedFiles =
+  'When the user asks for a file (a reply, a report, an export), run `trk share <path> "<title>"` once it is written: ' +
+  'only then does the board show it as shared, and naming its path in your reply is not enough. ' +
+  'Do not share source code or your working files.';
+
 export const guidanceWithoutCard =
   'The user follows this session on the Tabline board, and it has no card yet. If this message asks for work, ' +
   'before starting it run `trk card new "<title>" --item "<step>" --item "<step>"` with the steps you are going to take, ' +
   'or `trk card take <id>` to continue an existing card; then `trk plan start <n>` when you begin a step and ' +
-  `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork}`;
+  `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork} ${sharingRequestedFiles}`;
 
 function guidanceWithoutSteps(cardId: number): string {
   return (
     `The user follows this session on the Tabline board through card #${String(cardId)}, whose plan is still empty. ` +
     'If this message asks for work, before starting it write the steps you are going to take with ' +
     '`trk plan add "<step>"`, one command per step; then `trk plan start <n>` when you begin a step and ' +
-    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork}`
+    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork} ${sharingRequestedFiles}`
   );
 }
 
@@ -31,7 +36,7 @@ function guidanceWithSteps(cardId: number, openCount: number): string {
     `The user follows this session on the Tabline board through card #${String(cardId)} (${open}). ` +
     'If this message asks for work, before starting it find the step that covers it (`trk card show`) or add what is missing ' +
     'with `trk plan add "<step>"`; then `trk plan start <n>` when you begin a step and ' +
-    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork}`
+    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork} ${sharingRequestedFiles}`
   );
 }
 
@@ -47,6 +52,7 @@ export function promptGuidanceOf(
   cardId: number | null,
   prompt: string | null,
 ): string | null {
-  if (prompt !== null && (namesItsCard.test(prompt) || harnessMessage.test(prompt))) return null;
+  if (prompt !== null && harnessMessage.test(prompt)) return null;
+  if (prompt !== null && namesItsCard.test(prompt)) return sharingRequestedFiles;
   return cardId === null ? guidanceWithoutCard : guidanceForCard(getCardView(db, cardId));
 }

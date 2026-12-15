@@ -472,6 +472,9 @@ const migrations: readonly string[] = [
       AND (plan_item.done_at IS NULL OR plan_item.done_at >= session_question.created_at)
     ORDER BY card_event.id DESC, plan_item.id DESC LIMIT 1);
   `,
+  `
+  ALTER TABLE session_file ADD COLUMN share_reminded_at TEXT;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

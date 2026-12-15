@@ -28,6 +28,7 @@ import {
   recordIdlePrompt,
   recordLaunchedProfile,
   recordQuestion,
+  recordReplyBeforeStop,
   recordRunningAgents,
   recordSession,
   recordSessionFileChange,
@@ -70,6 +71,7 @@ import { type ChangedFile, changedFileAt, filesChangedUnder } from './changed-fi
 import type { HookInput } from './hook-input.ts';
 import { promptGuidanceOf } from './prompt-guidance.ts';
 import { askOnTheCard, askUserQuestionTool, keepAnswers } from './question-on-card.ts';
+import { shareReminderFor } from './share-reminder.ts';
 import { shellOutputPathsOf } from './shell-output-paths.ts';
 import { writtenFileOf } from './written-file.ts';
 
@@ -210,13 +212,7 @@ export async function handleHook(
       return;
     case 'stop':
       settleQuestionsOfSession(db, input.sessionId);
-      if (!input.stopHookActive) {
-        const message =
-          input.lastAssistantMessage === null
-            ? null
-            : shorten(input.lastAssistantMessage, lastMessageLimit);
-        recordStop(db, sight(input, db, io).id, message);
-      }
+      stopTurn(input, db, io);
       recordRunningAgents(db, input.sessionId, input.runningAgents ?? 0);
       return;
     case 'interrupt':
@@ -229,6 +225,23 @@ export async function handleHook(
     default:
       throw new Error(`Unknown hook event: ${event}`);
   }
+}
+
+function stopTurn(input: HookInput, db: DatabaseSync, io: Io): void {
+  const session = sight(input, db, io);
+  const reply = input.lastAssistantMessage;
+  if (input.stopHookActive || reply === null) {
+    recordStop(db, session.id, null);
+    return;
+  }
+  const shownReply = shorten(reply, lastMessageLimit);
+  const reminder = session.state === 'paused' ? null : shareReminderFor(db, session.id, reply);
+  if (reminder === null) {
+    recordStop(db, session.id, shownReply);
+    return;
+  }
+  recordReplyBeforeStop(db, session.id, shownReply);
+  io.out(JSON.stringify({ decision: 'block', reason: reminder }));
 }
 
 function recordWrittenFile(input: HookInput, db: DatabaseSync, env: NodeJS.ProcessEnv): void {
