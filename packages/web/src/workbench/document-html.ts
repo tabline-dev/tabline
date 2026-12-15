@@ -13,6 +13,7 @@ const keptElements = new Set([
   'i',
   'u',
   's',
+  'del',
   'sub',
   'sup',
   'ul',
@@ -67,11 +68,20 @@ const anchorName = /^[\w-]+$/;
 const anchorTarget = /^#[\w-]+$/;
 const cellSpan = /^[1-9][0-9]?$/;
 
-function keptAttributesOf(source: Element): [string, string][] {
+const webLink = /^(?:https?:\/\/|mailto:)/i;
+
+export interface SanitizingOptions {
+  readonly keepsWebLinks?: boolean;
+}
+
+function keptAttributesOf(source: Element, options: SanitizingOptions): [string, string][] {
   const tag = source.localName;
   const kept: [string, string][] = [];
   const href = source.getAttribute('href');
   if (tag === 'a' && href !== null && anchorTarget.test(href)) kept.push(['href', href]);
+  if (tag === 'a' && href !== null && options.keepsWebLinks === true && webLink.test(href)) {
+    kept.push(['href', href], ['target', '_blank'], ['rel', 'noopener noreferrer']);
+  }
   const id = source.getAttribute('id');
   if (tag === 'a' && id !== null && anchorName.test(id)) kept.push(['id', id]);
   if (tag === 'img') {
@@ -87,21 +97,21 @@ function keptAttributesOf(source: Element): [string, string][] {
   return kept;
 }
 
-function copiedChildrenOf(source: Node, into: Node): void {
+function copiedChildrenOf(source: Node, into: Node, options: SanitizingOptions): void {
   for (const child of Array.from(source.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
       into.appendChild(document.createTextNode(child.textContent ?? ''));
     } else if (child instanceof Element) {
-      copyElement(child, into);
+      copyElement(child, into, options);
     }
   }
 }
 
-function copyElement(source: Element, into: Node): void {
+function copyElement(source: Element, into: Node, options: SanitizingOptions): void {
   const tag = source.localName;
   if (droppedElements.has(tag) || source.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
   if (!keptElements.has(tag)) {
-    copiedChildrenOf(source, into);
+    copiedChildrenOf(source, into, options);
     return;
   }
   if (tag === 'img') {
@@ -109,19 +119,22 @@ function copyElement(source: Element, into: Node): void {
     if (src === null || !blobSource.test(src)) return;
     const image = document.createElement('img');
     image.setAttribute('src', src);
-    for (const [name, value] of keptAttributesOf(source)) image.setAttribute(name, value);
+    for (const [name, value] of keptAttributesOf(source, options)) image.setAttribute(name, value);
     into.appendChild(image);
     return;
   }
   const copy = document.createElement(tag);
-  for (const [name, value] of keptAttributesOf(source)) copy.setAttribute(name, value);
-  copiedChildrenOf(source, copy);
+  for (const [name, value] of keptAttributesOf(source, options)) copy.setAttribute(name, value);
+  copiedChildrenOf(source, copy, options);
   into.appendChild(copy);
 }
 
-export function sanitizedDocumentFragment(html: string): DocumentFragment {
+export function sanitizedDocumentFragment(
+  html: string,
+  options: SanitizingOptions = {},
+): DocumentFragment {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const fragment = document.createDocumentFragment();
-  copiedChildrenOf(parsed.body, fragment);
+  copiedChildrenOf(parsed.body, fragment, options);
   return fragment;
 }

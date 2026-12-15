@@ -1,12 +1,10 @@
-export type FilePreviewKind = 'text' | 'image' | 'pdf' | 'docx' | 'none';
+export type RenderedTextKind = 'markdown' | 'html' | 'table' | 'json';
+export type FilePreviewKind = 'text' | RenderedTextKind | 'image' | 'pdf' | 'docx' | 'none';
 
 export const largestReadablePreviewBytes = 2 * 1024 * 1024;
 
 const textExtensions = new Set([
   'txt',
-  'md',
-  'markdown',
-  'json',
   'jsonl',
   'ts',
   'tsx',
@@ -32,8 +30,6 @@ const textExtensions = new Set([
   'sql',
   'css',
   'scss',
-  'html',
-  'htm',
   'xml',
   'svelte',
   'vue',
@@ -49,13 +45,21 @@ const textExtensions = new Set([
   'zsh',
   'fish',
   'log',
-  'csv',
-  'tsv',
   'diff',
   'patch',
   'gitignore',
   'dockerignore',
   'editorconfig',
+]);
+
+const renderedKinds: ReadonlyMap<string, RenderedTextKind> = new Map([
+  ['md', 'markdown'],
+  ['markdown', 'markdown'],
+  ['html', 'html'],
+  ['htm', 'html'],
+  ['csv', 'table'],
+  ['tsv', 'table'],
+  ['json', 'json'],
 ]);
 
 const textFileNames = new Set(['makefile', 'dockerfile', 'license', 'readme', 'procfile']);
@@ -79,15 +83,29 @@ function kindByName(name: string): FilePreviewKind {
   if (extension in imageTypes) return 'image';
   if (extension === 'pdf') return 'pdf';
   if (extension === 'docx') return 'docx';
+  const rendered = renderedKinds.get(extension);
+  if (rendered !== undefined) return rendered;
   if (textExtensions.has(extension) || textFileNames.has(name.toLowerCase())) return 'text';
   return 'none';
 }
 
 export function previewKindOf(name: string, size: number | null): FilePreviewKind {
   const kind = kindByName(name);
-  const readsWhole = kind === 'text' || kind === 'docx';
+  const readsWhole = kind !== 'image' && kind !== 'pdf';
   if (readsWhole && (size ?? 0) > largestReadablePreviewBytes) return 'none';
   return kind;
+}
+
+export function formattedJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+export function usesScripts(html: string): boolean {
+  return /<script[\s>]/i.test(html);
 }
 
 export function blobTypeOf(name: string): string {

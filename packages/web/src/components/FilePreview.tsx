@@ -2,10 +2,19 @@ import { fileSizeText } from '@tracker/core/types';
 import { useEffect, useRef, useState } from 'react';
 import { downloadSessionFile, fetchSessionFile } from '../api/client.ts';
 import { docxPreviewOf } from '../workbench/docx-preview.ts';
-import { blobTypeOf, type FilePreviewKind, previewKindOf } from '../workbench/file-preview.ts';
+import {
+  blobTypeOf,
+  type FilePreviewKind,
+  formattedJson,
+  previewKindOf,
+  usesScripts,
+} from '../workbench/file-preview.ts';
+import { markdownPreviewOf } from '../workbench/markdown-preview.ts';
+import { type TablePreview, tablePreviewOf } from '../workbench/table-preview.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { useSwipeDismiss } from '../workbench/use-swipe-dismiss.ts';
+import { ZoomableImage } from './ZoomableImage.tsx';
 
 export interface PreviewedFile {
   readonly id: number;
@@ -18,6 +27,10 @@ type PreviewContent =
   | { readonly status: 'failed' }
   | { readonly status: 'none' }
   | { readonly status: 'text'; readonly text: string }
+  | { readonly status: 'markdown'; readonly text: string; readonly fragment: DocumentFragment }
+  | { readonly status: 'html'; readonly text: string }
+  | { readonly status: 'table'; readonly text: string; readonly table: TablePreview }
+  | { readonly status: 'json'; readonly text: string; readonly formatted: string }
   | { readonly status: 'image'; readonly url: string }
   | { readonly status: 'pdf'; readonly url: string }
   | { readonly status: 'document'; readonly fragment: DocumentFragment };
@@ -30,7 +43,19 @@ async function contentOf(
   keepUrl: (url: string) => void,
 ): Promise<PreviewContent> {
   const blob = await fetchSessionFile(file.id);
-  if (kind === 'text') return { status: 'text', text: await blob.text() };
+  if (kind === 'text' || kind === 'html') return { status: kind, text: await blob.text() };
+  if (kind === 'markdown') {
+    const text = await blob.text();
+    return { status: kind, text, fragment: await markdownPreviewOf(text) };
+  }
+  if (kind === 'table') {
+    const text = await blob.text();
+    return { status: kind, text, table: tablePreviewOf(text, file.name) };
+  }
+  if (kind === 'json') {
+    const text = await blob.text();
+    return { status: kind, text, formatted: formattedJson(text) };
+  }
   if (kind === 'docx') {
     const preview = await docxPreviewOf(blob);
     for (const url of preview.imageUrls) keepUrl(url);
@@ -79,13 +104,69 @@ function ConvertedDocument({ fragment }: { readonly fragment: DocumentFragment }
   return <div ref={holder} className="file-preview-document" />;
 }
 
+function HtmlPage({ html, name }: { readonly html: string; readonly name: string }) {
+  return (
+    <>
+      {usesScripts(html) && (
+        <p className="muted file-preview-limit">
+          Scripts are off in this preview. Download the file to see the whole page.
+        </p>
+      )}
+      <iframe
+        className="file-preview-frame file-preview-page"
+        sandbox=""
+        srcDoc={html}
+        title={name}
+      />
+    </>
+  );
+}
+
+const keyed = <Value,>(values: readonly Value[]) =>
+  values.map((value, index) => ({ key: String(index), value }));
+
+function DataTable({ table }: { readonly table: TablePreview }) {
+  return (
+    <div className="file-preview-document">
+      {table.hiddenRowCount > 0 && (
+        <p className="muted">
+          {`Showing the first ${String(table.rows.length)} rows, ${String(table.hiddenRowCount)} more in the file.`}
+        </p>
+      )}
+      <table>
+        <thead>
+          <tr>
+            {keyed(table.header).map((cell) => (
+              <th key={cell.key}>{cell.value}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {keyed(table.rows).map((row) => (
+            <tr key={row.key}>
+              {keyed(row.value).map((cell) => (
+                <td key={cell.key}>{cell.value}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function PreviewBody({
   content,
   name,
+  showsSource,
 }: {
   readonly content: PreviewContent;
+  readonly showsSource: boolean;
   readonly name: string;
 }) {
+  if (showsSource && 'text' in content) {
+    return <pre className="file-preview-text">{content.text}</pre>;
+  }
   switch (content.status) {
     case 'loading':
       return <p className="muted file-preview-note">Opening…</p>;
@@ -100,9 +181,16 @@ function PreviewBody({
     case 'text':
       return <pre className="file-preview-text">{content.text}</pre>;
     case 'image':
-      return <img className="file-preview-image" src={content.url} alt={name} />;
+      return <ZoomableImage url={content.url} name={name} />;
     case 'pdf':
       return <iframe className="file-preview-frame" src={content.url} title={name} />;
+    case 'html':
+      return <HtmlPage html={content.text} name={name} />;
+    case 'table':
+      return <DataTable table={content.table} />;
+    case 'json':
+      return <pre className="file-preview-text">{content.formatted}</pre>;
+    case 'markdown':
     case 'document':
       return <ConvertedDocument fragment={content.fragment} />;
   }
@@ -119,6 +207,9 @@ export function FilePreview({
   const phone = usePhoneScreen();
   const swipeDismiss = useSwipeDismiss(onClose);
   const content = usePreviewContent(file);
+  const [showsSource, setShowsSource] = useState(false);
+  const hasSource = 'text' in content && content.status !== 'text';
+  const shownStatus = showsSource && hasSource ? 'text' : content.status;
   const [downloadFailed, setDownloadFailed] = useState(false);
   const download = () => {
     setDownloadFailed(false);
@@ -149,6 +240,18 @@ export function FilePreview({
           )}
           {downloadFailed && <span className="session-file-failed">The download failed</span>}
         </div>
+        {hasSource && (
+          <button
+            type="button"
+            className="file-preview-source"
+            aria-pressed={showsSource}
+            onClick={() => {
+              setShowsSource(!showsSource);
+            }}
+          >
+            Source
+          </button>
+        )}
         <button type="button" className="file-preview-download" onClick={download}>
           Download
         </button>
@@ -156,8 +259,8 @@ export function FilePreview({
           Close
         </button>
       </header>
-      <div className={`file-preview-body file-preview-body-${content.status}`}>
-        <PreviewBody content={content} name={file.name} />
+      <div className={`file-preview-body file-preview-body-${shownStatus}`}>
+        <PreviewBody content={content} name={file.name} showsSource={showsSource} />
       </div>
     </dialog>
   );

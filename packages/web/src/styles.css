@@ -4410,6 +4410,7 @@ button.session-file-row:focus-visible {
   white-space: nowrap;
 }
 
+.file-preview-source,
 .file-preview-download,
 .file-preview-close {
   flex: none;
@@ -4417,6 +4418,17 @@ button.session-file-row:focus-visible {
   padding: 0 14px;
   border-radius: 6px;
   font-weight: 600;
+}
+
+.file-preview-source {
+  border: 1px solid var(--line);
+  background: none;
+  color: var(--text);
+}
+
+.file-preview-source[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .file-preview-download {
@@ -4455,9 +4467,59 @@ button.session-file-row:focus-visible {
 }
 
 .file-preview-body-image {
+  display: flex;
+  overflow: hidden;
+}
+
+.image-zoom {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
+.image-zoom-frame {
+  flex: 1;
   display: grid;
   place-items: center;
+  min-width: 0;
+  min-height: 200px;
   padding: 12px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.file-preview-sheet .image-zoom-frame {
+  min-height: 55vh;
+}
+
+.image-zoom-moves {
+  cursor: grab;
+}
+
+.image-zoom-moves:active {
+  cursor: grabbing;
+}
+
+.image-zoom-tools {
+  position: absolute;
+  inset-block-end: 12px;
+  inset-inline-end: 12px;
+  display: flex;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.image-zoom-tools button {
+  min-width: 36px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: none;
+  background: none;
 }
 
 .file-preview-image {
@@ -4476,6 +4538,58 @@ button.session-file-row:focus-visible {
   width: 100%;
   height: calc(85vh - 60px);
   border: 0;
+}
+
+.file-preview-body-html {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.file-preview-page {
+  flex: 1 1 calc(85vh - 60px);
+  min-height: 0;
+  background: #fff;
+  color-scheme: light;
+}
+
+.file-preview-limit {
+  flex: none;
+  margin: 0;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8125rem;
+}
+
+.file-preview-document pre {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+
+.file-preview-document code {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+}
+
+.file-preview-document :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+.file-preview-document blockquote {
+  margin-inline: 0;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.file-preview-document a[href] {
+  color: var(--accent);
 }
 
 .file-preview-document {

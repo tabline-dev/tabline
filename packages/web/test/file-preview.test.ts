@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { sanitizedDocumentFragment } from '../src/workbench/document-html.ts';
 import {
   blobTypeOf,
+  formattedJson,
   largestReadablePreviewBytes,
   previewKindOf,
 } from '../src/workbench/file-preview.ts';
+import { markdownPreviewOf } from '../src/workbench/markdown-preview.ts';
+import { largestPreviewedRowCount, tablePreviewOf } from '../src/workbench/table-preview.ts';
 
 function htmlOf(fragment: DocumentFragment): string {
   const holder = document.createElement('div');
@@ -14,9 +17,23 @@ function htmlOf(fragment: DocumentFragment): string {
 
 describe('choosing how to preview a file', () => {
   it('reads text and code files as text', () => {
-    for (const name of ['notes.txt', 'README.md', 'data.json', 'main.tsx', 'run.sh', 'a.csv']) {
+    for (const name of ['notes.txt', 'data.jsonl', 'main.tsx', 'run.sh', 'style.css']) {
       expect(previewKindOf(name, 100)).toBe('text');
     }
+  });
+
+  it('shows Markdown, web pages, tables and JSON in their own way', () => {
+    expect(previewKindOf('README.md', 100)).toBe('markdown');
+    expect(previewKindOf('report.HTML', 100)).toBe('html');
+    expect(previewKindOf('a.csv', 100)).toBe('table');
+    expect(previewKindOf('a.tsv', 100)).toBe('table');
+    expect(previewKindOf('data.json', 100)).toBe('json');
+    expect(previewKindOf('report.html', largestReadablePreviewBytes + 1)).toBe('none');
+  });
+
+  it('indents JSON and leaves broken JSON as it is', () => {
+    expect(formattedJson('{"a":[1]}')).toBe('{\n  "a": [\n    1\n  ]\n}');
+    expect(formattedJson('{"a":')).toBe('{"a":');
   });
 
   it('reads well-known extensionless text files as text', () => {
@@ -57,6 +74,57 @@ describe('choosing how to preview a file', () => {
     expect(blobTypeOf('a.pdf')).toBe('application/pdf');
     expect(blobTypeOf('a.txt')).toBe('text/plain');
     expect(blobTypeOf('a.html')).toBe('text/plain');
+  });
+});
+
+describe('reading a table', () => {
+  it('splits quoted cells, whatever the delimiter', () => {
+    expect(tablePreviewOf('name,note\r\nAda,"a, ""b""\nc"\r\n', 'a.csv')).toEqual({
+      header: ['name', 'note'],
+      rows: [['Ada', 'a, "b"\nc']],
+      hiddenRowCount: 0,
+    });
+    expect(tablePreviewOf('a;b\n1,5;2', 'a.csv').rows).toEqual([['1,5', '2']]);
+    expect(tablePreviewOf('a\tb\n1\t2', 'a.tsv').rows).toEqual([['1', '2']]);
+  });
+
+  it('shows the first 1000 rows and counts the rest', () => {
+    const table = tablePreviewOf(`n\n${'1\n'.repeat(1003)}`, 'a.csv');
+    expect(table.rows).toHaveLength(largestPreviewedRowCount);
+    expect(table.hiddenRowCount).toBe(3);
+  });
+});
+
+describe('rendering Markdown', () => {
+  it('renders headings, tables, task lists and code', async () => {
+    const html = htmlOf(
+      await markdownPreviewOf('# Plan\n\n- [x] done\n- [ ] open\n\n|a|\n|-|\n|1|\n\n`x < y`'),
+    );
+    expect(html).toContain('<h1>Plan</h1>');
+    expect(html).toContain('☑ done');
+    expect(html).toContain('☐ open');
+    expect(html).toContain('<td>1</td>');
+    expect(html).toContain('<code>x &lt; y</code>');
+  });
+
+  it('opens web links in a new tab and drops scripts and script links', async () => {
+    const html = htmlOf(
+      await markdownPreviewOf(
+        '[site](https://example.com) [bad](javascript:alert(1)) <script>alert(1)</script><b onclick="x()">b</b>',
+      ),
+    );
+    expect(html).toContain(
+      '<a href="https://example.com" target="_blank" rel="noopener noreferrer">site</a>',
+    );
+    expect(html).toContain('<a>bad</a>');
+    expect(html).not.toContain('alert(1)');
+    expect(html).toContain('<b>b</b>');
+  });
+
+  it('shows front matter as code instead of a heading', async () => {
+    const html = htmlOf(await markdownPreviewOf('---\nname: skill\n---\n\nText'));
+    expect(html).toContain('<pre><code>name: skill');
+    expect(html).toContain('<p>Text</p>');
   });
 });
 

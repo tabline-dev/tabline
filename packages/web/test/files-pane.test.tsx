@@ -435,6 +435,37 @@ describe('previewing a file', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Preview notes.txt' }));
   });
 
+  it('renders Markdown, and shows its text with Source', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'README.md', size: 20 }), {
+      3: () => new Response('# Plan'),
+    });
+    expect(await within(dialog).findByRole('heading', { name: 'Plan' })).toBeDefined();
+    const source = within(dialog).getByRole('button', { name: 'Source' });
+    await userEvent.click(source);
+    expect(source.getAttribute('aria-pressed')).toBe('true');
+    expect(within(dialog).getByText('# Plan')).toBeDefined();
+  });
+
+  it('shows a web page in a frame that runs no scripts, and says so when it has some', async () => {
+    const html = '<h1>Report</h1><script>go()</script>';
+    const dialog = await openPreview(entry({ id: 3, name: 'report.html', size: 40 }), {
+      3: () => new Response(html),
+    });
+    expect(await within(dialog).findByText(/^Scripts are off in this preview/)).toBeDefined();
+    const frame = dialog.querySelector('iframe');
+    expect(frame?.getAttribute('sandbox')).toBe('');
+    expect(frame?.getAttribute('srcdoc')).toBe(html);
+  });
+
+  it('shows a CSV file as a table', async () => {
+    const dialog = await openPreview(entry({ id: 3, name: 'a.csv', size: 9 }), {
+      3: () => new Response('name,age\nAda,36'),
+    });
+    expect(await within(dialog).findByRole('columnheader', { name: 'age' })).toBeDefined();
+    expect(within(dialog).getByRole('cell', { name: '36' })).toBeDefined();
+    expect(within(dialog).queryByRole('button', { name: 'Source' })).not.toBeNull();
+  });
+
   it('opens the preview from the keyboard', async () => {
     answerWith([entry({ id: 3, name: 'notes.txt', size: 5 })], { 3: textOf('hello') });
     render(<FilesPane cardId={cardId} labelsSessions={false} />);
