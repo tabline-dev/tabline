@@ -34,6 +34,11 @@ const client = vi.hoisted(() => ({
   updatePlanList: vi.fn(),
   deletePlanList: vi.fn(),
   moveItemToList: vi.fn(),
+  addSubstep: vi.fn(),
+  updateSubstep: vi.fn(),
+  moveSubstep: vi.fn(),
+  deleteSubstep: vi.fn(),
+  restoreSubstep: vi.fn(),
 }));
 
 const changeListeners = vi.hoisted(() => new Set<() => void>());
@@ -423,6 +428,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -457,6 +463,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -486,6 +493,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
           startedAt: '2026-11-27T10:01:00.000Z',
           pausedAt: null,
@@ -516,6 +524,7 @@ describe('CardEditor', () => {
           doneBy: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
           startedAt: '2026-11-27T10:01:00.000Z',
           pausedAt: null,
@@ -571,6 +580,7 @@ describe('CardEditor', () => {
       addedBy: 'user',
       editedAt: null,
       editedBy: null,
+      substeps: [],
       attachments: [],
       ...overrides,
     });
@@ -696,6 +706,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
         {
@@ -710,6 +721,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -767,6 +779,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -818,6 +831,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -847,6 +861,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -877,6 +892,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -906,6 +922,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -931,6 +948,7 @@ describe('CardEditor', () => {
           pausedAt: null,
           editedAt: null,
           editedBy: null,
+          substeps: [],
           attachments: [],
         },
       ] as never[],
@@ -1164,6 +1182,7 @@ describe('CardEditor', () => {
       pausedAt: null,
       editedAt: null,
       editedBy: null,
+      substeps: [],
       attachments: [],
     });
     const twoSteps = [openStep(7, 1, 'Patch'), openStep(8, 2, 'Test')] as never[];
@@ -1297,6 +1316,7 @@ describe('CardEditor references', () => {
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    substeps: [],
     attachments: [],
   });
   const note = (id: number, body: string) => ({
@@ -1414,6 +1434,7 @@ describe('CardEditor plan lists', () => {
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
+    substeps: [],
     attachments: [],
   });
   const withLists = {

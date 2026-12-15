@@ -7,6 +7,7 @@ import { clockTime, dateTime } from '../src/time.ts';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateScreenWidth, emulateTouchScreen } from './screen-width.ts';
 import { sessionSummaryOf } from './session-summaries.ts';
+import { noSubstepActions } from './substep-actions.ts';
 
 function item(position: number, text: string, overrides: Partial<PlanItem> = {}): PlanItem {
   return {
@@ -23,6 +24,7 @@ function item(position: number, text: string, overrides: Partial<PlanItem> = {})
     sentAt: null,
     takenAt: null,
     awaitingSend: false,
+    substeps: [],
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
@@ -53,6 +55,7 @@ const noHandlers = {
   onDelete: vi.fn(),
   onToggleSteps: vi.fn(),
   onSetStepStatuses: vi.fn(),
+  substepActions: noSubstepActions(),
   onDeleteSteps: vi.fn(),
 };
 
@@ -69,6 +72,7 @@ function renderChecklist() {
     onDelete: vi.fn(),
     onToggleSteps: vi.fn(),
     onSetStepStatuses: vi.fn(),
+    substepActions: noSubstepActions(),
     onDeleteSteps: vi.fn(),
   };
   render(<PlanChecklist items={items} {...handlers} />);
@@ -1068,17 +1072,17 @@ describe('PlanChecklist on a touch screen', () => {
     expect(stepRow('Patch').querySelector('.step-grip')).toBeNull();
   });
 
-  it('shows the send and delete buttons and the grip in an overlay row on the tapped step only', async () => {
+  it('shows the send and delete buttons and the grip on the tapped step only', async () => {
     emulateTouchScreen(true);
     renderChecklist();
     await userEvent.click(stepRow('Patch'));
-    const overlay = stepRow('Patch').querySelector<HTMLElement>('.step-overlay');
-    if (overlay === null) throw new Error('no overlay row');
-    expect(within(overlay).getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    const actions = stepRow('Patch').querySelector<HTMLElement>('.step-actions');
+    if (actions === null) throw new Error('no actions row');
+    expect(within(actions).getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
     expect(
-      within(overlay).getByRole('button', { name: 'Send step Patch to the session' }),
+      within(actions).getByRole('button', { name: 'Send step Patch to the session' }),
     ).toBeDefined();
-    expect(overlay.querySelector('.step-grip')).not.toBeNull();
+    expect(actions.querySelector('.step-grip')).not.toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete step Test' })).toBeNull();
   });
 
@@ -1092,27 +1096,24 @@ describe('PlanChecklist on a touch screen', () => {
     expect(screen.getByRole('textbox', { name: 'step 2' })).toBeDefined();
   });
 
-  it('puts the revealed actions before the step text in one block, so the text flows beside them', async () => {
+  it('puts the revealed actions in a row under the step text, as wide as the step', async () => {
     emulateTouchScreen(true);
     renderChecklist();
     await userEvent.click(stepRow('Patch'));
-    const overlay = stepRow('Patch').querySelector('.step-overlay');
-    const body = overlay?.parentElement;
-    expect(body?.classList.contains('step-body')).toBe(true);
-    expect(body?.parentElement).toBe(stepRow('Patch'));
-    expect(body?.firstElementChild).toBe(overlay);
-    expect(overlay?.nextElementSibling?.textContent).toBe('Patch');
+    const row = stepRow('Patch');
+    const actions = row.querySelector('.step-actions');
+    expect(actions?.parentElement).toBe(row);
+    expect(row.lastElementChild).toBe(actions);
+    expect(row.querySelector('.step-body')?.textContent).toBe('Patch');
   });
 
-  it('keeps the revealed actions in the same block as the field while a step is edited', async () => {
+  it('keeps the revealed actions under the field while a step is edited', async () => {
     emulateTouchScreen(true);
     renderChecklist();
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
-    const field = screen.getByRole('textbox', { name: 'step 2' });
-    const overlay = stepRow('Patch').querySelector('.step-overlay');
-    expect(field.parentElement).toBe(overlay?.parentElement);
-    expect(field.parentElement?.getAttribute('data-actions')).toBe('5');
+    expect(screen.getByRole('textbox', { name: 'step 2' })).toBeDefined();
+    expect(stepRow('Patch').lastElementChild?.className).toBe('step-actions');
   });
 
   it('reveals the actions when Enter opens a step from a keyboard', async () => {
@@ -1448,6 +1449,7 @@ describe('PlanChecklist selecting several steps', () => {
       onToggle: vi.fn(),
       onToggleSteps: vi.fn(),
       onSetStepStatuses: vi.fn(),
+      substepActions: noSubstepActions(),
       onDeleteSteps: vi.fn(),
       onMoveStepsToList: vi.fn(),
       onMoveToList: vi.fn(),
@@ -1500,6 +1502,28 @@ describe('PlanChecklist selecting several steps', () => {
     await user.keyboard('{/Shift}');
     expect(screen.queryByRole('textbox', { name: 'step 2' })).toBeNull();
     expect(selectedTexts()).toEqual(['Reproduce', 'Patch']);
+  });
+
+  it('counts the step clicked first when the next one is Ctrl-clicked', async () => {
+    const { user } = renderSelectable();
+    await user.click(rowOf('Reproduce'));
+    await user.keyboard('{Control>}');
+    await user.click(rowOf('Test'));
+    await user.keyboard('{/Control}');
+    expect(selectedTexts()).toEqual(['Reproduce', 'Test']);
+  });
+
+  it('forgets the step clicked first after Escape or a click outside the steps', async () => {
+    const { user } = renderSelectable();
+    for (const leave of [() => user.keyboard('{Escape}'), () => user.click(document.body)]) {
+      await user.click(rowOf('Reproduce'));
+      await leave();
+      await user.keyboard('{Control>}');
+      await user.click(rowOf('Test'));
+      expect(selectedTexts()).toEqual(['Test']);
+      await user.click(rowOf('Test'));
+      await user.keyboard('{/Control}');
+    }
   });
 
   it('adds and removes single steps with Ctrl-click and Cmd-click', async () => {

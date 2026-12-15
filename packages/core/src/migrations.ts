@@ -416,6 +416,22 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session ADD COLUMN telegram_instructions_at_start TEXT;
   `,
+  `
+  CREATE TABLE substep (
+    id INTEGER PRIMARY KEY,
+    plan_item_id INTEGER NOT NULL REFERENCES plan_item (id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    done_at TEXT,
+    done_by TEXT,
+    added_by TEXT NOT NULL,
+    edited_at TEXT,
+    edited_by TEXT,
+    deleted_at TEXT,
+    request_id TEXT
+  );
+  CREATE INDEX substep_by_step ON substep (plan_item_id, position);
+  `,
 ];
 
 export const schemaVersion = migrations.length;

@@ -18,6 +18,7 @@ const item = (position: number, text: string, done: boolean): PlanItem => ({
   sentAt: null,
   takenAt: null,
   awaitingSend: false,
+  substeps: [],
   addedBy: 'user',
   editedAt: null,
   editedBy: null,

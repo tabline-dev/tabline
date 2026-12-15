@@ -19,6 +19,10 @@ One list is the working list, marked with a dot:
 
 The other lists are yours; a single step from any of them can still be sent with its own arrow, and the message tells the session which list it is in. The ⌄ menu beside the tabs makes the shown list the working one, renames it, moves it left or right, or deletes it (a list with steps asks first; the last list stays). A step's ⇄ button moves it to the end of another list. `trk plan lists` prints the lists with their open and total steps. Step counts include every list.
 
+## Sub-steps
+
+A step can have sub-steps, one level deep, numbered after it: 3.1, 3.2. The branch icon on a step's row opens a field under it: Enter adds a sub-step and keeps the field open, Escape closes it. Sub-steps are checked, reworded, dragged and deleted like steps, but are not sent, paused or given files on their own; a step goes to the session with its sub-steps, and the session checks each one as it goes. The count on the step's row (`1/3`) folds and unfolds them. A step is checked separately from its sub-steps: one checked early keeps the rest open, folded, with the count in the waiting colour. From the command line: `trk plan add "<text>" --under 3`, `trk plan check 3.1`, and `uncheck`, `edit`, `remove` and `move 3.2 3.1` with the same numbers.
+
 ## Sending steps to a session
 
 Two icons sit right after the Plan pane's title: the order icon switches the steps between the order they were added in and grouped by state, and Send open steps (the paper plane, shown while some step is open) is greyed out with the reason in its tooltip until a session can take it.
@@ -39,4 +43,4 @@ The plan's order is the order the session works in. Drag steps on the board to c
 
 ## References
 
-Step and note references become links: `step 3`, `steps 4-6`, `note 2` and their Russian forms (`пункт 3`, `заметка 2`) in notes, in steps and in the card's terminal. Following one brings the Plan or Notes pane into view, scrolls to the step or note and highlights it. A step's number is its position in the plan, and a note's number is the `#N` beside its date, counting from 1 for the oldest; `trk card show` prints the same `note N`, so sessions write references the board can follow.
+Step and note references become links: `step 3`, `step 3.2`, `steps 4-6`, `note 2` and their Russian forms (`пункт 3`, `заметка 2`) in notes, in steps and in the card's terminal. Following one brings the Plan or Notes pane into view, scrolls to the step or note and highlights it. A step's number is its position in the plan, and a note's number is the `#N` beside its date, counting from 1 for the oldest; `trk card show` prints the same `note N`, so sessions write references the board can follow.

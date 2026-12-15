@@ -42,6 +42,17 @@ export class PlanItemNotFound extends TrackerError {
   }
 }
 
+export class SubstepNotFound extends TrackerError {
+  readonly cardId: number;
+  readonly reference: string;
+
+  constructor(cardId: number, reference: string) {
+    super(`Card #${String(cardId)} has no sub-step ${reference}`);
+    this.cardId = cardId;
+    this.reference = reference;
+  }
+}
+
 export class PlanItemAlreadyDone extends TrackerError {
   readonly cardId: number;
   readonly position: number;

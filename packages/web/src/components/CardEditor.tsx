@@ -5,23 +5,28 @@ import {
   addItem,
   addNote,
   addPlanList,
+  addSubstep,
   answerQuestion,
   askAboutStep,
   deleteItem,
   deleteNote,
   deletePlanList,
+  deleteSubstep,
   getCard,
   moveItem,
   moveItemToList,
+  moveSubstep,
   refreshPlan,
   releaseQuestion,
   restoreItem,
   restoreNote,
+  restoreSubstep,
   type SessionNotice,
   sendSteps,
   updateCard,
   updateItem,
   updatePlanList,
+  updateSubstep,
   uploadAttachment,
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
@@ -397,13 +402,20 @@ export function CardEditor({
     );
     return list === undefined || step === undefined ? null : { list, step };
   };
+  const substepOfReference = (reference: Reference) =>
+    stepOfReference(reference)?.step.substeps.find(
+      (substep) => substep.position === reference.substep,
+    ) ?? null;
   const noteOfReference = (reference: Reference) =>
-    numberNotes(notes).find(({ number }) => number === reference.number)?.note ?? null;
+    reference.substep === undefined
+      ? (numberNotes(notes).find(({ number }) => number === reference.number)?.note ?? null)
+      : null;
   const links: ReferenceLinks = {
-    exists: (reference) =>
-      reference.kind === 'note'
-        ? noteOfReference(reference) !== null
-        : stepOfReference(reference) !== null,
+    exists: (reference) => {
+      if (reference.kind === 'note') return noteOfReference(reference) !== null;
+      if (reference.substep !== undefined) return substepOfReference(reference) !== null;
+      return stepOfReference(reference) !== null;
+    },
     describe: (reference) => {
       if (reference.kind === 'note') {
         const note = noteOfReference(reference);
@@ -412,8 +424,14 @@ export function CardEditor({
       const found = stepOfReference(reference);
       if (found === null) return null;
       const { list, step } = found;
+      const named = reference.list === undefined ? reference : { ...reference, list: list.name };
+      if (reference.substep !== undefined) {
+        const substep = substepOfReference(reference);
+        if (substep === null) return null;
+        return referenceSummaryOf(named, substep.text, substep.done ? 'done' : 'open');
+      }
       return referenceSummaryOf(
-        reference.list === undefined ? reference : { ...reference, list: list.name },
+        named,
         step.text,
         referencedStepStateOf(stepStatusOf(step, sessionFacts), queueMarks.get(step.id)),
       );
@@ -607,6 +625,29 @@ export function CardEditor({
               }}
               onMove={(itemId, placement) => {
                 perform(() => moveItem(cardId, itemId, placement));
+              }}
+              substepActions={{
+                onAdd: (stepId, text, requestId) =>
+                  performAndWait(() => addSubstep(cardId, stepId, text, requestId)),
+                onToggle: (substepId, done) => {
+                  perform(() => updateSubstep(cardId, substepId, { done }));
+                },
+                onRename: (substepId, text) => {
+                  perform(() => updateSubstep(cardId, substepId, { text }));
+                },
+                onMove: (substepId, placement) => {
+                  perform(() => moveSubstep(cardId, substepId, placement));
+                },
+                onDelete: (substepId, returnFocus) => {
+                  deleteThenOfferUndo(
+                    'card',
+                    () => 'Sub-step deleted',
+                    () => deleteSubstep(cardId, substepId),
+                    () => restoreSubstep(cardId, substepId),
+                    returnFocus,
+                    shownListId,
+                  );
+                },
               }}
               onToggleSteps={(itemIds, done) => {
                 perform(() =>

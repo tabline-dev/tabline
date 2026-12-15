@@ -33,6 +33,8 @@ Commands that act on a card take `--card <id>`; without it they use the card of 
 | `trk plan move <n> <to> [--list <name>] [--card <id>]`      | Move step `n` to position `to`.                                               |
 | `trk plan lists [--card <id>]`                              | Print the lists with their open and total steps.                              |
 
+`check`, `uncheck`, `edit`, `remove` and `move` also take a sub-step number, such as `3.2`; `trk plan add "<text>" --under 3` adds a sub-step to step 3.
+
 ## Notes and files
 
 | Command                           | Meaning                                                                   |

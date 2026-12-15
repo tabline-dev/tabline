@@ -191,6 +191,19 @@ export interface PlanList {
   readonly working: boolean;
 }
 
+export interface Substep {
+  readonly id: number;
+  readonly stepId: number;
+  readonly position: number;
+  readonly text: string;
+  readonly done: boolean;
+  readonly doneAt: string | null;
+  readonly doneBy: string | null;
+  readonly addedBy: string;
+  readonly editedAt: string | null;
+  readonly editedBy: string | null;
+}
+
 export interface PlanItem {
   readonly id: number;
   readonly cardId: number;
@@ -208,7 +221,12 @@ export interface PlanItem {
   readonly addedBy: string;
   readonly editedAt: string | null;
   readonly editedBy: string | null;
+  readonly substeps: readonly Substep[];
   readonly attachments: readonly Attachment[];
+}
+
+export function substepNumber(step: Pick<PlanItem, 'position'>, substep: Substep): string {
+  return `${String(step.position)}.${String(substep.position)}`;
 }
 
 export interface Note {

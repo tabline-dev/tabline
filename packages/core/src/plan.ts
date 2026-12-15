@@ -6,6 +6,7 @@ import { DoneStepNotPausable, PlanItemAlreadyDone, PlanItemNotFound } from './er
 import { getPlanList, workingListIdOf } from './plan-lists.ts';
 import { nowSql } from './sql.ts';
 import type { SettableStepStatus } from './step-status.ts';
+import { substepsOf } from './substeps.ts';
 import { inTransaction } from './transaction.ts';
 import { type PlanItem, userAuthor } from './types.ts';
 
@@ -412,6 +413,7 @@ function toPlanItem(db: DatabaseSync, row: column.Row): PlanItem {
     addedBy: column.text(row, 'added_by'),
     editedAt: column.nullableText(row, 'edited_at'),
     editedBy: column.nullableText(row, 'edited_by'),
+    substeps: substepsOf(db, id),
     attachments: attachmentsOf(db, { kind: 'plan-item', id }),
   };
 }

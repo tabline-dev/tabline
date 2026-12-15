@@ -7,6 +7,7 @@ import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
 import { emulateScreenWidth, emulateTouchScreen } from './screen-width.ts';
+import { noSubstepActions } from './substep-actions.ts';
 
 const checklistHandlers = {
   sendable: false,
@@ -19,6 +20,7 @@ const checklistHandlers = {
   onDelete: vi.fn(),
   onToggleSteps: vi.fn(),
   onSetStepStatuses: vi.fn(),
+  substepActions: noSubstepActions(),
   onDeleteSteps: vi.fn(),
 };
 

@@ -38,6 +38,7 @@ import {
   SpaceNameMissing,
   SpaceNeedsFolder,
   SpaceNotFound,
+  SubstepNotFound,
   stopBoardHeartbeat,
   TelegramSignInRefused,
   TooManyAttachments,
@@ -730,6 +731,7 @@ function statusOf(error: unknown): number {
     error instanceof AttachmentNotFound ||
     error instanceof CardNotFound ||
     error instanceof PlanItemNotFound ||
+    error instanceof SubstepNotFound ||
     error instanceof PlanListNotFound ||
     error instanceof NoteNotFound ||
     error instanceof ProjectNotFound ||

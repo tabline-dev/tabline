@@ -2,39 +2,47 @@ import type { DatabaseSync } from 'node:sqlite';
 import { parseArgs } from 'node:util';
 import {
   addPlanItem,
+  addSubstep,
   cardSessionFactsOf,
   deletePlanItem,
+  deleteSubstep,
   editPlanItem,
+  editSubstep,
   getCardView,
   listPlanItems,
   listPlanLists,
   movePlanItem,
+  moveSubstep,
   type PlanItem,
   PlanItemNotFound,
   planListNamed,
   resumeStep,
+  type Substep,
   setPlanItemDone,
   setStepStatus,
+  setSubstepDone,
   startPlanItem,
   stepStatusOf,
   stepsOfList,
+  substepAt,
+  substepNumber,
   workingListIdOf,
 } from '@tracker/core';
-import { parseOrExplain, parsePositiveInteger } from '../args.ts';
+import { type PlanNumber, parseOrExplain, parsePlanNumber, parsePositiveInteger } from '../args.ts';
 import { authorOf, type Context, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
-import { formatPlanItem, formatStepWithStatus } from '../render-card.ts';
+import { formatPlanItem, formatStepWithStatus, formatSubstep } from '../render-card.ts';
 
 const usage = {
-  check: 'trk plan check <n> [--list <name>] [--card <id>]',
-  uncheck: 'trk plan uncheck <n> [--list <name>] [--card <id>]',
+  check: 'trk plan check <n|n.m> [--list <name>] [--card <id>]',
+  uncheck: 'trk plan uncheck <n|n.m> [--list <name>] [--card <id>]',
   start: 'trk plan start <n> [--also] [--list <name>] [--card <id>]',
   pause: 'trk plan pause <n> [--list <name>] [--card <id>]',
   resume: 'trk plan resume <n> [--list <name>] [--card <id>]',
-  add: 'trk plan add "<text>" [--list <name>] [--card <id>]',
-  edit: 'trk plan edit <n> "<text>" [--list <name>] [--card <id>]',
-  remove: 'trk plan remove <n> [--list <name>] [--card <id>]',
-  move: 'trk plan move <n> <to> [--list <name>] [--card <id>]',
+  add: 'trk plan add "<text>" [--under <n>] [--list <name>] [--card <id>]',
+  edit: 'trk plan edit <n|n.m> "<text>" [--list <name>] [--card <id>]',
+  remove: 'trk plan remove <n|n.m> [--list <name>] [--card <id>]',
+  move: 'trk plan move <n|n.m> <to> [--list <name>] [--card <id>]',
   lists: 'trk plan lists [--card <id>]',
 } as const;
 
@@ -46,6 +54,37 @@ function listIdOf(db: DatabaseSync, cardId: number, listName: string | undefined
   return listName === undefined
     ? workingListIdOf(db, cardId)
     : planListNamed(db, cardId, listName).id;
+}
+
+function stepAt(db: DatabaseSync, cardId: number, position: number, listId: number): PlanItem {
+  const item = stepsOfList(db, cardId, listId).find((shown) => shown.position === position);
+  if (item === undefined) throw new PlanItemNotFound(cardId, position);
+  return item;
+}
+
+function substepOf(
+  db: DatabaseSync,
+  cardId: number,
+  number: PlanNumber,
+  listId: number,
+): Substep | null {
+  return number.substep === null
+    ? null
+    : substepAt(db, cardId, number.step, number.substep, listId);
+}
+
+function formatStepWithSubsteps(item: PlanItem): string {
+  return [
+    formatPlanItem(item),
+    ...item.substeps.map((substep) => `  ${formatSubstep(item, substep)}`),
+  ].join('\n');
+}
+
+function formatMarked(item: PlanItem): string {
+  const open = item.substeps.filter((substep) => !substep.done);
+  if (!item.done || open.length === 0) return formatPlanItem(item);
+  const numbers = open.map((substep) => substepNumber(item, substep)).join(', ');
+  return `${formatPlanItem(item)}\nSub-steps still open: ${numbers}`;
 }
 
 export function runPlanCommand(args: readonly string[], context: Context): number {
@@ -91,10 +130,17 @@ function markItem(
 ): number {
   const { values, positionals } = parsePlanArgs(args, itemUsage);
   const cardId = resolveCardId(context, values.card, itemUsage);
-  const position = parsePositiveInteger(positionals[0], 'a plan item number', itemUsage);
+  const number = parsePlanNumber(positionals[0], itemUsage);
   const listId = listIdOf(context.db, cardId, values.list);
+  const by = authorOf(context);
+  const substep = substepOf(context.db, cardId, number, listId);
   context.io.out(
-    formatPlanItem(setPlanItemDone(context.db, cardId, position, done, authorOf(context), listId)),
+    substep === null
+      ? formatMarked(setPlanItemDone(context.db, cardId, number.step, done, by, listId))
+      : formatSubstep(
+          { position: number.step },
+          setSubstepDone(context.db, cardId, substep.id, done, by),
+        ),
   );
   return 0;
 }
@@ -113,7 +159,9 @@ function startItem(args: readonly string[], context: Context): number {
   const position = parsePositiveInteger(positionals[0], 'a plan item number', usage.start);
   const started = values.also === true ? 'alongside-others' : 'only-this';
   const listId = listIdOf(context.db, cardId, values.list);
-  context.io.out(formatPlanItem(startPlanItem(context.db, cardId, position, started, listId)));
+  context.io.out(
+    formatStepWithSubsteps(startPlanItem(context.db, cardId, position, started, listId)),
+  );
   return 0;
 }
 
@@ -122,8 +170,7 @@ function holdItem(args: readonly string[], context: Context, hold: 'pause' | 're
   const cardId = resolveCardId(context, values.card, usage[hold]);
   const position = parsePositiveInteger(positionals[0], 'a plan item number', usage[hold]);
   const listId = listIdOf(context.db, cardId, values.list);
-  const item = stepsOfList(context.db, cardId, listId).find((shown) => shown.position === position);
-  if (item === undefined) throw new PlanItemNotFound(cardId, position);
+  const item = stepAt(context.db, cardId, position, listId);
   const held =
     hold === 'pause'
       ? setStepStatus(context.db, cardId, item.id, 'paused', authorOf(context))
@@ -138,51 +185,87 @@ function formatWithStatus(db: DatabaseSync, item: PlanItem): string {
 }
 
 function addItem(args: readonly string[], context: Context): number {
-  const { values, positionals } = parsePlanArgs(args, usage.add);
+  const { values, positionals } = parseOrExplain(
+    () =>
+      parseArgs({
+        args: [...args],
+        allowPositionals: true,
+        options: { ...cardOption, under: { type: 'string' } },
+      }),
+    usage.add,
+  );
   const itemText = positionals.join(' ').trim();
   if (itemText === '') throw new UsageError(`A plan item needs text\nUsage: ${usage.add}`);
   const cardId = resolveCardId(context, values.card, usage.add);
   const listId = listIdOf(context.db, cardId, values.list);
-  context.io.out(
-    formatPlanItem(addPlanItem(context.db, cardId, itemText, authorOf(context), { listId })),
-  );
+  const by = authorOf(context);
+  if (values.under === undefined) {
+    context.io.out(formatPlanItem(addPlanItem(context.db, cardId, itemText, by, { listId })));
+    return 0;
+  }
+  const position = parsePositiveInteger(values.under, 'a plan item number', usage.add);
+  const step = stepAt(context.db, cardId, position, listId);
+  context.io.out(formatSubstep(step, addSubstep(context.db, cardId, step.id, itemText, by)));
   return 0;
 }
 
 function editItem(args: readonly string[], context: Context): number {
   const { values, positionals } = parsePlanArgs(args, usage.edit);
-  const position = parsePositiveInteger(positionals[0], 'a plan item number', usage.edit);
+  const number = parsePlanNumber(positionals[0], usage.edit);
   const itemText = positionals.slice(1).join(' ').trim();
   if (itemText === '') throw new UsageError(`A plan item needs text\nUsage: ${usage.edit}`);
   const cardId = resolveCardId(context, values.card, usage.edit);
   const listId = listIdOf(context.db, cardId, values.list);
+  const by = authorOf(context);
+  const substep = substepOf(context.db, cardId, number, listId);
   context.io.out(
-    formatPlanItem(editPlanItem(context.db, cardId, position, itemText, authorOf(context), listId)),
+    substep === null
+      ? formatPlanItem(editPlanItem(context.db, cardId, number.step, itemText, by, listId))
+      : formatSubstep(
+          { position: number.step },
+          editSubstep(context.db, cardId, substep.id, itemText, by),
+        ),
   );
   return 0;
 }
 
 function removeItem(args: readonly string[], context: Context): number {
   const { values, positionals } = parsePlanArgs(args, usage.remove);
-  const position = parsePositiveInteger(positionals[0], 'a plan item number', usage.remove);
+  const number = parsePlanNumber(positionals[0], usage.remove);
   const cardId = resolveCardId(context, values.card, usage.remove);
   const listId = listIdOf(context.db, cardId, values.list);
-  const item = stepsOfList(context.db, cardId, listId).find((shown) => shown.position === position);
-  if (item === undefined) throw new PlanItemNotFound(cardId, position);
-  context.io.out(`Removed ${formatPlanItem(deletePlanItem(context.db, cardId, item.id))}`);
+  const substep = substepOf(context.db, cardId, number, listId);
+  const removed =
+    substep === null
+      ? formatPlanItem(
+          deletePlanItem(context.db, cardId, stepAt(context.db, cardId, number.step, listId).id),
+        )
+      : formatSubstep({ position: number.step }, deleteSubstep(context.db, cardId, substep.id));
+  context.io.out(`Removed ${removed}`);
   return 0;
 }
 
 function moveItem(args: readonly string[], context: Context): number {
   const { values, positionals } = parsePlanArgs(args, usage.move);
-  const from = parsePositiveInteger(positionals[0], 'a plan item number', usage.move);
-  const to = parsePositiveInteger(positionals[1], 'a plan item number', usage.move);
+  const from = parsePlanNumber(positionals[0], usage.move);
+  const to = parsePlanNumber(positionals[1], usage.move);
   const cardId = resolveCardId(context, values.card, usage.move);
   const listId = listIdOf(context.db, cardId, values.list);
-  const moved = movePlanItem(context.db, cardId, from, to, listId).find(
-    (item) => item.position === to,
+  const substep = substepOf(context.db, cardId, from, listId);
+  if (substep !== null || to.substep !== null) {
+    if (substep === null || to.substep === null || to.step !== from.step) {
+      throw new UsageError(
+        `A sub-step moves only within its step: trk plan move 3.2 3.1\nUsage: ${usage.move}`,
+      );
+    }
+    const placed = moveSubstep(context.db, cardId, substep.id, to.substep);
+    context.io.out(formatSubstep({ position: from.step }, placed));
+    return 0;
+  }
+  const moved = movePlanItem(context.db, cardId, from.step, to.step, listId).find(
+    (item) => item.position === to.step,
   );
-  if (moved === undefined) throw new PlanItemNotFound(cardId, to);
+  if (moved === undefined) throw new PlanItemNotFound(cardId, to.step);
   context.io.out(formatPlanItem(moved));
   return 0;
 }

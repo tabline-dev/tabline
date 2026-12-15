@@ -16,12 +16,13 @@ interface SelectionState {
   readonly scope: string;
   readonly ids: ReadonlySet<number>;
   readonly anchorId: number | null;
+  readonly clickedAlone: boolean;
 }
 
 const nothingSelected: ReadonlySet<number> = new Set();
 
 function emptySelectionIn(scope: string): SelectionState {
-  return { scope, ids: nothingSelected, anchorId: null };
+  return { scope, ids: nothingSelected, anchorId: null, clickedAlone: false };
 }
 
 export function idsBetween(orderedIds: readonly number[], fromId: number, toId: number): number[] {
@@ -51,11 +52,12 @@ export function useStepSelection(
   const shownAnchorId =
     current.anchorId !== null && orderedIds.includes(current.anchorId) ? current.anchorId : null;
   const clear = useCallback(() => {
-    setState((previous) => ({ ...previous, ids: nothingSelected }));
+    setState((previous) => ({ ...previous, ids: nothingSelected, clickedAlone: false }));
   }, []);
   const hasSelection = selectedIds.length > 0;
+  const clearable = hasSelection || current.clickedAlone;
   useEffect(() => {
-    if (!hasSelection) return;
+    if (!clearable) return;
     const clearOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') clear();
     };
@@ -71,7 +73,7 @@ export function useStepSelection(
       document.removeEventListener('keydown', clearOnEscape);
       document.removeEventListener('pointerdown', clearOnPointerOutside);
     };
-  }, [hasSelection, regions, clear]);
+  }, [clearable, regions, clear]);
   const click = (itemId: number, how: SelectionClick) => {
     if (!enabled) return;
     if (how.range) {
@@ -80,14 +82,20 @@ export function useStepSelection(
         scope,
         ids: new Set(idsBetween(orderedIds, anchorId, itemId)),
         anchorId,
+        clickedAlone: false,
       });
       return;
     }
     if (how.toggle) {
-      setState({ scope, ids: toggledIn(current.ids, itemId), anchorId: itemId });
+      const firstClickedId = current.clickedAlone ? shownAnchorId : null;
+      const ids =
+        firstClickedId === null || firstClickedId === itemId
+          ? current.ids
+          : new Set([firstClickedId]);
+      setState({ scope, ids: toggledIn(ids, itemId), anchorId: itemId, clickedAlone: false });
       return;
     }
-    setState({ scope, ids: nothingSelected, anchorId: itemId });
+    setState({ scope, ids: nothingSelected, anchorId: itemId, clickedAlone: true });
   };
   const extend = (fromId: number, toId: number) => {
     if (!enabled) return;
@@ -96,6 +104,7 @@ export function useStepSelection(
       scope,
       ids: new Set(idsBetween(orderedIds, anchorId, toId)),
       anchorId,
+      clickedAlone: false,
     });
   };
   return { selectedIds, click, extend, clear };

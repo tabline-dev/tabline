@@ -1,4 +1,4 @@
-import { attachmentLine, type PlanItem } from '@tracker/core';
+import { attachmentLine, type PlanItem, substepNumber } from '@tracker/core';
 
 export type StepsChoice = 'open-steps' | 'chosen-steps';
 
@@ -21,15 +21,20 @@ function pastableText(text: string): string {
     .trim();
 }
 
-function withAttachments(line: string, step: PlanItem): string {
-  return [line, ...step.attachments.map((attachment) => `  ${attachmentLine(attachment)}`)].join(
-    '\n',
-  );
+function withDetails(line: string, step: PlanItem): string {
+  return [
+    line,
+    ...step.attachments.map((attachment) => `  ${attachmentLine(attachment)}`),
+    ...step.substeps.map(
+      (substep) =>
+        `  ${substepNumber(step, substep)}. ${pastableText(substep.text)}${substep.done ? ' (done)' : ''}`,
+    ),
+  ].join('\n');
 }
 
 function numbered(steps: readonly PlanItem[]): string {
   return steps
-    .map((step) => withAttachments(`${String(step.position)}. ${pastableText(step.text)}`, step))
+    .map((step) => withDetails(`${String(step.position)}. ${pastableText(step.text)}`, step))
     .join('\n');
 }
 
@@ -51,9 +56,12 @@ function ofList(listName: string | null): string {
   return listName === null ? '' : ` of list ${spokenListName(listName)}`;
 }
 
-function progressRequest(listName: string | null): string {
+function progressRequest(steps: readonly PlanItem[], listName: string | null): string {
   const option = listOption(listName);
-  return `Run \`trk plan start <n>${option}\` when you begin a step and \`trk plan check <n>${option}\` when it is done.`;
+  const request = `Run \`trk plan start <n>${option}\` when you begin a step and \`trk plan check <n>${option}\` when it is done.`;
+  return steps.some((step) => step.substeps.some((substep) => !substep.done))
+    ? `${request} Check each sub-step with \`trk plan check <n.m>${option}\` as soon as it is done, before its step.`
+    : request;
 }
 
 function workRequest(
@@ -66,7 +74,7 @@ function workRequest(
   const list = ofList(listName);
   const [onlyStep] = steps;
   if (choice === 'chosen-steps' && steps.length === 1 && onlyStep !== undefined) {
-    return withAttachments(
+    return withDetails(
       `Work on step ${String(onlyStep.position)}${list} of ${card} and keep the card current: ${pastableText(onlyStep.text)}`,
       onlyStep,
     );
@@ -81,7 +89,7 @@ export function stepsMessage(
   choice: StepsChoice,
   listName: string | null = null,
 ): string {
-  return `${workRequest(cardId, steps, choice, listName)}\n${progressRequest(listName)}`;
+  return `${workRequest(cardId, steps, choice, listName)}\n${progressRequest(steps, listName)}`;
 }
 
 export function stepCancelledMessage(

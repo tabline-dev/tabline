@@ -1,4 +1,4 @@
-import type { PlanItem } from '@tracker/core';
+import type { PlanItem, Substep } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import {
   planRefreshMessage,
@@ -23,6 +23,7 @@ function step(position: number, text: string): PlanItem {
     sentAt: null,
     takenAt: null,
     awaitingSend: false,
+    substeps: [],
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
@@ -34,6 +35,28 @@ describe('stepsMessage', () => {
   it('asks for every open step of the card in order, numbered as on the card', () => {
     expect(stepsMessage(6, [step(2, 'Patch'), step(4, 'Ship')], 'open-steps')).toBe(
       'Work on the open steps of tracker card #6, in order, and keep the card current:\n2. Patch\n4. Ship\nRun `trk plan start <n>` when you begin a step and `trk plan check <n>` when it is done.',
+    );
+  });
+
+  it('lists the sub-steps under their step and asks to check the open ones', () => {
+    const substep = (position: number, text: string, done: boolean): Substep => ({
+      id: position,
+      stepId: 30,
+      position,
+      text,
+      done,
+      doneAt: null,
+      doneBy: null,
+      addedBy: 'user',
+      editedAt: null,
+      editedBy: null,
+    });
+    const withSubsteps = {
+      ...step(3, 'Ship'),
+      substeps: [substep(1, 'Tag\nit', true), substep(2, 'Publish', false)],
+    };
+    expect(stepsMessage(6, [withSubsteps], 'chosen-steps', 'Later')).toBe(
+      'Work on step 3 of list Later of tracker card #6 and keep the card current: Ship\n  3.1. Tag it (done)\n  3.2. Publish\nRun `trk plan start <n> --list Later` when you begin a step and `trk plan check <n> --list Later` when it is done. Check each sub-step with `trk plan check <n.m> --list Later` as soon as it is done, before its step.',
     );
   });
 

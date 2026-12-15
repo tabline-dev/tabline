@@ -9,6 +9,7 @@ import {
   doneHighlightWaitMs,
 } from '../src/workbench/done-highlights.ts';
 import { emulateReducedMotion } from './screen-width.ts';
+import { noSubstepActions } from './substep-actions.ts';
 
 const stylesheet = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
 
@@ -29,6 +30,7 @@ function step(id: number, text: string, overrides: Partial<PlanItem> = {}): Plan
     sentAt: null,
     takenAt: null,
     awaitingSend: false,
+    substeps: [],
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
@@ -53,6 +55,7 @@ const handlers = {
   onDelete: vi.fn(),
   onToggleSteps: vi.fn(),
   onSetStepStatuses: vi.fn(),
+  substepActions: noSubstepActions(),
   onDeleteSteps: vi.fn(),
 };
 

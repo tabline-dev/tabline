@@ -8,8 +8,10 @@ import {
   type PlanList,
   type StepQueueMark,
   type StepStatus,
+  type Substep,
   stepQueueMarksOfView,
   stepStatusesOfView,
+  substepNumber,
   userAuthor,
 } from '@tracker/core';
 
@@ -59,6 +61,7 @@ function planLines(view: CardView): string[] {
     ...steps.flatMap((item) => [
       `  ${formatStepWithStatus(item, statuses.get(item.id) ?? 'waiting')}${queueSuffixOf(queueMarks.get(item.id))}`,
       ...attachmentLines(item.attachments, '    '),
+      ...item.substeps.map((substep) => `    ${formatSubstep(item, substep)}`),
     ]),
     ...(others.length === 0 ? [] : [otherListsLine(others, view.items)]),
   ];
@@ -74,6 +77,10 @@ function otherListsLine(others: readonly PlanList[], items: readonly PlanItem[])
 
 export function formatPlanItem(item: PlanItem): string {
   return `[${item.done ? 'x' : ' '}] ${String(item.position)}. ${item.text}`;
+}
+
+export function formatSubstep(step: Pick<PlanItem, 'position'>, substep: Substep): string {
+  return `[${substep.done ? 'x' : ' '}] ${substepNumber(step, substep)}. ${substep.text}`;
 }
 
 const statusSuffixes: Readonly<Partial<Record<StepStatus, string>>> = {

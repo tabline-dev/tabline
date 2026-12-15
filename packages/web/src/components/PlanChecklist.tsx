@@ -30,13 +30,13 @@ import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { isPausedByHand, resumedStatusOf } from '../workbench/step-pause.ts';
 import { stepProgressLines, type WorkingStepList } from '../workbench/step-progress.ts';
-import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import {
   type ReferenceHighlight,
   useReferenceHighlight,
 } from '../workbench/use-reference-highlight.ts';
 import { tapKeepsRowHidden, useRevealedRow } from '../workbench/use-revealed-row.ts';
+import { useRowDrag } from '../workbench/use-row-drag.ts';
 import { useTouchLayout } from '../workbench/use-screen.ts';
 import { useStepSelection } from '../workbench/use-step-selection.ts';
 import { AttachmentList } from './Attachments.tsx';
@@ -50,6 +50,7 @@ import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SelectedStepsToolbar, type StepStatusChange } from './SelectedStepsToolbar.tsx';
 import { SendButton } from './SendButton.tsx';
 import { StepCheck } from './StepCheck.tsx';
+import { type SubstepActions, SubstepCount, SubstepList } from './SubstepList.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
 
@@ -95,16 +96,19 @@ function StepMark({
   item,
   queueMark,
   now,
+  substepCount,
   onClearSend,
 }: {
   readonly item: PlanItem;
   readonly queueMark: StepQueueMark | undefined;
   readonly now: number;
+  readonly substepCount: ReactNode;
   readonly onClearSend: () => void;
 }) {
   const pausedByHand = isPausedByHand(item);
   return (
     <span className="step-mark">
+      {substepCount}
       {item.done && item.doneAt !== null && (
         <time
           className="step-done-time"
@@ -154,54 +158,9 @@ function StepMark({
 }
 
 const primaryButton = 0;
-const dragThresholdPixels = 4;
-
-interface StepPress {
-  readonly itemId: number;
-  readonly fromIndex: number;
-  readonly startX: number;
-  readonly startY: number;
-}
-
-interface StepDrag {
-  readonly itemId: number;
-  readonly fromIndex: number;
-  readonly gap: number;
-}
-
-function gapAt(list: Element | null, y: number): number {
-  if (list === null) return 0;
-  const rows = [...list.querySelectorAll(':scope > .step')];
-  return rows.filter((row) => {
-    const box = row.getBoundingClientRect();
-    return box.top + box.height / 2 < y;
-  }).length;
-}
-
-function movesStep(drag: StepDrag | null): drag is StepDrag {
-  return drag !== null && drag.gap !== drag.fromIndex && drag.gap !== drag.fromIndex + 1;
-}
-
-function placementOf(drag: StepDrag, items: readonly PlanItem[]): ItemPlacement | null {
-  if (drag.gap < drag.fromIndex) {
-    const target = items[drag.gap];
-    return target === undefined ? null : { before: target.id };
-  }
-  const target = items[drag.gap - 1];
-  return target === undefined ? null : { after: target.id };
-}
-
 function pressesWithoutGrip(event: PointerEvent<HTMLElement>): boolean {
   if (event.pointerType !== 'touch' && event.pointerType !== 'pen') return false;
   return !(event.target instanceof Element && event.target.closest('.step-grip') !== null);
-}
-
-function stepActionCount(item: PlanItem, movesToLists: boolean): number {
-  const gripCount = 1;
-  const deleteCount = 1;
-  const moveCount = movesToLists ? 1 : 0;
-  const openStepCount = item.done ? 0 : 3;
-  return gripCount + deleteCount + moveCount + openStepCount;
 }
 
 function startsOnSelectionlessPart(target: EventTarget): boolean {
@@ -219,7 +178,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .session-question, .reference-link, .attachments',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .session-question, .reference-link, .attachments, .substeps, .substep-count',
     ) !== null
   );
 }
@@ -292,6 +251,7 @@ export interface PlanChecklistProps {
   readonly onRename: (itemId: number, text: string) => void;
   readonly onMove: (itemId: number, placement: ItemPlacement) => void;
   readonly onDelete: (itemId: number, returnFocus: () => void) => void;
+  readonly substepActions: SubstepActions;
   readonly onToggleSteps: (itemIds: readonly number[], done: boolean) => void;
   readonly onSetStepStatuses: (changes: readonly StepStatusChange[]) => void;
   readonly onDeleteSteps: (itemIds: readonly number[], returnFocus: () => void) => void;
@@ -363,6 +323,7 @@ export function PlanChecklist({
   onRename,
   onMove,
   onDelete,
+  substepActions,
   onToggleSteps,
   onSetStepStatuses,
   onDeleteSteps,
@@ -397,37 +358,13 @@ export function PlanChecklist({
     return Math.min(Math.max(gap, low), high);
   };
   const stepInProgress = shown.find((item) => item.startedAt !== null && !item.done);
-  const press = useRef<StepPress | null>(null);
-  const [drag, setDrag] = useState<StepDrag | null>(null);
-  const endDrag = () => {
-    press.current = null;
-    setDrag(null);
-  };
-  useEscapeCancelsDrag(drag !== null, endDrag);
+  const { draggedId, markedGap, press, rowHandlers } = useRowDrag({
+    rows: shown,
+    rowSelector: '.step',
+    gapWithin: gapWithinGroup,
+    onMove,
+  });
   const [announcement, setAnnouncement] = useState('');
-  useEffect(() => {
-    const forgetPress = () => {
-      press.current = null;
-    };
-    window.addEventListener('pointerup', forgetPress);
-    window.addEventListener('pointercancel', forgetPress);
-    return () => {
-      window.removeEventListener('pointerup', forgetPress);
-      window.removeEventListener('pointercancel', forgetPress);
-    };
-  }, []);
-  const dragAt = (event: PointerEvent<HTMLElement>): StepDrag | null => {
-    const pressed = press.current;
-    if (pressed === null) return null;
-    const moved = Math.hypot(event.clientX - pressed.startX, event.clientY - pressed.startY);
-    if (drag === null && moved < dragThresholdPixels) return null;
-    const gap = gapWithinGroup(
-      pressed.fromIndex,
-      gapAt(event.currentTarget.parentElement, event.clientY),
-    );
-    if (drag?.gap === gap) return drag;
-    return { itemId: pressed.itemId, fromIndex: pressed.fromIndex, gap };
-  };
   const moveByKey = (event: KeyboardEvent<HTMLElement>, item: PlanItem, index: number) => {
     if (event.target instanceof HTMLTextAreaElement) return;
     if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
@@ -440,10 +377,11 @@ export function PlanChecklist({
     onMove(item.id, up ? { before: neighbour.id } : { after: neighbour.id });
     setAnnouncement(`Step moved to ${String(neighbour.position)} of ${String(items.length)}`);
   };
-  const markedGap = movesStep(drag) ? drag.gap : null;
   const touch = useTouchLayout();
   const { revealedId: revealedStepId, reveal: revealStep } = useRevealedRow('data-step-id');
   const [askedStepId, setAskedStepId] = useState<number | null>(null);
+  const [addingUnderId, setAddingUnderId] = useState<number | null>(null);
+  const [substepsShown, setSubstepsShown] = useState<ReadonlyMap<number, boolean>>(new Map());
   const list = useRef<HTMLOListElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const selectionRegions = useMemo(() => [list, toolbar], []);
@@ -496,12 +434,14 @@ export function PlanChecklist({
         onAdd={onAdd}
         onUpload={onUpload}
       />
-      <ol ref={list} className={drag === null ? undefined : 'reordering'}>
+      <ol ref={list} className={draggedId === null ? undefined : 'reordering'}>
         {shown.map((item, index) => {
           const next = shown[index + 1];
           const status = statusOf(item);
           const revealed = touch && revealedStepId === item.id;
           const selected = selection.selectedIds.includes(item.id);
+          const adding = addingUnderId === item.id;
+          const showsSubsteps = adding || (substepsShown.get(item.id) ?? !item.done);
           const grip = (
             <span className="step-grip" aria-hidden="true">
               ⋮⋮
@@ -545,6 +485,22 @@ export function PlanChecklist({
                   }}
                 />
               )}
+              {!item.done && (
+                <button
+                  type="button"
+                  className="add-substep-button"
+                  aria-label={`Add a sub-step to ${item.text}`}
+                  aria-expanded={adding}
+                  title="Add a sub-step"
+                  onClick={() => {
+                    setAddingUnderId(adding ? null : item.id);
+                  }}
+                >
+                  <LineIcon className="add-substep-icon" size={15}>
+                    <path d="M5 5v9a3 3 0 0 0 3 3h3M17 13v8M13 17h8M10 6h10" />
+                  </LineIcon>
+                </button>
+              )}
               {movesToLists && (
                 <MoveToListMenu
                   buttonLabel={`Move step ${item.text} to another list`}
@@ -571,7 +527,7 @@ export function PlanChecklist({
             <li
               key={item.id}
               data-step-id={item.id}
-              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${drag?.itemId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === shown.length - 1 ? ' step-gap-after' : ''}${selected ? ' step-selected' : ''}`}
+              className={`step${touch ? ' step-touch' : ''}${item.done ? ' step-done' : ''}${draggedId === item.id ? ' dragging' : ''}${markedGap === index ? ' step-gap-before' : ''}${markedGap === index + 1 && index === shown.length - 1 ? ' step-gap-after' : ''}${selected ? ' step-selected' : ''}`}
               title={
                 item.done && item.doneBy !== null && item.doneAt !== null
                   ? `${authorName(item.doneBy)}, ${clockTime(item.doneAt)}`
@@ -580,27 +536,9 @@ export function PlanChecklist({
               onPointerDown={(event) => {
                 if (event.button !== primaryButton) return;
                 if (startsOnControl(event.target) || pressesWithoutGrip(event)) return;
-                press.current = {
-                  itemId: item.id,
-                  fromIndex: index,
-                  startX: event.clientX,
-                  startY: event.clientY,
-                };
+                press(event, item.id, index);
               }}
-              onPointerMove={(event) => {
-                const nextDrag = dragAt(event);
-                if (nextDrag === null || nextDrag === drag) return;
-                if (drag === null) event.currentTarget.setPointerCapture(event.pointerId);
-                setDrag(nextDrag);
-              }}
-              onPointerUp={(event) => {
-                const dropped = drag === null ? null : dragAt(event);
-                endDrag();
-                const placement = movesStep(dropped) ? placementOf(dropped, shown) : null;
-                if (dropped !== null && placement !== null) onMove(dropped.itemId, placement);
-              }}
-              onPointerCancel={endDrag}
-              onLostPointerCapture={endDrag}
+              {...rowHandlers}
               onMouseDown={(event) => {
                 if (touch || startsOnSelectionlessPart(event.target)) return;
                 const how = selectionClickOf(event);
@@ -661,16 +599,7 @@ export function PlanChecklist({
                 }}
               />
               <span className="step-number">{item.position}</span>
-              <div
-                className="step-body"
-                data-actions={revealed ? stepActionCount(item, movesToLists) : undefined}
-              >
-                {revealed && (
-                  <span className="step-overlay">
-                    {grip}
-                    {tools}
-                  </span>
-                )}
+              <div className="step-body">
                 <EditableText
                   wraps
                   value={item.text}
@@ -687,12 +616,43 @@ export function PlanChecklist({
                 item={item}
                 queueMark={queueMarks.get(item.id)}
                 now={now}
+                substepCount={
+                  item.substeps.length > 0 && (
+                    <SubstepCount
+                      step={item}
+                      shown={showsSubsteps}
+                      onShow={(show) => {
+                        setAddingUnderId(null);
+                        setSubstepsShown(new Map(substepsShown).set(item.id, show));
+                      }}
+                    />
+                  )
+                }
                 onClearSend={() => {
                   onSetStatus(item.id, 'waiting');
                 }}
               />
               {item.done && <JustDoneHighlight stepId={item.id} highlights={highlights} />}
               <AttachmentList attachments={item.attachments} className="step-attachments" />
+              {revealed && (
+                <div className="step-actions">
+                  {grip}
+                  {tools}
+                </div>
+              )}
+              {showsSubsteps && (adding || item.substeps.length > 0) && (
+                <SubstepList
+                  step={item}
+                  touch={touch}
+                  toolsShown={!touch || revealed}
+                  adding={adding}
+                  actions={substepActions}
+                  links={links}
+                  onCloseAdding={() => {
+                    setAddingUnderId((current) => (current === item.id ? null : current));
+                  }}
+                />
+              )}
               {askedStepId === item.id && (
                 <StepQuestion
                   stepText={item.text}

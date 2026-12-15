@@ -108,6 +108,7 @@ export {
   SpaceNameTaken,
   SpaceNeedsFolder,
   SpaceNotFound,
+  SubstepNotFound,
   TelegramAlreadySignedIn,
   TelegramRequestFailed,
   TelegramSignedOut,
@@ -319,6 +320,16 @@ export {
   stepStatusLabels,
   stepStatusOf,
 } from './step-status.ts';
+export {
+  addSubstep,
+  deleteSubstep,
+  editSubstep,
+  moveSubstep,
+  restoreSubstep,
+  setSubstepDone,
+  substepAt,
+  substepPositionBeside,
+} from './substeps.ts';
 export {
   addTelegramBot,
   bindTelegramBot,

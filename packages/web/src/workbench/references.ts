@@ -5,6 +5,7 @@ export type ReferenceKind = 'step' | 'note';
 export interface Reference {
   readonly kind: ReferenceKind;
   readonly number: number;
+  readonly substep?: number;
   readonly list?: string;
 }
 
@@ -20,7 +21,7 @@ const russianEndings = '(?:а|у|ом|е|ы|и|ов|ам|ами|ах)?';
 const stepWords = `steps?|items?|пункт${russianEndings}|шаг${russianEndings}`;
 const noteWords = 'notes?|заметк(?:а|и|е|у|ой|ою|ам|ами|ах)|заметок';
 const space = '[\\p{Zs}\\t]';
-const numberAtEnd = `(\\p{N}+)(?![\\p{L}\\p{N}_]|\\.\\p{N})`;
+const numberAtEnd = `(\\p{N}+(?:\\.\\p{N}+)?)(?![\\p{L}\\p{N}_]|\\.\\p{N})`;
 
 const referenceStart = new RegExp(
   `(?<![\\p{L}\\p{N}_])(?:(${stepWords})|(${noteWords}))${space}+#?${numberAtEnd}`,
@@ -40,13 +41,20 @@ interface NumberMatch {
   readonly start: number;
   readonly end: number;
   readonly value: number;
+  readonly substep: number | null;
 }
 
 function numberMatchOf(match: RegExpExecArray): NumberMatch | null {
   const digits = match[match.length - 1];
   if (digits === undefined) return null;
   const end = match.index + match[0].length;
-  return { start: end - digits.length, end, value: Number(digits) };
+  const [whole, part] = digits.split('.');
+  return {
+    start: end - digits.length,
+    end,
+    value: Number(whole),
+    substep: part === undefined ? null : Number(part),
+  };
 }
 
 function matchAt(pattern: RegExp, text: string, index: number): NumberMatch | null {
@@ -57,7 +65,7 @@ function matchAt(pattern: RegExp, text: string, index: number): NumberMatch | nu
 
 function rangeAfter(text: string, first: NumberMatch): NumberMatch | null {
   const last = matchAt(rangeEnd, text, first.end);
-  if (last === null) return null;
+  if (last === null || first.substep !== null || last.substep !== null) return null;
   const span = last.value - first.value + 1;
   return span >= 2 && span <= longestRange ? last : null;
 }
@@ -77,7 +85,15 @@ function referencesFrom(
   if (first === null) return { found: [], end: match.index + match[0].length };
   const found: FoundReference[] = [];
   const add = (start: number, number: NumberMatch) => {
-    found.push({ start, end: number.end, reference: { kind, number: number.value } });
+    found.push({
+      start,
+      end: number.end,
+      reference: {
+        kind,
+        number: number.value,
+        ...(number.substep === null ? {} : { substep: number.substep }),
+      },
+    });
   };
   const addWithRange = (start: number, number: NumberMatch): number => {
     add(start, number);
@@ -133,9 +149,14 @@ export function referenceSegments(text: string, exists: ReferenceExists): TextSe
   return segments;
 }
 
+export function referenceNumber(reference: Reference): string {
+  const substep = reference.substep === undefined ? '' : `.${String(reference.substep)}`;
+  return `${String(reference.number)}${substep}`;
+}
+
 export function referenceLabel(reference: Reference): string {
   const list = reference.list === undefined ? '' : ` of list ${reference.list}`;
-  return `Go to ${reference.kind} ${String(reference.number)}${list}`;
+  return `Go to ${reference.kind} ${referenceNumber(reference)}${list}`;
 }
 
 export type ReferencedStepState = 'done' | 'in progress' | 'paused' | 'queued' | 'open';
@@ -172,7 +193,7 @@ export function referenceSummaryOf(
   const kind = reference.kind === 'step' ? 'Step' : 'Note';
   const list = reference.list === undefined ? '' : ` of list ${reference.list}`;
   return {
-    heading: `${kind} ${String(reference.number)}${list}`,
+    heading: `${kind} ${referenceNumber(reference)}${list}`,
     text: summaryTextOf(text),
     ...(state === undefined ? {} : { state }),
   };

@@ -193,9 +193,24 @@ describe('referenceSegments', () => {
     ).toEqual([]);
   });
 
+  it('reads a number with a part as a sub-step of the step', () => {
+    expect(
+      referenceSegments('See step 3.2 and 4.', anything).map(({ reference }) => reference),
+    ).toEqual([
+      null,
+      { kind: 'step', number: 3, substep: 2 },
+      null,
+      { kind: 'step', number: 4 },
+      null,
+    ]);
+    expect(referenceLabel({ kind: 'step', number: 3, substep: 2, list: 'Bugs' })).toBe(
+      'Go to step 3.2 of list Bugs',
+    );
+  });
+
   it('needs the number to stand on its own', () => {
     expect(
-      linksOf(referenceSegments('step 3rd, item 2a, step 1.5, note 4_2, step x', anything)),
+      linksOf(referenceSegments('step 3rd, item 2a, step 1.5.2, note 4_2, step x', anything)),
     ).toEqual([]);
   });
 

@@ -11,6 +11,7 @@ import type { UploadFile } from '../src/attachment-uploads.ts';
 import { NotesFeed } from '../src/components/NotesFeed.tsx';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { emulateScreenWidth } from './screen-width.ts';
+import { noSubstepActions } from './substep-actions.ts';
 
 vi.mock('../src/api/token.ts', () => ({
   currentToken: () => 'secret',
@@ -97,6 +98,7 @@ function step(attachments: readonly Attachment[]): PlanItem {
     sentAt: null,
     takenAt: null,
     awaitingSend: false,
+    substeps: [],
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
@@ -115,6 +117,7 @@ const checklistHandlers = {
   onDelete: vi.fn(),
   onToggleSteps: vi.fn(),
   onSetStepStatuses: vi.fn(),
+  substepActions: noSubstepActions(),
   onDeleteSteps: vi.fn(),
 };
 

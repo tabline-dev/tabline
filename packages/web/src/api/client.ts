@@ -658,6 +658,46 @@ export function restoreItem(cardId: number, itemId: number): Promise<CardView> {
   ) as Promise<CardView>;
 }
 
+function substepPath(cardId: number, substepId: number): string {
+  return `${cardPath(cardId)}/substeps/${String(substepId)}`;
+}
+
+export function addSubstep(
+  cardId: number,
+  itemId: number,
+  text: string,
+  requestId: string,
+): Promise<CardView> {
+  return request('POST', `${cardPath(cardId)}/items/${String(itemId)}/substeps`, {
+    text,
+    requestId,
+  }) as Promise<CardView>;
+}
+
+export function updateSubstep(
+  cardId: number,
+  substepId: number,
+  changes: { readonly text?: string; readonly done?: boolean },
+): Promise<CardView> {
+  return request('PATCH', substepPath(cardId, substepId), changes) as Promise<CardView>;
+}
+
+export function moveSubstep(
+  cardId: number,
+  substepId: number,
+  placement: ItemPlacement,
+): Promise<CardView> {
+  return request('POST', `${substepPath(cardId, substepId)}/move`, placement) as Promise<CardView>;
+}
+
+export function deleteSubstep(cardId: number, substepId: number): Promise<CardView> {
+  return request('DELETE', substepPath(cardId, substepId)) as Promise<CardView>;
+}
+
+export function restoreSubstep(cardId: number, substepId: number): Promise<CardView> {
+  return request('POST', `${substepPath(cardId, substepId)}/restore`) as Promise<CardView>;
+}
+
 export function deleteNote(cardId: number, noteId: number): Promise<CardView> {
   return request('DELETE', `${cardPath(cardId)}/notes/${String(noteId)}`) as Promise<CardView>;
 }

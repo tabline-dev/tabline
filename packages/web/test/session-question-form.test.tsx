@@ -4,6 +4,7 @@ import type { PlanItem, SessionQuestion } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { SessionQuestionForm } from '../src/components/SessionQuestionForm.tsx';
+import { noSubstepActions } from './substep-actions.ts';
 
 const cacheQuestion = 'Which database should the cache use?';
 const platformQuestion = 'Which platforms should it run on?';
@@ -138,6 +139,7 @@ function step(position: number, text: string, overrides: Partial<PlanItem> = {})
     sentAt: null,
     takenAt: null,
     awaitingSend: false,
+    substeps: [],
     addedBy: 'user',
     editedAt: null,
     editedBy: null,
@@ -162,6 +164,7 @@ function renderPlan(items: readonly PlanItem[]) {
       onDelete={vi.fn()}
       onToggleSteps={vi.fn()}
       onSetStepStatuses={vi.fn()}
+      substepActions={noSubstepActions()}
       onDeleteSteps={vi.fn()}
     />,
   );
