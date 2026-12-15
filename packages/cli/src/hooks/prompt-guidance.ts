@@ -6,18 +6,21 @@ const harnessMessage = /^\s*<task-notification>/;
 
 const onlyForWork = 'A question or small talk that needs no work gets a plain answer and no step.';
 
+const partsAsSubsteps =
+  'Parts of one step are its sub-steps, `trk plan add "<part>" --under <n>`, never separate steps numbered 1.1, 1.2 by hand.';
+
 export const guidanceWithoutCard =
   'The user follows this session on the Tabline board, and it has no card yet. If this message asks for work, ' +
   'before starting it run `trk card new "<title>" --item "<step>" --item "<step>"` with the steps you are going to take, ' +
   'or `trk card take <id>` to continue an existing card; then `trk plan start <n>` when you begin a step and ' +
-  `\`trk plan check <n>\` as soon as it is done. ${onlyForWork}`;
+  `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork}`;
 
 function guidanceWithoutSteps(cardId: number): string {
   return (
     `The user follows this session on the Tabline board through card #${String(cardId)}, whose plan is still empty. ` +
     'If this message asks for work, before starting it write the steps you are going to take with ' +
     '`trk plan add "<step>"`, one command per step; then `trk plan start <n>` when you begin a step and ' +
-    `\`trk plan check <n>\` as soon as it is done. ${onlyForWork}`
+    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork}`
   );
 }
 
@@ -27,7 +30,7 @@ function guidanceWithSteps(cardId: number, openCount: number): string {
     `The user follows this session on the Tabline board through card #${String(cardId)} (${open}). ` +
     'If this message asks for work, before starting it find the step that covers it (`trk card show`) or add what is missing ' +
     'with `trk plan add "<step>"`; then `trk plan start <n>` when you begin a step and ' +
-    `\`trk plan check <n>\` as soon as it is done. ${onlyForWork}`
+    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork}`
   );
 }
 

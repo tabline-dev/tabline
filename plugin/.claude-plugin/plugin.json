@@ -1,6 +1,6 @@
 {
   "name": "tracker",
-  "version": "0.7.9",
+  "version": "0.7.10",
   "description": "Keeps a Tabline card with the plan, progress and notes of each Claude Code session",
   "author": { "name": "liubimba" },
   "license": "FSL-1.1-MIT"

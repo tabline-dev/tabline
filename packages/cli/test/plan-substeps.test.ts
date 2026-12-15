@@ -18,6 +18,35 @@ describe('trk plan with sub-steps', () => {
     expect(plan('add', 'Lost', '--under', '9').stderr).toContain('no plan item 9');
   });
 
+  it('suggests a sub-step when a new step carries a part number typed by hand', () => {
+    const { sandbox, plan } = sandboxWithSubsteps();
+    for (const text of [
+      'Этап 1.1: каркас',
+      'Stage 2.10. Reminders',
+      '1.2 Local time',
+      '1.2.3) Base',
+    ]) {
+      const { stdout } = plan('add', text);
+      expect(stdout).toContain(text);
+      expect(stdout).toContain('--under n');
+    }
+    expect(sandbox.run(['card', 'new', 'Bot', '--item', '1.1 Frame']).stdout).toContain(
+      '--under n',
+    );
+  });
+
+  it('adds steps that only mention a version without a suggestion', () => {
+    const { plan } = sandboxWithSubsteps();
+    for (const text of [
+      'Node 24.18 in CI',
+      'Release 0.2 to npm',
+      '3 tests for login',
+      '2. Build it',
+    ]) {
+      expect(plan('add', text).stdout).not.toContain('--under');
+    }
+  });
+
   it('checks and unchecks a sub-step by its number', () => {
     const { plan } = sandboxWithSubsteps();
     expect(plan('check', '2.1').stdout).toBe('[x] 2.1. Cookie path\n');

@@ -31,6 +31,7 @@ import {
 import { type PlanNumber, parseOrExplain, parsePlanNumber, parsePositiveInteger } from '../args.ts';
 import { authorOf, type Context, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
+import { isNumberedPart, numberedPartAdvice } from '../numbered-step.ts';
 import { formatPlanItem, formatStepWithStatus, formatSubstep } from '../render-card.ts';
 
 const usage = {
@@ -203,6 +204,7 @@ function addItem(args: readonly string[], context: Context): number {
   const by = authorOf(context);
   if (values.under === undefined) {
     context.io.out(formatPlanItem(addPlanItem(context.db, cardId, itemText, by, { listId })));
+    if (isNumberedPart(itemText)) context.io.out(numberedPartAdvice);
     return 0;
   }
   const position = parsePositiveInteger(values.under, 'a plan item number', usage.add);

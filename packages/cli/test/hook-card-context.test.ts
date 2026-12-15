@@ -53,6 +53,7 @@ describe('card context after the session started', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
     const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(contextOf(stdout)).toBe(guidanceWithoutCard);
+    expect(guidanceWithoutCard).toContain('--under <n>');
   });
 
   it('counts the open steps of the card and asks to find or add the one the message is about', () => {
