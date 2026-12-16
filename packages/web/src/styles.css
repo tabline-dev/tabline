@@ -556,28 +556,29 @@ body {
   overflow-y: auto;
 }
 
-.device-panel {
-  position: relative;
+.page-panel {
   border-right: none;
 }
 
-.device-panel-body {
+.page-panel-body {
   padding: 12px;
 }
 
-.device-panel-body > :is(.muted, .error) {
+.page-panel-body > :is(.muted, .error) {
   margin: 0;
   font-size: 0.875rem;
 }
 
-.device-panel .settings-device-list {
+.panel-card-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.device-panel .settings-device {
+.panel-card {
   display: grid;
   gap: 0;
   padding: 0;
@@ -587,97 +588,135 @@ body {
   font-size: 0.8125rem;
 }
 
-.settings-device-head {
+.panel-card-head {
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 10px 8px 0 14px;
 }
 
-.settings-device-icon {
+.panel-card-icon {
   flex: none;
   color: var(--muted);
 }
 
-.device-panel .settings-device-name {
+.page-panel .panel-card-name {
   flex: 1;
   min-width: 0;
+  font-weight: 600;
   overflow-wrap: anywhere;
   font-size: 0.9375rem;
 }
 
-.device-panel .settings-device-actions {
+.panel-card-actions {
+  display: inline-flex;
   flex: none;
   gap: 2px;
 }
 
-.settings-device > .status-indicator {
+.panel-card > .status-indicator {
   padding: 0 14px 12px 45px;
 }
 
-.settings-device-facts {
+.page-panel span.panel-card-name {
+  padding: 4px 7px;
+}
+
+.panel-card-question {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 14px 12px;
+}
+
+.panel-card-question p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.panel-card > .error {
+  margin: 0;
+  padding: 0 14px 12px;
+}
+
+.panel-page-columns {
+  position: relative;
+}
+
+.panel-page-columns > .splitter {
+  top: 0;
+  right: var(--shown-panel-width);
+  height: 100%;
+  transform: translateX(50%);
+}
+
+.panel-page-columns:not(:has(> .page-panel)) > .splitter {
+  display: none;
+}
+
+.panel-card-facts {
   margin: 0;
   padding: 10px 14px 12px;
   border-top: 1px solid var(--line);
 }
 
-.settings-device-facts > div {
+.panel-card-facts > div {
   display: grid;
   grid-template-columns: 6.5rem minmax(0, 1fr);
   gap: 12px;
   padding: 3px 0;
 }
 
-.settings-device-facts dt {
+.panel-card-facts dt {
   color: var(--muted);
 }
 
-.settings-device-facts dd {
+.panel-card-facts dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
 @container (min-width: 900px) {
-  .category-content:has(.remote-section:not([hidden]) .device-panel) {
+  .category-content:has(.remote-section:not([hidden]) .page-panel) {
     padding: 0;
     overflow: hidden;
   }
 
-  .category-content:has(.remote-section:not([hidden]) .device-panel)
+  .category-content:has(.remote-section:not([hidden]) .page-panel)
     > .category-page
     > .remote-section:not([hidden]),
-  .category-content:has(.remote-section:not([hidden]) .device-panel) > .category-page,
-  .access-page:has(.device-panel) {
+  .category-content:has(.remote-section:not([hidden]) .page-panel) > .category-page,
+  .panel-page:has(.page-panel) {
     height: 100%;
   }
 
-  .access-page:has(.device-panel) {
-    --shown-panel-width: min(var(--device-panel-width), 100% - 400px);
+  .panel-page:has(.page-panel) {
+    --shown-panel-width: min(var(--page-panel-width), 100% - 400px);
     display: grid;
     grid-template-rows: auto minmax(0, 1fr);
   }
 
-  .access-page:has(.device-panel) > .category-page-head {
+  .panel-page:has(.page-panel) > .category-page-head {
     --gutter: max(40px, (100% - var(--shown-panel-width) - 760px) / 2);
     margin: 0;
     padding-inline: var(--gutter) calc(var(--shown-panel-width) + var(--gutter));
     border-bottom: 1px solid var(--line);
   }
 
-  .access-columns:has(> .device-panel) {
+  .panel-page-columns:has(> .page-panel) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--shown-panel-width);
     min-height: 0;
   }
 
-  .access-columns:has(> .device-panel) > .access-main {
+  .panel-page-columns:has(> .page-panel) > .panel-page-main {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     padding: 0 max(40px, (100% - 760px) / 2) 64px;
   }
 
-  .device-panel-body {
+  .page-panel-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -686,19 +725,19 @@ body {
 }
 
 @container (max-width: 899px) {
-  .device-panel {
+  .page-panel {
     margin-top: 20px;
     border: 1px solid var(--line);
     border-radius: 14px;
   }
 
-  .device-panel > .splitter {
+  .panel-page-columns > .splitter {
     display: none;
   }
 }
 
 @media (max-width: 599px) {
-  .device-panel .side-panel-tool {
+  .page-panel .side-panel-tool {
     width: 44px;
     height: 44px;
   }
@@ -1291,26 +1330,6 @@ body {
   border-top: 1px solid var(--line);
 }
 
-.settings-device-list {
-  margin: 0 0 10px;
-  padding: 0;
-  list-style: none;
-}
-
-.settings-device {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
-}
-
-.settings-device-name {
-  min-width: 10rem;
-  font-weight: 600;
-}
-
 .pairing {
   display: flex;
   flex-direction: column;
@@ -1446,9 +1465,7 @@ body {
   padding: 4px 20px 16px;
 }
 
-.raised-panel .remote-block-body > :last-child,
-.remote-block-body > .settings-device-list > :last-child,
-.remote-block-body > .remote-bot-list > :last-child {
+.raised-panel .remote-block-body > :last-child {
   border-bottom: none;
 }
 
@@ -1555,26 +1572,6 @@ body {
   font-size: 0.875rem;
 }
 
-.remote-bot-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.remote-bot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.remote-bot-session {
-  min-width: 10rem;
-  font-weight: 600;
-}
-
 .category-content a:not(.button-primary),
 .raised-panel a:not(.button-primary) {
   color: var(--accent);
@@ -1592,29 +1589,14 @@ body {
 }
 
 .remote-bots-ended summary {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 4px 2px 10px;
   color: var(--muted);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   cursor: pointer;
 }
 
-.remote-bot-confirm {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.settings-device-actions,
-.remote-bot > button,
-.remote-bot-confirm {
-  margin-left: auto;
-}
-
-.settings-device-actions {
-  display: inline-flex;
-  gap: 8px;
+.panel-card-list + .remote-bots-ended {
+  margin-top: 12px;
 }
 
 @media (min-width: 600px) {
@@ -1834,10 +1816,6 @@ body {
   .device-session,
   .device-limit {
     min-height: 44px;
-  }
-
-  .settings-device-actions {
-    margin-left: 0;
   }
 }
 

@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
-  defaultDevicePanelWidth,
+  defaultPagePanelWidth,
   deviceKindOf,
-  maxDevicePanelWidth,
-  minDevicePanelWidth,
-  parseDevicePanelWidth,
-} from '../src/workbench/device-panel.ts';
+  maxPagePanelWidth,
+  minPagePanelWidth,
+  parsePagePanelWidth,
+} from '../src/workbench/page-panel.ts';
 
-describe('the Devices panel', () => {
+describe('the side panel of a page', () => {
   it('keeps a stored width within its limits and falls back to the default', () => {
-    expect(parseDevicePanelWidth('450')).toBe(450);
-    expect(parseDevicePanelWidth('10')).toBe(minDevicePanelWidth);
-    expect(parseDevicePanelWidth('9000')).toBe(maxDevicePanelWidth);
-    expect(parseDevicePanelWidth(null)).toBe(defaultDevicePanelWidth);
-    expect(parseDevicePanelWidth('wide')).toBe(defaultDevicePanelWidth);
+    expect(parsePagePanelWidth('450')).toBe(450);
+    expect(parsePagePanelWidth('10')).toBe(minPagePanelWidth);
+    expect(parsePagePanelWidth('9000')).toBe(maxPagePanelWidth);
+    expect(parsePagePanelWidth(null)).toBe(defaultPagePanelWidth);
+    expect(parsePagePanelWidth('wide')).toBe(defaultPagePanelWidth);
   });
 
   it('tells the kind of a device from its name', () => {

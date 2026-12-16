@@ -1,18 +1,18 @@
 import { createStoredSetting } from './stored-setting.ts';
 
-export const defaultDevicePanelWidth = 380;
-export const minDevicePanelWidth = 280;
-export const maxDevicePanelWidth = 640;
+export const defaultPagePanelWidth = 380;
+export const minPagePanelWidth = 280;
+export const maxPagePanelWidth = 640;
 
-export function parseDevicePanelWidth(raw: string | null): number {
+export function parsePagePanelWidth(raw: string | null): number {
   const width = Number(raw ?? '');
-  if (raw === null || raw.trim() === '' || !Number.isFinite(width)) return defaultDevicePanelWidth;
-  return Math.min(maxDevicePanelWidth, Math.max(minDevicePanelWidth, Math.round(width)));
+  if (raw === null || raw.trim() === '' || !Number.isFinite(width)) return defaultPagePanelWidth;
+  return Math.min(maxPagePanelWidth, Math.max(minPagePanelWidth, Math.round(width)));
 }
 
-export const devicePanelWidthSetting = createStoredSetting(
+export const pagePanelWidthSetting = createStoredSetting(
   'tracker.devicePanelWidth',
-  parseDevicePanelWidth,
+  parsePagePanelWidth,
   (width) => String(width),
 );
 

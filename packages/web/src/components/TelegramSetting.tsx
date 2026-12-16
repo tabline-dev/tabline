@@ -27,6 +27,8 @@ import {
 } from '../workbench/remote-status.ts';
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
+import { LineIcon } from './LineIcon.tsx';
+import { PagePanel, PanelCard, PanelPage } from './PanelPage.tsx';
 import {
   type HealthReport,
   RemoteBlock,
@@ -37,7 +39,6 @@ import {
   useHealthReport,
 } from './RemoteTab.tsx';
 import { restartQuestion } from './SessionTelegramSection.tsx';
-import { StatusIndicator } from './StatusIndicator.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
 
@@ -251,66 +252,29 @@ function sessionNameOf(bot: TelegramSessionBot): string {
   return bot.sessionTitle ?? `Session ${bot.sessionId.slice(0, 8)}`;
 }
 
-function DisconnectBot({
-  bot,
-  onDone,
-}: {
-  readonly bot: TelegramSessionBot;
-  readonly onDone: () => void;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  const { error, pending, perform } = useAction();
-  if (!confirming) {
-    return (
-      <>
-        <button
-          type="button"
-          aria-label={`Disconnect @${bot.username}`}
-          disabled={pending}
-          onClick={() => {
-            setConfirming(true);
-          }}
-        >
-          Disconnect
-        </button>
-        <ErrorLine error={error} />
-      </>
-    );
-  }
-  return (
-    <span className="remote-bot-confirm">
-      <span>{restartQuestion}</span>
-      <button
-        type="button"
-        onClick={() => {
-          setConfirming(false);
-          perform(async () => {
-            await disconnectSessionTelegram(bot.sessionId);
-            onDone();
-          });
-        }}
-      >
-        Continue
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          setConfirming(false);
-        }}
-      >
-        Cancel
-      </button>
-    </span>
-  );
-}
-
 const botStatuses: Readonly<Record<SessionBotState, { tone: StatusTone; label: string }>> = {
   running: { tone: 'on', label: 'Running' },
   paused: { tone: 'pending', label: 'Paused' },
   stopped: { tone: 'off', label: 'Stopped' },
 };
 
-function SessionBotRow({
+const botIcon = (
+  <>
+    <rect x="4.5" y="8" width="15" height="12" rx="3" />
+    <path d="M12 8V4M9.5 13v1.5M14.5 13v1.5" />
+  </>
+);
+
+function DisconnectIcon() {
+  return (
+    <LineIcon className="bot-action-icon" size={16}>
+      <path d="m9 15-2.5 2.5a3.5 3.5 0 0 1-5-5L5 9M15 9l2.5-2.5a3.5 3.5 0 0 1 5 5L19 15" />
+      <path d="M8.5 4v2.5M4 8.5h2.5M15.5 20v-2.5M20 15.5h-2.5" />
+    </LineIcon>
+  );
+}
+
+function SessionBotCard({
   bot,
   manageable,
   onChange,
@@ -319,22 +283,77 @@ function SessionBotRow({
   readonly manageable: boolean;
   readonly onChange: () => void;
 }) {
+  const [confirming, setConfirming] = useState(false);
+  const { error, pending, perform } = useAction();
   const state = sessionBotStateOf(bot);
+  const disconnectable = manageable && state === 'running';
+  const disconnect = () => {
+    setConfirming(false);
+    perform(async () => {
+      await disconnectSessionTelegram(bot.sessionId);
+      onChange();
+    });
+  };
   return (
-    <li className="remote-bot">
-      <span className="remote-bot-session">{sessionNameOf(bot)}</span>
-      <a
-        className="remote-bot-name"
-        href={`https://t.me/${bot.username}`}
-        target="_blank"
-        rel="noreferrer"
-        aria-label={`Open @${bot.username} in Telegram`}
-      >
-        @{bot.username}
-      </a>
-      <StatusIndicator {...botStatuses[state]} />
-      {manageable && state === 'running' && <DisconnectBot bot={bot} onDone={onChange} />}
-    </li>
+    <PanelCard
+      icon={botIcon}
+      name={<span className="panel-card-name">{sessionNameOf(bot)}</span>}
+      actions={
+        disconnectable && (
+          <button
+            type="button"
+            className="side-panel-tool"
+            aria-label={`Disconnect @${bot.username}`}
+            title="Disconnect"
+            disabled={pending || confirming}
+            onClick={() => {
+              setConfirming(true);
+            }}
+          >
+            <DisconnectIcon />
+          </button>
+        )
+      }
+      status={botStatuses[state]}
+      notice={
+        <>
+          {confirming && disconnectable && (
+            <div className="panel-card-question">
+              <p>{restartQuestion}</p>
+              <button type="button" onClick={disconnect}>
+                Continue
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirming(false);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+          <ErrorLine error={error} />
+        </>
+      }
+      facts={[
+        {
+          label: 'Bot',
+          value: (
+            <a
+              className="remote-bot-name"
+              href={`https://t.me/${bot.username}`}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`Open @${bot.username} in Telegram`}
+            >
+              @{bot.username}
+            </a>
+          ),
+        },
+        { label: 'Session ID', value: <code>{bot.sessionId.slice(0, 8)}</code> },
+      ]}
+    />
   );
 }
 
@@ -356,14 +375,14 @@ function SessionBots({
   const live = bots.filter((bot) => sessionBotStateOf(bot) !== 'stopped');
   const ended = bots.filter((bot) => sessionBotStateOf(bot) === 'stopped');
   const rows = (shown: readonly TelegramSessionBot[]) => (
-    <ul className="remote-bot-list">
+    <ul className="panel-card-list">
       {shown.map((bot) => (
-        <SessionBotRow key={bot.username} bot={bot} manageable={manageable} onChange={onChange} />
+        <SessionBotCard key={bot.username} bot={bot} manageable={manageable} onChange={onChange} />
       ))}
     </ul>
   );
   return (
-    <RemoteBlock title="Session bots" icon={remoteBlockIcons.bots}>
+    <PagePanel title="Session bots">
       {bots.length === 0 && <p className="muted">No session has a bot yet.</p>}
       {live.length > 0 && rows(live)}
       {ended.length > 0 && (
@@ -372,7 +391,7 @@ function SessionBots({
           {rows(ended)}
         </details>
       )}
-    </RemoteBlock>
+    </PagePanel>
   );
 }
 
@@ -408,16 +427,13 @@ function SharedBotBlocks() {
 function SignedIn({
   status,
   onStatus,
-  onReload,
 }: {
   readonly status: TelegramStatus;
   readonly onStatus: StatusChange;
-  readonly onReload: () => void;
 }) {
   return (
     <>
       <AccountBlock account={status.account} onStatus={onStatus} />
-      <SessionBots bots={status.sessionBots} manageable onChange={onReload} />
       <SharedBotBlocks />
     </>
   );
@@ -433,7 +449,6 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
         <p className="remote-block-fact">{signedInLine(status.account)}</p>
         <p className="muted">{boardMachineOnly}</p>
       </RemoteBlock>
-      <SessionBots bots={status.sessionBots} manageable={false} onChange={() => undefined} />
       <SharedBotBlocks />
     </RemoteBlocks>
   );
@@ -610,9 +625,7 @@ function TelegramTab({
           }}
         />
       )}
-      {status.state === 'signed-in' && (
-        <SignedIn status={status} onStatus={onStatus} onReload={onReload} />
-      )}
+      {status.state === 'signed-in' && <SignedIn status={status} onStatus={onStatus} />}
     </RemoteBlocks>
   );
 }
@@ -630,8 +643,18 @@ export function TelegramSetting({ onHealth }: { readonly onHealth?: HealthReport
     });
   }, [perform]);
   return (
-    <>
-      <RemoteTabHeader category="telegram" health={health} />
+    <PanelPage
+      header={<RemoteTabHeader category="telegram" health={health} />}
+      panel={
+        status?.state === 'signed-in' && (
+          <SessionBots
+            bots={status.sessionBots}
+            manageable={status.viewer === 'local'}
+            onChange={reload}
+          />
+        )
+      }
+    >
       {status === null ? (
         loadError === null && <p className="muted">Loading…</p>
       ) : (
@@ -640,6 +663,6 @@ export function TelegramSetting({ onHealth }: { readonly onHealth?: HealthReport
           <ErrorLine error={refresh.error} />
         </>
       )}
-    </>
+    </PanelPage>
   );
 }

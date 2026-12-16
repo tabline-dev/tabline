@@ -374,7 +374,7 @@ describe('TelegramSetting', () => {
         .getByRole('button', { name: 'Disconnect' })
         .closest('.remote-block-head'),
     ).not.toBeNull();
-    for (const name of ['Session bots', 'Reply instructions', 'Bot profile']) {
+    for (const name of ['Reply instructions', 'Bot profile']) {
       expect(screen.getByRole('region', { name }).classList.contains('remote-block')).toBe(true);
     }
     const bots = screen.getByRole('region', { name: 'Session bots' });
@@ -383,10 +383,14 @@ describe('TelegramSetting', () => {
         .getAllByRole('listitem')
         .map((row) => row.textContent),
     ).toEqual([
-      'Fix the login@trk_1_botRunningDisconnect',
-      'Wait for limits@trk_3_botPaused',
-      'Session b1b2c3d4@trk_2_botStopped',
+      'Fix the loginRunningBot@trk_1_botSession IDa1b2c3d4',
+      'Wait for limitsPausedBot@trk_3_botSession IDc1b2c3d4',
+      'Session b1b2c3d4StoppedBot@trk_2_botSession IDb1b2c3d4',
     ]);
+    expect(bots.previousElementSibling?.contains(accountBlock)).toBe(true);
+    expect(bots.closest('.panel-page')?.firstElementChild?.contains(bots)).toBe(false);
+    const disconnect = within(bots).getByRole('button', { name: 'Disconnect @trk_1_bot' });
+    expect(disconnect.closest('li')?.firstElementChild?.contains(disconnect)).toBe(true);
     const stopped = within(bots).getByText('1 ended session still holds a bot');
     expect(stopped.closest('details')?.open).toBe(false);
     expect(
@@ -433,7 +437,7 @@ describe('TelegramSetting', () => {
       ['Paused', 'pending'],
       ['Stopped', 'off'],
     ]);
-    expect(bots.querySelector('.remote-block-body > p.muted')).toBeNull();
+    expect(bots.querySelector('.page-panel-body > p.muted')).toBeNull();
     expect(screen.queryByText(/Sessions started from the board get a bot/)).toBeNull();
   });
 

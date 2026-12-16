@@ -110,12 +110,6 @@ export const remoteBlockIcons = {
       <path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />
     </BlockIcon>
   ),
-  bots: (
-    <BlockIcon>
-      <rect x="4.5" y="8" width="15" height="12" rx="3" />
-      <path d="M12 8V4M9.5 13v1.5M14.5 13v1.5" />
-    </BlockIcon>
-  ),
   instructions: (
     <BlockIcon>
       <path d="M4.5 4.5h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10L5.5 20v-3.5h-1a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1Z" />

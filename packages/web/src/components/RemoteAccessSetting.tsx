@@ -1,21 +1,15 @@
 import type { RemoteView } from '@tracker/core/types';
-import { type CSSProperties, useRef, useState } from 'react';
+import { useState } from 'react';
 import { setRemoteEnabled } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
-import {
-  defaultDevicePanelWidth,
-  devicePanelWidthSetting,
-  maxDevicePanelWidth,
-  minDevicePanelWidth,
-} from '../workbench/device-panel.ts';
 import {
   accessHealthOf,
   checkingHealth,
   type RemoteHealth,
   withServerHealth,
 } from '../workbench/remote-status.ts';
-import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { Row } from './Page.tsx';
+import { PanelPage } from './PanelPage.tsx';
 import { RelayServerSetting, type ServerSummary } from './RelayServerSetting.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import {
@@ -26,7 +20,6 @@ import {
   remoteBlockIcons,
   useHealthReport,
 } from './RemoteTab.tsx';
-import { Splitter } from './Splitter.tsx';
 import { Switch } from './Switch.tsx';
 
 export interface RemoteAccessSettingProps {
@@ -91,10 +84,6 @@ export function RemoteAccessSetting({
 }: RemoteAccessSettingProps) {
   const { error, pending, perform } = useAction();
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
-  const columns = useRef<HTMLDivElement>(null);
-  const storedWidth = useStoredSetting(devicePanelWidthSetting);
-  const [draggedWidth, setDraggedWidth] = useState<number | null>(null);
-  const panelWidth = draggedWidth ?? storedWidth;
   const local = status?.viewer === 'local';
   const [serverHealth, setServerHealth] = useState<RemoteHealth>(checkingHealth);
   const accessHealth = accessHealthOf(status, local ? deviceCount : null, loadError);
@@ -168,54 +157,24 @@ export function RemoteAccessSetting({
     );
   };
   return (
-    <div
-      className="access-page"
-      style={{ '--device-panel-width': `${String(panelWidth)}px` } as CSSProperties}
+    <PanelPage
+      header={header}
+      panel={
+        status.configured &&
+        status.relayUrl !== null && (
+          <RemoteDevices addable={status.enabled} onCount={setDeviceCount} />
+        )
+      }
     >
-      {header}
-      <div className="access-columns" ref={columns}>
-        <div className="access-main">
-          <RemoteBlocks>
-            <RelayServerSetting
-              remote={status}
-              overview={overview}
-              onStatus={onStatus}
-              onChange={onRelayChange}
-              onHealth={setServerHealth}
-            />
-          </RemoteBlocks>
-        </div>
-        {status.configured && status.relayUrl !== null && (
-          <RemoteDevices
-            addable={status.enabled}
-            onCount={setDeviceCount}
-            resizer={
-              <Splitter
-                orientation="vertical"
-                label="Resize the Devices panel"
-                sizes="after"
-                style={{ left: 0, top: 0, height: '100%' }}
-                value={panelWidth}
-                min={minDevicePanelWidth}
-                max={maxDevicePanelWidth}
-                step={20}
-                toValue={(pointer) =>
-                  (columns.current?.getBoundingClientRect().right ?? 0) - pointer.x
-                }
-                onChange={setDraggedWidth}
-                onCommit={(width) => {
-                  setDraggedWidth(null);
-                  devicePanelWidthSetting.write(Math.round(width));
-                }}
-                onReset={() => {
-                  setDraggedWidth(null);
-                  devicePanelWidthSetting.write(defaultDevicePanelWidth);
-                }}
-              />
-            }
-          />
-        )}
-      </div>
-    </div>
+      <RemoteBlocks>
+        <RelayServerSetting
+          remote={status}
+          overview={overview}
+          onStatus={onStatus}
+          onChange={onRelayChange}
+          onHealth={setServerHealth}
+        />
+      </RemoteBlocks>
+    </PanelPage>
   );
 }

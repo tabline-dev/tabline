@@ -182,7 +182,7 @@ describe('the Remote access category', () => {
       within(connection).getByRole('switch', { name: 'Remote access' }).closest('.remote-block'),
     ).toBe(connection);
     const devices = screen.getByRole('region', { name: 'Devices' });
-    const head = devices.closest('.access-page')?.firstElementChild;
+    const head = devices.closest('.panel-page')?.firstElementChild;
     expect(head?.classList.contains('category-page-head')).toBe(true);
     expect(head?.contains(devices)).toBe(false);
     expect(devices.previousElementSibling?.contains(connection)).toBe(true);
@@ -253,13 +253,13 @@ describe('the Remote access category', () => {
     getRemoteStatus.mockResolvedValue(connected);
     listDevices.mockResolvedValue([phone]);
     const first = render(<RemoteTab />);
-    const splitter = await screen.findByRole('separator', { name: 'Resize the Devices panel' });
+    const splitter = await screen.findByRole('separator', { name: 'Resize the side panel' });
     expect(splitter.getAttribute('aria-valuenow')).toBe('380');
     fireEvent.keyDown(splitter, { key: 'ArrowLeft' });
     expect(splitter.getAttribute('aria-valuenow')).toBe('400');
     first.unmount();
     render(<RemoteTab />);
-    const again = await screen.findByRole('separator', { name: 'Resize the Devices panel' });
+    const again = await screen.findByRole('separator', { name: 'Resize the side panel' });
     expect(again.getAttribute('aria-valuenow')).toBe('400');
     fireEvent.doubleClick(again);
     expect(again.getAttribute('aria-valuenow')).toBe('380');
@@ -746,7 +746,7 @@ describe('RemoteView', () => {
     render(<RemoteTab />);
     for (const [name, blockCount] of [
       ['Remote access', 1],
-      ['Telegram', 4],
+      ['Telegram', 3],
     ] as const) {
       await userEvent.click(category(name));
       const page = screen.getByRole('region', { name });
