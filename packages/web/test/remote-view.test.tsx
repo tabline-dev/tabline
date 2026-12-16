@@ -141,13 +141,18 @@ describe('the Remote access category', () => {
       viewer: 'local',
     });
     render(<RemoteTab />);
-    const checklist = await screen.findByRole('region', { name: 'To get it working' });
-    expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
-    expect(screen.getByRole('button', { name: 'Enter its address' })).toBeDefined();
-    expect(screen.getAllByText('Not set up')).toHaveLength(2);
+    const choice = await screen.findByRole('region', { name: 'Open this board from your phone' });
+    expect(within(choice).getAllByRole('button')).toHaveLength(1);
+    expect(
+      within(choice).getByRole('link', { name: 'Join the waitlist' }).getAttribute('href'),
+    ).toBe('#profile');
+    expect(screen.getByText('Not set up')).toBeDefined();
     expect(screen.getByText('This board opens only on this machine')).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
+    await userEvent.click(within(choice).getByRole('button', { name: 'Set up' }));
+    const checklist = await screen.findByRole('region', { name: 'Set up your own server' });
+    expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
   });
 
   it('shows it is on with the address, the devices and the switch, and asks for nothing', async () => {
@@ -159,8 +164,7 @@ describe('the Remote access category', () => {
     expect(
       await screen.findByText('Reachable at https://tracker.example · 1 device paired'),
     ).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'https://tracker.example' }).getAttribute('href')).toBe(
       'https://tracker.example',
     );
     expect(screen.getByRole('switch', { name: 'Remote access' }).getAttribute('aria-checked')).toBe(
@@ -192,7 +196,7 @@ describe('the Remote access category', () => {
     const toggle = await screen.findByRole('switch', { name: 'Remote access' });
     const connection = screen.getByRole('region', { name: 'Connection' });
     expect(screen.queryByText('Keep a tunnel to the relay open while the board runs')).toBeNull();
-    expect(connection.querySelectorAll('.row-hint')).toHaveLength(1);
+    expect(toggle.closest('.row')?.querySelector('.row-hint')).toBeNull();
     expect(
       within(connection).getByText('https://tracker.example').closest('.row-hint'),
     ).not.toBeNull();
@@ -208,24 +212,32 @@ describe('the Remote access category', () => {
     render(<RemoteTab />);
     expect(await screen.findByText('Problem')).toBeDefined();
     expect(screen.getByText('Could not reach the relay: connect ECONNREFUSED')).toBeDefined();
-    const checklist = screen.getByRole('region', { name: 'To get it working' });
-    expect(within(checklist).getByText(/The board keeps trying/)).toBeDefined();
   });
 
-  it('connects a board whose relay is set up but switched off from the current step', async () => {
+  it('offers a switched off board only the switch and its server', async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, enabled: false, tunnel: 'off' });
     setRemoteEnabled.mockResolvedValue({ ...connected, tunnel: 'connecting' });
     render(<RemoteTab />);
-    const checklist = await screen.findByRole('region', { name: 'To get it working' });
-    const current = within(checklist)
-      .getAllByRole('listitem')
-      .find((step) => step.getAttribute('aria-current') === 'step');
-    expect(current?.querySelector('.remote-step-label')?.textContent).toBe(
-      'Connect this board to the relay, to do now',
-    );
-    await userEvent.click(within(checklist).getByRole('button', { name: 'Connect' }));
+    const toggle = await screen.findByRole('switch', { name: 'Remote access' });
+    expect(screen.getByText('Turn it on to open this board from your phone.')).toBeDefined();
+    const page = screen.getByRole('region', { name: 'Remote access' });
+    expect(
+      within(page)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Server settings']);
+    await userEvent.click(toggle);
     expect(setRemoteEnabled).toHaveBeenCalledWith(true);
     expect(await screen.findByText('Connecting…')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Add a device' })).toBeDefined();
+  });
+
+  it('lets a paired device be removed while remote access is off', async () => {
+    getRemoteStatus.mockResolvedValue({ ...connected, enabled: false, tunnel: 'off' });
+    listDevices.mockResolvedValue([phone]);
+    render(<RemoteTab />);
+    expect(await screen.findByText('iPhone Safari')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add a device' })).toBeNull();
   });
 
   it('switches remote access off and shows the answer', async () => {
@@ -691,7 +703,7 @@ describe('RemoteView', () => {
     });
     render(<RemoteTab />);
     for (const [name, blockCount] of [
-      ['Remote access', 3],
+      ['Remote access', 2],
       ['Telegram', 4],
     ] as const) {
       await userEvent.click(category(name));

@@ -91,13 +91,11 @@ export function accessHealthOf(
   return { tone: 'pending', word: 'Connecting…', fact: `Connecting to ${relay}` };
 }
 
-export function managedElsewhereHealth(relayUrl: string): RemoteHealth {
-  return {
-    tone: 'off',
-    word: 'Set up elsewhere',
-    fact: `This board uses the relay at ${relayUrl}`,
-  };
-}
+export const managedElsewhereHealth: RemoteHealth = {
+  tone: 'off',
+  word: 'Set up elsewhere',
+  fact: 'A relay set up outside this board',
+};
 
 export function withServerHealth(
   access: RemoteHealth,
@@ -108,20 +106,6 @@ export function withServerHealth(
   const settingUp = !configured && access.tone === 'off' && server.tone === 'pending';
   const serverFails = server.tone === 'problem' && (access.tone === 'on' || !configured);
   return settingUp || serverFails ? server : access;
-}
-
-export type AccessStepId = 'relay' | 'connect' | 'device';
-
-export function accessSetupOf(
-  remote: RemoteView,
-  deviceCount: number | null,
-): readonly SetupStep<AccessStepId>[] | null {
-  if (accessHealthOf(remote, deviceCount).tone === 'on') return null;
-  return stepsOf<AccessStepId>([
-    { id: 'relay', done: remote.configured },
-    { id: 'connect', done: remote.configured && remote.enabled && remote.tunnel === 'connected' },
-    { id: 'device', done: (deviceCount ?? 0) > 0 },
-  ]);
 }
 
 const jobWords: Readonly<
@@ -179,11 +163,7 @@ export function serverHealthOf(
     return notSetUp(`No relay answers at ${view.relayUrl ?? settings.domain} yet`);
   }
   if (view.deployedVersion !== view.boardRelayVersion) {
-    const deployed = view.deployedVersion ?? 'of unknown version';
-    return problem(
-      `Relay ${deployed} on ${settings.host} · this board needs ${view.boardRelayVersion}`,
-      'Update needed',
-    );
+    return problem(`The relay on ${settings.host} needs an update`, 'Update needed');
   }
   return on(`Relay ${view.boardRelayVersion} running on ${settings.host}`);
 }

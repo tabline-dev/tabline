@@ -31,6 +31,7 @@ import {
 import { useAction } from '../api/use-action.ts';
 import {
   managedElsewhereHealth,
+  type RemoteHealth,
   type ServerStepId,
   type SetupStep,
   type StatusTone,
@@ -38,8 +39,8 @@ import {
   serverSetupOf,
 } from '../workbench/remote-status.ts';
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
+import { ConnectRelayBlock } from './ConnectRelayBlock.tsx';
 import { Row } from './Page.tsx';
-import { RemoteServerChoice } from './RemoteServerChoice.tsx';
 import {
   type HealthReport,
   RemoteBlock,
@@ -47,7 +48,6 @@ import {
   SetupChecklist,
   useHealthReport,
 } from './RemoteTab.tsx';
-import { RunningRelayBlock } from './RunningRelayBlock.tsx';
 import { MovedAddressWarning, TextField } from './ServerFields.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
@@ -108,13 +108,20 @@ function loadServerAndKeys(): Promise<[RelayServerView, SshKeyList]> {
   return Promise.all([getRelayServer(), listSshKeys()]);
 }
 
+export interface ServerSummary {
+  readonly health: RemoteHealth;
+  readonly open: () => void;
+}
+
 export function RelayServerSetting({
   remote,
+  overview,
   onStatus,
   onChange,
   onHealth,
 }: {
   readonly remote: RemoteView;
+  readonly overview: (server: ServerSummary) => ReactNode;
   readonly onStatus: (status: RemoteView) => void;
   readonly onChange: () => void;
   readonly onHealth?: HealthReport;
@@ -124,6 +131,7 @@ export function RelayServerSetting({
   const [form, setForm] = useState<ServerForm>(emptyForm);
   const [editing, setEditing] = useState(false);
   const [managing, setManaging] = useState<boolean | null>(null);
+  const [connecting, setConnecting] = useState(false);
   const [offer, setOffer] = useState<HostKeyOffer | null>(null);
   const [checks, setChecks] = useState<readonly ServerCheck[] | null>(null);
   const [job, setJob] = useState<RelayJob | null>(null);
@@ -145,7 +153,7 @@ export function RelayServerSetting({
   const ownHealth = serverHealthOf(keys === null ? null : view, job, loadError);
   const currentRelay = remote.configured ? remote.relayUrl : null;
   const setUpElsewhere = view !== null && view.settings === null && currentRelay !== null;
-  const health = setUpElsewhere ? managedElsewhereHealth(currentRelay) : ownHealth;
+  const health = setUpElsewhere ? managedElsewhereHealth : ownHealth;
   useHealthReport(health, onHealth);
 
   const running = job?.state === 'running';
@@ -158,6 +166,7 @@ export function RelayServerSetting({
           if (!active || latest === null) return;
           setJob(latest);
           if (latest.state !== 'running') {
+            setManaging((current) => current ?? true);
             void reload().then(onChange, () => undefined);
           }
         },
@@ -170,15 +179,54 @@ export function RelayServerSetting({
     };
   }, [running, reload, onChange]);
 
-  const shown = managing ?? (currentRelay === null || job !== null);
-  const choice = (
-    <RemoteServerChoice
-      health={health}
-      managing={shown}
-      onManage={currentRelay === null ? null : setManaging}
-    />
+  const shown = managing ?? running;
+  if (!shown) {
+    return overview({
+      health,
+      open: () => {
+        setManaging(true);
+      },
+    });
+  }
+  const back = (
+    <button
+      type="button"
+      className="server-back"
+      onClick={() => {
+        setConnecting(false);
+        setManaging(false);
+      }}
+    >
+      ‹ Remote access
+    </button>
   );
-  if (view === null || keys === null || !shown) return choice;
+  if (view === null || keys === null) {
+    return (
+      <>
+        {back}
+        <p className="muted">{loadError === null ? 'Loading…' : health.fact}</p>
+      </>
+    );
+  }
+  if (connecting) {
+    return (
+      <>
+        {back}
+        <ConnectRelayBlock
+          currentRelay={currentRelay}
+          onCancel={() => {
+            setConnecting(false);
+          }}
+          onConnected={(status) => {
+            onStatus(status);
+            setConnecting(false);
+            setManaging(false);
+            void reload().catch(() => undefined);
+          }}
+        />
+      </>
+    );
+  }
 
   const save = (event: SyntheticEvent) => {
     event.preventDefault();
@@ -207,7 +255,6 @@ export function RelayServerSetting({
   const confirmed = settings !== null && view.hostKey !== null;
   const busy = pending || running;
   const steps = serverSetupOf(view);
-  const deployCurrent = steps?.some((step) => step.id === 'deploy' && step.state === 'current');
   const deployLabel = deployLabelOf(view, job);
 
   const fetchKey = () => {
@@ -226,17 +273,10 @@ export function RelayServerSetting({
       setJob(await deployRelay());
     });
   };
-  const deployButtons = (
-    <div className="server-actions">
-      <button type="button" disabled={busy} onClick={check}>
-        Check
-      </button>
-      {deployLabel !== null && (
-        <button type="button" className="button-primary" disabled={busy} onClick={deploy}>
-          {deployLabel}
-        </button>
-      )}
-    </div>
+  const deployButton = deployLabel !== null && (
+    <button type="button" className="button-primary" disabled={busy} onClick={deploy}>
+      {deployLabel}
+    </button>
   );
   const progress = (
     <>
@@ -304,23 +344,45 @@ export function RelayServerSetting({
     </form>
   );
 
+  const address = settings !== null && (
+    <span className="remote-address">{`${settings.user}@${settings.host}:${String(settings.port)} · ${settings.domain}`}</span>
+  );
+  const changeButton = !editing && (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => {
+        setEditing(true);
+      }}
+    >
+      Change
+    </button>
+  );
+  const openConnect = () => {
+    setConnecting(true);
+  };
+
   const stepDetail = (step: SetupStep<ServerStepId>) => {
-    if (step.state !== 'current') return null;
     if (step.id === 'server') {
-      return <>{serverForm}</>;
+      if (settings === null || editing) return serverForm;
+      return (
+        <div className="server-chosen">
+          {address}
+          {changeButton}
+        </div>
+      );
     }
+    if (step.state !== 'current') return null;
     if (step.id === 'host-key') {
       return (
-        <>
-          <button type="button" className="button-primary" disabled={busy} onClick={fetchKey}>
-            Fetch host key
-          </button>
-        </>
+        <button type="button" className="button-primary" disabled={busy} onClick={fetchKey}>
+          Fetch host key
+        </button>
       );
     }
     return (
       <>
-        {deployButtons}
+        {deployButton}
         {progress}
       </>
     );
@@ -328,44 +390,48 @@ export function RelayServerSetting({
 
   return (
     <>
-      {choice}
-      {steps !== null && (
+      {back}
+      {steps === null ? (
+        <RemoteBlock title="Your own server" icon={remoteBlockIcons.server}>
+          <Row label="Server" hint={address}>
+            {changeButton}
+          </Row>
+          {editing && serverForm}
+          <Row label="Relay" hint={<StatusIndicator {...relayStatusOf(view)} />}>
+            {deployButton}
+          </Row>
+          {progress}
+        </RemoteBlock>
+      ) : (
         <SetupChecklist
           steps={steps}
           labels={serverStepLabels}
           detailOf={stepDetail}
-          title={
-            currentRelay !== null || health.tone === 'on'
-              ? 'To manage it here'
-              : 'To get it working'
-          }
+          title="Set up your own server"
         />
       )}
+      {!confirmed && job !== null && progress}
+      {settings === null && (
+        <p className="server-alternative">
+          {currentRelay === null ? 'Already run a relay?' : 'Want a different relay?'}{' '}
+          <button type="button" disabled={busy} onClick={openConnect}>
+            Connect to it
+          </button>
+        </p>
+      )}
       {settings !== null && (
-        <RemoteBlock
-          title="SSH connection"
-          icon={remoteBlockIcons.server}
-          actions={
-            !editing && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setEditing(true);
-                }}
-              >
-                Change
+        <details className="server-more">
+          <summary>More</summary>
+          {confirmed && (
+            <Row
+              label="Check the server"
+              hint="The domain, the SSH login and what the install needs"
+            >
+              <button type="button" disabled={busy} onClick={check}>
+                Check
               </button>
-            )
-          }
-        >
-          <Row
-            label="Address"
-            hint={
-              <span className="remote-address">{`${settings.user}@${settings.host}:${String(settings.port)} · ${settings.domain}`}</span>
-            }
-          />
-          {editing && serverForm}
+            </Row>
+          )}
           {view.hostKey !== null && (
             <Row
               label="Host key"
@@ -378,31 +444,24 @@ export function RelayServerSetting({
               </button>
             </Row>
           )}
-          {!confirmed && deployCurrent !== true && progress}
-        </RemoteBlock>
+          <Row label="Use another relay" hint="Connect to one that already runs">
+            <button type="button" disabled={busy} onClick={openConnect}>
+              Connect to it
+            </button>
+          </Row>
+          {confirmed && (
+            <RelayRemoval
+              host={settings.host}
+              busy={busy}
+              onRemove={(purgeCertificate) => {
+                perform(async () => {
+                  setJob(await removeRelay(purgeCertificate));
+                });
+              }}
+            />
+          )}
+        </details>
       )}
-      {confirmed && (
-        <RelayBlock
-          view={view}
-          busy={busy}
-          actions={deployCurrent === true ? null : deployButtons}
-          progress={deployCurrent === true ? null : progress}
-          onRemove={(purgeCertificate) => {
-            perform(async () => {
-              setJob(await removeRelay(purgeCertificate));
-            });
-          }}
-        />
-      )}
-      <RunningRelayBlock
-        currentRelay={currentRelay}
-        disabled={busy}
-        onConnected={(status) => {
-          onStatus(status);
-          setManaging(false);
-          void reload().catch(() => undefined);
-        }}
-      />
       {offer !== null && settings !== null && (
         <HostKeyDialog
           host={settings.host}
@@ -496,50 +555,45 @@ function deployLabelOf(view: RelayServerView, job: RelayJob | null): string | nu
 
 function relayStatusOf(view: RelayServerView): { tone: StatusTone; label: string } {
   if (!view.relayReachable) return { tone: 'off', label: 'Not running' };
-  const version = view.deployedVersion ?? 'Unknown version';
-  return view.deployedVersion === view.boardRelayVersion
-    ? { tone: 'on', label: `${version} · up to date` }
-    : { tone: 'problem', label: `${version} · this board needs ${view.boardRelayVersion}` };
+  if (view.deployedVersion === view.boardRelayVersion) {
+    return { tone: 'on', label: `${view.deployedVersion} · up to date` };
+  }
+  return {
+    tone: 'problem',
+    label:
+      view.deployedVersion === null
+        ? 'Needs an update'
+        : `${view.deployedVersion} · needs an update`,
+  };
 }
 
-function RelayBlock({
-  view,
+function RelayRemoval({
+  host,
   busy,
-  actions,
-  progress,
   onRemove,
 }: {
-  readonly view: RelayServerView;
+  readonly host: string;
   readonly busy: boolean;
-  readonly actions: ReactNode;
-  readonly progress: ReactNode;
   readonly onRemove: (purgeCertificate: boolean) => void;
 }) {
   const [removing, setRemoving] = useState(false);
   const [purge, setPurge] = useState(false);
   return (
-    <RemoteBlock
-      title="Relay"
-      icon={remoteBlockIcons.relay}
-      actions={
-        <>
-          {actions}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => {
-              setRemoving(true);
-            }}
-          >
-            Remove from server
-          </button>
-        </>
-      }
-    >
-      <Row label="Version" hint={<StatusIndicator {...relayStatusOf(view)} />} />
+    <>
+      <Row label="Remove the relay" hint="Stops remote access through this server">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setRemoving(true);
+          }}
+        >
+          Remove from server
+        </button>
+      </Row>
       {removing && (
         <fieldset className="server-remove">
-          <legend>{`Remove the relay from ${view.settings?.host ?? 'the server'}?`}</legend>
+          <legend>{`Remove the relay from ${host}?`}</legend>
           <p className="muted">
             Remote access through it stops. Its settings and state stay on the server unless you
             also remove the certificate.
@@ -576,8 +630,7 @@ function RelayBlock({
           </div>
         </fieldset>
       )}
-      {progress}
-    </RemoteBlock>
+    </>
   );
 }
 
@@ -627,8 +680,8 @@ function JobSteps({ job }: { readonly job: RelayJob }) {
       )}
       {job.kind === 'deploy' && job.state === 'done' && (
         <p>
-          The relay runs and this board is connected to it. Add a device under Paired devices to
-          open the board on it.
+          The relay runs and this board is connected to it. Go back to Remote access to add your
+          phone.
         </p>
       )}
       {job.kind === 'remove' && job.state === 'done' && (

@@ -1,7 +1,9 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RelayJob, RelayServerView, RemoteView, SshKeyList } from '@tracker/core/types';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RemoteHealth } from '../src/workbench/remote-status.ts';
 
 const client = vi.hoisted(() => ({
   getRelayServer: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock('../src/api/client.ts', () => client);
 const { RelayServerSetting, relayJobPollMs } = await import(
   '../src/components/RelayServerSetting.tsx'
 );
+const { checkingHealth } = await import('../src/workbench/remote-status.ts');
 const { statusRetryMs } = await import('../src/workbench/use-retried-load.ts');
 
 const boardVersion = '0.1.0+aaaaaaaaaaaa';
@@ -91,9 +94,43 @@ const connectedRemote: RemoteView = {
   tunnel: 'connected',
 };
 
+function Harness({
+  remote,
+  onChange,
+  onStatus,
+}: {
+  readonly remote: RemoteView;
+  readonly onChange: () => void;
+  readonly onStatus: (status: RemoteView) => void;
+}) {
+  const [health, setHealth] = useState<RemoteHealth>(checkingHealth);
+  return (
+    <>
+      <p>{health.word}</p>
+      <p>{health.fact}</p>
+      <RelayServerSetting
+        remote={remote}
+        overview={({ open }) => (
+          <button type="button" onClick={open}>
+            Server settings
+          </button>
+        )}
+        onStatus={onStatus}
+        onChange={onChange}
+        onHealth={setHealth}
+      />
+    </>
+  );
+}
+
 function renderSetting(onChange = vi.fn(), remote = notConnected, onStatus = vi.fn()) {
-  render(<RelayServerSetting remote={remote} onStatus={onStatus} onChange={onChange} />);
+  render(<Harness remote={remote} onStatus={onStatus} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Server settings' }));
   return onChange;
+}
+
+async function openMore() {
+  fireEvent.click(await screen.findByText('More'));
 }
 
 describe('RelayServerSetting', () => {
@@ -168,6 +205,7 @@ describe('RelayServerSetting', () => {
     });
     renderSetting();
     const user = userEvent.setup();
+    await openMore();
     await user.click(await screen.findByRole('button', { name: 'Fetch again' }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirm the host key' });
     expect(within(dialog).getByRole('alert').textContent).toMatch(
@@ -186,6 +224,7 @@ describe('RelayServerSetting', () => {
     ]);
     renderSetting();
     const user = userEvent.setup();
+    await openMore();
     await user.click(await screen.findByRole('button', { name: 'Check' }));
     const list = await screen.findByRole('list', { name: 'Checks' });
     const items = within(list).getAllByRole('listitem');
@@ -218,7 +257,7 @@ describe('RelayServerSetting', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(relayJobPollMs);
     });
-    expect(await screen.findByText(/Add a device under Paired devices/)).toBeDefined();
+    expect(await screen.findByText(/Go back to Remote access to add your phone/)).toBeDefined();
     expect(onChange).toHaveBeenCalled();
   });
 
@@ -275,6 +314,7 @@ describe('RelayServerSetting', () => {
     });
     renderSetting();
     const user = userEvent.setup();
+    await openMore();
     await user.click(await screen.findByRole('button', { name: 'Remove from server' }));
     await user.click(screen.getByRole('checkbox', { name: 'Also remove the certificate' }));
     await user.click(screen.getByRole('button', { name: 'Remove' }));
@@ -358,8 +398,8 @@ describe('RelayServerSetting', () => {
   it('says the server is not set up and asks for its address first', async () => {
     client.getRelayServer.mockResolvedValue(empty);
     renderSetting();
-    const checklist = await screen.findByRole('region', { name: 'To get it working' });
-    expect(screen.getByText('Not set up')).toBeDefined();
+    const checklist = await screen.findByRole('region', { name: 'Set up your own server' });
+    expect(await screen.findByText('Not set up')).toBeDefined();
     expect(screen.getByText('No server yet')).toBeDefined();
     expect(
       within(checklist)
@@ -371,7 +411,7 @@ describe('RelayServerSetting', () => {
       'Deploy the relay, later',
     ]);
     expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'SSH connection' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Your own server' })).toBeNull();
     expect(screen.queryByText(/installs the relay over SSH/)).toBeNull();
   });
 
@@ -391,11 +431,8 @@ describe('RelayServerSetting', () => {
     client.deployRelay.mockResolvedValue(deployJob(['done', 'running']));
     client.getRelayJob.mockReturnValue(new Promise(() => undefined));
     renderSetting();
-    const relay = await screen.findByRole('region', { name: 'Relay' });
-    const version = within(relay).getByText('Not running');
-    expect(version.classList.contains('status-indicator')).toBe(true);
-    expect(version.getAttribute('data-tone')).toBe('off');
     const user = userEvent.setup();
+    await openMore();
     await user.click(screen.getByRole('button', { name: 'Check' }));
     const checks = await screen.findByRole('list', { name: 'Checks' });
     const toneOf = (row: HTMLElement) => {
@@ -424,20 +461,15 @@ describe('RelayServerSetting', () => {
     renderSetting();
     expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
     expect(screen.getByText('On')).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
-    const server = screen.getByRole('region', { name: 'SSH connection' });
+    expect(screen.queryByRole('region', { name: 'Set up your own server' })).toBeNull();
+    const server = screen.getByRole('region', { name: 'Your own server' });
     expect(within(server).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
     expect(within(server).queryByRole('form', { name: 'Server settings' })).toBeNull();
     const edit = within(server).getByRole('button', { name: 'Change' });
-    expect(edit.closest('.remote-block-head')?.parentElement).toBe(server);
     await userEvent.click(edit);
     expect(within(server).getByRole('form', { name: 'Server settings' })).toBeDefined();
-    const relay = screen.getByRole('region', { name: 'Relay' });
-    expect(
-      within(relay)
-        .getByRole('button', { name: 'Remove from server' })
-        .closest('.remote-block-head'),
-    ).not.toBeNull();
+    expect(within(server).queryByRole('button', { name: 'Remove from server' })).toBeNull();
+    expect(within(server).queryByRole('button', { name: 'Update relay' })).toBeNull();
   });
 
   it('calls a failed deploy a problem and names the step it failed at', async () => {
@@ -460,16 +492,19 @@ describe('RelayServerSetting', () => {
     render(
       <RelayServerSetting
         remote={notConnected}
+        overview={() => null}
         onStatus={vi.fn()}
         onChange={vi.fn()}
         onHealth={onHealth}
       />,
     );
-    await screen.findByRole('button', { name: 'Update relay' });
+    await vi.waitFor(() => {
+      expect(onHealth).toHaveBeenCalledTimes(2);
+    });
     expect(onHealth).toHaveBeenLastCalledWith({
       tone: 'problem',
       word: 'Update needed',
-      fact: `Relay 0.0.9 on 203.0.113.10 · this board needs ${boardVersion}`,
+      fact: 'The relay on 203.0.113.10 needs an update',
     });
   });
 
@@ -514,50 +549,50 @@ describe('RelayServerSetting', () => {
         'A relay answers at https://relay.example.com · confirm the host key of 203.0.113.10 to manage it here',
       ),
     ).toBeDefined();
-    const checklist = screen.getByRole('region', { name: 'To manage it here' });
+    const checklist = screen.getByRole('region', { name: 'Set up your own server' });
     expect(within(checklist).getByRole('button', { name: 'Fetch host key' })).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
   });
 
-  it('offers the Tabline server as planned and the own server as the one in use', async () => {
-    client.getRelayServer.mockResolvedValue(empty);
-    renderSetting();
-    await screen.findByText('No server yet');
-    const planned = screen.getByRole<HTMLInputElement>('radio', { name: 'Tabline server' });
-    expect(planned.disabled).toBe(true);
-    expect(screen.getByText('Pro, planned')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Join the waitlist' }).getAttribute('href')).toBe(
-      '#profile',
-    );
-    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Your own server' }).checked).toBe(
-      true,
-    );
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-  });
-
-  it('keeps the server of a connected board behind Edit', async () => {
+  it('shows one page at a time and goes back to the overview', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,
       relayReachable: true,
       deployedVersion: boardVersion,
     });
     renderSetting(vi.fn(), connectedRemote);
-    expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'SSH connection' })).toBeNull();
-    const edit = screen.getByRole('button', { name: 'Edit' });
-    expect(edit.getAttribute('aria-expanded')).toBe('false');
-    await userEvent.click(edit);
-    expect(screen.getByRole('region', { name: 'SSH connection' })).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('region', { name: 'SSH connection' })).toBeNull();
+    expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Server settings' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '‹ Remote access' }));
+    expect(screen.getByRole('button', { name: 'Server settings' })).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'Your own server' })).toBeNull();
+  });
+
+  it('keeps the rare actions folded under More', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: '0.0.9',
+    });
+    renderSetting(vi.fn(), connectedRemote);
+    const more = (await screen.findByText('More')).closest('details');
+    expect(more?.open).toBe(false);
+    for (const name of ['Check', 'Fetch again', 'Connect to it', 'Remove from server']) {
+      expect(screen.getByText(name, { selector: 'button' }).closest('details')).toBe(more);
+    }
+    expect(screen.getByRole('button', { name: 'Update relay' }).closest('details')).toBeNull();
+  });
+
+  it('opens on the server page while a deploy runs', async () => {
+    client.getRelayServer.mockResolvedValue({ ...confirmed, job: deployJob(['running']) });
+    client.getRelayJob.mockReturnValue(new Promise(() => undefined));
+    render(<Harness remote={notConnected} onStatus={vi.fn()} onChange={vi.fn()} />);
+    expect(await screen.findByRole('list', { name: 'Deploy steps' })).toBeDefined();
   });
 
   it('does not call a connected board without SSH settings not set up', async () => {
     client.getRelayServer.mockResolvedValue(empty);
     renderSetting(vi.fn(), connectedRemote);
-    expect(
-      await screen.findByText('This board uses the relay at https://relay.example.com'),
-    ).toBeDefined();
+    expect(await screen.findByText('A relay set up outside this board')).toBeDefined();
     expect(screen.queryByText('No server yet')).toBeNull();
   });
 
@@ -567,7 +602,7 @@ describe('RelayServerSetting', () => {
     const onStatus = vi.fn();
     renderSetting(vi.fn(), notConnected, onStatus);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Enter its address' }));
+    await user.click(await screen.findByRole('button', { name: 'Connect to it' }));
     const form = screen.getByRole('form', { name: 'Connect to a relay' });
     const connect = within(form).getByRole('button', { name: 'Connect' });
     expect(connect.hasAttribute('disabled')).toBe(true);
@@ -586,7 +621,7 @@ describe('RelayServerSetting', () => {
     client.connectRelay.mockRejectedValue(new Error('The relay refused the enrollment secret'));
     renderSetting();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Enter its address' }));
+    await user.click(await screen.findByRole('button', { name: 'Connect to it' }));
     await user.type(screen.getByLabelText('Relay address'), 'relay.example.com');
     await user.type(screen.getByLabelText('Enrollment secret'), 'wrong');
     await user.click(screen.getByRole('button', { name: 'Connect' }));
@@ -600,7 +635,6 @@ describe('RelayServerSetting', () => {
     client.getRelayServer.mockResolvedValue(confirmed);
     renderSetting(vi.fn(), connectedRemote);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Edit' }));
     await user.click(await screen.findByRole('button', { name: 'Change' }));
     expect(screen.queryByText(/give each one a new link/)).toBeNull();
     const domain = screen.getByLabelText('Domain');

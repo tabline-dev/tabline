@@ -1696,58 +1696,49 @@ body {
   margin: 0;
 }
 
-.server-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 14px 0;
-}
-
-.server-option + .server-option {
-  border-top: 1px solid var(--line);
-}
-
-.server-option > input {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  min-height: 0;
-  margin: 3px 0 0;
-  accent-color: var(--accent);
-}
-
-.server-option > button {
+.remote-section .row-control {
   flex: none;
 }
 
-.server-option-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.server-option-text > label {
-  margin-right: 8px;
-  font-weight: 600;
-}
-
-.server-option-planned label {
-  color: var(--muted);
-}
-
-.server-option-text > p {
-  margin: 4px 0 0;
-  color: var(--muted);
+.remote-section .row-control > a {
   font-size: 0.875rem;
 }
 
-.server-option-status {
+.category-content .remote-section .remote-blocks button.server-back {
+  align-self: flex-start;
+  padding-inline: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+}
+
+.server-chosen {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.server-alternative {
+  margin: 0;
+  color: var(--muted);
   font-size: 0.875rem;
-  overflow-wrap: anywhere;
+}
+
+.server-alternative button {
+  margin-left: 4px;
+}
+
+.server-more {
+  padding: 0 20px;
+}
+
+.server-more > summary {
+  width: max-content;
+  padding: 8px 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: pointer;
 }
 
 .remote-relay-form {

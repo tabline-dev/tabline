@@ -134,7 +134,13 @@ function DeviceRow({
   );
 }
 
-export function RemoteDevices({ onCount }: { readonly onCount: (count: number) => void }) {
+export function RemoteDevices({
+  addable,
+  onCount,
+}: {
+  readonly addable: boolean;
+  readonly onCount: (count: number) => void;
+}) {
   const { devices, loadError, forget, replace } = useDevices();
   const userHome = useUserHome();
   const count = devices?.length ?? null;
@@ -145,20 +151,23 @@ export function RemoteDevices({ onCount }: { readonly onCount: (count: number) =
   const [linkFor, setLinkFor] = useState<ListedDevice | null>(null);
   const { error, pending, perform } = useAction();
   const { now } = useNow(60_000);
+  if (!addable && (count ?? 0) === 0) return null;
   return (
     <RemoteBlock
       title="Paired devices"
       icon={remoteBlockIcons.devices}
       actions={
-        <button
-          type="button"
-          className="button-primary"
-          onClick={() => {
-            setDialog({ kind: 'new' });
-          }}
-        >
-          Add a device
-        </button>
+        addable && (
+          <button
+            type="button"
+            className="button-primary"
+            onClick={() => {
+              setDialog({ kind: 'new' });
+            }}
+          >
+            Add a device
+          </button>
+        )
       }
     >
       {devices === null ? (

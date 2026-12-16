@@ -9,7 +9,6 @@ import {
 import { describe, expect, it } from 'vitest';
 import {
   accessHealthOf,
-  accessSetupOf,
   checkingHealth,
   serverHealthOf,
   serverSetupOf,
@@ -175,30 +174,6 @@ describe('the Remote access status', () => {
   });
 });
 
-describe('the Remote access setup steps', () => {
-  it('starts with running a relay', () => {
-    expect(stepStates(accessSetupOf(unset, null))).toEqual(['current', 'later', 'later']);
-  });
-
-  it('asks to connect once a relay is configured but the board is not connected', () => {
-    const steps = accessSetupOf({ ...connected, enabled: false, tunnel: 'off' }, 0);
-    expect(steps?.map((step) => step.id)).toEqual(['relay', 'connect', 'device']);
-    expect(stepStates(steps)).toEqual(['done', 'current', 'later']);
-  });
-
-  it('keeps a step done that was done before the current one', () => {
-    expect(stepStates(accessSetupOf({ ...connected, tunnel: 'reconnecting' }, 1))).toEqual([
-      'done',
-      'current',
-      'done',
-    ]);
-  });
-
-  it('asks for nothing while remote access is on', () => {
-    expect(accessSetupOf(connected, 0)).toBeNull();
-  });
-});
-
 describe('the own server status', () => {
   it('is being checked until the server view loads', () => {
     expect(serverHealthOf(null)).toEqual(checkingHealth);
@@ -235,10 +210,10 @@ describe('the own server status', () => {
     expect(serverHealthOf({ ...runningRelay, deployedVersion: '1.3.0' })).toEqual({
       tone: 'problem',
       word: 'Update needed',
-      fact: 'Relay 1.3.0 on 203.0.113.5 · this board needs 1.4.0',
+      fact: 'The relay on 203.0.113.5 needs an update',
     });
     expect(serverHealthOf({ ...runningRelay, deployedVersion: null }).fact).toBe(
-      'Relay of unknown version on 203.0.113.5 · this board needs 1.4.0',
+      'The relay on 203.0.113.5 needs an update',
     );
   });
 
