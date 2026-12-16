@@ -8,7 +8,7 @@ The easiest way to get a relay is to let the board deploy it. You need a Debian 
 
 ## From the board
 
-On the board's own machine, open Remote → Remote access. Press "Set up" beside "Your own server", or "Server settings" on a board that is already connected:
+On the board's own machine, open Remote → Remote access. Press "Set up" beside "Your own server". A board that is already connected shows the same settings at once, in the Server block:
 
 1. Enter the server address (host name or IP), the SSH port (22 by default), the SSH user (`root`) and the domain, and pick an SSH key from the private keys found in `~/.ssh`, or "Use ssh-agent". Press Save. The board keeps these in `~/.tracker/remote-server.json` (readable only by you), and only the path of the key, never the key.
 2. Press "Fetch host key". The board reads the server's host key with `ssh-keyscan` and shows its SHA256 fingerprint. Compare it with the server's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on its console) and press "Trust this key". Only then is it written to the board's own known-hosts file, `~/.tracker/remote-known-hosts`. A change of address or port forgets the confirmed key. Every later connection uses that file alone with strict host key checking, batch mode and a keepalive that gives up after a minute of silence, so a changed host key stops everything with a warning, and the board never asks the server anything on its own.
@@ -33,6 +33,6 @@ The same install is available as scripts, run from the repository root after `np
 
 ## Updating and removing
 
-A relay deployed before attachments arrived refuses files over 10 MB, and the board then says to update the relay server. Open Remote → Remote access → Server settings and press Update relay, or run `install.sh` again, to raise the limit to 25 MB.
+A relay deployed before attachments arrived refuses files over 10 MB, and the board then says to update the relay server. Open Remote → Remote access and press Update relay in the Server block, or run `install.sh` again, to raise the limit to 25 MB.
 
 To update a relay, run `install.sh` again: it installs the new release, keeps the settings, the secret and the enrolled board, and restarts the service. `deploy/relay/uninstall.sh HOST` removes the service, the nginx site, `/opt/tracker-relay` and the relay user. It keeps `/var/lib/tracker-relay`, `/etc/tracker-relay`, the ACME webroot `/var/www/tracker-relay-acme` and the certificate, so the certificate keeps renewing. With `--purge` it removes those too, along with the relay's nginx logs.

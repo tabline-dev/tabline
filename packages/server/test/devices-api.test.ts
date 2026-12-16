@@ -350,7 +350,7 @@ describe('managing remote access only from the board machine', () => {
 });
 
 describe('managing the Telegram account only from the board machine', () => {
-  it('refuses signing in, the code, the password, cancelling and disconnecting through the tunnel', async () => {
+  it('refuses the switch, signing in, the code, the password, cancelling and disconnecting through the tunnel', async () => {
     const paired = await boardBehindRelay();
     const token = await pairDevice(paired);
     const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
@@ -365,6 +365,7 @@ describe('managing the Telegram account only from the board machine', () => {
       remoteFetch(paired.relay, '/api/telegram/password', token, post({ password: 'secret' })),
       remoteFetch(paired.relay, '/api/telegram/cancel', token, post({})),
       remoteFetch(paired.relay, '/api/telegram', token, { method: 'DELETE' }),
+      remoteFetch(paired.relay, '/api/telegram', token, post({ enabled: false })),
     ]);
     for (const refusal of refusals) {
       expect(refusal.status).toBe(403);

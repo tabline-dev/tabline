@@ -45,11 +45,27 @@ describe('Telegram API', () => {
       status: 200,
       body: {
         state: 'signed-out',
+        enabled: true,
         account: null,
         prerequisites: { plugin: false, bun: false },
         viewer: 'local',
         sessionBots: [],
       },
+    });
+  });
+
+  it('switches the bots off and on and refuses anything else', async () => {
+    const { server } = await startBoard();
+    expect(await server.api('POST', '/api/telegram', { enabled: false })).toMatchObject({
+      status: 200,
+      body: { state: 'signed-out', enabled: false },
+    });
+    expect((await server.api('GET', '/api/telegram')).body).toMatchObject({ enabled: false });
+    expect((await server.api('POST', '/api/telegram', { enabled: true })).body).toMatchObject({
+      enabled: true,
+    });
+    expect(await server.api('POST', '/api/telegram', { enabled: 'no' })).toMatchObject({
+      status: 400,
     });
   });
 

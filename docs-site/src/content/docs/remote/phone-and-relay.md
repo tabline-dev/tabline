@@ -10,13 +10,13 @@ A relay lets a phone or another computer reach the board while `trk board` keeps
 
 ## Connecting the board to a relay
 
-In Remote → Remote access, press "Set up" (or "Server settings" once the board is connected), then "Connect to it". The form takes the address of a relay that already runs and its enrollment secret. On the command line, `trk remote connect https://your-relay` does the same: it asks for the relay's enrollment secret (or reads it from `--secret-file <path>`), creates a key pair for this board, registers the public key with the relay and keeps the pair in `~/.tracker/remote.json`, readable only by you.
+In Remote → Remote access, press "Set up", then "Connect to it". Once the board is connected, "Connect to it" is in the Server block, under More when the board manages that server. The form takes the address of a relay that already runs and its enrollment secret. On the command line, `trk remote connect https://your-relay` does the same: it asks for the relay's enrollment secret (or reads it from `--secret-file <path>`), creates a key pair for this board, registers the public key with the relay and keeps the pair in `~/.tracker/remote.json`, readable only by you.
 
 From then on `trk board` keeps the tunnel open and reconnects by itself; Remote → Remote access shows the server it goes through, the board's address, the tunnel state and a switch to turn it off and on. `trk remote status` shows the relay and the switch, and `trk remote disconnect` forgets the relay; a running board closes its tunnel within a few seconds. Requests through the relay never accept the board token.
 
 ## Pairing a phone
 
-To use the board from a phone, open Remote → Remote access on the board's own machine and press the plus icon ("Add a device") in the Devices panel on the right. It shows a QR code and the link `https://<relay>/pair#<code>`; the code works once and only for five minutes, and a board restart voids it. Scan it, check the device name the page suggests ("iPhone Safari") and press Pair: the phone gets its own device token, keeps it where the browser keeps the board token, and opens the board.
+To use the board from a phone, open Remote → Remote access on the board's own machine and press the plus icon ("Add a device") in the Devices panel on the right. In a window as narrow as a phone, icons at the top switch between Connection, Server and Devices. It shows a QR code and the link `https://<relay>/pair#<code>`; the code works once and only for five minutes, and a board restart voids it. Scan it, check the device name the page suggests ("iPhone Safari") and press Pair: the phone gets its own device token, keeps it where the browser keeps the board token, and opens the board.
 
 Only the pair page and the board's own files load through the relay without a device token; every API call, the change feed and terminals need one. The Devices panel shows each device with when it was paired and last seen, and Revoke cuts a device off at once, closing its open change feed and terminals; the phone then says "This device is not paired with the board any more".
 

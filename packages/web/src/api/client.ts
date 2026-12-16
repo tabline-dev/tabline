@@ -227,6 +227,10 @@ export async function deleteSpace(spaceId: number): Promise<void> {
   await request('DELETE', spacePath(spaceId));
 }
 
+export function setTelegramEnabled(enabled: boolean): Promise<TelegramStatus> {
+  return request('POST', '/api/telegram', { enabled }) as Promise<TelegramStatus>;
+}
+
 export interface TelegramSignIn {
   readonly apiId: number;
   readonly apiHash: string;

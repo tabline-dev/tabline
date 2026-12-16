@@ -15,7 +15,8 @@ async function loadBotOffer(sessionId: string): Promise<BotOffer | null> {
     getTelegramStatus(),
   ]);
   if (telegram.ownBot) return null;
-  const unavailable = telegram.bot === null ? botsUnavailableReasonOf(status) : null;
+  const unavailable =
+    telegram.bot === null || !status.enabled ? botsUnavailableReasonOf(status) : null;
   return { usedByDefault: unavailable === null && !telegram.declined, unavailable };
 }
 

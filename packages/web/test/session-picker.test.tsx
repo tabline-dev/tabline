@@ -482,7 +482,11 @@ describe('SessionPicker with all sessions on this machine', () => {
   });
 });
 
-const readyTelegram = { state: 'signed-in', prerequisites: { plugin: true, bun: true } };
+const readyTelegram = {
+  state: 'signed-in',
+  enabled: true,
+  prerequisites: { plugin: true, bun: true },
+};
 
 describe('SessionPicker new session form', () => {
   beforeEach(() => {

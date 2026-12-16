@@ -1,5 +1,11 @@
-import { listSessionTelegramBots, type TelegramStatus } from '@tracker/core';
+import {
+  listSessionTelegramBots,
+  setTelegramBotsEnabled,
+  type TelegramStatus,
+  telegramBotsEnabled,
+} from '@tracker/core';
 import { requiredPositiveInteger, requiredSecret, requiredText } from '../fields.ts';
+import { HttpError } from '../http-json.ts';
 import { ok, type Route, type RouteContext, type RouteResult } from '../routes.ts';
 import { telegramPrerequisites } from './prerequisites.ts';
 
@@ -7,6 +13,7 @@ async function telegramStatus(context: RouteContext): Promise<RouteResult> {
   const { state, account } = await context.telegram.status();
   const status: TelegramStatus = {
     state,
+    enabled: telegramBotsEnabled(context.db),
     account: account === null || context.viewer === 'local' ? account : { ...account, phone: null },
     prerequisites: telegramPrerequisites(context.env, context.userHome),
     viewer: context.viewer,
@@ -22,6 +29,22 @@ export const telegramRoutes: readonly Route[] = [
     changesData: false,
     access: 'full-access',
     handle: telegramStatus,
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/telegram$/,
+    changesData: false,
+    access: 'board-machine',
+    handle: (context) => {
+      const enabled = context.body['enabled'];
+      if (typeof enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false');
+      setTelegramBotsEnabled(context.db, enabled);
+      if (enabled) {
+        context.bots.keepSpare();
+        context.profileUpdater.recheckAll();
+      }
+      return telegramStatus(context);
+    },
   },
   {
     method: 'POST',

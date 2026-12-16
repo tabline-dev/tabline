@@ -13,6 +13,7 @@ import {
   saveTelegramInstructions,
   sendTelegramCode,
   sendTelegramPassword,
+  setTelegramEnabled,
   signInToTelegram,
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
@@ -29,6 +30,7 @@ import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { Row } from './Page.tsx';
+import type { PageBlockName } from './PageBlocks.tsx';
 import { PagePanel, PanelCard, PanelPage } from './PanelPage.tsx';
 import {
   type HealthReport,
@@ -39,6 +41,7 @@ import {
   useHealthReport,
 } from './RemoteTab.tsx';
 import { restartQuestion } from './SessionTelegramSection.tsx';
+import { Switch } from './Switch.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
 
@@ -382,7 +385,7 @@ function SessionBots({
     </ul>
   );
   return (
-    <PagePanel title="Session bots">
+    <PagePanel block="session-bots" title="Session bots">
       {bots.length === 0 && <p className="muted">No session has a bot yet.</p>}
       {live.length > 0 && rows(live)}
       {ended.length > 0 && (
@@ -396,16 +399,31 @@ function SessionBots({
 }
 
 function AccountBlock({
-  account,
+  status,
   onStatus,
 }: {
-  readonly account: TelegramAccountSummary | null;
+  readonly status: TelegramStatus;
   readonly onStatus: StatusChange;
 }) {
   const { button, errorLine } = useDisconnect(onStatus);
+  const { error, perform } = useAction();
+  const switchTo = (enabled: boolean) => {
+    perform(async () => {
+      onStatus(await setTelegramEnabled(enabled));
+    });
+  };
   return (
-    <RemoteBlock title="Telegram account" accented>
-      <Row label={signedInLine(account)}>{button}</Row>
+    <RemoteBlock title="Telegram account" block="account" accented>
+      <Row
+        label="Telegram"
+        hint={status.enabled ? undefined : 'Turn it on to give sessions their bots.'}
+      >
+        <Switch label="Telegram" labelShown={false} checked={status.enabled} onChange={switchTo} />
+      </Row>
+      <ErrorLine error={error} />
+      <Row label="Account" hint={signedInLine(status.account)}>
+        {button}
+      </Row>
       {errorLine}
     </RemoteBlock>
   );
@@ -414,10 +432,10 @@ function AccountBlock({
 function SharedBotBlocks() {
   return (
     <>
-      <RemoteBlock title="Reply instructions">
+      <RemoteBlock title="Reply instructions" block="reply-instructions">
         <ReplyInstructions />
       </RemoteBlock>
-      <RemoteBlock title="Bot profile">
+      <RemoteBlock title="Bot profile" block="bot-profile">
         <BotProfileSetting />
       </RemoteBlock>
     </>
@@ -433,7 +451,7 @@ function SignedIn({
 }) {
   return (
     <>
-      <AccountBlock account={status.account} onStatus={onStatus} />
+      <AccountBlock status={status} onStatus={onStatus} />
       <SharedBotBlocks />
     </>
   );
@@ -445,7 +463,7 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
   if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
     <RemoteBlocks>
-      <RemoteBlock title="Telegram account" accented>
+      <RemoteBlock title="Telegram account" block="account" accented>
         <Row label={signedInLine(status.account)} hint={boardMachineOnly} />
       </RemoteBlock>
       <SharedBotBlocks />
@@ -602,6 +620,7 @@ function TelegramTab({
     <RemoteBlocks>
       {steps !== null && (
         <SetupChecklist
+          block="account"
           steps={steps}
           labels={telegramStepLabels}
           detailOf={(step) => {
@@ -629,6 +648,13 @@ function TelegramTab({
   );
 }
 
+const signedInBlocks: readonly PageBlockName[] = [
+  'account',
+  'session-bots',
+  'reply-instructions',
+  'bot-profile',
+];
+
 export function TelegramSetting({ onHealth }: { readonly onHealth?: HealthReport }) {
   const [status, setStatus] = useState<TelegramStatus | null>(null);
   const loadError = useRetriedLoad(getTelegramStatus, setStatus);
@@ -644,6 +670,7 @@ export function TelegramSetting({ onHealth }: { readonly onHealth?: HealthReport
   return (
     <PanelPage
       header={<RemoteTabHeader category="telegram" health={health} />}
+      blocks={status?.state === 'signed-in' ? signedInBlocks : []}
       panel={
         status?.state === 'signed-in' && (
           <SessionBots

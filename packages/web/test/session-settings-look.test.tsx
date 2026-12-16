@@ -31,6 +31,7 @@ const client = vi.hoisted(() => ({
     Promise.resolve({
       state: 'signed-in',
       account: null,
+      enabled: true,
       prerequisites: { plugin: true, bun: true },
       viewer: 'local',
     }),

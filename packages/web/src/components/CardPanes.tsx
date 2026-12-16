@@ -37,6 +37,7 @@ import { useEscapeCancelsDrag } from '../workbench/use-escape-cancels-drag.ts';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { ActivityIcon } from './ActivityIcon.tsx';
 import { PaneFrame, type PanePoint } from './PaneFrame.tsx';
+import { PaneSwitch, type SwitchedPane } from './PaneSwitch.tsx';
 import { Splitter } from './Splitter.tsx';
 
 const paneTitles: Readonly<Record<PaneName, string>> = {
@@ -148,32 +149,11 @@ export interface CardPanesProps {
   readonly sessionIcon?: string | null;
 }
 
-interface PaneSwitchProps {
-  readonly shown: PaneName;
-  readonly onShow: (pane: PaneName) => void;
-}
-
-function PaneSwitch({ shown, onShow }: PaneSwitchProps) {
-  return (
-    <fieldset className="pane-chooser" aria-label="Shown pane">
-      {paneNames.map((pane) => (
-        <button
-          key={pane}
-          type="button"
-          className="pane-chooser-option"
-          title={paneTitles[pane]}
-          aria-label={paneTitles[pane]}
-          aria-pressed={shown === pane}
-          onClick={() => {
-            onShow(pane);
-          }}
-        >
-          {paneIcons[pane]}
-        </button>
-      ))}
-    </fieldset>
-  );
-}
+const switchedPanes: readonly SwitchedPane<PaneName>[] = paneNames.map((name) => ({
+  name,
+  title: paneTitles[name],
+  icon: paneIcons[name],
+}));
 
 export function CardPanes({
   ref,
@@ -323,7 +303,12 @@ export function CardPanes({
       {phone && (
         <div className="pane-chooser-row">
           {phoneHeading !== undefined && <div className="pane-chooser-heading">{phoneHeading}</div>}
-          <PaneSwitch shown={phonePane} onShow={showOnPhone} />
+          <PaneSwitch
+            label="Shown pane"
+            panes={switchedPanes}
+            shown={phonePane}
+            onShow={showOnPhone}
+          />
         </div>
       )}
       <div ref={container} className={`card-panes${drag === null ? '' : ' card-panes-dragging'}`}>

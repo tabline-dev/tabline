@@ -43,6 +43,7 @@ import {
   TelegramSignInRefused,
   TooManyAttachments,
   TrackerError,
+  telegramBotsEnabled,
 } from '@tracker/core';
 import type { LaunchStage } from '@tracker/core/types';
 import { type AccountService, createAccountService } from './account.ts';
@@ -314,6 +315,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     db,
     home: options.home,
     account: () => {
+      if (!telegramBotsEnabled(db)) return null;
       const { plugin, bun } = telegramPrerequisites(env, userHome);
       return plugin && bun ? telegram.readyAccount() : null;
     },

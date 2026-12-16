@@ -540,6 +540,38 @@ describe.skipIf(!tmuxAvailable())('Telegram bots for sessions the board starts',
     expect((await board.launchSeen()).stateDir).toBe('');
   });
 
+  it('gives no bot and says nothing while Telegram is off, and gives one again once it is on', async () => {
+    const board = await boardWithBots();
+    await board.server.api('POST', '/api/telegram', { enabled: false });
+    const response = await startNewSession(board);
+    expect(response).toMatchObject({ status: 201, body: { stages: ['claude'] } });
+    expect(response.body).not.toHaveProperty('telegramNotice');
+    expect(await board.launchSeen()).toMatchObject({ stateDir: '', args: '', declined: '' });
+    await board.server.api('POST', '/api/telegram', { enabled: true });
+    sessionOnCard(board, []);
+    await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    expect(telegramBotOfSession(board.server.seed, sessionId)).not.toBeNull();
+  });
+
+  it('resumes a session without its bot while Telegram is off and frees the bot', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--model', 'opus', '--channels', telegramChannel]);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    await board.server.api('POST', '/api/telegram', { enabled: false });
+    expect(telegramBotOfSession(board.server.seed, sessionId)?.username).toBe('trk_00000001_bot');
+    await board.server.api('POST', `/api/cards/${String(board.cardId)}/sessions`, {
+      resume: sessionId,
+    });
+    const { stateDir, args } = await board.launchSeen();
+    expect(stateDir).toBe('');
+    expect(args).toBe(`--resume ${sessionId} --model opus`);
+    expect(telegramBotOfSession(board.server.seed, sessionId)).toBeNull();
+    expect(telegramDeclined(board.server.seed, sessionId)).toBe(false);
+  });
+
   it('gives no bot and says nothing while the account is signed out', async () => {
     const board = await boardWithBots({ signedIn: false });
     const response = await startNewSession(board);
@@ -788,6 +820,19 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
       status: 409,
       body: { error: 'Sign in to Telegram on the Remote tab to give sessions bots' },
     });
+    expect(board.processes.terminated).toEqual([]);
+  });
+
+  it('refuses to connect or create a bot while Telegram is off and leaves the session running', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, [], claudePid);
+    await board.server.api('POST', '/api/telegram', { enabled: false });
+    const refusal = {
+      status: 409,
+      body: { error: 'Telegram is off; turn it on on the Remote tab to give sessions bots' },
+    };
+    expect(await board.server.api('POST', `${telegramPath}/connect`, {})).toEqual(refusal);
+    expect(await board.server.api('POST', `${telegramPath}/bots`, {})).toEqual(refusal);
     expect(board.processes.terminated).toEqual([]);
   });
 

@@ -3,17 +3,34 @@ import * as column from './columns.ts';
 import { SessionNotFound } from './errors.ts';
 
 const defaultInstructionsKey = 'telegram_reply_instructions';
+const botsEnabledKey = 'telegram_bots_enabled';
 const contextInstructionsLimit = 2000;
 
+function storedSetting(db: DatabaseSync, key: string): string | null {
+  const row = db.prepare('SELECT value FROM setting WHERE key = ?').get(key);
+  return row === undefined ? null : column.text(row, 'value');
+}
+
+function storeSetting(db: DatabaseSync, key: string, value: string): void {
+  db.prepare(
+    'INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
+  ).run(key, value);
+}
+
+export function telegramBotsEnabled(db: DatabaseSync): boolean {
+  return storedSetting(db, botsEnabledKey) !== '0';
+}
+
+export function setTelegramBotsEnabled(db: DatabaseSync, enabled: boolean): void {
+  storeSetting(db, botsEnabledKey, enabled ? '1' : '0');
+}
+
 export function defaultTelegramInstructions(db: DatabaseSync): string {
-  const row = db.prepare('SELECT value FROM setting WHERE key = ?').get(defaultInstructionsKey);
-  return row === undefined ? '' : column.text(row, 'value');
+  return storedSetting(db, defaultInstructionsKey) ?? '';
 }
 
 export function setDefaultTelegramInstructions(db: DatabaseSync, instructions: string): void {
-  db.prepare(
-    'INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-  ).run(defaultInstructionsKey, instructions);
+  storeSetting(db, defaultInstructionsKey, instructions);
 }
 
 export function sessionTelegramInstructions(db: DatabaseSync, sessionId: string): string | null {

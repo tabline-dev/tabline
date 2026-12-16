@@ -9,7 +9,9 @@ import {
   sessionTelegramInstructions,
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
+  setTelegramBotsEnabled,
   setTelegramDeclined,
+  telegramBotsEnabled,
   telegramDeclined,
   telegramInstructionsChangedSinceStart,
   telegramInstructionsForContext,
@@ -31,6 +33,17 @@ function withSession(): DatabaseSync {
   });
   return db;
 }
+
+describe('the switch for Telegram bots', () => {
+  it('is on until it is switched off, and back on again', () => {
+    const db = tempDatabase();
+    expect(telegramBotsEnabled(db)).toBe(true);
+    setTelegramBotsEnabled(db, false);
+    expect(telegramBotsEnabled(db)).toBe(false);
+    setTelegramBotsEnabled(db, true);
+    expect(telegramBotsEnabled(db)).toBe(true);
+  });
+});
 
 describe('Telegram reply instructions', () => {
   it('has empty default instructions until they are saved', () => {

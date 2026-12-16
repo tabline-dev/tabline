@@ -18,6 +18,7 @@ import {
   connectTelegram,
   disconnectTelegram,
   hasTelegramChannelAtLaunch,
+  requireBotsSwitchedOn,
   restartWithNewTelegramInstructions,
   sessionLaunchFacts,
   type TelegramBotChoiceRequest,
@@ -79,6 +80,7 @@ function sessionBots(context: RouteContext, sessionId: string): RouteResult {
 
 async function createSessionBot(context: RouteContext, sessionId: string): Promise<RouteResult> {
   getSession(context.db, sessionId);
+  requireBotsSwitchedOn(context);
   const bot = await context.bots.createSpare().catch((error: unknown) => {
     if (error instanceof BotFatherBusy) {
       throw new HttpError(409, botFatherBusyRefusal(error.retryAfterSeconds), 'bot-father-busy');

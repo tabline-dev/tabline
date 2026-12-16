@@ -19,7 +19,7 @@ export function ConnectRelayBlock({
   const { error, pending, perform } = useAction();
   const incomplete = address.trim() === '' || secret.trim() === '';
   return (
-    <RemoteBlock title="Connect to a running relay">
+    <RemoteBlock title="Connect to a running relay" block="server">
       <form
         className="server-form remote-relay-form"
         aria-label="Connect to a relay"

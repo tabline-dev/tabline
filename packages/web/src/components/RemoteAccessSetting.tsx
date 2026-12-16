@@ -9,8 +9,9 @@ import {
   withServerHealth,
 } from '../workbench/remote-status.ts';
 import { Row } from './Page.tsx';
+import type { PageBlockName } from './PageBlocks.tsx';
 import { PanelPage } from './PanelPage.tsx';
-import { RelayServerSetting, type ServerSummary } from './RelayServerSetting.tsx';
+import { RelayServerSetting } from './RelayServerSetting.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import {
   type HealthReport,
@@ -81,7 +82,7 @@ export function RemoteAccessSetting({
   onRelayChange,
   onHealth,
 }: RemoteAccessSettingProps) {
-  const { error, pending, perform } = useAction();
+  const { error, perform } = useAction();
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const local = status?.viewer === 'local';
   const [serverHealth, setServerHealth] = useState<RemoteHealth>(checkingHealth);
@@ -112,65 +113,56 @@ export function RemoteAccessSetting({
       onStatus(await setRemoteEnabled(enabled));
     });
   };
-  const overview = (server: ServerSummary) => {
-    const { relayUrl } = status;
-    if (!status.configured || relayUrl === null) return <ServerChoice onSetUp={server.open} />;
-    return (
-      <>
-        <RemoteBlock title="Connection" accented>
-          <Row
-            label="Remote access"
-            hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
-          >
-            <Switch
-              label="Remote access"
-              labelShown={false}
-              checked={status.enabled}
-              onChange={switchTo}
-            />
-          </Row>
-          {error !== null && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          {status.enabled && (
-            <Row
-              label="Board address"
-              hint={
-                <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
-                  {relayUrl}
-                </a>
-              }
-            >
-              <CopyButton text={relayUrl} />
-            </Row>
-          )}
-        </RemoteBlock>
-        <RemoteBlock title="Server">
-          <Row label={server.health.word} hint={server.health.fact}>
-            <button type="button" disabled={pending} onClick={server.open}>
-              Server settings
-            </button>
-          </Row>
-        </RemoteBlock>
-      </>
-    );
-  };
+  const relayUrl = status.configured ? status.relayUrl : null;
+  const devicesShown = status.enabled || (deviceCount ?? 0) > 0;
+  const blocks: readonly PageBlockName[] =
+    relayUrl === null
+      ? []
+      : ['connection', 'server', ...(devicesShown ? ['devices' as const] : [])];
   return (
     <PanelPage
       header={header}
+      blocks={blocks}
       panel={
-        status.configured &&
-        status.relayUrl !== null && (
-          <RemoteDevices addable={status.enabled} onCount={setDeviceCount} />
-        )
+        relayUrl !== null && <RemoteDevices addable={status.enabled} onCount={setDeviceCount} />
       }
     >
       <RemoteBlocks>
+        {relayUrl !== null && (
+          <RemoteBlock title="Connection" block="connection" accented>
+            <Row
+              label="Remote access"
+              hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
+            >
+              <Switch
+                label="Remote access"
+                labelShown={false}
+                checked={status.enabled}
+                onChange={switchTo}
+              />
+            </Row>
+            {error !== null && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            {status.enabled && (
+              <Row
+                label="Board address"
+                hint={
+                  <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
+                    {relayUrl}
+                  </a>
+                }
+              >
+                <CopyButton text={relayUrl} />
+              </Row>
+            )}
+          </RemoteBlock>
+        )}
         <RelayServerSetting
           remote={status}
-          overview={overview}
+          choice={(setUp) => <ServerChoice onSetUp={setUp} />}
           onStatus={onStatus}
           onChange={onRelayChange}
           onHealth={setServerHealth}

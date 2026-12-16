@@ -22,6 +22,7 @@ import {
   setTelegramDeclined,
   type TelegramBot,
   telegramBotOfSession,
+  telegramBotsEnabled,
   telegramBotWithUsername,
   telegramDeclined,
   tmuxSocketsInUse,
@@ -187,7 +188,8 @@ async function telegramOfResume(
   session: Session,
   cardId: number | null,
 ): Promise<TelegramOfResume> {
-  const storedArgs = session.claudeArgs ?? [];
+  if (!telegramBotsEnabled(context.db)) releaseBotOf(context, session.id);
+  const storedArgs = getSession(context.db, session.id).claudeArgs ?? [];
   const stateDir = context.bots.stateDirOfSession(session.id);
   const channelAtLaunch = hasTelegramChannelAtLaunch(context, session.id, storedArgs);
   if (stateDir !== null) {
@@ -294,10 +296,14 @@ export function saveSessionClaudeArgs(
   );
 }
 
+function releaseBotOf(context: RouteContext, sessionId: string): void {
+  const bot = telegramBotOfSession(context.db, sessionId);
+  if (bot !== null) releaseSessionBot(context.db, sessionId, bot.telegramBotId);
+}
+
 function applyBotWish(context: RouteContext, sessionId: string, wantsBot: boolean): void {
   requireLaunchCommand(context, sessionId);
-  const bot = wantsBot ? null : telegramBotOfSession(context.db, sessionId);
-  if (bot !== null) releaseSessionBot(context.db, sessionId, bot.telegramBotId);
+  if (!wantsBot) releaseBotOf(context, sessionId);
   setTelegramDeclined(context.db, sessionId, !wantsBot);
 }
 
@@ -442,8 +448,18 @@ async function stopOriginals(context: RouteContext, originals: readonly number[]
 }
 
 const signedOutRefusal = 'Sign in to Telegram on the Remote tab to give sessions bots';
+const switchedOffRefusal = 'Telegram is off; turn it on on the Remote tab to give sessions bots';
 const unreadableArgsRefusal =
   'The board cannot tell how this session was started, so it cannot restart it with a bot';
+
+export function requireBotsSwitchedOn(context: RouteContext): void {
+  if (!telegramBotsEnabled(context.db)) throw new HttpError(409, switchedOffRefusal);
+}
+
+function requireBotsReady(context: RouteContext): void {
+  requireBotsSwitchedOn(context);
+  if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
+}
 
 export interface LaunchFacts {
   readonly session: Session;
@@ -494,7 +510,7 @@ export function connectTelegram(context: RouteContext, sessionId: string): Promi
     if (hasTelegramChannelAtLaunch(context, session.id, claudeArgs)) {
       throw new HttpError(409, 'The session uses your own Telegram bot');
     }
-    if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
+    requireBotsReady(context);
     requireLaunchCommand(context, session.id);
     await stopOriginals(context, originalsOf(found));
     setTelegramDeclined(context.db, session.id, false);
@@ -575,7 +591,7 @@ export function chooseTelegramBot(
     if (!alreadyBound) refuseUnlessHeldAsSeen(context, chosen, choice);
     const { session, claudeArgs } = launchFactsOf(context, found);
     if (claudeArgs === null) throw new HttpError(409, unreadableArgsRefusal);
-    if (!context.bots.isReady()) throw new HttpError(409, signedOutRefusal);
+    requireBotsReady(context);
     requireLaunchCommand(context, session.id);
     await stopOriginals(context, originalsOf(found));
     if (!alreadyBound) {

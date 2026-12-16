@@ -529,7 +529,7 @@ describe('TerminalPane', () => {
   });
 
   describe('with the Telegram bot checkbox', () => {
-    const ready = { state: 'signed-in', prerequisites: { plugin: true, bun: true } };
+    const ready = { state: 'signed-in', enabled: true, prerequisites: { plugin: true, bun: true } };
     const withTelegram = (telegram: object, status: object = ready) => {
       getSessionTelegram.mockResolvedValue({
         bot: null,
@@ -577,6 +577,13 @@ describe('TerminalPane', () => {
       const box = await checkbox();
       expect([box.checked, box.disabled]).toEqual([false, true]);
       expect(box.closest('label')?.title).toContain('Sign in to Telegram');
+    });
+
+    it('is off for a session that still has its bot while Telegram is off', async () => {
+      withTelegram({ bot: { username: 'trk_1_bot' } }, { ...ready, enabled: false });
+      const box = await checkbox();
+      expect([box.checked, box.disabled]).toEqual([false, true]);
+      expect(box.closest('label')?.title).toBe('Telegram is off on the Remote tab.');
     });
   });
 

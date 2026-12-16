@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId } from 'react';
 import type { RemoteHealth, SetupStep } from '../workbench/remote-status.ts';
 import type { RemoteCategory } from '../workbench/view.ts';
 import { LineIcon } from './LineIcon.tsx';
+import { type PageBlockName, useBlockHidden } from './PageBlocks.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
@@ -64,16 +65,18 @@ const stepStateWords = { done: 'done', current: 'to do now', later: 'later' } as
 
 export interface RemoteBlockProps {
   readonly title: string;
+  readonly block?: PageBlockName;
   readonly accented?: boolean;
   readonly children?: ReactNode;
 }
 
-export function RemoteBlock({ title, accented = false, children }: RemoteBlockProps) {
+export function RemoteBlock({ title, block, accented = false, children }: RemoteBlockProps) {
   const titleId = useId();
   return (
     <section
       className={accented ? 'remote-block remote-block-accented' : 'remote-block'}
       aria-labelledby={titleId}
+      hidden={useBlockHidden(block)}
     >
       <header className="remote-block-head">
         <h3 id={titleId} className="remote-block-title">
@@ -94,14 +97,18 @@ export function SetupChecklist<Id extends string>({
   labels,
   detailOf,
   title = 'To get it working',
+  block,
+  children,
 }: {
   readonly steps: readonly SetupStep<Id>[];
   readonly title?: string;
   readonly labels: Readonly<Record<Id, string>>;
   readonly detailOf: (step: SetupStep<Id>) => ReactNode;
+  readonly block: PageBlockName;
+  readonly children?: ReactNode;
 }) {
   return (
-    <RemoteBlock title={title}>
+    <RemoteBlock title={title} block={block}>
       <ol className="remote-steps">
         {steps.map((step, index) => {
           const detail = detailOf(step);
@@ -128,6 +135,7 @@ export function SetupChecklist<Id extends string>({
           );
         })}
       </ol>
+      {children}
     </RemoteBlock>
   );
 }

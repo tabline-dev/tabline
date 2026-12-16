@@ -10,9 +10,13 @@ It stores the account's session in `~/.tracker/telegram/account.session` (under 
 
 Signing in to Telegram, its code, password and Start over, and Disconnect also work only on the board's own machine. A paired device sees the account and its state read-only, without the phone number, and the line "Sign in or disconnect Telegram on the board's own machine".
 
+## Switching Telegram off
+
+The Telegram switch in the Telegram account block turns the bots off without signing out. While it is off, new and resumed sessions start without a bot, and a resumed session gives its bot back to the board. A session that is already running keeps its bot until it restarts, because Claude Code reads its channels only at launch. Turn the switch on again and the next session you start or resume gets a bot as before. A session that uses your own bot is not affected. The switch works only on the board's own machine.
+
 ## A bot for every session
 
-While the account is signed in and both are installed, every session the board starts with New session, and every session you move into the board from outside, gets its own bot. New session has a Telegram bot checkbox, checked each time you open the form; clear it to start the session without a bot, and it then gets none on a later Resume until you press Connect bot. The board starts Claude Code with `--channels plugin:telegram@claude-plugins-official` and points the plugin at the bot's folder, `telegram/bots/<bot id>/` under the tracker home, which holds the bot's token and lets only your Telegram account write to it, so there is no pairing step.
+While the account is signed in, the Telegram switch is on and both are installed, every session the board starts with New session, and every session you move into the board from outside, gets its own bot. New session has a Telegram bot checkbox, checked each time you open the form; clear it to start the session without a bot, and it then gets none on a later Resume until you press Connect bot. The board starts Claude Code with `--channels plugin:telegram@claude-plugins-official` and points the plugin at the bot's folder, `telegram/bots/<bot id>/` under the tracker home, which holds the bot's token and lets only your Telegram account write to it, so there is no pairing step.
 
 The Telegram bot checkbox next to Resume shows whether the session comes back with a bot. Clear it to resume without one: the session's bot becomes free for other sessions, and later resumes leave the checkbox clear until you tick it again. The checkbox does not show for a session that uses your own bot or on a device with limited access.
 

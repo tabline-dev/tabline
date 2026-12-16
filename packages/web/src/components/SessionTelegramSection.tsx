@@ -1,4 +1,4 @@
-import type { SessionTelegram, TelegramState } from '@tracker/core/types';
+import type { SessionTelegram, TelegramStatus } from '@tracker/core/types';
 import { useEffect, useId, useState } from 'react';
 import {
   disconnectSessionTelegram,
@@ -21,11 +21,22 @@ export interface SessionTelegramSectionProps {
   readonly sessionId: string;
 }
 
-function SignInForBots() {
+type BotsOffer = 'ready' | 'signed-out' | 'switched-off';
+
+function offerOf(status: TelegramStatus): BotsOffer {
+  if (status.state !== 'signed-in') return 'signed-out';
+  return status.enabled ? 'ready' : 'switched-off';
+}
+
+function BotsNotReady({ offer }: { readonly offer: Exclude<BotsOffer, 'ready'> }) {
+  const remoteTab = <a href={remoteHashOf('telegram')}>Remote tab</a>;
   return (
     <p className="session-settings-hint">
-      Sign in to Telegram on the <a href={remoteHashOf('telegram')}>Remote tab</a> to give sessions
-      bots
+      {offer === 'signed-out' ? (
+        <>Sign in to Telegram on the {remoteTab} to give sessions bots</>
+      ) : (
+        <>Telegram is off. Turn it on on the {remoteTab} to give sessions bots</>
+      )}
     </p>
   );
 }
@@ -146,7 +157,7 @@ function SessionInstructions({
 }
 
 export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProps) {
-  const [accountState, setAccountState] = useState<TelegramState | null>(null);
+  const [offer, setOffer] = useState<BotsOffer | null>(null);
   const [loaded, setLoaded] = useState<{
     readonly sessionId: string;
     readonly telegram: SessionTelegram;
@@ -164,7 +175,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     Promise.all([getTelegramStatus(), getSessionTelegram(sessionId)])
       .then(([status, sessionTelegram]) => {
         if (!current) return;
-        setAccountState(status.state);
+        setOffer(offerOf(status));
         setLoaded({ sessionId, telegram: sessionTelegram });
       })
       .catch((error: unknown) => {
@@ -183,8 +194,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
       </SessionSettingsSection>
     );
   }
-  if (accountState === null || telegram === null) return null;
-  const signedIn = accountState === 'signed-in';
+  if (offer === null || telegram === null) return null;
   const showSwitchedBot = () => {
     setChoosingBot(false);
     restart.perform(async () => {
@@ -211,7 +221,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     return (
       <SessionSettingsSection title="Telegram">
         <p className="session-settings-hint">{ownBotLine}</p>
-        {signedIn ? (
+        {offer === 'ready' ? (
           <div className="session-bot-actions">
             <button
               type="button"
@@ -225,17 +235,17 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
             </button>
           </div>
         ) : (
-          <SignInForBots />
+          <BotsNotReady offer={offer} />
         )}
         {picker}
         {restartError}
       </SessionSettingsSection>
     );
   }
-  if (!signedIn && telegram.bot === null) {
+  if (offer !== 'ready' && telegram.bot === null) {
     return (
       <SessionSettingsSection title="Telegram">
-        <SignInForBots />
+        <BotsNotReady offer={offer} />
       </SessionSettingsSection>
     );
   }
@@ -248,10 +258,10 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
     });
   };
   const offersButton = bot !== null || telegram.connectable;
-  const offersChoice = signedIn && offersButton;
+  const offersChoice = offer === 'ready' && offersButton;
   return (
     <SessionSettingsSection title="Telegram">
-      {!signedIn && <SignInForBots />}
+      {offer !== 'ready' && <BotsNotReady offer={offer} />}
       <SessionRow
         label={
           bot === null ? (
@@ -321,7 +331,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
       )}
       {picker}
       {restartError}
-      {signedIn && (
+      {offer === 'ready' && (
         <SessionInstructions
           key={sessionId}
           sessionId={sessionId}

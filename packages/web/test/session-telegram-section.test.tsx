@@ -18,10 +18,11 @@ vi.mock('../src/api/client.ts', () => client);
 
 const { SessionTelegramSection } = await import('../src/components/SessionTelegramSection.tsx');
 
-function accountIs(state: TelegramState): void {
+function accountIs(state: TelegramState, enabled = true): void {
   client.getTelegramStatus.mockResolvedValue({
     state,
     account: null,
+    enabled,
     prerequisites: { plugin: true, bun: true },
     viewer: 'local',
   });
@@ -92,6 +93,19 @@ describe('SessionTelegramSection', () => {
     expect(screen.queryByRole('button', { name: 'Connect bot' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Choose bot' }));
     expect(screen.getByRole('dialog', { name: 'Choose a bot' })).toBeDefined();
+  });
+
+  it('says Telegram is off and offers only to disconnect the bot a session still has', async () => {
+    accountIs('signed-in', false);
+    sessionHas({ bot: { username: 'trk_1_bot' }, connectable: false });
+    render(<SessionTelegramSection sessionId="s1" />);
+    const hint = within(await section()).getByText(/^Telegram is off/);
+    expect(hint.textContent).toBe(
+      'Telegram is off. Turn it on on the Remote tab to give sessions bots',
+    );
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Disconnect bot',
+    ]);
   });
 
   it('says a session uses its own bot and asks to sign in while the account is signed out', async () => {

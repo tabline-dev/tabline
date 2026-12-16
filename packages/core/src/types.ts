@@ -604,6 +604,7 @@ export interface TelegramSessionBot {
 
 export interface TelegramStatus {
   readonly state: TelegramState;
+  readonly enabled: boolean;
   readonly account: TelegramAccountSummary | null;
   readonly prerequisites: TelegramPrerequisites;
   readonly viewer: Viewer;

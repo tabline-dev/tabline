@@ -89,6 +89,7 @@ function job(kind: RelayJob['kind'], state: RelayJob['state'], error: string | n
 
 const signedOut: TelegramStatus = {
   state: 'signed-out',
+  enabled: true,
   account: null,
   prerequisites: { plugin: true, bun: true },
   viewer: 'local',
@@ -307,6 +308,21 @@ describe('the Telegram status', () => {
       word: 'Not set up',
       fact: 'Not signed in to Telegram',
     });
+  });
+
+  it('is off while switched off, and counts the sessions that keep their bots until a restart', () => {
+    const off: TelegramStatus = { ...signedIn, enabled: false };
+    expect(telegramHealthOf(off)).toEqual({
+      tone: 'off',
+      word: 'Off',
+      fact: 'Switched off · sessions start without bots',
+    });
+    expect(telegramHealthOf({ ...off, sessionBots: [bot('idle', 1)] }).fact).toBe(
+      'Switched off · 1 session keeps its bot until it restarts',
+    );
+    expect(telegramHealthOf({ ...off, sessionBots: [bot('idle', 1), bot('idle', 2)] }).fact).toBe(
+      'Switched off · 2 sessions keep their bots until they restart',
+    );
   });
 
   it('is signing in while Telegram waits for the code or the password', () => {

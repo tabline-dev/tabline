@@ -200,6 +200,18 @@ export function sessionBotStateOf(bot: TelegramSessionBot): SessionBotState {
   return 'running';
 }
 
+function telegramOff(running: number): RemoteHealth {
+  const left =
+    running === 0
+      ? 'sessions start without bots'
+      : counted(
+          running,
+          'session keeps its bot until it restarts',
+          'sessions keep their bots until they restart',
+        );
+  return { tone: 'off', word: 'Off', fact: `Switched off · ${left}` };
+}
+
 export function telegramHealthOf(
   status: TelegramStatus | null,
   loadError: string | null = null,
@@ -227,11 +239,12 @@ export function telegramHealthOf(
         status.account === null
           ? 'Signed in'
           : `Signed in as ${telegramAccountName(status.account)}`;
-      const missing = missingPrerequisites(status);
-      if (missing !== null) return problem(`${account} · ${missing}`);
       const running = status.sessionBots.filter(
         (bot) => sessionBotStateOf(bot) === 'running',
       ).length;
+      if (!status.enabled) return telegramOff(running);
+      const missing = missingPrerequisites(status);
+      if (missing !== null) return problem(`${account} · ${missing}`);
       const bots =
         running === 0
           ? 'no session bot running'

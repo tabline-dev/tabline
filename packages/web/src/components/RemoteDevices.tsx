@@ -233,6 +233,7 @@ export function RemoteDevices({
   if (!addable && (count ?? 0) === 0) return null;
   return (
     <PagePanel
+      block="devices"
       title="Devices"
       tools={
         addable && (

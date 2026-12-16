@@ -4,6 +4,7 @@ import { getTelegramStatus } from '../api/client.ts';
 
 export function botsUnavailableReasonOf(status: TelegramStatus): string | null {
   if (status.state !== 'signed-in') return 'Sign in to Telegram on the Remote tab first.';
+  if (!status.enabled) return 'Telegram is off on the Remote tab.';
   const { plugin, bun } = status.prerequisites;
   if (!plugin) return 'The Telegram plugin for Claude Code is not installed.';
   return bun ? null : 'Bun, which the Telegram plugin runs on, is not installed.';

@@ -9,6 +9,7 @@ import type {
   TelegramStatus,
 } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emulateScreenWidth } from './screen-width.ts';
 import { expectSidePanelLook } from './side-panel-look.ts';
 
 const {
@@ -224,11 +225,12 @@ describe('the Remote access category', () => {
     const toggle = await screen.findByRole('switch', { name: 'Remote access' });
     expect(screen.getByText('Turn it on to open this board from your phone.')).toBeDefined();
     const page = screen.getByRole('region', { name: 'Remote access' });
+    await within(page).findByRole('button', { name: 'Connect to it' });
     expect(
       within(page)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['Server settings']);
+    ).toEqual(['Set up over SSH', 'Connect to it']);
     await userEvent.click(toggle);
     expect(setRemoteEnabled).toHaveBeenCalledWith(true);
     expect(await screen.findByText('Connecting…')).toBeDefined();
@@ -659,6 +661,7 @@ describe('the devices under Remote access', () => {
 describe('RemoteView', () => {
   const signedOut: TelegramStatus = {
     state: 'signed-out',
+    enabled: true,
     account: null,
     prerequisites: { plugin: true, bun: true },
     viewer: 'local',
@@ -769,10 +772,83 @@ describe('RemoteView', () => {
     render(<RemoteTab />);
     const connection = await screen.findByRole('region', { name: 'Connection' });
     expect(connection.classList.contains('remote-block-accented')).toBe(true);
-    expect(within(connection).queryByRole('button', { name: 'Server settings' })).toBeNull();
-    const server = screen.getByRole('region', { name: 'Server' });
+    expect(within(connection).queryByRole('button', { name: 'Connect to it' })).toBeNull();
+    const server = await screen.findByRole('region', { name: 'Server' });
     expect(server.classList.contains('remote-block-accented')).toBe(false);
-    expect(within(server).getByRole('button', { name: 'Server settings' })).toBeDefined();
+    expect(within(server).getByRole('button', { name: 'Connect to it' })).toBeDefined();
+  });
+
+  it('sets the accented blocks apart by size, not by the accent colour', () => {
+    const rules = [...stylesheet.matchAll(/([^{}]*remote-block-accented[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, , body] of rules) expect(body).not.toContain('--accent');
+    expect(stylesheet).toMatch(/\.remote-block-accented \.row-label \{[^}]*font-size: 1\.25rem/);
+  });
+
+  describe('on a phone', () => {
+    beforeEach(() => {
+      emulateScreenWidth(390);
+    });
+
+    afterEach(() => {
+      emulateScreenWidth(1200);
+    });
+
+    const shownBlocks = (page: HTMLElement) =>
+      within(page)
+        .getAllByRole('region')
+        .map((block) => block.getAttribute('aria-labelledby'))
+        .map((id) => document.getElementById(id ?? '')?.textContent);
+    const optionsOf = (page: HTMLElement) =>
+      within(within(page).getByRole('group', { name: 'Shown block' }))
+        .getAllByRole('button')
+        .map((option) => option.getAttribute('aria-label'));
+
+    it('shows one block of Remote access at a time, chosen by icons', async () => {
+      getRemoteStatus.mockResolvedValue(connected);
+      listDevices.mockResolvedValue([phone]);
+      render(<RemoteTab />);
+      const page = screen.getByRole('region', { name: 'Remote access' });
+      await within(page).findByRole('region', { name: 'Connection' });
+      expect(optionsOf(page)).toEqual(['Connection', 'Server', 'Devices']);
+      expect(shownBlocks(page)).toEqual(['Connection']);
+      await userEvent.click(within(page).getByRole('button', { name: 'Server' }));
+      expect(shownBlocks(page)).toEqual(['Server']);
+      await userEvent.click(within(page).getByRole('button', { name: 'Devices' }));
+      expect(shownBlocks(page)).toEqual(['Devices']);
+      expect(
+        within(page).getByRole('button', { name: 'Devices' }).getAttribute('aria-pressed'),
+      ).toBe('true');
+    });
+
+    it('shows one block of Telegram at a time', async () => {
+      getRemoteStatus.mockResolvedValue(connected);
+      getTelegramStatus.mockResolvedValue({
+        ...signedOut,
+        state: 'signed-in',
+        account: { userId: '1', username: 'ada', phone: null },
+      });
+      render(<RemoteTab />);
+      await userEvent.click(category('Telegram'));
+      const page = screen.getByRole('region', { name: 'Telegram' });
+      await within(page).findByRole('region', { name: 'Telegram account' });
+      expect(optionsOf(page)).toEqual([
+        'Telegram account',
+        'Session bots',
+        'Reply instructions',
+        'Bot profile',
+      ]);
+      expect(shownBlocks(page)).toEqual(['Telegram account']);
+      await userEvent.click(within(page).getByRole('button', { name: 'Session bots' }));
+      expect(shownBlocks(page)).toEqual(['Session bots']);
+    });
+
+    it('offers no icons while there is only the setup to show', async () => {
+      getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
+      render(<RemoteTab />);
+      await screen.findByRole('region', { name: 'Open this board from your phone' });
+      expect(screen.queryByRole('group', { name: 'Shown block' })).toBeNull();
+    });
   });
 
   it('draws the blocks like the panes of a session: titled bars without icons or rounded frames', async () => {

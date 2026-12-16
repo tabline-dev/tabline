@@ -9,6 +9,7 @@ const telegram = vi.hoisted(() => ({
   sendTelegramCode: vi.fn(),
   sendTelegramPassword: vi.fn(),
   disconnectTelegram: vi.fn(),
+  setTelegramEnabled: vi.fn(),
   cancelTelegramSignIn: vi.fn(),
   getTelegramInstructions: vi.fn(),
   saveTelegramInstructions: vi.fn(),
@@ -34,6 +35,7 @@ function status(
 ): TelegramStatus {
   return {
     state,
+    enabled: true,
     account: state === 'signed-in' || state === 'session-expired' ? account : null,
     prerequisites: allInstalled,
     viewer: 'local',
@@ -201,6 +203,30 @@ describe('TelegramSetting', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
     expect(telegram.disconnectTelegram).toHaveBeenCalled();
     expect(await screen.findByLabelText('api_id')).toBeDefined();
+  });
+
+  it('switches the session bots off and on without signing out', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(status('signed-in'));
+    telegram.setTelegramEnabled.mockResolvedValue(status('signed-in', { enabled: false }));
+    render(<TelegramSetting />);
+    const account = await screen.findByRole('region', { name: 'Telegram account' });
+    const toggle = within(account).getByRole('switch', { name: 'Telegram' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(toggle);
+    expect(telegram.setTelegramEnabled).toHaveBeenCalledWith(false);
+    expect(await screen.findByText('Off')).toBeDefined();
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(within(account).getByText(/^Signed in as @ada/)).toBeDefined();
+    expect(telegram.disconnectTelegram).not.toHaveBeenCalled();
+  });
+
+  it('shows a paired device no switch', async () => {
+    telegram.getTelegramStatus.mockResolvedValue(
+      status('signed-in', { viewer: 'remote', enabled: false }),
+    );
+    render(<TelegramSetting />);
+    expect(await screen.findByText('Off')).toBeDefined();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   it('names an account without a username by its id', async () => {
