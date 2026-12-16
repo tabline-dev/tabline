@@ -831,6 +831,7 @@ describe('who may change a device permissions', () => {
     expect(fromFull.status).toBe(403);
     expect((await guest.call('GET', '/api/remote/devices')).status).toBe(403);
     expect((await guest.call('POST', '/api/remote/pairing', {})).status).toBe(403);
+    expect((await guest.call('POST', '/api/remote/connect', {})).status).toBe(403);
     expect((await guest.board.api('PUT', path, raise)).status).toBe(200);
     expect((await guest.call('GET', '/api/remote')).status).toBe(200);
   });

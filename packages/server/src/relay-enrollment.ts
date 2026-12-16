@@ -1,7 +1,25 @@
 import { generateKeyPairSync } from 'node:crypto';
-import { RelayEnrollmentFailed, type RemoteConfig } from '@tracker/core';
+import { InvalidRelayAddress, RelayEnrollmentFailed, type RemoteConfig } from '@tracker/core';
 
 const enrollPath = '/_relay/enroll';
+
+const loopbackHosts: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+export function relayOriginOf(typed: string): string {
+  let url: URL;
+  try {
+    url = new URL(typed.includes('://') ? typed : `https://${typed}`);
+  } catch {
+    throw new InvalidRelayAddress(
+      `Expected a relay URL such as https://tracker.example, got ${typed}`,
+    );
+  }
+  const local = url.protocol === 'http:' && loopbackHosts.has(url.hostname);
+  if (url.protocol !== 'https:' && !local) {
+    throw new InvalidRelayAddress(`The relay URL must start with https://, got ${typed}`);
+  }
+  return url.origin;
+}
 
 export interface Enrollment {
   readonly config: RemoteConfig;

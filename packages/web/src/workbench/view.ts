@@ -20,7 +20,7 @@ export function categoryFromHash<Category extends string>(
   return address.categories.find((category) => category === named) ?? null;
 }
 
-export const remoteCategories = ['access', 'server', 'telegram'] as const;
+export const remoteCategories = ['access', 'telegram'] as const;
 
 export type RemoteCategory = (typeof remoteCategories)[number];
 

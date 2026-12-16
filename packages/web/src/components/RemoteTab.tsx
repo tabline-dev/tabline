@@ -6,7 +6,6 @@ import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
   access: 'Remote access',
-  server: 'Your own server',
   telegram: 'Telegram',
 };
 
@@ -26,13 +25,6 @@ export const remoteCategoryIcons: Readonly<Record<RemoteCategory, ReactNode>> = 
       <rect x="3" y="3.5" width="10" height="7.5" rx="1.5" />
       <rect x="11" y="13" width="10" height="7.5" rx="1.5" />
       <path d="M8 11v4.5h3M16 13V8.5h-3" />
-    </TabIcon>
-  ),
-  server: (
-    <TabIcon>
-      <rect x="3.5" y="4" width="17" height="7" rx="1.5" />
-      <rect x="3.5" y="13" width="17" height="7" rx="1.5" />
-      <path d="M7 7.5h3M7 16.5h3M15.5 7.5h1.5M15.5 16.5h1.5" />
     </TabIcon>
   ),
   telegram: (

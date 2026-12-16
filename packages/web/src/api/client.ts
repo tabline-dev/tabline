@@ -1024,6 +1024,10 @@ export function setRemoteEnabled(enabled: boolean): Promise<RemoteView> {
   return request('POST', '/api/remote', { enabled }) as Promise<RemoteView>;
 }
 
+export function connectRelay(relayUrl: string, secret: string): Promise<RemoteView> {
+  return request('POST', '/api/remote/connect', { relayUrl, secret }) as Promise<RemoteView>;
+}
+
 export interface PairingProfile {
   readonly name: string;
   readonly permissions: DevicePermissions;

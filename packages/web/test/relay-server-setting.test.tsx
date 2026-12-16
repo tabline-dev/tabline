@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { RelayJob, RelayServerView, SshKeyList } from '@tracker/core/types';
+import type { RelayJob, RelayServerView, RemoteView, SshKeyList } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const client = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ const client = vi.hoisted(() => ({
   removeRelay: vi.fn(),
   getRelayJob: vi.fn(),
   cancelRelayJob: vi.fn(),
+  connectRelay: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => client);
@@ -73,8 +74,25 @@ function deployJob(states: readonly string[], extra: Partial<RelayJob> = {}): Re
   };
 }
 
-function renderSetting(onChange = vi.fn()) {
-  render(<RelayServerSetting onChange={onChange} />);
+const notConnected: RemoteView = {
+  configured: false,
+  enabled: false,
+  relayUrl: null,
+  tunnel: 'off',
+  lastError: null,
+  viewer: 'local',
+};
+
+const connectedRemote: RemoteView = {
+  ...notConnected,
+  configured: true,
+  enabled: true,
+  relayUrl: 'https://relay.example.com',
+  tunnel: 'connected',
+};
+
+function renderSetting(onChange = vi.fn(), remote = notConnected, onStatus = vi.fn()) {
+  render(<RelayServerSetting remote={remote} onStatus={onStatus} onChange={onChange} />);
   return onChange;
 }
 
@@ -200,7 +218,7 @@ describe('RelayServerSetting', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(relayJobPollMs);
     });
-    expect(await screen.findByText(/under Remote access to open the board/)).toBeDefined();
+    expect(await screen.findByText(/Add a device under Paired devices/)).toBeDefined();
     expect(onChange).toHaveBeenCalled();
   });
 
@@ -353,7 +371,7 @@ describe('RelayServerSetting', () => {
       'Deploy the relay, later',
     ]);
     expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
-    expect(screen.queryByRole('region', { name: 'Server' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'SSH connection' })).toBeNull();
     expect(screen.queryByText(/installs the relay over SSH/)).toBeNull();
   });
 
@@ -397,7 +415,7 @@ describe('RelayServerSetting', () => {
     ]);
   });
 
-  it('says the relay is on with its version and server, and keeps the form behind Edit', async () => {
+  it('says the relay is on with its version and server, and keeps the form behind Change', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,
       relayReachable: true,
@@ -407,10 +425,10 @@ describe('RelayServerSetting', () => {
     expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
     expect(screen.getByText('On')).toBeDefined();
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
-    const server = screen.getByRole('region', { name: 'Server' });
+    const server = screen.getByRole('region', { name: 'SSH connection' });
     expect(within(server).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
     expect(within(server).queryByRole('form', { name: 'Server settings' })).toBeNull();
-    const edit = within(server).getByRole('button', { name: 'Edit' });
+    const edit = within(server).getByRole('button', { name: 'Change' });
     expect(edit.closest('.remote-block-head')?.parentElement).toBe(server);
     await userEvent.click(edit);
     expect(within(server).getByRole('form', { name: 'Server settings' })).toBeDefined();
@@ -439,7 +457,14 @@ describe('RelayServerSetting', () => {
       deployedVersion: '0.0.9',
     });
     const onHealth = vi.fn();
-    render(<RelayServerSetting onChange={vi.fn()} onHealth={onHealth} />);
+    render(
+      <RelayServerSetting
+        remote={notConnected}
+        onStatus={vi.fn()}
+        onChange={vi.fn()}
+        onHealth={onHealth}
+      />,
+    );
     await screen.findByRole('button', { name: 'Update relay' });
     expect(onHealth).toHaveBeenLastCalledWith({
       tone: 'problem',
@@ -492,5 +517,95 @@ describe('RelayServerSetting', () => {
     const checklist = screen.getByRole('region', { name: 'To manage it here' });
     expect(within(checklist).getByRole('button', { name: 'Fetch host key' })).toBeDefined();
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
+  });
+
+  it('offers the Tabline server as planned and the own server as the one in use', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    renderSetting();
+    await screen.findByText('No server yet');
+    const planned = screen.getByRole<HTMLInputElement>('radio', { name: 'Tabline server' });
+    expect(planned.disabled).toBe(true);
+    expect(screen.getByText('Pro, planned')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Join the waitlist' }).getAttribute('href')).toBe(
+      '#profile',
+    );
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Your own server' }).checked).toBe(
+      true,
+    );
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('keeps the server of a connected board behind Edit', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: boardVersion,
+    });
+    renderSetting(vi.fn(), connectedRemote);
+    expect(await screen.findByText(`Relay ${boardVersion} running on 203.0.113.10`)).toBeDefined();
+    expect(screen.queryByRole('region', { name: 'SSH connection' })).toBeNull();
+    const edit = screen.getByRole('button', { name: 'Edit' });
+    expect(edit.getAttribute('aria-expanded')).toBe('false');
+    await userEvent.click(edit);
+    expect(screen.getByRole('region', { name: 'SSH connection' })).toBeDefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('region', { name: 'SSH connection' })).toBeNull();
+  });
+
+  it('does not call a connected board without SSH settings not set up', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    renderSetting(vi.fn(), connectedRemote);
+    expect(
+      await screen.findByText('This board uses the relay at https://relay.example.com'),
+    ).toBeDefined();
+    expect(screen.queryByText('No server yet')).toBeNull();
+  });
+
+  it('connects to a relay that already runs and forgets the typed secret', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    client.connectRelay.mockResolvedValue(connectedRemote);
+    const onStatus = vi.fn();
+    renderSetting(vi.fn(), notConnected, onStatus);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Enter its address' }));
+    const form = screen.getByRole('form', { name: 'Connect to a relay' });
+    const connect = within(form).getByRole('button', { name: 'Connect' });
+    expect(connect.hasAttribute('disabled')).toBe(true);
+    await user.type(within(form).getByLabelText('Relay address'), 'relay.example.com');
+    const secret = within(form).getByLabelText('Enrollment secret');
+    expect(secret.getAttribute('type')).toBe('password');
+    await user.type(secret, 'test-secret');
+    await user.click(connect);
+    expect(client.connectRelay).toHaveBeenCalledWith('relay.example.com', 'test-secret');
+    expect(onStatus).toHaveBeenCalledWith(connectedRemote);
+    expect(screen.queryByRole('form', { name: 'Connect to a relay' })).toBeNull();
+  });
+
+  it('shows why a relay refused the board and keeps the form open', async () => {
+    client.getRelayServer.mockResolvedValue(empty);
+    client.connectRelay.mockRejectedValue(new Error('The relay refused the enrollment secret'));
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Enter its address' }));
+    await user.type(screen.getByLabelText('Relay address'), 'relay.example.com');
+    await user.type(screen.getByLabelText('Enrollment secret'), 'wrong');
+    await user.click(screen.getByRole('button', { name: 'Connect' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The relay refused the enrollment secret',
+    );
+    expect(screen.getByRole('form', { name: 'Connect to a relay' })).toBeDefined();
+  });
+
+  it('warns that paired devices need a new link only when the board address changes', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    renderSetting(vi.fn(), connectedRemote);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    expect(screen.queryByText(/give each one a new link/)).toBeNull();
+    const domain = screen.getByLabelText('Domain');
+    await user.clear(domain);
+    await user.type(domain, 'new.example.com');
+    expect(screen.getByText(/give each one a new link/)).toBeDefined();
   });
 });

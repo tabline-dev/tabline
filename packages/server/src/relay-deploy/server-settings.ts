@@ -14,7 +14,7 @@ export interface StoredRelayServer extends RelayServerSettings {
 
 export class RelayServerSettingsInvalid extends Error {
   constructor(path: string) {
-    super(`${path} is not valid server settings; save them again in Remote → Your own server`);
+    super(`${path} is not valid server settings; save them again in Remote → Remote access`);
     this.name = new.target.name;
   }
 }

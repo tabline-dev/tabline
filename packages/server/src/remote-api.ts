@@ -3,6 +3,7 @@ import type { AccessView, PairingLink } from '@tracker/core/types';
 import { HttpError } from './http-json.ts';
 import { devicePermissionsOf, pairingNameOf } from './permission-fields.ts';
 import { permissionsOfReach } from './reach.ts';
+import { enrollBoard, relayOriginOf } from './relay-enrollment.ts';
 import { ok, type Route } from './routes.ts';
 
 const remoteRoute = /^\/api\/remote$/;
@@ -13,6 +14,16 @@ export function pairingUrl(relayUrl: string, code: string, again = false): strin
   const url = new URL('/pair', relayUrl);
   if (again) url.searchParams.set('again', '1');
   return `${url.href}#${code}`;
+}
+
+function requiredText(
+  body: Readonly<Record<string, unknown>>,
+  field: string,
+  missing: string,
+): string {
+  const value = body[field];
+  if (typeof value !== 'string' || value.trim() === '') throw new HttpError(400, missing);
+  return value.trim();
 }
 
 export const remoteRoutes: readonly Route[] = [
@@ -32,6 +43,18 @@ export const remoteRoutes: readonly Route[] = [
       const enabled = body['enabled'];
       if (typeof enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false');
       return ok({ ...remote.setEnabled(enabled), viewer });
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/remote\/connect$/,
+    changesData: false,
+    access: 'board-machine',
+    handle: async ({ remote, body, viewer }) => {
+      const relayUrl = relayOriginOf(requiredText(body, 'relayUrl', 'Enter the relay address'));
+      const secret = requiredText(body, 'secret', 'Enter the enrollment secret');
+      const { config } = await enrollBoard(relayUrl, secret);
+      return ok({ ...remote.connect(config), viewer });
     },
   },
   {

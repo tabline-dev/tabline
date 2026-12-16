@@ -16,6 +16,7 @@ import {
   sessionBotStateOf,
   telegramHealthOf,
   telegramSetupOf,
+  withServerHealth,
 } from '../src/workbench/remote-status.ts';
 
 const unset: RemoteView = {
@@ -436,5 +437,30 @@ describe('the state of a session bot', () => {
         sessionBotStateOf(bot(state, 1)),
       ),
     ).toEqual(['running', 'running', 'running', 'running', 'paused', 'stopped']);
+  });
+});
+
+describe('remote access together with its server', () => {
+  const on = { tone: 'on', word: 'On', fact: 'Reachable' } as const;
+  const off = { tone: 'off', word: 'Off', fact: 'Switched off' } as const;
+  const notSetUp = { tone: 'off', word: 'Not set up', fact: 'Only here' } as const;
+  const updateNeeded = { tone: 'problem', word: 'Update needed', fact: 'Relay 0.0.9' } as const;
+  const deploying = { tone: 'pending', word: 'Deploying…', fact: 'Step 2 of 8' } as const;
+
+  it('shows a relay that needs an update while the board is reachable', () => {
+    expect(withServerHealth(on, updateNeeded, true)).toBe(updateNeeded);
+  });
+
+  it('stays off while switched off, whatever the server needs', () => {
+    expect(withServerHealth(off, updateNeeded, true)).toBe(off);
+  });
+
+  it('follows the first deploy', () => {
+    expect(withServerHealth(notSetUp, deploying, false)).toBe(deploying);
+  });
+
+  it('does not wait for the server to load', () => {
+    expect(withServerHealth(on, checkingHealth, true)).toBe(on);
+    expect(withServerHealth(notSetUp, checkingHealth, false)).toBe(notSetUp);
   });
 });

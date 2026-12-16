@@ -89,6 +89,7 @@ export {
   DatabaseNewerThanThisTrk,
   DeviceNotFound,
   DoneStepNotPausable,
+  InvalidRelayAddress,
   InvalidSessionIcon,
   LastPlanList,
   LaunchProfileNameTaken,

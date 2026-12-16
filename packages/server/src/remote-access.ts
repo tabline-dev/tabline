@@ -11,6 +11,7 @@ import type { RemoteAdmission } from './remote-admission.ts';
 export interface RemoteAccess {
   readonly status: () => RemoteStatus;
   readonly setEnabled: (enabled: boolean) => RemoteStatus;
+  readonly connect: (config: RemoteConfig) => RemoteStatus;
   readonly stop: () => Promise<void>;
 }
 
@@ -95,6 +96,10 @@ export function createRemoteAccess(options: RemoteAccessOptions): RemoteAccess {
       const config = readRemoteConfig(options.home);
       if (config === null) throw new RemoteAccessNotSetUp();
       writeRemoteConfig(options.home, { ...config, enabled });
+      return status();
+    },
+    connect: (config) => {
+      writeRemoteConfig(options.home, config);
       return status();
     },
     stop: async () => {

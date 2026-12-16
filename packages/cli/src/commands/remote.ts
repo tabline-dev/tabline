@@ -19,8 +19,6 @@ const usage = {
 
 export const remoteUsage = Object.values(usage).join('\n');
 
-const loopbackHosts: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '[::1]']);
-
 export async function runRemoteCommand(args: readonly string[], io: Io): Promise<number> {
   const [subcommand, ...rest] = args;
   if (subcommand === 'connect') return connectToRelay(rest, io);
@@ -43,6 +41,7 @@ async function connectToRelay(args: readonly string[], io: Io): Promise<number> 
   if (typedUrl === undefined || extra.length > 0) {
     throw new UsageError(`Name the relay URL\nUsage: ${usage.connect}`);
   }
+  const { enrollBoard, relayOriginOf } = await import('@tracker/server/relay-enrollment');
   const relayUrl = relayOriginOf(typedUrl);
   const secretFile = values['secret-file'];
   const secret = (
@@ -51,27 +50,12 @@ async function connectToRelay(args: readonly string[], io: Io): Promise<number> 
       : readFileSync(secretFile, 'utf8')
   ).trim();
   if (secret === '') throw new UsageError('The enrollment secret is empty');
-  const { enrollBoard } = await import('@tracker/server/relay-enrollment');
   const { config, host } = await enrollBoard(relayUrl, secret);
   writeRemoteConfig(trackerHome(io.env), config);
   io.out(
     `Connected this board to ${relayUrl} as ${host}. trk board opens the tunnel while it runs`,
   );
   return 0;
-}
-
-function relayOriginOf(typed: string): string {
-  let url: URL;
-  try {
-    url = new URL(typed);
-  } catch {
-    throw new UsageError(`Expected a relay URL such as https://tracker.example, got ${typed}`);
-  }
-  const local = url.protocol === 'http:' && loopbackHosts.has(url.hostname);
-  if (url.protocol !== 'https:' && !local) {
-    throw new UsageError(`The relay URL must start with https://, got ${typed}`);
-  }
-  return url.origin;
 }
 
 function showRemoteStatus(io: Io): number {

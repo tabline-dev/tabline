@@ -120,4 +120,40 @@ describe('remote access settings of the board', () => {
       status: 400,
     });
   });
+
+  it('connects to a running relay by its address and secret and opens the tunnel', async () => {
+    const { relay, secret } = await enrolledRelay();
+    const board = await startTestServer();
+    expect(
+      await board.api('POST', '/api/remote/connect', { relayUrl: `${relay.url}/`, secret }),
+    ).toMatchObject({
+      status: 200,
+      body: { configured: true, enabled: true, relayUrl: relay.url },
+    });
+    await tunnelOf(board, 'connected');
+  });
+
+  it('keeps the current relay when another one refuses the secret', async () => {
+    const { relay, privateKey } = await enrolledRelay();
+    const home = tempHome();
+    configureRemote(home, relay.url, privateKey);
+    const before = readRemoteConfig(home);
+    const board = await startTestServer({ home });
+    expect(
+      await board.api('POST', '/api/remote/connect', { relayUrl: relay.url, secret: 'wrong' }),
+    ).toMatchObject({ status: 409, body: { error: 'The relay refused the enrollment secret' } });
+    expect(readRemoteConfig(home)).toEqual(before);
+  });
+
+  it.each([
+    [{ secret: 'x' }, 400, 'Enter the relay address'],
+    [{ relayUrl: 'relay.example', secret: ' ' }, 400, 'Enter the enrollment secret'],
+    [{ relayUrl: 'http://relay.example', secret: 'x' }, 409, /must start with https/],
+  ])('refuses to connect with %o', async (body, status, error) => {
+    const board = await startTestServer();
+    const answer = await board.api('POST', '/api/remote/connect', body);
+    expect(answer.status).toBe(status);
+    expect((answer.body as { error: string }).error).toMatch(error);
+    expect(readRemoteConfig(board.home)).toBeNull();
+  });
 });

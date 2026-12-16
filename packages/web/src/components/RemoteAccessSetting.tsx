@@ -6,10 +6,13 @@ import {
   type AccessStepId,
   accessHealthOf,
   accessSetupOf,
+  checkingHealth,
+  type RemoteHealth,
   type SetupStep,
+  withServerHealth,
 } from '../workbench/remote-status.ts';
-import { remoteHashOf } from '../workbench/view.ts';
 import { Row } from './Page.tsx';
+import { RelayServerSetting } from './RelayServerSetting.tsx';
 import { RemoteDevices } from './RemoteDevices.tsx';
 import {
   type HealthReport,
@@ -32,6 +35,7 @@ export interface RemoteAccessSettingProps {
   readonly status: RemoteView | null;
   readonly loadError?: string | null;
   readonly onStatus: (status: RemoteView) => void;
+  readonly onRelayChange: () => void;
   readonly onHealth?: HealthReport;
 }
 
@@ -63,19 +67,6 @@ function AccessStepDetail({
   readonly pending: boolean;
 }) {
   if (step.state !== 'current') return null;
-  if (step.id === 'relay') {
-    return (
-      <>
-        <a className="remote-link-button button-primary" href={remoteHashOf('server')}>
-          Deploy a relay to your server
-        </a>
-        <p className="muted">
-          Already run a relay? Run <code>trk remote connect https://your-relay</code> on this
-          machine.
-        </p>
-      </>
-    );
-  }
   if (step.id === 'connect' && !status.enabled) {
     return (
       <button type="button" className="button-primary" disabled={pending} onClick={connect}>
@@ -85,14 +76,9 @@ function AccessStepDetail({
   }
   if (step.id === 'connect' && status.lastError !== null) {
     return (
-      <>
-        <p className="muted">
-          The board keeps trying. Check that the relay runs and its domain answers.
-        </p>
-        <a className="remote-link-button" href={remoteHashOf('server')}>
-          Check your server
-        </a>
-      </>
+      <p className="muted">
+        The board keeps trying. Check that the relay runs and its domain answers.
+      </p>
     );
   }
   if (step.id === 'connect') return <p className="muted">The board is opening the tunnel.</p>;
@@ -103,12 +89,17 @@ export function RemoteAccessSetting({
   status,
   loadError = null,
   onStatus,
+  onRelayChange,
   onHealth,
 }: RemoteAccessSettingProps) {
   const { error, pending, perform } = useAction();
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const local = status?.viewer === 'local';
-  const health = accessHealthOf(status, local ? deviceCount : null, loadError);
+  const [serverHealth, setServerHealth] = useState<RemoteHealth>(checkingHealth);
+  const accessHealth = accessHealthOf(status, local ? deviceCount : null, loadError);
+  const health = local
+    ? withServerHealth(accessHealth, serverHealth, status.configured)
+    : accessHealth;
   useHealthReport(health, onHealth);
   const header = <RemoteTabHeader category="access" health={health} />;
   if (status === null) {
@@ -134,12 +125,18 @@ export function RemoteAccessSetting({
       onStatus(await setRemoteEnabled(enabled));
     });
   };
-  const steps = accessSetupOf(status, deviceCount);
+  const steps = status.configured ? accessSetupOf(status, deviceCount) : null;
   const connectionShown = status.configured && status.relayUrl !== null;
   return (
     <>
       {header}
       <RemoteBlocks>
+        <RelayServerSetting
+          remote={status}
+          onStatus={onStatus}
+          onChange={onRelayChange}
+          onHealth={setServerHealth}
+        />
         {steps !== null && (
           <SetupChecklist
             steps={steps}

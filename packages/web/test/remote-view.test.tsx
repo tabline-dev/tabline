@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ListedDevice, PairingLink, RemoteView, TelegramStatus } from '@tracker/core/types';
+import type {
+  ListedDevice,
+  PairingLink,
+  RelayServerView,
+  RemoteView,
+  TelegramStatus,
+} from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectSidePanelLook } from './side-panel-look.ts';
 
@@ -15,6 +21,8 @@ const {
   saveDevicePermissions,
   listSessions,
   getTelegramStatus,
+  getRelayServer,
+  listSshKeys,
 } = vi.hoisted(() => ({
   getRemoteStatus: vi.fn(),
   setRemoteEnabled: vi.fn(),
@@ -25,6 +33,8 @@ const {
   saveDevicePermissions: vi.fn(),
   listSessions: vi.fn(),
   getTelegramStatus: vi.fn(),
+  getRelayServer: vi.fn(),
+  listSshKeys: vi.fn(),
 }));
 
 vi.mock('../src/api/client.ts', () => ({
@@ -40,9 +50,26 @@ vi.mock('../src/api/client.ts', () => ({
   getTelegramStatus,
   getTelegramInstructions: () => new Promise(() => undefined),
   getBotProfile: () => new Promise(() => undefined),
-  getRelayServer: () => new Promise(() => undefined),
-  listSshKeys: () => new Promise(() => undefined),
+  getRelayServer,
+  listSshKeys,
 }));
+
+const noServer: RelayServerView = {
+  settings: null,
+  hostKey: null,
+  relayUrl: null,
+  relayReachable: false,
+  deployedVersion: null,
+  boardRelayVersion: '0.1.0+aaaaaaaaaaaa',
+  job: null,
+};
+
+beforeEach(() => {
+  getRelayServer.mockReset();
+  getRelayServer.mockResolvedValue(noServer);
+  listSshKeys.mockReset();
+  listSshKeys.mockResolvedValue({ keys: [], agent: true });
+});
 
 const stylesheet = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
 
@@ -115,13 +142,9 @@ describe('the Remote access category', () => {
     });
     render(<RemoteTab />);
     const checklist = await screen.findByRole('region', { name: 'To get it working' });
-    expect(within(checklist).getByText('trk remote connect https://your-relay')).toBeDefined();
-    expect(
-      within(checklist)
-        .getByRole('link', { name: 'Deploy a relay to your server' })
-        .getAttribute('href'),
-    ).toBe('#remote/server');
-    expect(screen.getByText('Not set up')).toBeDefined();
+    expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Enter its address' })).toBeDefined();
+    expect(screen.getAllByText('Not set up')).toHaveLength(2);
     expect(screen.getByText('This board opens only on this machine')).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
@@ -186,7 +209,7 @@ describe('the Remote access category', () => {
     expect(await screen.findByText('Problem')).toBeDefined();
     expect(screen.getByText('Could not reach the relay: connect ECONNREFUSED')).toBeDefined();
     const checklist = screen.getByRole('region', { name: 'To get it working' });
-    expect(within(checklist).getByRole('link', { name: 'Check your server' })).toBeDefined();
+    expect(within(checklist).getByText(/The board keeps trying/)).toBeDefined();
   });
 
   it('connects a board whose relay is set up but switched off from the current step', async () => {
@@ -250,9 +273,6 @@ describe('the Remote access category', () => {
     expect(
       await within(tree()).findByRole('treeitem', { name: 'Remote access, problem' }),
     ).toBeDefined();
-    expect(
-      await within(tree()).findByRole('treeitem', { name: 'Your own server, problem' }),
-    ).toBeDefined();
   });
 
   it('keeps remote access and its devices out of reach of a remote viewer', async () => {
@@ -262,23 +282,9 @@ describe('the Remote access category', () => {
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
     expect(listDevices).not.toHaveBeenCalled();
-    await userEvent.click(category('Your own server'));
-    const ownServer = screen.getByRole('region', { name: 'Your own server' });
-    expect(
-      within(ownServer).getByText("Set up the server on the board's own machine."),
-    ).toBeDefined();
-    expect(within(ownServer).queryByRole('textbox')).toBeNull();
-  });
-
-  it('offers the own server both before and after remote access is set up', async () => {
-    openCategory('server');
-    getRemoteStatus.mockResolvedValue({ ...connected, configured: false, relayUrl: null });
-    const { unmount } = render(<RemoteTab />);
-    expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
-    unmount();
-    getRemoteStatus.mockResolvedValue(connected);
-    render(<RemoteTab />);
-    expect(await screen.findByRole('region', { name: 'Your own server' })).toBeDefined();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(getRelayServer).not.toHaveBeenCalled();
   });
 });
 
@@ -620,7 +626,7 @@ describe('RemoteView', () => {
     expectSidePanelLook(screen.getByRole('navigation', { name: 'Remote' }), 'Remote');
   });
 
-  it('lists remote access, the own server and Telegram under the Remote title and shows Remote access first', async () => {
+  it('lists remote access and Telegram under the Remote title and shows Remote access first', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     render(<RemoteTab />);
     expect(screen.getByRole('heading', { level: 1, name: 'Remote' })).toBeDefined();
@@ -628,7 +634,7 @@ describe('RemoteView', () => {
       within(tree())
         .getAllByRole('treeitem')
         .map((item) => item.textContent),
-    ).toEqual(['Remote access', 'Your own server', 'Telegram']);
+    ).toEqual(['Remote access', 'Telegram']);
     expect(category('Remote access').getAttribute('aria-selected')).toBe('true');
     expect(sectionTitles()).toEqual(['Remote access']);
     const access = screen.getByRole('region', { name: 'Remote access' });
@@ -664,7 +670,7 @@ describe('RemoteView', () => {
     getRemoteStatus.mockResolvedValue(connected);
     listDevices.mockResolvedValue([phone]);
     render(<RemoteTab />);
-    for (const name of ['Remote access', 'Your own server', 'Telegram']) {
+    for (const name of ['Remote access', 'Telegram']) {
       await userEvent.click(category(name));
       const page = screen.getByRole('region', { name });
       expect(page.querySelector('.category-page-description')).toBeNull();
@@ -685,7 +691,7 @@ describe('RemoteView', () => {
     });
     render(<RemoteTab />);
     for (const [name, blockCount] of [
-      ['Remote access', 2],
+      ['Remote access', 3],
       ['Telegram', 4],
     ] as const) {
       await userEvent.click(category(name));
@@ -734,6 +740,14 @@ describe('RemoteView', () => {
     expect(window.history.length).toBe(historyLength);
   });
 
+  it('opens Remote access for an old link to the own server category', () => {
+    window.history.replaceState(null, '', '#remote/server');
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    expect(sectionTitles()).toEqual(['Remote access']);
+    expect(window.location.hash).toBe('#remote/access');
+  });
+
   it('opens the category the address names and follows a link to another one', () => {
     openCategory('telegram');
     getRemoteStatus.mockResolvedValue(connected);
@@ -741,10 +755,10 @@ describe('RemoteView', () => {
     expect(category('Telegram').getAttribute('aria-selected')).toBe('true');
     expect(sectionTitles()).toEqual(['Telegram']);
     act(() => {
-      window.history.replaceState(null, '', '#remote/server');
+      window.history.replaceState(null, '', '#remote/access');
       window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: window.location.href }));
     });
-    expect(sectionTitles()).toEqual(['Your own server']);
+    expect(sectionTitles()).toEqual(['Remote access']);
   });
 
   it('moves through the categories with the arrow keys, Home and End', async () => {
@@ -752,8 +766,9 @@ describe('RemoteView', () => {
     render(<RemoteTab />);
     category('Remote access').focus();
     await userEvent.keyboard('{ArrowDown}');
-    expect(document.activeElement).toBe(category('Your own server'));
-    expect(sectionTitles()).toEqual(['Your own server']);
+    expect(document.activeElement).toBe(category('Telegram'));
+    expect(sectionTitles()).toEqual(['Telegram']);
+    await userEvent.keyboard('{Home}');
     await userEvent.keyboard('{End}');
     expect(document.activeElement).toBe(category('Telegram'));
     await userEvent.keyboard('{Home}');
@@ -771,18 +786,14 @@ describe('RemoteView', () => {
       within(tree()).getByRole('treeitem', { name: 'Remote access, not set up' }),
     ).toBeDefined();
     expect(
-      within(tree()).getByRole('treeitem', { name: 'Your own server, checking…' }),
-    ).toBeDefined();
-    expect(
       within(tree())
         .getAllByRole('treeitem')
         .map((item) => item.querySelector('.category-status-dot')?.getAttribute('data-tone')),
-    ).toEqual(['off', 'pending', 'off']);
+    ).toEqual(['off', 'off']);
     expect(document.querySelector('.category-bar')).toBeNull();
   });
 
   it('marks working categories on and a failing one as a problem in the tree', async () => {
-    openCategory('server');
     getRemoteStatus.mockResolvedValue({
       ...connected,
       tunnel: 'reconnecting',
@@ -803,12 +814,8 @@ describe('RemoteView', () => {
   it("keeps relay management and the Telegram sign-in on the board's own machine", async () => {
     getRemoteStatus.mockResolvedValue({ ...connected, viewer: 'remote' });
     getTelegramStatus.mockResolvedValue({ ...signedOut, viewer: 'remote' });
-    openCategory('server');
     render(<RemoteTab />);
-    const ownServer = screen.getByRole('region', { name: 'Your own server' });
-    expect(
-      await within(ownServer).findByText("Set up the server on the board's own machine."),
-    ).toBeDefined();
+    expect(await screen.findByText(/managed on the board's own machine/)).toBeDefined();
     await userEvent.click(category('Telegram'));
     const telegram = screen.getByRole('region', { name: 'Telegram' });
     expect(

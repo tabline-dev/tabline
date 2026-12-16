@@ -65,11 +65,10 @@ describe('hashOfView', () => {
 describe('remoteCategoryFromHash', () => {
   it('names the remote category the address points to', () => {
     expect(remoteCategoryFromHash('#remote/access')).toBe('access');
-    expect(remoteCategoryFromHash('#remote/server')).toBe('server');
     expect(remoteCategoryFromHash('#remote/telegram')).toBe('telegram');
   });
 
-  it.each(['#remote', '#remote/', '#remote/elsewhere', '#settings', ''])(
+  it.each(['#remote', '#remote/', '#remote/server', '#remote/elsewhere', '#settings', ''])(
     'names no category for %j',
     (hash) => {
       expect(remoteCategoryFromHash(hash)).toBeNull();

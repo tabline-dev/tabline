@@ -431,6 +431,8 @@ export class InvalidSessionIcon extends TrackerError {
 
 export class RelayEnrollmentFailed extends TrackerError {}
 
+export class InvalidRelayAddress extends TrackerError {}
+
 export class AccountFileInvalid extends TrackerError {
   readonly path: string;
 

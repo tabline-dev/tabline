@@ -7,7 +7,11 @@ import { tempFolder } from './temp-folder.ts';
 
 const secret = 'remote-api-secret-0123456789abcdefgh';
 
-export async function enrolledRelay(): Promise<{ relay: RunningRelay; privateKey: string }> {
+export async function enrolledRelay(): Promise<{
+  relay: RunningRelay;
+  privateKey: string;
+  secret: string;
+}> {
   const relay = await startRelay({
     host: '127.0.0.1',
     port: 0,
@@ -22,7 +26,11 @@ export async function enrolledRelay(): Promise<{ relay: RunningRelay; privateKey
     method: 'POST',
     body: JSON.stringify({ secret, publicKey: publicPem }),
   });
-  return { relay, privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
+  return {
+    relay,
+    secret,
+    privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+  };
 }
 
 export function configureRemote(

@@ -1303,12 +1303,12 @@ describe('Workbench views', () => {
 
   it('opens the Remote category named in the address it starts from', async () => {
     client.getRemoteStatus.mockReturnValue(new Promise(() => undefined));
-    window.history.replaceState(null, '', '/#remote/server');
+    window.history.replaceState(null, '', '/#remote/telegram');
     render(<Workbench />);
     await cardsLoaded();
     expect(currentView()).toBe('Remote');
-    expect(screen.getByRole('region', { name: 'Your own server' })).toBeDefined();
-    expect(window.location.hash).toBe('#remote/server');
+    expect(screen.getByRole('region', { name: 'Telegram' })).toBeDefined();
+    expect(window.location.hash).toBe('#remote/telegram');
   });
 
   it('opens on the view named in the address and follows the address', async () => {

@@ -2,19 +2,12 @@ import type { RemoteView as RemoteStatus } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { getRemoteStatus } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
-import { checkingHealth, type RemoteHealth, serverHealthOf } from '../workbench/remote-status.ts';
+import { checkingHealth, type RemoteHealth } from '../workbench/remote-status.ts';
 import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { type RemoteCategory, remoteAddress, remoteCategories } from '../workbench/view.ts';
 import { CategoryEditor, type CategoryStatuses } from './CategoryEditor.tsx';
-import { RelayServerReadOnly, RelayServerSetting } from './RelayServerSetting.tsx';
 import { RemoteAccessSetting } from './RemoteAccessSetting.tsx';
-import {
-  type HealthReport,
-  RemoteTabHeader,
-  remoteCategoryIcons,
-  remoteCategoryTitles,
-  useHealthReport,
-} from './RemoteTab.tsx';
+import { remoteCategoryIcons, remoteCategoryTitles } from './RemoteTab.tsx';
 import { TelegramSetting } from './TelegramSetting.tsx';
 
 export const remotePollMs = 3000;
@@ -36,23 +29,6 @@ function RemoteSection({
     >
       {children}
     </section>
-  );
-}
-
-function ServerWaitingForBoard({
-  loadError,
-  onHealth,
-}: {
-  readonly loadError: string | null;
-  readonly onHealth: HealthReport;
-}) {
-  const health = serverHealthOf(null, null, loadError);
-  useHealthReport(health, onHealth);
-  return (
-    <>
-      <RemoteTabHeader category="server" health={health} />
-      {loadError === null && <p className="muted">Loading…</p>}
-    </>
   );
 }
 
@@ -89,7 +65,6 @@ function useRemoteStatus() {
 function useHealths() {
   const [healths, setHealths] = useState<Readonly<Record<RemoteCategory, RemoteHealth>>>({
     access: checkingHealth,
-    server: checkingHealth,
     telegram: checkingHealth,
   });
   const reporters = useMemo(() => {
@@ -98,7 +73,6 @@ function useHealths() {
     };
     return {
       access: reporterOf('access'),
-      server: reporterOf('server'),
       telegram: reporterOf('telegram'),
     };
   }, []);
@@ -125,17 +99,9 @@ export function RemoteView() {
           status={status}
           loadError={loadError}
           onStatus={setStatus}
+          onRelayChange={reload}
           onHealth={reporters.access}
         />
-      </RemoteSection>
-      <RemoteSection category="server" shown={category}>
-        {status === null ? (
-          <ServerWaitingForBoard loadError={loadError} onHealth={reporters.server} />
-        ) : status.viewer === 'remote' ? (
-          <RelayServerReadOnly onHealth={reporters.server} />
-        ) : (
-          <RelayServerSetting onChange={reload} onHealth={reporters.server} />
-        )}
       </RemoteSection>
       <RemoteSection category="telegram" shown={category}>
         <TelegramSetting onHealth={reporters.telegram} />

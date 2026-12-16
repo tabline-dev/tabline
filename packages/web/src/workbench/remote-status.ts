@@ -91,6 +91,25 @@ export function accessHealthOf(
   return { tone: 'pending', word: 'Connecting…', fact: `Connecting to ${relay}` };
 }
 
+export function managedElsewhereHealth(relayUrl: string): RemoteHealth {
+  return {
+    tone: 'off',
+    word: 'Set up elsewhere',
+    fact: `This board uses the relay at ${relayUrl}`,
+  };
+}
+
+export function withServerHealth(
+  access: RemoteHealth,
+  server: RemoteHealth,
+  configured: boolean,
+): RemoteHealth {
+  if (server.word === checkingHealth.word) return access;
+  const settingUp = !configured && access.tone === 'off' && server.tone === 'pending';
+  const serverFails = server.tone === 'problem' && (access.tone === 'on' || !configured);
+  return settingUp || serverFails ? server : access;
+}
+
 export type AccessStepId = 'relay' | 'connect' | 'device';
 
 export function accessSetupOf(
