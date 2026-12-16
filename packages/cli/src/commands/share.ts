@@ -58,6 +58,7 @@ async function share(context: Context, path: string, title: string | null): Prom
       ? `Shared ${named}; the session has no card, so no note was added`
       : `Shared ${named} on card #${String(shared.cardId)}`,
   );
+  io.out(`Write ${basename(path)} in your reply: the board makes it a link that opens the file`);
   if (shared.telegram.kind === 'sent') io.out('Sent it to Telegram');
   if (shared.telegram.kind === 'not-sent')
     io.out(`Not sent to Telegram: ${shared.telegram.reason}`);

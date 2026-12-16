@@ -17,7 +17,10 @@ const severalStepsAtOnce =
 export const sharingRequestedFiles =
   'When the user asks for a file (a reply, a report, an export), run `trk share <path> "<title>"` once it is written: ' +
   'only then does the board show it as shared, and naming its path in your reply is not enough. ' +
-  'Do not share source code or your working files.';
+  'Do not share source code or your working files. ' +
+  'Whenever a reply mentions a file the user may want to open, above all one you ask them to read or check, ' +
+  'shared earlier or not, write its file name or path there, like `report.md`: the board turns it into a link that opens the file. ' +
+  'A title or "on the card" alone gives the user nothing to click.';
 
 export const guidanceWithoutCard =
   'The user follows this session on the Tabline board, and it has no card yet. If this message asks for work, ' +

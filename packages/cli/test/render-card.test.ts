@@ -61,6 +61,18 @@ const view = (overrides: Partial<CardView> = {}): CardView => ({
 });
 
 describe('renderCard', () => {
+  it('prints the path of a shared file beside its link, so the session can name the file', () => {
+    const [note] = view().notes;
+    if (note === undefined) throw new Error('the view has no note');
+    const body = '[Privacy, draft](trk-file:7) and [Gone](trk-file:8)';
+    const rendered = renderCard(view({ notes: [{ ...note, body }] }), {
+      pathOfFile: (fileId) => (fileId === 7 ? '/work/privacy.html' : null),
+    });
+    expect(rendered).toContain(
+      '[Privacy, draft](trk-file:7) (file: /work/privacy.html) and [Gone](trk-file:8)',
+    );
+  });
+
   it('shows the card, its plan with progress and its notes', () => {
     expect(renderCard(view())).toBe(
       [

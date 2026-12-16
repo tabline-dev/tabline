@@ -81,6 +81,7 @@ describe('card context after the session started', () => {
     const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(contextOf(stdout)).toContain(sharingRequestedFiles);
     expect(sharingRequestedFiles).toContain('trk share <path> "<title>"');
+    expect(sharingRequestedFiles).toContain('write its file name or path there');
   });
 
   it.each([

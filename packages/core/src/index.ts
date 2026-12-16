@@ -219,6 +219,7 @@ export {
   recordSessionFileChange,
   recordSessionFileWrite,
   remindToShare,
+  sessionFilePath,
   sessionFilesNotOffered,
   sessionFilesOf,
 } from './session-files.ts';

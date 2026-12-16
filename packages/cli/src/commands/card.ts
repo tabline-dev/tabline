@@ -12,6 +12,7 @@ import {
   listCardSummaries,
   projectRootOf,
   recordCardContext,
+  sessionFilePath,
   setCardStatus,
 } from '@tracker/core';
 import { parseOrExplain, parsePositiveInteger } from '../args.ts';
@@ -54,7 +55,11 @@ function showCard(args: readonly string[], context: Context): number {
     usage.show,
   );
   const cardId = resolveCardId(context, positionals[0], usage.show);
-  context.io.out(renderCard(getCardView(context.db, cardId)));
+  context.io.out(
+    renderCard(getCardView(context.db, cardId), {
+      pathOfFile: (fileId) => sessionFilePath(context.db, fileId),
+    }),
+  );
   return 0;
 }
 
@@ -129,7 +134,11 @@ function takeCard(args: readonly string[], context: Context): number {
   );
   const cardId = parsePositiveInteger(positionals[0], 'a card id', usage.take);
   bindByAgent(context.db, requireSessionId(context), cardId);
-  context.io.out(renderCard(getCardView(context.db, cardId)));
+  context.io.out(
+    renderCard(getCardView(context.db, cardId), {
+      pathOfFile: (fileId) => sessionFilePath(context.db, fileId),
+    }),
+  );
   return 0;
 }
 

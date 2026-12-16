@@ -90,7 +90,7 @@ describe('trk share', () => {
       },
     ]);
     expect(result.stdout).toBe(
-      `Shared q3.pdf as "Quarterly report" on card #${String(cardId)}\nSent it to Telegram\n`,
+      `Shared q3.pdf as "Quarterly report" on card #${String(cardId)}\nWrite q3.pdf in your reply: the board makes it a link that opens the file\nSent it to Telegram\n`,
     );
   });
 
@@ -191,7 +191,9 @@ describe('trk share', () => {
     const cardId = sessionOnCard(sandbox);
     const botApi = await startFakeBotApi();
     const result = await share(sandbox, [fileIn(sandbox, 'a.txt')], botApi);
-    expect(result.stdout).toBe(`Shared a.txt on card #${String(cardId)}\n`);
+    expect(result.stdout).toBe(
+      `Shared a.txt on card #${String(cardId)}\nWrite a.txt in your reply: the board makes it a link that opens the file\n`,
+    );
     expect(botApi.calls).toEqual([]);
   });
 
@@ -200,7 +202,9 @@ describe('trk share', () => {
     sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     const result = await share(sandbox, [fileIn(sandbox, 'a.txt')]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe('Shared a.txt; the session has no card, so no note was added\n');
+    expect(result.stdout).toBe(
+      'Shared a.txt; the session has no card, so no note was added\nWrite a.txt in your reply: the board makes it a link that opens the file\n',
+    );
     expect(inDatabase(sandbox, (db) => sessionFilesOf(db, 's1'))).toHaveLength(1);
   });
 

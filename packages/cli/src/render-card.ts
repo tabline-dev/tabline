@@ -10,6 +10,7 @@ import {
   type StepQueueMark,
   type StepStatus,
   type Substep,
+  sharedFileLinksOf,
   stepQueueMarksOfView,
   stepStatusesOfView,
   substepNumber,
@@ -19,6 +20,7 @@ import {
 export interface RenderOptions {
   readonly recentNotes?: number;
   readonly maxLength?: number;
+  readonly pathOfFile?: (fileId: number) => string | null;
 }
 
 export const truncationMarker = '\n... (truncated, run `trk card show` for the full card)';
@@ -38,7 +40,7 @@ export function renderCard(view: CardView, options: RenderOptions = {}): string 
           '',
           notes.length < view.notes.length ? 'Recent notes:' : 'Notes:',
           ...notes.flatMap(({ note, number }) => [
-            formatNote(note, number, view.deviceNames),
+            formatNote(note, number, view.deviceNames, options.pathOfFile),
             ...attachmentLines(note.attachments, '  '),
           ]),
         ]),
@@ -112,10 +114,26 @@ function noteAuthor(author: string, deviceNames: CardView['deviceNames']): strin
   return deviceNames?.[author] ?? 'a removed device';
 }
 
-function formatNote(note: Note, number: number, deviceNames: CardView['deviceNames']): string {
+function withFilePaths(body: string, pathOfFile: RenderOptions['pathOfFile']): string {
+  let named = '';
+  let offset = 0;
+  for (const { end, fileId } of sharedFileLinksOf(body)) {
+    const path = pathOfFile?.(fileId) ?? null;
+    named += body.slice(offset, end) + (path === null ? '' : ` (file: ${path})`);
+    offset = end;
+  }
+  return named + body.slice(offset);
+}
+
+function formatNote(
+  note: Note,
+  number: number,
+  deviceNames: CardView['deviceNames'],
+  pathOfFile: RenderOptions['pathOfFile'],
+): string {
   const when = note.createdAt.slice(0, 16).replace('T', ' ');
   const who = noteAuthor(note.author, deviceNames);
-  return `- note ${String(number)}, ${when} UTC, ${who}: ${note.body}`;
+  return `- note ${String(number)}, ${when} UTC, ${who}: ${withFilePaths(note.body, pathOfFile)}`;
 }
 
 function truncate(rendered: string, maxLength: number | undefined): string {

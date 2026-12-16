@@ -39,6 +39,7 @@ import {
   recordToolRunStart,
   type Session,
   SessionNotFound,
+  sessionFilePath,
   sessionLaunchProfileId,
   setSessionState,
   setTelegramDeclined,
@@ -645,6 +646,7 @@ function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
 function cardContext(db: DatabaseSync, cardId: number, limit: number): string {
   return (
     renderCard(getCardView(db, cardId), {
+      pathOfFile: (fileId) => sessionFilePath(db, fileId),
       recentNotes: 3,
       maxLength: limit - cardContextReminder.length,
     }) + cardContextReminder

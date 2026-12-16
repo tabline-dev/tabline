@@ -77,6 +77,11 @@ export function getSessionFile(db: DatabaseSync, fileId: number): SessionFile {
   return toSessionFile(column.requireRow(row, () => new SessionFileNotFound(fileId)));
 }
 
+export function sessionFilePath(db: DatabaseSync, fileId: number): string | null {
+  const row = db.prepare('SELECT path FROM session_file WHERE id = ?').get(fileId);
+  return row === undefined ? null : column.text(row, 'path');
+}
+
 export function sessionFilesOf(db: DatabaseSync, sessionId: string): SessionFile[] {
   return db
     .prepare(
