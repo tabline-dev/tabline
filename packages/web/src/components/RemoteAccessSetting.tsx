@@ -10,7 +10,6 @@ import {
 } from '../workbench/remote-status.ts';
 import { Row } from './Page.tsx';
 import { RelayServerSetting, type ServerSummary } from './RelayServerSetting.tsx';
-import { RemoteDevices } from './RemoteDevices.tsx';
 import {
   type HealthReport,
   RemoteBlock,
@@ -24,6 +23,7 @@ import { Switch } from './Switch.tsx';
 export interface RemoteAccessSettingProps {
   readonly status: RemoteView | null;
   readonly loadError?: string | null;
+  readonly deviceCount: number | null;
   readonly onStatus: (status: RemoteView) => void;
   readonly onRelayChange: () => void;
   readonly onHealth?: HealthReport;
@@ -77,12 +77,12 @@ function ServerChoice({ onSetUp }: { readonly onSetUp: () => void }) {
 export function RemoteAccessSetting({
   status,
   loadError = null,
+  deviceCount,
   onStatus,
   onRelayChange,
   onHealth,
 }: RemoteAccessSettingProps) {
   const { error, pending, perform } = useAction();
-  const [deviceCount, setDeviceCount] = useState<number | null>(null);
   const local = status?.viewer === 'local';
   const [serverHealth, setServerHealth] = useState<RemoteHealth>(checkingHealth);
   const accessHealth = accessHealthOf(status, local ? deviceCount : null, loadError);
@@ -118,44 +118,41 @@ export function RemoteAccessSetting({
     const { relayUrl } = status;
     if (!status.configured || relayUrl === null) return <ServerChoice onSetUp={server.open} />;
     return (
-      <>
-        <RemoteBlock title="Connection" icon={remoteBlockIcons.connection}>
-          <Row
+      <RemoteBlock title="Connection" icon={remoteBlockIcons.connection}>
+        <Row
+          label="Remote access"
+          hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
+        >
+          <Switch
             label="Remote access"
-            hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
+            labelShown={false}
+            checked={status.enabled}
+            onChange={switchTo}
+          />
+        </Row>
+        {error !== null && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+        {status.enabled && (
+          <Row
+            label="Board address"
+            hint={
+              <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
+                {relayUrl}
+              </a>
+            }
           >
-            <Switch
-              label="Remote access"
-              labelShown={false}
-              checked={status.enabled}
-              onChange={switchTo}
-            />
+            <CopyButton text={relayUrl} />
           </Row>
-          {error !== null && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          {status.enabled && (
-            <Row
-              label="Board address"
-              hint={
-                <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
-                  {relayUrl}
-                </a>
-              }
-            >
-              <CopyButton text={relayUrl} />
-            </Row>
-          )}
-          <Row label="Server" hint={server.health.fact}>
-            <button type="button" disabled={pending} onClick={server.open}>
-              Server settings
-            </button>
-          </Row>
-        </RemoteBlock>
-        <RemoteDevices addable={status.enabled} onCount={setDeviceCount} />
-      </>
+        )}
+        <Row label="Server" hint={server.health.fact}>
+          <button type="button" disabled={pending} onClick={server.open}>
+            Server settings
+          </button>
+        </Row>
+      </RemoteBlock>
     );
   };
   return (

@@ -120,6 +120,7 @@ export interface CategoryEditorProps<Category extends string> {
   readonly badges?: CategoryBadges<Category>;
   readonly onSelect: (category: Category) => void;
   readonly search?: ReactNode;
+  readonly aside?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -134,6 +135,7 @@ export function CategoryEditor<Category extends string>({
   badges,
   onSelect,
   search,
+  aside,
   children,
 }: CategoryEditorProps<Category>) {
   const titleId = useId();
@@ -160,6 +162,7 @@ export function CategoryEditor<Category extends string>({
             <div className="category-page">{children}</div>
           </div>
         </div>
+        {aside}
       </div>
     </div>
   );

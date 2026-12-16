@@ -1,5 +1,5 @@
 import type { ListedDevice } from '@tracker/core/types';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { listDevices, renameDevice, revokeDevice } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { dateTime, timeSince } from '../time.ts';
@@ -10,7 +10,8 @@ import { DeviceLinkDialog } from './DeviceLinkDialog.tsx';
 import { useNow } from './DevicePairing.tsx';
 import { type DeviceDialogMode, DevicePermissionsDialog } from './DevicePermissionsDialog.tsx';
 import { EditableText } from './EditableText.tsx';
-import { RemoteBlock, remoteBlockIcons } from './RemoteTab.tsx';
+import { LineIcon } from './LineIcon.tsx';
+import { SidePanelHeader } from './SidePanel.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const devicesPollMs = 3000;
@@ -107,42 +108,79 @@ function DeviceRow({
       <span className="settings-device-actions">
         <button
           type="button"
+          className="side-panel-tool"
           aria-label={`Permissions of ${device.name}`}
+          title="Permissions"
           disabled={pending}
           onClick={onEditPermissions}
         >
-          Permissions
+          <PermissionsIcon />
         </button>
         <button
           type="button"
+          className="side-panel-tool"
           aria-label={`New link for ${device.name}`}
+          title="New link"
           disabled={pending}
           onClick={onNewLink}
         >
-          New link
+          <NewLinkIcon />
         </button>
         <button
           type="button"
+          className="side-panel-tool"
           aria-label={`Remove ${device.name}`}
+          title="Remove"
           disabled={pending}
           onClick={onRevoke}
         >
-          Remove
+          <RemoveIcon />
         </button>
       </span>
     </li>
   );
 }
 
+function PermissionsIcon() {
+  return (
+    <LineIcon className="device-action-icon" size={16}>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </LineIcon>
+  );
+}
+
+function NewLinkIcon() {
+  return (
+    <LineIcon className="device-action-icon" size={16}>
+      <path d="M10 14a4 4 0 0 0 5.7 0l3.6-3.6a4 4 0 0 0-5.7-5.7l-1.1 1.1" />
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3.6 3.6a4 4 0 0 0 5.7 5.7l1.1-1.1" />
+    </LineIcon>
+  );
+}
+
+function RemoveIcon() {
+  return (
+    <LineIcon className="device-action-icon" size={16}>
+      <path d="M4.5 7h15M9.5 7V4.5h5V7" />
+      <path d="m6.5 7 .8 12.5h9.4L17.5 7M10.5 11v5M13.5 11v5" />
+    </LineIcon>
+  );
+}
+
 export function RemoteDevices({
+  shown,
   addable,
   onCount,
 }: {
+  readonly shown: boolean;
   readonly addable: boolean;
   readonly onCount: (count: number) => void;
 }) {
   const { devices, loadError, forget, replace } = useDevices();
   const userHome = useUserHome();
+  const titleId = useId();
   const count = devices?.length ?? null;
   useEffect(() => {
     if (count !== null) onCount(count);
@@ -153,23 +191,24 @@ export function RemoteDevices({
   const { now } = useNow(60_000);
   if (!addable && (count ?? 0) === 0) return null;
   return (
-    <RemoteBlock
-      title="Paired devices"
-      icon={remoteBlockIcons.devices}
-      actions={
-        addable && (
+    <section className="device-panel side-panel" aria-labelledby={titleId} hidden={!shown}>
+      <SidePanelHeader title="Devices" titleId={titleId} level={2}>
+        {addable && (
           <button
             type="button"
-            className="button-primary"
+            className="side-panel-tool"
+            aria-label="Add a device"
+            title="Add a device"
             onClick={() => {
               setDialog({ kind: 'new' });
             }}
           >
-            Add a device
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
           </button>
-        )
-      }
-    >
+        )}
+      </SidePanelHeader>
       {devices === null ? (
         <p className="muted">{loadError ?? 'Loading…'}</p>
       ) : devices.length === 0 ? (
@@ -232,6 +271,6 @@ export function RemoteDevices({
           }}
         />
       )}
-    </RemoteBlock>
+    </section>
   );
 }

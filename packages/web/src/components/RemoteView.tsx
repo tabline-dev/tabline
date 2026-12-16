@@ -7,6 +7,7 @@ import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { type RemoteCategory, remoteAddress, remoteCategories } from '../workbench/view.ts';
 import { CategoryEditor, type CategoryStatuses } from './CategoryEditor.tsx';
 import { RemoteAccessSetting } from './RemoteAccessSetting.tsx';
+import { RemoteDevices } from './RemoteDevices.tsx';
 import { remoteCategoryIcons, remoteCategoryTitles } from './RemoteTab.tsx';
 import { TelegramSetting } from './TelegramSetting.tsx';
 
@@ -83,6 +84,9 @@ export function RemoteView() {
   const { status, setStatus, loadError, reload } = useRemoteStatus();
   const [category, chooseCategory] = useAddressedCategory(remoteAddress, 'access');
   const { healths, reporters } = useHealths();
+  const [deviceCount, setDeviceCount] = useState<number | null>(null);
+  const managesDevices =
+    status !== null && status.viewer === 'local' && status.configured && status.relayUrl !== null;
   const statuses: CategoryStatuses<RemoteCategory> = healths;
   return (
     <CategoryEditor
@@ -93,11 +97,21 @@ export function RemoteView() {
       selected={category}
       onSelect={chooseCategory}
       statuses={statuses}
+      aside={
+        managesDevices && (
+          <RemoteDevices
+            shown={category === 'access'}
+            addable={status.enabled}
+            onCount={setDeviceCount}
+          />
+        )
+      }
     >
       <RemoteSection category="access" shown={category}>
         <RemoteAccessSetting
           status={status}
           loadError={loadError}
+          deviceCount={deviceCount}
           onStatus={setStatus}
           onRelayChange={reload}
           onHealth={reporters.access}

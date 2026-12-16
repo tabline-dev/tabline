@@ -547,6 +547,7 @@ function HostKeyDialog({
 }
 
 function deployLabelOf(view: RelayServerView, job: RelayJob | null): string | null {
+  if (job?.kind === 'deploy' && job.state === 'running') return 'Deploying…';
   if (job?.kind === 'deploy' && job.state === 'failed') return 'Deploy again';
   if (!view.relayReachable) return 'Deploy';
   if (view.deployedVersion !== view.boardRelayVersion) return 'Update relay';

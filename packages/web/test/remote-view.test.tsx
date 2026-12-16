@@ -149,7 +149,7 @@ describe('the Remote access category', () => {
     expect(screen.getByText('Not set up')).toBeDefined();
     expect(screen.getByText('This board opens only on this machine')).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
     await userEvent.click(within(choice).getByRole('button', { name: 'Set up' }));
     const checklist = await screen.findByRole('region', { name: 'Set up your own server' });
     expect(within(checklist).getByRole('form', { name: 'Server settings' })).toBeDefined();
@@ -181,11 +181,12 @@ describe('the Remote access category', () => {
     expect(
       within(connection).getByRole('switch', { name: 'Remote access' }).closest('.remote-block'),
     ).toBe(connection);
-    const devices = screen.getByRole('region', { name: 'Paired devices' });
-    expect(devices.querySelector('.remote-block-head p')).toBeNull();
+    const devices = screen.getByRole('region', { name: 'Devices' });
+    expect(devices.closest('.category-main')).toBeNull();
+    expect(devices.previousElementSibling?.classList.contains('category-main')).toBe(true);
     const add = within(devices).getByRole('button', { name: 'Add a device' });
-    expect(add.closest('.remote-block-head')?.parentElement).toBe(devices);
-    expect(devices.querySelector('.remote-block-icon')?.getAttribute('aria-hidden')).toBe('true');
+    expect(add.textContent).toBe('');
+    expect(add.title).toBe('Add a device');
     expect(await within(devices).findByText('iPhone Safari')).toBeDefined();
     expect(screen.queryByText('Manage')).toBeNull();
   });
@@ -230,6 +231,15 @@ describe('the Remote access category', () => {
     expect(setRemoteEnabled).toHaveBeenCalledWith(true);
     expect(await screen.findByText('Connecting…')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Add a device' })).toBeDefined();
+  });
+
+  it('shows the devices only beside Remote access', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
+    render(<RemoteTab />);
+    expect(await screen.findByRole('region', { name: 'Devices' })).toBeDefined();
+    await userEvent.click(category('Telegram'));
+    expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
   });
 
   it('lets a paired device be removed while remote access is off', async () => {
@@ -292,7 +302,7 @@ describe('the Remote access category', () => {
     render(<RemoteTab />);
     expect(await screen.findByText(/managed on the board's own machine/)).toBeDefined();
     expect(screen.queryByRole('switch')).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Paired devices' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
     expect(listDevices).not.toHaveBeenCalled();
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -703,7 +713,7 @@ describe('RemoteView', () => {
     });
     render(<RemoteTab />);
     for (const [name, blockCount] of [
-      ['Remote access', 2],
+      ['Remote access', 1],
       ['Telegram', 4],
     ] as const) {
       await userEvent.click(category(name));

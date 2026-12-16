@@ -582,6 +582,14 @@ describe('RelayServerSetting', () => {
     expect(screen.getByRole('button', { name: 'Update relay' }).closest('details')).toBeNull();
   });
 
+  it('says Deploying on a blocked button while a deploy runs', async () => {
+    client.getRelayServer.mockResolvedValue({ ...confirmed, job: deployJob(['running']) });
+    renderSetting();
+    const button = await screen.findByRole('button', { name: 'Deploying…' });
+    expect(button.hasAttribute('disabled')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Deploy' })).toBeNull();
+  });
+
   it('opens on the server page while a deploy runs', async () => {
     client.getRelayServer.mockResolvedValue({ ...confirmed, job: deployJob(['running']) });
     client.getRelayJob.mockReturnValue(new Promise(() => undefined));
