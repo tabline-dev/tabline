@@ -4,9 +4,9 @@ import { settingsCategories } from './view.ts';
 export const settingsCategoryTitles: Readonly<Record<SettingsCategory, string>> = {
   appearance: 'Appearance',
   notifications: 'Notifications',
+  'launch-profiles': 'Launch profiles',
   network: 'Network',
   spaces: 'Spaces',
-  projects: 'Projects',
   states: 'Session states',
   layout: 'Layout',
   shortcuts: 'Keyboard shortcuts',
@@ -14,14 +14,18 @@ export const settingsCategoryTitles: Readonly<Record<SettingsCategory, string>> 
 
 export const settingsCategoryDescriptions: Readonly<Record<SettingsCategory, string>> = {
   appearance: 'Change how the board and its terminals look, and the language you dictate in.',
-  notifications: 'Choose how the board tells you that a session needs you.',
-  network:
-    'How the board starts Claude Code in its sessions, and how Claude Code reaches the internet.',
+  notifications: 'Choose which events the board tells you about, and how.',
+  'launch-profiles':
+    'Start sessions through your own wrapper of claude, with its environment and extra arguments. New sessions and session settings choose a profile; Default runs plain claude.',
+  network: 'How Claude Code and the board reach the internet.',
   spaces: 'A space groups the cards and sessions of its folders and of every folder inside them.',
-  projects: 'The folders the board tracks as projects.',
   states: 'What each session indicator on the board means.',
   layout: 'Arrange the card, notes and terminal panes.',
   shortcuts: 'Keys that work anywhere on the board.',
+};
+
+export const settingsCategoryBadges: Readonly<Partial<Record<SettingsCategory, string>>> = {
+  notifications: 'Planned',
 };
 
 export interface SettingEntry {

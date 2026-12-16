@@ -40,9 +40,9 @@ export function remoteCategoryFromHash(hash: string): RemoteCategory | null {
 export const settingsCategories = [
   'appearance',
   'notifications',
+  'launch-profiles',
   'network',
   'spaces',
-  'projects',
   'states',
   'layout',
   'shortcuts',

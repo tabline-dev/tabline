@@ -43,10 +43,20 @@ export const settingEntries: readonly SettingEntry[] = [
     keywords: ['tour', 'demo', 'welcome', 'help', 'onboarding'],
   },
   {
-    id: 'desktop-notifications',
+    id: 'notifications',
     category: 'notifications',
-    label: 'Desktop notifications',
-    description: 'Show a desktop notification when a session needs you.',
+    label: 'Notifications',
+    description: settingsCategoryDescriptions.notifications,
+    keywords: ['desktop', 'bell'],
+    fillsCategory: true,
+  },
+  {
+    id: 'launch-profiles',
+    category: 'launch-profiles',
+    label: 'Launch profiles',
+    description: settingsCategoryDescriptions['launch-profiles'],
+    keywords: ['profile', 'alias', 'launch', 'wrapper', 'command', 'environment', 'variables'],
+    fillsCategory: true,
   },
   {
     id: 'proxy',
@@ -57,25 +67,10 @@ export const settingEntries: readonly SettingEntry[] = [
     keywords: ['HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'Telegram'],
   },
   {
-    id: 'launch-profiles',
-    category: 'network',
-    label: 'Launch profiles',
-    description:
-      'Start sessions through your own wrapper of claude, with its environment and extra arguments. New sessions and session settings choose a profile; Default runs plain claude.',
-    keywords: ['profile', 'alias', 'launch', 'wrapper', 'command', 'environment', 'variables'],
-  },
-  {
     id: 'spaces',
     category: 'spaces',
     label: 'Spaces',
     description: settingsCategoryDescriptions.spaces,
-    fillsCategory: true,
-  },
-  {
-    id: 'projects',
-    category: 'projects',
-    label: 'Projects',
-    description: settingsCategoryDescriptions.projects,
     fillsCategory: true,
   },
   {

@@ -8,7 +8,7 @@ The web page is laid out like an editor. An activity bar on the left switches be
 
 - **Sessions**
 - **Remote**: remote access, your own relay server and Telegram, with a one-line summary of what is on.
-- **Settings**: theme, text size, terminal colors, notifications, spaces, projects, a legend of the session states, pane layout and the shortcut list.
+- **Settings**: theme, text size, terminal colors, launch profiles, the proxy, spaces, a legend of the session states, pane layout and the shortcut list.
 - **Profile**: the plans and their waitlists. See [Profile](/board/profile/).
 
 ## Session tabs and states
@@ -56,4 +56,4 @@ When the program in the terminal follows the mouse, as Claude Code does, the whe
 
 ## Notifications
 
-Desktop notifications are off by default. Turn them on with the bell in the status bar or in Settings, and the browser tells you when a session asks you something while you are in another window. A session that simply finished its turn does not notify.
+Desktop notifications are off by default. Turn them on with the bell in the status bar, and the browser tells you when a session asks you something while you are in another window. A session that simply finished its turn does not notify.

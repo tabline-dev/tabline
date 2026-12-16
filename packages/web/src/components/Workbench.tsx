@@ -426,16 +426,7 @@ export function Workbench() {
           )}
           {view === 'settings' && mayShow('settings') && (
             <main className="view">
-              <SettingsView
-                projects={projects}
-                spaces={spaces}
-                notifications={{
-                  enabled: notifications.enabled,
-                  onToggle: notifications.toggle,
-                  unavailableReason: notifications.unavailableReason,
-                }}
-                onTakeTour={tour.openWelcome}
-              />
+              <SettingsView spaces={spaces} onTakeTour={tour.openWelcome} />
             </main>
           )}
           <StatusBar

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
@@ -7,7 +7,6 @@ import { expectSidePanelLook } from './side-panel-look.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
 const {
-  addProject,
   checkSpaceFolder,
   createSpace,
   updateSpace,
@@ -16,7 +15,6 @@ const {
   listFolders,
   listRecentFolders,
 } = vi.hoisted(() => ({
-  addProject: vi.fn(),
   listFolders: vi.fn(),
   listRecentFolders: vi.fn(),
   getTelegramStatus: vi.fn(),
@@ -45,7 +43,6 @@ const systemTerminal: { state: SystemTerminalThemeState } = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/api/client.ts', () => ({
-  addProject,
   checkSpaceFolder,
   createSpace,
   updateSpace,
@@ -72,11 +69,6 @@ const { DeviceAccessContext, fullAccess } = await import('../src/workbench/devic
 const { defaultPaneLayout } = await import('../src/workbench/pane-layout.ts');
 const { settingsHashOf } = await import('../src/workbench/view.ts');
 
-const projects = [
-  { id: 1, name: 'alpha', path: '/work/alpha' },
-  { id: 2, name: 'beta', path: '/work/beta' },
-];
-
 const spaces = [
   { id: 1, name: 'Work', folders: ['/work', '/srv/api'], createdAt: '' },
   { id: 2, name: 'Home', folders: ['/home/me'], createdAt: '' },
@@ -86,7 +78,6 @@ const group = (name: string) => screen.getByRole('region', { name });
 const storedLayout = (): unknown =>
   JSON.parse(localStorage.getItem('tracker.paneLayout') ?? 'null');
 
-const idleNotifications = { enabled: false, onToggle: vi.fn(), unavailableReason: null };
 const takeTour = vi.fn();
 
 type Category = Parameters<typeof settingsHashOf>[0];
@@ -105,7 +96,6 @@ describe('SettingsView', () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.replaceState(null, '', '/');
-    addProject.mockReset();
     checkSpaceFolder.mockReset();
     checkSpaceFolder.mockImplementation((path: string) =>
       Promise.resolve({ path, exists: !path.includes('fresh') }),
@@ -128,14 +118,7 @@ describe('SettingsView', () => {
   });
 
   it('finds the guided tour by searching tour and opens the welcome from it', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'tour');
     expect(screen.getByText('Guided', { exact: false })).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Take the tour' }));
@@ -145,44 +128,30 @@ describe('SettingsView', () => {
 
   it('offers to remove the demo while it exists, after asking', async () => {
     tourState.current = { welcomeDismissed: true, demo: { spaceId: 3, cardId: 9 } };
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Remove demo' }));
     await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
     expect(removeTourDemo).toHaveBeenCalledOnce();
   });
 
-  it('hides the Network category and its settings from a device with limited access', () => {
-    openCategory('network');
+  it.each([
+    ['Network', 'network'],
+    ['Launch profiles', 'launch-profiles'],
+  ] as const)('hides the %s category from a device with limited access', (title, name) => {
+    openCategory(name);
     render(
       <DeviceAccessContext.Provider value={{ ...fullAccess, access: 'limited' }}>
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />
+        <SettingsView spaces={spaces} onTakeTour={takeTour} />
       </DeviceAccessContext.Provider>,
     );
-    expect(within(tree()).queryByRole('treeitem', { name: 'Network' })).toBeNull();
+    expect(within(tree()).queryByRole('treeitem', { name: title })).toBeNull();
     expect(sectionTitles()).toEqual(['Appearance']);
   });
 
   it('does not find the proxy setting by search on a device with limited access', async () => {
     render(
       <DeviceAccessContext.Provider value={{ ...fullAccess, access: 'limited' }}>
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />
+        <SettingsView spaces={spaces} onTakeTour={takeTour} />
       </DeviceAccessContext.Provider>,
     );
     await userEvent.type(search(), 'proxy');
@@ -190,14 +159,7 @@ describe('SettingsView', () => {
   });
 
   it('lists the categories in a tree under the Settings title and shows Appearance first', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeDefined();
     expect(
       within(tree())
@@ -205,28 +167,21 @@ describe('SettingsView', () => {
         .map((item) => item.textContent),
     ).toEqual([
       'Appearance',
-      'Notifications',
+      'NotificationsPlanned',
+      'Launch profiles',
       'Network',
       'Spaces',
-      'Projects',
       'Session states',
       'Layout',
       'Keyboard shortcuts',
     ]);
     expect(category('Appearance').getAttribute('aria-selected')).toBe('true');
-    expect(category('Projects').getAttribute('aria-selected')).toBe('false');
+    expect(category('Spaces').getAttribute('aria-selected')).toBe('false');
     expect(sectionTitles()).toEqual(['Appearance']);
   });
 
   it('marks the chosen category with the selected look of the shared side panel', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const current = () =>
       within(tree())
         .getAllByRole('treeitem')
@@ -241,57 +196,29 @@ describe('SettingsView', () => {
   });
 
   it('draws its categories as the shared side panel with a titled header, a filter and side panel rows', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const panel = screen.getByRole('navigation', { name: 'Settings' });
     expectSidePanelLook(panel, 'Settings');
     expect(within(panel).getAllByRole('searchbox')).toHaveLength(1);
   });
 
   it('shows the category the address names', () => {
-    openCategory('projects');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
-    expect(category('Projects').getAttribute('aria-selected')).toBe('true');
-    expect(sectionTitles()).toEqual(['Projects']);
+    openCategory('spaces');
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
+    expect(category('Spaces').getAttribute('aria-selected')).toBe('true');
+    expect(sectionTitles()).toEqual(['Spaces']);
   });
 
   it('writes the category it opens on into the address without a new history entry', () => {
     window.history.replaceState(null, '', '#settings');
     const historyLength = window.history.length;
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     expect(window.location.hash).toBe('#settings/appearance');
     expect(window.history.length).toBe(historyLength);
   });
 
   it('shows a chosen category and keeps it in the address', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.click(category('Layout'));
     expect(sectionTitles()).toEqual(['Layout']);
     expect(category('Layout').getAttribute('aria-selected')).toBe('true');
@@ -299,14 +226,7 @@ describe('SettingsView', () => {
   });
 
   it('follows the address when a link names another category', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     act(() => {
       window.history.replaceState(null, '', '#settings/shortcuts');
       window.dispatchEvent(new HashChangeEvent('hashchange', { newURL: window.location.href }));
@@ -315,21 +235,14 @@ describe('SettingsView', () => {
   });
 
   it('moves through the categories with the arrow keys, Home and End', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     expect(category('Appearance').tabIndex).toBe(0);
     expect(category('Spaces').tabIndex).toBe(-1);
     category('Appearance').focus();
     await userEvent.keyboard('{ArrowUp}');
     expect(document.activeElement).toBe(category('Appearance'));
     await userEvent.keyboard('{ArrowDown}');
-    expect(document.activeElement).toBe(category('Notifications'));
+    expect(document.activeElement).toBe(category('Notifications, planned'));
     expect(sectionTitles()).toEqual(['Notifications']);
     await userEvent.keyboard('{End}');
     expect(document.activeElement).toBe(category('Keyboard shortcuts'));
@@ -341,14 +254,7 @@ describe('SettingsView', () => {
   });
 
   it('puts the search at the top of the sidebar, above the categories', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const sidebar = screen.getByRole('navigation', { name: 'Settings' });
     expect(within(sidebar).getByRole('searchbox', { name: 'Search settings' })).toBe(search());
     expect(search().compareDocumentPosition(tree()) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
@@ -357,14 +263,7 @@ describe('SettingsView', () => {
   });
 
   it('draws an icon before every category without adding it to the category name', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     for (const item of within(tree()).getAllByRole('treeitem')) {
       const icon = item.querySelector('svg');
       expect(icon?.getAttribute('aria-hidden')).toBe('true');
@@ -374,14 +273,7 @@ describe('SettingsView', () => {
   });
 
   it('finds the settings of a category by words of its description, marking them there', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'dictate');
     expect(sectionTitles()).toEqual(['Appearance']);
     expect(
@@ -391,14 +283,7 @@ describe('SettingsView', () => {
 
   it('titles the page with the chosen category and describes it under the title', () => {
     openCategory('layout');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const layout = group('Layout');
     const description = within(layout).getByText('Arrange the card, notes and terminal panes.');
     expect(layout.getAttribute('aria-describedby')).toBe(description.id);
@@ -408,14 +293,7 @@ describe('SettingsView', () => {
   });
 
   it('offers the themes as preview cards in one radio group and marks the chosen one', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const theme = within(group('Appearance')).getByRole('radiogroup', { name: 'Theme' });
     expect(
       within(theme)
@@ -433,14 +311,7 @@ describe('SettingsView', () => {
   });
 
   it('describes each setting under its label in the order of its category', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const appearance = group('Appearance');
     expect(
       [...appearance.querySelectorAll('.setting-label')].map((label) => label.textContent),
@@ -456,33 +327,14 @@ describe('SettingsView', () => {
   });
 
   it('finds settings across categories and shows them under their category', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'notification');
     expect(sectionTitles()).toEqual(['Notifications', 'Session states']);
-    expect(
-      within(group('Notifications')).getByRole('switch', { name: 'Desktop notifications' }),
-    ).toBeDefined();
-    expect(
-      [...group('Notifications').querySelectorAll('mark')].map((mark) => mark.textContent),
-    ).toContain('notification');
+    expect(group('Notifications').querySelector('h2 mark')?.textContent).toBe('Notification');
   });
 
   it('finds the proxy setting by the word proxy', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'proxy');
     expect(sectionTitles()).toEqual(['Network']);
     expect(within(group('Network')).getByText('Proxy', { selector: 'mark' })).toBeDefined();
@@ -491,29 +343,14 @@ describe('SettingsView', () => {
   it.each(['profile', 'alias', 'launch', 'wrapper'])(
     'finds the launch profiles setting by the word %s',
     async (word) => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       await userEvent.type(search(), word);
-      expect(sectionTitles()).toContain('Network');
-      expect(group('Network').textContent).toContain('Launch profiles');
+      expect(sectionTitles()).toContain('Launch profiles');
     },
   );
 
   it('narrows a category to the settings that match', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'scroll');
     expect(sectionTitles()).toEqual(['Appearance']);
     expect(
@@ -522,14 +359,7 @@ describe('SettingsView', () => {
   });
 
   it('says when no setting matches', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'zebra');
     expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
     expect(screen.getByText('No settings match “zebra”.')).toBeDefined();
@@ -537,14 +367,7 @@ describe('SettingsView', () => {
 
   it('clears the search with Escape and shows the chosen category again', async () => {
     openCategory('layout');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'theme');
     expect(sectionTitles()).toEqual(['Appearance']);
     await userEvent.keyboard('{Escape}');
@@ -553,30 +376,16 @@ describe('SettingsView', () => {
   });
 
   it('leaves the search for the category chosen in the tree', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.type(search(), 'theme');
-    await userEvent.click(category('Projects'));
+    await userEvent.click(category('Spaces'));
     expect(search()).toHaveProperty('value', '');
-    expect(sectionTitles()).toEqual(['Projects']);
+    expect(sectionTitles()).toEqual(['Spaces']);
   });
 
   it('explains each session state next to its indicator', () => {
     openCategory('states');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const terms = within(group('Session states')).getAllByRole('term');
     expect(terms.map((term) => term.textContent)).toEqual([
       'Asking',
@@ -595,14 +404,7 @@ describe('SettingsView', () => {
   });
 
   it('follows the system theme and medium text size by default', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const theme = within(group('Appearance')).getByRole('radiogroup', { name: 'Theme' });
     const size = within(group('Appearance')).getByRole('radiogroup', { name: 'Text size' });
     expect(within(theme).getByRole<HTMLInputElement>('radio', { name: 'System' }).checked).toBe(
@@ -614,14 +416,7 @@ describe('SettingsView', () => {
   });
 
   it('remembers the chosen theme and text size', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
     await userEvent.click(screen.getByRole('radio', { name: 'Large' }));
     expect(localStorage.getItem('tracker.theme')).toBe('dark');
@@ -632,27 +427,13 @@ describe('SettingsView', () => {
   it('shows the stored theme and text size', () => {
     localStorage.setItem('tracker.theme', 'light');
     localStorage.setItem('tracker.textSize', 'small');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Light' }).checked).toBe(true);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Small' }).checked).toBe(true);
   });
 
   it('uses the system terminal colours by default when a GNOME Terminal profile is found', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const colors = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Terminal colors',
     });
@@ -664,14 +445,7 @@ describe('SettingsView', () => {
   });
 
   it('remembers the Tabline terminal colours', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Tabline' }));
     expect(localStorage.getItem('tracker.terminalTheme')).toBe('tracker');
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Tabline' }).checked).toBe(true);
@@ -679,14 +453,7 @@ describe('SettingsView', () => {
 
   it('disables the system terminal colours and says why when no profile is found', () => {
     systemTerminal.state = { status: 'ready', theme: { source: 'none' } };
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const system = screen.getByRole<HTMLInputElement>('radio', { name: 'System terminal' });
     expect(system.disabled).toBe(true);
     expect(system.checked).toBe(false);
@@ -696,14 +463,7 @@ describe('SettingsView', () => {
 
   it('says the system terminal could not be read, without claiming there is no profile', () => {
     systemTerminal.state = { status: 'failed' };
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const appearance = within(group('Appearance'));
     expect(
       appearance.getByText('Could not read the system terminal profile. Trying again…'),
@@ -715,14 +475,7 @@ describe('SettingsView', () => {
   });
 
   it('scrolls the terminal at normal speed by default and remembers the chosen speed', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const speed = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Terminal scroll speed',
     });
@@ -738,14 +491,7 @@ describe('SettingsView', () => {
   });
 
   it('dictates in the browser language by default and remembers the chosen language', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const language = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Dictation language',
     });
@@ -767,14 +513,7 @@ describe('SettingsView', () => {
   });
 
   it('draws every choice between options as preview cards in its own radio group', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const appearance = group('Appearance');
     for (const name of [
       'Theme',
@@ -796,14 +535,7 @@ describe('SettingsView', () => {
   });
 
   it('shows each text size as Aa at that size', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const size = within(group('Appearance')).getByRole('radiogroup', { name: 'Text size' });
     const samples = [...size.querySelectorAll<HTMLElement>('.text-size-sample')];
     expect(samples.map((sample) => sample.textContent)).toEqual(['Aa', 'Aa', 'Aa']);
@@ -813,14 +545,7 @@ describe('SettingsView', () => {
   });
 
   it('paints the system terminal card in the colours of the GNOME Terminal profile', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const colors = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Terminal colors',
     });
@@ -832,14 +557,7 @@ describe('SettingsView', () => {
   });
 
   it('changes a choice with the arrow keys like any radio group', async () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const speed = within(group('Appearance')).getByRole('radiogroup', {
       name: 'Terminal scroll speed',
     });
@@ -852,14 +570,7 @@ describe('SettingsView', () => {
   });
 
   it('says where the dictated audio goes', () => {
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     expect(
       within(group('Appearance')).getByText(
         'Chrome and Edge send the audio to their speech service; Safari may recognise on the device.',
@@ -867,96 +578,19 @@ describe('SettingsView', () => {
     ).toBeDefined();
   });
 
-  it('disables the notifications toggle and says why when they are unavailable', () => {
+  it('says that notification settings are planned and where to turn notifications on until then', () => {
     openCategory('notifications');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={{ enabled: false, onToggle: vi.fn(), unavailableReason: 'Blocked' }}
-        onTakeTour={takeTour}
-      />,
-    );
-    const toggle = within(group('Notifications')).getByRole<HTMLInputElement>('switch', {
-      name: 'Desktop notifications',
-    });
-    expect(toggle.disabled).toBe(true);
-    expect(within(group('Notifications')).getByText('Blocked')).toBeDefined();
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
+    const page = group('Notifications');
+    expect(within(page).getByText('Planned')).toBeDefined();
+    expect(page.textContent).toContain('the bell in the status bar turns desktop notifications on');
+    expect(within(page).queryByRole('switch')).toBeNull();
   });
 
-  it('toggles desktop notifications when they are available', async () => {
-    const onToggle = vi.fn();
-    openCategory('notifications');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={{ enabled: true, onToggle, unavailableReason: null }}
-        onTakeTour={takeTour}
-      />,
-    );
-    const toggle = screen.getByRole<HTMLInputElement>('switch', {
-      name: 'Desktop notifications',
-    });
-    expect(toggle.checked).toBe(true);
-    await userEvent.click(toggle);
-    expect(onToggle).toHaveBeenCalledOnce();
-  });
-
-  it('describes the notifications switch and toggles it from a click on its description', async () => {
-    const onToggle = vi.fn();
-    openCategory('notifications');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={{ enabled: false, onToggle, unavailableReason: null }}
-        onTakeTour={takeTour}
-      />,
-    );
-    const toggle = within(group('Notifications')).getByRole('switch', {
-      name: 'Desktop notifications',
-    });
-    const description = within(group('Notifications')).getByText(
-      'Show a desktop notification when a session needs you.',
-    );
-    expect(toggle.getAttribute('aria-describedby')).toBe(description.id);
-    await userEvent.click(description);
-    expect(onToggle).toHaveBeenCalledOnce();
-  });
-
-  it('lists the projects with their paths', () => {
-    openCategory('projects');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
-    const rows = within(group('Projects')).getAllByRole('listitem');
-    expect(rows.map((row) => row.textContent)).toEqual(['alpha/work/alpha', 'beta/work/beta']);
-  });
-
-  it('adds a project from the folder picker', async () => {
-    addProject.mockResolvedValue({ id: 3, name: 'gamma', path: '/work/gamma' });
-    openCategory('projects');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
-    const add = within(group('Projects')).getByRole('button', { name: 'Add project' });
-    await chooseFolder(add, '/work/gamma');
-    expect(addProject).toHaveBeenCalledWith('/work/gamma');
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull();
-    });
-    expect(document.activeElement).toBe(add);
+  it('opens Appearance for an old link to the removed Projects category', () => {
+    window.history.replaceState(null, '', '#settings/projects');
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
+    expect(sectionTitles()).toEqual(['Appearance']);
   });
 
   it('resets the pane layout to the default', async () => {
@@ -973,14 +607,7 @@ describe('SettingsView', () => {
       }),
     );
     openCategory('layout');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
     expect(storedLayout()).toEqual(defaultPaneLayout);
     expect(within(group('Layout')).getByRole('status').textContent).toBe('Pane layout reset.');
@@ -988,28 +615,14 @@ describe('SettingsView', () => {
 
   it('lists the keyboard shortcuts', () => {
     openCategory('shortcuts');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     expect(within(group('Keyboard shortcuts')).getByText('Ctrl+K')).toBeDefined();
     expect(within(group('Keyboard shortcuts')).getByText('Close tab')).toBeDefined();
   });
 
   it('announces every reset of the pane layout anew', async () => {
     openCategory('layout');
-    render(
-      <SettingsView
-        projects={projects}
-        spaces={spaces}
-        notifications={idleNotifications}
-        onTakeTour={takeTour}
-      />,
-    );
+    render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     const reset = screen.getByRole('button', { name: 'Reset pane layout' });
     await userEvent.click(reset);
     const firstMessage = within(group('Layout')).getByText('Pane layout reset.');
@@ -1029,14 +642,7 @@ describe('SettingsView', () => {
         .find((item) => item.querySelector('h3')?.textContent === name) as HTMLElement;
 
     it('lists every space with its folders', () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const folders = within(group('Spaces')).getByRole('list', { name: 'Folders of Work' });
       expect(
         within(folders)
@@ -1046,14 +652,7 @@ describe('SettingsView', () => {
     });
 
     it('creates a space from a name and its folders', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={[]}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={[]} onTakeTour={takeTour} />);
       expect(within(group('Spaces')).getByText('No spaces yet.')).toBeDefined();
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
@@ -1069,14 +668,7 @@ describe('SettingsView', () => {
     });
 
     it('asks for a name and a folder before creating a space', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={[]}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={[]} onTakeTour={takeTour} />);
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
       await userEvent.click(within(form).getByRole('button', { name: 'Create space' }));
@@ -1089,14 +681,7 @@ describe('SettingsView', () => {
 
     it('shows why the board refused a folder', async () => {
       createSpace.mockRejectedValue(new Error('/nowhere does not exist'));
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={[]}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={[]} onTakeTour={takeTour} />);
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
       await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Work');
@@ -1106,14 +691,7 @@ describe('SettingsView', () => {
     });
 
     it('notes under a typed folder that does not exist yet that it will be created', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={[]}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={[]} onTakeTour={takeTour} />);
       await userEvent.click(within(group('Spaces')).getByRole('button', { name: 'New space' }));
       const form = within(group('Spaces')).getByRole('form', { name: 'New space' });
       await chooseFolder(within(form).getByRole('button', { name: /^Folder 1:/ }), '/srv');
@@ -1126,14 +704,7 @@ describe('SettingsView', () => {
     });
 
     it('notes that a folder added to a space will be created', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const work = entryOf('Work');
       const field = () => within(work).getByRole('button', { name: /^Add a folder to Work:/ });
       await chooseFolder(field(), '/opt');
@@ -1144,14 +715,7 @@ describe('SettingsView', () => {
     });
 
     it('renames a space', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const work = entryOf('Work');
       await userEvent.click(within(work).getByRole('button', { name: 'Edit name of space Work' }));
       const field = within(work).getByRole('textbox', { name: 'name of space Work' });
@@ -1161,14 +725,7 @@ describe('SettingsView', () => {
     });
 
     it('adds a chosen folder to a space and removes one', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const work = entryOf('Work');
       await chooseFolder(
         within(work).getByRole('button', { name: 'Add a folder to Work: none chosen' }),
@@ -1182,14 +739,7 @@ describe('SettingsView', () => {
 
     it('offers recent folders that are not in the space yet when adding one', async () => {
       listRecentFolders.mockResolvedValue(['/srv/api', '/opt', '/work']);
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const work = entryOf('Work');
       await userEvent.click(
         within(work).getByRole('button', { name: 'Add a folder to Work: none chosen' }),
@@ -1204,14 +754,7 @@ describe('SettingsView', () => {
     });
 
     it('keeps the only folder of a space', () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const remove = within(entryOf('Home')).getByRole<HTMLButtonElement>('button', {
         name: 'Remove /home/me from Home',
       });
@@ -1219,14 +762,7 @@ describe('SettingsView', () => {
     });
 
     it('deletes a space once confirmed, saying its cards and sessions stay', async () => {
-      render(
-        <SettingsView
-          projects={projects}
-          spaces={spaces}
-          notifications={idleNotifications}
-          onTakeTour={takeTour}
-        />,
-      );
+      render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
       const home = entryOf('Home');
       await userEvent.click(within(home).getByRole('button', { name: 'Delete space' }));
       expect(within(home).getByText('Delete Home? Its cards and sessions stay.')).toBeDefined();

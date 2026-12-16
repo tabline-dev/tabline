@@ -1,4 +1,4 @@
-import type { Project, Space } from '@tracker/core/types';
+import type { Space } from '@tracker/core/types';
 import { type ReactNode, useId, useState } from 'react';
 import {
   type ScrollSpeed,
@@ -27,6 +27,7 @@ import {
   matchingSettings,
   type SettingEntry,
   type SettingsGroup,
+  settingsCategoryBadges,
   settingsCategoryDescriptions,
   settingsCategoryTitles,
 } from '../workbench/settings-search.ts';
@@ -38,7 +39,6 @@ import { CategoryEditor } from './CategoryEditor.tsx';
 import { type ChoiceCardShape, ChoiceCards } from './ChoiceCards.tsx';
 import { LaunchProfilesSetting } from './LaunchProfilesSetting.tsx';
 import { EmptyLine } from './Page.tsx';
-import { ProjectFolderPicker } from './ProjectFolderPicker.tsx';
 import { ProxySetting } from './ProxySetting.tsx';
 import { SessionStateLegend } from './SessionStateLegend.tsx';
 import {
@@ -74,7 +74,6 @@ const terminalLookLabels: Readonly<Record<TerminalLook, string>> = {
 };
 
 interface SettingIds {
-  readonly controlId: string;
   readonly labelId: string;
   readonly descriptionId: string;
 }
@@ -211,71 +210,12 @@ function DictationLanguageSetting({ ids }: { readonly ids: SettingIds }) {
   );
 }
 
-export interface NotificationsToggle {
-  readonly enabled: boolean;
-  readonly onToggle: () => void;
-  readonly unavailableReason: string | null;
-}
-
-function NotificationsSetting({
-  ids,
-  notifications,
-}: {
-  readonly ids: SettingIds;
-  readonly notifications: NotificationsToggle;
-}) {
+function PlannedNotifications() {
   return (
-    <>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-checked={notifications.enabled}
-        className="switch-input"
-        id={ids.controlId}
-        aria-labelledby={ids.labelId}
-        aria-describedby={ids.descriptionId}
-        checked={notifications.enabled}
-        disabled={notifications.unavailableReason !== null}
-        onChange={notifications.onToggle}
-      />
-      {notifications.unavailableReason !== null && (
-        <SettingNote>{notifications.unavailableReason}</SettingNote>
-      )}
-    </>
-  );
-}
-
-function ProjectsSetting({ projects }: { readonly projects: readonly Project[] | null }) {
-  const [adding, setAdding] = useState(false);
-  const stopAdding = () => {
-    setAdding(false);
-  };
-  return (
-    <>
-      {projects !== null && projects.length > 0 ? (
-        <ul className="settings-projects">
-          {projects.map((project) => (
-            <li key={project.id}>
-              <span className="settings-project-name">{project.name}</span>
-              <span className="settings-project-path">{project.path}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <EmptyLine>{projects === null ? 'Loading…' : 'No projects yet.'}</EmptyLine>
-      )}
-      <button
-        type="button"
-        onClick={() => {
-          setAdding(true);
-        }}
-      >
-        Add project
-      </button>
-      {adding && (
-        <ProjectFolderPicker projects={projects ?? []} onAdded={stopAdding} onClose={stopAdding} />
-      )}
-    </>
+    <EmptyLine>
+      These settings are planned. For now, on a computer, the bell in the status bar turns desktop
+      notifications on and off.
+    </EmptyLine>
   );
 }
 
@@ -311,20 +251,13 @@ function Highlighted({ text, query }: { readonly text: string; readonly query: s
 }
 
 export interface SettingsViewProps {
-  readonly projects: readonly Project[] | null;
   readonly spaces: readonly Space[] | null;
-  readonly notifications: NotificationsToggle;
   readonly onTakeTour: () => void;
 }
 
 type SettingControls = Readonly<Record<string, (ids: SettingIds) => ReactNode>>;
 
-function settingControlsOf({
-  projects,
-  spaces,
-  notifications,
-  onTakeTour,
-}: SettingsViewProps): SettingControls {
+function settingControlsOf({ spaces, onTakeTour }: SettingsViewProps): SettingControls {
   return {
     theme: (ids) => (
       <CardChoice
@@ -361,21 +294,16 @@ function settingControlsOf({
       />
     ),
     'dictation-language': (ids) => <DictationLanguageSetting ids={ids} />,
-    'desktop-notifications': (ids) => (
-      <NotificationsSetting ids={ids} notifications={notifications} />
-    ),
+    notifications: () => <PlannedNotifications />,
     proxy: () => <ProxySetting />,
     'launch-profiles': () => <LaunchProfilesSetting />,
     spaces: () => <SpacesSetting spaces={spaces} />,
-    projects: () => <ProjectsSetting projects={projects} />,
     'session-states': () => <SessionStateLegend />,
     'pane-layout': (ids) => <LayoutSetting ids={ids} />,
     shortcuts: () => <ShortcutList />,
     tour: () => <TourSetting onTakeTour={onTakeTour} />,
   };
 }
-
-const labelsItsControl: ReadonlySet<string> = new Set(['desktop-notifications']);
 
 function SettingItem({
   entry,
@@ -388,7 +316,6 @@ function SettingItem({
 }) {
   const id = useId();
   const ids: SettingIds = {
-    controlId: `${id}-control`,
     labelId: `${id}-label`,
     descriptionId: `${id}-description`,
   };
@@ -411,13 +338,7 @@ function SettingItem({
   );
   return (
     <div className="setting" id={`setting-${entry.id}`}>
-      {labelsItsControl.has(entry.id) ? (
-        <label className="setting-text" htmlFor={ids.controlId}>
-          {text}
-        </label>
-      ) : (
-        <div className="setting-text">{text}</div>
-      )}
+      <div className="setting-text">{text}</div>
       <div className="setting-control">{control?.(ids)}</div>
     </div>
   );
@@ -436,6 +357,7 @@ function SettingsSection({
 }) {
   const headingId = useId();
   const descriptionId = useId();
+  const badge = settingsCategoryBadges[group.category];
   return (
     <section
       className="settings-section"
@@ -447,6 +369,7 @@ function SettingsSection({
         <h2 id={headingId} className={asPage ? 'category-page-title' : 'category-section-title'}>
           <Highlighted text={settingsCategoryTitles[group.category]} query={query} />
         </h2>
+        {badge !== undefined && <span className="category-badge">{badge}</span>}
         <p id={descriptionId} className="category-page-description">
           <Highlighted text={settingsCategoryDescriptions[group.category]} query={query} />
         </p>
@@ -458,6 +381,8 @@ function SettingsSection({
   );
 }
 
+const fullAccessCategories: ReadonlySet<SettingsCategory> = new Set(['launch-profiles', 'network']);
+
 export function SettingsView(props: SettingsViewProps) {
   const [addressedCategory, chooseCategory] = useAddressedCategory(settingsAddress, 'appearance');
   const [query, setQuery] = useState('');
@@ -465,7 +390,7 @@ export function SettingsView(props: SettingsViewProps) {
   const fullAccess = permissions === null || permissions.access === 'full';
   const shownCategories: readonly SettingsCategory[] = fullAccess
     ? settingsCategories
-    : settingsCategories.filter((candidate) => candidate !== 'network');
+    : settingsCategories.filter((candidate) => !fullAccessCategories.has(candidate));
   const shownEntries = settingEntries.filter((entry) => shownCategories.includes(entry.category));
   const category = shownCategories.includes(addressedCategory) ? addressedCategory : 'appearance';
   const searching = query.trim() !== '';
@@ -483,6 +408,7 @@ export function SettingsView(props: SettingsViewProps) {
       categories={shownCategories}
       titles={settingsCategoryTitles}
       icons={settingsCategoryIcons}
+      badges={settingsCategoryBadges}
       selected={category}
       matched={searching ? new Set(groups.map((group) => group.category)) : null}
       onSelect={select}

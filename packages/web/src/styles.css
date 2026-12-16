@@ -569,6 +569,26 @@ body {
   text-overflow: ellipsis;
 }
 
+.category-badge {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.category-tree-item .category-badge {
+  margin-left: auto;
+}
+
+.category-page-head .category-badge {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--muted);
+}
+
 .category-status-dot {
   flex: none;
   width: 8px;
@@ -663,8 +683,7 @@ body {
 .setting:has(
   > .setting-control
     :is(input:not([type="checkbox"], [type="radio"]), select, textarea, ul, [role="radiogroup"])
-),
-.settings-section[data-category="notifications"] .setting {
+) {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
@@ -679,10 +698,6 @@ body {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-}
-
-label.setting-text {
-  cursor: pointer;
 }
 
 .setting-label {
@@ -1103,25 +1118,6 @@ label.setting-text {
 
 .settings-check:has(input:disabled) {
   color: var(--muted);
-}
-
-.settings-projects {
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid var(--line);
-}
-
-.settings-projects li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 8px 4px;
-  border-bottom: 1px solid var(--line);
-}
-
-.settings-project-name {
-  font-weight: 600;
 }
 
 .settings-project-path {

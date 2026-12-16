@@ -11,6 +11,8 @@ export type CategoryStatuses<Category extends string> = Readonly<
   Partial<Record<Category, CategoryStatus>>
 >;
 
+export type CategoryBadges<Category extends string> = Readonly<Partial<Record<Category, string>>>;
+
 interface CategoryTreeProps<Category extends string> {
   readonly label: string;
   readonly categories: readonly Category[];
@@ -19,6 +21,7 @@ interface CategoryTreeProps<Category extends string> {
   readonly selected: Category;
   readonly matched: ReadonlySet<Category> | null;
   readonly statuses: CategoryStatuses<Category> | undefined;
+  readonly badges: CategoryBadges<Category> | undefined;
   readonly onSelect: (category: Category) => void;
 }
 
@@ -38,6 +41,7 @@ function CategoryTree<Category extends string>({
   selected,
   matched,
   statuses,
+  badges,
   onSelect,
 }: CategoryTreeProps<Category>) {
   const items = useRef(new Map<Category, HTMLDivElement>());
@@ -57,6 +61,8 @@ function CategoryTree<Category extends string>({
       {categories.map((category, index) => {
         const isSelected = category === selected;
         const status = statuses?.[category];
+        const badge = badges?.[category];
+        const remark = status?.word ?? badge;
         const classes = [
           'category-tree-item',
           'side-panel-item',
@@ -75,7 +81,7 @@ function CategoryTree<Category extends string>({
             aria-selected={isSelected}
             tabIndex={isSelected ? 0 : -1}
             aria-label={
-              status === undefined ? undefined : `${titles[category]}, ${status.word.toLowerCase()}`
+              remark === undefined ? undefined : `${titles[category]}, ${remark.toLowerCase()}`
             }
             className={classes.filter((name) => name !== '').join(' ')}
             onClick={() => {
@@ -95,6 +101,7 @@ function CategoryTree<Category extends string>({
             {status !== undefined && (
               <span className="category-status-dot" data-tone={status.tone} />
             )}
+            {badge !== undefined && <span className="category-badge">{badge}</span>}
           </div>
         );
       })}
@@ -110,6 +117,7 @@ export interface CategoryEditorProps<Category extends string> {
   readonly selected: Category;
   readonly matched?: ReadonlySet<Category> | null;
   readonly statuses?: CategoryStatuses<Category>;
+  readonly badges?: CategoryBadges<Category>;
   readonly onSelect: (category: Category) => void;
   readonly search?: ReactNode;
   readonly children: ReactNode;
@@ -123,6 +131,7 @@ export function CategoryEditor<Category extends string>({
   selected,
   matched = null,
   statuses,
+  badges,
   onSelect,
   search,
   children,
@@ -142,6 +151,7 @@ export function CategoryEditor<Category extends string>({
             selected={selected}
             matched={matched}
             statuses={statuses}
+            badges={badges}
             onSelect={onSelect}
           />
         </nav>
