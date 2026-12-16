@@ -45,8 +45,8 @@ import { StoppedProcessNotice } from './StoppedProcessNotice.tsx';
 
 export const endedSessionMessage = 'The session ended';
 
-const TerminalView = lazy(() =>
-  import('./TerminalView.tsx').then((module) => ({ default: module.TerminalView })),
+const TerminalWithFiles = lazy(() =>
+  import('./TerminalWithFiles.tsx').then((module) => ({ default: module.TerminalWithFiles })),
 );
 
 export interface TerminalPaneProps {
@@ -295,7 +295,9 @@ export function TerminalPane({
         <CopiesWarning key={`copies:${shownSessionId}`} sessionId={shownSessionId} />
       )}
       <Suspense fallback={loadingTerminal}>
-        <TerminalView
+        <TerminalWithFiles
+          cardId={cardId}
+          visible={visible}
           key={`${String(terminal.attempt)}:${terminal.source.sessionId ?? terminal.source.target}`}
           source={terminal.source}
           appearance={appearance}

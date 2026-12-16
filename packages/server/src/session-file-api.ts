@@ -157,6 +157,7 @@ function entryOf(file: SessionFile, sessionFolder: string): SessionFileEntry {
     id: file.id,
     name: basename(file.path),
     dir: pathIsInsideFolder(folder, sessionFolder) ? relative(sessionFolder, folder) : folder,
+    path: file.path,
     size,
     exists: size !== null,
     lastChangedAt: file.lastChangedAt,

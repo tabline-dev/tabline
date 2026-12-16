@@ -185,6 +185,7 @@ export interface SessionFileEntry {
   readonly id: number;
   readonly name: string;
   readonly dir: string;
+  readonly path: string;
   readonly size: number | null;
   readonly exists: boolean;
   readonly lastChangedAt: string;

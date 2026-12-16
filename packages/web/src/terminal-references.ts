@@ -17,13 +17,13 @@ export interface ReferenceLink {
   readonly reference: Reference;
 }
 
-interface PlacedText {
+export interface PlacedText {
   readonly text: string;
   readonly firstColumns: readonly number[];
   readonly lastColumns: readonly number[];
 }
 
-function placedTextOf(line: CellLine): PlacedText {
+export function placedTextOf(line: CellLine): PlacedText {
   let text = '';
   const firstColumns: number[] = [];
   const lastColumns: number[] = [];
@@ -65,10 +65,13 @@ export function referenceLinksOn(
   return links;
 }
 
-export interface ReferenceMark {
+export interface CellSpan {
   readonly row: number;
   readonly firstColumn: number;
   readonly lastColumn: number;
+}
+
+export interface ReferenceMark extends CellSpan {
   readonly reference: Reference;
 }
 
@@ -89,11 +92,11 @@ export function visibleReferenceMarks(
   return marks;
 }
 
-export function referenceMarkAt(
-  marks: readonly ReferenceMark[],
+export function referenceMarkAt<Mark extends CellSpan>(
+  marks: readonly Mark[],
   column: number,
   row: number,
-): ReferenceMark | undefined {
+): Mark | undefined {
   return marks.find(
     (mark) => mark.row === row && column >= mark.firstColumn && column <= mark.lastColumn,
   );
@@ -163,7 +166,7 @@ export interface PlacedReferenceMark {
 }
 
 export function placedReferenceMarksOf(
-  marks: readonly ReferenceMark[],
+  marks: readonly CellSpan[],
   cells: CellGeometry,
 ): PlacedReferenceMark[] {
   return marks.map(({ row, firstColumn, lastColumn }) => ({

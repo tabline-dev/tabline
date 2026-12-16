@@ -91,6 +91,7 @@ describe('listing the files of a session', () => {
       expect.objectContaining({
         name: 'data.csv',
         dir: elsewhere,
+        path: join(elsewhere, 'data.csv'),
         offered: true,
         title: 'Sales data',
       }),

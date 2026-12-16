@@ -54,3 +54,5 @@ The plan's order is the order the session works in. Drag steps on the board to c
 Web addresses (`https://…`) in steps, sub-steps, notes and questions are links that open in a new tab. Click the rest of the text to edit a step.
 
 Step and note references become links: `step 3`, `step 3.2`, `steps 4-6`, `note 2` and their Russian forms (`пункт 3`, `заметка 2`) in notes, in steps and in the card's terminal. Following one brings the Plan or Notes pane into view, scrolls to the step or note and highlights it. A step's number is its position in the plan, and a note's number is the `#N` beside its date, counting from 1 for the oldest; `trk card show` prints the same `note N`, so sessions write references the board can follow.
+
+In the terminal, the name or path of a file the card's sessions wrote, changed or shared is a link too, also when the path is broken over several lines. A click opens the file in the preview, and the tooltip shows which folder it is in. Files that no session of the card changed, deleted files and names with spaces stay plain text.

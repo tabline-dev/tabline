@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { currentToken } from '../api/token.ts';
 import type { TerminalAppearance } from '../terminal-appearance.ts';
 import { createExitGuard, exitHeldBackNote } from '../terminal-exit-guard.ts';
+import { createFileLinkProvider, type FileMark, visibleFileMarks } from '../terminal-file-links.ts';
 import { followImeTyping } from '../terminal-ime.ts';
 import { createInputPacer, isAscii } from '../terminal-input.ts';
 import {
@@ -32,6 +33,7 @@ import { clampSize, sameSize, type TerminalSize } from '../terminal-size.ts';
 import type { TerminalSource } from '../terminal-state.ts';
 import { createTouchSwipe, createTouchTap } from '../terminal-touch.ts';
 import { scrollSpeedMultipliers } from '../workbench/appearance.ts';
+import { type FileLinks, filePlaceOf } from '../workbench/file-links.ts';
 import type { ReferenceLinks, ReferenceSummary } from '../workbench/references.ts';
 import { scrollSpeedSetting, terminalKeysSetting } from '../workbench/settings.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
@@ -82,6 +84,7 @@ export interface TerminalViewProps {
   readonly onFocused?: () => void;
   readonly appearance: TerminalAppearance;
   readonly references?: ReferenceLinks;
+  readonly files?: FileLinks;
 }
 
 function terminalOptionsOf(appearance: TerminalAppearance) {
@@ -125,7 +128,7 @@ interface HoveredReference {
   readonly column: number;
 }
 
-const rowsKeptAboveTooltip = 3;
+const rowsKeptAboveTooltip = 5;
 
 function hoveredReferenceOf(
   summary: ReferenceSummary,
@@ -281,9 +284,11 @@ export function TerminalView({
   onFocused,
   appearance,
   references,
+  files,
 }: TerminalViewProps) {
   const container = useRef<HTMLElement>(null);
   const currentReferences = useRef(references ?? null);
+  const currentFiles = useRef(files ?? null);
   const initialAppearance = useRef(appearance);
   const changeAppearance = useRef<((next: TerminalAppearance) => void) | null>(null);
   const closedHandler = useRef(onClosed);
@@ -303,6 +308,7 @@ export function TerminalView({
     closedHandler.current = onClosed;
     focusRequest.current = { focusOnMount, onFocused };
     currentReferences.current = references ?? null;
+    currentFiles.current = files ?? null;
     placeMarksSoon.current();
   });
   const { parameter, value } = attachmentOf(source);
@@ -326,11 +332,13 @@ export function TerminalView({
     terminal.open(host);
     setMarkLayer(terminal.element ?? null);
     let shownMarks: readonly ReferenceMark[] = [];
+    let shownFileMarks: readonly FileMark[] = [];
     let marksPending = false;
     const placeMarks = () => {
       marksPending = false;
       if (disposed) return;
       const links = currentReferences.current;
+      const fileLinks = currentFiles.current;
       const buffer = terminal.buffer.active;
       shownMarks =
         links === null
@@ -341,14 +349,24 @@ export function TerminalView({
               terminal.rows,
               links.exists,
             );
+      shownFileMarks =
+        fileLinks === null
+          ? []
+          : visibleFileMarks(
+              (index) => buffer.getLine(index),
+              buffer.viewportY,
+              terminal.rows,
+              fileLinks.find,
+            );
+      const allMarks = [...shownMarks, ...shownFileMarks];
       setHovered((current) =>
         current !== null &&
-        !shownMarks.some((mark) => mark.row === current.row && mark.firstColumn === current.column)
+        !allMarks.some((mark) => mark.row === current.row && mark.firstColumn === current.column)
           ? null
           : current,
       );
       const cells = cellGeometryOf(terminal);
-      const placed = cells === null ? [] : placedReferenceMarksOf(shownMarks, cells);
+      const placed = cells === null ? [] : placedReferenceMarksOf(allMarks, cells);
       setPlacedMarks((shown) => (samePlacedMarks(shown, placed) ? shown : placed));
     };
     placeMarksSoon.current = () => {
@@ -364,13 +382,17 @@ export function TerminalView({
       placeMarksSoon.current();
     });
     const followTapped = (point: ScrollPoint) => {
-      const links = currentReferences.current;
       const cells = cellGeometryOf(terminal);
-      if (links === null || cells === null) return false;
+      if (cells === null) return false;
       const { column, row } = cellAt(cells, point.x, point.y);
       const tapped = referenceMarkAt(shownMarks, column, row);
-      if (tapped === undefined) return false;
-      links.follow(tapped.reference);
+      if (tapped !== undefined) {
+        currentReferences.current?.follow(tapped.reference);
+        return true;
+      }
+      const tappedFile = referenceMarkAt(shownFileMarks, column, row);
+      if (tappedFile === undefined) return false;
+      currentFiles.current?.open(tappedFile.file);
       return true;
     };
     const referenceLinks = terminal.registerLinkProvider(
@@ -384,6 +406,24 @@ export function TerminalView({
             if (summary === null || cells === null) return;
             const row = range.start.y - 1 - terminal.buffer.active.viewportY;
             setHovered(hoveredReferenceOf(summary, cells, range.start.x - 1, row));
+          },
+          leave: () => {
+            setHovered(null);
+          },
+        },
+      ),
+    );
+    const fileLinkProvider = terminal.registerLinkProvider(
+      createFileLinkProvider(
+        (index) => terminal.buffer.active.getLine(index),
+        () => currentFiles.current,
+        {
+          enter: ({ file, row, firstColumn }) => {
+            const cells = cellGeometryOf(terminal);
+            if (cells === null) return;
+            const summary = { heading: file.name, text: filePlaceOf(file) };
+            const shownRow = row - terminal.buffer.active.viewportY;
+            setHovered(hoveredReferenceOf(summary, cells, firstColumn, shownRow));
           },
           leave: () => {
             setHovered(null);
@@ -503,6 +543,7 @@ export function TerminalView({
       scrolling.dispose();
       placeMarksSoon.current = () => undefined;
       referenceLinks.dispose();
+      fileLinkProvider.dispose();
       socket?.close();
       terminal.dispose();
     };

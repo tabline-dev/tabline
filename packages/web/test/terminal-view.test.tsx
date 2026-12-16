@@ -1359,6 +1359,53 @@ describe('TerminalView references', () => {
     expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 3 });
   });
 
+  it('underlines a file the session names, shows its folder and opens it on a click or a tap', () => {
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => {
+      frame(0);
+      return 1;
+    });
+    terminalSize.cols = 80;
+    terminalSize.rows = 24;
+    const file = {
+      id: 7,
+      name: 'plan.md',
+      dir: 'docs',
+      path: '/work/site/docs/plan.md',
+      size: 5,
+      exists: true,
+    };
+    const open = vi.fn();
+    render(
+      <TerminalView
+        source={{ target: 'trk-1' }}
+        appearance={trackerLook}
+        files={{ find: (mention) => (mention === 'docs/plan.md' ? file : null), open }}
+      />,
+    );
+    bufferLines.set(2, 'See docs/plan.md');
+    renderedFrames();
+    expect(marksShown()).toEqual([{ left: '40px', top: '40px', width: '120px' }]);
+    let provided: unknown;
+    for (const provider of linkProviders) {
+      provider.provideLinks(3, (links) => {
+        provided ??= links;
+      });
+    }
+    const [link] = provided as [{ hover: () => void; activate: () => void }];
+    act(() => {
+      link.hover();
+    });
+    expect(screen.getByRole('tooltip').textContent).toBe('plan.mddocs/plan.md');
+    act(() => {
+      link.activate();
+    });
+    expect(open).toHaveBeenCalledExactlyOnceWith(file);
+    const host = screen.getByRole('region', { name: 'Terminal' });
+    fireEvent.touchStart(host, { touches: [{ clientX: 60, clientY: 50 }] });
+    fireEvent.touchEnd(host, { touches: [], changedTouches: [{ clientX: 60, clientY: 50 }] });
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
   it('underlines nothing in a terminal that has no card', () => {
     render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
     bufferLines.set(0, 'Finished step 3');
@@ -1373,7 +1420,7 @@ describe('TerminalView references', () => {
         references={{ exists: () => true, follow: vi.fn() }}
       />,
     );
-    expect(linkProviders).toHaveLength(1);
+    expect(linkProviders).toHaveLength(2);
     unmount();
     expect(linkProviders).toHaveLength(0);
   });

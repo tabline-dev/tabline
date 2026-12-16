@@ -14,6 +14,7 @@ import {
 } from '../src/components/SessionControls.tsx';
 import type { TerminalAppearance } from '../src/terminal-appearance.ts';
 import type { TerminalSource } from '../src/terminal-state.ts';
+import type { FileLinks } from '../src/workbench/file-links.ts';
 import { recordedSystemTheme } from './system-terminal-theme.ts';
 
 const {
@@ -28,7 +29,11 @@ const {
   getLaunchStages,
   getSessionTelegram,
   getTelegramStatus,
+  listCardFiles,
+  fetchSessionFile,
 } = vi.hoisted(() => ({
+  listCardFiles: vi.fn<(cardId: number) => Promise<unknown>>(() => Promise.resolve([])),
+  fetchSessionFile: vi.fn(),
   getLaunchStages: vi.fn(),
   getSessionTelegram: vi.fn(),
   getTelegramStatus: vi.fn(),
@@ -47,6 +52,8 @@ const terminalMounts = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/api/client.ts', () => ({
+  listCardFiles,
+  fetchSessionFile,
   getSessionTelegram,
   getTelegramStatus,
   getLaunchStages,
@@ -59,15 +66,18 @@ vi.mock('../src/api/client.ts', () => ({
   continueSession,
   unpauseSession,
 }));
+vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
 vi.mock('../src/components/TerminalView.tsx', () => ({
   TerminalView: ({
     source,
     onClosed,
     appearance,
+    files,
   }: {
     source: TerminalSource;
     onClosed: () => void;
     appearance: TerminalAppearance;
+    files: FileLinks;
   }) => {
     const [backgroundAtMount] = useState(appearance.theme.background ?? 'tracker');
     useEffect(() => {
@@ -84,6 +94,15 @@ vi.mock('../src/components/TerminalView.tsx', () => ({
       >
         <button type="button" onClick={onClosed}>
           drop connection
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const file = files.find('docs/plan.txt');
+            if (file !== null) files.open(file);
+          }}
+        >
+          docs/plan.txt
         </button>
       </div>
     );
@@ -836,5 +855,41 @@ describe('TerminalPane during the launch of a new session', () => {
     fireEvent.click(retry);
     expect(startSession).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  const planFile = {
+    id: 7,
+    sessionId: 's1',
+    sessionTitle: null,
+    name: 'plan.txt',
+    dir: 'docs',
+    path: '/work/site/docs/plan.txt',
+    size: 8,
+    exists: true,
+    lastChangedAt: '2026-12-03T15:00:00.000Z',
+    offered: false,
+    title: null,
+  };
+
+  it('opens the preview of a file of the card that the terminal names', async () => {
+    listCardFiles.mockResolvedValue([planFile]);
+    fetchSessionFile.mockResolvedValue(new Blob(['The plan']));
+    render(<TerminalPane cardId={1} sessions={[session()]} takeFocus visible openedByUser />);
+    const name = await screen.findByRole('button', { name: 'docs/plan.txt' });
+    await waitFor(() => {
+      fireEvent.click(name);
+      expect(screen.getByRole('dialog')).toBeDefined();
+    });
+    expect(await screen.findByText('The plan')).toBeDefined();
+    expect(fetchSessionFile).toHaveBeenCalledWith(7);
+  });
+
+  it('does not ask for the files of a terminal that is out of sight', async () => {
+    listCardFiles.mockClear();
+    render(
+      <TerminalPane cardId={1} sessions={[session()]} takeFocus visible={false} openedByUser />,
+    );
+    await screen.findByTestId('terminal-view');
+    expect(listCardFiles).not.toHaveBeenCalled();
   });
 });

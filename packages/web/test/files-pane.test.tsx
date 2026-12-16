@@ -31,6 +31,7 @@ function entry(overrides: Partial<CardFileEntry>): CardFileEntry {
     id: 1,
     name: 'report.pdf',
     dir: '',
+    path: '/work/site/report.pdf',
     size: 2048,
     exists: true,
     lastChangedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
