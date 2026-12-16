@@ -557,78 +557,147 @@ body {
 }
 
 .device-panel {
-  overflow-y: auto;
+  position: relative;
   border-right: none;
-  border-left: 1px solid var(--line);
 }
 
-.device-panel[hidden] {
-  display: none;
+.device-panel-body {
+  padding: 12px;
 }
 
-.device-panel > :is(.muted, .error) {
-  margin: 12px var(--side-panel-inset);
+.device-panel-body > :is(.muted, .error) {
+  margin: 0;
   font-size: 0.875rem;
+}
+
+.device-panel .settings-device-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
 }
 
 .device-panel .settings-device {
-  padding: 12px var(--side-panel-inset);
+  display: grid;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
   font-size: 0.8125rem;
 }
 
-.device-panel .settings-device-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  margin-left: -7px;
-  font-size: 0.875rem;
+.settings-device-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px 0 14px;
 }
 
-.device-panel .settings-device > .muted {
-  flex-basis: 100%;
+.settings-device-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.device-panel .settings-device-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.9375rem;
 }
 
 .device-panel .settings-device-actions {
-  order: 2;
-  gap: 4px;
-  margin-left: -5px;
+  flex: none;
+  gap: 2px;
+}
+
+.settings-device > .status-indicator {
+  padding: 0 14px 12px 45px;
+}
+
+.settings-device-facts {
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-device-facts > div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.settings-device-facts dt {
+  color: var(--muted);
+}
+
+.settings-device-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 @container (min-width: 900px) {
-  .category-editor:has(> .device-panel:not([hidden])) {
-    grid-template-columns: var(--side-panel-width) minmax(0, 1fr) 280px;
+  .category-content:has(.remote-section:not([hidden]) .device-panel) {
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .category-content:has(.remote-section:not([hidden]) .device-panel)
+    > .category-page
+    > .remote-section:not([hidden]),
+  .category-content:has(.remote-section:not([hidden]) .device-panel) > .category-page,
+  .access-page:has(.device-panel) {
+    height: 100%;
+  }
+
+  .access-page:has(.device-panel) {
+    --shown-panel-width: min(var(--device-panel-width), 100% - 400px);
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .access-page:has(.device-panel) > .category-page-head {
+    --gutter: max(40px, (100% - var(--shown-panel-width) - 760px) / 2);
+    margin: 0;
+    padding-inline: var(--gutter) calc(var(--shown-panel-width) + var(--gutter));
+    border-bottom: 1px solid var(--line);
+  }
+
+  .access-columns:has(> .device-panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--shown-panel-width);
+    min-height: 0;
+  }
+
+  .access-columns:has(> .device-panel) > .access-main {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 max(40px, (100% - 760px) / 2) 64px;
+  }
+
+  .device-panel-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 }
 
 @container (max-width: 899px) {
-  .category-editor:has(> .device-panel:not([hidden])) {
-    grid-template-rows: minmax(0, 1fr) auto;
-  }
-
-  .category-editor:has(> .device-panel:not([hidden])) > .category-nav {
-    grid-row: 1 / -1;
-  }
-
   .device-panel {
-    grid-column: 2;
-    max-height: 40vh;
-    border-top: 1px solid var(--line);
-    border-left: none;
+    margin-top: 20px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  .device-panel > .splitter {
+    display: none;
   }
 }
 
 @media (max-width: 599px) {
-  .category-editor:has(> .device-panel:not([hidden])) {
-    grid-template-rows: auto minmax(0, 1fr) auto;
-  }
-
-  .category-editor:has(> .device-panel:not([hidden])) > .category-nav {
-    grid-row: auto;
-  }
-
-  .device-panel {
-    grid-column: 1;
-  }
-
   .device-panel .side-panel-tool {
     width: 44px;
     height: 44px;
@@ -809,7 +878,7 @@ body {
 
 .category-content
   :is(.setting-control, .remote-section)
-  button:not([role="radio"], [role="switch"], [aria-pressed]) {
+  button:not([role="radio"], [role="switch"], [aria-pressed], .side-panel-tool, .editable) {
   padding: 9px 18px;
   border-radius: 8px;
 }
@@ -1530,10 +1599,6 @@ body {
   cursor: pointer;
 }
 
-.remote-block-body .settings-device {
-  padding-inline: 0;
-}
-
 .remote-bot-confirm {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1550,11 +1615,6 @@ body {
 .settings-device-actions {
   display: inline-flex;
   gap: 8px;
-}
-
-.settings-device-access {
-  flex-basis: 100%;
-  order: 1;
 }
 
 @media (min-width: 600px) {
@@ -7589,11 +7649,6 @@ button.compose-send-outline:focus-visible {
 
 .raised-panel .row-control > :is(button, a) {
   white-space: nowrap;
-}
-
-.raised-panel .settings-device {
-  padding-block: 12px;
-  font-size: 0.875rem;
 }
 
 .raised-panel .row {

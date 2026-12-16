@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type {
   ListedDevice,
@@ -182,8 +182,10 @@ describe('the Remote access category', () => {
       within(connection).getByRole('switch', { name: 'Remote access' }).closest('.remote-block'),
     ).toBe(connection);
     const devices = screen.getByRole('region', { name: 'Devices' });
-    expect(devices.closest('.category-main')).toBeNull();
-    expect(devices.previousElementSibling?.classList.contains('category-main')).toBe(true);
+    const head = devices.closest('.access-page')?.firstElementChild;
+    expect(head?.classList.contains('category-page-head')).toBe(true);
+    expect(head?.contains(devices)).toBe(false);
+    expect(devices.previousElementSibling?.contains(connection)).toBe(true);
     const add = within(devices).getByRole('button', { name: 'Add a device' });
     expect(add.textContent).toBe('');
     expect(add.title).toBe('Add a device');
@@ -231,6 +233,36 @@ describe('the Remote access category', () => {
     expect(setRemoteEnabled).toHaveBeenCalledWith(true);
     expect(await screen.findByText('Connecting…')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Add a device' })).toBeDefined();
+  });
+
+  it('puts the controls of a device at the top of its card, above its facts', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
+    render(<RemoteTab />);
+    const remove = await screen.findByRole('button', { name: 'Remove iPhone Safari' });
+    const card = remove.closest('li');
+    expect(card?.firstElementChild?.contains(remove)).toBe(true);
+    expect(
+      within(card as HTMLElement)
+        .getAllByRole('term')
+        .map((term) => term.textContent),
+    ).toEqual(['Access', 'Last seen', 'Paired']);
+  });
+
+  it('widens the Devices panel to the left and remembers the width', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
+    const first = render(<RemoteTab />);
+    const splitter = await screen.findByRole('separator', { name: 'Resize the Devices panel' });
+    expect(splitter.getAttribute('aria-valuenow')).toBe('380');
+    fireEvent.keyDown(splitter, { key: 'ArrowLeft' });
+    expect(splitter.getAttribute('aria-valuenow')).toBe('400');
+    first.unmount();
+    render(<RemoteTab />);
+    const again = await screen.findByRole('separator', { name: 'Resize the Devices panel' });
+    expect(again.getAttribute('aria-valuenow')).toBe('400');
+    fireEvent.doubleClick(again);
+    expect(again.getAttribute('aria-valuenow')).toBe('380');
   });
 
   it('shows the devices only beside Remote access', async () => {
@@ -347,8 +379,8 @@ describe('the devices under Remote access', () => {
     const list = await screen.findByRole('list');
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
-      expect.stringMatching(/iPhone Safari.*Paired 1 Dec.*Not seen yet/) as unknown,
-      expect.stringMatching(/Tablet.*Paired 2 Dec.*Last seen 5 min ago/) as unknown,
+      expect.stringMatching(/iPhone Safari.*Last seenNot seen yet.*Paired1 Dec/) as unknown,
+      expect.stringMatching(/Tablet.*Last seen5 min ago.*Paired2 Dec/) as unknown,
     ]);
   });
 
@@ -363,7 +395,7 @@ describe('the devices under Remote access', () => {
     ]);
     render(<RemoteTab />);
     const row = within(await screen.findByRole('list')).getByRole('listitem');
-    expect(row.textContent).toContain('Signed out 2 d ago · Link expires in 9 min');
+    expect(row.textContent).toContain('Signed out2 d agoLink expiresin 9 min');
   });
 
   it('shows whether each device is active, inactive, signed out or waiting on a new link', async () => {
@@ -402,10 +434,10 @@ describe('the devices under Remote access', () => {
       'off',
       'pending',
     ]);
-    expect(rows[0]?.textContent).toContain('Last seen 2 min ago');
-    expect(rows[1]?.textContent).toContain('Last seen 19 d ago');
-    expect(rows[2]?.textContent).toContain('Signed out 2 h ago');
-    expect(rows[3]?.textContent).toContain('Link expires in 4 min');
+    expect(rows[0]?.textContent).toContain('Last seen2 min ago');
+    expect(rows[1]?.textContent).toContain('Last seen19 d ago');
+    expect(rows[2]?.textContent).toContain('Signed out2 h ago');
+    expect(rows[3]?.textContent).toContain('Link expiresin 4 min');
     for (const row of rows) {
       expect(within(row).getByRole('button', { name: /^New link for / })).toBeDefined();
       expect(within(row).getByRole('button', { name: /^Remove / })).toBeDefined();

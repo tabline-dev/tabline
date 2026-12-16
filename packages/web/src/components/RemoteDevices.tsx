@@ -1,9 +1,10 @@
 import type { ListedDevice } from '@tracker/core/types';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useState } from 'react';
 import { listDevices, renameDevice, revokeDevice } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { dateTime, timeSince } from '../time.ts';
 import { permissionSummaryOf } from '../workbench/device-access.ts';
+import { type DeviceKind, deviceKindOf } from '../workbench/device-panel.ts';
 import { type DeviceState, deviceStateOf, deviceStatusOf } from '../workbench/device-state.ts';
 import { useUserHome } from '../workbench/use-user-home.ts';
 import { DeviceLinkDialog } from './DeviceLinkDialog.tsx';
@@ -55,20 +56,69 @@ function minutesLeft(iso: string, now: number): number {
   return Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
 }
 
-function deviceFactOf(device: ListedDevice, state: DeviceState, now: number): string {
-  const standing = standingFactOf(device, now);
-  if (state === 'link-pending' && device.linkExpiresAt !== null) {
-    return `${standing} · Link expires in ${String(minutesLeft(device.linkExpiresAt, now))} min`;
-  }
-  return standing;
+interface DeviceFact {
+  readonly label: string;
+  readonly value: string;
 }
 
-function standingFactOf(device: ListedDevice, now: number): string {
-  if (device.signedOutAt !== null) return `Signed out ${timeSince(device.signedOutAt, now)}`;
-  return device.lastSeenAt === null
-    ? 'Not seen yet'
-    : `Last seen ${timeSince(device.lastSeenAt, now)}`;
+function deviceFactsOf(
+  device: ListedDevice,
+  state: DeviceState,
+  now: number,
+  userHome: string | null,
+): readonly DeviceFact[] {
+  return [
+    { label: 'Access', value: permissionSummaryOf(device.permissions, userHome) },
+    standingFactOf(device, now),
+    ...(state === 'link-pending' && device.linkExpiresAt !== null
+      ? [
+          {
+            label: 'Link expires',
+            value: `in ${String(minutesLeft(device.linkExpiresAt, now))} min`,
+          },
+        ]
+      : []),
+    { label: 'Paired', value: dateTime(device.pairedAt) },
+  ];
 }
+
+function standingFactOf(device: ListedDevice, now: number): DeviceFact {
+  if (device.signedOutAt !== null) {
+    return { label: 'Signed out', value: timeSince(device.signedOutAt, now) };
+  }
+  return {
+    label: 'Last seen',
+    value: device.lastSeenAt === null ? 'Not seen yet' : timeSince(device.lastSeenAt, now),
+  };
+}
+
+const deviceKindIcons: Readonly<Record<DeviceKind, ReactNode>> = {
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2" />
+      <path d="M11 17.5h2" />
+    </>
+  ),
+  tablet: (
+    <>
+      <rect x="4.5" y="3" width="15" height="18" rx="2" />
+      <path d="M11 17.5h2" />
+    </>
+  ),
+  computer: (
+    <>
+      <rect x="4.5" y="5" width="15" height="10.5" rx="1.5" />
+      <path d="M2.5 19h19" />
+    </>
+  ),
+  unknown: (
+    <>
+      <rect x="2.5" y="4.5" width="13" height="10" rx="1.5" />
+      <path d="M6 18.5h6" />
+      <rect x="15.5" y="9" width="6" height="11" rx="1.5" />
+    </>
+  ),
+};
 
 function DeviceRow({
   device,
@@ -93,50 +143,58 @@ function DeviceRow({
   const status = deviceStatusOf(state);
   return (
     <li className="settings-device">
-      <EditableText
-        className="settings-device-name"
-        value={device.name}
-        label={`name of ${device.name}`}
-        onSave={onRename}
-      />
+      <header className="settings-device-head">
+        <LineIcon className="settings-device-icon" size={20}>
+          {deviceKindIcons[deviceKindOf(device.name)]}
+        </LineIcon>
+        <EditableText
+          className="settings-device-name"
+          value={device.name}
+          label={`name of ${device.name}`}
+          onSave={onRename}
+        />
+        <span className="settings-device-actions">
+          <button
+            type="button"
+            className="side-panel-tool"
+            aria-label={`Permissions of ${device.name}`}
+            title="Permissions"
+            disabled={pending}
+            onClick={onEditPermissions}
+          >
+            <PermissionsIcon />
+          </button>
+          <button
+            type="button"
+            className="side-panel-tool"
+            aria-label={`New link for ${device.name}`}
+            title="New link"
+            disabled={pending}
+            onClick={onNewLink}
+          >
+            <NewLinkIcon />
+          </button>
+          <button
+            type="button"
+            className="side-panel-tool"
+            aria-label={`Remove ${device.name}`}
+            title="Remove"
+            disabled={pending}
+            onClick={onRevoke}
+          >
+            <RemoveIcon />
+          </button>
+        </span>
+      </header>
       <StatusIndicator tone={status.tone} label={status.label} />
-      <span className="muted">{`Paired ${dateTime(device.pairedAt)}`}</span>
-      <span className="muted">{deviceFactOf(device, state, now)}</span>
-      <span className="muted settings-device-access">
-        {permissionSummaryOf(device.permissions, userHome)}
-      </span>
-      <span className="settings-device-actions">
-        <button
-          type="button"
-          className="side-panel-tool"
-          aria-label={`Permissions of ${device.name}`}
-          title="Permissions"
-          disabled={pending}
-          onClick={onEditPermissions}
-        >
-          <PermissionsIcon />
-        </button>
-        <button
-          type="button"
-          className="side-panel-tool"
-          aria-label={`New link for ${device.name}`}
-          title="New link"
-          disabled={pending}
-          onClick={onNewLink}
-        >
-          <NewLinkIcon />
-        </button>
-        <button
-          type="button"
-          className="side-panel-tool"
-          aria-label={`Remove ${device.name}`}
-          title="Remove"
-          disabled={pending}
-          onClick={onRevoke}
-        >
-          <RemoveIcon />
-        </button>
-      </span>
+      <dl className="settings-device-facts">
+        {deviceFactsOf(device, state, now, userHome).map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
     </li>
   );
 }
@@ -170,12 +228,12 @@ function RemoveIcon() {
 }
 
 export function RemoteDevices({
-  shown,
   addable,
+  resizer,
   onCount,
 }: {
-  readonly shown: boolean;
   readonly addable: boolean;
+  readonly resizer: ReactNode;
   readonly onCount: (count: number) => void;
 }) {
   const { devices, loadError, forget, replace } = useDevices();
@@ -191,7 +249,8 @@ export function RemoteDevices({
   const { now } = useNow(60_000);
   if (!addable && (count ?? 0) === 0) return null;
   return (
-    <section className="device-panel side-panel" aria-labelledby={titleId} hidden={!shown}>
+    <section className="device-panel side-panel" aria-labelledby={titleId}>
+      {resizer}
       <SidePanelHeader title="Devices" titleId={titleId} level={2}>
         {addable && (
           <button
@@ -209,45 +268,47 @@ export function RemoteDevices({
           </button>
         )}
       </SidePanelHeader>
-      {devices === null ? (
-        <p className="muted">{loadError ?? 'Loading…'}</p>
-      ) : devices.length === 0 ? (
-        <p className="muted">No device is paired. Add one to open this board on it.</p>
-      ) : (
-        <ul className="settings-device-list">
-          {devices.map((device) => (
-            <DeviceRow
-              key={device.id}
-              device={device}
-              now={now}
-              userHome={userHome}
-              pending={pending}
-              onEditPermissions={() => {
-                setDialog({ kind: 'edit', device });
-              }}
-              onNewLink={() => {
-                setLinkFor(device);
-              }}
-              onRename={(name) => {
-                perform(async () => {
-                  replace(await renameDevice(device.id, name));
-                });
-              }}
-              onRevoke={() => {
-                perform(async () => {
-                  await revokeDevice(device.id);
-                  forget(device.id);
-                });
-              }}
-            />
-          ))}
-        </ul>
-      )}
-      {error !== null && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
+      <div className="device-panel-body">
+        {devices === null ? (
+          <p className="muted">{loadError ?? 'Loading…'}</p>
+        ) : devices.length === 0 ? (
+          <p className="muted">No device is paired. Add one to open this board on it.</p>
+        ) : (
+          <ul className="settings-device-list">
+            {devices.map((device) => (
+              <DeviceRow
+                key={device.id}
+                device={device}
+                now={now}
+                userHome={userHome}
+                pending={pending}
+                onEditPermissions={() => {
+                  setDialog({ kind: 'edit', device });
+                }}
+                onNewLink={() => {
+                  setLinkFor(device);
+                }}
+                onRename={(name) => {
+                  perform(async () => {
+                    replace(await renameDevice(device.id, name));
+                  });
+                }}
+                onRevoke={() => {
+                  perform(async () => {
+                    await revokeDevice(device.id);
+                    forget(device.id);
+                  });
+                }}
+              />
+            ))}
+          </ul>
+        )}
+        {error !== null && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </div>
       {linkFor !== null && (
         <DeviceLinkDialog
           device={linkFor}

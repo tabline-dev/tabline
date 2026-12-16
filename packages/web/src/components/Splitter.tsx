@@ -4,6 +4,7 @@ export interface SplitterProps {
   readonly orientation: 'vertical' | 'horizontal';
   readonly label: string;
   readonly style?: CSSProperties;
+  readonly sizes?: 'before' | 'after';
   readonly value: number;
   readonly min: number;
   readonly max: number;
@@ -28,6 +29,7 @@ export function Splitter({
   orientation,
   label,
   style,
+  sizes = 'before',
   value,
   min,
   max,
@@ -39,9 +41,10 @@ export function Splitter({
 }: SplitterProps) {
   const [dragging, setDragging] = useState(false);
   const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const forward = sizes === 'before' ? step : -step;
   const keyTargets: Readonly<Record<string, number>> = {
-    [decreasingKeys[orientation]]: value - step,
-    [increasingKeys[orientation]]: value + step,
+    [decreasingKeys[orientation]]: value - forward,
+    [increasingKeys[orientation]]: value + forward,
     Home: min,
     End: max,
   };
