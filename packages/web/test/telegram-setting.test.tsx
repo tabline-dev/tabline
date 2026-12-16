@@ -370,10 +370,8 @@ describe('TelegramSetting', () => {
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
     const accountBlock = screen.getByRole('region', { name: 'Telegram account' });
     expect(
-      within(accountBlock)
-        .getByRole('button', { name: 'Disconnect' })
-        .closest('.remote-block-head'),
-    ).not.toBeNull();
+      within(accountBlock).getByRole('button', { name: 'Disconnect' }).closest('.row')?.textContent,
+    ).toContain('Signed in as @ada');
     for (const name of ['Reply instructions', 'Bot profile']) {
       expect(screen.getByRole('region', { name }).classList.contains('remote-block')).toBe(true);
     }

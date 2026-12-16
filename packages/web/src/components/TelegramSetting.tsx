@@ -28,13 +28,13 @@ import {
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
 import { LineIcon } from './LineIcon.tsx';
+import { Row } from './Page.tsx';
 import { PagePanel, PanelCard, PanelPage } from './PanelPage.tsx';
 import {
   type HealthReport,
   RemoteBlock,
   RemoteBlocks,
   RemoteTabHeader,
-  remoteBlockIcons,
   SetupChecklist,
   useHealthReport,
 } from './RemoteTab.tsx';
@@ -404,8 +404,8 @@ function AccountBlock({
 }) {
   const { button, errorLine } = useDisconnect(onStatus);
   return (
-    <RemoteBlock title="Telegram account" icon={remoteBlockIcons.account} actions={button}>
-      <p className="remote-block-fact">{signedInLine(account)}</p>
+    <RemoteBlock title="Telegram account">
+      <Row label={signedInLine(account)}>{button}</Row>
       {errorLine}
     </RemoteBlock>
   );
@@ -414,10 +414,10 @@ function AccountBlock({
 function SharedBotBlocks() {
   return (
     <>
-      <RemoteBlock title="Reply instructions" icon={remoteBlockIcons.instructions}>
+      <RemoteBlock title="Reply instructions">
         <ReplyInstructions />
       </RemoteBlock>
-      <RemoteBlock title="Bot profile" icon={remoteBlockIcons.profile}>
+      <RemoteBlock title="Bot profile">
         <BotProfileSetting />
       </RemoteBlock>
     </>
@@ -445,9 +445,8 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
   if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
     <RemoteBlocks>
-      <RemoteBlock title="Telegram account" icon={remoteBlockIcons.account}>
-        <p className="remote-block-fact">{signedInLine(status.account)}</p>
-        <p className="muted">{boardMachineOnly}</p>
+      <RemoteBlock title="Telegram account">
+        <Row label={signedInLine(status.account)} hint={boardMachineOnly} />
       </RemoteBlock>
       <SharedBotBlocks />
     </RemoteBlocks>

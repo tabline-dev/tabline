@@ -41,13 +41,7 @@ import {
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { ConnectRelayBlock } from './ConnectRelayBlock.tsx';
 import { Row } from './Page.tsx';
-import {
-  type HealthReport,
-  RemoteBlock,
-  remoteBlockIcons,
-  SetupChecklist,
-  useHealthReport,
-} from './RemoteTab.tsx';
+import { type HealthReport, RemoteBlock, SetupChecklist, useHealthReport } from './RemoteTab.tsx';
 import { MovedAddressWarning, TextField } from './ServerFields.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
@@ -392,7 +386,7 @@ export function RelayServerSetting({
     <>
       {back}
       {steps === null ? (
-        <RemoteBlock title="Your own server" icon={remoteBlockIcons.server}>
+        <RemoteBlock title="Your own server">
           <Row label="Server" hint={address}>
             {changeButton}
           </Row>

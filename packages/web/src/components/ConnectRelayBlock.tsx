@@ -2,7 +2,7 @@ import type { RemoteView } from '@tracker/core/types';
 import { useState } from 'react';
 import { connectRelay } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
-import { RemoteBlock, remoteBlockIcons } from './RemoteTab.tsx';
+import { RemoteBlock } from './RemoteTab.tsx';
 import { MovedAddressWarning, TextField } from './ServerFields.tsx';
 
 export function ConnectRelayBlock({
@@ -19,7 +19,7 @@ export function ConnectRelayBlock({
   const { error, pending, perform } = useAction();
   const incomplete = address.trim() === '' || secret.trim() === '';
   return (
-    <RemoteBlock title="Connect to a running relay" icon={remoteBlockIcons.connection}>
+    <RemoteBlock title="Connect to a running relay">
       <form
         className="server-form remote-relay-form"
         aria-label="Connect to a relay"

@@ -3,10 +3,8 @@ import { expect, it } from 'vitest';
 
 const styles = readFileSync(`${import.meta.dirname}/../src/styles.css`, 'utf8');
 
-it('draws thin scrollbars without arrow buttons or a track where a mouse is used', () => {
-  const start = styles.indexOf(
-    '@media (hover: hover) and (pointer: fine) {\n  ::-webkit-scrollbar {',
-  );
+it('draws thin scrollbars without arrow buttons or a track except on touch screens', () => {
+  const start = styles.indexOf('@media not all and (pointer: coarse) {\n  ::-webkit-scrollbar {');
   expect(start).toBeGreaterThan(-1);
   const rules = styles.slice(start, styles.indexOf('\n}\n', start));
   expect(rules).toMatch(/::-webkit-scrollbar \{\s*width: 10px;\s*height: 10px;/);

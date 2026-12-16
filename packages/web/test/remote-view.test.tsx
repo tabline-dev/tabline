@@ -764,14 +764,15 @@ describe('RemoteView', () => {
     expect(stylesheet).not.toMatch(/\.remote-block-row/);
   });
 
-  it('draws block icons as plain line icons without a coloured tile', async () => {
+  it('draws the blocks like the panes of a session: titled bars without icons or rounded frames', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     render(<RemoteTab />);
     const connection = await screen.findByRole('region', { name: 'Connection' });
-    const icon = connection.querySelector('.remote-block-icon svg');
-    expect(icon?.getAttribute('fill')).toBe('none');
-    expect(icon?.getAttribute('stroke')).toBe('currentColor');
-    expect(stylesheet).not.toMatch(/\.remote-block-icon\s*\{[^}]*background/);
+    expect(connection.querySelector('.remote-block-head svg')).toBeNull();
+    expect(stylesheet).not.toMatch(/\.remote-block\s*\{[^}]*(border-radius|border:|background)/);
+    expect(stylesheet).toMatch(
+      /\.remote-block-head,\n\.page-panel > \.side-panel-header \{[^}]*height: 1\.875rem;[^}]*background: var\(--surface-sunk\)/,
+    );
   });
 
   it('shows one category at a time and keeps the chosen one in the address', async () => {

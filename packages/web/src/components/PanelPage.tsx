@@ -18,7 +18,7 @@ export function PanelPage({
   children,
 }: {
   readonly header: ReactNode;
-  readonly panel: ReactNode;
+  readonly panel?: ReactNode;
   readonly children: ReactNode;
 }) {
   const storedWidth = useStoredSetting(pagePanelWidthSetting);

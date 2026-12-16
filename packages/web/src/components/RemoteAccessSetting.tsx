@@ -17,7 +17,6 @@ import {
   RemoteBlock,
   RemoteBlocks,
   RemoteTabHeader,
-  remoteBlockIcons,
   useHealthReport,
 } from './RemoteTab.tsx';
 import { Switch } from './Switch.tsx';
@@ -48,7 +47,7 @@ function CopyButton({ text }: { readonly text: string }) {
 
 function ServerChoice({ onSetUp }: { readonly onSetUp: () => void }) {
   return (
-    <RemoteBlock title="Open this board from your phone" icon={remoteBlockIcons.devices}>
+    <RemoteBlock title="Open this board from your phone">
       <Row
         label={
           <>
@@ -94,20 +93,18 @@ export function RemoteAccessSetting({
   const header = <RemoteTabHeader category="access" health={health} />;
   if (status === null) {
     return (
-      <>
-        {header}
+      <PanelPage header={header}>
         {loadError === null && <p className="muted">Loading…</p>}
-      </>
+      </PanelPage>
     );
   }
   if (!local) {
     return (
-      <>
-        {header}
+      <PanelPage header={header}>
         <p className="muted">
           Remote access and its devices are managed on the board's own machine.
         </p>
-      </>
+      </PanelPage>
     );
   }
   const switchTo = (enabled: boolean) => {
@@ -119,7 +116,7 @@ export function RemoteAccessSetting({
     const { relayUrl } = status;
     if (!status.configured || relayUrl === null) return <ServerChoice onSetUp={server.open} />;
     return (
-      <RemoteBlock title="Connection" icon={remoteBlockIcons.connection}>
+      <RemoteBlock title="Connection">
         <Row
           label="Remote access"
           hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
