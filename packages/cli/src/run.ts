@@ -8,6 +8,7 @@ import { runRunCommand, runUsage } from './commands/run.ts';
 import { runSessionCommand, sessionUsage } from './commands/session.ts';
 import { runShareCommand, shareUsage } from './commands/share.ts';
 import { runSpaceCommand, spaceUsage } from './commands/space.ts';
+import { runSetupCommand, runStartCommand, setupUsage, startUsage } from './commands/start.ts';
 import { runUpdateCommand, updateUsage } from './commands/update.ts';
 import { openContext } from './context.ts';
 import { firstLineOf, LaunchFailed, UsageError } from './errors.ts';
@@ -24,6 +25,8 @@ const usage = [
   shareUsage,
   sessionUsage,
   spaceUsage,
+  startUsage,
+  setupUsage,
   boardUsage,
   remoteUsage,
   runUsage,
@@ -42,7 +45,8 @@ const commands = {
 } as const;
 
 export async function run(io: Io): Promise<number> {
-  const [group, ...rest] = io.argv;
+  const [group, ...rest] =
+    io.argv.length === 0 && io.programName === 'tabline' ? ['start'] : io.argv;
   if (group === 'hook') return runHook(rest, io);
   if (group === 'statusline' && rest.length === 0) return runStatusLine(io);
   if (group === '--version') {
@@ -55,6 +59,8 @@ export async function run(io: Io): Promise<number> {
   }
   try {
     if (group === 'run') return await runRunCommand(rest, io);
+    if (group === 'start') return await runStartCommand(rest, io);
+    if (group === 'setup') return await runSetupCommand(rest, io);
     if (group === 'board') return await runBoardCommand(rest, io);
     if (group === 'remote') return await runRemoteCommand(rest, io);
     if (group === 'share') return await runShareCommand(rest, io);

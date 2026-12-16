@@ -11,9 +11,23 @@ Status: early. Cards, plans and notes work from the command line, from Claude Co
 
 ## Try it
 
-Requires Node 24, Claude Code, and tmux for terminals (`sudo apt install tmux`), plus python3, make and a C++ compiler on Linux (Xcode command line tools on macOS), because `node-pty` is built by node-gyp on install. npm 11.16 or newer enforces the install-script policy in `.npmrc` (`strict-allow-scripts`); older npm ignores it. The `node` and `trk` on the PATH that Claude Code sees must be Node 24 (with nvm: `nvm alias default 24`).
+    npm i -g tabline && tabline
 
-### Setup on a new machine
+You need:
+
+- Linux with glibc, macOS, or Windows through WSL.
+- Node 24.
+- Claude Code.
+- tmux for terminals; the first run offers to install it.
+- Only for a source checkout, for Linux on arm64 and for Linux older than Ubuntu 22.04 or Debian 12: python3, make and a C++ compiler, because `node-pty` is then compiled on install.
+
+On the first run `tabline` checks what is missing, shows it in one list and asks once. It can install tmux (`apt-get`, `dnf` or `pacman` with `sudo`, or Homebrew on a Mac), add the Claude Code plugin with the hooks and the `tracker` skill, and add the status line through which the board sees your usage. It keeps a status line you already have. Then it starts the board and opens it in your browser by a link that works once. If the board already runs, it only opens the page. After a refusal it does not ask again; `trk setup` does. Without a terminal to ask in, it prints the commands instead.
+
+npm 11.16 or newer enforces the install-script policy in `.npmrc` (`strict-allow-scripts`); older npm ignores it. The `node` and `trk` on the PATH that Claude Code sees must be Node 24 (with nvm: `nvm alias default 24`).
+
+### Setup by hand
+
+`npm i -g tabline && tabline` does all of this for you. In a source checkout, `trk setup` does steps 2 and 3 after step 1.
 
 1.  Install `trk`:
 

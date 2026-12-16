@@ -106,6 +106,7 @@ import {
 } from './session-launch.ts';
 import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
 import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
+import { signInRoutes } from './sign-in-api.ts';
 import { requireKnownSpace, spaceRoutes } from './space-api.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
 import { askAboutStep } from './step-question.ts';
@@ -137,6 +138,7 @@ export const apiRoutes: readonly Route[] = [
   ...remoteRoutes,
   ...accountRoutes,
   ...releaseRoutes,
+  ...signInRoutes,
   ...relayServerRoutes,
   ...attachmentRoutes,
   ...sessionFileRoutes,

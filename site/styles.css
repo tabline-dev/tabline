@@ -2158,6 +2158,12 @@ h2 {
   }
 }
 
+.install-needs {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .not-found {
   min-height: 100vh;
   padding: 40px 0;

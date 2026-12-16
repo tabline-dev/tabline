@@ -4,7 +4,7 @@ title: Your first board
 description: Start the board and let a Claude Code session create its first card.
 ---
 
-Open the board with `trk board`. It prints a link whose `#token=` part signs this browser in; the token is kept in the browser's storage for that address. The board listens only on 127.0.0.1 and every API request needs the token, so other local users and other sites cannot use the board without it. Changes made by sessions show up on the open page within a second.
+Open the board with `tabline`, or with `trk board`, which does not open the browser. Both print a link whose `#token=` part signs this browser in; the token is kept in the browser's storage for that address. The board listens only on 127.0.0.1 and every API request needs the token, so other local users and other sites cannot use the board without it. Changes made by sessions show up on the open page within a second.
 
 Start `claude` in any project. Once a session has a plan, it creates a card and keeps it current. See the cards with `trk card list --all` and `trk card show <id>`.
 

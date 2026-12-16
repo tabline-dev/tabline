@@ -3,6 +3,7 @@ import { isBuiltin } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'rolldown';
+import { bundledPackages, bundlePty, refuseUnreleasablePty } from './bundled-pty.ts';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -41,6 +42,7 @@ export async function buildRelease({ output, webBuild }: ReleaseFolders): Promis
     cpSync(join(repositoryRoot, path), join(output, path), { recursive: true });
   }
   cpSync(webBuild, join(output, 'packages/web/dist'), { recursive: true });
+  bundlePty(repositoryRoot, output);
   writeFileSync(join(output, 'package.json'), `${JSON.stringify(releaseManifest(), null, 2)}\n`);
 }
 
@@ -70,7 +72,11 @@ function releaseManifest(): Manifest {
   const released = Object.fromEntries(
     Object.entries(manifest).filter(([field]) => !repositoryOnlyFields.includes(field)),
   );
-  return { ...released, dependencies: runtimeDependencies() };
+  return {
+    ...released,
+    dependencies: runtimeDependencies(),
+    bundleDependencies: [...bundledPackages],
+  };
 }
 
 function runtimeDependencies(): Record<string, string> {
@@ -96,8 +102,7 @@ function readManifest(folder: string): Manifest {
 }
 
 if (import.meta.main) {
-  await buildRelease({
-    output: join(repositoryRoot, 'dist/tabline'),
-    webBuild: join(repositoryRoot, 'packages/web/dist'),
-  });
+  const output = join(repositoryRoot, 'dist/tabline');
+  await buildRelease({ output, webBuild: join(repositoryRoot, 'packages/web/dist') });
+  refuseUnreleasablePty(output);
 }

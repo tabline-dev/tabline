@@ -1,10 +1,10 @@
 ---
 
-title: Setup on a new machine
-description: Install trk, the plugin and the status line, then start the board.
+title: Setup by hand
+description: The steps behind the one-line install, for a source checkout or when you prefer to run them yourself.
 ---
 
-Check the [requirements](/getting-started/install/) first.
+`npm i -g tabline && tabline` does all of this for you; see [Install](/getting-started/install/). In a source checkout, `trk setup` does steps 2 and 3 after step 1.
 
 1. Install `trk`:
 

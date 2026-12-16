@@ -40,7 +40,7 @@ function trackerStatusLine(): StatusLineSetting {
   };
 }
 
-function settingsPathOf(env: NodeJS.ProcessEnv): string {
+export function statusLineSettingsPath(env: NodeJS.ProcessEnv): string {
   const configDir = env['CLAUDE_CONFIG_DIR'];
   const claudeDir =
     configDir === undefined || configDir === ''
@@ -81,7 +81,7 @@ export function installStatusLine(args: readonly string[], io: Io): number {
     statusLineUsage,
   );
   if (values.install !== true) throw new UsageError(`Usage: ${statusLineUsage}`);
-  const path = settingsPathOf(io.env);
+  const path = statusLineSettingsPath(io.env);
   const settings = readSettings(path);
   const current = settings['statusLine'];
   const wanted = trackerStatusLine();
@@ -106,6 +106,19 @@ export function installStatusLine(args: readonly string[], io: Io): number {
   );
   writeSettings(path, { ...settings, statusLine: wanted });
   return 0;
+}
+
+export function isStatusLineMissing(env: NodeJS.ProcessEnv): boolean {
+  try {
+    return readSettings(statusLineSettingsPath(env))['statusLine'] === undefined;
+  } catch {
+    return false;
+  }
+}
+
+export function writeTrackerStatusLine(env: NodeJS.ProcessEnv): void {
+  const path = statusLineSettingsPath(env);
+  writeSettings(path, { ...readSettings(path), statusLine: trackerStatusLine() });
 }
 
 function writeSettings(path: string, settings: Settings): void {

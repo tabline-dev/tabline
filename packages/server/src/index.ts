@@ -1,3 +1,4 @@
+export { openWebLink } from './desktop-files.ts';
 export { type LatestRelease, npmLatestRelease } from './release-watch.ts';
 export {
   defaultPort,
@@ -6,6 +7,7 @@ export {
   type ServerOptions,
   startServer,
 } from './server.ts';
+export { signInLinksPath } from './sign-in-api.ts';
 export {
   attachArgs,
   createTmux,

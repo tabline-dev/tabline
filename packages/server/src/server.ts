@@ -104,6 +104,7 @@ import {
 } from './session-allowance.ts';
 import { CardLaunchFailed } from './session-launch.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
+import { createSignInLinks, type SignInLinks, signInLinkLifetimeMs } from './sign-in-links.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
 import { type BotApi, botApiOf } from './telegram/bot-api.ts';
@@ -208,6 +209,8 @@ interface Setup {
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
   readonly desktopFiles: DesktopFiles;
+  readonly signInLinks: SignInLinks;
+  readonly boardToken: string;
   readonly clientErrors: ClientErrorLog;
   readonly release: ReleaseWatch;
 }
@@ -420,6 +423,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     account,
     proxyCheckTarget: options.proxyCheckTarget ?? anthropicCheckTarget,
     desktopFiles: options.desktopFiles ?? createDesktopFiles({ platform: process.platform, env }),
+    signInLinks: createSignInLinks({ lifetimeMs: signInLinkLifetimeMs }),
+    boardToken: token,
     downloadTickets: createDownloadTickets({
       lifetimeMs: options.downloadTicketLifetimeMs ?? defaultDownloadTicketLifetimeMs,
     }),
@@ -672,10 +677,19 @@ async function dispatch(
     proxyCheckTarget: setup.proxyCheckTarget,
     downloadTickets: setup.downloadTickets,
     desktopFiles: setup.desktopFiles,
+    signInLinks: setup.signInLinks,
+    boardToken: setup.boardToken,
     clientErrors: setup.clientErrors,
     release: setup.release,
   });
-  if (result.notModified !== undefined) {
+  if (result.redirect !== undefined) {
+    response.writeHead(result.status, {
+      location: result.redirect.location,
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    });
+    response.end();
+  } else if (result.notModified !== undefined) {
     response.writeHead(304, result.notModified.headers);
     response.end();
   } else if (result.servedFile !== undefined)

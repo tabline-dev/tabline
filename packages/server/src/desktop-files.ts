@@ -78,6 +78,18 @@ export function createDesktopFiles(system: DesktopSystem): DesktopFiles {
   };
 }
 
+export async function openWebLink(url: string, system: DesktopSystem): Promise<boolean> {
+  const { env, settleMs = defaultSettleMs } = system;
+  const desktop = desktopOf(system);
+  if (desktop === null || !isOnPath(openers[desktop], env)) return false;
+  try {
+    const exitCode = await exitCodeWithin(settleMs, openers[desktop], url, env);
+    return desktop === 'windows' || exitCode === null || exitCode === 0;
+  } catch {
+    return false;
+  }
+}
+
 function desktopOf({ platform, env }: DesktopSystem): Desktop | null {
   if (platform === 'darwin') return 'mac';
   if (platform !== 'linux') return null;

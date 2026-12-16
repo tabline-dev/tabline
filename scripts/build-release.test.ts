@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -70,6 +71,24 @@ describe('the release build', () => {
       'teleproto',
       'ws',
     ]);
+  });
+
+  it('carries a terminal module that its install script accepts without compiling', () => {
+    const pty = join(output, 'node_modules/node-pty');
+    expect(existsSync(join(pty, 'prebuilds/darwin-arm64/pty.node'))).toBe(true);
+    expect(existsSync(join(pty, 'prebuilds/win32-x64'))).toBe(false);
+    const prebuilt = spawnSync(process.execPath, [join(pty, 'scripts/prebuild.js')], {
+      env: { PATH: process.env['PATH'] },
+    });
+    expect(prebuilt.status).toBe(0);
+  });
+
+  it('has the install script compile the terminal module where the carried one does not load', () => {
+    const moved = join(root, 'other-system');
+    cpSync(join(output, 'node_modules/node-pty'), moved, { recursive: true });
+    const prebuilt = join(moved, 'prebuilds', `${process.platform}-${process.arch}`, 'pty.node');
+    writeFileSync(prebuilt, 'built for another system');
+    expect(spawnSync(process.execPath, [join(moved, 'scripts/prebuild.js')]).status).toBe(1);
   });
 
   it('runs as plain JavaScript without type stripping', () => {

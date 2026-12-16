@@ -68,11 +68,13 @@ See [Spaces](/board/spaces/).
 
 ## Board and remote access
 
-| Command                                                 | Meaning                                      |
-| ------------------------------------------------------- | -------------------------------------------- |
-| `trk board [--port <n>] [--allow-origin <origin>]...`   | Start the board and print its link.          |
-| `trk remote connect <relay-url> [--secret-file <path>]` | Enroll this board with a relay.              |
-| `trk remote status`                                     | Show the relay and the remote access switch. |
-| `trk remote disconnect`                                 | Forget the relay.                            |
+| Command                                                 | Meaning                                                                             |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `trk start [--port <n>]`                                | Set up what is missing, start the board and open it; `tabline` alone does the same. |
+| `trk setup`                                             | Ask again about tmux, the plugin and the status line.                               |
+| `trk board [--port <n>] [--allow-origin <origin>]...`   | Start the board and print its link.                                                 |
+| `trk remote connect <relay-url> [--secret-file <path>]` | Enroll this board with a relay.                                                     |
+| `trk remote status`                                     | Show the relay and the remote access switch.                                        |
+| `trk remote disconnect`                                 | Forget the relay.                                                                   |
 
 See [Phone and relay](/remote/phone-and-relay/).

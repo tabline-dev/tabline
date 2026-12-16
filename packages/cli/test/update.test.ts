@@ -73,10 +73,13 @@ async function update(target: Machine, registry: string): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
   const io: Io = {
+    programName: 'trk',
     argv: ['update'],
     env: { PATH: `${target.bin}:/usr/bin:/bin`, TRK_NPM_REGISTRY: registry },
     cwd: target.root,
     readStdin: () => Promise.resolve(''),
+    interactive: false,
+    ask: () => Promise.resolve(''),
     readSecret: () => Promise.resolve(''),
     out: (line) => out.push(line),
     err: (line) => err.push(line),

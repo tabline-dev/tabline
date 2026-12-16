@@ -1,11 +1,16 @@
+import { basename } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { text } from 'node:stream/consumers';
 import { UsageError } from './errors.ts';
 
 export interface Io {
+  readonly programName: string;
   readonly argv: readonly string[];
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
   readonly readStdin: () => Promise<string>;
+  readonly interactive: boolean;
+  readonly ask: (question: string) => Promise<string>;
   readonly readSecret: (prompt: string) => Promise<string>;
   readonly out: (output: string) => void;
   readonly err: (output: string) => void;
@@ -14,10 +19,13 @@ export interface Io {
 
 export function processIo(): Io {
   return {
+    programName: basename(process.argv[1] ?? ''),
     argv: process.argv.slice(2),
     env: process.env,
     cwd: process.cwd(),
     readStdin: () => text(process.stdin),
+    interactive: process.stdin.isTTY && process.stdout.isTTY,
+    ask: askOnTerminal,
     readSecret: readHiddenLine,
     out: (output) => {
       process.stdout.write(`${output}\n`);
@@ -35,6 +43,20 @@ export function processIo(): Io {
         });
       }),
   };
+}
+
+async function askOnTerminal(question: string): Promise<string> {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  const closed = new Promise<never>((_resolve, reject) => {
+    terminal.once('close', () => {
+      reject(new UsageError('Cancelled'));
+    });
+  });
+  try {
+    return await Promise.race([terminal.question(question), closed]);
+  } finally {
+    terminal.close();
+  }
 }
 
 async function readHiddenLine(prompt: string): Promise<string> {

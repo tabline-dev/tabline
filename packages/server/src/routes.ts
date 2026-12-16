@@ -16,6 +16,7 @@ import type { RelayServer } from './relay-deploy/relay-server.ts';
 import type { ReleaseWatch } from './release-watch.ts';
 import type { RemoteAccess } from './remote-access.ts';
 import type { DeviceLaunches } from './session-allowance.ts';
+import type { SignInLinks } from './sign-in-links.ts';
 import type { BotGreeter } from './telegram/bot-greeting.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
 import type { ProfileUpdater } from './telegram/profile-updater.ts';
@@ -59,6 +60,8 @@ export interface RouteContext {
   readonly proxyCheckTarget: ProxyCheckTarget;
   readonly downloadTickets: DownloadTickets;
   readonly desktopFiles: DesktopFiles;
+  readonly signInLinks: SignInLinks;
+  readonly boardToken: string;
   readonly clientErrors: ClientErrorLog;
   readonly release: ReleaseWatch;
 }
@@ -74,6 +77,7 @@ export interface RouteResult {
   readonly body: unknown;
   readonly file?: { readonly contentType: string; readonly data: Buffer };
   readonly servedFile?: ServedFile;
+  readonly redirect?: { readonly location: string };
   readonly notModified?: { readonly headers: Readonly<Record<string, string>> };
 }
 
