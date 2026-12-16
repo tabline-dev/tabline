@@ -1313,7 +1313,7 @@ h2 {
   gap: 8px;
 }
 
-.signup input {
+.signup input[type="email"] {
   flex: 1;
   min-width: 0;
   height: 44px;
@@ -1327,6 +1327,36 @@ h2 {
 
 .signup input::placeholder {
   color: var(--faint);
+}
+
+.signup-agree {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 10px;
+  align-items: flex-start;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.signup-agree input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 1px 0 0;
+  accent-color: var(--accent);
+}
+
+.signup-agree span {
+  flex: 1;
+  min-width: 0;
+}
+
+.signup-agree a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .signup-reply {

@@ -33,6 +33,8 @@ function card(name: string): HTMLElement {
   return screen.getByRole('article', { name: new RegExp(`^${name}\\b`) });
 }
 
+const agreeTo = (plan: HTMLElement) => userEvent.click(within(plan).getByRole('checkbox'));
+
 const hint = "Join the waitlist on the board's own machine.";
 
 describe('ProfileView', () => {
@@ -121,6 +123,34 @@ describe('ProfileView', () => {
     expect(privacy.getAttribute('target')).toBe('_blank');
   });
 
+  it.each([
+    ['https://cloud.tabline.tech', 'https://tabline.tech/consent'],
+    ['https://cloud.example.org', 'https://cloud.example.org/privacy'],
+  ])(
+    'asks for consent with an empty box and links its text for the cloud %s',
+    async (cloud, text) => {
+      getCloudUrl.mockResolvedValue(cloud);
+      render(<ProfileView viewer="local" />);
+      const pro = card('Pro');
+      const link = await within(pro).findByRole('link', { name: 'Consent text' });
+      expect(link.getAttribute('href')).toBe(text);
+      expect(within(pro).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+    },
+  );
+
+  it('asks for the same consent as the landing page, where the box is required and empty', () => {
+    render(<ProfileView viewer="local" />);
+    const boxes = [...landing.querySelectorAll<HTMLInputElement>('.signup input[type=checkbox]')];
+    expect(boxes.map((box) => [box.required, box.checked])).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+    boxes.forEach((box, index) => {
+      const wording = box.nextElementSibling?.firstChild?.textContent?.trim() ?? '';
+      expect(within(card(['Pro', 'Team'][index] ?? '')).getByText(wording)).toBeDefined();
+    });
+  });
+
   it('still offers the forms without a privacy link when the cloud address cannot be read', async () => {
     getCloudUrl.mockRejectedValue(new Error('The server answered 500'));
     render(<ProfileView viewer="local" />);
@@ -145,6 +175,8 @@ describe('ProfileView', () => {
     expect(status.textContent).toBe('');
     expect(within(pro).getByRole('alert').textContent).toBe('');
     await userEvent.type(email, ' bob@example.com ');
+    expect(notify.hasAttribute('disabled')).toBe(true);
+    await agreeTo(pro);
     await userEvent.click(notify);
     expect(joinWaitlist).toHaveBeenCalledWith('bob@example.com', 'pro');
     expect(await within(pro).findByText("You're on the list as bob@example.com.")).toBe(status);
@@ -160,6 +192,7 @@ describe('ProfileView', () => {
     const email = within(team).getByLabelText('Work email for Team news');
     expect(email.getAttribute('placeholder')).toBe('you@company.com');
     await userEvent.type(email, 'ann@company.com');
+    await agreeTo(team);
     await userEvent.click(within(team).getByRole('button', { name: 'I want Team' }));
     expect(joinWaitlist).toHaveBeenCalledWith('ann@company.com', 'team');
     expect((await within(team).findByRole('status')).textContent).toBe(
@@ -174,6 +207,7 @@ describe('ProfileView', () => {
     const pro = card('Pro');
     const alert = within(pro).getByRole('alert');
     await userEvent.type(within(pro).getByLabelText('Email for Pro news'), 'bob@example.com');
+    await agreeTo(pro);
     await userEvent.click(within(pro).getByRole('button', { name: 'Notify me' }));
     expect(await within(pro).findByText('Too many sign-ups from this network; try later')).toBe(
       alert,

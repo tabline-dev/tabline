@@ -83,8 +83,17 @@ const planCards: readonly PlanCard[] = [
 const freePromise =
   'Features in Free will never become paid. If our hosting ever shuts down, you can run every hosted part yourself.';
 
-function WaitlistForm({ copy }: { readonly copy: WaitlistCopy }) {
+function WaitlistForm({
+  copy,
+  planName,
+  consentUrl,
+}: {
+  readonly copy: WaitlistCopy;
+  readonly planName: string;
+  readonly consentUrl: string | null;
+}) {
   const [email, setEmail] = useState('');
+  const [agreed, setAgreed] = useState(false);
   const [joinedAs, setJoinedAs] = useState<string | null>(null);
   const status = useRef<HTMLParagraphElement>(null);
   const action = useAction();
@@ -113,9 +122,26 @@ function WaitlistForm({ copy }: { readonly copy: WaitlistCopy }) {
               setEmail(event.target.value);
             }}
           />
-          <button type="submit" disabled={action.pending || email.trim() === ''}>
+          <button type="submit" disabled={action.pending || email.trim() === '' || !agreed}>
             {copy.submitLabel}
           </button>
+          <div className="plan-card-agree">
+            <label>
+              <input
+                type="checkbox"
+                checked={agreed}
+                onChange={(event) => {
+                  setAgreed(event.target.checked);
+                }}
+              />
+              <span>{`I agree that my email address is processed to tell me about ${planName}.`}</span>
+            </label>
+            {consentUrl !== null && (
+              <a href={consentUrl} target="_blank" rel="noreferrer">
+                Consent text
+              </a>
+            )}
+          </div>
         </>
       )}
       <p ref={status} role="status" tabIndex={-1} className="plan-card-reply">
@@ -131,8 +157,10 @@ function WaitlistForm({ copy }: { readonly copy: WaitlistCopy }) {
 function PlanCardView({
   card,
   viewer,
+  consentUrl,
 }: {
   readonly card: PlanCard;
+  readonly consentUrl: string | null;
   readonly viewer: Viewer | null;
 }) {
   return (
@@ -155,7 +183,9 @@ function PlanCardView({
           </li>
         ))}
       </ul>
-      {card.waitlist !== null && viewer === 'local' && <WaitlistForm copy={card.waitlist} />}
+      {card.waitlist !== null && viewer === 'local' && (
+        <WaitlistForm copy={card.waitlist} planName={card.name} consentUrl={consentUrl} />
+      )}
       {card.waitlist !== null && viewer === 'remote' && (
         <p className="plan-card-hint">Join the waitlist on the board's own machine.</p>
       )}
@@ -163,7 +193,14 @@ function PlanCardView({
   );
 }
 
-function usePrivacyUrl(viewer: Viewer | null): string | null {
+const tablineCloudUrl = 'https://cloud.tabline.tech';
+const tablineConsentUrl = 'https://tabline.tech/consent';
+
+function consentUrlOf(cloudUrl: string): string {
+  return cloudUrl === tablineCloudUrl ? tablineConsentUrl : `${cloudUrl}/privacy`;
+}
+
+function useWaitlistCloudUrl(viewer: Viewer | null): string | null {
   const [cloudUrl, setCloudUrl] = useState<string | null>(null);
   useEffect(() => {
     if (viewer !== 'local') return;
@@ -178,7 +215,7 @@ function usePrivacyUrl(viewer: Viewer | null): string | null {
       mounted = false;
     };
   }, [viewer]);
-  return viewer === 'local' && cloudUrl !== null ? `${cloudUrl}/privacy` : null;
+  return viewer === 'local' ? cloudUrl : null;
 }
 
 function FreeHero() {
@@ -194,7 +231,7 @@ function FreeHero() {
 }
 
 export function ProfileView({ viewer }: { readonly viewer: Viewer | null }) {
-  const privacyUrl = usePrivacyUrl(viewer);
+  const cloudUrl = useWaitlistCloudUrl(viewer);
   return (
     <div className="raised-frame">
       <div className="raised-panel">
@@ -207,13 +244,18 @@ export function ProfileView({ viewer }: { readonly viewer: Viewer | null }) {
             <p className="plans-next-subtitle">Free for you. Pay for our servers.</p>
             <div className="plan-cards">
               {planCards.map((card) => (
-                <PlanCardView key={card.name} card={card} viewer={viewer} />
+                <PlanCardView
+                  key={card.name}
+                  card={card}
+                  viewer={viewer}
+                  consentUrl={cloudUrl === null ? null : consentUrlOf(cloudUrl)}
+                />
               ))}
             </div>
             <p className="plans-promise">{freePromise}</p>
-            {privacyUrl !== null && (
+            {cloudUrl !== null && (
               <p className="plans-privacy">
-                <a href={privacyUrl} target="_blank" rel="noreferrer">
+                <a href={`${cloudUrl}/privacy`} target="_blank" rel="noreferrer">
                   Privacy policy
                 </a>
               </p>

@@ -8518,7 +8518,7 @@ button.compose-send-outline:focus-visible {
   gap: 8px;
 }
 
-.raised-panel .plan-card-signup input {
+.raised-panel .plan-card-signup input[type="email"] {
   flex: 1 1 10rem;
   min-width: 0;
   height: 38px;
@@ -8530,6 +8530,30 @@ button.compose-send-outline:focus-visible {
   flex: 0 0 auto;
   height: 38px;
   padding: 0 14px;
+}
+
+.plan-card-agree {
+  flex: 1 0 100%;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.plan-card-agree label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.plan-card-agree input {
+  flex: none;
+  margin: 2px 0 0;
+}
+
+.plan-card-agree a {
+  display: inline-block;
+  margin: 4px 0 0 24px;
+  color: var(--accent);
 }
 
 .plan-card-reply {

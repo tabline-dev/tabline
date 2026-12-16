@@ -67,7 +67,7 @@ for (const form of document.querySelectorAll('.signup')) {
     button.disabled = true;
     try {
       const email = await joinWaitlist(form);
-      form.querySelector('input[type="email"]').value = '';
+      form.reset();
       showSignupReply(form, `You're on the list as ${email}.`, false);
     } catch (error) {
       const message =
