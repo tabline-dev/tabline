@@ -115,6 +115,47 @@ button[type="submit"],
   --row-hover: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
+:root {
+  --scrollbar-thumb: color-mix(in srgb, var(--muted) 35%, transparent);
+  --scrollbar-thumb-active: color-mix(in srgb, var(--muted) 65%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    min-width: 32px;
+    min-height: 32px;
+    border: 2px solid transparent;
+    border-radius: 5px;
+    background: var(--scrollbar-thumb) padding-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--scrollbar-thumb-active);
+  }
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}
+
 html,
 body,
 #root {
@@ -5989,6 +6030,12 @@ button.compose-send-outline:focus-visible {
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
   color: var(--text);
   font-size: 0.875rem;
+}
+
+.terminal .xterm .xterm-scrollable-element > .scrollbar > .slider {
+  border: 3px solid transparent;
+  border-radius: 7px;
+  background-clip: padding-box;
 }
 
 .terminal .xterm .xterm-viewport {
