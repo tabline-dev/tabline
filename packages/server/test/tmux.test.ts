@@ -500,11 +500,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('reports the pid of the tmux server behind the panes', () => {
-    const { tmux } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
     launchSession(
       tmux,
       { cwd: tmpdir(), cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
-      {},
+      env,
     );
     const serverPid = Number(tmux.run(['display-message', '-p', '#{pid}']).trim());
     expect(liveTargets(tmux)?.pid).toBe(serverPid);
@@ -647,6 +647,19 @@ describe('liveTargetsAsync failures', () => {
   });
 });
 
+function tmuxThatWaitsForTheProgramToExit(tmux: Tmux): Tmux {
+  return {
+    ...tmux,
+    runAsync: async (args, input) => {
+      const output = await tmux.runAsync(args, input);
+      if (args[0] === 'new-session') {
+        await waitFor(() => liveTargets(tmux)?.targets.size === 0);
+      }
+      return output;
+    },
+  };
+}
+
 describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
   it('starts the program in a named session that liveTargetsAsync then sees', async () => {
     const claude = fakeClaude('sleep 30');
@@ -666,7 +679,7 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
     const folder = tempFolder('trk-async-');
     await expect(
       launchSessionAsync(
-        tmux,
+        tmuxThatWaitsForTheProgramToExit(tmux),
         { cwd: folder, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
         env,
       ),
