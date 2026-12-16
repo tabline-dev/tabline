@@ -10,6 +10,10 @@ const partsAsSubsteps =
   'Parts of one step are its sub-steps, `trk plan add "<part>" --under <n>`, never separate steps numbered 1.1, 1.2 by hand. ' +
   'A stage of several steps is a list of its own, `trk plan add-list "<stage>"`, never a "Stage 2: " prefix on each step.';
 
+const severalStepsAtOnce =
+  'If it asks for several steps, first run `trk plan queue <n> <n>` with all their numbers: ' +
+  'only then does the board show the ones you have not begun as queued.';
+
 export const sharingRequestedFiles =
   'When the user asks for a file (a reply, a report, an export), run `trk share <path> "<title>"` once it is written: ' +
   'only then does the board show it as shared, and naming its path in your reply is not enough. ' +
@@ -36,7 +40,7 @@ function guidanceWithSteps(cardId: number, openCount: number): string {
     `The user follows this session on the Tabline board through card #${String(cardId)} (${open}). ` +
     'If this message asks for work, before starting it find the step that covers it (`trk card show`) or add what is missing ' +
     'with `trk plan add "<step>"`; then `trk plan start <n>` when you begin a step and ' +
-    `\`trk plan check <n>\` as soon as it is done. ${partsAsSubsteps} ${onlyForWork} ${sharingRequestedFiles}`
+    `\`trk plan check <n>\` as soon as it is done. ${severalStepsAtOnce} ${partsAsSubsteps} ${onlyForWork} ${sharingRequestedFiles}`
   );
 }
 

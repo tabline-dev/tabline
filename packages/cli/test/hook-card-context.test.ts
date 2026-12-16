@@ -65,6 +65,7 @@ describe('card context after the session started', () => {
     const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(contextOf(stdout)).toContain('card #1 (2 open steps)');
     expect(contextOf(stdout)).toContain('add what is missing');
+    expect(contextOf(stdout)).toContain('trk plan queue <n> <n>');
   });
 
   it.each([

@@ -174,6 +174,7 @@ export {
   planItemOfRequest,
   positionBeside,
   positionOfItem,
+  queueSteps,
   restorePlanItem,
   resumeStep,
   type StepPlace,

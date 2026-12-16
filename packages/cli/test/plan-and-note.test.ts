@@ -81,6 +81,60 @@ describe('trk plan', () => {
     }
   });
 
+  it('shows the steps the user asked for in the chat as queued until each one starts', () => {
+    const sandbox = createSandbox();
+    createCardIn(sandbox, 'TG Bot', ['Stop', 'Send links', 'Announce', 'Copy']);
+    const env = { TRK_CARD_ID: '1', TRK_SESSION_ID: 's1' };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    expect(sandbox.run(['plan', 'queue', '1', '2', '3'], { env }).stdout).toBe(
+      '[ ] 1. Stop\n[ ] 2. Send links\n[ ] 3. Announce\n',
+    );
+    const queued = sandbox.run(['card', 'show', '1']).stdout;
+    expect(queued).toContain('1. Stop (queued 1)');
+    expect(queued).toContain('2. Send links (queued 2)');
+    expect(queued).toContain('3. Announce (queued 3)');
+    expect(queued).not.toContain('Copy (queued');
+    sandbox.run(['plan', 'start', '1'], { env });
+    const started = sandbox.run(['card', 'show', '1']).stdout;
+    expect(started).toContain('1. Stop (in progress)');
+    expect(started).toContain('2. Send links (queued 1)');
+    expect(started).toContain('3. Announce (queued 2)');
+  });
+
+  it('keeps a started step in progress when it is queued together with the next ones', () => {
+    const sandbox = createSandbox();
+    createCardIn(sandbox, 'TG Bot', ['Stop', 'Send links']);
+    const env = { TRK_CARD_ID: '1', TRK_SESSION_ID: 's1' };
+    sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
+    sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+    sandbox.run(['plan', 'start', '1'], { env });
+    sandbox.run(['plan', 'queue', '1', '2'], { env });
+    const shown = sandbox.run(['card', 'show', '1']).stdout;
+    expect(shown).toContain('1. Stop (in progress)');
+    expect(shown).toContain('2. Send links (queued 1)');
+  });
+
+  it.each([
+    { wrong: 'done', numbers: ['2', '1'], stderr: 'trk: Step 1 of card #1 is already done\n' },
+    { wrong: 'missing', numbers: ['2', '5'], stderr: 'trk: Card #1 has no plan item 5\n' },
+  ])('queues none of the steps when one of them is $wrong', ({ numbers, stderr }) => {
+    const sandbox = sandboxWithCard();
+    sandbox.run(['plan', 'check', '1', '--card', '1']);
+    expect(sandbox.run(['plan', 'queue', ...numbers, '--card', '1'])).toMatchObject({
+      status: 1,
+      stderr,
+    });
+    const sentAt = inDatabase(sandbox, (db) => listPlanItems(db, 1).map((item) => item.sentAt));
+    expect(sentAt).toEqual([null, null]);
+  });
+
+  it('asks for the step numbers when none are given to queue', () => {
+    const result = sandboxWithCard().run(['plan', 'queue', '--card', '1']);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('trk plan queue <n> [<n> ...]');
+  });
+
   it('refuses to start a step the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'start', '5', '--card', '1'])).toMatchObject({
       status: 1,

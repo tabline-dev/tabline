@@ -325,6 +325,29 @@ export function markStepsSent(
   });
 }
 
+export function queueSteps(
+  db: DatabaseSync,
+  cardId: number,
+  positions: readonly number[],
+  listId: number = workingListIdOf(db, cardId),
+): PlanItem[] {
+  return inTransaction(db, () => {
+    const queued = positions.map((position) => {
+      const step = stepsOfList(db, cardId, listId).find((shown) => shown.position === position);
+      if (step === undefined) throw new PlanItemNotFound(cardId, position);
+      if (step.done) throw new PlanItemAlreadyDone(cardId, position);
+      return step;
+    });
+    touchCard(db, cardId);
+    markStepsSent(
+      db,
+      cardId,
+      queued.map((step) => step.id),
+    );
+    return queued;
+  });
+}
+
 export function markSubstepsSent(
   db: DatabaseSync,
   cardId: number,

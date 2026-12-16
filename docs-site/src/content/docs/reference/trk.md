@@ -20,20 +20,21 @@ Commands that act on a card take `--card <id>`; without it they use the card of 
 
 ## Plan
 
-| Command                                                     | Meaning                                                                       |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `trk plan check <n> [--list <name>] [--card <id>]`          | Check step `n`.                                                               |
-| `trk plan uncheck <n> [--list <name>] [--card <id>]`        | Uncheck step `n`.                                                             |
-| `trk plan start <n> [--also] [--list <name>] [--card <id>]` | Mark step `n` as the one being worked on; `--also` keeps other started steps. |
-| `trk plan pause <n> [--list <name>] [--card <id>]`          | Pause step `n`.                                                               |
-| `trk plan resume <n> [--list <name>] [--card <id>]`         | Resume step `n`.                                                              |
-| `trk plan add "<text>" [--list <name>] [--card <id>]`       | Add a step.                                                                   |
-| `trk plan edit <n> "<text>" [--list <name>] [--card <id>]`  | Reword step `n`.                                                              |
-| `trk plan remove <n> [--list <name>] [--card <id>]`         | Delete step `n`.                                                              |
-| `trk plan move <n> <to> [--list <name>] [--card <id>]`      | Move step `n` to position `to`.                                               |
-| `trk plan lists [--card <id>]`                              | Print the lists with their open and total steps.                              |
-| `trk plan add-list "<name>" [--card <id>]`                  | Add a list, for example for a new stage of the work.                          |
-| `trk plan work-on "<list name>" [--card <id>]`              | Make a list the working one, unless steps of the current one are queued.      |
+| Command                                                      | Meaning                                                                       |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `trk plan check <n> [--list <name>] [--card <id>]`           | Check step `n`.                                                               |
+| `trk plan uncheck <n> [--list <name>] [--card <id>]`         | Uncheck step `n`.                                                             |
+| `trk plan start <n> [--also] [--list <name>] [--card <id>]`  | Mark step `n` as the one being worked on; `--also` keeps other started steps. |
+| `trk plan queue <n> [<n> ...] [--list <name>] [--card <id>]` | Show the steps as queued: the session will do them next.                      |
+| `trk plan pause <n> [--list <name>] [--card <id>]`           | Pause step `n`.                                                               |
+| `trk plan resume <n> [--list <name>] [--card <id>]`          | Resume step `n`.                                                              |
+| `trk plan add "<text>" [--list <name>] [--card <id>]`        | Add a step.                                                                   |
+| `trk plan edit <n> "<text>" [--list <name>] [--card <id>]`   | Reword step `n`.                                                              |
+| `trk plan remove <n> [--list <name>] [--card <id>]`          | Delete step `n`.                                                              |
+| `trk plan move <n> <to> [--list <name>] [--card <id>]`       | Move step `n` to position `to`.                                               |
+| `trk plan lists [--card <id>]`                               | Print the lists with their open and total steps.                              |
+| `trk plan add-list "<name>" [--card <id>]`                   | Add a list, for example for a new stage of the work.                          |
+| `trk plan work-on "<list name>" [--card <id>]`               | Make a list the working one, unless steps of the current one are queued.      |
 
 `check`, `uncheck`, `edit`, `remove` and `move` also take a sub-step number, such as `3.2`; `trk plan add "<text>" --under 3` adds a sub-step to step 3.
 

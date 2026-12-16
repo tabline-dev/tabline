@@ -17,6 +17,7 @@ import {
   type PlanItem,
   PlanItemNotFound,
   planListNamed,
+  queueSteps,
   resumeStep,
   type Substep,
   setPlanItemDone,
@@ -40,6 +41,7 @@ const usage = {
   check: 'trk plan check <n|n.m> [--list <name>] [--card <id>]',
   uncheck: 'trk plan uncheck <n|n.m> [--list <name>] [--card <id>]',
   start: 'trk plan start <n> [--also] [--list <name>] [--card <id>]',
+  queue: 'trk plan queue <n> [<n> ...] [--list <name>] [--card <id>]',
   pause: 'trk plan pause <n> [--list <name>] [--card <id>]',
   resume: 'trk plan resume <n> [--list <name>] [--card <id>]',
   add: 'trk plan add "<text>" [--under <n>] [--list <name>] [--card <id>]',
@@ -101,6 +103,8 @@ export function runPlanCommand(args: readonly string[], context: Context): numbe
       return markItem(rest, context, false, usage.uncheck);
     case 'start':
       return startItem(rest, context);
+    case 'queue':
+      return queueItems(rest, context);
     case 'pause':
       return holdItem(rest, context, 'pause');
     case 'resume':
@@ -173,6 +177,20 @@ function startItem(args: readonly string[], context: Context): number {
       startPlanItem(context.db, cardId, position, started, listId, authorOf(context)),
     ),
   );
+  return 0;
+}
+
+function queueItems(args: readonly string[], context: Context): number {
+  const { values, positionals } = parsePlanArgs(args, usage.queue);
+  const cardId = resolveCardId(context, values.card, usage.queue);
+  const numbers = positionals.length === 0 ? [undefined] : positionals;
+  const positions = numbers.map((number) =>
+    parsePositiveInteger(number, 'a plan item number', usage.queue),
+  );
+  const listId = listIdOf(context.db, cardId, values.list);
+  for (const item of queueSteps(context.db, cardId, positions, listId)) {
+    context.io.out(formatPlanItem(item));
+  }
   return 0;
 }
 

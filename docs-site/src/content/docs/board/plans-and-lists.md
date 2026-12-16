@@ -37,7 +37,7 @@ Two icons sit right after the Plan pane's title: the order icon switches the ste
 
 When the card's session is live in tmux, Send open steps types the open steps into the session as one message and presses Enter; the arrow on a step's row sends that step alone. A working session queues the message, and the board says so. The board types only into a pane that still runs the session's own Claude Code; if the pane now runs something else, it sends nothing and says why.
 
-The step the agent is on shows a spinner instead of its checkbox: the agent marks it with `trk plan start <n>`, which moves the spinner from any other step, or with `trk plan start <n> --also` when it works on several steps at once; checking the step clears it. Each message also asks the agent to run `trk plan start <n>` and `trk plan check <n>` as it goes.
+The step the agent is on shows a spinner instead of its checkbox: the agent marks it with `trk plan start <n>`, which moves the spinner from any other step, or with `trk plan start <n> --also` when it works on several steps at once; checking the step clears it. Steps you ask for in the chat, such as "do steps 21-23", are queued by the agent with `trk plan queue 21 22 23`, so the ones it has not begun show the queued mark too. Each message also asks the agent to run `trk plan start <n>` and `trk plan check <n>` as it goes.
 
 The Auto-send switch in the session settings (the gear in the card's editor tab, next to the session name) makes the board send each step you add (from the board, or with `trk plan add` outside the card's own session) once the session is ready or idle, never while it works or asks you something, one message for the steps added within two seconds; it never interrupts a working session.
 
