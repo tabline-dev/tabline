@@ -166,7 +166,7 @@ export function SubstepList({
                   if (event.button !== primaryButton || !(event.target instanceof Element)) return;
                   if (
                     event.target.closest(
-                      'input, textarea, .send-button, .delete-button, .step-editor, .attachments',
+                      'input, textarea, .send-button, .delete-button, .step-editor, .attachments, .web-link',
                     ) !== null
                   )
                     return;

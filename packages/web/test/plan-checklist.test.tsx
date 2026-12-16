@@ -1287,6 +1287,41 @@ describe('PlanChecklist references', () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 
+  it('opens a web address in a step or sub-step in a new tab without editing the text', async () => {
+    const withAddresses = [
+      item(1, 'Compare https://shop.example/a, then step 2', {
+        substeps: [
+          {
+            id: 11,
+            stepId: 1,
+            position: 1,
+            text: 'Variant: https://shop.example/b',
+            done: false,
+            doneAt: null,
+            doneBy: null,
+            addedBy: 'user',
+            editedAt: null,
+            editedBy: null,
+            attachments: [],
+          },
+        ],
+      }),
+      item(2, 'Order'),
+    ];
+    render(
+      <PlanChecklist items={withAddresses} {...noHandlers} links={{ exists, follow: vi.fn() }} />,
+    );
+    for (const address of ['https://shop.example/a', 'https://shop.example/b']) {
+      const link = screen.getByRole('link', { name: address });
+      expect(link.getAttribute('href')).toBe(address);
+      expect(link.getAttribute('target')).toBe('_blank');
+      await userEvent.click(link);
+    }
+    expect(screen.getByRole('button', { name: 'Go to step 2' })).toBeDefined();
+    expect(screen.queryByRole('textbox', { name: 'step 1' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'sub-step 1.1' })).toBeNull();
+  });
+
   it('finds the highlighted step by its number when the steps are ordered by state', () => {
     vi.useFakeTimers();
     const scrolled: Element[] = [];

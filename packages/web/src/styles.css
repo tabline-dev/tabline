@@ -2788,6 +2788,18 @@ button.status-item:hover {
   text-decoration-thickness: 2px;
 }
 
+.web-link {
+  border-radius: 2px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.web-link:hover {
+  text-decoration-thickness: 2px;
+}
+
 .shared-file-link {
   display: inline;
   padding: 0;
@@ -2810,7 +2822,7 @@ button.status-item:hover {
   color: var(--danger);
 }
 
-.editable-linked-text .reference-link {
+.editable-linked-text :is(.reference-link, .web-link) {
   pointer-events: auto;
 }
 
@@ -5621,6 +5633,25 @@ button.compose-send-outline:focus-visible {
 
 .terminal-pane-centered .warning {
   max-width: 420px;
+}
+
+.resume-with-bot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 14px;
+}
+
+.resume-bot-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+
+.resume-bot-check:has(:disabled) {
+  color: var(--muted);
 }
 
 .terminal-pane-controls {

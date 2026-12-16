@@ -305,7 +305,7 @@ describe('a shared file in a note', () => {
     });
   });
 
-  it('leaves any other markdown link as plain text', () => {
+  it('shows any other markdown link as written, with only its web address clickable', () => {
     render(
       <NotesFeed
         notes={[{ ...note, body: '[click](https://evil.example) [x](javascript:alert(1))' }]}
@@ -313,10 +313,11 @@ describe('a shared file in a note', () => {
         onDelete={vi.fn()}
       />,
     );
-    expect(
-      screen.getByText('[click](https://evil.example) [x](javascript:alert(1))'),
-    ).toBeDefined();
-    expect(screen.queryByRole('link')).toBeNull();
+    const links = screen.getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['https://evil.example', 'https://evil.example'],
+    ]);
+    expect(screen.getByText(/\[x\]\(javascript:alert\(1\)\)/)).toBeDefined();
   });
 });
 

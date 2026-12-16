@@ -5,6 +5,7 @@ import {
   type SessionQuestion,
 } from '@tracker/core/types';
 import { useState } from 'react';
+import { linkedText } from './ReferenceText.tsx';
 
 interface Choice {
   readonly labels: readonly string[];
@@ -53,7 +54,9 @@ function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps)
         {question.header !== '' && (
           <span className="session-question-header">{question.header}</span>
         )}
-        <span className="session-question-text">{question.question}</span>
+        <span className="session-question-text">
+          {linkedText(question.question, undefined) ?? question.question}
+        </span>
       </legend>
       {question.options.map((option) => (
         <label key={option.label} className="session-question-option">
@@ -67,7 +70,9 @@ function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps)
           />
           <span className="session-question-label">{option.label}</span>
           {option.description !== '' && (
-            <span className="session-question-description">{option.description}</span>
+            <span className="session-question-description">
+              {linkedText(option.description, undefined) ?? option.description}
+            </span>
           )}
         </label>
       ))}

@@ -190,7 +190,7 @@ function startsOnControl(target: EventTarget): boolean {
   return (
     target instanceof Element &&
     target.closest(
-      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .reference-link, .attachments, .substeps, .substep-count, .past-questions',
+      'input, textarea, .step-tools, .move-to-list-popup, .step-question, .reference-link, .web-link, .attachments, .substeps, .substep-count, .past-questions',
     ) !== null
   );
 }

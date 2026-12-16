@@ -1,6 +1,7 @@
 import type { PastQuestion } from '@tracker/core/types';
 import { dateTime } from '../time.ts';
 import { LineIcon } from './LineIcon.tsx';
+import { linkedText } from './ReferenceText.tsx';
 
 function countedQuestions(count: number): string {
   return count === 1 ? '1 question' : `${String(count)} questions`;
@@ -52,7 +53,7 @@ export function PastQuestionList({ questions }: { readonly questions: readonly P
           <details className="past-question" open={rows.length === 1}>
             <summary title={question}>{question}</summary>
             <div className={answer === null ? 'muted' : 'past-question-answer'}>
-              {answer ?? 'No answer recorded'}
+              {answer === null ? 'No answer recorded' : (linkedText(answer, undefined) ?? answer)}
             </div>
             <time className="card-event-time" dateTime={askedAt}>
               {dateTime(askedAt)}
