@@ -116,41 +116,45 @@ export function RemoteAccessSetting({
     const { relayUrl } = status;
     if (!status.configured || relayUrl === null) return <ServerChoice onSetUp={server.open} />;
     return (
-      <RemoteBlock title="Connection">
-        <Row
-          label="Remote access"
-          hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
-        >
-          <Switch
-            label="Remote access"
-            labelShown={false}
-            checked={status.enabled}
-            onChange={switchTo}
-          />
-        </Row>
-        {error !== null && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-        {status.enabled && (
+      <>
+        <RemoteBlock title="Connection" accented>
           <Row
-            label="Board address"
-            hint={
-              <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
-                {relayUrl}
-              </a>
-            }
+            label="Remote access"
+            hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
           >
-            <CopyButton text={relayUrl} />
+            <Switch
+              label="Remote access"
+              labelShown={false}
+              checked={status.enabled}
+              onChange={switchTo}
+            />
           </Row>
-        )}
-        <Row label="Server" hint={server.health.fact}>
-          <button type="button" disabled={pending} onClick={server.open}>
-            Server settings
-          </button>
-        </Row>
-      </RemoteBlock>
+          {error !== null && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          {status.enabled && (
+            <Row
+              label="Board address"
+              hint={
+                <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
+                  {relayUrl}
+                </a>
+              }
+            >
+              <CopyButton text={relayUrl} />
+            </Row>
+          )}
+        </RemoteBlock>
+        <RemoteBlock title="Server">
+          <Row label={server.health.word} hint={server.health.fact}>
+            <button type="button" disabled={pending} onClick={server.open}>
+              Server settings
+            </button>
+          </Row>
+        </RemoteBlock>
+      </>
     );
   };
   return (

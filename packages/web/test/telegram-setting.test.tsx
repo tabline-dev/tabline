@@ -372,6 +372,7 @@ describe('TelegramSetting', () => {
     expect(
       within(accountBlock).getByRole('button', { name: 'Disconnect' }).closest('.row')?.textContent,
     ).toContain('Signed in as @ada');
+    expect(accountBlock.classList.contains('remote-block-accented')).toBe(true);
     for (const name of ['Reply instructions', 'Bot profile']) {
       expect(screen.getByRole('region', { name }).classList.contains('remote-block')).toBe(true);
     }

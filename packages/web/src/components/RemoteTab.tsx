@@ -64,13 +64,17 @@ const stepStateWords = { done: 'done', current: 'to do now', later: 'later' } as
 
 export interface RemoteBlockProps {
   readonly title: string;
+  readonly accented?: boolean;
   readonly children?: ReactNode;
 }
 
-export function RemoteBlock({ title, children }: RemoteBlockProps) {
+export function RemoteBlock({ title, accented = false, children }: RemoteBlockProps) {
   const titleId = useId();
   return (
-    <section className="remote-block" aria-labelledby={titleId}>
+    <section
+      className={accented ? 'remote-block remote-block-accented' : 'remote-block'}
+      aria-labelledby={titleId}
+    >
       <header className="remote-block-head">
         <h3 id={titleId} className="remote-block-title">
           {title}

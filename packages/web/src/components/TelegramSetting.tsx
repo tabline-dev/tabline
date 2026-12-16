@@ -404,7 +404,7 @@ function AccountBlock({
 }) {
   const { button, errorLine } = useDisconnect(onStatus);
   return (
-    <RemoteBlock title="Telegram account">
+    <RemoteBlock title="Telegram account" accented>
       <Row label={signedInLine(account)}>{button}</Row>
       {errorLine}
     </RemoteBlock>
@@ -445,7 +445,7 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
   if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
     <RemoteBlocks>
-      <RemoteBlock title="Telegram account">
+      <RemoteBlock title="Telegram account" accented>
         <Row label={signedInLine(status.account)} hint={boardMachineOnly} />
       </RemoteBlock>
       <SharedBotBlocks />

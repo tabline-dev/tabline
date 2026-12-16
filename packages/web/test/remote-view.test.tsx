@@ -745,7 +745,7 @@ describe('RemoteView', () => {
     });
     render(<RemoteTab />);
     for (const [name, blockCount] of [
-      ['Remote access', 1],
+      ['Remote access', 2],
       ['Telegram', 3],
     ] as const) {
       await userEvent.click(category(name));
@@ -762,6 +762,17 @@ describe('RemoteView', () => {
     }
     expect(stylesheet).not.toMatch(/\.remote-blocks\s*\{[^}]*repeat\(/);
     expect(stylesheet).not.toMatch(/\.remote-block-row/);
+  });
+
+  it('accents what the page is about and keeps the server in a block of its own', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    render(<RemoteTab />);
+    const connection = await screen.findByRole('region', { name: 'Connection' });
+    expect(connection.classList.contains('remote-block-accented')).toBe(true);
+    expect(within(connection).queryByRole('button', { name: 'Server settings' })).toBeNull();
+    const server = screen.getByRole('region', { name: 'Server' });
+    expect(server.classList.contains('remote-block-accented')).toBe(false);
+    expect(within(server).getByRole('button', { name: 'Server settings' })).toBeDefined();
   });
 
   it('draws the blocks like the panes of a session: titled bars without icons or rounded frames', async () => {

@@ -1502,35 +1502,30 @@ body {
 }
 
 .panel-page > .category-page-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
   margin: 0;
-  padding: 12px 20px;
+  padding: 44px 20px 24px;
   border-bottom: 1px solid var(--line);
-  background: none;
   box-shadow: none;
   clip-path: none;
 }
 
-.panel-page .remote-status-heading {
-  display: contents;
+.remote-block-accented {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.panel-page .category-page-title {
-  font-size: 1.25rem;
+.remote-block-accented > .remote-block-head {
+  background: none;
+  border-bottom-color: color-mix(in srgb, var(--accent) 22%, var(--line));
 }
 
-.panel-page .remote-status-fact {
-  flex: 1;
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.875rem;
+.remote-block-accented .remote-block-title {
+  color: var(--accent);
+  font-weight: 600;
 }
 
-.panel-page .remote-status-heading > .status-indicator {
-  order: 1;
+.raised-panel .remote-block-accented .row-label {
+  font-size: 1rem;
 }
 
 .raised-panel .remote-block-body > :last-child {
@@ -7955,16 +7950,7 @@ button.compose-send-outline:focus-visible {
   }
 
   .panel-page > .category-page-head {
-    padding: 12px 16px;
-  }
-
-  .panel-page .remote-status-fact {
-    flex-basis: 100%;
-    order: 2;
-  }
-
-  .panel-page .remote-status-heading > .status-indicator {
-    margin-left: auto;
+    padding: 20px 16px 16px;
   }
 
   .remote-block-body {
