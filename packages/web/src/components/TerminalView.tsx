@@ -16,6 +16,7 @@ import {
   keyRowInput,
 } from '../terminal-key-row.ts';
 import { suspendingKeyOf } from '../terminal-keys.ts';
+import { keepLinkClicksFromApp } from '../terminal-link-clicks.ts';
 import { createMomentum, type FrameClock } from '../terminal-momentum.ts';
 import {
   type CellGeometry,
@@ -381,6 +382,12 @@ export function TerminalView({
       setHovered(null);
       placeMarksSoon.current();
     });
+    const isLinkAt = (point: ScrollPoint) => {
+      const cells = cellGeometryOf(terminal);
+      if (cells === null) return false;
+      const { column, row } = cellAt(cells, point.x, point.y);
+      return referenceMarkAt([...shownMarks, ...shownFileMarks], column, row) !== undefined;
+    };
     const followTapped = (point: ScrollPoint) => {
       const cells = cellGeometryOf(terminal);
       if (cells === null) return false;
@@ -482,6 +489,15 @@ export function TerminalView({
     );
     terminal.attachCustomWheelEventHandler(scroller.wheel);
     const stopSwipeScrolling = scrollOnSwipe(host, scroller.swipe, followTapped);
+    const stopKeepingLinkClicks = keepLinkClicksFromApp(host, {
+      appTracksMouse: () => terminal.modes.mouseTrackingMode !== 'none',
+      isLink: isLinkAt,
+      follow: (point) => {
+        setHovered(null);
+        terminal.focus();
+        followTapped(point);
+      },
+    });
     const connect = () => {
       fit.fit();
       const requestedSize = clampSize(terminal);
@@ -535,6 +551,7 @@ export function TerminalView({
       pressKeyRowKey.current = null;
       observer.disconnect();
       stopSwipeScrolling();
+      stopKeepingLinkClicks();
       stopImeTyping();
       pacer.stop();
       typing.dispose();
