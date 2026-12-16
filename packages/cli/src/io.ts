@@ -19,7 +19,7 @@ export interface Io {
 
 export function processIo(): Io {
   return {
-    programName: basename(process.argv[1] ?? ''),
+    programName: process.platform === 'win32' ? 'tabline' : basename(process.argv[1] ?? ''),
     argv: process.argv.slice(2),
     env: process.env,
     cwd: process.cwd(),

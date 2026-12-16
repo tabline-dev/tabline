@@ -12,10 +12,10 @@ const ptyFiles = [
   'binding.gyp',
   'lib',
   'package.json',
-  'prebuilds/darwin-arm64',
-  'prebuilds/darwin-x64',
+  'prebuilds',
   'scripts',
   'src',
+  'third_party',
 ];
 
 const loadThePrebuiltModule = `const { join } = require('node:path');
@@ -36,7 +36,7 @@ export function bundlePty(repositoryRoot: string, output: string): void {
   for (const path of ptyFiles) {
     cpSync(join(pty, path), join(bundledPty, path), {
       recursive: true,
-      filter: (source) => !/\.(test\.js|map)$/.test(source),
+      filter: (source) => !/\.(test\.js|map|pdb)$/.test(source),
     });
   }
   cpSync(addonApi, join(output, 'node_modules/node-addon-api'), { recursive: true });

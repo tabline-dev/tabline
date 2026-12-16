@@ -151,6 +151,13 @@ describe('the first start', () => {
     expect(noSudo.calls()).not.toContain('apt-get update');
   });
 
+  it('sends a Windows user to WSL and changes nothing', async () => {
+    const machine = newMachine({ programs: ['claude'], platform: 'win32' });
+    expect((await machine.setUp()).out).toContain('WSL');
+    expect(machine.questions).toEqual([]);
+    expect(machine.calls()).toEqual([]);
+  });
+
   it('goes on with the rest when tmux could not be installed', async () => {
     const machine = newMachine({ programs: ['sudo', 'apt-get', 'claude'], installsTmux: false });
     const { out, err } = await machine.setUp();

@@ -76,7 +76,8 @@ describe('the release build', () => {
   it('carries a terminal module that its install script accepts without compiling', () => {
     const pty = join(output, 'node_modules/node-pty');
     expect(existsSync(join(pty, 'prebuilds/darwin-arm64/pty.node'))).toBe(true);
-    expect(existsSync(join(pty, 'prebuilds/win32-x64'))).toBe(false);
+    expect(existsSync(join(pty, 'prebuilds/win32-x64/conpty.node'))).toBe(true);
+    expect(existsSync(join(pty, 'prebuilds/win32-x64/conpty.pdb'))).toBe(false);
     const prebuilt = spawnSync(process.execPath, [join(pty, 'scripts/prebuild.js')], {
       env: { PATH: process.env['PATH'] },
     });

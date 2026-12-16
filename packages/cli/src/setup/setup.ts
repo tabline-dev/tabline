@@ -29,6 +29,7 @@ interface SetupTask {
   readonly run: () => string | null;
 }
 
+const wslGuide = 'https://learn.microsoft.com/windows/wsl/install';
 const claudeInstallGuide = 'https://code.claude.com/docs/en/setup';
 
 export async function runSetup(
@@ -36,6 +37,10 @@ export async function runSetup(
   question: SetupQuestion,
   machine: Machine = thisMachine(io.env),
 ): Promise<void> {
+  if (machine.platform === 'win32') {
+    io.out(`✗ Windows has no tmux, so the board has no terminals. Run Tabline in WSL: ${wslGuide}`);
+    return;
+  }
   const hasTmux = isOnPath('tmux', io.env);
   const hasClaude = isOnPath('claude', io.env);
   const tmuxCommands = hasTmux ? null : tmuxInstallCommands(machine);
