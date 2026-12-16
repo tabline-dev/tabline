@@ -379,6 +379,18 @@ describe('a limited device and the sessions it may not see', () => {
     });
   });
 
+  it('may not choose whether a resumed session gets a Telegram bot', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const own = await ownCardOf(guest, where.work);
+    seedSession(guest, ownSession, own, where.work);
+    const refused = await guest.call('POST', `/api/cards/${String(own)}/sessions`, {
+      resume: ownSession,
+      telegramBot: false,
+    });
+    expect(refused.status).toBe(403);
+  });
+
   it('lists only its own cards, sessions and projects, no spaces and no usage', async () => {
     const where = folders();
     const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));

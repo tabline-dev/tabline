@@ -39,6 +39,7 @@ const client = vi.hoisted(() => ({
     Promise.resolve({
       bot: { username: 'trk_00000001_bot' },
       ownBot: false,
+      declined: false,
       connectable: true,
       outsideBoard: false,
       instructions: null,

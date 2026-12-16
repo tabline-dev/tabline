@@ -3,11 +3,11 @@ import type { Session } from '@tracker/core/types';
 import { useEffect, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SystemTerminalTheme } from '../src/api/client.ts';
+import { resumingLabel } from '../src/components/ResumeButton.tsx';
 import {
   askingElsewhereMessage,
   movingMessage,
   resumeHereWarning,
-  resumingLabel,
   runningElsewhereMessage,
   startingMessage,
   workingElsewhereMessage,
@@ -26,8 +26,12 @@ const {
   continueSession,
   unpauseSession,
   getLaunchStages,
+  getSessionTelegram,
+  getTelegramStatus,
 } = vi.hoisted(() => ({
   getLaunchStages: vi.fn(),
+  getSessionTelegram: vi.fn(),
+  getTelegramStatus: vi.fn(),
   startSession: vi.fn(),
   moveSession: vi.fn(),
   getTerminalTheme: vi.fn(),
@@ -43,6 +47,8 @@ const terminalMounts = vi.hoisted(() => ({
 }));
 
 vi.mock('../src/api/client.ts', () => ({
+  getSessionTelegram,
+  getTelegramStatus,
   getLaunchStages,
   startSession,
   moveSession,
@@ -164,6 +170,8 @@ const outsideTmux = (overrides: Partial<Session> = {}) =>
 
 describe('TerminalPane', () => {
   beforeEach(() => {
+    getSessionTelegram.mockReturnValue(new Promise(() => undefined));
+    getTelegramStatus.mockReturnValue(new Promise(() => undefined));
     startSession.mockReset();
     moveSession.mockReset();
     listSessionCopies.mockReset();
@@ -498,7 +506,59 @@ describe('TerminalPane', () => {
     await waitFor(() => {
       expect(terminalMounts.sources).toEqual([{ sessionId: 's1' }]);
     });
-    expect(startSession).toHaveBeenCalledWith(1, 's1');
+    expect(startSession).toHaveBeenCalledWith(1, 's1', [], null, undefined);
+  });
+
+  describe('with the Telegram bot checkbox', () => {
+    const ready = { state: 'signed-in', prerequisites: { plugin: true, bun: true } };
+    const withTelegram = (telegram: object, status: object = ready) => {
+      getSessionTelegram.mockResolvedValue({
+        bot: null,
+        ownBot: false,
+        declined: false,
+        ...telegram,
+      });
+      getTelegramStatus.mockResolvedValue(status);
+      startSession.mockResolvedValue({ target: '%4', sessionId: 's1' });
+      renderPane([session({ state: 'ended' })]);
+    };
+    const checkbox = () =>
+      screen.findByRole<HTMLInputElement>('checkbox', { name: 'Telegram bot' });
+    const resumedWith = async (telegramBot: boolean | undefined) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
+      await waitFor(() => {
+        expect(startSession).toHaveBeenCalledWith(1, 's1', [], null, telegramBot);
+      });
+    };
+
+    it('resumes without a bot once the checkbox is cleared', async () => {
+      withTelegram({ bot: { username: 'trk_1_bot' } });
+      const box = await checkbox();
+      expect(box.checked).toBe(true);
+      fireEvent.click(box);
+      await resumedWith(false);
+    });
+
+    it('resumes with a bot once the checkbox of a session that declined it is ticked', async () => {
+      withTelegram({ declined: true });
+      const box = await checkbox();
+      expect(box.checked).toBe(false);
+      fireEvent.click(box);
+      await resumedWith(true);
+    });
+
+    it('leaves the choice to the server while the checkbox is untouched', async () => {
+      withTelegram({});
+      expect((await checkbox()).checked).toBe(true);
+      await resumedWith(undefined);
+    });
+
+    it('is off and explains itself while the board cannot give bots', async () => {
+      withTelegram({}, { ...ready, state: 'signed-out' });
+      const box = await checkbox();
+      expect([box.checked, box.disabled]).toEqual([false, true]);
+      expect(box.closest('label')?.title).toContain('Sign in to Telegram');
+    });
   });
 
   it('shows Resuming… on the pressed Resume while the request is pending and Resume again when it fails', async () => {
@@ -643,7 +703,7 @@ describe('TerminalPane', () => {
     expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
     await waitFor(() => {
-      expect(startSession).toHaveBeenCalledWith(1, 's1');
+      expect(startSession).toHaveBeenCalledWith(1, 's1', [], null, undefined);
     });
   });
 

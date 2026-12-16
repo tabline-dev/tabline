@@ -1,19 +1,25 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { resumingLabel } from '../src/components/ResumeButton.tsx';
 import {
   askingElsewhereMessage,
   type MoveState,
   movingMessage,
   resumeHereWarning,
-  resumingLabel,
   SessionControls,
   workingElsewhereMessage,
 } from '../src/components/SessionControls.tsx';
 import type { TerminalAction } from '../src/terminal-action.ts';
 
+vi.mock('../src/api/client.ts', () => ({
+  getSessionTelegram: () => new Promise(() => undefined),
+  getTelegramStatus: () => new Promise(() => undefined),
+}));
+
 function setup(action: TerminalAction, move: MoveState = 'failed', resuming = false) {
   const onOpen = vi.fn();
   const onStart = vi.fn();
+  const onResume = vi.fn();
   const onMove = vi.fn();
   render(
     <SessionControls
@@ -21,12 +27,13 @@ function setup(action: TerminalAction, move: MoveState = 'failed', resuming = fa
       move={move}
       onOpen={onOpen}
       onStart={onStart}
+      onResume={onResume}
       onMove={onMove}
       disabled={resuming}
       resuming={resuming}
     />,
   );
-  return { onOpen, onStart, onMove };
+  return { onOpen, onStart, onResume, onMove };
 }
 
 describe('SessionControls', () => {
@@ -40,7 +47,7 @@ describe('SessionControls', () => {
   it('starts a fresh session', () => {
     const { onStart } = setup({ kind: 'start' });
     fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
-    expect(onStart).toHaveBeenCalledWith(null);
+    expect(onStart).toHaveBeenCalledWith();
   });
 
   it('makes Start session the prominent action', () => {
@@ -51,9 +58,9 @@ describe('SessionControls', () => {
   });
 
   it('resumes an ended session without a warning', () => {
-    const { onStart } = setup({ kind: 'resume', sessionId: 's2' });
+    const { onResume } = setup({ kind: 'resume', sessionId: 's2' });
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }));
-    expect(onStart).toHaveBeenCalledWith('s2');
+    expect(onResume).toHaveBeenCalledWith('s2');
     expect(screen.queryByText(resumeHereWarning)).toBeNull();
   });
 
@@ -65,10 +72,13 @@ describe('SessionControls', () => {
   });
 
   it('resumes here with a warning only when the other process could not be identified', () => {
-    const { onStart } = setup({ kind: 'resume-here', sessionId: 's3', busy: null }, 'unidentified');
+    const { onResume } = setup(
+      { kind: 'resume-here', sessionId: 's3', busy: null },
+      'unidentified',
+    );
     expect(screen.getByText(resumeHereWarning)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Resume here' }));
-    expect(onStart).toHaveBeenCalledWith('s3');
+    expect(onResume).toHaveBeenCalledWith('s3');
   });
 
   it('says the session is being moved while it is', () => {

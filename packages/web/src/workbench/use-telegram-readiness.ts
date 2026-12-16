@@ -2,7 +2,7 @@ import type { TelegramStatus } from '@tracker/core/types';
 import { useEffect, useState } from 'react';
 import { getTelegramStatus } from '../api/client.ts';
 
-function botsUnavailableReasonOf(status: TelegramStatus): string | null {
+export function botsUnavailableReasonOf(status: TelegramStatus): string | null {
   if (status.state !== 'signed-in') return 'Sign in to Telegram on the Remote tab first.';
   const { plugin, bun } = status.prerequisites;
   if (!plugin) return 'The Telegram plugin for Claude Code is not installed.';

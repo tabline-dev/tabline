@@ -1,4 +1,5 @@
 import type { TerminalAction } from '../terminal-action.ts';
+import { type ResumeSession, ResumeWithBot } from './ResumeWithBot.tsx';
 
 export const resumeHereWarning =
   'This session is still running in another terminal. Close it there first, or both will fight over it.';
@@ -20,49 +21,18 @@ export const runningElsewhereMessage = 'This session runs in another terminal';
 
 export const startingMessage = 'Starting…';
 
-export const resumingLabel = 'Resuming…';
-
 export type MoveState = 'idle' | 'moving' | 'failed' | 'unidentified';
 
 export interface SessionControlsProps {
   readonly action: TerminalAction;
   readonly move: MoveState;
   readonly onOpen: (sessionId: string) => void;
-  readonly onStart: (resume: string | null) => void;
+  readonly onStart: () => void;
+  readonly onResume: ResumeSession;
   readonly onMove: (sessionId: string) => void;
   readonly disabled?: boolean;
   readonly starting?: boolean;
   readonly resuming?: boolean;
-}
-
-export interface ResumeButtonProps {
-  readonly label: string;
-  readonly resuming: boolean;
-  readonly disabled: boolean;
-  readonly onResume: () => void;
-  readonly describedBy?: string;
-}
-
-export function ResumeButton({
-  label,
-  resuming,
-  disabled,
-  onResume,
-  describedBy,
-}: ResumeButtonProps) {
-  return (
-    <button
-      type="button"
-      className="resume-button"
-      disabled={disabled || resuming}
-      {...(resuming ? { 'aria-busy': true } : {})}
-      {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
-      onClick={onResume}
-    >
-      {resuming && <span className="indicator indicator-spinner" aria-hidden="true" />}
-      {resuming ? resumingLabel : label}
-    </button>
-  );
 }
 
 export function SessionControls({
@@ -70,6 +40,7 @@ export function SessionControls({
   move,
   onOpen,
   onStart,
+  onResume,
   onMove,
   disabled = false,
   starting = false,
@@ -90,13 +61,13 @@ export function SessionControls({
       );
     case 'resume':
       return (
-        <ResumeButton
+        <ResumeWithBot
+          key={action.sessionId}
+          sessionId={action.sessionId}
           label="Resume"
           resuming={resuming}
           disabled={disabled}
-          onResume={() => {
-            onStart(action.sessionId);
-          }}
+          onResume={onResume}
         />
       );
     case 'resume-here':
@@ -127,14 +98,14 @@ export function SessionControls({
       }
       return (
         <div className="session-controls">
-          <ResumeButton
+          <ResumeWithBot
+            key={action.sessionId}
+            sessionId={action.sessionId}
             label="Resume here"
             resuming={resuming}
             disabled={disabled}
             describedBy={resumeHereWarningId}
-            onResume={() => {
-              onStart(action.sessionId);
-            }}
+            onResume={onResume}
           />
           <p id={resumeHereWarningId} className="warning">
             {resumeHereWarning}
@@ -155,7 +126,7 @@ export function SessionControls({
           className="button-primary"
           disabled={disabled}
           onClick={() => {
-            onStart(null);
+            onStart();
           }}
         >
           Start session

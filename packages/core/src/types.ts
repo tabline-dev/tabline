@@ -645,6 +645,7 @@ export interface SessionTelegramBots {
 export interface SessionTelegram {
   readonly bot: { readonly username: string } | null;
   readonly ownBot: boolean;
+  readonly declined: boolean;
   readonly connectable: boolean;
   readonly outsideBoard: boolean;
   readonly instructions: string | null;

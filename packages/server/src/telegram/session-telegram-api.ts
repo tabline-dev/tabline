@@ -7,6 +7,7 @@ import {
   setDefaultTelegramInstructions,
   setSessionTelegramInstructions,
   telegramBotOfSession,
+  telegramDeclined,
   telegramInstructionsChangedSinceStart,
 } from '@tracker/core';
 import { optionalSessionId, requiredText, sessionIdParam } from '../fields.ts';
@@ -103,6 +104,7 @@ async function sessionTelegram(context: RouteContext, sessionId: string): Promis
   return ok({
     bot: bot === null ? null : { username: bot.username },
     ownBot,
+    declined: telegramDeclined(context.db, sessionId),
     connectable: bot === null && claudeArgs !== null && !ownBot,
     outsideBoard,
     instructions: sessionTelegramInstructions(context.db, sessionId),

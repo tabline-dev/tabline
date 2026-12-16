@@ -275,6 +275,21 @@ describe('client requests', () => {
     );
   });
 
+  it('tells the server whether a resumed session gets a Telegram bot only when that was chosen', async () => {
+    answer(201, { target: 'trk-1', sessionId: 's1' });
+    await startSession(1, 's1');
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{"resume":"s1"}' }),
+    );
+    answer(201, { target: 'trk-1', sessionId: 's1' });
+    await startSession(1, 's1', [], null, true);
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      '/api/cards/1/sessions',
+      expect.objectContaining({ body: '{"resume":"s1","telegramBot":true}' }),
+    );
+  });
+
   it('asks the server to continue a paused session', async () => {
     answer(200, { state: 'running' });
     expect(await continueSession('s1')).toEqual({ state: 'running' });

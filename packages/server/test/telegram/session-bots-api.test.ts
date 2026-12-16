@@ -22,6 +22,7 @@ import {
   recordTelegramInstructionsAtStart,
   reserveTelegramBot,
   setCardStatus,
+  setTelegramDeclined,
   telegramBotChatOpened,
   telegramBotGreeted,
   telegramBotOfSession,
@@ -669,6 +670,7 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
       body: {
         bot: { username: 'trk_00000001_bot' },
         ownBot: false,
+        declined: false,
         connectable: false,
         outsideBoard: false,
         instructions: null,
@@ -683,6 +685,7 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     expect((await board.server.api('GET', telegramPath)).body).toEqual({
       bot: null,
       ownBot: true,
+      declined: false,
       connectable: false,
       outsideBoard: false,
       instructions: null,
@@ -873,6 +876,34 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     });
     expect(resumed.status).toBe(201);
     expect(telegramBotOfSession(board.server.seed, sessionId)).toBeNull();
+  });
+
+  it('resumes without a bot when asked to, frees the bot and reports the session as declined', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, ['--channels', telegramChannel, '--model', 'opus']);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    const resumed = await startNewSession(board, { resume: sessionId, telegramBot: false });
+    expect(resumed.status).toBe(201);
+    expect(await board.launchSeen()).toMatchObject({
+      stateDir: '',
+      args: `--resume ${sessionId} --model opus`,
+    });
+    expect((await board.server.api('GET', telegramPath)).body).toMatchObject({
+      bot: null,
+      declined: true,
+    });
+  });
+
+  it('gives a session that declined its bot one again when it is resumed with a bot', async () => {
+    const board = await boardWithBots();
+    sessionOnCard(board, []);
+    setTelegramDeclined(board.server.seed, sessionId, true);
+    const resumed = await startNewSession(board, { resume: sessionId, telegramBot: true });
+    expect(resumed.status).toBe(201);
+    expect((await board.launchSeen()).args).toContain(`--channels ${telegramChannel}`);
+    expect(telegramBotOfSession(board.server.seed, sessionId)).not.toBeNull();
+    expect(telegramDeclined(board.server.seed, sessionId)).toBe(false);
   });
 
   it('refuses to disconnect a session without a board bot', async () => {

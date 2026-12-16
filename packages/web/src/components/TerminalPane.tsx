@@ -39,7 +39,8 @@ import { useSystemTerminalTheme } from '../workbench/use-system-terminal-theme.t
 import { CopiesWarning } from './CopiesWarning.tsx';
 import { LaunchProgress } from './LaunchProgress.tsx';
 import { PausedSessionNotice } from './PausedSessionNotice.tsx';
-import { type MoveState, ResumeButton, SessionControls } from './SessionControls.tsx';
+import { ResumeWithBot } from './ResumeWithBot.tsx';
+import { type MoveState, SessionControls } from './SessionControls.tsx';
 import { StoppedProcessNotice } from './StoppedProcessNotice.tsx';
 
 export const endedSessionMessage = 'The session ended';
@@ -196,9 +197,9 @@ export function TerminalPane({
     endedSessionId !== null ||
     (!waitingForMovedSession && (action.kind !== 'open' || closedAttempt === terminal.attempt));
   const error = move.error ?? launch.error;
-  const startHere = (resume: string | null) => {
+  const startHere = (resume: string | null, telegramBot?: boolean) => {
     launch.perform(async () => {
-      const launched = await startSession(cardId, resume);
+      const launched = await startSession(cardId, resume, [], null, telegramBot);
       launchedHere.current = true;
       setFocusOnAttach(true);
       dispatchTerminal({ type: 'attach', source: sourceOf(launched), launched: true });
@@ -222,19 +223,22 @@ export function TerminalPane({
             setFocusOnAttach(true);
             dispatchTerminal({ type: 'attach', source: { sessionId }, launched: false });
           }}
-          onStart={startHere}
+          onStart={() => {
+            startHere(null);
+          }}
+          onResume={startHere}
           onMove={moveHere}
         />
       ) : (
         <div className="session-controls">
           <p>{endedSessionMessage}</p>
-          <ResumeButton
+          <ResumeWithBot
+            key={endedSessionId}
+            sessionId={endedSessionId}
             label="Resume"
             resuming={launch.pending}
             disabled={move.pending}
-            onResume={() => {
-              startHere(endedSessionId);
-            }}
+            onResume={startHere}
           />
         </div>
       )}

@@ -869,15 +869,15 @@ export function startSession(
   resume: string | null,
   claudeArgs: readonly string[] = [],
   profileId: number | null = null,
-  telegramBot = true,
+  telegramBot?: boolean,
 ): Promise<Launched> {
   const body =
     resume !== null
-      ? { resume }
+      ? { resume, ...(telegramBot === undefined ? {} : { telegramBot }) }
       : {
           ...(claudeArgs.length > 0 ? { claudeArgs } : {}),
           ...(profileId === null ? {} : { profileId }),
-          ...(telegramBot ? {} : { telegramBot }),
+          ...(telegramBot === false ? { telegramBot } : {}),
         };
   return launch(`${cardPath(cardId)}/sessions`, body);
 }

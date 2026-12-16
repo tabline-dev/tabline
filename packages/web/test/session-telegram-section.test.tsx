@@ -31,6 +31,7 @@ function sessionHas(telegram: Partial<SessionTelegram>): void {
   client.getSessionTelegram.mockResolvedValue({
     bot: null,
     ownBot: false,
+    declined: false,
     connectable: true,
     outsideBoard: false,
     instructions: null,
@@ -43,6 +44,7 @@ function savingAnswers(telegram: Partial<SessionTelegram>): void {
   client.saveSessionTelegramInstructions.mockResolvedValue({
     bot: { username: 'trk_00000001_bot' },
     ownBot: false,
+    declined: false,
     connectable: false,
     outsideBoard: false,
     instructions: 'Report only when done.',
@@ -180,6 +182,7 @@ describe('SessionTelegramSection', () => {
     client.saveSessionTelegramInstructions.mockResolvedValue({
       bot: null,
       ownBot: false,
+      declined: false,
       connectable: true,
       outsideBoard: false,
       instructions: 'Report only when done.',
@@ -271,6 +274,7 @@ describe('SessionTelegramSection', () => {
     client.saveSessionTelegramInstructions.mockResolvedValue({
       bot: null,
       ownBot: false,
+      declined: false,
       connectable: true,
       outsideBoard: false,
       instructions: null,

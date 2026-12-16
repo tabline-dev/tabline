@@ -294,10 +294,18 @@ export function saveSessionClaudeArgs(
   );
 }
 
+function applyBotWish(context: RouteContext, sessionId: string, wantsBot: boolean): void {
+  requireLaunchCommand(context, sessionId);
+  const bot = wantsBot ? null : telegramBotOfSession(context.db, sessionId);
+  if (bot !== null) releaseSessionBot(context.db, sessionId, bot.telegramBotId);
+  setTelegramDeclined(context.db, sessionId, !wantsBot);
+}
+
 export function resumeSession(
   context: RouteContext,
   sessionId: string,
   cardId: number,
+  wantsBot?: boolean,
 ): Promise<RouteResult> {
   requireTmux(context.env);
   return context.launches.hold(sessionKey(sessionId), async () => {
@@ -306,7 +314,8 @@ export function resumeSession(
     if (attached !== null) return attached;
     const elsewhere = found.copies[0];
     if (elsewhere !== undefined) throw runningElsewhere(elsewhere.pid);
-    return await launchResumed(context, found.session, cardId);
+    if (wantsBot !== undefined) applyBotWish(context, sessionId, wantsBot);
+    return await launchResumed(context, getSession(context.db, sessionId), cardId);
   });
 }
 

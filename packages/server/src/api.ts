@@ -470,6 +470,10 @@ export const apiRoutes: readonly Route[] = [
       if (profileId !== null && context.reach.kind === 'limited') {
         throw new HttpError(403, 'Only a device with full access chooses a launch profile');
       }
+      const telegramBot = optionalBoolean(body, 'telegramBot');
+      if (resume !== null && telegramBot !== undefined && context.reach.kind === 'limited') {
+        throw new HttpError(403, 'Only a device with full access changes the bot of a session');
+      }
       const cardId = numberParam(params, 0);
       const project = getProject(db, getCard(db, cardId).projectId);
       const tourDemo = tourDemoOf(db);
@@ -494,7 +498,7 @@ export const apiRoutes: readonly Route[] = [
               project.path,
               claudeArgs ?? [],
               profileId,
-              optionalBoolean(body, 'telegramBot') ?? true,
+              telegramBot ?? true,
             ),
           ),
         );
@@ -503,7 +507,9 @@ export const apiRoutes: readonly Route[] = [
         throw new SessionNotOnCard(resume, cardId);
       }
       return started(
-        await resumeWithinAllowance(context, resume, () => resumeSession(context, resume, cardId)),
+        await resumeWithinAllowance(context, resume, () =>
+          resumeSession(context, resume, cardId, telegramBot),
+        ),
       );
     },
   },
