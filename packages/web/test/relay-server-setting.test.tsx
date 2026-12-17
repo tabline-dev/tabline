@@ -292,6 +292,27 @@ describe('RelayServerSetting', () => {
     expect(screen.queryByRole('button', { name: 'Deploy' })).toBeNull();
   });
 
+  it('says above the server fields, in plain words, what the relay is and that it is old', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: null,
+    });
+    renderSetting(vi.fn(), connectedRemote);
+    const state = await screen.findByText('Relay is out of date');
+    expect(state.getAttribute('data-tone')).toBe('problem');
+    expect(
+      screen.getByText(
+        'The program on your server that connects your devices to this board is older than the board itself',
+      ),
+    ).toBeDefined();
+    const row = state.closest('.row');
+    expect(row?.contains(screen.getByRole('button', { name: 'Update relay' }))).toBe(true);
+    expect(
+      row?.compareDocumentPosition(screen.getByRole('form', { name: 'Server settings' })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('offers no deploy when the relay is up to date', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,

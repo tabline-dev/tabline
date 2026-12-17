@@ -483,11 +483,11 @@ export function RelayServerSetting({
   }
   return (
     <RemoteBlock title="Server" block="server">
-      {serverForm}
-      <Row label="Relay" hint={<StatusIndicator {...relayStatusOf(view)} />}>
+      <RelayState view={view} updating={running && job.kind === 'deploy'}>
         {deployButton}
-      </Row>
+      </RelayState>
       {progress}
+      {serverForm}
       {rest}
     </RemoteBlock>
   );
@@ -559,18 +559,37 @@ function deployLabelOf(view: RelayServerView, job: RelayJob | null): string | nu
   return null;
 }
 
-function relayStatusOf(view: RelayServerView): { tone: StatusTone; label: string } {
-  if (!view.relayReachable) return { tone: 'off', label: 'Not running' };
-  if (view.deployedVersion === view.boardRelayVersion) {
-    return { tone: 'on', label: `${view.deployedVersion} · up to date` };
+function RelayState({
+  view,
+  updating,
+  children,
+}: {
+  readonly view: RelayServerView;
+  readonly updating: boolean;
+  readonly children: ReactNode;
+}) {
+  const current = view.deployedVersion === view.boardRelayVersion;
+  const program = 'The program on your server that connects your devices to this board';
+  if (updating) {
+    return (
+      <Row label={<StatusIndicator tone="pending" label="Updating the relay…" />} hint={program}>
+        {children}
+      </Row>
+    );
   }
-  return {
-    tone: 'problem',
-    label:
-      view.deployedVersion === null
-        ? 'Needs an update'
-        : `${view.deployedVersion} · needs an update`,
-  };
+  return (
+    <Row
+      label={
+        <StatusIndicator
+          tone={current ? 'on' : 'problem'}
+          label={current ? 'Relay is up to date' : 'Relay is out of date'}
+        />
+      }
+      hint={current ? program : `${program} is older than the board itself`}
+    >
+      {children}
+    </Row>
+  );
 }
 
 const toolIcons = {
