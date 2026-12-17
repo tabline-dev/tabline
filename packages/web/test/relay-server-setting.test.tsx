@@ -292,15 +292,17 @@ describe('RelayServerSetting', () => {
     expect(screen.queryByRole('button', { name: 'Deploy' })).toBeNull();
   });
 
-  it('says above the server fields, in plain words, what the relay is and that it is old', async () => {
+  it('says above the server fields, in plain words, what the relay is and that it is old, without a second status light', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,
       relayReachable: true,
       deployedVersion: null,
     });
     renderSetting(vi.fn(), connectedRemote);
-    const state = await screen.findByText('Relay is out of date');
-    expect(state.getAttribute('data-tone')).toBe('problem');
+    const state = await screen.findByText('Update the relay');
+    expect(
+      screen.getByRole('region', { name: 'Server' }).querySelector('.status-indicator'),
+    ).toBeNull();
     expect(
       screen.getByText(
         'The program on your server that connects your devices to this board is older than the board itself',
@@ -313,16 +315,17 @@ describe('RelayServerSetting', () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it('offers no deploy when the relay is up to date', async () => {
+  it('says nothing about the relay in the Server block while it is up to date', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,
       relayReachable: true,
       deployedVersion: boardVersion,
     });
-    renderSetting();
-    const version = await screen.findByText(/up to date/);
-    expect(version.classList.contains('status-indicator')).toBe(true);
-    expect(version.getAttribute('data-tone')).toBe('on');
+    renderSetting(vi.fn(), connectedRemote);
+    const server = await screen.findByRole('region', { name: 'Server' });
+    await within(server).findByRole('form', { name: 'Server settings' });
+    expect(server.querySelector('.status-indicator')).toBeNull();
+    expect(within(server).queryByText(/The program on your server/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Deploy|Update relay/ })).toBeNull();
   });
 
@@ -588,7 +591,6 @@ describe('RelayServerSetting', () => {
     renderSetting(vi.fn(), connectedRemote);
     const server = await screen.findByRole('region', { name: 'Server' });
     expect(within(server).getByDisplayValue('203.0.113.10')).toBeDefined();
-    expect(within(server).getByText(/up to date/)).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull();
   });
 
@@ -609,7 +611,7 @@ describe('RelayServerSetting', () => {
       job: deployJob(Array(8).fill('done'), { state: 'done' }),
     });
     renderSetting(vi.fn(), connectedRemote);
-    expect(await screen.findByText(/up to date/)).toBeDefined();
+    expect(await screen.findByRole('form', { name: 'Server settings' })).toBeDefined();
     expect(screen.queryByRole('list', { name: 'Deploy steps' })).toBeNull();
   });
 

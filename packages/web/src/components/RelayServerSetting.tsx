@@ -256,6 +256,7 @@ export function RelayServerSetting({
   const busy = pending || running;
   const steps = serverSetupOf(view);
   const deployLabel = deployLabelOf(view, job);
+  const updating = running && job.kind === 'deploy';
 
   const fetchKey = () => {
     perform(async () => {
@@ -483,9 +484,11 @@ export function RelayServerSetting({
   }
   return (
     <RemoteBlock title="Server" block="server">
-      <RelayState view={view} updating={running && job.kind === 'deploy'}>
-        {deployButton}
-      </RelayState>
+      {deployLabel !== null && (
+        <Row label={relayTaskOf(view, updating)} hint={relayHintOf(view)}>
+          {deployButton}
+        </Row>
+      )}
       {progress}
       {serverForm}
       {rest}
@@ -559,37 +562,18 @@ function deployLabelOf(view: RelayServerView, job: RelayJob | null): string | nu
   return null;
 }
 
-function RelayState({
-  view,
-  updating,
-  children,
-}: {
-  readonly view: RelayServerView;
-  readonly updating: boolean;
-  readonly children: ReactNode;
-}) {
-  const current = view.deployedVersion === view.boardRelayVersion;
+function relayIsCurrent(view: RelayServerView): boolean {
+  return view.deployedVersion === view.boardRelayVersion;
+}
+
+function relayTaskOf(view: RelayServerView, updating: boolean): string {
+  if (updating) return 'Updating the relay…';
+  return relayIsCurrent(view) ? 'The last deploy did not finish' : 'Update the relay';
+}
+
+function relayHintOf(view: RelayServerView): string {
   const program = 'The program on your server that connects your devices to this board';
-  if (updating) {
-    return (
-      <Row label={<StatusIndicator tone="pending" label="Updating the relay…" />} hint={program}>
-        {children}
-      </Row>
-    );
-  }
-  return (
-    <Row
-      label={
-        <StatusIndicator
-          tone={current ? 'on' : 'problem'}
-          label={current ? 'Relay is up to date' : 'Relay is out of date'}
-        />
-      }
-      hint={current ? program : `${program} is older than the board itself`}
-    >
-      {children}
-    </Row>
-  );
+  return relayIsCurrent(view) ? program : `${program} is older than the board itself`;
 }
 
 const toolIcons = {

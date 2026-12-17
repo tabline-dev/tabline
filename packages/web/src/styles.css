@@ -1972,11 +1972,6 @@ body {
   margin-left: 4px;
 }
 
-.remote-section .row-label > .status-indicator {
-  font-size: 1rem;
-  font-weight: 600;
-}
-
 .server-tools {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, max(14rem, 40%)), 1fr));
