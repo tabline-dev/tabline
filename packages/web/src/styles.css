@@ -1718,16 +1718,24 @@ body {
 
 @media (min-width: 600px) {
   .picker.device-dialog {
-    width: min(560px, calc(100vw - 32px));
-    margin-top: 8vh;
+    width: min(640px, calc(100vw - 32px));
   }
 
   .device-dialog .picker-body {
-    max-height: min(84vh, 760px);
+    max-height: min(88vh, 840px);
+  }
+
+  .device-dialog .device-dialog-title {
+    padding: 16px 24px 14px;
+    font-size: 1.125rem;
+  }
+
+  .device-dialog .device-dialog-form {
+    padding: 20px 24px;
   }
 
   .picker.sign-out-dialog {
-    width: min(440px, calc(100vw - 32px));
+    width: min(520px, calc(100vw - 32px));
   }
 }
 
@@ -2301,12 +2309,11 @@ body {
 }
 
 dialog.folder-picker {
-  width: min(820px, calc(100vw - 32px));
-  margin-top: 8vh;
+  width: min(920px, calc(100vw - 32px));
 }
 
 .folder-picker .picker-body {
-  height: min(76vh, 640px);
+  height: min(80vh, 720px);
 }
 
 .new-session-field .folder-field {
@@ -2427,7 +2434,6 @@ dialog.folder-picker {
 @media (max-width: 599px) {
   dialog.folder-picker {
     width: 100%;
-    margin-top: 0;
   }
 
   .folder-picker .picker-body {
@@ -4785,9 +4791,9 @@ button.session-file-row:focus-visible {
 }
 
 .file-preview {
-  width: min(900px, calc(100vw - 32px));
+  width: min(1000px, calc(100vw - 32px));
   max-width: none;
-  max-height: 85vh;
+  max-height: 88vh;
   margin: auto;
   padding: 0;
   border: 1px solid var(--line);
@@ -5081,7 +5087,7 @@ button.session-file-row:focus-visible {
     border-radius: 14px 14px 0 0;
     box-shadow: 0 -12px 40px rgb(0 0 0 / 0.24);
     padding-bottom: env(safe-area-inset-bottom);
-    animation: file-preview-rise 0.22s ease-out;
+    animation: sheet-rise 0.22s ease-out;
   }
 
   .file-preview-header {
@@ -5111,7 +5117,7 @@ button.session-file-row:focus-visible {
   }
 }
 
-@keyframes file-preview-rise {
+@keyframes sheet-rise {
   from {
     transform: translateY(100%);
   }
@@ -6172,8 +6178,8 @@ button.compose-send-outline:focus-visible {
 }
 
 .picker {
-  width: min(640px, calc(100vw - 32px));
-  margin: 12vh auto auto;
+  width: min(720px, calc(100vw - 32px));
+  margin: auto;
   padding: 0;
   border: none;
   background: none;
@@ -6184,12 +6190,26 @@ button.compose-send-outline:focus-visible {
 .picker-body {
   display: flex;
   flex-direction: column;
-  max-height: min(70vh, 640px);
+  max-height: min(80vh, 720px);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.24);
   overflow: hidden;
+}
+
+.list-picker .picker-body {
+  height: min(76vh, 680px);
+}
+
+.list-picker .picker-body:has(> .new-session) {
+  height: auto;
+}
+
+@media (min-width: 600px) {
+  .list-picker .new-session {
+    padding: 20px 24px;
+  }
 }
 
 .picker-new-session + .picker-body {
@@ -7668,6 +7688,21 @@ button.compose-send-outline:focus-visible {
   padding: 0;
 }
 
+.sheet-grip {
+  display: none;
+  flex: none;
+  justify-content: center;
+  padding: 10px 16px 8px;
+  touch-action: none;
+}
+
+.sheet-grip-handle {
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
 .sheet-bar {
   flex: none;
   display: flex;
@@ -8108,10 +8143,36 @@ button.compose-send-outline:focus-visible {
   .picker {
     width: 100%;
     max-width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
+    inset: auto 0 0;
+    max-height: 88dvh;
     margin: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line);
+    border-radius: 14px 14px 0 0;
     background: var(--surface);
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 0.24);
+    overflow: hidden;
+    animation: sheet-rise 0.22s ease-out;
+  }
+
+  .picker:is(.list-picker, .folder-picker) {
+    height: 88dvh;
+  }
+
+  .picker.list-picker:has(.new-session) {
+    height: auto;
+  }
+
+  .picker.welcome {
+    width: 100%;
+  }
+
+  .picker > .sheet-grip {
+    display: flex;
+  }
+
+  .picker > .sheet-bar {
+    padding-top: 0;
   }
 
   .picker[open] {
@@ -8120,7 +8181,9 @@ button.compose-send-outline:focus-visible {
   }
 
   .picker-body {
-    flex: 1;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
     max-height: none;
     border: none;
     border-radius: 0;
@@ -8171,6 +8234,12 @@ button.compose-send-outline:focus-visible {
 
   .session-settings-popup.sheet button {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 599px) and (prefers-reduced-motion: reduce) {
+  .picker {
+    animation: none;
   }
 }
 
@@ -8539,12 +8608,12 @@ button.compose-send-outline:focus-visible {
 }
 
 .welcome {
-  width: min(520px, calc(100vw - 32px));
+  width: min(600px, calc(100vw - 32px));
 }
 
 .welcome-body {
   gap: 14px;
-  max-height: calc(100vh - 24vh);
+  max-height: 88vh;
   padding: 22px 24px 18px;
   overflow-y: auto;
 }

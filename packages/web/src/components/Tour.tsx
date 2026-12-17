@@ -13,6 +13,7 @@ import {
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import type { RemoteCategory } from '../workbench/view.ts';
 import { ActivityIcon } from './ActivityIcon.tsx';
+import { SheetGrip } from './SheetGrip.tsx';
 import { type SpotlightStop, TourSpotlight } from './TourSpotlight.tsx';
 
 interface WelcomeHook {
@@ -76,6 +77,7 @@ export function WelcomeDialog({ onTakeTour, onClose }: WelcomeDialogProps) {
   }, []);
   return (
     <dialog {...dialogProps} className="picker welcome" aria-labelledby={titleId}>
+      <SheetGrip onClose={notNow} />
       <div className="picker-body welcome-body">
         <h2 className="welcome-title" id={titleId}>
           Welcome to Tabline

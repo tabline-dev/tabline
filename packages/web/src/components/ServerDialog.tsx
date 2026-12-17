@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
+import { SheetGrip } from './SheetGrip.tsx';
 
 export function ServerDialog({
   title,
@@ -18,6 +19,7 @@ export function ServerDialog({
       className="picker device-dialog server-dialog"
       aria-labelledby={titleId}
     >
+      <SheetGrip onClose={onClose} />
       <div className="picker-body">
         <h2 id={titleId} className="device-dialog-title">
           {title}

@@ -481,7 +481,7 @@ export function SessionPicker({
   const readingMachine = allSessions && machine.list === null && machineFailure === null;
 
   return (
-    <dialog {...dialogProps} className="picker" aria-label="Add a session">
+    <dialog {...dialogProps} className="picker list-picker" aria-label="Add a session">
       {closable && <SheetBar title="Add a session" onClose={onClose} />}
       {startingNew ? (
         <div className="picker-body">

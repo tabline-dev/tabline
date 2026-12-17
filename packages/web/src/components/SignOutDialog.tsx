@@ -3,6 +3,7 @@ import { signOutThisDevice } from '../api/client.ts';
 import { forgetDevice } from '../api/token.ts';
 import { useAction } from '../api/use-action.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
+import { SheetGrip } from './SheetGrip.tsx';
 
 export const signOutWaitMs = 20_000;
 
@@ -23,9 +24,10 @@ async function signOutInTime(): Promise<void> {
 export function SignOutDialog({ onClose }: { readonly onClose: () => void }) {
   const titleId = useId();
   const { error, pending, perform } = useAction();
-  const { dialogProps } = useModalPicker(() => {
+  const leave = () => {
     if (!pending) onClose();
-  });
+  };
+  const { dialogProps } = useModalPicker(leave);
   return (
     <dialog
       {...dialogProps}
@@ -35,6 +37,7 @@ export function SignOutDialog({ onClose }: { readonly onClose: () => void }) {
         if (pending) event.currentTarget.showModal();
       }}
     >
+      <SheetGrip onClose={leave} />
       <div className="picker-body">
         <h2 id={titleId} className="device-dialog-title">
           Sign out of this board?

@@ -314,7 +314,7 @@ export function CardPicker({
   };
 
   return (
-    <dialog {...dialogProps} className="picker" aria-label={dialogNames[step]}>
+    <dialog {...dialogProps} className="picker list-picker" aria-label={dialogNames[step]}>
       {closable && <SheetBar title={dialogNames[step]} onClose={onClose} />}
       <div className="picker-body">
         <input
