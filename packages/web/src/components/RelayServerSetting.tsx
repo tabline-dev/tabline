@@ -13,6 +13,7 @@ import {
   type SyntheticEvent,
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
 } from 'react';
@@ -39,6 +40,7 @@ import {
 } from '../workbench/remote-status.ts';
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { ConnectRelayBlock } from './ConnectRelayBlock.tsx';
+import { LineIcon } from './LineIcon.tsx';
 import { Row } from './Page.tsx';
 import { type HealthReport, RemoteBlock, SetupChecklist, useHealthReport } from './RemoteTab.tsx';
 import { MovedAddressWarning, TextField } from './ServerFields.tsx';
@@ -76,6 +78,16 @@ function hostKeyFileOf(type: string): string {
   return (
     hostKeyFiles[type] ??
     (type.startsWith('ecdsa-') ? 'ssh_host_ecdsa_key.pub' : 'ssh_host_*_key.pub')
+  );
+}
+
+function sameForm(one: ServerForm, other: ServerForm): boolean {
+  return (
+    one.host === other.host &&
+    one.port === other.port &&
+    one.user === other.user &&
+    one.domain === other.domain &&
+    one.keyPath === other.keyPath
   );
 }
 
@@ -117,8 +129,8 @@ export function RelayServerSetting({
   const [view, setView] = useState<RelayServerView | null>(null);
   const [keys, setKeys] = useState<SshKeyList | null>(null);
   const [form, setForm] = useState<ServerForm>(emptyForm);
-  const [editing, setEditing] = useState(false);
   const [settingUp, setSettingUp] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [offer, setOffer] = useState<HostKeyOffer | null>(null);
   const [checks, setChecks] = useState<readonly ServerCheck[] | null>(null);
@@ -230,7 +242,6 @@ export function RelayServerSetting({
       setView(saved);
       setForm(formOf(saved));
       setChecks(null);
-      setEditing(false);
     });
   };
 
@@ -239,6 +250,8 @@ export function RelayServerSetting({
   };
 
   const settings = view.settings;
+  const savedForm = formOf(view);
+  const changed = settings !== null && !sameForm(form, savedForm);
   const confirmed = settings !== null && view.hostKey !== null;
   const busy = pending || running;
   const steps = serverSetupOf(view);
@@ -262,13 +275,18 @@ export function RelayServerSetting({
     });
   };
   const deployButton = deployLabel !== null && (
-    <button type="button" className="button-primary" disabled={busy} onClick={deploy}>
+    <button
+      type="button"
+      className="button-primary"
+      disabled={busy || changed}
+      {...(changed ? { title: 'Save or discard the changes first' } : {})}
+      onClick={deploy}
+    >
       {deployLabel}
     </button>
   );
   const progress = (
     <>
-      {checks !== null && <CheckList checks={checks} />}
       {job !== null && (job.state !== 'done' || jobFollowed) && <JobSteps job={job} />}
       {running && (
         <div className="server-actions">
@@ -288,7 +306,7 @@ export function RelayServerSetting({
     </>
   );
   const serverForm = (
-    <form className="server-form" aria-label="Server settings" onSubmit={save}>
+    <form className="server-form server-settings-form" aria-label="Server settings" onSubmit={save}>
       <TextField label="Server address" value={form.host} onChange={field('host')} />
       <TextField label="SSH port" value={form.port} onChange={field('port')} />
       <TextField label="SSH user" value={form.user} onChange={field('user')} />
@@ -314,48 +332,24 @@ export function RelayServerSetting({
       )}
       <MovedAddressWarning currentRelay={currentRelay} typed={form.domain} />
       <div className="server-actions">
-        <button type="submit" disabled={busy}>
+        <button type="submit" disabled={busy || (settings !== null && !changed)}>
           Save
         </button>
-        {settings !== null && (
+        {changed && (
           <button
             type="button"
             onClick={() => {
-              setForm(formOf(view));
-              setEditing(false);
+              setForm(savedForm);
             }}
           >
-            Cancel
+            Discard changes
           </button>
         )}
       </div>
     </form>
   );
-
-  const address = settings !== null && (
-    <span className="remote-address">{`${settings.user}@${settings.host}:${String(settings.port)} · ${settings.domain}`}</span>
-  );
-  const changeButton = !editing && (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={() => {
-        setEditing(true);
-      }}
-    >
-      Change
-    </button>
-  );
   const stepDetail = (step: SetupStep<ServerStepId>) => {
-    if (step.id === 'server') {
-      if (settings === null || editing) return serverForm;
-      return (
-        <div className="server-chosen">
-          {address}
-          {changeButton}
-        </div>
-      );
-    }
+    if (step.id === 'server') return serverForm;
     if (step.state !== 'current') return null;
     if (step.id === 'host-key') {
       return (
@@ -392,48 +386,63 @@ export function RelayServerSetting({
         </p>
       )}
       {settings !== null && (
-        <details className="server-more">
-          <summary>More</summary>
+        <div className="server-tools">
           {confirmed && (
-            <Row
+            <ServerTool
+              icon={toolIcons.check}
               label="Check the server"
               hint="The domain, the SSH login and what the install needs"
-            >
-              <button type="button" disabled={busy} onClick={check}>
-                Check
-              </button>
-            </Row>
+              disabled={busy}
+              onClick={check}
+            />
           )}
           {view.hostKey !== null && (
-            <Row
-              label="Host key"
+            <ServerTool
+              icon={toolIcons.hostKey}
+              label="Fetch the host key again"
               hint={
                 <span className="remote-address">{`${view.hostKey.fingerprint} (${view.hostKey.type})`}</span>
               }
-            >
-              <button type="button" disabled={busy} onClick={fetchKey}>
-                Fetch again
-              </button>
-            </Row>
+              disabled={busy}
+              onClick={fetchKey}
+            />
           )}
-          <Row label="Use another relay" hint="Connect to one that already runs">
-            <button type="button" disabled={busy} onClick={openConnect}>
-              Connect to it
-            </button>
-          </Row>
+          <ServerTool
+            icon={toolIcons.connect}
+            label="Use another relay"
+            hint="Connect to one that already runs"
+            disabled={busy}
+            onClick={openConnect}
+          />
           {confirmed && (
-            <RelayRemoval
-              host={settings.host}
-              busy={busy}
-              onRemove={(purgeCertificate) => {
-                perform(async () => {
-                  setJob(await removeRelay(purgeCertificate));
-                  setJobFollowed(true);
-                });
+            <ServerTool
+              icon={toolIcons.remove}
+              label="Remove the relay"
+              hint="Stops remote access through this server"
+              disabled={busy}
+              onClick={() => {
+                setRemoving(true);
               }}
             />
           )}
-        </details>
+        </div>
+      )}
+      {checks !== null && <CheckList checks={checks} />}
+      {confirmed && removing && (
+        <RelayRemoval
+          host={settings.host}
+          busy={busy}
+          onCancel={() => {
+            setRemoving(false);
+          }}
+          onRemove={(purgeCertificate) => {
+            setRemoving(false);
+            perform(async () => {
+              setJob(await removeRelay(purgeCertificate));
+              setJobFollowed(true);
+            });
+          }}
+        />
       )}
       {offer !== null && settings !== null && (
         <HostKeyDialog
@@ -474,10 +483,7 @@ export function RelayServerSetting({
   }
   return (
     <RemoteBlock title="Server" block="server">
-      <Row label="Address" hint={address}>
-        {changeButton}
-      </Row>
-      {editing && serverForm}
+      {serverForm}
       <Row label="Relay" hint={<StatusIndicator {...relayStatusOf(view)} />}>
         {deployButton}
       </Row>
@@ -567,70 +573,106 @@ function relayStatusOf(view: RelayServerView): { tone: StatusTone; label: string
   };
 }
 
+const toolIcons = {
+  check: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m8.5 12 2.5 2.5 4.5-5" />
+    </>
+  ),
+  hostKey: (
+    <>
+      <circle cx="8" cy="15.5" r="4" />
+      <path d="m11 12.5 8.5-8.5M16 7.5l3 3" />
+    </>
+  ),
+  connect: <path d="M4 8h14l-4-4M20 16H6l4 4" />,
+  remove: (
+    <>
+      <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5" />
+      <path d="M10.5 11v5M13.5 11v5" />
+    </>
+  ),
+} as const;
+
+function ServerTool({
+  icon,
+  label,
+  hint,
+  disabled,
+  onClick,
+}: {
+  readonly icon: ReactNode;
+  readonly label: string;
+  readonly hint: ReactNode;
+  readonly disabled: boolean;
+  readonly onClick: () => void;
+}) {
+  const id = useId();
+  return (
+    <button
+      type="button"
+      className="server-tool"
+      aria-labelledby={`${id}-label`}
+      aria-describedby={`${id}-hint`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <LineIcon className="server-tool-icon">{icon}</LineIcon>
+      <span id={`${id}-label`} className="server-tool-label">
+        {label}
+      </span>
+      <span id={`${id}-hint`} className="server-tool-hint">
+        {hint}
+      </span>
+    </button>
+  );
+}
+
 function RelayRemoval({
   host,
   busy,
+  onCancel,
   onRemove,
 }: {
   readonly host: string;
   readonly busy: boolean;
+  readonly onCancel: () => void;
   readonly onRemove: (purgeCertificate: boolean) => void;
 }) {
-  const [removing, setRemoving] = useState(false);
   const [purge, setPurge] = useState(false);
   return (
-    <>
-      <Row label="Remove the relay" hint="Stops remote access through this server">
+    <fieldset className="server-remove">
+      <legend>{`Remove the relay from ${host}?`}</legend>
+      <p className="muted">
+        Remote access through it stops. Its settings and state stay on the server unless you also
+        remove the certificate.
+      </p>
+      <label className="settings-check">
+        <input
+          type="checkbox"
+          checked={purge}
+          onChange={(event) => {
+            setPurge(event.target.checked);
+          }}
+        />
+        Also remove the certificate
+      </label>
+      <div className="server-actions">
+        <button type="button" onClick={onCancel}>
+          Cancel
+        </button>
         <button
           type="button"
           disabled={busy}
           onClick={() => {
-            setRemoving(true);
+            onRemove(purge);
           }}
         >
-          Remove from server
+          Remove
         </button>
-      </Row>
-      {removing && (
-        <fieldset className="server-remove">
-          <legend>{`Remove the relay from ${host}?`}</legend>
-          <p className="muted">
-            Remote access through it stops. Its settings and state stay on the server unless you
-            also remove the certificate.
-          </p>
-          <label className="settings-check">
-            <input
-              type="checkbox"
-              checked={purge}
-              onChange={(event) => {
-                setPurge(event.target.checked);
-              }}
-            />
-            Also remove the certificate
-          </label>
-          <div className="server-actions">
-            <button
-              type="button"
-              onClick={() => {
-                setRemoving(false);
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setRemoving(false);
-                onRemove(purge);
-              }}
-            >
-              Remove
-            </button>
-          </div>
-        </fieldset>
-      )}
-    </>
+      </div>
+    </fieldset>
   );
 }
 

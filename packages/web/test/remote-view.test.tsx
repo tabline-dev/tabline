@@ -738,7 +738,7 @@ describe('RemoteView', () => {
     }
   });
 
-  it('lays every block of a page out one after another in a single column', async () => {
+  it('lays the blocks out in one column, with the two bot forms side by side', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     listDevices.mockResolvedValue([phone]);
     getTelegramStatus.mockResolvedValue({
@@ -759,12 +759,16 @@ describe('RemoteView', () => {
       const blocks = [...page.querySelectorAll('.remote-block')];
       expect(blocks).toHaveLength(blockCount);
       for (const block of blocks) {
-        expect(block.parentElement).toBe(columns[0]);
-        expect(block.classList.contains('remote-block-row')).toBe(false);
+        expect(columns[0]?.contains(block)).toBe(true);
       }
     }
     expect(stylesheet).not.toMatch(/\.remote-blocks\s*\{[^}]*repeat\(/);
-    expect(stylesheet).not.toMatch(/\.remote-block-row/);
+    const pair = document.querySelector('.remote-block-pair');
+    expect([...(pair?.querySelectorAll('h3') ?? [])].map((title) => title.textContent)).toEqual([
+      'Reply instructions',
+      'Bot profile',
+    ]);
+    expect(stylesheet).not.toMatch(/\.remote-block-body > \* \{[^}]*max-width/);
   });
 
   it('accents what the page is about and keeps the server in a block of its own', async () => {
@@ -782,6 +786,7 @@ describe('RemoteView', () => {
     const rules = [...stylesheet.matchAll(/([^{}]*remote-block-accented[^{}]*)\{([^}]*)\}/g)];
     expect(rules.length).toBeGreaterThan(0);
     for (const [, , body] of rules) expect(body).not.toContain('--accent');
+    expect(stylesheet).toMatch(/\.remote-block-accented \{\s*background: var\(--surface-sunk\);/);
     expect(stylesheet).toMatch(/\.remote-block-accented \.row-label \{[^}]*font-size: 1\.25rem/);
   });
 

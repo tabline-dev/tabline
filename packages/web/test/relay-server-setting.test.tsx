@@ -132,10 +132,6 @@ async function chooseOwnServer() {
   fireEvent.click(await screen.findByRole('button', { name: 'Set up' }));
 }
 
-async function openMore() {
-  fireEvent.click(await screen.findByText('More'));
-}
-
 describe('RelayServerSetting', () => {
   beforeEach(() => {
     for (const mock of Object.values(client)) mock.mockReset();
@@ -198,7 +194,7 @@ describe('RelayServerSetting', () => {
     expect(client.confirmHostKey).toHaveBeenCalledWith('SHA256:first');
     expect(await screen.findByText('SHA256:first (ssh-ed25519)')).toBeDefined();
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Check' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Check the server' })).toBeDefined();
   });
 
   it('warns loudly when the host key is not the one confirmed before, and cancels', async () => {
@@ -210,8 +206,7 @@ describe('RelayServerSetting', () => {
     });
     renderSetting();
     const user = userEvent.setup();
-    await openMore();
-    await user.click(await screen.findByRole('button', { name: 'Fetch again' }));
+    await user.click(await screen.findByRole('button', { name: 'Fetch the host key again' }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirm the host key' });
     expect(within(dialog).getByRole('alert').textContent).toMatch(
       /not the key you confirmed before \(SHA256:first\)/,
@@ -229,8 +224,7 @@ describe('RelayServerSetting', () => {
     ]);
     renderSetting();
     const user = userEvent.setup();
-    await openMore();
-    await user.click(await screen.findByRole('button', { name: 'Check' }));
+    await user.click(await screen.findByRole('button', { name: 'Check the server' }));
     const list = await screen.findByRole('list', { name: 'Checks' });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((item) => item.textContent)).toEqual([
@@ -254,7 +248,9 @@ describe('RelayServerSetting', () => {
     await user.click(await screen.findByRole('button', { name: 'Deploy' }));
     const steps = await screen.findByRole('list', { name: 'Deploy steps' });
     expect(within(steps).getAllByRole('listitem')[0]?.textContent).toBe('UploadRunning…');
-    expect(screen.getByRole('button', { name: 'Check' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Check the server' }).hasAttribute('disabled')).toBe(
+      true,
+    );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(relayJobPollMs);
     });
@@ -319,8 +315,7 @@ describe('RelayServerSetting', () => {
     });
     renderSetting();
     const user = userEvent.setup();
-    await openMore();
-    await user.click(await screen.findByRole('button', { name: 'Remove from server' }));
+    await user.click(await screen.findByRole('button', { name: 'Remove the relay' }));
     await user.click(screen.getByRole('checkbox', { name: 'Also remove the certificate' }));
     await user.click(screen.getByRole('button', { name: 'Remove' }));
     expect(client.removeRelay).toHaveBeenCalledWith(true);
@@ -439,8 +434,7 @@ describe('RelayServerSetting', () => {
     client.getRelayJob.mockReturnValue(new Promise(() => undefined));
     renderSetting();
     const user = userEvent.setup();
-    await openMore();
-    await user.click(screen.getByRole('button', { name: 'Check' }));
+    await user.click(await screen.findByRole('button', { name: 'Check the server' }));
     const checks = await screen.findByRole('list', { name: 'Checks' });
     const toneOf = (row: HTMLElement) => {
       const indicator = row.querySelector('.status-indicator');
@@ -459,7 +453,7 @@ describe('RelayServerSetting', () => {
     ]);
   });
 
-  it('says the relay is on with its version and server, and keeps the form behind Change', async () => {
+  it('says the relay is on with its version and server, and shows the server fields filled in', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,
       relayReachable: true,
@@ -470,11 +464,16 @@ describe('RelayServerSetting', () => {
     expect(screen.getByText('On')).toBeDefined();
     expect(screen.queryByRole('region', { name: 'Set up your own server' })).toBeNull();
     const server = screen.getByRole('region', { name: 'Server' });
-    expect(within(server).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
-    expect(within(server).queryByRole('form', { name: 'Server settings' })).toBeNull();
-    const edit = within(server).getByRole('button', { name: 'Change' });
-    await userEvent.click(edit);
-    expect(within(server).getByRole('form', { name: 'Server settings' })).toBeDefined();
+    const form = within(server).getByRole('form', { name: 'Server settings' });
+    const fieldValue = (label: string) =>
+      within(form).getByLabelText<HTMLInputElement>(label).value;
+    expect(['Server address', 'SSH port', 'SSH user', 'Domain'].map(fieldValue)).toEqual([
+      '203.0.113.10',
+      '22',
+      'root',
+      'relay.example.com',
+    ]);
+    expect(within(server).queryByRole('button', { name: 'Change' })).toBeNull();
     expect(within(server).queryByRole('button', { name: 'Update relay' })).toBeNull();
   });
 
@@ -567,7 +566,7 @@ describe('RelayServerSetting', () => {
     });
     renderSetting(vi.fn(), connectedRemote);
     const server = await screen.findByRole('region', { name: 'Server' });
-    expect(within(server).getByText('root@203.0.113.10:22 · relay.example.com')).toBeDefined();
+    expect(within(server).getByDisplayValue('203.0.113.10')).toBeDefined();
     expect(within(server).getByText(/up to date/)).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Set up' })).toBeNull();
   });
@@ -593,19 +592,44 @@ describe('RelayServerSetting', () => {
     expect(screen.queryByRole('list', { name: 'Deploy steps' })).toBeNull();
   });
 
-  it('keeps the rare actions folded under More', async () => {
+  it('shows every server action at once, each with an icon and what it does', async () => {
     client.getRelayServer.mockResolvedValue({
       ...confirmed,
       relayReachable: true,
       deployedVersion: '0.0.9',
     });
     renderSetting(vi.fn(), connectedRemote);
-    const more = (await screen.findByText('More')).closest('details');
-    expect(more?.open).toBe(false);
-    for (const name of ['Check', 'Fetch again', 'Connect to it', 'Remove from server']) {
-      expect(screen.getByText(name, { selector: 'button' }).closest('details')).toBe(more);
+    const hints = {
+      'Check the server': 'The domain, the SSH login and what the install needs',
+      'Fetch the host key again': 'SHA256:first (ssh-ed25519)',
+      'Use another relay': 'Connect to one that already runs',
+      'Remove the relay': 'Stops remote access through this server',
+    };
+    for (const [name, hint] of Object.entries(hints)) {
+      const action = await screen.findByRole('button', { name, description: hint });
+      expect(action.querySelector('svg')).not.toBeNull();
+      expect(action.closest('details')).toBeNull();
     }
-    expect(screen.getByRole('button', { name: 'Update relay' }).closest('details')).toBeNull();
+  });
+
+  it('saves only changed fields, can discard them, and updates no relay before that', async () => {
+    client.getRelayServer.mockResolvedValue({
+      ...confirmed,
+      relayReachable: true,
+      deployedVersion: '0.0.9',
+    });
+    renderSetting(vi.fn(), connectedRemote);
+    const user = userEvent.setup();
+    const address = await screen.findByLabelText<HTMLInputElement>('Server address');
+    const disabled = (name: string) =>
+      screen.getByRole('button', { name }).hasAttribute('disabled');
+    expect([disabled('Save'), disabled('Update relay')]).toEqual([true, false]);
+    await user.type(address, '9');
+    expect([disabled('Save'), disabled('Update relay')]).toEqual([false, true]);
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(address.value).toBe('203.0.113.10');
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull();
+    expect([disabled('Save'), disabled('Update relay')]).toEqual([true, false]);
   });
 
   it('says Deploying on a blocked button while a deploy runs', async () => {
@@ -671,7 +695,7 @@ describe('RelayServerSetting', () => {
     client.getRelayServer.mockResolvedValue(confirmed);
     renderSetting(vi.fn(), connectedRemote);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Change' }));
+    await screen.findByLabelText('Domain');
     expect(screen.queryByText(/give each one a new link/)).toBeNull();
     const domain = screen.getByLabelText('Domain');
     await user.clear(domain);

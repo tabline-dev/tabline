@@ -10,7 +10,7 @@ A relay lets a phone or another computer reach the board while `trk board` keeps
 
 ## Connecting the board to a relay
 
-In Remote → Remote access, press "Set up", then "Connect to it". Once the board is connected, "Connect to it" is in the Server block, under More when the board manages that server. The form takes the address of a relay that already runs and its enrollment secret. On the command line, `trk remote connect https://your-relay` does the same: it asks for the relay's enrollment secret (or reads it from `--secret-file <path>`), creates a key pair for this board, registers the public key with the relay and keeps the pair in `~/.tracker/remote.json`, readable only by you.
+In Remote → Remote access, press "Set up", then "Connect to it". Once the board is connected, the Server block has it, as "Use another relay" when the board manages that server. The form takes the address of a relay that already runs and its enrollment secret. On the command line, `trk remote connect https://your-relay` does the same: it asks for the relay's enrollment secret (or reads it from `--secret-file <path>`), creates a key pair for this board, registers the public key with the relay and keeps the pair in `~/.tracker/remote.json`, readable only by you.
 
 From then on `trk board` keeps the tunnel open and reconnects by itself; Remote → Remote access shows the server it goes through, the board's address, the tunnel state and a switch to turn it off and on. `trk remote status` shows the relay and the switch, and `trk remote disconnect` forgets the relay; a running board closes its tunnel within a few seconds. Requests through the relay never accept the board token.
 

@@ -431,14 +431,14 @@ function AccountBlock({
 
 function SharedBotBlocks() {
   return (
-    <>
+    <div className="remote-block-pair">
       <RemoteBlock title="Reply instructions" block="reply-instructions">
         <ReplyInstructions />
       </RemoteBlock>
       <RemoteBlock title="Bot profile" block="bot-profile">
         <BotProfileSetting />
       </RemoteBlock>
-    </>
+    </div>
   );
 }
 
