@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { LeadValue } from '../src/components/LeadBlock.tsx';
 import { boardIcon, LeadSwitch, phoneIcon } from '../src/components/LeadSwitch.tsx';
 import type { StatusTone } from '../src/workbench/remote-status.ts';
 
@@ -82,5 +83,13 @@ describe('the pointer over the switch', () => {
   it('moves the line, and only where motion is welcome', () => {
     expect(movement).toContain('animation: lead-signal');
     expect(stylesheet.replace(movement, '')).not.toMatch(/animation: lead-/);
+  });
+});
+
+describe('the value under the scheme', () => {
+  it('shows no title, only a name for screen readers', () => {
+    render(<LeadValue label="Board address">relay.example.com</LeadValue>);
+    const value = screen.getByRole('group', { name: 'Board address' });
+    expect(value.textContent).toBe('relay.example.com');
   });
 });

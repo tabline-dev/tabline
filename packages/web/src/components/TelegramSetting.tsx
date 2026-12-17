@@ -222,27 +222,21 @@ function accountName(account: TelegramAccountSummary): string {
 
 function useDisconnect(onStatus: StatusChange) {
   const { error, pending, perform } = useAction();
-  const button = (
-    <button
-      type="button"
-      disabled={pending}
-      onClick={() => {
-        perform(async () => {
-          onStatus(await disconnectTelegram());
-        });
-      }}
-    >
-      Disconnect
-    </button>
-  );
-  return { button, errorLine: <ErrorLine error={error} /> };
+  const disconnect = () => {
+    perform(async () => {
+      onStatus(await disconnectTelegram());
+    });
+  };
+  return { disconnect, pending, errorLine: <ErrorLine error={error} /> };
 }
 
 function DisconnectButton({ onStatus }: { readonly onStatus: StatusChange }) {
-  const { button, errorLine } = useDisconnect(onStatus);
+  const { disconnect, pending, errorLine } = useDisconnect(onStatus);
   return (
     <>
-      {button}
+      <button type="button" disabled={pending} onClick={disconnect}>
+        Disconnect
+      </button>
       {errorLine}
     </>
   );
@@ -409,7 +403,7 @@ function AccountBlock({
   readonly status: TelegramStatus;
   readonly onStatus: StatusChange;
 }) {
-  const { button, errorLine } = useDisconnect(onStatus);
+  const { disconnect, pending, errorLine } = useDisconnect(onStatus);
   const { error, perform } = useAction();
   const switchTo = (enabled: boolean) => {
     perform(async () => {
@@ -428,7 +422,21 @@ function AccountBlock({
           onChange={switchTo}
         />
         <ErrorLine error={error} />
-        <LeadValue label="Account" action={button}>
+        <LeadValue
+          label="Account"
+          action={
+            <button
+              type="button"
+              className="side-panel-tool"
+              aria-label="Disconnect"
+              title="Disconnect"
+              disabled={pending}
+              onClick={disconnect}
+            >
+              <DisconnectIcon />
+            </button>
+          }
+        >
           {signedInAs(status.account)}
         </LeadValue>
         {errorLine}

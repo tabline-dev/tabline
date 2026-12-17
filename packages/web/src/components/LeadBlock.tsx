@@ -16,13 +16,12 @@ export function LeadValue({
   readonly children: ReactNode;
 }) {
   return (
-    <div className="lead-value">
-      <span className="lead-value-label">{label}</span>
-      <div className="lead-value-box">
+    <fieldset className="lead-value" aria-label={label}>
+      <div className="lead-value-line" data-action={action !== undefined}>
         <span className="lead-value-text">{children}</span>
         {action}
       </div>
       {hint !== undefined && <span className="lead-hint">{hint}</span>}
-    </div>
+    </fieldset>
   );
 }
