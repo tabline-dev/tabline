@@ -30,6 +30,7 @@ import {
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
 import { LeadBlock, LeadValue } from './LeadBlock.tsx';
+import { LeadSwitch, paperPlaneIcon } from './LeadSwitch.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import type { PageBlockName } from './PageBlocks.tsx';
 import { PagePanel, PanelCard, PanelPage } from './PanelPage.tsx';
@@ -42,7 +43,6 @@ import {
   useHealthReport,
 } from './RemoteTab.tsx';
 import { restartQuestion } from './SessionTelegramSection.tsx';
-import { Switch } from './Switch.tsx';
 
 type StatusChange = (status: TelegramStatus) => void;
 
@@ -419,7 +419,13 @@ function AccountBlock({
   return (
     <RemoteBlock title="Telegram account" block="account" accented>
       <LeadBlock>
-        <Switch label="Telegram" checked={status.enabled} onChange={switchTo} />
+        <LeadSwitch
+          label="Telegram"
+          from={botIcon}
+          to={paperPlaneIcon}
+          checked={status.enabled}
+          onChange={switchTo}
+        />
         {!status.enabled && (
           <span className="lead-hint">Turn it on to give sessions their bots.</span>
         )}

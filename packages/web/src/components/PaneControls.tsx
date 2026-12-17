@@ -111,6 +111,7 @@ export interface PanePoint {
 export interface PaneSpot {
   readonly ref?: Ref<HTMLElement>;
   readonly style: CSSProperties;
+  readonly atLeftEdge: boolean;
   readonly hidden: boolean;
   readonly maximized: boolean;
   readonly dragging: boolean;

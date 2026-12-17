@@ -25,6 +25,7 @@ export function PageBlock({
     'remote-block',
     className,
     spot !== null && 'remote-block-movable',
+    spot?.atLeftEdge === true && 'remote-block-at-edge',
     spot?.dragging === true && 'remote-block-dragged',
   ];
   return (

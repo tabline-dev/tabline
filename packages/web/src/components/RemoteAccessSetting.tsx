@@ -10,6 +10,7 @@ import {
   withServerHealth,
 } from '../workbench/remote-status.ts';
 import { LeadBlock, LeadValue } from './LeadBlock.tsx';
+import { boardIcon, LeadSwitch, phoneIcon } from './LeadSwitch.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { Row } from './Page.tsx';
 import type { PageBlockName } from './PageBlocks.tsx';
@@ -23,7 +24,6 @@ import {
   RemoteTabHeader,
   useHealthReport,
 } from './RemoteTab.tsx';
-import { Switch } from './Switch.tsx';
 
 export interface RemoteAccessSettingProps {
   readonly status: RemoteView | null;
@@ -148,7 +148,13 @@ export function RemoteAccessSetting({
         {relayUrl !== null && (
           <RemoteBlock title="Connection" block="connection" accented>
             <LeadBlock>
-              <Switch label="Remote access" checked={status.enabled} onChange={switchTo} />
+              <LeadSwitch
+                label="Remote access"
+                from={boardIcon}
+                to={phoneIcon}
+                checked={status.enabled}
+                onChange={switchTo}
+              />
               {!status.enabled && (
                 <span className="lead-hint">Turn it on to open this board from your phone.</span>
               )}

@@ -30,7 +30,7 @@ export const remoteAccessLayout = pageLayoutOf('tracker.remoteAccessLayout', {
   tree: {
     direction: 'row',
     firstPercent: 50,
-    first: { direction: 'column', firstPercent: 24, first: 'connection', second: 'server' },
+    first: { direction: 'column', firstPercent: 30, first: 'connection', second: 'server' },
     second: 'devices',
   },
   maximized: null,
@@ -42,7 +42,7 @@ export const telegramLayout = pageLayoutOf('tracker.telegramLayout', {
     firstPercent: 50,
     first: {
       direction: 'column',
-      firstPercent: 24,
+      firstPercent: 30,
       first: 'account',
       second: {
         direction: 'row',

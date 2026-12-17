@@ -134,11 +134,14 @@ export function usePaneBoard<Name extends string>({
     const start = rect.top + (rect.height * region.top) / 100;
     return ((pointer.y - start) / ((rect.height * region.height) / 100)) * 100;
   };
+  const regionOf = (pane: Name): Region =>
+    maximized === pane ? fullRegion : (regions.get(pane) ?? fullRegion);
   const spotOf = (pane: Name): PaneSpot => ({
     ref: (element) => {
       paneElements.set(pane, element);
     },
-    style: regionStyle(maximized === pane ? fullRegion : (regions.get(pane) ?? fullRegion)),
+    style: regionStyle(regionOf(pane)),
+    atLeftEdge: regionOf(pane).left === 0,
     hidden: !shownPanes.includes(pane),
     maximized: maximized === pane,
     dragging: drag?.dragged === pane,

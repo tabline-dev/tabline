@@ -11,6 +11,7 @@ function renderFrame(tools: ReactNode) {
       name="card"
       title="Plan"
       style={{}}
+      atLeftEdge={false}
       hidden={false}
       maximized={false}
       dragging={false}
