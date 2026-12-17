@@ -174,7 +174,7 @@ describe('RelayServerSetting', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('localhost is not a domain name');
   });
 
-  it('asks in the page to trust the fingerprint before it confirms the host key', async () => {
+  it('asks in a window to trust the fingerprint before it confirms the host key', async () => {
     client.getRelayServer.mockResolvedValueOnce(saved).mockResolvedValue(confirmed);
     client.fetchHostKey.mockResolvedValue({
       type: 'ssh-ed25519',
@@ -186,7 +186,7 @@ describe('RelayServerSetting', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Fetch host key' }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirm the host key' });
-    expect(within(dialog).getByText('SHA256:first')).toBeDefined();
+    expect(await within(dialog).findByText('SHA256:first')).toBeDefined();
     expect(within(dialog).queryByRole('alert')).toBeNull();
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(client.confirmHostKey).not.toHaveBeenCalled();
@@ -208,12 +208,70 @@ describe('RelayServerSetting', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Fetch the host key again' }));
     const dialog = await screen.findByRole('dialog', { name: 'Confirm the host key' });
-    expect(within(dialog).getByRole('alert').textContent).toMatch(
+    expect((await within(dialog).findByRole('alert')).textContent).toMatch(
       /not the key you confirmed before \(SHA256:first\)/,
     );
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(client.confirmHostKey).not.toHaveBeenCalled();
+  });
+
+  it('says the host key has not changed and asks for nothing when it is the trusted one', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.fetchHostKey.mockResolvedValue({
+      type: 'ssh-ed25519',
+      fingerprint: 'SHA256:first',
+      previous: { type: 'ssh-ed25519', fingerprint: 'SHA256:first' },
+    });
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Fetch the host key again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'The host key has not changed' });
+    expect(within(dialog).queryByRole('button', { name: 'Trust this key' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens each server action in a window of its own and leaves nothing on the page after it', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.checkRelayServer.mockResolvedValue([
+      { name: 'SSH login', ok: true, reason: 'Logged in as root' },
+    ]);
+    client.fetchHostKey.mockRejectedValue(new Error('The server did not answer'));
+    renderSetting(vi.fn(), connectedRemote);
+    const user = userEvent.setup();
+    const titles = {
+      'Check the server': 'Check the server',
+      'Fetch the host key again': 'Confirm the host key',
+      'Use another relay': 'Connect to a running relay',
+      'Remove the relay': 'Remove the relay from 203.0.113.10?',
+    };
+    for (const [action, title] of Object.entries(titles)) {
+      await user.click(await screen.findByRole('button', { name: action }));
+      expect(screen.getAllByRole('dialog')).toEqual([screen.getByRole('dialog', { name: title })]);
+      await user.click(screen.getByRole('button', { name: /^(Close|Cancel)$/ }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('list', { name: 'Checks' })).toBeNull();
+    }
+    expect(client.removeRelay).not.toHaveBeenCalled();
+  });
+
+  it('shows in the window why the check failed and checks again', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    client.checkRelayServer
+      .mockRejectedValueOnce(new Error('The server did not answer'))
+      .mockResolvedValue([{ name: 'SSH login', ok: true, reason: 'Logged in as root' }]);
+    renderSetting();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Check the server' }));
+    const dialog = screen.getByRole('dialog', { name: 'Check the server' });
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(
+      'The server did not answer',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Check again' }));
+    expect(await within(dialog).findByText('Logged in as root')).toBeDefined();
+    expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
   it('lists the checks with pass or fail and the reason', async () => {

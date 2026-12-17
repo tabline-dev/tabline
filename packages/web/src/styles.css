@@ -1589,7 +1589,7 @@ body {
   border-bottom: none;
 }
 
-.remote-section :is(.telegram-form, .server-form, .server-dialog, .server-remove) {
+.remote-section :is(.telegram-form, .server-form) {
   max-width: none;
 }
 
@@ -2015,10 +2015,6 @@ body {
   font-size: 0.75rem;
 }
 
-.remote-relay-form {
-  margin-top: 12px;
-}
-
 .server-form {
   display: flex;
   flex-direction: column;
@@ -2062,17 +2058,11 @@ body {
   margin: 8px 0;
 }
 
-.server-dialog {
-  max-width: 32rem;
-  margin: 8px 0;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-}
-
-.server-dialog p {
-  margin: 0 0 8px;
+.server-dialog-wait {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
 }
 
 .server-fingerprint {
@@ -2080,12 +2070,6 @@ body {
   font-weight: 600;
   overflow-wrap: anywhere;
   user-select: all;
-}
-
-.server-remove {
-  max-width: 32rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
 }
 
 .server-checks,
@@ -2103,6 +2087,29 @@ body {
   gap: 4px 12px;
   padding: 6px 4px;
   border-bottom: 1px solid var(--line);
+}
+
+.server-dialog .server-checks {
+  margin: 0;
+}
+
+.server-dialog .server-checks li:last-child {
+  border-bottom: none;
+}
+
+.server-dialog .server-checks li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 2px 12px;
+}
+
+.server-dialog .server-checks .muted {
+  grid-column: 2;
+  font-size: 0.875rem;
+}
+
+.server-dialog .error {
+  overflow-wrap: anywhere;
 }
 
 .server-check-mark,

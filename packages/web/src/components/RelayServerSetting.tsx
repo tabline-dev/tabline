@@ -1,32 +1,24 @@
 import type {
-  HostKeyOffer,
   RelayJob,
   RelayServerView,
   RelayStepState,
   RemoteView,
-  ServerCheck,
   SshKeyList,
 } from '@tracker/core/types';
 import {
-  type KeyboardEvent,
   type ReactNode,
   type SyntheticEvent,
   useCallback,
   useEffect,
   useId,
-  useRef,
   useState,
 } from 'react';
 import {
   cancelRelayJob,
-  checkRelayServer,
-  confirmHostKey,
   deployRelay,
-  fetchHostKey,
   getRelayJob,
   getRelayServer,
   listSshKeys,
-  removeRelay,
   saveRelayServer,
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
@@ -39,10 +31,13 @@ import {
   serverSetupOf,
 } from '../workbench/remote-status.ts';
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
-import { ConnectRelayBlock } from './ConnectRelayBlock.tsx';
+import { CheckServerDialog } from './CheckServerDialog.tsx';
+import { ConnectRelayDialog } from './ConnectRelayDialog.tsx';
+import { HostKeyDialog } from './HostKeyDialog.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { Row } from './Page.tsx';
 import { type HealthReport, RemoteBlock, SetupChecklist, useHealthReport } from './RemoteTab.tsx';
+import { RemoveRelayDialog } from './RemoveRelayDialog.tsx';
 import { MovedAddressWarning, TextField } from './ServerFields.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
@@ -69,17 +64,7 @@ const emptyForm: ServerForm = { host: '', port: '22', user: 'root', domain: '', 
 
 const portProblem = 'The SSH port must be a whole number from 1 to 65535';
 
-const hostKeyFiles: Readonly<Record<string, string>> = {
-  'ssh-ed25519': 'ssh_host_ed25519_key.pub',
-  'ssh-rsa': 'ssh_host_rsa_key.pub',
-};
-
-function hostKeyFileOf(type: string): string {
-  return (
-    hostKeyFiles[type] ??
-    (type.startsWith('ecdsa-') ? 'ssh_host_ecdsa_key.pub' : 'ssh_host_*_key.pub')
-  );
-}
+type ServerAction = 'check' | 'host-key' | 'connect' | 'remove';
 
 function sameForm(one: ServerForm, other: ServerForm): boolean {
   return (
@@ -130,10 +115,7 @@ export function RelayServerSetting({
   const [keys, setKeys] = useState<SshKeyList | null>(null);
   const [form, setForm] = useState<ServerForm>(emptyForm);
   const [settingUp, setSettingUp] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  const [offer, setOffer] = useState<HostKeyOffer | null>(null);
-  const [checks, setChecks] = useState<readonly ServerCheck[] | null>(null);
+  const [openAction, setOpenAction] = useState<ServerAction | null>(null);
   const [job, setJob] = useState<RelayJob | null>(null);
   const [jobFollowed, setJobFollowed] = useState(false);
   const { error, pending, perform } = useAction();
@@ -187,25 +169,24 @@ export function RelayServerSetting({
     );
   }
   const untouched = view.settings === null && job === null && !settingUp;
-  if (connecting) {
-    return (
-      <ConnectRelayBlock
-        currentRelay={currentRelay}
-        onCancel={() => {
-          setConnecting(false);
-        }}
-        onConnected={(status) => {
-          onStatus(status);
-          setConnecting(false);
-          setSettingUp(false);
-          void reload().catch(() => undefined);
-        }}
-      />
-    );
-  }
-  const openConnect = () => {
-    setConnecting(true);
+  const closeAction = () => {
+    setOpenAction(null);
   };
+  const openConnect = () => {
+    setOpenAction('connect');
+  };
+  const connectDialog = openAction === 'connect' && (
+    <ConnectRelayDialog
+      currentRelay={currentRelay}
+      onClose={closeAction}
+      onConnected={(status) => {
+        onStatus(status);
+        closeAction();
+        setSettingUp(false);
+        void reload().catch(() => undefined);
+      }}
+    />
+  );
   if (untouched) {
     const setUp = () => {
       setSettingUp(true);
@@ -223,6 +204,7 @@ export function RelayServerSetting({
             Connect to it
           </button>
         </Row>
+        {connectDialog}
       </RemoteBlock>
     );
   }
@@ -241,7 +223,6 @@ export function RelayServerSetting({
       });
       setView(saved);
       setForm(formOf(saved));
-      setChecks(null);
     });
   };
 
@@ -259,15 +240,7 @@ export function RelayServerSetting({
   const updating = running && job.kind === 'deploy';
 
   const fetchKey = () => {
-    perform(async () => {
-      setOffer(await fetchHostKey());
-    });
-  };
-  const check = () => {
-    perform(async () => {
-      setChecks(null);
-      setChecks(await checkRelayServer());
-    });
+    setOpenAction('host-key');
   };
   const deploy = () => {
     perform(async () => {
@@ -394,7 +367,9 @@ export function RelayServerSetting({
               label="Check the server"
               hint="The domain, the SSH login and what the install needs"
               disabled={busy}
-              onClick={check}
+              onClick={() => {
+                setOpenAction('check');
+              }}
             />
           )}
           {view.hostKey !== null && (
@@ -422,43 +397,24 @@ export function RelayServerSetting({
               hint="Stops remote access through this server"
               disabled={busy}
               onClick={() => {
-                setRemoving(true);
+                setOpenAction('remove');
               }}
             />
           )}
         </div>
       )}
-      {checks !== null && <CheckList checks={checks} />}
-      {confirmed && removing && (
-        <RelayRemoval
-          host={settings.host}
-          busy={busy}
-          onCancel={() => {
-            setRemoving(false);
-          }}
-          onRemove={(purgeCertificate) => {
-            setRemoving(false);
-            perform(async () => {
-              setJob(await removeRelay(purgeCertificate));
-              setJobFollowed(true);
-            });
-          }}
-        />
+      {connectDialog}
+      {openAction === 'check' && <CheckServerDialog onClose={closeAction} />}
+      {openAction === 'host-key' && settings !== null && (
+        <HostKeyDialog host={settings.host} onClose={closeAction} onTrusted={reload} />
       )}
-      {offer !== null && settings !== null && (
-        <HostKeyDialog
+      {openAction === 'remove' && settings !== null && (
+        <RemoveRelayDialog
           host={settings.host}
-          offer={offer}
-          pending={pending}
-          onCancel={() => {
-            setOffer(null);
-          }}
-          onTrust={() => {
-            perform(async () => {
-              await confirmHostKey(offer.fingerprint);
-              setOffer(null);
-              await reload();
-            });
+          onClose={closeAction}
+          onStarted={(started) => {
+            setJob(started);
+            setJobFollowed(true);
           }}
         />
       )}
@@ -493,64 +449,6 @@ export function RelayServerSetting({
       {serverForm}
       {rest}
     </RemoteBlock>
-  );
-}
-
-function HostKeyDialog({
-  host,
-  offer,
-  pending,
-  onCancel,
-  onTrust,
-}: {
-  readonly host: string;
-  readonly offer: HostKeyOffer;
-  readonly pending: boolean;
-  readonly onCancel: () => void;
-  readonly onTrust: () => void;
-}) {
-  const previous =
-    offer.previous !== null && offer.previous.fingerprint !== offer.fingerprint
-      ? offer.previous.fingerprint
-      : null;
-  const cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    cancel.current?.focus();
-  }, []);
-  return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Confirm the host key"
-      className="server-dialog"
-      onKeyDown={(event: KeyboardEvent<HTMLDivElement>) => {
-        if (event.key !== 'Escape') return;
-        event.preventDefault();
-        event.stopPropagation();
-        onCancel();
-      }}
-    >
-      <p>{`${host} presented this ${offer.type} host key:`}</p>
-      <p className="server-fingerprint">{offer.fingerprint}</p>
-      {previous !== null && (
-        <p role="alert" className="error">
-          {`This is not the key you confirmed before (${previous}). Someone may be intercepting the connection, or the server was reinstalled. Trust the new key only if you know why it changed.`}
-        </p>
-      )}
-      <p className="muted">
-        Compare it with the server's own fingerprint, for example the output of{' '}
-        <code>{`ssh-keygen -lf /etc/ssh/${hostKeyFileOf(offer.type)}`}</code> on its console, before
-        you trust it.
-      </p>
-      <div className="server-actions">
-        <button ref={cancel} type="button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" disabled={pending} onClick={onTrust}>
-          Trust this key
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -629,72 +527,6 @@ function ServerTool({
         {hint}
       </span>
     </button>
-  );
-}
-
-function RelayRemoval({
-  host,
-  busy,
-  onCancel,
-  onRemove,
-}: {
-  readonly host: string;
-  readonly busy: boolean;
-  readonly onCancel: () => void;
-  readonly onRemove: (purgeCertificate: boolean) => void;
-}) {
-  const [purge, setPurge] = useState(false);
-  return (
-    <fieldset className="server-remove">
-      <legend>{`Remove the relay from ${host}?`}</legend>
-      <p className="muted">
-        Remote access through it stops. Its settings and state stay on the server unless you also
-        remove the certificate.
-      </p>
-      <label className="settings-check">
-        <input
-          type="checkbox"
-          checked={purge}
-          onChange={(event) => {
-            setPurge(event.target.checked);
-          }}
-        />
-        Also remove the certificate
-      </label>
-      <div className="server-actions">
-        <button type="button" onClick={onCancel}>
-          Cancel
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            onRemove(purge);
-          }}
-        >
-          Remove
-        </button>
-      </div>
-    </fieldset>
-  );
-}
-
-function CheckList({ checks }: { readonly checks: readonly ServerCheck[] }) {
-  return (
-    <ul aria-label="Checks" className="server-checks">
-      {checks.map((check) => (
-        <li key={check.name} data-ok={check.ok}>
-          <span className="server-check-mark">
-            <StatusIndicator
-              tone={check.ok ? 'on' : 'problem'}
-              label={check.ok ? 'Pass' : 'Fail'}
-            />
-          </span>
-          <span className="server-check-name">{check.name}</span>
-          <span className="muted">{check.reason}</span>
-        </li>
-      ))}
-    </ul>
   );
 }
 
