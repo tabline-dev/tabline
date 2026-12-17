@@ -151,18 +151,14 @@ export function RemoteAccessSetting({
               <LeadSwitch
                 label="Remote access"
                 link={accessHealth.tone}
-                from={{ icon: boardIcon, title: 'This board', detail: 'On this computer' }}
+                from={{ icon: boardIcon, title: 'This board' }}
                 to={{
                   icon: phoneIcon,
                   title: 'Your devices',
-                  detail: deviceCount === null ? null : `${String(deviceCount)} paired`,
                 }}
                 checked={status.enabled}
                 onChange={switchTo}
               />
-              {!status.enabled && (
-                <span className="lead-hint">Turn it on to open this board from your phone.</span>
-              )}
               {error !== null && (
                 <p role="alert" className="error">
                   {error}

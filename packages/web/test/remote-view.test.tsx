@@ -219,7 +219,7 @@ describe('the Remote access category', () => {
     setRemoteEnabled.mockResolvedValue({ ...connected, tunnel: 'connecting' });
     render(<RemoteTab />);
     const toggle = await screen.findByRole('switch', { name: 'Remote access' });
-    expect(screen.getByText('Turn it on to open this board from your phone.')).toBeDefined();
+    expect(screen.queryByText('Turn it on to open this board from your phone.')).toBeNull();
     const page = screen.getByRole('region', { name: 'Remote access' });
     await within(page).findByRole('button', { name: 'Connect to it' });
     expect(

@@ -411,7 +411,6 @@ function AccountBlock({
 }) {
   const { button, errorLine } = useDisconnect(onStatus);
   const { error, perform } = useAction();
-  const running = status.sessionBots.filter((bot) => sessionBotStateOf(bot) === 'running').length;
   const switchTo = (enabled: boolean) => {
     perform(async () => {
       onStatus(await setTelegramEnabled(enabled));
@@ -423,14 +422,11 @@ function AccountBlock({
         <LeadSwitch
           label="Telegram"
           link={telegramHealthOf(status).tone}
-          from={{ icon: botIcon, title: 'Session bots', detail: `${String(running)} running` }}
-          to={{ icon: paperPlaneIcon, title: 'Telegram', detail: 'Your chats' }}
+          from={{ icon: botIcon, title: 'Session bots' }}
+          to={{ icon: paperPlaneIcon, title: 'Telegram' }}
           checked={status.enabled}
           onChange={switchTo}
         />
-        {!status.enabled && (
-          <span className="lead-hint">Turn it on to give sessions their bots.</span>
-        )}
         <ErrorLine error={error} />
         <LeadValue label="Account" action={button}>
           {signedInAs(status.account)}

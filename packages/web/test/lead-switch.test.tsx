@@ -12,8 +12,8 @@ function renderSwitch(checked: boolean, link: StatusTone = 'on') {
     <LeadSwitch
       label="Remote access"
       link={link}
-      from={{ icon: boardIcon, title: 'This board', detail: null }}
-      to={{ icon: phoneIcon, title: 'Your devices', detail: '2 devices' }}
+      from={{ icon: boardIcon, title: 'This board' }}
+      to={{ icon: phoneIcon, title: 'Your devices' }}
       checked={checked}
       onChange={onChange}
     />,
@@ -22,25 +22,25 @@ function renderSwitch(checked: boolean, link: StatusTone = 'on') {
 }
 
 describe('LeadSwitch', () => {
-  it.each([
-    { checked: true, state: 'Remote access is on' },
-    { checked: false, state: 'Remote access is off' },
-  ])('says in words: $state', ({ checked, state }) => {
-    const { control } = renderSwitch(checked);
-    expect(control.getAttribute('aria-checked')).toBe(String(checked));
-    expect(screen.getByText(state)).toBeDefined();
+  it('carries no captions, only names for screen readers', () => {
+    const { control } = renderSwitch(true);
+    expect(control.parentElement?.textContent).toBe('');
+    expect(screen.getByRole('img', { name: 'This board' })).toBeDefined();
+    expect(screen.getByRole('img', { name: 'Your devices' })).toBeDefined();
   });
 
-  it.each([
-    { link: 'problem', words: 'Not connected' },
-    { link: 'pending', words: 'Not connected yet' },
-  ] as const)('does not look connected while the link is $link', ({ link, words }) => {
-    const { control } = renderSwitch(true, link);
-    expect(control.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText(words)).toBeDefined();
-    expect(screen.queryByText('Remote access is on')).toBeNull();
-    expect(control.parentElement?.dataset['link']).toBe(link);
+  it.each([true, false])('tells a screen reader whether it is switched on: %s', (checked) => {
+    expect(renderSwitch(checked).control.getAttribute('aria-checked')).toBe(String(checked));
   });
+
+  it.each(['problem', 'pending'] as const)(
+    'does not look connected while the link is %s',
+    (link) => {
+      const { control } = renderSwitch(true, link);
+      expect(control.getAttribute('aria-checked')).toBe('true');
+      expect(control.parentElement?.dataset['link']).toBe(link);
+    },
+  );
 
   it('breaks the line only when the link is broken', () => {
     const broken = renderSwitch(true, 'problem').control.parentElement;
