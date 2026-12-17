@@ -16,6 +16,7 @@ import {
   workingListIdOf,
 } from '@tracker/core';
 import type { ProcessTable } from './claude-process.ts';
+import { sendPastDraft } from './claude-prompt.ts';
 import { HttpError } from './http-json.ts';
 import type { KeyedLock } from './keyed-lock.ts';
 import { paneRunningSession } from './session-pane.ts';
@@ -25,7 +26,6 @@ import {
   stepsMessage,
   substepsMessage,
 } from './step-message.ts';
-import { pasteIntoPane } from './tmux.ts';
 
 export interface SentSteps {
   readonly queued: boolean;
@@ -74,7 +74,7 @@ export async function deliverMessage(
   const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
   if (pane.kind === 'unverifiable') return { unverifiable: pane.reason };
   if (pane.kind !== 'session-pane') return pane.kind;
-  const pasted = await pasteIntoPane(pane.tmux, pane.paneId, message);
+  const pasted = await sendPastDraft(pane.tmux, pane.paneId, message);
   return pasted === 'submitted' ? 'sent' : 'pasted-without-enter';
 }
 

@@ -7,6 +7,7 @@ import {
   type Session,
   turnEndedAtOf,
 } from '@tracker/core';
+import { sendPastDraft } from './claude-prompt.ts';
 import {
   currentSessionOfCard,
   deliverMessage,
@@ -15,7 +16,7 @@ import {
 } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
 import { sentStepRemovedMessage, stepCancelledMessage } from './step-message.ts';
-import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
+import { sendKeyToPane } from './tmux.ts';
 
 export type SessionNotice = 'told' | 'interrupted' | 'not-told' | 'none';
 
@@ -63,7 +64,7 @@ async function tellSessionStepCancelled(
   }
   await waitMs(interruptSettleMs);
   try {
-    const pasted = await pasteIntoPane(pane.tmux, pane.paneId, message);
+    const pasted = await sendPastDraft(pane.tmux, pane.paneId, message);
     return pasted === 'submitted' ? 'told' : 'interrupted';
   } catch {
     return 'interrupted';

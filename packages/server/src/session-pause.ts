@@ -9,11 +9,12 @@ import {
   usageLimitOf,
   usagePausesDue,
 } from '@tracker/core';
+import { sendPastDraft } from './claude-prompt.ts';
 import { HttpError } from './http-json.ts';
 import { ok, type RouteContext, type RouteResult } from './routes.ts';
 import { refuseUnverifiable, type StepSender } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { pasteIntoPane, sendKeyToPane } from './tmux.ts';
+import { sendKeyToPane } from './tmux.ts';
 
 export const defaultResumeCheckMs = 30_000;
 
@@ -30,7 +31,7 @@ async function clearPauseAndPaste(sender: StepSender, session: Session): Promise
   const message = session.pauseReason === 'usage' ? resetMessage : continueMessage;
   clearPause(sender.db, session.id);
   try {
-    await pasteIntoPane(pane.tmux, pane.paneId, message);
+    await sendPastDraft(pane.tmux, pane.paneId, message);
   } catch (error) {
     if (session.pauseReason !== null) {
       pauseSession(sender.db, session.id, session.pauseReason, session.pausedUntil);

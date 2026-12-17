@@ -1,4 +1,5 @@
 import { listPlanItems, type PlanItem, PlanItemNotFound, recordCardEvent } from '@tracker/core';
+import { sendPastDraft } from './claude-prompt.ts';
 import { HttpError } from './http-json.ts';
 import {
   currentSessionOfCard,
@@ -9,7 +10,6 @@ import {
 } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
 import { stepQuestionMessage } from './step-message.ts';
-import { pasteIntoPane } from './tmux.ts';
 
 function stepOf(sender: StepSender, cardId: number, itemId: number): PlanItem {
   const step = listPlanItems(sender.db, cardId).find((item) => item.id === itemId);
@@ -42,7 +42,7 @@ async function pasteQuestion(
   }
   if (pane.kind === 'no-pane') refuseWithoutLiveSession();
   const listName = listNameForSession(sender.db, cardId, step);
-  await pasteIntoPane(
+  await sendPastDraft(
     pane.tmux,
     pane.paneId,
     stepQuestionMessage(cardId, step, question, listName),
