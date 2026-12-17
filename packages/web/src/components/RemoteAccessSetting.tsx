@@ -150,8 +150,13 @@ export function RemoteAccessSetting({
             <LeadBlock>
               <LeadSwitch
                 label="Remote access"
-                from={boardIcon}
-                to={phoneIcon}
+                link={accessHealth.tone}
+                from={{ icon: boardIcon, title: 'This board', detail: 'On this computer' }}
+                to={{
+                  icon: phoneIcon,
+                  title: 'Your devices',
+                  detail: deviceCount === null ? null : `${String(deviceCount)} paired`,
+                }}
                 checked={status.enabled}
                 onChange={switchTo}
               />

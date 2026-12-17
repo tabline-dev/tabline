@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { StatusTone } from '../workbench/remote-status.ts';
 import { LineIcon } from './LineIcon.tsx';
 
 export const boardIcon = (
@@ -17,48 +18,73 @@ export const phoneIcon = (
 
 export const paperPlaneIcon = <path d="M20.5 4 3.5 11l6 2.5L12 20l8.5-16ZM9.5 13.5l5-4" />;
 
+export interface LeadEnd {
+  readonly icon: ReactNode;
+  readonly title: string;
+  readonly detail: string | null;
+}
+
+function EndOfLink({ icon, title, detail }: LeadEnd) {
+  return (
+    <div className="lead-end">
+      <span className="lead-tile">
+        <LineIcon className="lead-tile-icon" size={22}>
+          {icon}
+        </LineIcon>
+      </span>
+      <span className="lead-end-title">{title}</span>
+      {detail !== null && <span className="lead-end-detail">{detail}</span>}
+    </div>
+  );
+}
+
+function stateWords(label: string, checked: boolean, link: StatusTone): string {
+  if (!checked) return `${label} is off`;
+  if (link === 'problem') return 'On, but not connected';
+  if (link === 'pending') return 'On, not connected yet';
+  return `${label} is on`;
+}
+
 export function LeadSwitch({
   label,
+  link,
   from,
   to,
   checked,
   onChange,
 }: {
   readonly label: string;
-  readonly from: ReactNode;
-  readonly to: ReactNode;
+  readonly link: StatusTone;
+  readonly from: LeadEnd;
+  readonly to: LeadEnd;
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      className="lead-switch"
-      aria-label={label}
-      aria-checked={checked}
-      onClick={() => {
-        onChange(!checked);
-      }}
-    >
-      <span className="lead-switch-link" aria-hidden="true">
-        <LineIcon className="lead-switch-end" size={26}>
-          {from}
-        </LineIcon>
-        <span className="lead-switch-line" />
-        <span className="lead-switch-power">
-          <LineIcon className="lead-switch-power-icon" size={24}>
+    <div className="lead-link" data-link={checked ? link : 'off'}>
+      <EndOfLink {...from} />
+      <span className="lead-line" aria-hidden="true" />
+      <button
+        type="button"
+        role="switch"
+        className="lead-switch"
+        aria-label={label}
+        aria-checked={checked}
+        onClick={() => {
+          onChange(!checked);
+        }}
+      >
+        <span className="lead-tile lead-power" aria-hidden="true">
+          <LineIcon className="lead-tile-icon" size={22}>
             <path d="M12 3.5v8M7 6.7a7.5 7.5 0 1 0 10 0" />
           </LineIcon>
         </span>
-        <span className="lead-switch-line" />
-        <LineIcon className="lead-switch-end" size={26}>
-          {to}
-        </LineIcon>
-      </span>
-      <span className="lead-switch-state" aria-hidden="true">
-        {label} is {checked ? 'on' : 'off'}
-      </span>
-    </button>
+        <span className="lead-switch-state" aria-hidden="true">
+          {stateWords(label, checked, link)}
+        </span>
+      </button>
+      <span className="lead-line" aria-hidden="true" />
+      <EndOfLink {...to} />
+    </div>
   );
 }

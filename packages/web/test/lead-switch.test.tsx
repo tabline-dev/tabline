@@ -2,16 +2,18 @@ import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { boardIcon, LeadSwitch, phoneIcon } from '../src/components/LeadSwitch.tsx';
+import type { StatusTone } from '../src/workbench/remote-status.ts';
 
 const stylesheet = readFileSync('packages/web/src/styles.css', 'utf8');
 
-function renderSwitch(checked: boolean) {
+function renderSwitch(checked: boolean, link: StatusTone = 'on') {
   const onChange = vi.fn();
   render(
     <LeadSwitch
       label="Remote access"
-      from={boardIcon}
-      to={phoneIcon}
+      link={link}
+      from={{ icon: boardIcon, title: 'This board', detail: null }}
+      to={{ icon: phoneIcon, title: 'Your devices', detail: '2 devices' }}
       checked={checked}
       onChange={onChange}
     />,
@@ -27,6 +29,22 @@ describe('LeadSwitch', () => {
     const { control } = renderSwitch(checked);
     expect(control.getAttribute('aria-checked')).toBe(String(checked));
     expect(screen.getByText(state)).toBeDefined();
+  });
+
+  it.each([
+    { link: 'problem', words: 'On, but not connected' },
+    { link: 'pending', words: 'On, not connected yet' },
+  ] as const)('does not look connected while the link is $link', ({ link, words }) => {
+    const { control } = renderSwitch(true, link);
+    expect(control.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(words)).toBeDefined();
+    expect(screen.queryByText('Remote access is on')).toBeNull();
+    expect(control.parentElement?.dataset['link']).toBe(link);
+  });
+
+  it('shows no trouble with the link once switched off', () => {
+    const { control } = renderSwitch(false, 'problem');
+    expect(control.parentElement?.dataset['link']).toBe('off');
   });
 
   it('asks for the opposite state when pressed', () => {
@@ -45,5 +63,18 @@ describe('the sidebar beside an accented block', () => {
     expect(stylesheet).toMatch(
       /\.remote-block-at-edge:not\(\.remote-block-accented\) \{\s*border-left: 1px solid/,
     );
+  });
+});
+
+describe('the pointer over the switch', () => {
+  const movement =
+    /@media \(prefers-reduced-motion: no-preference\) \{\s*\.lead-link\[data-link[\s\S]*?\n\}/.exec(
+      stylesheet,
+    )?.[0] ?? '';
+
+  it('moves the line, and only where motion is welcome', () => {
+    expect(movement).toContain('animation: lead-dashes');
+    expect(movement).toContain('animation: lead-signal');
+    expect(stylesheet.replace(movement, '')).not.toMatch(/animation: lead-/);
   });
 });
