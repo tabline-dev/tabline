@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useId } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import type { RemoteHealth, SetupStep } from '../workbench/remote-status.ts';
 import type { RemoteCategory } from '../workbench/view.ts';
 import { LineIcon } from './LineIcon.tsx';
-import { type PageBlockName, useBlockHidden } from './PageBlocks.tsx';
+import { PageBlock } from './PageBlock.tsx';
+import type { PageBlockName } from './PageBlocks.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
 
 export const remoteCategoryTitles: Readonly<Record<RemoteCategory, string>> = {
@@ -71,20 +72,14 @@ export interface RemoteBlockProps {
 }
 
 export function RemoteBlock({ title, block, accented = false, children }: RemoteBlockProps) {
-  const titleId = useId();
   return (
-    <section
-      className={accented ? 'remote-block remote-block-accented' : 'remote-block'}
-      aria-labelledby={titleId}
-      hidden={useBlockHidden(block)}
+    <PageBlock
+      title={title}
+      block={block}
+      {...(accented ? { className: 'remote-block-accented' } : {})}
     >
-      <header className="remote-block-head">
-        <h3 id={titleId} className="remote-block-title">
-          {title}
-        </h3>
-      </header>
-      {children !== undefined && <div className="remote-block-body">{children}</div>}
-    </section>
+      {children}
+    </PageBlock>
   );
 }
 

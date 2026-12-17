@@ -12,6 +12,7 @@ import {
 } from '../workbench/appearance.ts';
 import { useDevicePermissions } from '../workbench/device-access.ts';
 import { type DictationLanguage, dictationLanguages } from '../workbench/dictation.ts';
+import { resetPageLayouts } from '../workbench/page-layouts.ts';
 import { defaultPaneLayout } from '../workbench/pane-layout.ts';
 import {
   dictationLanguageSetting,
@@ -228,6 +229,7 @@ function LayoutSetting({ ids }: { readonly ids: SettingIds }) {
         aria-describedby={ids.descriptionId}
         onClick={() => {
           paneLayoutSetting.write(defaultPaneLayout);
+          resetPageLayouts();
           setResetCount((count) => count + 1);
         }}
       >

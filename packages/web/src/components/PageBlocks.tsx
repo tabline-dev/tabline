@@ -1,15 +1,10 @@
-import { createContext, type ReactNode, useContext } from 'react';
+import { createContext, type ReactNode } from 'react';
+import type { PageBlockName } from '../workbench/page-layouts.ts';
 import { ActivityIcon } from './ActivityIcon.tsx';
+import type { PaneSpot } from './PaneControls.tsx';
 import type { SwitchedPane } from './PaneSwitch.tsx';
 
-export type PageBlockName =
-  | 'connection'
-  | 'server'
-  | 'devices'
-  | 'account'
-  | 'session-bots'
-  | 'reply-instructions'
-  | 'bot-profile';
+export type { PageBlockName };
 
 const pageBlocks: Readonly<
   Record<PageBlockName, { readonly title: string; readonly icon: ReactNode }>
@@ -91,9 +86,19 @@ export function switchedBlocks(
   }));
 }
 
-export const OnlyShownBlock = createContext<PageBlockName | null>(null);
+export const pageBlockTitles: Readonly<Record<PageBlockName, string>> = {
+  connection: pageBlocks.connection.title,
+  server: pageBlocks.server.title,
+  devices: pageBlocks.devices.title,
+  account: pageBlocks.account.title,
+  'session-bots': pageBlocks['session-bots'].title,
+  'reply-instructions': pageBlocks['reply-instructions'].title,
+  'bot-profile': pageBlocks['bot-profile'].title,
+};
 
-export function useBlockHidden(block: PageBlockName | undefined): boolean {
-  const onlyShown = useContext(OnlyShownBlock);
-  return onlyShown !== null && block !== undefined && block !== onlyShown;
+export interface PageBlocksShown {
+  readonly only: PageBlockName | null;
+  readonly spotOf: ((block: PageBlockName) => PaneSpot) | null;
 }
+
+export const ShownPageBlocks = createContext<PageBlocksShown>({ only: null, spotOf: null });

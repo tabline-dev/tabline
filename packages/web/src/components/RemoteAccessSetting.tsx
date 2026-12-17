@@ -2,12 +2,15 @@ import type { RemoteView } from '@tracker/core/types';
 import { useState } from 'react';
 import { setRemoteEnabled } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { remoteAccessLayout } from '../workbench/page-layouts.ts';
 import {
   accessHealthOf,
   checkingHealth,
   type RemoteHealth,
   withServerHealth,
 } from '../workbench/remote-status.ts';
+import { LeadBlock, LeadValue } from './LeadBlock.tsx';
+import { LineIcon } from './LineIcon.tsx';
 import { Row } from './Page.tsx';
 import type { PageBlockName } from './PageBlocks.tsx';
 import { PanelPage } from './PanelPage.tsx';
@@ -32,16 +35,29 @@ export interface RemoteAccessSettingProps {
 
 function CopyButton({ text }: { readonly text: string }) {
   const [copied, setCopied] = useState(false);
+  const label = copied ? 'Copied' : 'Copy link';
   return (
     <button
       type="button"
+      className="side-panel-tool"
+      aria-label={label}
+      title={label}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
         });
       }}
     >
-      {copied ? 'Copied' : 'Copy link'}
+      <LineIcon className="lead-icon" size={16}>
+        {copied ? (
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        ) : (
+          <>
+            <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+            <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+          </>
+        )}
+      </LineIcon>
     </button>
   );
 }
@@ -94,14 +110,14 @@ export function RemoteAccessSetting({
   const header = <RemoteTabHeader category="access" health={health} />;
   if (status === null) {
     return (
-      <PanelPage header={header}>
+      <PanelPage header={header} layout={remoteAccessLayout}>
         {loadError === null && <p className="muted">Loading…</p>}
       </PanelPage>
     );
   }
   if (!local) {
     return (
-      <PanelPage header={header}>
+      <PanelPage header={header} layout={remoteAccessLayout}>
         <p className="muted">
           Remote access and its devices are managed on the board's own machine.
         </p>
@@ -122,6 +138,7 @@ export function RemoteAccessSetting({
   return (
     <PanelPage
       header={header}
+      layout={remoteAccessLayout}
       blocks={blocks}
       panel={
         relayUrl !== null && <RemoteDevices addable={status.enabled} onCount={setDeviceCount} />
@@ -130,34 +147,24 @@ export function RemoteAccessSetting({
       <RemoteBlocks>
         {relayUrl !== null && (
           <RemoteBlock title="Connection" block="connection" accented>
-            <Row
-              label="Remote access"
-              hint={status.enabled ? undefined : 'Turn it on to open this board from your phone.'}
-            >
-              <Switch
-                label="Remote access"
-                labelShown={false}
-                checked={status.enabled}
-                onChange={switchTo}
-              />
-            </Row>
-            {error !== null && (
-              <p role="alert" className="error">
-                {error}
-              </p>
-            )}
-            {status.enabled && (
-              <Row
-                label="Board address"
-                hint={
-                  <a className="remote-address" href={relayUrl} target="_blank" rel="noreferrer">
+            <LeadBlock>
+              <Switch label="Remote access" checked={status.enabled} onChange={switchTo} />
+              {!status.enabled && (
+                <span className="lead-hint">Turn it on to open this board from your phone.</span>
+              )}
+              {error !== null && (
+                <p role="alert" className="error">
+                  {error}
+                </p>
+              )}
+              {status.enabled && (
+                <LeadValue label="Board address" action={<CopyButton text={relayUrl} />}>
+                  <a className="lead-link" href={relayUrl} target="_blank" rel="noreferrer">
                     {relayUrl}
                   </a>
-                }
-              >
-                <CopyButton text={relayUrl} />
-              </Row>
-            )}
+                </LeadValue>
+              )}
+            </LeadBlock>
           </RemoteBlock>
         )}
         <RelayServerSetting

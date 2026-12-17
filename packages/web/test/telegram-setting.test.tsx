@@ -99,7 +99,7 @@ describe('TelegramSetting', () => {
     await userEvent.type(await screen.findByLabelText('Login code'), '24680');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(telegram.sendTelegramCode).toHaveBeenCalledWith('24680');
-    expect(await screen.findByText('Signed in as @ada (+15550001111)')).toBeDefined();
+    expect(await screen.findByText('@ada (+15550001111)')).toBeDefined();
   });
 
   it('asks for the two-step password in a hidden field', async () => {
@@ -216,7 +216,7 @@ describe('TelegramSetting', () => {
     expect(telegram.setTelegramEnabled).toHaveBeenCalledWith(false);
     expect(await screen.findByText('Off')).toBeDefined();
     expect(toggle.getAttribute('aria-checked')).toBe('false');
-    expect(within(account).getByText(/^Signed in as @ada/)).toBeDefined();
+    expect(within(account).getByText(/^@ada/)).toBeDefined();
     expect(telegram.disconnectTelegram).not.toHaveBeenCalled();
   });
 
@@ -234,7 +234,7 @@ describe('TelegramSetting', () => {
       status('signed-in', { account: { userId: '42', username: null, phone: null } }),
     );
     render(<TelegramSetting />);
-    expect(await screen.findByText('Signed in as user 42')).toBeDefined();
+    expect(await screen.findByText('user 42')).toBeDefined();
   });
 
   it('offers to sign in again when Telegram signed the board out', async () => {
@@ -297,7 +297,7 @@ describe('TelegramSetting', () => {
       status('signed-in', { account: { ...account, phone: null }, viewer: 'remote' }),
     );
     render(<TelegramSetting />);
-    expect(await screen.findByText('Signed in as @ada')).toBeDefined();
+    expect(await screen.findByText('@ada')).toBeDefined();
     expect(
       screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
     ).toBeDefined();
@@ -396,8 +396,9 @@ describe('TelegramSetting', () => {
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
     const accountBlock = screen.getByRole('region', { name: 'Telegram account' });
     expect(
-      within(accountBlock).getByRole('button', { name: 'Disconnect' }).closest('.row')?.textContent,
-    ).toContain('Signed in as @ada');
+      within(accountBlock).getByRole('button', { name: 'Disconnect' }).closest('.lead-value')
+        ?.textContent,
+    ).toContain('@ada');
     expect(accountBlock.classList.contains('remote-block-accented')).toBe(true);
     for (const name of ['Reply instructions', 'Bot profile']) {
       expect(screen.getByRole('region', { name }).classList.contains('remote-block')).toBe(true);
@@ -412,12 +413,11 @@ describe('TelegramSetting', () => {
       'Wait for limitsPausedBot@trk_3_botSession IDc1b2c3d4',
       'Session b1b2c3d4StoppedBot@trk_2_botSession IDb1b2c3d4',
     ]);
-    expect(bots.previousElementSibling?.contains(accountBlock)).toBe(true);
     expect(bots.closest('.panel-page')?.firstElementChild?.contains(bots)).toBe(false);
     const disconnect = within(bots).getByRole('button', { name: 'Disconnect @trk_1_bot' });
     expect(disconnect.closest('li')?.firstElementChild?.contains(disconnect)).toBe(true);
     const stopped = within(bots).getByText('1 ended session still holds a bot');
-    expect(stopped.closest('details')?.open).toBe(false);
+    expect(stopped.closest('details')).toBeNull();
     expect(
       within(bots).getByRole('link', { name: 'Open @trk_1_bot in Telegram' }).getAttribute('href'),
     ).toBe('https://t.me/trk_1_bot');

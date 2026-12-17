@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { remoteAccessLayout } from '../src/workbench/page-layouts.ts';
 import type { SystemTerminalThemeState } from '../src/workbench/use-system-terminal-theme.ts';
 import { chooseFolder, emptyListingAt } from './folder-choice.ts';
 import { expectSidePanelLook } from './side-panel-look.ts';
@@ -606,10 +607,12 @@ describe('SettingsView', () => {
         maximized: 'card',
       }),
     );
+    remoteAccessLayout.setting.write({ ...remoteAccessLayout.defaults, maximized: 'devices' });
     openCategory('layout');
     render(<SettingsView spaces={spaces} onTakeTour={takeTour} />);
     await userEvent.click(screen.getByRole('button', { name: 'Reset pane layout' }));
     expect(storedLayout()).toEqual(defaultPaneLayout);
+    expect(remoteAccessLayout.setting.read()).toEqual(remoteAccessLayout.defaults);
     expect(within(group('Layout')).getByRole('status').textContent).toBe('Pane layout reset.');
   });
 

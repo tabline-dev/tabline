@@ -4,9 +4,12 @@ import {
   dropSideOf,
   layoutAfterDock,
   layoutAfterDrop,
+  layoutOfShown,
+  layoutWithHidden,
   type PaneLayout,
   type PaneSplit,
   paneRegionsOf,
+  parseLayoutOf,
   parsePhonePanes,
   parseStoredPaneLayout,
   phonePaneLayout,
@@ -239,13 +242,19 @@ describe('resizedLayout', () => {
 describe('splitReset', () => {
   it('gives a split of the default layout its default share back', () => {
     const resized = resizedLayout(resizedLayout(defaultPaneLayout, [], 65), ['first'], 30);
-    const reset = splitReset(splitReset(resized, []), ['first']);
+    const reset = splitReset(
+      splitReset(resized, [], defaultPaneLayout),
+      ['first'],
+      defaultPaneLayout,
+    );
     expect(reset).toEqual(defaultPaneLayout);
   });
 
   it('halves a split the default layout does not have', () => {
     const resized = resizedLayout(terminalOnTop, ['second'], 70);
-    expect(splitAt(splitReset(resized, ['second']).tree, ['second'])?.firstPercent).toBe(50);
+    expect(
+      splitAt(splitReset(resized, ['second'], defaultPaneLayout).tree, ['second'])?.firstPercent,
+    ).toBe(50);
   });
 });
 
@@ -345,5 +354,30 @@ describe('withEntryPane', () => {
 
   it('lets the user overwrite a pane a way of opening set', () => {
     expect(phonePaneOf(withPhonePane(withEntryPane([], 4, 'terminal'), 4, 'card'), 4)).toBe('card');
+  });
+});
+
+describe('a layout whose panes are not all shown', () => {
+  const layout = {
+    tree: { direction: 'row', firstPercent: 40, first: 'a', second: 'b' },
+    maximized: 'b',
+  } as const;
+
+  it('gives the whole place to the shown pane and forgets a hidden maximized one', () => {
+    expect(layoutOfShown<'a' | 'b'>(layout, ['a'])).toEqual({ tree: 'a', maximized: null });
+  });
+
+  it('gets the hidden pane back on the right', () => {
+    expect(layoutWithHidden<'a' | 'b'>({ tree: 'a', maximized: null }, ['a', 'b']).tree).toEqual({
+      direction: 'row',
+      firstPercent: 50,
+      first: 'a',
+      second: 'b',
+    });
+  });
+
+  it('is stored and read back, and a stored layout without a pane is refused', () => {
+    expect(parseLayoutOf<'a' | 'b'>(JSON.stringify(layout), layout)).toEqual(layout);
+    expect(parseLayoutOf<'a' | 'b'>('{"tree":"a","maximized":null}', layout)).toBe(layout);
   });
 });

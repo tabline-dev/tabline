@@ -1,53 +1,70 @@
-import { type CSSProperties, type ReactNode, useId, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import type { PageLayout } from '../workbench/page-layouts.ts';
 import {
-  defaultPagePanelWidth,
-  maxPagePanelWidth,
-  minPagePanelWidth,
-  pagePanelWidthSetting,
-} from '../workbench/page-panel.ts';
+  layoutOfShown,
+  layoutWithHidden,
+  type PaneLayout,
+  panesOf,
+} from '../workbench/pane-layout.ts';
 import type { StatusTone } from '../workbench/remote-status.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
-import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { LineIcon } from './LineIcon.tsx';
+import { PageBlock } from './PageBlock.tsx';
 import {
-  OnlyShownBlock,
   type PageBlockName,
+  pageBlockTitles,
+  ShownPageBlocks,
   switchedBlocks,
-  useBlockHidden,
 } from './PageBlocks.tsx';
+import { usePaneBoard } from './PaneBoard.tsx';
 import { PaneSwitch } from './PaneSwitch.tsx';
-import { SidePanelHeader } from './SidePanel.tsx';
-import { Splitter } from './Splitter.tsx';
 import { StatusIndicator } from './StatusIndicator.tsx';
+
+function usePageBoard(
+  container: RefObject<HTMLDivElement | null>,
+  { setting, defaults }: PageLayout,
+  blocks: readonly PageBlockName[],
+) {
+  const stored = useStoredSetting(setting);
+  const [draft, setDraft] = useState<PaneLayout<PageBlockName> | null>(null);
+  const layout = draft ?? stored;
+  return usePaneBoard({
+    container,
+    titles: pageBlockTitles,
+    layout: layoutOfShown(layout, blocks),
+    defaultLayout: defaults,
+    changeLayout: (change, persist = true) => {
+      const next = layoutWithHidden(change(layoutOfShown(layout, blocks)), panesOf(defaults.tree));
+      setDraft(persist ? null : next);
+      if (persist) setting.write(next);
+    },
+  });
+}
 
 export function PanelPage({
   header,
+  layout,
   blocks = [],
   panel,
   children,
 }: {
   readonly header: ReactNode;
+  readonly layout: PageLayout;
   readonly blocks?: readonly PageBlockName[];
   readonly panel?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const storedWidth = useStoredSetting(pagePanelWidthSetting);
-  const [draggedWidth, setDraggedWidth] = useState<number | null>(null);
-  const columns = useRef<HTMLDivElement>(null);
   const phone = usePhoneScreen();
+  const narrow = useNarrowScreen();
   const [chosenBlock, setChosenBlock] = useState<PageBlockName | null>(null);
   const shownBlock = blocks.find((block) => block === chosenBlock) ?? blocks[0] ?? null;
   const switched = phone && blocks.length > 1;
-  const width = draggedWidth ?? storedWidth;
-  const keep = (next: number) => {
-    setDraggedWidth(null);
-    pagePanelWidthSetting.write(Math.round(next));
-  };
+  const docked = !narrow && blocks.length > 1;
+  const container = useRef<HTMLDivElement>(null);
+  const board = usePageBoard(container, layout, blocks);
   return (
-    <div
-      className="panel-page"
-      style={{ '--page-panel-width': `${String(width)}px` } as CSSProperties}
-    >
+    <div className={docked ? 'panel-page panel-page-docked' : 'panel-page'}>
       {header}
       {switched && shownBlock !== null && (
         <div className="pane-chooser-row page-block-switch">
@@ -59,26 +76,17 @@ export function PanelPage({
           />
         </div>
       )}
-      <div className="panel-page-columns" ref={columns}>
-        <OnlyShownBlock value={switched ? shownBlock : null}>
+      <div
+        ref={container}
+        className={`panel-page-columns${board.dragging ? ' card-panes-dragging' : ''}`}
+      >
+        <ShownPageBlocks
+          value={{ only: switched ? shownBlock : null, spotOf: docked ? board.spotOf : null }}
+        >
           <div className="panel-page-main">{children}</div>
           {panel}
-        </OnlyShownBlock>
-        <Splitter
-          orientation="vertical"
-          label="Resize the side panel"
-          sizes="after"
-          value={width}
-          min={minPagePanelWidth}
-          max={maxPagePanelWidth}
-          step={20}
-          toValue={(pointer) => (columns.current?.getBoundingClientRect().right ?? 0) - pointer.x}
-          onChange={setDraggedWidth}
-          onCommit={keep}
-          onReset={() => {
-            keep(defaultPagePanelWidth);
-          }}
-        />
+        </ShownPageBlocks>
+        {docked && board.splitters}
       </div>
     </div>
   );
@@ -97,19 +105,10 @@ export function PagePanel({
   readonly dialogs?: ReactNode;
   readonly children: ReactNode;
 }) {
-  const titleId = useId();
   return (
-    <section
-      className="page-panel side-panel"
-      aria-labelledby={titleId}
-      hidden={useBlockHidden(block)}
-    >
-      <SidePanelHeader title={title} titleId={titleId} level={2}>
-        {tools}
-      </SidePanelHeader>
-      <div className="page-panel-body">{children}</div>
-      {dialogs}
-    </section>
+    <PageBlock title={title} block={block} className="page-panel" tools={tools} dialogs={dialogs}>
+      {children}
+    </PageBlock>
   );
 }
 

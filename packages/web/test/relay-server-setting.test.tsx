@@ -772,6 +772,15 @@ describe('RelayServerSetting', () => {
     expect(screen.getByRole('form', { name: 'Connect to a relay' })).toBeDefined();
   });
 
+  it('keeps the address and the domain together, apart from the SSH access', async () => {
+    client.getRelayServer.mockResolvedValue(confirmed);
+    renderSetting(vi.fn(), connectedRemote);
+    const address = within(await screen.findByRole('group', { name: 'Address' }));
+    const access = within(screen.getByRole('group', { name: 'SSH access' }));
+    for (const name of ['Server address', 'Domain']) address.getByLabelText(name);
+    for (const name of ['SSH user', 'SSH port', 'SSH key']) access.getByLabelText(name);
+  });
+
   it('warns that paired devices need a new link only when the board address changes', async () => {
     client.getRelayServer.mockResolvedValue(confirmed);
     renderSetting(vi.fn(), connectedRemote);

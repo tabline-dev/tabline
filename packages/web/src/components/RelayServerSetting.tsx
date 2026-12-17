@@ -281,30 +281,36 @@ export function RelayServerSetting({
   );
   const serverForm = (
     <form className="server-form server-settings-form" aria-label="Server settings" onSubmit={save}>
-      <TextField label="Server address" value={form.host} onChange={field('host')} />
-      <TextField label="SSH port" value={form.port} onChange={field('port')} />
-      <TextField label="SSH user" value={form.user} onChange={field('user')} />
-      <TextField label="Domain" value={form.domain} onChange={field('domain')} />
-      <label className="server-field">
-        <span>SSH key</span>
-        <select
-          value={form.keyPath}
-          onChange={(event) => {
-            field('keyPath')(event.target.value);
-          }}
-        >
-          <option value="">Use ssh-agent</option>
-          {keys.keys.map((key) => (
-            <option key={key.path} value={key.path}>
-              {key.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {form.keyPath === '' && !keys.agent && (
-        <p className="muted">No ssh-agent is running for the board; choose a key instead.</p>
-      )}
-      <MovedAddressWarning currentRelay={currentRelay} typed={form.domain} />
+      <fieldset className="server-fields">
+        <legend>Address</legend>
+        <TextField label="Server address" value={form.host} onChange={field('host')} />
+        <TextField label="Domain" value={form.domain} onChange={field('domain')} />
+        <MovedAddressWarning currentRelay={currentRelay} typed={form.domain} />
+      </fieldset>
+      <fieldset className="server-fields">
+        <legend>SSH access</legend>
+        <TextField label="SSH user" value={form.user} onChange={field('user')} />
+        <TextField label="SSH port" value={form.port} onChange={field('port')} />
+        <label className="server-field">
+          <span>SSH key</span>
+          <select
+            value={form.keyPath}
+            onChange={(event) => {
+              field('keyPath')(event.target.value);
+            }}
+          >
+            <option value="">Use ssh-agent</option>
+            {keys.keys.map((key) => (
+              <option key={key.path} value={key.path}>
+                {key.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {form.keyPath === '' && !keys.agent && (
+          <p className="muted">No ssh-agent is running for the board; choose a key instead.</p>
+        )}
+      </fieldset>
       <div className="server-actions">
         <button type="submit" disabled={busy || (settings !== null && !changed)}>
           Save

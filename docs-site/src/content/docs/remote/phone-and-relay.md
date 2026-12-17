@@ -16,9 +16,9 @@ From then on `trk board` keeps the tunnel open and reconnects by itself; Remote 
 
 ## Pairing a phone
 
-To use the board from a phone, open Remote → Remote access on the board's own machine and press the plus icon ("Add a device") in the Devices panel on the right. In a window as narrow as a phone, icons at the top switch between Connection, Server and Devices. It shows a QR code and the link `https://<relay>/pair#<code>`; the code works once and only for five minutes, and a board restart voids it. Scan it, check the device name the page suggests ("iPhone Safari") and press Pair: the phone gets its own device token, keeps it where the browser keeps the board token, and opens the board.
+To use the board from a phone, open Remote → Remote access on the board's own machine and press the plus icon ("Add a device") in the Devices block on the right. The blocks of Remote access and Telegram move, resize and maximize like the panes of a session, and the board remembers their places; "Reset pane layout" in Settings puts them back. In a window as narrow as a phone, icons at the top switch between Connection, Server and Devices. It shows a QR code and the link `https://<relay>/pair#<code>`; the code works once and only for five minutes, and a board restart voids it. Scan it, check the device name the page suggests ("iPhone Safari") and press Pair: the phone gets its own device token, keeps it where the browser keeps the board token, and opens the board.
 
-Only the pair page and the board's own files load through the relay without a device token; every API call, the change feed and terminals need one. The Devices panel shows each device with when it was paired and last seen, and Revoke cuts a device off at once, closing its open change feed and terminals; the phone then says "This device is not paired with the board any more".
+Only the pair page and the board's own files load through the relay without a device token; every API call, the change feed and terminals need one. The Devices block shows each device with when it was paired and last seen, and Revoke cuts a device off at once, closing its open change feed and terminals; the phone then says "This device is not paired with the board any more".
 
 Turning remote access on and off, pairing and the device list work only on the board's own machine, never through the relay.
 

@@ -186,7 +186,6 @@ describe('the Remote access category', () => {
     const head = devices.closest('.panel-page')?.firstElementChild;
     expect(head?.classList.contains('category-page-head')).toBe(true);
     expect(head?.contains(devices)).toBe(false);
-    expect(devices.previousElementSibling?.contains(connection)).toBe(true);
     const add = within(devices).getByRole('button', { name: 'Add a device' });
     expect(add.textContent).toBe('');
     expect(add.title).toBe('Add a device');
@@ -200,10 +199,7 @@ describe('the Remote access category', () => {
     const toggle = await screen.findByRole('switch', { name: 'Remote access' });
     const connection = screen.getByRole('region', { name: 'Connection' });
     expect(screen.queryByText('Keep a tunnel to the relay open while the board runs')).toBeNull();
-    expect(toggle.closest('.row')?.querySelector('.row-hint')).toBeNull();
-    expect(
-      within(connection).getByText('https://tracker.example').closest('.row-hint'),
-    ).not.toBeNull();
+    expect(connection.querySelector('.lead-hint')).toBeNull();
     expect(toggle.hasAttribute('title')).toBe(false);
   });
 
@@ -229,6 +225,7 @@ describe('the Remote access category', () => {
     expect(
       within(page)
         .getAllByRole('button')
+        .filter((button) => !button.matches('.pane-button'))
         .map((button) => button.textContent),
     ).toEqual(['Set up over SSH', 'Connect to it']);
     await userEvent.click(toggle);
@@ -251,20 +248,41 @@ describe('the Remote access category', () => {
     ).toEqual(['Access', 'Last seen', 'Paired']);
   });
 
-  it('widens the Devices panel to the left and remembers the width', async () => {
+  const placeOf = (name: string) => {
+    const { left, top, width, height } = screen.getByRole('region', { name }).style;
+    return [left, top, width, height];
+  };
+
+  it('gives the devices half of the page and remembers another share', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     listDevices.mockResolvedValue([phone]);
+    const label = 'Resize Connection and Server against Devices';
     const first = render(<RemoteTab />);
-    const splitter = await screen.findByRole('separator', { name: 'Resize the side panel' });
-    expect(splitter.getAttribute('aria-valuenow')).toBe('380');
+    const splitter = await screen.findByRole('separator', { name: label });
+    expect(placeOf('Devices')).toEqual(['50%', '0%', '50%', '100%']);
     fireEvent.keyDown(splitter, { key: 'ArrowLeft' });
-    expect(splitter.getAttribute('aria-valuenow')).toBe('400');
+    expect(placeOf('Devices')).toEqual(['45%', '0%', '55%', '100%']);
     first.unmount();
     render(<RemoteTab />);
-    const again = await screen.findByRole('separator', { name: 'Resize the side panel' });
-    expect(again.getAttribute('aria-valuenow')).toBe('400');
+    const again = await screen.findByRole('separator', { name: label });
+    expect(again.getAttribute('aria-valuenow')).toBe('45');
     fireEvent.doubleClick(again);
-    expect(again.getAttribute('aria-valuenow')).toBe('380');
+    expect(again.getAttribute('aria-valuenow')).toBe('50');
+  });
+
+  it('moves and maximizes a block like a pane of a session', async () => {
+    getRemoteStatus.mockResolvedValue(connected);
+    listDevices.mockResolvedValue([phone]);
+    render(<RemoteTab />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Devices pane menu' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Left' }));
+    expect(placeOf('Devices')).toEqual(['0%', '0%', '50%', '100%']);
+    expect(placeOf('Server').slice(0, 1)).toEqual(['50%']);
+    await userEvent.click(screen.getByRole('button', { name: 'Maximize Server pane' }));
+    expect(placeOf('Server')).toEqual(['0%', '0%', '100%', '100%']);
+    expect(screen.queryByRole('region', { name: 'Devices' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Maximize Server pane' }));
+    expect(screen.getByRole('region', { name: 'Devices' })).toBeDefined();
   });
 
   it('shows the devices only beside Remote access', async () => {
@@ -738,37 +756,24 @@ describe('RemoteView', () => {
     }
   });
 
-  it('lays the blocks out in one column, with the two bot forms side by side', async () => {
+  it('gives the session bots half of the page beside the account and the two bot forms', async () => {
     getRemoteStatus.mockResolvedValue(connected);
-    listDevices.mockResolvedValue([phone]);
     getTelegramStatus.mockResolvedValue({
       ...signedOut,
       state: 'signed-in',
       account: { userId: '1', username: 'ada', phone: null },
     });
+    openCategory('telegram');
     render(<RemoteTab />);
-    for (const [name, blockCount] of [
-      ['Remote access', 2],
-      ['Telegram', 3],
-    ] as const) {
-      await userEvent.click(category(name));
-      const page = screen.getByRole('region', { name });
-      await within(page).findAllByRole('region');
-      const columns = page.querySelectorAll('.remote-blocks');
-      expect(columns).toHaveLength(1);
-      const blocks = [...page.querySelectorAll('.remote-block')];
-      expect(blocks).toHaveLength(blockCount);
-      for (const block of blocks) {
-        expect(columns[0]?.contains(block)).toBe(true);
-      }
-    }
-    expect(stylesheet).not.toMatch(/\.remote-blocks\s*\{[^}]*repeat\(/);
-    const pair = document.querySelector('.remote-block-pair');
-    expect([...(pair?.querySelectorAll('h3') ?? [])].map((title) => title.textContent)).toEqual([
-      'Reply instructions',
-      'Bot profile',
+    const bots = await screen.findByRole('region', { name: 'Session bots' });
+    expect([bots.style.left, bots.style.width]).toEqual(['50%', '50%']);
+    const forms = ['Reply instructions', 'Bot profile'].map(
+      (name) => screen.getByRole('region', { name }).style,
+    );
+    expect(forms.map(({ left, width }) => [left, width])).toEqual([
+      ['0%', '25%'],
+      ['25%', '25%'],
     ]);
-    expect(stylesheet).not.toMatch(/\.remote-block-body > \* \{[^}]*max-width/);
   });
 
   it('accents what the page is about and keeps the server in a block of its own', async () => {
@@ -782,12 +787,11 @@ describe('RemoteView', () => {
     expect(within(server).getByRole('button', { name: 'Connect to it' })).toBeDefined();
   });
 
-  it('sets the accented blocks apart by size, not by the accent colour', () => {
+  it('sets the accented blocks apart by their surface, not by the accent colour', () => {
     const rules = [...stylesheet.matchAll(/([^{}]*remote-block-accented[^{}]*)\{([^}]*)\}/g)];
     expect(rules.length).toBeGreaterThan(0);
     for (const [, , body] of rules) expect(body).not.toContain('--accent');
     expect(stylesheet).toMatch(/\.remote-block-accented \{\s*background: var\(--surface-sunk\);/);
-    expect(stylesheet).toMatch(/\.remote-block-accented \.row-label \{[^}]*font-size: 1\.25rem/);
   });
 
   describe('on a phone', () => {
@@ -856,14 +860,14 @@ describe('RemoteView', () => {
     });
   });
 
-  it('draws the blocks like the panes of a session: titled bars without icons or rounded frames', async () => {
+  it('draws the blocks like the panes of a session: titled bars with their buttons, without rounded frames', async () => {
     getRemoteStatus.mockResolvedValue(connected);
     render(<RemoteTab />);
     const connection = await screen.findByRole('region', { name: 'Connection' });
-    expect(connection.querySelector('.remote-block-head svg')).toBeNull();
+    expect(connection.querySelectorAll('.remote-block-head .pane-button')).toHaveLength(2);
     expect(stylesheet).not.toMatch(/\.remote-block\s*\{[^}]*(border-radius|border:|background)/);
     expect(stylesheet).toMatch(
-      /\.remote-block-head,\n\.page-panel > \.side-panel-header \{[^}]*height: 1\.875rem;[^}]*background: var\(--surface-sunk\)/,
+      /\.remote-block-head \{[^}]*height: 1\.875rem;[^}]*background: var\(--surface-sunk\)/,
     );
   });
 

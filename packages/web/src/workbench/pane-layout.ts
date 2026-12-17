@@ -5,18 +5,18 @@ export type SplitDirection = 'row' | 'column';
 export type SplitBranch = 'first' | 'second';
 export type SplitPath = readonly SplitBranch[];
 
-export interface PaneSplit {
+export interface PaneSplit<Name extends string = PaneName> {
   readonly direction: SplitDirection;
   readonly firstPercent: number;
-  readonly first: PaneTree;
-  readonly second: PaneTree;
+  readonly first: PaneTree<Name>;
+  readonly second: PaneTree<Name>;
 }
 
-export type PaneTree = PaneName | PaneSplit;
+export type PaneTree<Name extends string = PaneName> = Name | PaneSplit<Name>;
 
-export interface PaneLayout {
-  readonly tree: PaneTree;
-  readonly maximized: PaneName | null;
+export interface PaneLayout<Name extends string = PaneName> {
+  readonly tree: PaneTree<Name>;
+  readonly maximized: Name | null;
 }
 
 export interface Region {
@@ -26,9 +26,9 @@ export interface Region {
   readonly height: number;
 }
 
-export interface SplitRegion {
+export interface SplitRegion<Name extends string = PaneName> {
   readonly path: SplitPath;
-  readonly split: PaneSplit;
+  readonly split: PaneSplit<Name>;
   readonly region: Region;
 }
 
@@ -74,14 +74,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function treeOf(value: unknown): PaneTree | null {
-  if (isPaneName(value)) return value;
+function nameIn<Name extends string>(names: readonly Name[], value: unknown): Name | null {
+  return names.find((name) => name === value) ?? null;
+}
+
+function treeOf<Name extends string>(
+  value: unknown,
+  names: readonly Name[],
+): PaneTree<Name> | null {
+  const name = nameIn(names, value);
+  if (name !== null) return name;
   if (!isRecord(value)) return null;
   const { direction, firstPercent, first, second } = value;
   if (direction !== 'row' && direction !== 'column') return null;
   if (typeof firstPercent !== 'number' || !Number.isFinite(firstPercent)) return null;
-  const firstTree = treeOf(first);
-  const secondTree = treeOf(second);
+  const firstTree = treeOf(first, names);
+  const secondTree = treeOf(second, names);
   if (firstTree === null || secondTree === null) return null;
   return {
     direction,
@@ -91,11 +99,14 @@ function treeOf(value: unknown): PaneTree | null {
   };
 }
 
-export function panesOf(tree: PaneTree): PaneName[] {
+export function panesOf<Name extends string>(tree: PaneTree<Name>): Name[] {
   return typeof tree === 'string' ? [tree] : [...panesOf(tree.first), ...panesOf(tree.second)];
 }
 
-function holdsEachPaneOnce(tree: PaneTree, expected: readonly PaneName[]): boolean {
+function holdsEachPaneOnce<Name extends string>(
+  tree: PaneTree<Name>,
+  expected: readonly Name[],
+): boolean {
   const panes = panesOf(tree);
   return panes.length === expected.length && expected.every((pane) => panes.includes(pane));
 }
@@ -111,14 +122,47 @@ function withFilesPane(tree: PaneTree): PaneTree | null {
 export function parseStoredPaneLayout(raw: string | null): PaneLayout {
   const parsed = raw === null ? null : parseJson(raw);
   if (!isRecord(parsed)) return defaultPaneLayout;
-  const storedTree = treeOf(parsed['tree']);
+  const storedTree = treeOf(parsed['tree'], paneNames);
   const tree = storedTree === null ? null : withFilesPane(storedTree);
   if (tree === null) return defaultPaneLayout;
   const { maximized } = parsed;
   return { tree, maximized: isPaneName(maximized) ? maximized : null };
 }
 
-function withoutPane(tree: PaneTree, pane: PaneName): PaneTree | null {
+export function parseLayoutOf<Name extends string>(
+  raw: string | null,
+  fallback: PaneLayout<Name>,
+): PaneLayout<Name> {
+  const parsed = raw === null ? null : parseJson(raw);
+  if (!isRecord(parsed)) return fallback;
+  const names = panesOf(fallback.tree);
+  const tree = treeOf(parsed['tree'], names);
+  if (tree === null || !holdsEachPaneOnce(tree, names)) return fallback;
+  return { tree, maximized: nameIn(names, parsed['maximized']) };
+}
+
+export function layoutOfShown<Name extends string>(
+  layout: PaneLayout<Name>,
+  shown: readonly Name[],
+): PaneLayout<Name> {
+  const tree = panesOf(layout.tree)
+    .filter((pane) => !shown.includes(pane))
+    .reduce<PaneTree<Name>>((rest, pane) => withoutPane(rest, pane) ?? rest, layout.tree);
+  return { tree, maximized: nameIn(shown, layout.maximized) };
+}
+
+export function layoutWithHidden<Name extends string>(
+  layout: PaneLayout<Name>,
+  all: readonly Name[],
+): PaneLayout<Name> {
+  const present = panesOf(layout.tree);
+  const tree = all
+    .filter((pane) => !present.includes(pane))
+    .reduce<PaneTree<Name>>((rest, pane) => placedBeside(rest, pane, 'right'), layout.tree);
+  return { ...layout, tree };
+}
+
+function withoutPane<Name extends string>(tree: PaneTree<Name>, pane: Name): PaneTree<Name> | null {
   if (typeof tree === 'string') return tree === pane ? null : tree;
   const first = withoutPane(tree.first, pane);
   const second = withoutPane(tree.second, pane);
@@ -131,7 +175,11 @@ function directionOf(side: DropSide): SplitDirection {
   return side === 'left' || side === 'right' ? 'row' : 'column';
 }
 
-function placedBeside(target: PaneTree, pane: PaneName, side: DropSide): PaneSplit {
+function placedBeside<Name extends string>(
+  target: PaneTree<Name>,
+  pane: Name,
+  side: DropSide,
+): PaneSplit<Name> {
   const leading = side === 'left' || side === 'top';
   return {
     direction: directionOf(side),
@@ -141,7 +189,11 @@ function placedBeside(target: PaneTree, pane: PaneName, side: DropSide): PaneSpl
   };
 }
 
-function replacedPane(tree: PaneTree, target: PaneName, replacement: PaneTree): PaneTree {
+function replacedPane<Name extends string>(
+  tree: PaneTree<Name>,
+  target: Name,
+  replacement: PaneTree<Name>,
+): PaneTree<Name> {
   if (typeof tree === 'string') return tree === target ? replacement : tree;
   return {
     ...tree,
@@ -150,12 +202,12 @@ function replacedPane(tree: PaneTree, target: PaneName, replacement: PaneTree): 
   };
 }
 
-export function layoutAfterDrop(
-  layout: PaneLayout,
-  dragged: PaneName,
-  target: PaneName,
+export function layoutAfterDrop<Name extends string>(
+  layout: PaneLayout<Name>,
+  dragged: Name,
+  target: Name,
   side: DropSide,
-): PaneLayout {
+): PaneLayout<Name> {
   if (dragged === target) return layout;
   const rest = withoutPane(layout.tree, dragged);
   if (rest === null) return layout;
@@ -165,30 +217,41 @@ export function layoutAfterDrop(
   };
 }
 
-export function layoutAfterDock(layout: PaneLayout, pane: PaneName, side: DropSide): PaneLayout {
+export function layoutAfterDock<Name extends string>(
+  layout: PaneLayout<Name>,
+  pane: Name,
+  side: DropSide,
+): PaneLayout<Name> {
   const rest = withoutPane(layout.tree, pane);
   if (rest === null) return layout;
   return { tree: placedBeside(rest, pane, side), maximized: null };
 }
 
-export function splitAt(tree: PaneTree, path: SplitPath): PaneSplit | null {
+export function splitAt<Name extends string>(
+  tree: PaneTree<Name>,
+  path: SplitPath,
+): PaneSplit<Name> | null {
   if (typeof tree === 'string') return null;
   const [branch, ...rest] = path;
   return branch === undefined ? tree : splitAt(tree[branch], rest);
 }
 
-function changedSplit(
-  tree: PaneTree,
+function changedSplit<Name extends string>(
+  tree: PaneTree<Name>,
   path: SplitPath,
-  change: (split: PaneSplit) => PaneSplit,
-): PaneTree {
+  change: (split: PaneSplit<Name>) => PaneSplit<Name>,
+): PaneTree<Name> {
   if (typeof tree === 'string') return tree;
   const [branch, ...rest] = path;
   if (branch === undefined) return change(tree);
   return { ...tree, [branch]: changedSplit(tree[branch], rest, change) };
 }
 
-export function resizedLayout(layout: PaneLayout, path: SplitPath, percent: number): PaneLayout {
+export function resizedLayout<Name extends string>(
+  layout: PaneLayout<Name>,
+  path: SplitPath,
+  percent: number,
+): PaneLayout<Name> {
   return {
     ...layout,
     tree: changedSplit(layout.tree, path, (split) => ({
@@ -198,7 +261,7 @@ export function resizedLayout(layout: PaneLayout, path: SplitPath, percent: numb
   };
 }
 
-function samePanes(left: PaneTree, right: PaneTree): boolean {
+function samePanes<Name extends string>(left: PaneTree<Name>, right: PaneTree<Name>): boolean {
   const leftPanes = panesOf(left);
   const rightPanes = panesOf(right);
   return (
@@ -206,8 +269,11 @@ function samePanes(left: PaneTree, right: PaneTree): boolean {
   );
 }
 
-function defaultPercentOf(split: PaneSplit): number {
-  const matching = splitRegionsOf(defaultTree).find(
+function defaultPercentOf<Name extends string>(
+  split: PaneSplit<Name>,
+  defaults: PaneTree<Name>,
+): number {
+  const matching = splitRegionsOf(defaults).find(
     ({ split: candidate }) =>
       candidate.direction === split.direction &&
       samePanes(candidate.first, split.first) &&
@@ -216,17 +282,24 @@ function defaultPercentOf(split: PaneSplit): number {
   return matching?.split.firstPercent ?? evenPercent;
 }
 
-export function splitReset(layout: PaneLayout, path: SplitPath): PaneLayout {
+export function splitReset<Name extends string>(
+  layout: PaneLayout<Name>,
+  path: SplitPath,
+  defaults: PaneLayout<Name>,
+): PaneLayout<Name> {
   return {
     ...layout,
     tree: changedSplit(layout.tree, path, (split) => ({
       ...split,
-      firstPercent: defaultPercentOf(split),
+      firstPercent: defaultPercentOf(split, defaults.tree),
     })),
   };
 }
 
-function dividedRegion(region: Region, split: PaneSplit): readonly [Region, Region] {
+function dividedRegion<Name extends string>(
+  region: Region,
+  split: PaneSplit<Name>,
+): readonly [Region, Region] {
   const share = split.firstPercent / 100;
   if (split.direction === 'row') {
     const firstWidth = region.width * share;
@@ -242,7 +315,10 @@ function dividedRegion(region: Region, split: PaneSplit): readonly [Region, Regi
   ];
 }
 
-export function paneRegionsOf(tree: PaneTree, region: Region = wholeRegion): Map<PaneName, Region> {
+export function paneRegionsOf<Name extends string>(
+  tree: PaneTree<Name>,
+  region: Region = wholeRegion,
+): Map<Name, Region> {
   if (typeof tree === 'string') return new Map([[tree, region]]);
   const [firstRegion, secondRegion] = dividedRegion(region, tree);
   return new Map([
@@ -251,11 +327,11 @@ export function paneRegionsOf(tree: PaneTree, region: Region = wholeRegion): Map
   ]);
 }
 
-export function splitRegionsOf(
-  tree: PaneTree,
+export function splitRegionsOf<Name extends string>(
+  tree: PaneTree<Name>,
   region: Region = wholeRegion,
   path: SplitPath = [],
-): SplitRegion[] {
+): SplitRegion<Name>[] {
   if (typeof tree === 'string') return [];
   const [firstRegion, secondRegion] = dividedRegion(region, tree);
   return [
