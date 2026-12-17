@@ -40,8 +40,8 @@ function EndOfLink({ icon, title, detail }: LeadEnd) {
 
 function stateWords(label: string, checked: boolean, link: StatusTone): string {
   if (!checked) return `${label} is off`;
-  if (link === 'problem') return 'On, but not connected';
-  if (link === 'pending') return 'On, not connected yet';
+  if (link === 'problem') return 'Not connected';
+  if (link === 'pending') return 'Not connected yet';
   return `${label} is on`;
 }
 
@@ -60,8 +60,9 @@ export function LeadSwitch({
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
 }) {
+  const shown = checked ? link : 'off';
   return (
-    <div className="lead-link" data-link={checked ? link : 'off'}>
+    <div className="lead-link" data-link={shown}>
       <EndOfLink {...from} />
       <span className="lead-line" aria-hidden="true" />
       <button
@@ -83,7 +84,17 @@ export function LeadSwitch({
           {stateWords(label, checked, link)}
         </span>
       </button>
-      <span className="lead-line" aria-hidden="true" />
+      <span className="lead-reach" aria-hidden="true">
+        <span className="lead-line" />
+        {shown === 'problem' && (
+          <>
+            <LineIcon className="lead-break" size={14}>
+              <path d="m6 6 12 12M18 6 6 18" />
+            </LineIcon>
+            <span className="lead-line" />
+          </>
+        )}
+      </span>
       <EndOfLink {...to} />
     </div>
   );

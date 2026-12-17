@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { boardIcon, LeadSwitch, phoneIcon } from '../src/components/LeadSwitch.tsx';
 import type { StatusTone } from '../src/workbench/remote-status.ts';
@@ -32,14 +32,21 @@ describe('LeadSwitch', () => {
   });
 
   it.each([
-    { link: 'problem', words: 'On, but not connected' },
-    { link: 'pending', words: 'On, not connected yet' },
+    { link: 'problem', words: 'Not connected' },
+    { link: 'pending', words: 'Not connected yet' },
   ] as const)('does not look connected while the link is $link', ({ link, words }) => {
     const { control } = renderSwitch(true, link);
     expect(control.getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText(words)).toBeDefined();
     expect(screen.queryByText('Remote access is on')).toBeNull();
     expect(control.parentElement?.dataset['link']).toBe(link);
+  });
+
+  it('breaks the line only when the link is broken', () => {
+    const broken = renderSwitch(true, 'problem').control.parentElement;
+    expect(broken?.querySelectorAll('.lead-break')).toHaveLength(1);
+    cleanup();
+    expect(renderSwitch(true).control.parentElement?.querySelector('.lead-break')).toBeNull();
   });
 
   it('shows no trouble with the link once switched off', () => {
@@ -73,7 +80,6 @@ describe('the pointer over the switch', () => {
     )?.[0] ?? '';
 
   it('moves the line, and only where motion is welcome', () => {
-    expect(movement).toContain('animation: lead-dashes');
     expect(movement).toContain('animation: lead-signal');
     expect(stylesheet.replace(movement, '')).not.toMatch(/animation: lead-/);
   });

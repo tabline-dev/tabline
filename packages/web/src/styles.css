@@ -1538,6 +1538,9 @@ body {
   flex-direction: column;
   justify-content: space-evenly;
   gap: 16px;
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
   padding-top: 12px;
 }
 
@@ -1550,15 +1553,6 @@ body {
   display: flex;
   align-items: flex-start;
   --lead-tile: 48px;
-  --lead-dash: var(--muted);
-}
-
-.lead-link[data-link="problem"] {
-  --lead-dash: var(--danger);
-}
-
-.lead-link[data-link="pending"] {
-  --lead-dash: var(--accent);
 }
 
 .lead-end,
@@ -1600,7 +1594,8 @@ body {
     background-color 160ms;
 }
 
-.lead-link[data-link="on"] .lead-tile {
+.lead-link[data-link="on"] .lead-tile,
+.lead-link:not([data-link="off"]) > .lead-end:first-child .lead-tile {
   color: var(--text);
 }
 
@@ -1614,8 +1609,10 @@ body {
   font-weight: 600;
 }
 
-.lead-link[data-link="problem"] .lead-switch-state {
-  color: var(--danger);
+.lead-reach {
+  display: flex;
+  flex: 1;
+  --lead-delay: 700ms;
 }
 
 .lead-line {
@@ -1624,16 +1621,16 @@ body {
   height: 3px;
   margin-top: calc(var(--lead-tile) / 2 - 1px);
   overflow: hidden;
-  background:
-    repeating-linear-gradient(90deg, var(--lead-dash) 0 4px, transparent 4px 8px) 0 center / auto
-    1px repeat-x;
+  background: linear-gradient(var(--lead-wire), var(--lead-wire)) center / 100% 1px no-repeat;
+  --lead-wire: color-mix(in srgb, var(--muted) 45%, transparent);
 }
 
-.lead-link[data-link="on"] .lead-line {
-  background: linear-gradient(var(--accent), var(--accent)) center / 100% 1px no-repeat;
+.lead-link[data-link="on"] .lead-line,
+.lead-link:not([data-link="off"]) > .lead-end:first-child + .lead-line {
+  --lead-wire: var(--accent);
 }
 
-.lead-link[data-link="on"] .lead-line::after {
+.lead-line::after {
   position: absolute;
   inset: 0 auto 0 -72px;
   width: 72px;
@@ -1642,18 +1639,23 @@ body {
   content: "";
 }
 
-.lead-link[data-link="on"] .lead-power {
+.lead-link[data-link="off"] .lead-line::after {
+  background: linear-gradient(90deg, transparent, var(--muted));
+}
+
+.lead-break {
+  flex: none;
+  margin: calc(var(--lead-tile) / 2 - 7px) 6px 0;
+  color: var(--danger);
+}
+
+.lead-break + .lead-line::after {
+  content: none;
+}
+
+.lead-link:not([data-link="off"]) .lead-power {
   border-color: var(--accent);
   color: var(--accent);
-}
-
-.lead-link[data-link="pending"] .lead-power {
-  color: var(--accent);
-}
-
-.lead-link[data-link="problem"] .lead-power {
-  border-color: var(--danger);
-  color: var(--danger);
 }
 
 .raised-panel .lead-switch {
@@ -1670,11 +1672,8 @@ body {
 }
 
 .lead-switch:is(:hover, :focus-visible) .lead-power {
-  background: var(--row-hover);
-}
-
-.lead-link:not([data-link="problem"]) .lead-switch:is(:hover, :focus-visible) .lead-power {
   border-color: var(--accent);
+  background: var(--row-hover);
   color: var(--accent);
 }
 
@@ -1683,35 +1682,15 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .lead-link[data-link="pending"] .lead-line,
-  .lead-link:has(.lead-switch:is(:hover, :focus-visible)) .lead-line {
-    animation: lead-dashes 600ms linear infinite;
-  }
-
-  .lead-link[data-link="on"]:has(.lead-switch:is(:hover, :focus-visible)) .lead-line {
-    animation: none;
-  }
-
-  .lead-link[data-link="on"]:has(.lead-switch:is(:hover, :focus-visible)) .lead-line::after {
-    animation: lead-signal 1600ms linear infinite;
-  }
-
-  .lead-link[data-link="on"]:has(.lead-switch:is(:hover, :focus-visible))
-    .lead-switch
-    + .lead-line::after {
-    animation-delay: 700ms;
+  .lead-link[data-link="pending"] .lead-reach > .lead-line::after,
+  .lead-link:has(.lead-switch:is(:hover, :focus-visible)) .lead-line::after {
+    animation: lead-signal 1600ms linear var(--lead-delay, 0ms) infinite;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .lead-tile {
     transition: none;
-  }
-}
-
-@keyframes lead-dashes {
-  to {
-    background-position-x: 8px;
   }
 }
 
