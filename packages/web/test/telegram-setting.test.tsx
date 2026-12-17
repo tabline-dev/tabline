@@ -111,7 +111,7 @@ describe('TelegramSetting', () => {
     await userEvent.type(password, 'correct horse');
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(telegram.sendTelegramPassword).toHaveBeenCalledWith('correct horse');
-    expect(await screen.findByRole('button', { name: 'Disconnect' })).toBeDefined();
+    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeDefined();
   });
 
   it('shows the error under the field and keeps the form for another try', async () => {
@@ -196,11 +196,11 @@ describe('TelegramSetting', () => {
     expect(telegram.signInToTelegram).not.toHaveBeenCalled();
   });
 
-  it('disconnects a signed-in account', async () => {
+  it('signs out a signed-in account', async () => {
     telegram.getTelegramStatus.mockResolvedValue(status('signed-in'));
     telegram.disconnectTelegram.mockResolvedValue(status('signed-out'));
     render(<TelegramSetting />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(telegram.disconnectTelegram).toHaveBeenCalled();
     expect(await screen.findByLabelText('api_id')).toBeDefined();
   });
@@ -299,9 +299,9 @@ describe('TelegramSetting', () => {
     render(<TelegramSetting />);
     expect(await screen.findByText('@ada')).toBeDefined();
     expect(
-      screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
+      screen.getByText("Sign in to or out of Telegram on the board's own machine"),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Disconnect' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(await screen.findByLabelText('Reply instructions for every session')).toBeDefined();
   });
 
@@ -310,7 +310,7 @@ describe('TelegramSetting', () => {
     render(<TelegramSetting />);
     expect(await screen.findByText('Not signed in to Telegram')).toBeDefined();
     expect(
-      screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
+      screen.getByText("Sign in to or out of Telegram on the board's own machine"),
     ).toBeDefined();
     expect(screen.queryByLabelText('api_id')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send code' })).toBeNull();
@@ -323,7 +323,7 @@ describe('TelegramSetting', () => {
       await screen.findByText('Telegram sent a login code to your Telegram app'),
     ).toBeDefined();
     expect(
-      screen.getByText("Sign in or disconnect Telegram on the board's own machine"),
+      screen.getByText("Sign in to or out of Telegram on the board's own machine"),
     ).toBeDefined();
     expect(screen.queryByLabelText('Login code')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Start over' })).toBeNull();
@@ -396,7 +396,7 @@ describe('TelegramSetting', () => {
     expect(screen.queryByRole('region', { name: 'To get it working' })).toBeNull();
     const accountBlock = screen.getByRole('region', { name: 'Telegram account' });
     expect(
-      within(accountBlock).getByRole('button', { name: 'Disconnect' }).closest('.lead-value')
+      within(accountBlock).getByRole('button', { name: 'Sign out' }).closest('.lead-value')
         ?.textContent,
     ).toContain('@ada');
     expect(accountBlock.classList.contains('remote-block-accented')).toBe(true);

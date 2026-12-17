@@ -9,9 +9,8 @@ import {
   type RemoteHealth,
   withServerHealth,
 } from '../workbench/remote-status.ts';
-import { LeadBlock, LeadValue } from './LeadBlock.tsx';
+import { LeadActionFace, LeadBlock, LeadValue } from './LeadBlock.tsx';
 import { boardIcon, LeadSwitch, phoneIcon } from './LeadSwitch.tsx';
-import { LineIcon } from './LineIcon.tsx';
 import { Row } from './Page.tsx';
 import type { PageBlockName } from './PageBlocks.tsx';
 import { PanelPage } from './PanelPage.tsx';
@@ -33,32 +32,41 @@ export interface RemoteAccessSettingProps {
   readonly onHealth?: HealthReport;
 }
 
-function CopyButton({ text }: { readonly text: string }) {
+const copiedIcon = <path d="m5 12.5 4.5 4.5L19 7.5" />;
+
+const copyIcon = (
+  <>
+    <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
+    <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
+  </>
+);
+
+const openIcon = (
+  <path d="M13.5 4.5h6v6M19.5 4.5 11 13M17.5 14v3.5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2H10" />
+);
+
+function AddressActions({ address }: { readonly address: string }) {
   const [copied, setCopied] = useState(false);
-  const label = copied ? 'Copied' : 'Copy link';
   return (
-    <button
-      type="button"
-      className="side-panel-tool"
-      aria-label={label}
-      title={label}
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-        });
-      }}
-    >
-      <LineIcon className="lead-icon" size={16}>
-        {copied ? (
-          <path d="m5 12.5 4.5 4.5L19 7.5" />
-        ) : (
-          <>
-            <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
-            <path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
-          </>
-        )}
-      </LineIcon>
-    </button>
+    <>
+      <button
+        type="button"
+        className="lead-action"
+        onClick={() => {
+          void navigator.clipboard.writeText(address).then(() => {
+            setCopied(true);
+          });
+        }}
+      >
+        <LeadActionFace
+          icon={copied ? copiedIcon : copyIcon}
+          word={copied ? 'Copied' : 'Copy link'}
+        />
+      </button>
+      <a className="lead-action" href={address} target="_blank" rel="noreferrer">
+        <LeadActionFace icon={openIcon} word="Open" />
+      </a>
+    </>
   );
 }
 
@@ -164,14 +172,12 @@ export function RemoteAccessSetting({
                   {error}
                 </p>
               )}
-              {status.enabled && (
-                <LeadValue label="Board address" action={<CopyButton text={relayUrl} />}>
-                  <a className="lead-link" href={relayUrl} target="_blank" rel="noreferrer">
-                    {relayUrl}
-                  </a>
-                </LeadValue>
-              )}
             </LeadBlock>
+            {status.enabled && (
+              <LeadValue label="Board address" actions={<AddressActions address={relayUrl} />}>
+                {relayUrl}
+              </LeadValue>
+            )}
           </RemoteBlock>
         )}
         <RelayServerSetting

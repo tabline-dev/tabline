@@ -6,9 +6,9 @@ description: Sign the board in to Telegram so each session gets its own bot.
 
 Remote → Telegram signs the board in to your own Telegram account, so that it can later create a bot for each session through @BotFather. Enter the api_id and api_hash of an app you create on my.telegram.org and your phone number, then the login code Telegram sends and, if the account has one, its two-step password. The board keeps neither the code nor the password.
 
-It stores the account's session in `~/.tracker/telegram/account.session` (under `$TRK_HOME` when that is set), readable only by you. That file grants full access to your Telegram account, so keep it private. Disconnect on the Remote tab logs the session out of Telegram and deletes the file; you can also end it from Telegram under Settings → Devices. If Telegram ends the session, the Remote tab says "Telegram signed this board out" and offers Sign in again. The Remote tab also tells you when the Telegram plugin for Claude Code or Bun, which the plugin runs on, is missing.
+It stores the account's session in `~/.tracker/telegram/account.session` (under `$TRK_HOME` when that is set), readable only by you. That file grants full access to your Telegram account, so keep it private. Sign out on the Remote tab logs the session out of Telegram and deletes the file; you can also end it from Telegram under Settings → Devices. If Telegram ends the session, the Remote tab says "Telegram signed this board out" and offers Sign in again. The Remote tab also tells you when the Telegram plugin for Claude Code or Bun, which the plugin runs on, is missing.
 
-Signing in to Telegram, its code, password and Start over, and Disconnect also work only on the board's own machine. A paired device sees the account and its state read-only, without the phone number, and the line "Sign in or disconnect Telegram on the board's own machine".
+Signing in to Telegram, its code, password and Start over, and Sign out also work only on the board's own machine. A paired device sees the account and its state read-only, without the phone number, and the line "Sign in to or out of Telegram on the board's own machine".
 
 ## Switching Telegram off
 

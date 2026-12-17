@@ -165,7 +165,7 @@ describe('the Remote access category', () => {
     expect(
       await screen.findByText('Reachable at https://tracker.example · 1 device paired'),
     ).toBeDefined();
-    expect(screen.getByRole('link', { name: 'https://tracker.example' }).getAttribute('href')).toBe(
+    expect(screen.getByRole('link', { name: 'Open' }).getAttribute('href')).toBe(
       'https://tracker.example',
     );
     expect(screen.getByRole('switch', { name: 'Remote access' }).getAttribute('aria-checked')).toBe(
@@ -970,9 +970,7 @@ describe('RemoteView', () => {
     await userEvent.click(category('Telegram'));
     const telegram = screen.getByRole('region', { name: 'Telegram' });
     expect(
-      await within(telegram).findByText(
-        "Sign in or disconnect Telegram on the board's own machine",
-      ),
+      await within(telegram).findByText("Sign in to or out of Telegram on the board's own machine"),
     ).toBeDefined();
     expect(within(telegram).queryByRole('form', { name: 'Sign in to Telegram' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();

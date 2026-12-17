@@ -29,7 +29,7 @@ Pair only devices you trust as much as this machine. A paired device opens termi
 If a device you lose, or one you no longer trust, may have been used that way:
 
 1. Revoke the device in Remote → Remote access.
-2. Press Disconnect in Remote → Telegram, which logs the copied account session out of Telegram, and sign in again.
+2. Press Sign out in Remote → Telegram, which logs the copied account session out of Telegram, and sign in again.
 3. Run `trk remote connect https://your-relay` again. The board gets a new key, and the relay replaces the old one and drops any tunnel opened with it.
 4. Check the reply instructions in Remote → Telegram and in each session's Telegram section, and the bots' profile.
 5. If the bot tokens may have been copied, revoke them: send `/revoke` to @BotFather and pick each bot. The board still holds the old tokens, so a revoked bot stops working for its session.

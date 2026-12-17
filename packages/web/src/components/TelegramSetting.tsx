@@ -29,7 +29,7 @@ import {
 } from '../workbench/remote-status.ts';
 import { useRetriedLoad } from '../workbench/use-retried-load.ts';
 import { BotProfileSetting } from './BotProfileSetting.tsx';
-import { LeadBlock, LeadValue } from './LeadBlock.tsx';
+import { LeadActionFace, LeadBlock, LeadValue } from './LeadBlock.tsx';
 import { LeadSwitch, paperPlaneIcon } from './LeadSwitch.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import type { PageBlockName } from './PageBlocks.tsx';
@@ -396,6 +396,10 @@ function SessionBots({
   );
 }
 
+const signOutIcon = (
+  <path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M15 8l4 4-4 4M19 12H9.5" />
+);
+
 function AccountBlock({
   status,
   onStatus,
@@ -422,25 +426,18 @@ function AccountBlock({
           onChange={switchTo}
         />
         <ErrorLine error={error} />
-        <LeadValue
-          label="Account"
-          action={
-            <button
-              type="button"
-              className="side-panel-tool"
-              aria-label="Disconnect"
-              title="Disconnect"
-              disabled={pending}
-              onClick={disconnect}
-            >
-              <DisconnectIcon />
-            </button>
-          }
-        >
-          {signedInAs(status.account)}
-        </LeadValue>
         {errorLine}
       </LeadBlock>
+      <LeadValue
+        label="Account"
+        actions={
+          <button type="button" className="lead-action" disabled={pending} onClick={disconnect}>
+            <LeadActionFace icon={signOutIcon} word="Sign out" />
+          </button>
+        }
+      >
+        {signedInAs(status.account)}
+      </LeadValue>
     </RemoteBlock>
   );
 }
@@ -473,18 +470,16 @@ function SignedIn({
   );
 }
 
-const boardMachineOnly = "Sign in or disconnect Telegram on the board's own machine";
+const boardMachineOnly = "Sign in to or out of Telegram on the board's own machine";
 
 function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) {
   if (status.state !== 'signed-in') return <p className="muted">{boardMachineOnly}</p>;
   return (
     <RemoteBlocks>
       <RemoteBlock title="Telegram account" block="account" accented>
-        <LeadBlock>
-          <LeadValue label="Account" hint={boardMachineOnly}>
-            {signedInAs(status.account)}
-          </LeadValue>
-        </LeadBlock>
+        <LeadValue label="Account" hint={boardMachineOnly}>
+          {signedInAs(status.account)}
+        </LeadValue>
       </RemoteBlock>
       <SharedBotBlocks />
     </RemoteBlocks>

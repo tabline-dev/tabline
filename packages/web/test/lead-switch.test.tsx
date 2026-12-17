@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { LeadValue } from '../src/components/LeadBlock.tsx';
+import { LeadActionFace, LeadValue } from '../src/components/LeadBlock.tsx';
 import { boardIcon, LeadSwitch, phoneIcon } from '../src/components/LeadSwitch.tsx';
 import type { StatusTone } from '../src/workbench/remote-status.ts';
 
@@ -91,5 +91,21 @@ describe('the value under the scheme', () => {
     render(<LeadValue label="Board address">relay.example.com</LeadValue>);
     const value = screen.getByRole('group', { name: 'Board address' });
     expect(value.textContent).toBe('relay.example.com');
+  });
+
+  it('names its actions in words beside their icons', () => {
+    render(
+      <LeadValue
+        label="Account"
+        actions={
+          <button type="button">
+            <LeadActionFace icon={phoneIcon} word="Sign out" />
+          </button>
+        }
+      >
+        @ada
+      </LeadValue>,
+    );
+    expect(screen.getByRole('button', { name: 'Sign out' }).textContent).toBe('Sign out');
   });
 });
