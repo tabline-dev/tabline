@@ -12,6 +12,7 @@ import { filesOf, type PendingUpload } from '../attachment-uploads.ts';
 import { moveFocusWithin } from '../menu-focus.ts';
 import { saveBlob } from '../save-blob.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { AttachmentViewer } from './AttachmentViewer.tsx';
 
 const thumbnailMimes: ReadonlySet<string> = new Set([
   'image/png',
@@ -420,6 +421,7 @@ function FileChip({ attachment }: { readonly attachment: Attachment }) {
 function Thumbnail({ attachment }: { readonly attachment: Attachment }) {
   const { url, failed } = useAttachmentUrl(attachment.id);
   const [undecodable, setUndecodable] = useState(false);
+  const [viewing, setViewing] = useState(false);
   if (failed || undecodable) return <FileChip attachment={attachment} />;
   if (url === null) {
     return (
@@ -427,21 +429,34 @@ function Thumbnail({ attachment }: { readonly attachment: Attachment }) {
     );
   }
   return (
-    <a
-      className="attachment-thumbnail"
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={attachment.name}
-    >
-      <img
-        src={url}
-        alt={attachment.name}
-        onError={() => {
-          setUndecodable(true);
+    <>
+      <button
+        type="button"
+        className="attachment-thumbnail"
+        aria-label={`Open ${attachment.name}`}
+        title={attachment.name}
+        onClick={() => {
+          setViewing(true);
         }}
-      />
-    </a>
+      >
+        <img
+          src={url}
+          alt={attachment.name}
+          onError={() => {
+            setUndecodable(true);
+          }}
+        />
+      </button>
+      {viewing && (
+        <AttachmentViewer
+          attachment={attachment}
+          url={url}
+          onClose={() => {
+            setViewing(false);
+          }}
+        />
+      )}
+    </>
   );
 }
 

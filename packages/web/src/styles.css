@@ -5967,10 +5967,17 @@ button.compose-send-outline:focus-visible {
 
 .attachment-thumbnail {
   display: block;
+  padding: 0;
   line-height: 0;
   border-radius: 6px;
   overflow: hidden;
   border: 1px solid var(--line);
+  background: none;
+  cursor: zoom-in;
+}
+
+.attachment-thumbnail:hover {
+  border-color: var(--muted);
 }
 
 .attachment-thumbnail img {

@@ -531,7 +531,7 @@ describe('attaching files to a step or sub-step that exists', () => {
 });
 
 describe('showing attachments', () => {
-  it('shows an image of a note as a thumbnail, checked with the board before any cached copy, that opens the full image in a new tab', async () => {
+  it('shows an image of a note as a thumbnail, checked with the board before any cached copy, that opens the full image in the board viewer', async () => {
     render(
       <NotesFeed
         notes={[note([attachment(5, 'shot.png', 'image/png', 4096)])]}
@@ -541,13 +541,40 @@ describe('showing attachments', () => {
     );
     const image = await screen.findByRole('img', { name: 'shot.png' });
     expect(image.getAttribute('src')).toBe('blob:attachment');
-    const link = image.closest('a');
-    expect(link?.getAttribute('href')).toBe('blob:attachment');
-    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(image.closest('a')).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith('/api/attachments/5', {
       headers: { authorization: 'Bearer secret' },
       cache: 'no-cache',
     });
+    await userEvent.click(screen.getByRole('button', { name: 'Open shot.png' }));
+    const viewer = screen.getByRole('dialog', { name: 'shot.png' });
+    expect(within(viewer).getByRole('img', { name: 'shot.png' }).getAttribute('src')).toBe(
+      'blob:attachment',
+    );
+    expect(within(viewer).getByText('4 KB')).toBeDefined();
+    expect(within(viewer).getByRole('button', { name: 'Zoom in' })).toBeDefined();
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'shot.png' })).toBeNull();
+  });
+
+  it('downloads the image from the board viewer under its own name', async () => {
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    render(
+      <PlanChecklist
+        items={[step([attachment(5, 'shot.png', 'image/png', 4096)])]}
+        {...checklistHandlers}
+        onAdd={vi.fn(() => Promise.resolve())}
+      />,
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Open shot.png' }));
+    const viewer = screen.getByRole('dialog', { name: 'shot.png' });
+    await userEvent.click(within(viewer).getByRole('button', { name: 'Download' }));
+    await waitFor(() => {
+      expect(click).toHaveBeenCalled();
+    });
+    click.mockRestore();
   });
 
   it('shows an image the browser cannot decode as a file to download', async () => {

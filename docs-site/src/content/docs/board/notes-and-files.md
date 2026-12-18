@@ -10,7 +10,7 @@ In the Notes pane, the field for a new note wraps long text and grows with it; E
 
 ## Attachments
 
-Next to the new step and new note fields, the paperclip attaches files; you can also paste them or drop them on the field. A step or note takes up to 10 files of at most 25 MB each, and a step with files and no text is named after them. Images show as thumbnails and other files as chips that download them.
+Next to the new step and new note fields, the paperclip attaches files; you can also paste them or drop them on the field. A step or note takes up to 10 files of at most 25 MB each, and a step with files and no text is named after them. Images show as thumbnails that open in the board's viewer, where you can zoom and download them, and other files as chips that download them.
 
 The board keeps the files in `~/.tracker/attachments/<card id>/` (under `$TRK_HOME` when that is set), readable only by you, and gives sessions their absolute paths: `trk card show` and the messages that send steps list them as `attachment: <path>` lines, and the session reads them from there. Files you attached but never added are removed the first time the board starts after they are a day old; deleting a step or note keeps its files.
 
