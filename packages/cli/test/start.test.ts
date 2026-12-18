@@ -39,9 +39,11 @@ function startTabline(port: number, env: NodeJS.ProcessEnv) {
     child.kill('SIGKILL');
   });
   let output = '';
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
-    output += chunk;
-  });
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.setEncoding('utf8').on('data', (chunk: string) => {
+      output += chunk;
+    });
+  }
   const exited = new Promise<number | null>((resolve) => {
     child.once('exit', resolve);
   });
@@ -68,6 +70,36 @@ describe.runIf(process.platform === 'linux')('trk start', () => {
     expect(readFileSync(opened, 'utf8')).not.toBe(firstLink);
     board.stop();
     expect(await board.exited).toBe(0);
+  }, 30_000);
+
+  it('opens the running board on the port it listens on, not on the port asked for', async () => {
+    const sandbox = createSandbox();
+    const { env } = machineWithScreen(sandbox);
+    const port = await freePort();
+    const board = startTabline(port, env);
+    await expect.poll(board.output, { timeout: 10_000 }).toContain('Opened in your browser');
+
+    const again = startTabline(await freePort(), env);
+    expect(await again.exited).toBe(0);
+    expect(again.output()).toContain(`already running: http://127.0.0.1:${String(port)}/`);
+    board.stop();
+    expect(await board.exited).toBe(0);
+  }, 30_000);
+
+  it('refuses to start a second board on the same home while the running one does not answer', async () => {
+    const sandbox = createSandbox();
+    const { env } = machineWithScreen(sandbox);
+    const silentPort = await freePort();
+    mkdirSync(sandbox.home, { recursive: true });
+    writeFileSync(join(sandbox.home, 'board-heartbeat'), `4242\n${String(silentPort)}\n`);
+    const port = await freePort();
+
+    const second = startTabline(port, env);
+    expect(await second.exited).toBe(1);
+    expect(second.output()).toContain(
+      `A board already runs on this machine at http://127.0.0.1:${String(silentPort)}`,
+    );
+    await expect(fetch(`http://127.0.0.1:${String(port)}/`)).rejects.toThrow();
   }, 30_000);
 });
 

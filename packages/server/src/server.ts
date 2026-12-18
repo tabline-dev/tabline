@@ -281,7 +281,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     },
     options.maxTerminals,
   );
-  const stopBeating = startBoardHeartbeat(options.home);
+  const stopBeating = startBoardHeartbeat(options.home, port);
   const url = `http://${loopback}:${String(port)}`;
   const stopTimeoutMs = options.claudeStopTimeoutMs ?? claudeStopTimeoutMs;
   const userHome = env['HOME'] ?? homedir();
@@ -489,10 +489,10 @@ const connectThroughTeleproto: TelegramConnector = async (credentials, session, 
   return connectTeleproto(credentials, session, proxy);
 };
 
-function startBoardHeartbeat(home: string): () => void {
+function startBoardHeartbeat(home: string, port: number): () => void {
   const beat = () => {
     try {
-      beatBoardHeartbeat(home);
+      beatBoardHeartbeat(home, port);
     } catch (error) {
       logFailure(home, error);
     }

@@ -16,6 +16,7 @@ export {
   boardHeartbeatPath,
   boardHeartbeatStaleMs,
   boardIsRunning,
+  runningBoardPort,
   stopBoardHeartbeat,
 } from './board-heartbeat.ts';
 export {

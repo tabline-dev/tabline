@@ -45,7 +45,7 @@ function sessionOnCard(): Sandbox {
 }
 
 function boardRunsIn(sandbox: Sandbox): void {
-  beatBoardHeartbeat(sandbox.home);
+  beatBoardHeartbeat(sandbox.home, 4477);
 }
 
 function askInBackground(sandbox: Sandbox, env: NodeJS.ProcessEnv = {}): RunningTrk {

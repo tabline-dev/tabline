@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { boardIsRunning, tokenPath, trackerHome } from '@tracker/core';
+import {
+  boardHeartbeatStaleMs,
+  boardIsRunning,
+  runningBoardPort,
+  tokenPath,
+  trackerHome,
+} from '@tracker/core';
 import { parseOrExplain } from '../args.ts';
 import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
@@ -19,7 +25,9 @@ export async function runStartCommand(args: readonly string[], io: Io): Promise<
   );
   const port = portOf(values.port, startUsage);
   await runSetup(io, 'unless-declined');
-  if (await openRunningBoard(port, io)) return 0;
+  const running = await openRunningBoard(port, io);
+  if (running === 'opened') return 0;
+  if (running === 'silent') return 1;
   return await serveBoard(
     {
       port,
@@ -38,20 +46,28 @@ export async function runSetupCommand(args: readonly string[], io: Io): Promise<
   return 0;
 }
 
-async function openRunningBoard(port: number, io: Io): Promise<boolean> {
+type RunningBoard = 'none' | 'opened' | 'silent';
+
+async function openRunningBoard(askedPort: number, io: Io): Promise<RunningBoard> {
   const home = trackerHome(io.env);
-  if (!boardIsRunning(home, new Date())) return false;
-  const url = `http://127.0.0.1:${String(port)}`;
-  let token: string;
+  const now = new Date();
+  if (!boardIsRunning(home, now)) return 'none';
+  const url = `http://127.0.0.1:${String(runningBoardPort(home, now) ?? askedPort)}`;
+  let token: string | null;
   try {
     token = readFileSync(tokenPath(home), 'utf8').trim();
   } catch {
-    return false;
+    token = null;
   }
-  if ((await signInLinkOf(url, token)) === null) return false;
+  if (token === null || (await signInLinkOf(url, token)) === null) {
+    io.err(
+      `✗ A board already runs on this machine at ${url}, but it does not answer. Stop it, or wait ${String(boardHeartbeatStaleMs / 1000)} seconds if it has just stopped, then run tabline again.`,
+    );
+    return 'silent';
+  }
   io.out(`The board is already running: ${url}/#token=${token}`);
   if (await openInBrowser(url, token, io.env)) io.out('Opened in your browser');
-  return true;
+  return 'opened';
 }
 
 async function openInBrowser(url: string, token: string, env: NodeJS.ProcessEnv): Promise<boolean> {
