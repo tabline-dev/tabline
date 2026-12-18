@@ -23,11 +23,13 @@ export function LeadActionFace({
 }
 
 export function LeadValue({
+  icon,
   label,
   hint,
   actions,
   children,
 }: {
+  readonly icon: ReactNode;
   readonly label: string;
   readonly hint?: string;
   readonly actions?: ReactNode;
@@ -35,6 +37,9 @@ export function LeadValue({
 }) {
   return (
     <fieldset className="lead-value" aria-label={label}>
+      <LineIcon className="lead-value-icon" size={16}>
+        {icon}
+      </LineIcon>
       <span className="lead-value-text">{children}</span>
       {actions}
       {hint !== undefined && <span className="lead-hint">{hint}</span>}

@@ -41,6 +41,13 @@ const copyIcon = (
   </>
 );
 
+const globeIcon = (
+  <>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5Z" />
+  </>
+);
+
 const openIcon = (
   <path d="M13.5 4.5h6v6M19.5 4.5 11 13M17.5 14v3.5a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2H10" />
 );
@@ -174,7 +181,11 @@ export function RemoteAccessSetting({
               )}
             </LeadBlock>
             {status.enabled && (
-              <LeadValue label="Board address" actions={<AddressActions address={relayUrl} />}>
+              <LeadValue
+                icon={globeIcon}
+                label="Board address"
+                actions={<AddressActions address={relayUrl} />}
+              >
                 {relayUrl}
               </LeadValue>
             )}

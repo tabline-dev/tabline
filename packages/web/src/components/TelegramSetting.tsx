@@ -396,6 +396,13 @@ function SessionBots({
   );
 }
 
+const accountIcon = (
+  <>
+    <circle cx="12" cy="8.5" r="3.5" />
+    <path d="M5 19.5c1-3.3 3.6-5 7-5s6 1.7 7 5" />
+  </>
+);
+
 const signOutIcon = (
   <path d="M10 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H10M15 8l4 4-4 4M19 12H9.5" />
 );
@@ -429,6 +436,7 @@ function AccountBlock({
         {errorLine}
       </LeadBlock>
       <LeadValue
+        icon={accountIcon}
         label="Account"
         actions={
           <button type="button" className="lead-action" disabled={pending} onClick={disconnect}>
@@ -477,7 +485,7 @@ function SeenFromAnotherDevice({ status }: { readonly status: TelegramStatus }) 
   return (
     <RemoteBlocks>
       <RemoteBlock title="Telegram account" block="account" accented>
-        <LeadValue label="Account" hint={boardMachineOnly}>
+        <LeadValue icon={accountIcon} label="Account" hint={boardMachineOnly}>
           {signedInAs(status.account)}
         </LeadValue>
       </RemoteBlock>

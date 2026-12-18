@@ -1704,13 +1704,28 @@ body {
 }
 
 .lead-block + .lead-value {
-  border-top: 1px solid var(--line);
+  margin: 0 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.lead-value {
+  gap: 8px;
+  padding-left: 16px;
+}
+
+.lead-value-icon {
+  flex: none;
+  color: var(--muted);
 }
 
 .lead-value-text {
   flex: 1;
   min-width: 0;
+  color: var(--text);
   font-family: var(--mono);
+  font-weight: 500;
   line-height: 30px;
   overflow-wrap: anywhere;
 }

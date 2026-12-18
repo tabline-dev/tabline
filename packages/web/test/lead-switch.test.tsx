@@ -88,7 +88,11 @@ describe('the pointer over the switch', () => {
 
 describe('the value under the scheme', () => {
   it('shows no title, only a name for screen readers', () => {
-    render(<LeadValue label="Board address">relay.example.com</LeadValue>);
+    render(
+      <LeadValue icon={phoneIcon} label="Board address">
+        relay.example.com
+      </LeadValue>,
+    );
     const value = screen.getByRole('group', { name: 'Board address' });
     expect(value.textContent).toBe('relay.example.com');
   });
@@ -96,6 +100,7 @@ describe('the value under the scheme', () => {
   it('names its actions in words beside their icons', () => {
     render(
       <LeadValue
+        icon={phoneIcon}
         label="Account"
         actions={
           <button type="button">
