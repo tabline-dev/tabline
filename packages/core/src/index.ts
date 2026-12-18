@@ -301,6 +301,7 @@ export {
   type SessionFilter,
   type SessionLaunch,
   type SessionReadings,
+  sessionIconsInUse,
   sessionsOfCard,
   setSessionIcon,
   setSessionState,

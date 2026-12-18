@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { recordSession } from '@tracker/core';
+import { recordSession, setSessionIcon } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
-import { sessionIconSizeLimit } from '../src/session-icon-api.ts';
+import { sessionIconSizeLimit, unusedSessionIconLimit } from '../src/session-icon-api.ts';
 import { startTestServer, type TestServer } from './harness.ts';
 
 const photo = Buffer.concat([
@@ -11,6 +11,32 @@ const photo = Buffer.concat([
   Buffer.from('the rest of a square photo'),
 ]);
 const photoHash = createHash('sha256').update(photo).digest('hex');
+
+function photoNumbered(n: number): Buffer {
+  return Buffer.concat([photo.subarray(0, 8), Buffer.from(`photo number ${String(n)}`)]);
+}
+
+function hashOf(image: Buffer): string {
+  return createHash('sha256').update(image).digest('hex');
+}
+
+function ageIcon(board: TestServer, image: Buffer, hours: number): void {
+  const at = new Date(Date.now() - hours * 60 * 60 * 1000);
+  utimesSync(join(board.home, 'session-icons', `${hashOf(image)}.png`), at, at);
+}
+
+function sessionWithIcon(board: TestServer, image: Buffer): void {
+  const sessionId = '77777777-7777-4777-8777-777777777777';
+  recordSession(board.seed, {
+    id: sessionId,
+    projectId: 1,
+    tmuxTarget: null,
+    tmuxSocket: null,
+    tmuxServerPid: null,
+    cardIdHint: null,
+  });
+  setSessionIcon(board.seed, sessionId, `image:${hashOf(image)}`);
+}
 
 function uploadIcon(board: TestServer, body: Buffer, contentType = 'image/png'): Promise<Response> {
   return fetch(`${board.url}/api/session-icons`, {
@@ -44,6 +70,39 @@ describe('POST /api/session-icons', () => {
     expect(again.status).toBe(201);
     expect(await again.json()).toEqual({ icon: `image:${photoHash}` });
     expect(readdirSync(join(board.home, 'session-icons'))).toEqual([`${photoHash}.png`]);
+  });
+
+  it('removes a photo no session uses once it is an hour old, when another photo arrives', async () => {
+    const board = await startTestServer();
+    await uploadIcon(board, photoNumbered(1));
+    ageIcon(board, photoNumbered(1), 2);
+    expect((await uploadIcon(board, photoNumbered(2))).status).toBe(201);
+    expect(readdirSync(join(board.home, 'session-icons'))).toEqual([
+      `${hashOf(photoNumbered(2))}.png`,
+    ]);
+  });
+
+  it('keeps an old photo that a session shows', async () => {
+    const board = await startTestServer();
+    await board.api('POST', '/api/projects', { path: '/work/app' });
+    await uploadIcon(board, photoNumbered(1));
+    sessionWithIcon(board, photoNumbered(1));
+    ageIcon(board, photoNumbered(1), 2);
+    await uploadIcon(board, photoNumbered(2));
+    expect(readdirSync(join(board.home, 'session-icons')).sort()).toEqual(
+      [`${hashOf(photoNumbered(1))}.png`, `${hashOf(photoNumbered(2))}.png`].sort(),
+    );
+  });
+
+  it(`refuses a new photo while ${String(unusedSessionIconLimit)} recent photos wait for a session`, async () => {
+    const board = await startTestServer();
+    for (let n = 0; n < unusedSessionIconLimit; n += 1) {
+      expect((await uploadIcon(board, photoNumbered(n))).status).toBe(201);
+    }
+    const refused = await uploadIcon(board, photoNumbered(unusedSessionIconLimit));
+    expect(refused.status).toBe(429);
+    expect(readdirSync(join(board.home, 'session-icons'))).toHaveLength(unusedSessionIconLimit);
+    expect((await uploadIcon(board, photoNumbered(0))).status).toBe(201);
   });
 
   it('refuses a body that is not a PNG and stores nothing', async () => {

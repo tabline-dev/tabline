@@ -171,6 +171,11 @@ export function pidRecordedByAnotherSession(
   return row !== undefined;
 }
 
+export function sessionIconsInUse(db: DatabaseSync): Set<string> {
+  const rows = db.prepare('SELECT DISTINCT icon FROM session WHERE icon IS NOT NULL').all();
+  return new Set(rows.map((row) => column.text(row, 'icon')));
+}
+
 export function setSessionIcon(db: DatabaseSync, sessionId: string, icon: string | null): Session {
   if (icon !== null && !isSessionIcon(icon)) throw new InvalidSessionIcon();
   const row = db
