@@ -323,6 +323,14 @@ export {
   updateSpace,
 } from './spaces.ts';
 export {
+  type AskedStepQuestion,
+  answerStepQuestions,
+  receiveStepQuestions,
+  recordStepQuestion,
+  stepAnswerLimit,
+  stepQuestionsOfCard,
+} from './step-questions.ts';
+export {
   type CardSessionFacts,
   cardSessionFactsOf,
   currentSessionOf,

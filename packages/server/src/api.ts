@@ -353,7 +353,7 @@ export const apiRoutes: readonly Route[] = [
   {
     method: 'POST',
     pattern: cardRoute(`/items/${id}/question`),
-    changesData: false,
+    changesData: true,
     access: ofCardWrite,
     handle: async ({ db, reach, env, processes, sends, params, body }) =>
       ok(

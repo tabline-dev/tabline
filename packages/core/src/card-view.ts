@@ -9,13 +9,21 @@ import { getProject } from './projects.ts';
 import { openQuestionOfCard, pastQuestionsOfCard } from './session-questions.ts';
 import { getSession, sessionsOfCard } from './sessions.ts';
 import { spaceMembershipSql } from './spaces.ts';
+import { stepQuestionsOfCard } from './step-questions.ts';
 import {
   type SeesSession,
   type StepFacts,
   seenSessionFactsOf,
   stepStatusOf,
 } from './step-status.ts';
-import type { CardSummary, CardView, DoneStep, NotePreview, OpenStep } from './types.ts';
+import type {
+  CardSummary,
+  CardView,
+  DoneStep,
+  NotePreview,
+  OpenStep,
+  PastQuestion,
+} from './types.ts';
 
 const summarySql = `
   SELECT card.*,
@@ -28,6 +36,12 @@ const summarySql = `
             ORDER BY session.started_at DESC, session.rowid DESC LIMIT 1) AS current_session_id
   FROM card JOIN project ON project.id = card.project_id`;
 
+function questionsOfBothSides(db: DatabaseSync, cardId: number): PastQuestion[] {
+  return [...stepQuestionsOfCard(db, cardId), ...pastQuestionsOfCard(db, cardId)].sort(
+    (first, second) => second.askedAt.localeCompare(first.askedAt),
+  );
+}
+
 export function getCardView(db: DatabaseSync, cardId: number): CardView {
   const card = getCard(db, cardId);
   const deviceNames = deviceNamesOnCard(db, cardId);
@@ -39,7 +53,7 @@ export function getCardView(db: DatabaseSync, cardId: number): CardView {
     notes: listNotes(db, cardId),
     sessions: sessionsOfCard(db, cardId),
     question: openQuestionOfCard(db, cardId),
-    pastQuestions: pastQuestionsOfCard(db, cardId),
+    pastQuestions: questionsOfBothSides(db, cardId),
     ...(Object.keys(deviceNames).length === 0 ? {} : { deviceNames }),
   };
 }

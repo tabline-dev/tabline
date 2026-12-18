@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  answerStepQuestions,
   attachmentsFolderOf,
   type CardSummary,
   cardExists,
@@ -23,6 +24,7 @@ import {
   pidSightedLaterByAnotherSession,
   projectRootOf,
   readTranscriptTitle,
+  receiveStepQuestions,
   recordCardContext,
   recordHandoff,
   recordIdlePrompt,
@@ -235,6 +237,7 @@ function stopTurn(input: HookInput, db: DatabaseSync, io: Io): void {
     recordStop(db, session.id, null);
     return;
   }
+  answerStepQuestions(db, session.id, reply);
   const shownReply = shorten(reply, lastMessageLimit);
   const reminder = session.state === 'paused' ? null : shareReminderFor(db, session.id, reply);
   if (reminder === null) {
@@ -630,6 +633,7 @@ function submitPrompt(input: HookInput, db: DatabaseSync, io: Io): void {
     return;
   }
   const session = setSessionState(db, sighted.id, 'working');
+  if (input.prompt !== null) receiveStepQuestions(db, session.id, input.prompt);
   const guidance = promptGuidanceOf(db, session.cardId, input.prompt);
   if (session.cardId === null || session.cardId === session.contextCardId) {
     if (guidance !== null) writeContext(io, 'UserPromptSubmit', guidance);

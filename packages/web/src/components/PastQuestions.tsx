@@ -1,4 +1,4 @@
-import type { PastQuestion } from '@tracker/core/types';
+import type { PastQuestion, QuestionAsker } from '@tracker/core/types';
 import { dateTime } from '../time.ts';
 import { LineIcon } from './LineIcon.tsx';
 import { linkedText } from './ReferenceText.tsx';
@@ -18,7 +18,7 @@ export function PastQuestionCount({
   readonly shown: boolean;
   readonly onShow: (shown: boolean) => void;
 }) {
-  const counted = `${countedQuestions(count)} from the session`;
+  const counted = countedQuestions(count);
   return (
     <button
       type="button"
@@ -38,26 +38,39 @@ export function PastQuestionCount({
   );
 }
 
+const askerCaptions: Readonly<Record<QuestionAsker, string>> = {
+  user: 'You asked',
+  session: 'Session asked',
+};
+
+const missingAnswers: Readonly<Record<QuestionAsker, string>> = {
+  user: "Waiting for the session's answer",
+  session: 'No answer recorded',
+};
+
 export function PastQuestionList({ questions }: { readonly questions: readonly PastQuestion[] }) {
-  const rows = questions.flatMap(({ id, askedAt, exchanges }) =>
+  const rows = questions.flatMap(({ id, askedBy, askedAt, exchanges }) =>
     exchanges.map((exchange) => ({
       ...exchange,
+      askedBy,
       askedAt,
-      key: `${String(id)} ${exchange.question}`,
+      key: `${askedBy} ${String(id)} ${exchange.question}`,
     })),
   );
   return (
     <ul className="past-questions">
-      {rows.map(({ key, question, answer, askedAt }) => (
+      {rows.map(({ key, question, answer, askedBy, askedAt }) => (
         <li key={key}>
           <details className="past-question" open={rows.length === 1}>
             <summary title={question}>{question}</summary>
             <div className={answer === null ? 'muted' : 'past-question-answer'}>
-              {answer === null ? 'No answer recorded' : (linkedText(answer, undefined) ?? answer)}
+              {answer === null
+                ? missingAnswers[askedBy]
+                : (linkedText(answer, undefined) ?? answer)}
             </div>
-            <time className="card-event-time" dateTime={askedAt}>
-              {dateTime(askedAt)}
-            </time>
+            <span className="card-event-time">
+              {askerCaptions[askedBy]}, <time dateTime={askedAt}>{dateTime(askedAt)}</time>
+            </span>
           </details>
         </li>
       ))}

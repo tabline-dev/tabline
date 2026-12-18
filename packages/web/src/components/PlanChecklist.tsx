@@ -664,7 +664,11 @@ export function PlanChecklist({
               {askedStepId === item.id && (
                 <StepQuestion
                   stepText={item.text}
-                  onAsk={(question) => onAsk(item.id, question)}
+                  onAsk={(question) =>
+                    onAsk(item.id, question).then(() => {
+                      setAnswersShownFor((shownFor) => new Set([...shownFor, item.id]));
+                    })
+                  }
                   onClose={() => {
                     setAskedStepId(null);
                   }}

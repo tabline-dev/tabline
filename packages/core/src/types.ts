@@ -482,9 +482,12 @@ export interface QuestionExchange {
   readonly answer: string | null;
 }
 
+export type QuestionAsker = 'user' | 'session';
+
 export interface PastQuestion {
   readonly id: number;
   readonly sessionId: string;
+  readonly askedBy: QuestionAsker;
   readonly itemId: number | null;
   readonly askedAt: string;
   readonly exchanges: readonly QuestionExchange[];

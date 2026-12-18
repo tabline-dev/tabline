@@ -1,4 +1,4 @@
-import { setPlanItemDone } from '@tracker/core';
+import { answerStepQuestions, getCardView, setPlanItemDone } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { boardWithSessionInTmux } from './session-in-tmux.ts';
@@ -32,6 +32,29 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
       question: 'Why?',
     });
     expect(response).toEqual({ status: 200, body: { queued: true } });
+  });
+
+  it('keeps the question under its step until the session answers it', async () => {
+    const { server, cardId, stepId } = await boardWithSessionInTmux();
+    await server.api('POST', questionPath(cardId, stepId('Patch')), { question: 'Why?' });
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    expect(asked).toMatchObject({
+      askedBy: 'user',
+      itemId: stepId('Patch'),
+      exchanges: [{ question: 'Why?', answer: null }],
+    });
+    answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Because.');
+    expect(getCardView(server.seed, cardId).pastQuestions[0]?.exchanges[0]?.answer).toBe(
+      'Because.',
+    );
+  });
+
+  it('does not take the reply to the turn in work as the answer of a queued question', async () => {
+    const { server, cardId, stepId } = await boardWithSessionInTmux({ state: 'working' });
+    await server.api('POST', questionPath(cardId, stepId('Patch')), { question: 'Why?' });
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Finished the other request.');
+    expect(getCardView(server.seed, cardId).pastQuestions[0]?.exchanges[0]?.answer).toBeNull();
   });
 
   it('sends nothing when the pane runs another program', async () => {

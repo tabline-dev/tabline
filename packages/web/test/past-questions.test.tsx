@@ -7,6 +7,7 @@ import { PastQuestionList } from '../src/components/PastQuestions.tsx';
 const asked: PastQuestion = {
   id: 1,
   sessionId: 's1',
+  askedBy: 'session',
   itemId: 10,
   askedAt: '2026-12-15T09:00:00.000Z',
   exchanges: [
@@ -40,5 +41,28 @@ describe('PastQuestionList', () => {
   it('says when no answer was recorded', () => {
     render(<PastQuestionList questions={[asked]} />);
     expect(rowOf('Which platforms?').textContent).toContain('No answer recorded');
+  });
+
+  it('says which side asked each question', () => {
+    const mine: PastQuestion = {
+      ...asked,
+      id: 2,
+      askedBy: 'user',
+      exchanges: [{ question: 'Why Redis?', answer: 'Faster.' }],
+    };
+    render(<PastQuestionList questions={[mine, asked]} />);
+    expect(rowOf('Why Redis?').textContent).toContain('You asked');
+    expect(rowOf('Which database?').textContent).toContain('Session asked');
+  });
+
+  it('says a question of yours still waits for the session to answer', () => {
+    const mine: PastQuestion = {
+      ...asked,
+      askedBy: 'user',
+      exchanges: [{ question: 'Why Redis?', answer: null }],
+    };
+    render(<PastQuestionList questions={[mine]} />);
+    expect(rowOf('Why Redis?').textContent).toContain("Waiting for the session's answer");
+    expect(rowOf('Why Redis?').textContent).not.toContain('No answer recorded');
   });
 });

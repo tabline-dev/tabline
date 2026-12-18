@@ -1,4 +1,10 @@
-import { listPlanItems, type PlanItem, PlanItemNotFound, recordCardEvent } from '@tracker/core';
+import {
+  listPlanItems,
+  type PlanItem,
+  PlanItemNotFound,
+  recordCardEvent,
+  recordStepQuestion,
+} from '@tracker/core';
 import { sendPastDraft } from './claude-prompt.ts';
 import { HttpError } from './http-json.ts';
 import {
@@ -42,11 +48,17 @@ async function pasteQuestion(
   }
   if (pane.kind === 'no-pane') refuseWithoutLiveSession();
   const listName = listNameForSession(sender.db, cardId, step);
-  await sendPastDraft(
-    pane.tmux,
-    pane.paneId,
-    stepQuestionMessage(cardId, step, question, listName),
-  );
+  const prompt = stepQuestionMessage(cardId, step, question, listName);
+  await sendPastDraft(pane.tmux, pane.paneId, prompt);
+  const queued = session.state === 'working';
+  recordStepQuestion(sender.db, {
+    cardId,
+    itemId,
+    sessionId: session.id,
+    question,
+    prompt,
+    received: !queued,
+  });
   recordCardEvent(sender.db, cardId, {
     by,
     action: 'asked',
@@ -55,7 +67,7 @@ async function pasteQuestion(
     place: String(step.position),
     list: listName,
   });
-  return { queued: session.state === 'working' };
+  return { queued };
 }
 
 export async function askAboutStep(

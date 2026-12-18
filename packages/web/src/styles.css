@@ -3752,6 +3752,8 @@ button.status-item:hover {
 }
 
 .past-question-answer {
+  max-height: 24em;
+  overflow-y: auto;
   font-weight: 600;
   white-space: pre-wrap;
 }

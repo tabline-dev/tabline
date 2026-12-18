@@ -475,6 +475,22 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE session_file ADD COLUMN share_reminded_at TEXT;
   `,
+  `
+  CREATE TABLE step_question (
+    id INTEGER PRIMARY KEY,
+    card_id INTEGER NOT NULL REFERENCES card (id) ON DELETE CASCADE,
+    plan_item_id INTEGER REFERENCES plan_item (id) ON DELETE SET NULL,
+    session_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    asked_at TEXT NOT NULL DEFAULT (${nowSql}),
+    received_at TEXT,
+    answer TEXT,
+    answered_at TEXT
+  );
+  CREATE INDEX step_question_by_card ON step_question (card_id, id);
+  CREATE INDEX step_question_by_session ON step_question (session_id) WHERE answer IS NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

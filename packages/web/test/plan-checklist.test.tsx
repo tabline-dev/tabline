@@ -123,6 +123,7 @@ describe('PlanChecklist', () => {
     const asked = {
       id: 1,
       sessionId: 's1',
+      askedBy: 'session' as const,
       itemId: 10,
       askedAt: '2026-12-15T09:00:00.000Z',
       exchanges: [
@@ -133,7 +134,7 @@ describe('PlanChecklist', () => {
     render(<PlanChecklist items={items} {...noHandlers} pastQuestions={[asked]} />);
     expect(screen.queryByText('SQLite')).toBeNull();
     const count = screen.getByRole('button', {
-      name: '2 questions from the session, step Reproduce',
+      name: '2 questions, step Reproduce',
     });
     await userEvent.click(count);
     expect(screen.getByText('SQLite')).toBeDefined();
@@ -580,6 +581,24 @@ describe('PlanChecklist', () => {
       await waitFor(() => {
         expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
       });
+    });
+
+    it('shows the question under the step as soon as the board has it, without a click on the count', async () => {
+      const view = render(<PlanChecklist items={items} {...noHandlers} sendable />);
+      await userEvent.click(askButton());
+      await userEvent.type(questionField(), 'Which file?{Enter}');
+      const mine = {
+        id: 1,
+        sessionId: 's1',
+        askedBy: 'user' as const,
+        itemId: 20,
+        askedAt: '2026-12-15T09:00:00.000Z',
+        exchanges: [{ question: 'Which file?', answer: null }],
+      };
+      view.rerender(
+        <PlanChecklist items={items} {...noHandlers} sendable pastQuestions={[mine]} />,
+      );
+      expect(screen.getByText("Waiting for the session's answer")).toBeDefined();
     });
 
     it('keeps the question when asking fails', async () => {

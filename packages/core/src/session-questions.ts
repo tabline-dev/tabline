@@ -210,6 +210,7 @@ function toPastQuestion(row: column.Row): PastQuestion {
   return {
     id,
     sessionId,
+    askedBy: 'session',
     itemId: column.nullableInteger(row, 'plan_item_id'),
     askedAt: createdAt,
     exchanges: questions.map(({ question }) => ({ question, answer: answers[question] ?? null })),
