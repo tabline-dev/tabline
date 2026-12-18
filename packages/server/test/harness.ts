@@ -71,6 +71,8 @@ const botApiOutOfReach: BotApi = {
   sendMessage: () => Promise.reject(new Error('Tests never reach the Bot API')),
   sendDocument: () => Promise.reject(new Error('Tests never reach the Bot API')),
   getUpdates: () => Promise.reject(new Error('Tests never reach the Bot API')),
+  getPrivateChatCommands: () => Promise.reject(new Error('Tests never reach the Bot API')),
+  setPrivateChatCommands: () => Promise.reject(new Error('Tests never reach the Bot API')),
 };
 
 const noDesktop: DesktopFiles = {

@@ -1,3 +1,4 @@
+import type { BotMenuCommand } from '@tracker/core';
 import type { BotApi, BotUpdate } from '../../src/telegram/bot-api.ts';
 
 export interface SentMessage {
@@ -10,6 +11,8 @@ export interface FakeBotApi extends BotApi {
   readonly events: string[];
   readonly sent: SentMessage[];
   readonly pollWaits: number[];
+  readonly menus: Map<string, readonly BotMenuCommand[]>;
+  readonly menuFailures: Map<string, Error>;
   readonly queueUpdate: (token: string, text: string) => void;
   readonly waitingUpdates: (token: string) => readonly BotUpdate[];
   sendFailure: Error | null;
@@ -32,6 +35,8 @@ export function fakeBotApi(): FakeBotApi {
     events: [],
     sent: [],
     pollWaits: [],
+    menus: new Map(),
+    menuFailures: new Map(),
     sendFailure: null,
     updatesFailure: null,
     beforeUpdates: null,
@@ -45,6 +50,17 @@ export function fakeBotApi(): FakeBotApi {
       fake.events.push(`sendMessage ${chatId}`);
       if (fake.sendFailure !== null) return Promise.reject(fake.sendFailure);
       fake.sent.push({ token, chatId, text });
+      return Promise.resolve();
+    },
+    getPrivateChatCommands: (token) => {
+      fake.events.push('getMyCommands');
+      const failure = fake.menuFailures.get(token);
+      if (failure !== undefined) return Promise.reject(failure);
+      return Promise.resolve(fake.menus.get(token) ?? []);
+    },
+    setPrivateChatCommands: (token, commands) => {
+      fake.events.push('setMyCommands');
+      fake.menus.set(token, commands);
       return Promise.resolve();
     },
     sendDocument: () => Promise.reject(new Error('Tests send no documents')),

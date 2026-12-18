@@ -111,6 +111,7 @@ import { readTelegramAccount } from './telegram/account-file.ts';
 import { type BotApi, botApiOf } from './telegram/bot-api.ts';
 import { createBotChatOpener } from './telegram/bot-chat.ts';
 import { type BotGreeter, createBotGreeter } from './telegram/bot-greeting.ts';
+import { type BotMenuKeeper, createBotMenuKeeper } from './telegram/bot-menu.ts';
 import { type BotPool, type BotPoolWaits, createBotPool } from './telegram/bot-pool.ts';
 import { telegramPrerequisites } from './telegram/prerequisites.ts';
 import {
@@ -202,6 +203,7 @@ interface Setup {
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
   readonly greetings: BotGreeter;
+  readonly botMenus: BotMenuKeeper;
   readonly profileUpdater: ProfileUpdater;
   readonly remote: RemoteAccess;
   readonly devices: DeviceAccess;
@@ -347,6 +349,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       logFailure(options.home, error);
     },
   });
+  const botMenus = createBotMenuKeeper({
+    db,
+    botApi,
+    logFailure: (error) => {
+      logFailure(options.home, error);
+    },
+  });
   void telegram.checkStoredSession().then(() => {
     bots.keepSpare();
     updater.recheckAll();
@@ -418,6 +427,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     telegram,
     bots,
     greetings,
+    botMenus,
     profileUpdater: updater,
     remote,
     devices,
@@ -457,6 +467,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       changes.stop();
       terminals.stop();
       updater.close();
+      botMenus.close();
       release.stop();
       await bots.close();
       await telegram.close();
@@ -666,6 +677,7 @@ async function dispatch(
     telegram: setup.telegram,
     bots: setup.bots,
     greetings: setup.greetings,
+    botMenus: setup.botMenus,
     profileUpdater: setup.profileUpdater,
     rawBody,
     request,

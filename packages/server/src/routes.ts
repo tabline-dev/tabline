@@ -18,6 +18,7 @@ import type { RemoteAccess } from './remote-access.ts';
 import type { DeviceLaunches } from './session-allowance.ts';
 import type { SignInLinks } from './sign-in-links.ts';
 import type { BotGreeter } from './telegram/bot-greeting.ts';
+import type { BotMenuKeeper } from './telegram/bot-menu.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
 import type { ProfileUpdater } from './telegram/profile-updater.ts';
 import type { TelegramAccount } from './telegram/telegram-account.ts';
@@ -47,6 +48,7 @@ export interface RouteContext {
   readonly telegram: TelegramAccount;
   readonly bots: BotPool;
   readonly greetings: BotGreeter;
+  readonly botMenus: BotMenuKeeper;
   readonly profileUpdater: ProfileUpdater;
   readonly rawBody: Buffer | null;
   readonly request: IncomingMessage;

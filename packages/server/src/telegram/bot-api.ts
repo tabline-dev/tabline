@@ -1,6 +1,6 @@
 import { openAsBlob } from 'node:fs';
 import { basename } from 'node:path';
-import type { ProxySetting } from '@tracker/core';
+import type { BotMenuCommand, ProxySetting } from '@tracker/core';
 import { fetchThroughProxy, type Poster, ProxyRefusedTunnel } from './proxied-fetch.ts';
 import {
   proxyRefusedCredentialsMessage,
@@ -28,7 +28,14 @@ export interface BotApi {
     offset: number | null,
     waitSeconds: number,
   ) => Promise<readonly BotUpdate[]>;
+  readonly getPrivateChatCommands: (token: string) => Promise<readonly BotMenuCommand[]>;
+  readonly setPrivateChatCommands: (
+    token: string,
+    commands: readonly BotMenuCommand[],
+  ) => Promise<void>;
 }
+
+const privateChats = JSON.stringify({ type: 'all_private_chats' });
 
 export interface BotUpdate {
   readonly updateId: number;
@@ -83,6 +90,17 @@ export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null
       form.append('timeout', String(waitSeconds));
       return updatesIn(await call(token, 'getUpdates', form));
     },
+    getPrivateChatCommands: async (token) => {
+      const form = new FormData();
+      form.append('scope', privateChats);
+      return commandsIn(await call(token, 'getMyCommands', form));
+    },
+    setPrivateChatCommands: async (token, commands) => {
+      const form = new FormData();
+      form.append('scope', privateChats);
+      form.append('commands', JSON.stringify(commands));
+      await call(token, 'setMyCommands', form);
+    },
   };
 }
 
@@ -118,6 +136,18 @@ function updatesIn(result: unknown): BotUpdate[] {
     const updateId = update.update_id;
     if (typeof updateId !== 'number') return [];
     return [{ updateId, text: messageTextOf(update) }];
+  });
+}
+
+function commandsIn(result: unknown): BotMenuCommand[] {
+  if (!Array.isArray(result)) return [];
+  return result.flatMap((entry: unknown) => {
+    if (typeof entry !== 'object' || entry === null) return [];
+    if (!('command' in entry) || !('description' in entry)) return [];
+    const { command, description } = entry;
+    return typeof command === 'string' && typeof description === 'string'
+      ? [{ command, description }]
+      : [];
   });
 }
 

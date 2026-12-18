@@ -2,18 +2,23 @@ import { chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addTelegramBot,
+  bindTelegramBot,
   countTelegramBots,
   databasePath,
+  ensureProject,
   openDatabase,
+  recordSession,
   saveTelegramBotProfile,
   telegramBotProfile,
 } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { writeTelegramAccount } from '../../src/telegram/account-file.ts';
+import { telegramPluginCommands } from '../../src/telegram/bot-menu.ts';
 import { avatarPath } from '../../src/telegram/bot-profile.ts';
 import { startTestServer, type TestServer, tempHome } from '../harness.ts';
 import { tempFolder } from '../temp-folder.ts';
 import { waitFor } from '../tmux-harness.ts';
+import { fakeBotApi } from './fake-bot-api.ts';
 import { type FakeBotFather, fakeBotFather } from './fake-bot-father.ts';
 import { fakeTelegram } from './fake-telegram.ts';
 
@@ -104,6 +109,33 @@ describe('the bot profile API', () => {
     const bot = [...botFather.bots.values()][0];
     expect(bot?.description).toBe('Works on your code.');
     expect(bot?.commands).toEqual(profileBody.commands);
+  });
+
+  it('puts the saved commands into the private chat menu of a session bot, next to those the Telegram plugin keeps and in place of its own of the same name', async () => {
+    const botApi = fakeBotApi();
+    const server = await startTestServer({ home: tempHome(), botApi });
+    const bot = addTelegramBot(server.seed, {
+      telegramBotId: '7000000009',
+      username: 'trk_00000009_bot',
+      token: `7000000009:${'A'.repeat(35)}`,
+    });
+    const sessionId = '0a1b2c3d-0000-4000-8000-000000000009';
+    recordSession(server.seed, {
+      id: sessionId,
+      projectId: ensureProject(server.seed, '/work/app').id,
+      tmuxTarget: 'trk-9',
+      tmuxSocket: '/tmp/trk-test.sock',
+      tmuxServerPid: null,
+      cardIdHint: null,
+    });
+    bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
+    botApi.menus.set(bot.token, telegramPluginCommands);
+    expect((await server.api('PUT', '/api/telegram/profile', profileBody)).status).toBe(200);
+    const wanted = [
+      ...profileBody.commands,
+      ...telegramPluginCommands.filter((entry) => entry.command !== 'status'),
+    ];
+    await waitFor(() => JSON.stringify(botApi.menus.get(bot.token)) === JSON.stringify(wanted));
   });
 
   it('refuses a profile with problems and says which fields', async () => {

@@ -39,6 +39,7 @@ export const botProfileRoutes: readonly Route[] = [
       }
       saveTelegramBotProfile(context.db, { ...telegramBotProfile(context.db), ...fields });
       context.profileUpdater.recheckAll();
+      void context.botMenus.check();
       return profileAndQueue(context);
     },
   },
