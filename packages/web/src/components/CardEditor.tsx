@@ -66,6 +66,7 @@ import { SessionHistory } from './SessionHistory.tsx';
 import { SessionIcon } from './SessionIcon.tsx';
 import { SessionQuestionForm } from './SessionQuestionForm.tsx';
 import { SessionSwitchButton } from './SessionSwitchButton.tsx';
+import { StepSearchButton, StepSearchField } from './StepSearch.tsx';
 import type { SubstepActions } from './SubstepList.tsx';
 import { TerminalPane } from './TerminalPane.tsx';
 import { UndoToast } from './UndoToast.tsx';
@@ -270,6 +271,21 @@ export function CardEditor({
   const panes = useRef<CardPanesHandle>(null);
   const [followed, setFollowed] = useState<FollowedReference | null>(null);
   const [chosenListId, setChosenListId] = useState<number | AllLists | null>(null);
+  const [stepQuery, setStepQuery] = useState<string | null>(null);
+  const stepSearchButton = useRef<HTMLButtonElement>(null);
+  const openStepSearchOnFind = useCallback((pane: HTMLDivElement | null) => {
+    if (pane === null) return;
+    const openOnFind = (event: globalThis.KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() !== 'f') return;
+      event.preventDefault();
+      setStepQuery((query) => query ?? '');
+    };
+    pane.addEventListener('keydown', openOnFind);
+    return () => {
+      pane.removeEventListener('keydown', openOnFind);
+    };
+  }, []);
   const followCount = useRef(0);
   const [deletion, setDeletion] = useState<Deletion | null>(null);
   const [sendStatus, setSendStatus] = useState<{
@@ -476,6 +492,11 @@ export function CardEditor({
       setFollowed({ reference, key: followCount.current, listId });
     },
   };
+  const closeStepSearch = () => {
+    setStepQuery(null);
+    stepSearchButton.current?.focus();
+  };
+  const searchingSteps = stepQuery !== null && stepQuery.trim() !== '';
   const askedStep = items
     .filter((item) => item.startedAt !== null && !item.done && item.pausedAt === null)
     .toSorted((one, other) => (other.startedAt ?? '').localeCompare(one.startedAt ?? ''))[0];
@@ -725,6 +746,14 @@ export function CardEditor({
           planTools={
             <>
               {planListMenu}
+              <StepSearchButton
+                ref={stepSearchButton}
+                open={stepQuery !== null}
+                onOpen={() => {
+                  if (stepQuery === null) setStepQuery('');
+                  else closeStepSearch();
+                }}
+              />
               <StepOrderToggle />
               <RefreshStepsButton
                 refreshable={sendable}
@@ -746,13 +775,30 @@ export function CardEditor({
             </>
           }
           cardPane={
-            <div className="card-pane">
+            <div className="card-pane" ref={openStepSearchOnFind}>
               {error !== null && (
                 <p role="alert" className="error">
                   {error}
                 </p>
               )}
-              {showsAllLists && workingList !== undefined ? (
+              {stepQuery !== null && (
+                <StepSearchField
+                  lists={lists}
+                  items={items}
+                  query={stepQuery}
+                  onQueryChange={setStepQuery}
+                  onClose={closeStepSearch}
+                  onChoose={(result) => {
+                    closeStepSearch();
+                    links.follow({
+                      kind: 'step',
+                      number: result.step.position,
+                      list: result.list.name,
+                    });
+                  }}
+                />
+              )}
+              {searchingSteps ? null : showsAllLists && workingList !== undefined ? (
                 <>
                   <ComposeField
                     ref={newStepField}

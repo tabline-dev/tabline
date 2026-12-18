@@ -1837,3 +1837,149 @@ describe('CardEditor plan lists', () => {
     );
   });
 });
+
+describe('CardEditor step search', () => {
+  const searchedStep = (
+    id: number,
+    listId: number,
+    position: number,
+    text: string,
+    done = false,
+    substeps: unknown[] = [],
+  ) => ({
+    id,
+    cardId: 1,
+    listId,
+    position,
+    text,
+    done,
+    doneAt: null,
+    doneBy: null,
+    startedAt: null,
+    pausedAt: null,
+    addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
+    substeps,
+    attachments: [],
+  });
+  const searchedSubstep = (id: number, position: number, text: string) => ({
+    id,
+    stepId: 11,
+    position,
+    text,
+    done: false,
+    doneAt: null,
+    doneBy: null,
+    addedBy: 'user',
+    editedAt: null,
+    editedBy: null,
+    attachments: [],
+  });
+  const searchedCard = {
+    lists: [
+      { id: 1, cardId: 1, name: 'Main', position: 1, working: true },
+      { id: 2, cardId: 1, name: 'Bugs', position: 2, working: false },
+    ],
+    items: [
+      searchedStep(10, 1, 1, 'Reproduce the crash', true),
+      searchedStep(11, 1, 2, 'Patch', false, [searchedSubstep(30, 1, 'Crash test')]),
+      searchedStep(20, 2, 1, 'Plain bug'),
+      searchedStep(21, 2, 2, 'Crash on save'),
+    ],
+  };
+
+  beforeEach(() => {
+    for (const mock of Object.values(client)) mock.mockReset();
+    client.listSessionCopies.mockResolvedValue({ copies: [] });
+    client.getSessionProcess.mockResolvedValue({ state: 'running' });
+    client.listCardFiles.mockResolvedValue([]);
+    localStorage.clear();
+  });
+
+  const planPane = () => {
+    const pane = document.querySelector<HTMLElement>('section.pane-card');
+    if (pane === null) throw new Error('no plan pane');
+    return pane;
+  };
+  const shownStepIds = () =>
+    [...planPane().querySelectorAll('[data-step-id]')].map((row) =>
+      row.getAttribute('data-step-id'),
+    );
+  const searchButton = () => screen.getByRole('button', { name: 'Search steps' });
+  const searchField = () => screen.getByRole('searchbox', { name: 'Search steps' });
+  const results = () => within(screen.getByRole('list', { name: 'Found steps' }));
+  const openSearch = async () => {
+    renderEditor(searchedCard);
+    await heading();
+    await userEvent.click(searchButton());
+  };
+
+  it('opens a search field from the plan header and keeps the list shown until something is typed', async () => {
+    await openSearch();
+    expect(document.activeElement).toBe(searchField());
+    expect(shownStepIds()).toEqual(['10', '11']);
+  });
+
+  it('finds steps and sub-steps of every list, naming the list and marking the match', async () => {
+    await openSearch();
+    await userEvent.type(searchField(), 'crash');
+    const rows = results().getAllByRole('button');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Main1Reproduce the crash',
+      'Main2.1Crash test',
+      'Bugs2Crash on save',
+    ]);
+    expect(rows[0]?.querySelector('mark')?.textContent).toBe('crash');
+    expect(rows[0]?.closest('li')?.classList.contains('step-search-done')).toBe(true);
+    expect(rows[2]?.closest('li')?.classList.contains('step-search-done')).toBe(false);
+    expect(shownStepIds()).toEqual([]);
+  });
+
+  it('says when no step matches', async () => {
+    await openSearch();
+    await userEvent.type(searchField(), 'nothing like this');
+    expect(within(planPane()).getByText('No steps match')).toBeTruthy();
+  });
+
+  it('closes on Escape and gives focus back to the search button', async () => {
+    await openSearch();
+    await userEvent.type(searchField(), 'crash{Escape}');
+    expect(screen.queryByRole('searchbox', { name: 'Search steps' })).toBeNull();
+    expect(document.activeElement).toBe(searchButton());
+    expect(shownStepIds()).toEqual(['10', '11']);
+  });
+
+  it('opens with Ctrl+F while focus is in the plan pane', async () => {
+    renderEditor(searchedCard);
+    await heading();
+    screen.getByRole('button', { name: 'More actions for step Patch' }).focus();
+    await userEvent.keyboard('{Control>}f{/Control}');
+    expect(document.activeElement).toBe(searchField());
+  });
+
+  it('shows the list of a chosen result and highlights its step', async () => {
+    await openSearch();
+    await userEvent.type(searchField(), 'save');
+    await userEvent.click(
+      results().getByRole('button', { name: 'Step 2 of list Bugs: Crash on save' }),
+    );
+    expect(screen.queryByRole('searchbox', { name: 'Search steps' })).toBeNull();
+    expect(shownStepIds()).toEqual(['20', '21']);
+    expect(
+      planPane().querySelector('[data-step-id="21"]')?.querySelector('.reference-flash'),
+    ).not.toBeNull();
+  });
+
+  it('moves through results with the arrow keys and follows one with Enter', async () => {
+    await openSearch();
+    await userEvent.type(searchField(), 'crash{ArrowDown}{ArrowDown}{ArrowDown}');
+    expect(document.activeElement?.textContent).toBe('Bugs2Crash on save');
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}{ArrowUp}');
+    expect(document.activeElement).toBe(searchField());
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}{Enter}');
+    expect(
+      planPane().querySelector('[data-step-id="21"]')?.querySelector('.reference-flash'),
+    ).not.toBeNull();
+  });
+});

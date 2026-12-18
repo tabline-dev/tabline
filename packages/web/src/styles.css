@@ -9469,3 +9469,113 @@ button.compose-send-outline:focus-visible {
 .selected-steps-actions .delete-button:focus-visible {
   color: var(--danger);
 }
+
+.step-search {
+  margin: 0 0 12px;
+}
+
+.step-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.step-search-bar:focus-within {
+  border-color: var(--accent);
+}
+
+.step-search-field {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  outline: none;
+}
+
+.step-search-field::-webkit-search-cancel-button {
+  display: none;
+}
+
+.step-search-empty {
+  margin: 8px 0 0;
+}
+
+.step-search-results {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step-search-row + .step-search-row {
+  border-top: 1px solid var(--line);
+}
+
+.step-search-result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 8px;
+  width: 100%;
+  padding: 6px 4px;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.step-search-result:hover {
+  background: var(--row-hover);
+}
+
+.step-search-result:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.step-search-list {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.step-search-number {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-search-text {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.step-search-done .step-search-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.step-search-result mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: inherit;
+}
+
+@media (pointer: coarse) {
+  .step-search-field {
+    min-height: 44px;
+  }
+
+  .step-search-result {
+    padding: 10px 4px;
+  }
+}
