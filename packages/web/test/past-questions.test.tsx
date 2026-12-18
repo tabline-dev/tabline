@@ -66,6 +66,17 @@ describe('PastQuestionList', () => {
     expect(rowOf('Why Redis?').textContent).not.toContain('No answer recorded');
   });
 
+  it('says a question of yours got no answer when the turn that took it ended first', () => {
+    const mine: PastQuestion = {
+      ...asked,
+      askedBy: 'user',
+      exchanges: [{ question: 'Why Redis?', answer: null, abandoned: true }],
+    };
+    render(<PastQuestionList questions={[mine]} />);
+    expect(rowOf('Why Redis?').textContent).toContain('No answer: the turn ended first');
+    expect(rowOf('Why Redis?').textContent).not.toContain("Waiting for the session's answer");
+  });
+
   it('shows a thread of yours as one conversation, oldest first', () => {
     const thread: PastQuestion = {
       ...asked,

@@ -495,6 +495,7 @@ export interface SessionQuestion {
 export interface QuestionExchange {
   readonly question: string;
   readonly answer: string | null;
+  readonly abandoned?: true;
 }
 
 export type QuestionAsker = 'user' | 'session';

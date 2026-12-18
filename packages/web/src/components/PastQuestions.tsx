@@ -95,17 +95,21 @@ function Message({ who, children }: { readonly who: string; readonly children: R
   );
 }
 
+const abandonedAnswer = 'No answer: the turn ended first';
+
 function AnswerOf({
-  answer,
+  exchange: { answer, abandoned },
   askedBy,
 }: {
-  readonly answer: string | null;
+  readonly exchange: QuestionExchange;
   readonly askedBy: QuestionAsker;
 }) {
   return (
     <Message who={answerers[askedBy]}>
       {answer === null ? (
-        <div className="muted">{missingAnswers[askedBy]}</div>
+        <div className="muted">
+          {abandoned === true ? abandonedAnswer : missingAnswers[askedBy]}
+        </div>
       ) : (
         <div className="past-question-answer">{linkedText(answer, undefined) ?? answer}</div>
       )}
@@ -139,13 +143,13 @@ export function PastQuestionList({
                 </span>
               </summary>
               <ol className="past-question-messages">
-                <AnswerOf answer={first.answer} askedBy={askedBy} />
+                <AnswerOf exchange={first} askedBy={askedBy} />
                 {replies.map((reply, index) => (
                   <Fragment key={String(index)}>
                     <Message who={askers[askedBy]}>
                       <div className="past-question-reply">{reply.question}</div>
                     </Message>
-                    <AnswerOf answer={reply.answer} askedBy={askedBy} />
+                    <AnswerOf exchange={reply} askedBy={askedBy} />
                   </Fragment>
                 ))}
               </ol>

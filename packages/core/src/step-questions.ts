@@ -11,15 +11,14 @@ export interface AskedStepQuestion {
   readonly sessionId: string;
   readonly question: string;
   readonly prompt: string;
-  readonly received: boolean;
   readonly threadId?: number;
 }
 
 export function recordStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): number {
   const row = db
     .prepare(
-      `INSERT INTO step_question (card_id, plan_item_id, session_id, question, prompt, received_at, thread_id)
-       VALUES (?, ?, ?, ?, ?, CASE WHEN ? THEN ${nowSql} END, ?) RETURNING id`,
+      `INSERT INTO step_question (card_id, plan_item_id, session_id, question, prompt, thread_id)
+       VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
     )
     .get(
       asked.cardId,
@@ -27,13 +26,16 @@ export function recordStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): 
       asked.sessionId,
       asked.question,
       asked.prompt,
-      asked.received ? 1 : 0,
       asked.threadId ?? null,
     );
   return column.integer(
     column.requireRow(row, () => new Error('The step question was not stored')),
     'id',
   );
+}
+
+export function forgetStepQuestion(db: DatabaseSync, id: number): void {
+  db.prepare('DELETE FROM step_question WHERE id = ?').run(id);
 }
 
 export function receiveStepQuestions(db: DatabaseSync, sessionId: string, prompt: string): boolean {
@@ -50,14 +52,30 @@ export function answerStepQuestions(db: DatabaseSync, sessionId: string, reply: 
   const answered = db
     .prepare(
       `UPDATE step_question SET answer = ?, answered_at = ${nowSql}
-       WHERE session_id = ? AND answer IS NULL AND received_at IS NOT NULL`,
+       WHERE session_id = ? AND answered_at IS NULL AND received_at IS NOT NULL`,
     )
     .run(reply.slice(0, stepAnswerLimit), sessionId);
   return answered.changes > 0;
 }
 
+export function abandonStepQuestions(db: DatabaseSync, sessionId: string): boolean {
+  const abandoned = db
+    .prepare(
+      `UPDATE step_question SET answered_at = ${nowSql}
+       WHERE session_id = ? AND answered_at IS NULL AND received_at IS NOT NULL`,
+    )
+    .run(sessionId);
+  return abandoned.changes > 0;
+}
+
 function exchangeOf(row: column.Row): QuestionExchange {
-  return { question: column.text(row, 'question'), answer: column.nullableText(row, 'answer') };
+  const answer = column.nullableText(row, 'answer');
+  const abandoned = answer === null && column.nullableText(row, 'answered_at') !== null;
+  return {
+    question: column.text(row, 'question'),
+    answer,
+    ...(abandoned ? { abandoned: true } : {}),
+  };
 }
 
 function threadsOf(rows: readonly column.Row[]): PastQuestion[] {

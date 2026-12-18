@@ -1,4 +1,9 @@
-import { getCardView, recordStepQuestion, stepAnswerLimit } from '@tracker/core';
+import {
+  getCardView,
+  receiveStepQuestions,
+  recordStepQuestion,
+  stepAnswerLimit,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { createCardIn, inDatabase, sendHook, startSessionOnCardIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
@@ -19,8 +24,8 @@ function askedAboutPatch(received: boolean): Sandbox {
       sessionId: 's1',
       question: 'Why?',
       prompt,
-      received,
     });
+    if (received) receiveStepQuestions(db, 's1', prompt);
   });
   return sandbox;
 }
@@ -53,6 +58,20 @@ describe('the answer to a question about a step', () => {
   it('is not taken from a stop that only ends a held turn', () => {
     const sandbox = askedAboutPatch(true);
     stopSaying(sandbox, 'Shared.', true);
+    expect(answerIn(sandbox)).toBeNull();
+  });
+
+  it('is not taken from a later turn when the turn that took the question was interrupted', () => {
+    const sandbox = askedAboutPatch(true);
+    expect(sendHook(sandbox, 'interrupt', 'interrupt', 's1').status).toBe(0);
+    stopSaying(sandbox, 'The tests pass.');
+    expect(answerIn(sandbox)).toBeNull();
+  });
+
+  it('is not taken from a resumed session when the session ended before answering', () => {
+    const sandbox = askedAboutPatch(true);
+    expect(sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1').status).toBe(0);
+    stopSaying(sandbox, 'Resumed and ran the tests.');
     expect(answerIn(sandbox)).toBeNull();
   });
 

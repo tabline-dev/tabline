@@ -328,7 +328,9 @@ export {
 } from './spaces.ts';
 export {
   type AskedStepQuestion,
+  abandonStepQuestions,
   answerStepQuestions,
+  forgetStepQuestion,
   receiveStepQuestions,
   recordStepQuestion,
   stepAnswerLimit,

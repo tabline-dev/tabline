@@ -5,7 +5,9 @@ import { ensureProject } from '../src/projects.ts';
 import { openSessionQuestion, settleQuestionOfToolUse } from '../src/session-questions.ts';
 import { attachSessionToCard, recordSession } from '../src/sessions.ts';
 import {
+  abandonStepQuestions,
   answerStepQuestions,
+  forgetStepQuestion,
   receiveStepQuestions,
   recordStepQuestion,
   stepAnswerLimit,
@@ -51,14 +53,16 @@ function askAbout(
   question: string,
   received = true,
 ): number {
-  return recordStepQuestion(setup.db, {
+  const prompt = `Question about step ${String(position)}: ${question}`;
+  const id = recordStepQuestion(setup.db, {
     cardId: setup.cardId,
     itemId: setup.stepId(position),
     sessionId,
     question,
-    prompt: `Question about step ${String(position)}: ${question}`,
-    received,
+    prompt,
   });
+  if (received) receiveStepQuestions(setup.db, sessionId, prompt);
+  return id;
 }
 
 describe('the questions the user asks about a step', () => {
@@ -111,6 +115,43 @@ describe('the questions the user asks about a step', () => {
     );
   });
 
+  it('takes no reply as the answer before the prompt carrying the question is submitted', () => {
+    const setup = sessionOnCard();
+    askAbout(setup, 1, 'Which one is faster?', false);
+    askAbout(setup, 2, 'Why Redis?');
+    answerStepQuestions(setup.db, sessionId, 'Redis is faster.');
+    expect(
+      stepQuestionsOfCard(setup.db, setup.cardId).map((asked) => asked.exchanges[0]?.answer),
+    ).toEqual(['Redis is faster.', null]);
+  });
+
+  it('closes a taken question without an answer when its turn ends unanswered, so a later reply is not its answer', () => {
+    const setup = sessionOnCard();
+    askAbout(setup, 2, 'Why Redis?');
+    expect(abandonStepQuestions(setup.db, sessionId)).toBe(true);
+    answerStepQuestions(setup.db, sessionId, 'The tests pass.');
+    expect(stepQuestionsOfCard(setup.db, setup.cardId)[0]?.exchanges).toEqual([
+      { question: 'Why Redis?', answer: null, abandoned: true },
+    ]);
+  });
+
+  it('leaves a question that waits in the queue open when the turn in work ends unanswered', () => {
+    const setup = sessionOnCard();
+    askAbout(setup, 2, 'Why Redis?', false);
+    expect(abandonStepQuestions(setup.db, sessionId)).toBe(false);
+    receiveStepQuestions(setup.db, sessionId, 'Question about step 2: Why Redis?');
+    answerStepQuestions(setup.db, sessionId, 'Redis is faster.');
+    expect(stepQuestionsOfCard(setup.db, setup.cardId)[0]?.exchanges[0]?.answer).toBe(
+      'Redis is faster.',
+    );
+  });
+
+  it('forgets a question that never reached the session', () => {
+    const setup = sessionOnCard();
+    forgetStepQuestion(setup.db, askAbout(setup, 2, 'Why Redis?', false));
+    expect(stepQuestionsOfCard(setup.db, setup.cardId)).toEqual([]);
+  });
+
   it('leaves the questions of another session unanswered', () => {
     const setup = sessionOnCard();
     askAbout(setup, 2, 'Why Redis?');
@@ -158,9 +199,9 @@ describe('the questions the user asks about a step', () => {
       sessionId,
       question: 'Faster than what?',
       prompt: 'Follow-up: Faster than what?',
-      received: true,
       threadId: first,
     });
+    receiveStepQuestions(setup.db, sessionId, 'Follow-up: Faster than what?');
     answerStepQuestions(setup.db, sessionId, 'Than Memcached.');
     expect(stepQuestionsOfCard(setup.db, setup.cardId)).toMatchObject([
       {

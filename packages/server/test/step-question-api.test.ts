@@ -1,10 +1,19 @@
-import { answerStepQuestions, getCardView, setPlanItemDone } from '@tracker/core';
+import {
+  answerStepQuestions,
+  getCardView,
+  receiveStepQuestions,
+  setPlanItemDone,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { tmuxAvailable } from '../src/tmux.ts';
 import { boardWithSessionInTmux } from './session-in-tmux.ts';
 import { waitFor } from './tmux-harness.ts';
 
 const settleMs = 200;
+
+function whyPrompt(cardId: number): string {
+  return `Question about step 2 "Patch" on card #${String(cardId)}: Why. Answer it; do not start work on the step.`;
+}
 
 function questionPath(cardId: number, itemId: number): string {
   return `/api/cards/${String(cardId)}/items/${String(itemId)}/question`;
@@ -43,10 +52,19 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
       itemId: stepId('Patch'),
       exchanges: [{ question: 'Why?', answer: null }],
     });
+    receiveStepQuestions(server.seed, asked?.sessionId ?? '', whyPrompt(cardId));
     answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Because.');
     expect(getCardView(server.seed, cardId).pastQuestions[0]?.exchanges[0]?.answer).toBe(
       'Because.',
     );
+  });
+
+  it('does not take a reply as the answer before the session submits the pasted question', async () => {
+    const { server, cardId, stepId } = await boardWithSessionInTmux();
+    await server.api('POST', questionPath(cardId, stepId('Patch')), { question: 'Why?' });
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Answer to an earlier question.');
+    expect(getCardView(server.seed, cardId).pastQuestions[0]?.exchanges[0]?.answer).toBeNull();
   });
 
   it('does not take the reply to the turn in work as the answer of a queued question', async () => {
@@ -89,6 +107,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
     const { server, cardId, recorder, stepId, pasted } = await boardWithSessionInTmux();
     await server.api('POST', questionPath(cardId, stepId('Patch')), { question: 'Why?' });
     const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    receiveStepQuestions(server.seed, asked?.sessionId ?? '', whyPrompt(cardId));
     answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Because\nthe redirect loops.');
     const response = await server.api('POST', questionPath(cardId, stepId('Patch')), {
       question: 'Where does it loop?',

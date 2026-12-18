@@ -1,4 +1,5 @@
 import {
+  forgetStepQuestion,
   listPlanItems,
   type PlanItem,
   PlanItemNotFound,
@@ -74,17 +75,21 @@ async function pasteQuestion(
     thread === null
       ? stepQuestionMessage(cardId, step, question, listName)
       : stepFollowUpMessage(cardId, step, thread.earlier, question, listName);
-  await sendPastDraft(pane.tmux, pane.paneId, prompt);
-  const queued = session.state === 'working';
-  recordStepQuestion(sender.db, {
+  const askedId = recordStepQuestion(sender.db, {
     cardId,
     itemId,
     sessionId: session.id,
     question,
     prompt,
-    received: !queued,
     ...(thread === null ? {} : { threadId: thread.id }),
   });
+  try {
+    await sendPastDraft(pane.tmux, pane.paneId, prompt);
+  } catch (error) {
+    forgetStepQuestion(sender.db, askedId);
+    throw error;
+  }
+  const queued = session.state === 'working';
   recordCardEvent(sender.db, cardId, {
     by,
     action: 'asked',

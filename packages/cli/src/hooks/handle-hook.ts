@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import {
+  abandonStepQuestions,
   answerStepQuestions,
   attachmentsFolderOf,
   type CardSummary,
@@ -218,10 +219,13 @@ export async function handleHook(
       stopTurn(input, db, io);
       recordRunningAgents(db, input.sessionId, input.runningAgents ?? 0);
       return;
-    case 'interrupt':
+    case 'interrupt': {
       settleQuestionsOfSession(db, input.sessionId);
-      setSessionState(db, sight(input, db, io).id, 'done');
+      const session = sight(input, db, io);
+      abandonStepQuestions(db, session.id);
+      setSessionState(db, session.id, 'done');
       return;
+    }
     case 'session-end':
       endSession(input, db, io);
       return;
@@ -455,6 +459,7 @@ function endSession(input: HookInput, db: DatabaseSync, io: Io): void {
   settleQuestionsOfSession(db, input.sessionId);
   const recordedPid = recordedClaudePidOf(db, input.sessionId);
   const session = sight(input, db, io);
+  abandonStepQuestions(db, session.id);
   setSessionState(db, session.id, 'ended');
   if (input.reason === 'clear') {
     if (session.cardId !== null && !isDone(db, session.cardId)) {
