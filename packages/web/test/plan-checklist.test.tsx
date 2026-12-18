@@ -585,7 +585,7 @@ describe('PlanChecklist', () => {
 
     it('shows the question under the step as soon as the board has it, without a click on the count', async () => {
       const view = render(<PlanChecklist items={items} {...noHandlers} sendable />);
-      await userEvent.click(askButton());
+      await userEvent.click(await askItem());
       await userEvent.type(questionField(), 'Which file?{Enter}');
       const mine = {
         id: 1,
