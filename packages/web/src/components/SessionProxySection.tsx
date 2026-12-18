@@ -1,5 +1,5 @@
 import type { ProxyStatus, ProxyView, SessionProxy, SessionProxyKind } from '@tracker/core/types';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   getSessionProxy,
   restartWithNewProxy,
@@ -8,9 +8,10 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { proxyFieldText, proxyRequestOf } from '../workbench/proxy-field.ts';
+import { IconLabel, icons } from './IconLabel.tsx';
 import { ProxyCheckButton } from './ProxyCheckButton.tsx';
 import { noProxyPlaceholder, proxyUrlPlaceholder } from './ProxySetting.tsx';
-import { SessionSettingsSection } from './SessionSettingsSection.tsx';
+import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 
 export const proxyAppliesAfterRestart = 'Applies after restart';
 
@@ -38,32 +39,28 @@ function ProxyChoices({
   readonly disabled: boolean;
   readonly onChoose: (kind: SessionProxyKind) => void;
 }) {
-  const name = useId();
   const labels: Readonly<Record<SessionProxyKind, string>> = {
     'board-default': boardDefaultLabel(proxy),
     off: 'Off',
     custom: 'Custom',
   };
   return (
-    <div className="session-options" role="radiogroup" aria-label="Proxy of this session">
-      {(['board-default', 'off', 'custom'] as const).map((kind) => (
-        <label key={kind} className="session-row session-option-row">
-          <span className="session-row-text">
-            <span className="session-row-label">{labels[kind]}</span>
-          </span>
-          <input
-            type="radio"
-            className="session-option-radio"
-            name={name}
-            checked={chosen === kind}
-            disabled={disabled}
-            onChange={() => {
-              onChoose(kind);
-            }}
-          />
-        </label>
-      ))}
-    </div>
+    <SessionRow label="Proxy">
+      <select
+        aria-label="Proxy of this session"
+        value={chosen}
+        disabled={disabled}
+        onChange={(event) => {
+          onChoose(event.target.value as SessionProxyKind);
+        }}
+      >
+        {(['board-default', 'off', 'custom'] as const).map((kind) => (
+          <option key={kind} value={kind}>
+            {labels[kind]}
+          </option>
+        ))}
+      </select>
+    </SessionRow>
   );
 }
 
@@ -131,9 +128,11 @@ function CustomProxyFields({
 
 function RunningProxyLine({ status }: { readonly status: ProxyStatus }) {
   return (
-    <p className="session-settings-hint session-proxy-active">
-      {status.effective === null ? 'No proxy' : `Active: ${status.effective.url}`}
-    </p>
+    <SessionRow label="Now">
+      <span className="session-row-value">
+        {status.effective === null ? 'No proxy' : `Active: ${status.effective.url}`}
+      </span>
+    </SessionRow>
   );
 }
 
@@ -175,7 +174,7 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
   }, [sessionId]);
   if (loadError !== null) {
     return (
-      <SessionSettingsSection title="Proxy">
+      <SessionSettingsSection title="Proxy" icon={icons.globe}>
         <p role="alert" className="error">
           {loadError}
         </p>
@@ -198,12 +197,12 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
   const error = save.error ?? restart.error;
   const status = proxy.status;
   return (
-    <SessionSettingsSection title="Proxy">
+    <SessionSettingsSection title="Proxy" icon={icons.globe}>
       {status?.matchesSaved === true && <RunningProxyLine status={status} />}
       {status?.matchesSaved === false && (
-        <div className="session-proxy-restart">
-          <span className="session-settings-hint">{proxyAppliesAfterRestart}</span>
+        <SessionRow wide label={proxyAppliesAfterRestart}>
           <button
+            className="icon-button"
             type="button"
             disabled={restart.pending}
             onClick={() => {
@@ -213,9 +212,9 @@ export function SessionProxySection({ sessionId }: SessionProxySectionProps) {
               });
             }}
           >
-            Restart now
+            <IconLabel icon={icons.restart}>Restart now</IconLabel>
           </button>
-        </div>
+        </SessionRow>
       )}
       <ProxyChoices
         proxy={proxy}

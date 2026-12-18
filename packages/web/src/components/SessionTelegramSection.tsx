@@ -9,6 +9,7 @@ import {
 } from '../api/client.ts';
 import { messageOf, useAction } from '../api/use-action.ts';
 import { remoteHashOf } from '../workbench/view.ts';
+import { IconLabel, icons } from './IconLabel.tsx';
 import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
 import { TelegramBotPicker } from './TelegramBotPicker.tsx';
@@ -29,23 +30,27 @@ function offerOf(status: TelegramStatus): BotsOffer {
 }
 
 function BotsNotReady({ offer }: { readonly offer: Exclude<BotsOffer, 'ready'> }) {
-  const remoteTab = <a href={remoteHashOf('telegram')}>Remote tab</a>;
   return (
-    <p className="session-settings-hint">
-      {offer === 'signed-out' ? (
-        <>Sign in to Telegram on the {remoteTab} to give sessions bots</>
-      ) : (
-        <>Telegram is off. Turn it on on the {remoteTab} to give sessions bots</>
-      )}
-    </p>
+    <SessionRow label="Bot">
+      <a
+        className="session-row-value"
+        href={remoteHashOf('telegram')}
+        title={
+          offer === 'signed-out'
+            ? 'Sign in to Telegram on the Remote tab to give sessions bots'
+            : 'Telegram is off. Turn it on on the Remote tab to give sessions bots'
+        }
+      >
+        {offer === 'signed-out' ? 'Sign in on Remote' : 'Turn on on Remote'}
+      </a>
+    </SessionRow>
   );
 }
 
 function InstructionsSource({ id }: { readonly id: string }) {
   return (
-    <p id={id} className="session-settings-hint">
-      From <a href={remoteHashOf('telegram')}>Remote › Telegram</a>: what the bot does with each
-      message
+    <p id={id} className="visually-hidden">
+      From Remote › Telegram: what the bot does with each message
     </p>
   );
 }
@@ -59,10 +64,10 @@ function RestartForInstructions({
 }) {
   const { error, pending, perform } = useAction();
   return (
-    <div className="session-telegram-restart">
-      <p className="session-settings-hint">Applies after a restart.</p>
+    <SessionRow wide label="Applies after restart">
       <button
         type="button"
+        className="icon-button"
         disabled={pending}
         onClick={() => {
           perform(async () => {
@@ -71,14 +76,14 @@ function RestartForInstructions({
           });
         }}
       >
-        {pending ? 'Restarting…' : 'Restart now'}
+        <IconLabel icon={icons.restart}>{pending ? 'Restarting…' : 'Restart now'}</IconLabel>
       </button>
       {error !== null && (
         <p role="alert" className="error">
           {error}
         </p>
       )}
-    </div>
+    </SessionRow>
   );
 }
 
@@ -187,7 +192,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   }, [sessionId]);
   if (loadError !== null) {
     return (
-      <SessionSettingsSection title="Telegram">
+      <SessionSettingsSection title="Telegram" icon={icons.paperPlane}>
         <p role="alert" className="error">
           {loadError}
         </p>
@@ -219,19 +224,24 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   );
   if (telegram.ownBot) {
     return (
-      <SessionSettingsSection title="Telegram">
-        <p className="session-settings-hint">{ownBotLine}</p>
+      <SessionSettingsSection title="Telegram" icon={icons.paperPlane}>
+        <SessionRow label="Bot">
+          <span className="session-row-value" title={ownBotLine}>
+            Your own bot
+          </span>
+        </SessionRow>
         {offer === 'ready' ? (
-          <div className="session-bot-actions">
+          <div className="session-settings-actions">
             <button
               type="button"
+              className="icon-button"
               disabled={restart.pending}
               aria-haspopup="dialog"
               onClick={() => {
                 setChoosingBot(true);
               }}
             >
-              Choose bot
+              <IconLabel icon={icons.swap}>Choose bot</IconLabel>
             </button>
           </div>
         ) : (
@@ -244,7 +254,7 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   }
   if (offer !== 'ready' && telegram.bot === null) {
     return (
-      <SessionSettingsSection title="Telegram">
+      <SessionSettingsSection title="Telegram" icon={icons.paperPlane}>
         <BotsNotReady offer={offer} />
       </SessionSettingsSection>
     );
@@ -260,48 +270,48 @@ export function SessionTelegramSection({ sessionId }: SessionTelegramSectionProp
   const offersButton = bot !== null || telegram.connectable;
   const offersChoice = offer === 'ready' && offersButton;
   return (
-    <SessionSettingsSection title="Telegram">
+    <SessionSettingsSection title="Telegram" icon={icons.paperPlane}>
       {offer !== 'ready' && <BotsNotReady offer={offer} />}
-      <SessionRow
-        label={
-          bot === null ? (
-            'No bot'
-          ) : (
-            <a
-              className="session-bot-link"
-              href={`https://t.me/${bot.username}`}
-              title={`@${bot.username}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              @{bot.username}
-            </a>
-          )
-        }
-      />
+      <SessionRow label="Bot">
+        {bot === null ? (
+          <span className="session-row-value">No bot</span>
+        ) : (
+          <a
+            className="session-row-value session-bot-link"
+            href={`https://t.me/${bot.username}`}
+            title={`@${bot.username}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            @{bot.username}
+          </a>
+        )}
+      </SessionRow>
       {offersButton && (
-        <div className="session-bot-actions">
+        <div className="session-settings-actions">
           {offersChoice && (
             <button
               type="button"
+              className="icon-button"
               disabled={restart.pending || confirming}
               aria-haspopup="dialog"
               onClick={() => {
                 setChoosingBot(true);
               }}
             >
-              {bot === null ? 'Choose bot' : 'Change bot'}
+              <IconLabel icon={icons.swap}>{bot === null ? 'Choose bot' : 'Change bot'}</IconLabel>
             </button>
           )}
           {bot !== null && (
             <button
               type="button"
+              className="icon-button"
               disabled={restart.pending || confirming}
               onClick={() => {
                 setConfirming(true);
               }}
             >
-              Disconnect bot
+              <IconLabel icon={icons.unlink}>Disconnect bot</IconLabel>
             </button>
           )}
         </div>

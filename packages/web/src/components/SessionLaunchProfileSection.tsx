@@ -6,6 +6,7 @@ import {
   saveSessionLaunchProfile,
 } from '../api/client.ts';
 import { useAction } from '../api/use-action.ts';
+import { IconLabel, icons } from './IconLabel.tsx';
 import { proxyAppliesAfterRestart } from './SessionProxySection.tsx';
 import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 
@@ -38,11 +39,11 @@ export function SessionLaunchProfileSection({ sessionId }: SessionLaunchProfileS
   if (profile.profiles.length === 0 && profile.profileId === null) return null;
   const error = save.error ?? restart.error;
   return (
-    <SessionSettingsSection title="Launch profile">
+    <SessionSettingsSection title="Launch profile" icon={icons.profile}>
       {profile.appliesAfterRestart && (
-        <div className="session-proxy-restart">
-          <span className="session-settings-hint">{proxyAppliesAfterRestart}</span>
+        <SessionRow wide label={proxyAppliesAfterRestart}>
           <button
+            className="icon-button"
             type="button"
             disabled={restart.pending}
             onClick={() => {
@@ -52,9 +53,9 @@ export function SessionLaunchProfileSection({ sessionId }: SessionLaunchProfileS
               });
             }}
           >
-            Restart now
+            <IconLabel icon={icons.restart}>Restart now</IconLabel>
           </button>
-        </div>
+        </SessionRow>
       )}
       <SessionRow label="Profile">
         <select

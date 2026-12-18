@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
+import { IconLabel, icons } from './IconLabel.tsx';
 import { SessionIconPage } from './SessionIconPage.tsx';
 import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
@@ -226,7 +227,11 @@ export function SessionSettings({
                 <p className="session-settings-heading">Session settings</p>
               )}
               {(onRename !== null || onIconChange !== null) && (
-                <SessionSettingsSection title="Appearance" className="session-appearance">
+                <SessionSettingsSection
+                  title="Appearance"
+                  icon={icons.brush}
+                  className="session-appearance"
+                >
                   {onRename !== null && (
                     <SessionRow label="Name" labelId={nameLabelId}>
                       <input
@@ -279,7 +284,7 @@ export function SessionSettings({
                   )}
                 </SessionSettingsSection>
               )}
-              <SessionSettingsSection title="Automation">
+              <SessionSettingsSection title="Automation" icon={icons.bolt}>
                 <SessionSwitchRow
                   label="Auto-send"
                   description="Send new steps automatically"
@@ -326,15 +331,16 @@ export function SessionSettings({
                     {problem}
                   </p>
                 )}
-                <p id={hintId} className="session-settings-hint">
+                <p id={hintId} className="visually-hidden">
                   The session stops working when the 5-hour or 7-day usage reaches this share, and
                   the board resumes it after the reset.
                 </p>
               </SessionSettingsSection>
-              <SessionSettingsSection title="Session">
+              <SessionSettingsSection title="Session" icon={icons.power}>
                 <div className="session-settings-actions">
                   <button
                     type="button"
+                    className="icon-button"
                     disabled={!pausable}
                     title="Interrupt the session and pause it"
                     {...(pausable ? {} : { 'aria-describedby': pauseReasonId })}
@@ -343,11 +349,12 @@ export function SessionSettings({
                       onPauseNow();
                     }}
                   >
-                    Pause now
+                    <IconLabel icon={icons.pause}>Pause now</IconLabel>
                   </button>
                   <button
                     ref={endButton}
                     type="button"
+                    className="icon-button"
                     disabled={!endable}
                     title="Exit Claude Code in this session"
                     aria-expanded={confirmingEnd}
@@ -356,16 +363,16 @@ export function SessionSettings({
                       setConfirmingEnd(true);
                     }}
                   >
-                    End session
+                    <IconLabel icon={icons.stop}>End session</IconLabel>
                   </button>
                 </div>
                 {!pausable && (
-                  <p id={pauseReasonId} className="session-settings-hint">
+                  <p id={pauseReasonId} className="visually-hidden">
                     Pause now needs a running session.
                   </p>
                 )}
                 {!endable && (
-                  <p id={endReasonId} className="session-settings-hint">
+                  <p id={endReasonId} className="visually-hidden">
                     End session needs a running session.
                   </p>
                 )}

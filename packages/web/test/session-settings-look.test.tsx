@@ -139,18 +139,13 @@ describe('the look of session settings', () => {
 
   it('lays out the choices of a block as rows with the label left and the control right, and the bot buttons under the bot', async () => {
     const dialog = await openFullSettings();
-    const radios = within(dialog).getAllByRole('radio');
-    expect(radios).toHaveLength(3);
-    for (const radio of radios) {
-      const row = radio.closest('.session-row');
-      expect(row?.lastElementChild).toBe(radio);
-      expect(row?.firstElementChild?.classList.contains('session-row-text')).toBe(true);
-    }
+    const proxy = within(dialog).getByRole('combobox', { name: 'Proxy of this session' });
+    expect(proxy.closest('.session-row')?.lastElementChild).toBe(proxy);
     const profile = within(dialog).getByRole('combobox', { name: 'Launch profile' });
     expect(profile.closest('.session-row')?.lastElementChild).toBe(profile);
     const bot = within(dialog).getByRole('link', { name: '@trk_00000001_bot' });
     const disconnect = within(dialog).getByRole('button', { name: 'Disconnect bot' });
-    const actions = disconnect.closest('.session-bot-actions');
+    const actions = disconnect.closest('.session-settings-actions');
     expect(bot.closest('.session-row')?.nextElementSibling).toBe(actions);
     expect(within(dialog).getByRole('button', { name: 'Change bot' }).parentElement).toBe(actions);
     const icon = within(dialog).getByRole('button', { name: 'Change icon' });

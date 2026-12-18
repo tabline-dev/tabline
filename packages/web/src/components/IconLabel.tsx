@@ -48,6 +48,27 @@ export const icons = {
   play: <path d="M8 5.5v13l10-6.5Z" />,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  brush: (
+    <>
+      <path d="M14.5 4.5 19.5 9.5 11 18l-5-5Z" />
+      <path d="M6 13c-2 0-3 1.5-3 3.5V20h3.5C8.5 20 10 19 10 17" />
+    </>
+  ),
+  bolt: <path d="M13 3 5 13.5h6L10 21l8-10.5h-6Z" />,
+  power: <path d="M12 3.5v8M7 6.7a7.5 7.5 0 1 0 10 0" />,
+  pause: <path d="M9 6v12M15 6v12" />,
+  stop: <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" />,
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5Z" />
+    </>
+  ),
+  swap: <path d="M7 7h11l-3-3M17 17H6l3 3" />,
+  unlink: (
+    <path d="m9 15-2.5 2.5a3.5 3.5 0 0 1-5-5L5 9M15 9l2.5-2.5a3.5 3.5 0 0 1 5 5L19 15M8.5 4v2.5M4 8.5h2.5M15.5 20v-2.5M20 15.5h-2.5" />
+  ),
+  restart: <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9" />,
 } as const;
 
 export function IconLabel({

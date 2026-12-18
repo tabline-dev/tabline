@@ -75,11 +75,11 @@ describe('SessionTelegramSection', () => {
     accountIs('signed-out');
     sessionHas({});
     render(<SessionTelegramSection sessionId="s1" />);
-    const hint = within(await section()).getByText(/^Sign in to Telegram on the/);
-    expect(hint.textContent).toBe('Sign in to Telegram on the Remote tab to give sessions bots');
-    expect(within(hint).getByRole('link', { name: 'Remote tab' }).getAttribute('href')).toBe(
-      '#remote/telegram',
+    const link = within(await section()).getByRole('link', { name: 'Sign in on Remote' });
+    expect(link.getAttribute('title')).toBe(
+      'Sign in to Telegram on the Remote tab to give sessions bots',
     );
+    expect(link.getAttribute('href')).toBe('#remote/telegram');
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -88,8 +88,10 @@ describe('SessionTelegramSection', () => {
     client.listSessionTelegramBots.mockResolvedValue({ bots: [] });
     render(<SessionTelegramSection sessionId="s1" />);
     expect(
-      within(await section()).getByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
-    ).toBeDefined();
+      within(await section())
+        .getByText('Your own bot')
+        .getAttribute('title'),
+    ).toBe('Uses your own Telegram bot (~/.claude/channels/telegram)');
     expect(screen.queryByRole('button', { name: 'Connect bot' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Choose bot' }));
     expect(screen.getByRole('dialog', { name: 'Choose a bot' })).toBeDefined();
@@ -99,8 +101,8 @@ describe('SessionTelegramSection', () => {
     accountIs('signed-in', false);
     sessionHas({ bot: { username: 'trk_1_bot' }, connectable: false });
     render(<SessionTelegramSection sessionId="s1" />);
-    const hint = within(await section()).getByText(/^Telegram is off/);
-    expect(hint.textContent).toBe(
+    const link = within(await section()).getByRole('link', { name: 'Turn on on Remote' });
+    expect(link.getAttribute('title')).toBe(
       'Telegram is off. Turn it on on the Remote tab to give sessions bots',
     );
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
@@ -113,10 +115,8 @@ describe('SessionTelegramSection', () => {
     sessionHas({ ownBot: true, connectable: false });
     render(<SessionTelegramSection sessionId="s1" />);
     const telegram = await section();
-    expect(
-      within(telegram).getByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
-    ).toBeDefined();
-    expect(within(telegram).getByText(/^Sign in to Telegram on the/)).toBeDefined();
+    expect(within(telegram).getByText('Your own bot')).toBeDefined();
+    expect(within(telegram).getByRole('link', { name: 'Sign in on Remote' })).toBeDefined();
     expect(screen.queryByRole('button')).toBeNull();
   });
 
@@ -140,9 +140,7 @@ describe('SessionTelegramSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
     expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_00000002_bot', null);
     expect(await screen.findByRole('link', { name: '@trk_00000002_bot' })).toBeDefined();
-    expect(
-      screen.queryByText('Uses your own Telegram bot (~/.claude/channels/telegram)'),
-    ).toBeNull();
+    expect(screen.queryByText('Your own bot')).toBeNull();
   });
 
   it('links the bot of the session to its Telegram page', async () => {
@@ -207,9 +205,6 @@ describe('SessionTelegramSection', () => {
     expect(screen.queryByLabelText('Instructions for this session')).toBeNull();
     const source = screen.getByText(/^From /);
     expect(source.textContent).toBe('From Remote › Telegram: what the bot does with each message');
-    expect(
-      within(source).getByRole('link', { name: 'Remote › Telegram' }).getAttribute('href'),
-    ).toBe('#remote/telegram');
     expect(screen.queryByText(/next time the session starts/)).toBeNull();
     await userEvent.click(useDefault);
     await userEvent.type(
@@ -234,13 +229,13 @@ describe('SessionTelegramSection', () => {
     );
     render(<SessionTelegramSection sessionId="s1" />);
     await saveOwnInstructions();
-    expect(await screen.findByText('Applies after a restart.')).toBeDefined();
+    expect(await screen.findByText('Applies after restart')).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
     expect(client.restartToApplyTelegramInstructions).toHaveBeenCalledWith('s1');
     expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveProperty('disabled', true);
     finishRestart({ target: 'trk-1', sessionId: 's1' });
     await vi.waitFor(() => {
-      expect(screen.queryByText('Applies after a restart.')).toBeNull();
+      expect(screen.queryByText('Applies after restart')).toBeNull();
     });
   });
 
@@ -252,7 +247,7 @@ describe('SessionTelegramSection', () => {
     await vi.waitFor(() => {
       expect(client.saveSessionTelegramInstructions).toHaveBeenCalled();
     });
-    expect(screen.queryByText('Applies after a restart.')).toBeNull();
+    expect(screen.queryByText('Applies after restart')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
   });
 
@@ -280,7 +275,7 @@ describe('SessionTelegramSection', () => {
     await userEvent.click(
       await screen.findByRole('switch', { name: 'Default reply instructions' }),
     );
-    expect(await screen.findByText('Applies after a restart.')).toBeDefined();
+    expect(await screen.findByText('Applies after restart')).toBeDefined();
   });
 
   it('goes back to the default instructions when the toggle is turned on', async () => {
@@ -308,7 +303,7 @@ describe('SessionTelegramSection', () => {
     sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
     client.disconnectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
-    expect(within(await section()).getByRole('link', { name: 'Remote tab' })).toBeDefined();
+    expect(within(await section()).getByRole('link', { name: 'Sign in on Remote' })).toBeDefined();
     expect(screen.getByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
     expect(screen.queryByRole('switch', { name: 'Default reply instructions' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));

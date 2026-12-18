@@ -10,7 +10,7 @@ export interface SessionSwitchRowProps {
 
 export function SessionSwitchRow({ label, description, checked, onChange }: SessionSwitchRowProps) {
   return (
-    <SessionRow label={label} {...(description === undefined ? {} : { hint: description })}>
+    <SessionRow wide label={label} {...(description === undefined ? {} : { hint: description })}>
       <Switch label={label} checked={checked} onChange={onChange} labelShown={false} />
     </SessionRow>
   );

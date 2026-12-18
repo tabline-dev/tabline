@@ -39,15 +39,15 @@ describe('SessionProxySection', () => {
   it('names the board default proxy, or none, on the board default choice', async () => {
     client.getSessionProxy.mockResolvedValue(sessionProxy({ boardDefault }));
     const { unmount } = render(<SessionProxySection sessionId="s1" />);
-    const choice = within(await section()).getByRole('radio', {
+    const choice = within(await section()).getByRole('option', {
       name: 'Board default (http://proxy.lan:3128)',
     });
-    expect((choice as HTMLInputElement).checked).toBe(true);
+    expect((choice as HTMLOptionElement).selected).toBe(true);
     unmount();
     client.getSessionProxy.mockResolvedValue(sessionProxy({}));
     render(<SessionProxySection sessionId="s1" />);
     expect(
-      within(await section()).getByRole('radio', { name: 'Board default (none)' }),
+      within(await section()).getByRole('option', { name: 'Board default (none)' }),
     ).toBeDefined();
   });
 
@@ -55,7 +55,10 @@ describe('SessionProxySection', () => {
     client.getSessionProxy.mockResolvedValue(sessionProxy({ boardDefault }));
     client.saveSessionProxy.mockResolvedValue(sessionProxy({ kind: 'off', boardDefault }));
     render(<SessionProxySection sessionId="s1" />);
-    await userEvent.click(within(await section()).getByRole('radio', { name: 'Off' }));
+    await userEvent.selectOptions(
+      within(await section()).getByRole('combobox', { name: 'Proxy of this session' }),
+      'off',
+    );
     expect(client.saveSessionProxy).toHaveBeenCalledWith('s1', { kind: 'off' });
     expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
   });
@@ -101,7 +104,10 @@ describe('SessionProxySection', () => {
     render(<SessionProxySection sessionId="s1" />);
     expect(await within(await section()).findByText('Active: http://proxy.lan:3128')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Restart now' })).toBeNull();
-    await userEvent.click(within(await section()).getByRole('radio', { name: 'Off' }));
+    await userEvent.selectOptions(
+      within(await section()).getByRole('combobox', { name: 'Proxy of this session' }),
+      'off',
+    );
     expect(await screen.findByText('Applies after restart')).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
     expect(client.restartWithNewProxy).toHaveBeenCalledWith('s1');
@@ -205,7 +211,10 @@ describe('SessionProxySection', () => {
       new ApiError(400, 'SOCKS proxies are not supported by Claude Code, use an HTTP proxy'),
     );
     render(<SessionProxySection sessionId="s1" />);
-    await userEvent.click(within(await section()).getByRole('radio', { name: 'Custom' }));
+    await userEvent.selectOptions(
+      within(await section()).getByRole('combobox', { name: 'Proxy of this session' }),
+      'custom',
+    );
     expect(client.saveSessionProxy).not.toHaveBeenCalled();
     await userEvent.type(screen.getByRole('textbox', { name: 'Proxy URL' }), 'socks5://p:1080');
     await userEvent.click(screen.getByRole('button', { name: 'Save proxy' }));
