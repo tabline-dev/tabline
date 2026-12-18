@@ -14,21 +14,34 @@ interface StepQuestionProps {
   readonly placeholder: string;
   readonly onAsk: (question: string) => Promise<void>;
   readonly onClose: () => void;
+  readonly staysOpen?: boolean;
 }
 
-export function StepQuestion({ label, placeholder, onAsk, onClose }: StepQuestionProps) {
+export function StepQuestion({
+  label,
+  placeholder,
+  onAsk,
+  onClose,
+  staysOpen = false,
+}: StepQuestionProps) {
   const [question, setQuestion] = useState('');
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    field.current?.focus();
-  }, []);
+    if (!staysOpen) field.current?.focus();
+  }, [staysOpen]);
   const dictation = useDictation(question, setQuestion);
   const dictated = dictatedField(dictation, question);
   const ask = () => {
     const text = singleLine(dictated.value);
     if (text === '') return;
     dictation.commitInterim();
-    onAsk(text).then(onClose, () => undefined);
+    onAsk(text).then(
+      () => {
+        setQuestion('');
+        onClose();
+      },
+      () => undefined,
+    );
   };
   return (
     <form

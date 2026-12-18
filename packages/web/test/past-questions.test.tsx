@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PastQuestion } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
@@ -93,13 +93,13 @@ describe('PastQuestionList', () => {
       exchanges: [{ question: 'Why Redis?', answer: 'Faster.' }],
     };
     render(<PastQuestionList questions={[mine]} onReply={onReply} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Reply to Why Redis?' }));
-    await userEvent.type(
-      screen.getByRole('textbox', { name: 'Reply in the thread Why Redis?' }),
-      'Than what?{Enter}',
-    );
+    const field = screen.getByRole('textbox', { name: 'Reply in the thread Why Redis?' });
+    expect(document.activeElement).not.toBe(field);
+    await userEvent.type(field, 'Than what?{Enter}');
     expect(onReply).toHaveBeenCalledWith(7, 'Than what?');
-    expect(screen.queryByRole('textbox', { name: /Reply in the thread/ })).toBeNull();
+    await waitFor(() => {
+      expect((field as HTMLInputElement).value).toBe('');
+    });
   });
 
   it('offers no reply while the session has not answered, nor to questions the session asked', () => {
@@ -110,6 +110,6 @@ describe('PastQuestionList', () => {
       exchanges: [{ question: 'Why Redis?', answer: null }],
     };
     render(<PastQuestionList questions={[waiting, asked]} onReply={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: /^Reply to/ })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: /^Reply in the thread/ })).toBeNull();
   });
 });
