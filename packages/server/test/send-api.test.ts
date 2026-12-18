@@ -160,6 +160,37 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     expect(response).toEqual({ status: 200, body: { queued: true } });
   });
 
+  it('leaves out of the open steps it sends a step already waiting in the queue of the working session', async () => {
+    const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux({
+      state: 'working',
+    });
+    await server.api('POST', sendPath, { itemIds: [stepId('Patch')] });
+    expect(stepQueueMarksOfView(getCardView(server.seed, cardId)).get(stepId('Patch'))).toEqual({
+      kind: 'queued',
+      place: 1,
+    });
+    await server.api('POST', sendPath, { itemIds: [] });
+    const expected =
+      pasted(
+        `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      ) +
+      pasted(
+        `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Reproduce\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      );
+    await waitFor(() => recorder.received() === expected);
+  });
+
+  it('refuses to send the open steps when every one of them already waits in the queue of the working session', async () => {
+    const { server, stepId, sendPath } = await boardWithSessionInTmux({ state: 'working' });
+    await server.api('POST', sendPath, {
+      itemIds: [stepId('Reproduce'), stepId('Patch'), stepId('Ship')],
+    });
+    expect(await server.api('POST', sendPath, { itemIds: [] })).toMatchObject({
+      status: 409,
+      body: { error: 'Every open step already waits in the queue of the session' },
+    });
+  });
+
   it('marks no step as started when it sends', async () => {
     const { server, cardId, sendPath } = await boardWithSessionInTmux();
     await server.api('POST', sendPath, {});

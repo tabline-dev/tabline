@@ -12,7 +12,9 @@ import {
   type Substep,
   SubstepNotFound,
   sessionsOfCard,
+  stepQueueMarksOf,
   substepNumber,
+  turnEndedAtOf,
   workingListIdOf,
 } from '@tracker/core';
 import type { ProcessTable } from './claude-process.ts';
@@ -133,6 +135,12 @@ function chosenSteps(
   return chosen;
 }
 
+function stepsNotQueuedIn(session: Session | undefined, steps: readonly PlanItem[]): PlanItem[] {
+  if (session === undefined) return [...steps];
+  const marks = stepQueueMarksOf(steps, session.runStartedAt, false, turnEndedAtOf([session]));
+  return steps.filter((step) => marks.get(step.id)?.kind !== 'queued');
+}
+
 async function sendChosenSteps(
   sender: StepSender,
   session: Session | undefined,
@@ -141,9 +149,13 @@ async function sendChosenSteps(
   listId: number | undefined,
   by: string,
 ): Promise<SentSteps> {
-  const steps = chosenSteps(sender.db, cardId, itemIds, listId);
-  if (steps.length === 0) throw new HttpError(409, 'The card has no open steps to send');
   const choice: StepsChoice = itemIds.length === 0 ? 'open-steps' : 'chosen-steps';
+  const chosen = chosenSteps(sender.db, cardId, itemIds, listId);
+  if (chosen.length === 0) throw new HttpError(409, 'The card has no open steps to send');
+  const steps = choice === 'open-steps' ? stepsNotQueuedIn(session, chosen) : chosen;
+  if (steps.length === 0) {
+    throw new HttpError(409, 'Every open step already waits in the queue of the session');
+  }
   const delivery =
     session === undefined ? 'no-pane' : await deliverSteps(sender, session, cardId, steps, choice);
   refuseUndelivered(session, delivery);
