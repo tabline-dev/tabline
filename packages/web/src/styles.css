@@ -4810,6 +4810,23 @@ button.status-item:hover {
   color: var(--muted);
 }
 
+.step-menu-chevron {
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.step-menu-move-to[aria-expanded="true"] .step-menu-chevron {
+  transform: rotate(90deg);
+}
+
+.step-menu-lists {
+  display: grid;
+  margin: 2px 0 4px 15px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+
 .step-menu-popup .step-menu-item[aria-disabled="true"] {
   color: var(--muted);
 }

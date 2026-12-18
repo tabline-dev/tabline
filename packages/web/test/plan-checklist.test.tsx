@@ -297,7 +297,7 @@ describe('PlanChecklist', () => {
     ]);
   });
 
-  it('lists ask, pause, the other lists and delete in the actions menu, each with a caption', async () => {
+  it('lists ask, pause, move to and delete in the actions menu, each with a caption', async () => {
     render(
       <PlanChecklist
         items={items}
@@ -317,8 +317,7 @@ describe('PlanChecklist', () => {
     ).toEqual([
       ['Ask about step Patch', 'Ask'],
       ['Pause step Patch', 'Pause'],
-      ['Bugs', 'Bugs'],
-      ['Ideas', 'Ideas'],
+      ['Move to', 'Move to'],
       ['Delete step Patch', 'Delete'],
     ]);
     expect(within(menu).getByRole('separator')).toBeDefined();
@@ -1554,16 +1553,46 @@ describe('PlanChecklist dictation', () => {
         />,
       );
       const menu = await openStepMenu('Patch');
-      expect(within(menu).getByText('Move to').getAttribute('aria-hidden')).toBe('true');
-      await userEvent.click(within(menu).getByRole('menuitem', { name: 'Ideas' }));
+      expect(within(menu).queryByRole('menuitem', { name: 'Ideas' })).toBeNull();
+      const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+      expect(moveTo.getAttribute('aria-expanded')).toBe('false');
+      await userEvent.click(moveTo);
+      expect(moveTo.getAttribute('aria-expanded')).toBe('true');
+      const lists = within(menu).getByRole('menu', { name: 'Move Patch to' });
+      expect(
+        within(lists)
+          .getAllByRole('menuitem')
+          .map((entry) => entry.textContent),
+      ).toEqual(['Bugs', 'Ideas']);
+      expect(document.activeElement).toBe(within(lists).getByRole('menuitem', { name: 'Bugs' }));
+      await userEvent.click(within(lists).getByRole('menuitem', { name: 'Ideas' }));
       expect(onMoveToList).toHaveBeenCalledWith(20, 3);
       expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('opens the lists with the right arrow on Move to and folds them back with the left arrow', async () => {
+      render(
+        <PlanChecklist
+          items={items}
+          {...noHandlers}
+          otherLists={otherLists}
+          onMoveToList={vi.fn()}
+        />,
+      );
+      const menu = await openStepMenu('Patch');
+      const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+      moveTo.focus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(document.activeElement?.textContent).toBe('Bugs');
+      await userEvent.keyboard('{ArrowLeft}');
+      expect(within(menu).queryByRole('menu', { name: 'Move Patch to' })).toBeNull();
+      expect(document.activeElement).toBe(moveTo);
     });
 
     it('offers no move when the card has no other list', async () => {
       render(<PlanChecklist items={items} {...noHandlers} />);
       const menu = await openStepMenu('Patch');
-      expect(within(menu).queryByText('Move to')).toBeNull();
+      expect(within(menu).queryByRole('menuitem', { name: 'Move to' })).toBeNull();
       expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
     });
 

@@ -1,6 +1,6 @@
 import type { SettableStepStatus } from '@tracker/core/step-status';
 import type { PlanItem, PlanList } from '@tracker/core/types';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { resumedStatusOf } from '../workbench/step-pause.ts';
 import { usePopupMenu } from '../workbench/use-popup-menu.ts';
 import { LineIcon } from './LineIcon.tsx';
@@ -37,6 +37,12 @@ export function StepActionsMenu({
 }: StepActionsMenuProps) {
   const { open, toggle, closeAndRefocus, root, button, menu, onMenuKeyDown } = usePopupMenu();
   const paused = (item.pausedAt ?? null) !== null;
+  const [listsOpen, setListsOpen] = useState(false);
+  const moveTo = useRef<HTMLButtonElement>(null);
+  const lists = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (listsOpen) lists.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [listsOpen]);
   const choose = (action: () => void) => () => {
     closeAndRefocus();
     action();
@@ -51,7 +57,10 @@ export function StepActionsMenu({
         title="More"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={toggle}
+        onClick={() => {
+          setListsOpen(false);
+          toggle();
+        }}
       >
         <LineIcon className="step-menu-button-icon" size={15}>
           <circle cx="5" cy="12" r="1.3" fill="currentColor" />
@@ -107,27 +116,64 @@ export function StepActionsMenu({
             </button>
           )}
           {otherLists.length > 0 && (
-            <span className="pane-menu-heading" aria-hidden="true">
-              Move to
-            </span>
+            <>
+              <button
+                ref={moveTo}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                className="step-menu-item step-menu-move-to"
+                aria-haspopup="menu"
+                aria-expanded={listsOpen}
+                onClick={() => {
+                  setListsOpen(!listsOpen);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowRight') return;
+                  event.preventDefault();
+                  setListsOpen(true);
+                }}
+              >
+                <MenuIcon>
+                  <path d="M5 12h13M13 7l5 5-5 5" />
+                </MenuIcon>
+                Move to
+                <LineIcon className="step-menu-chevron" size={13}>
+                  <path d="m9 6 6 6-6 6" />
+                </LineIcon>
+              </button>
+              {listsOpen && (
+                <div
+                  ref={lists}
+                  role="menu"
+                  aria-label={`Move ${item.text} to`}
+                  className="step-menu-lists"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'ArrowLeft') return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setListsOpen(false);
+                    moveTo.current?.focus();
+                  }}
+                >
+                  {otherLists.map((list) => (
+                    <button
+                      key={list.id}
+                      type="button"
+                      role="menuitem"
+                      tabIndex={-1}
+                      className="step-menu-item"
+                      onClick={choose(() => {
+                        onMoveToList(list.id);
+                      })}
+                    >
+                      {list.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
           )}
-          {otherLists.map((list) => (
-            <button
-              key={list.id}
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              className="step-menu-item"
-              onClick={choose(() => {
-                onMoveToList(list.id);
-              })}
-            >
-              <MenuIcon>
-                <path d="M5 12h13M13 7l5 5-5 5" />
-              </MenuIcon>
-              {list.name}
-            </button>
-          ))}
           <hr className="pane-menu-separator" />
           <button
             type="button"

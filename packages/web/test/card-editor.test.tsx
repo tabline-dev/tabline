@@ -1725,6 +1725,7 @@ describe('CardEditor plan lists', () => {
     renderEditor(withLists);
     await heading();
     await userEvent.click(screen.getByRole('button', { name: 'More actions for step Patch' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Move to' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Bugs' }));
     expect(client.moveItemToList).toHaveBeenCalledWith(1, 11, 2);
   });
