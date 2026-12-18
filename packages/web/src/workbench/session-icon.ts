@@ -1,4 +1,4 @@
-import type { Session } from '@tracker/core/types';
+import { isSessionImageIcon, type Session } from '@tracker/core/types';
 
 export const readySessionIcons: readonly string[] = [
   '🚀',
@@ -40,5 +40,5 @@ export function iconOfSessions(current: Session | null, latest: Session | null):
 }
 
 export function withIcon(icon: string | null, text: string): string {
-  return icon === null ? text : `${icon} ${text}`;
+  return icon === null || isSessionImageIcon(icon) ? text : `${icon} ${text}`;
 }

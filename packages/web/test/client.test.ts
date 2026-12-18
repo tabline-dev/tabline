@@ -31,6 +31,8 @@ const {
   resumeMachineSession,
   startSession,
   uploadAttachment,
+  uploadSessionIcon,
+  fetchSessionIconImage,
 } = await import('../src/api/client.ts');
 const { listenToLaunchNotices, listenToRelaunches } = await import('../src/launch-notices.ts');
 
@@ -225,6 +227,33 @@ describe('client requests', () => {
       method: 'PUT',
       headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
       body: '{"icon":"🧪"}',
+    });
+  });
+
+  it('uploads a session photo as a PNG and answers the icon that names it', async () => {
+    answer(201, { icon: `image:${'a'.repeat(64)}` });
+    const photo = new Blob(['png'], { type: 'image/png' });
+    expect(await uploadSessionIcon(photo)).toBe(`image:${'a'.repeat(64)}`);
+    expect(fetchMock).toHaveBeenCalledWith('/api/session-icons', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'image/png' },
+      body: photo,
+    });
+  });
+
+  it('says why the board refused a session photo', async () => {
+    answer(400, { error: 'A session photo must be a PNG image' });
+    await expect(uploadSessionIcon(new Blob(['x'], { type: 'image/png' }))).rejects.toThrow(
+      'A session photo must be a PNG image',
+    );
+  });
+
+  it('loads a session photo with the board token', async () => {
+    const photo = new Blob(['png'], { type: 'image/png' });
+    fetchMock.mockResolvedValue({ status: 200, ok: true, blob: () => Promise.resolve(photo) });
+    expect(await fetchSessionIconImage('b'.repeat(64))).toBe(photo);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/session-icons/${'b'.repeat(64)}.png`, {
+      headers: { authorization: 'Bearer secret' },
     });
   });
 

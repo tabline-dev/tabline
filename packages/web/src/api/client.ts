@@ -943,6 +943,35 @@ export function setSessionIcon(sessionId: string, icon: string | null): Promise<
   return request('PUT', `${sessionPath(sessionId)}/icon`, { icon }) as Promise<Session>;
 }
 
+export async function uploadSessionIcon(photo: Blob): Promise<string> {
+  const token = currentToken();
+  const response = await fetch('/api/session-icons', {
+    method: 'POST',
+    headers: {
+      ...(token === '' ? {} : { authorization: `Bearer ${token}` }),
+      'content-type': 'image/png',
+    },
+    body: photo,
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (response.status === 401) rejectToken(token);
+  if (!response.ok) {
+    throw new ApiError(response.status, errorMessageOf(payload, response.status));
+  }
+  return (payload as { readonly icon: string }).icon;
+}
+
+export async function fetchSessionIconImage(contentHash: string): Promise<Blob> {
+  const token = currentToken();
+  const response = await fetch(`/api/session-icons/${contentHash}.png`, {
+    headers: token === '' ? {} : { authorization: `Bearer ${token}` },
+  });
+  if (response.status === 401) rejectToken(token);
+  if (!response.ok)
+    throw new ApiError(response.status, `The server answered ${String(response.status)}`);
+  return response.blob();
+}
+
 export function setSessionClaudeArgs(
   sessionId: string,
   claudeArgs: readonly string[],

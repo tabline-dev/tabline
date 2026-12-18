@@ -9,7 +9,13 @@ import {
   setSessionIcon,
   setSessionState,
 } from '../src/sessions.ts';
-import { isSessionIcon, sessionIconLengthLimit } from '../src/types.ts';
+import {
+  isSessionIcon,
+  isSessionImageIcon,
+  sessionIconLengthLimit,
+  sessionImageIconHash,
+  sessionImageIconOf,
+} from '../src/types.ts';
 import { tempDatabase } from './temp-database.ts';
 
 function sessionInFreshDatabase() {
@@ -54,6 +60,57 @@ describe('isSessionIcon', () => {
     const longFamily = '👩‍👩‍👧‍👦🏽🏽🏽';
     expect(longFamily.length).toBeGreaterThan(sessionIconLengthLimit);
     expect(isSessionIcon(longFamily)).toBe(false);
+  });
+});
+
+const photoHash = 'a'.repeat(64);
+
+describe('session photo icons', () => {
+  it('names an uploaded photo by the SHA-256 of its content', () => {
+    expect(sessionImageIconOf(photoHash)).toBe(`image:${photoHash}`);
+    expect(isSessionImageIcon(`image:${photoHash}`)).toBe(true);
+    expect(sessionImageIconHash(`image:${photoHash}`)).toBe(photoHash);
+  });
+
+  it('accepts a photo icon as a session icon', () => {
+    expect(isSessionIcon(`image:${photoHash}`)).toBe(true);
+  });
+
+  it.each([
+    ['a hash in upper case', `image:${'A'.repeat(64)}`],
+    ['a hash that is too short', `image:${'a'.repeat(63)}`],
+    ['a hash that is too long', `image:${'a'.repeat(65)}`],
+    ['a hash with a letter outside hex', `image:${'g'.repeat(64)}`],
+    ['a path in place of the hash', 'image:../../etc/passwd'],
+    ['an emoji', '🚀'],
+  ])('does not take %s for a photo icon', (_name, icon) => {
+    expect(isSessionImageIcon(icon)).toBe(false);
+    expect(sessionImageIconHash(icon)).toBeNull();
+  });
+
+  it('keeps a photo icon on the session and passes it to the next session of the card', () => {
+    const db = tempDatabase();
+    const project = ensureProject(db, '/work/app');
+    const card = createCard(db, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
+    const start = (id: string) =>
+      recordSession(db, {
+        id,
+        projectId: project.id,
+        tmuxTarget: null,
+        tmuxSocket: null,
+        tmuxServerPid: null,
+        cardIdHint: card.id,
+      });
+    start('s1');
+    expect(setSessionIcon(db, 's1', `image:${photoHash}`).icon).toBe(`image:${photoHash}`);
+    setSessionState(db, 's1', 'ended');
+    expect(start('s2').icon).toBe(`image:${photoHash}`);
+  });
+
+  it('refuses a malformed photo icon', () => {
+    expect(() => setSessionIcon(sessionInFreshDatabase(), 's1', 'image:abc')).toThrow(
+      InvalidSessionIcon,
+    );
   });
 });
 

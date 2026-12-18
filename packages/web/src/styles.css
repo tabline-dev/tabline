@@ -7441,6 +7441,44 @@ button.compose-send-outline:focus-visible {
   line-height: 1;
 }
 
+.session-icon-image {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  border-radius: 3px;
+  object-fit: cover;
+  vertical-align: -0.2em;
+}
+
+.session-icon-photo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.session-icon-photo .session-icon-image {
+  width: 28px;
+  height: 28px;
+  margin-right: 0;
+  border-radius: 4px;
+}
+
+.session-icon-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-icon-upload-icon {
+  flex: none;
+}
+
+.session-icon-photo-problem {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
 .card-editor-heading:has(> .session-icon) {
   display: flex;
   align-items: center;
@@ -8079,7 +8117,8 @@ button.compose-send-outline:focus-visible {
     min-height: 44px;
   }
 
-  .session-icon-option {
+  .session-icon-option,
+  .session-icon-upload {
     min-height: 44px;
   }
 

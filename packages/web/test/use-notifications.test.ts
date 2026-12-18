@@ -181,6 +181,18 @@ describe('useNotifications', () => {
     expect(shown[0]?.title).toBe('🦄 infra needs you');
   });
 
+  it('leaves a photo icon out of the title of the notification', async () => {
+    const { result, rerender } = renderNotifications(sessionsView);
+    await enable(result);
+    rerender({
+      ...sessionsView,
+      cards: [
+        summaryOf(1, { title: 'Build', sessionState: 'asking', icon: `image:${'c'.repeat(64)}` }),
+      ],
+    });
+    expect(shown[0]?.title).toBe('Build needs you');
+  });
+
   it('stays quiet when a session finishes its turn without asking anything', async () => {
     const { result, rerender } = renderNotifications({ ...sessionsView, sessions: [looseWorking] });
     await enable(result);

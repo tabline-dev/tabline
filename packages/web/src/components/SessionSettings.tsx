@@ -1,3 +1,4 @@
+import { isSessionImageIcon } from '@tracker/core/types';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -9,6 +10,7 @@ import {
 } from 'react';
 import { useNarrowScreen, usePhoneScreen } from '../workbench/use-screen.ts';
 import { IconLabel, icons } from './IconLabel.tsx';
+import { SessionIcon } from './SessionIcon.tsx';
 import { SessionIconPage } from './SessionIconPage.tsx';
 import { SessionRow, SessionSettingsSection } from './SessionSettingsSection.tsx';
 import { SessionSwitchRow } from './SessionSwitchRow.tsx';
@@ -38,6 +40,10 @@ export interface SessionSettingsProps {
   readonly onRename?: ((name: string) => void) | null;
   readonly children?: ReactNode;
   readonly tourTarget?: string | null;
+}
+
+function IconFace({ icon }: { readonly icon: string }) {
+  return isSessionImageIcon(icon) ? <SessionIcon icon={icon} /> : icon;
 }
 
 function thresholdOf(draft: string): number | null {
@@ -278,7 +284,7 @@ export function SessionSettings({
                           setIconPageOpen(true);
                         }}
                       >
-                        {icon ?? 'None'}
+                        {icon === null ? 'None' : <IconFace icon={icon} />}
                       </button>
                     </SessionRow>
                   )}

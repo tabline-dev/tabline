@@ -425,6 +425,27 @@ describe('a limited device and the sessions it may not see', () => {
     expect((await guest.call('GET', `/api/sessions/${ownSession}/process`)).status).toBe(200);
   });
 
+  it('uploads a photo for its own session and loads the photo icons of the sessions it sees', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const own = await ownCardOf(guest, where.work);
+    seedSession(guest, ownSession, own, where.work);
+    const photo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
+    const uploaded = await fetch(`${guest.relay.url}/api/session-icons`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${guest.token}`, 'content-type': 'image/png' },
+      body: photo,
+    });
+    expect(uploaded.status).toBe(201);
+    const { icon } = (await uploaded.json()) as { icon: string };
+    expect((await guest.call('PUT', `/api/sessions/${ownSession}/icon`, { icon })).status).toBe(
+      200,
+    );
+    const loaded = await guest.call('GET', `/api/session-icons/${icon.slice('image:'.length)}.png`);
+    expect(loaded.status).toBe(200);
+    expect(Buffer.from(await loaded.arrayBuffer())).toEqual(photo);
+  });
+
   it('shows the next step statuses of the sessions it sees, as its Plan does', async () => {
     const where = folders();
     const guest = await boardWithLimitedDevice(limited());

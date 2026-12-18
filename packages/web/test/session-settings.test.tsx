@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SessionSettings, type SessionSettingsProps } from '../src/components/SessionSettings.tsx';
 import { emulateScreenWidth } from './screen-width.ts';
 
@@ -213,6 +213,27 @@ describe('the icon in SessionSettings', () => {
     renderSettings({ icon: '🦄' });
     await userEvent.click(gear());
     expect(changeIcon().textContent).toBe('🦄');
+  });
+
+  it('shows a photo icon on the Change icon button and as the current one on the icon page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(new Blob(['png'], { type: 'image/png' }), { status: 200 })),
+      ),
+    );
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:session-photo');
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    renderSettings({ icon: `image:${'9'.repeat(64)}` });
+    await userEvent.click(gear());
+    await waitFor(() => {
+      expect(changeIcon().querySelector('img.session-icon-image')).not.toBeNull();
+    });
+    expect(changeIcon().textContent).toBe('');
+    await userEvent.click(changeIcon());
+    expect(screen.getByRole('img', { name: 'Current photo' })).toBeDefined();
   });
 
   it('opens the icon page from Change icon and moves focus to its first control', async () => {

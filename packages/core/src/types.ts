@@ -449,7 +449,22 @@ export const sessionIconLengthLimit = 16;
 const emojiStart = /^\p{Emoji}/u;
 const emojiPresentation = /\p{Emoji_Presentation}|\uFE0F|\u20E3/u;
 
+const sessionImageIconPattern = /^image:([0-9a-f]{64})$/;
+
+export function sessionImageIconOf(contentHash: string): string {
+  return `image:${contentHash}`;
+}
+
+export function sessionImageIconHash(icon: string): string | null {
+  return sessionImageIconPattern.exec(icon)?.[1] ?? null;
+}
+
+export function isSessionImageIcon(icon: string): boolean {
+  return sessionImageIconHash(icon) !== null;
+}
+
 export function isSessionIcon(text: string): boolean {
+  if (isSessionImageIcon(text)) return true;
   if (text.length === 0 || text.length > sessionIconLengthLimit) return false;
   const graphemes = [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text)];
   return graphemes.length === 1 && emojiStart.test(text) && emojiPresentation.test(text);

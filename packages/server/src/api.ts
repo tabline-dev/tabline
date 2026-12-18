@@ -96,6 +96,7 @@ import { askSessionToRefreshPlan, sendStepsToSession } from './send-steps.ts';
 import { resumeWithinAllowance, startWithinAllowance } from './session-allowance.ts';
 import { endSessionFromBoard } from './session-end.ts';
 import { sessionFileRoutes } from './session-file-api.ts';
+import { sessionIconRoutes } from './session-icon-api.ts';
 import {
   keepShownCopy,
   listSessionCopies,
@@ -141,6 +142,7 @@ export const apiRoutes: readonly Route[] = [
   ...signInRoutes,
   ...relayServerRoutes,
   ...attachmentRoutes,
+  ...sessionIconRoutes,
   ...sessionFileRoutes,
   ...tourRoutes,
   ...planListRoutes,
