@@ -940,6 +940,25 @@ describe.skipIf(!tmuxAvailable())('the Telegram section of session settings', ()
     });
   });
 
+  it('keeps the bot of a session whose resume without it fails to launch', async () => {
+    const board = await boardWithBots({ claudeScript: 'exit 3' });
+    sessionOnCard(board, ['--channels', telegramChannel, '--model', 'opus']);
+    const bot = boardBot(board, 'trk_00000001_bot');
+    bindTelegramBot(board.server.seed, bot.telegramBotId, sessionId);
+    const resumed = await startNewSession(board, { resume: sessionId, telegramBot: false });
+    expect(resumed.status).toBe(409);
+    expect(telegramBotOfSession(board.server.seed, sessionId)?.telegramBotId).toBe(
+      bot.telegramBotId,
+    );
+    expect(telegramDeclined(board.server.seed, sessionId)).toBe(false);
+    expect(getSession(board.server.seed, sessionId).claudeArgs).toEqual([
+      '--channels',
+      telegramChannel,
+      '--model',
+      'opus',
+    ]);
+  });
+
   it('gives a session that declined its bot one again when it is resumed with a bot', async () => {
     const board = await boardWithBots();
     sessionOnCard(board, []);

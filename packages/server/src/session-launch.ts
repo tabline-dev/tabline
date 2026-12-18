@@ -1,4 +1,5 @@
 import {
+  bindTelegramBot,
   getCard,
   getLaunchProfile,
   getProject,
@@ -301,10 +302,33 @@ function releaseBotOf(context: RouteContext, sessionId: string): void {
   if (bot !== null) releaseSessionBot(context.db, sessionId, bot.telegramBotId);
 }
 
-function applyBotWish(context: RouteContext, sessionId: string, wantsBot: boolean): void {
+interface BotStateBeforeWish {
+  readonly declined: boolean;
+  readonly telegramBotId: string | null;
+  readonly claudeArgs: readonly string[] | null;
+}
+
+function applyBotWish(
+  context: RouteContext,
+  sessionId: string,
+  wantsBot: boolean,
+): BotStateBeforeWish {
   requireLaunchCommand(context, sessionId);
+  const before = {
+    declined: telegramDeclined(context.db, sessionId),
+    telegramBotId: telegramBotOfSession(context.db, sessionId)?.telegramBotId ?? null,
+    claudeArgs: getSession(context.db, sessionId).claudeArgs,
+  };
   if (!wantsBot) releaseBotOf(context, sessionId);
   setTelegramDeclined(context.db, sessionId, !wantsBot);
+  return before;
+}
+
+function undoBotWish(context: RouteContext, sessionId: string, before: BotStateBeforeWish): void {
+  if (before.telegramBotId === null) releaseBotOf(context, sessionId);
+  else bindTelegramBot(context.db, before.telegramBotId, sessionId);
+  setTelegramDeclined(context.db, sessionId, before.declined);
+  if (before.claudeArgs !== null) replaceClaudeArgs(context.db, sessionId, before.claudeArgs);
 }
 
 export function resumeSession(
@@ -320,8 +344,16 @@ export function resumeSession(
     if (attached !== null) return attached;
     const elsewhere = found.copies[0];
     if (elsewhere !== undefined) throw runningElsewhere(elsewhere.pid);
-    if (wantsBot !== undefined) applyBotWish(context, sessionId, wantsBot);
-    return await launchResumed(context, getSession(context.db, sessionId), cardId);
+    if (wantsBot === undefined) {
+      return await launchResumed(context, getSession(context.db, sessionId), cardId);
+    }
+    const before = applyBotWish(context, sessionId, wantsBot);
+    try {
+      return await launchResumed(context, getSession(context.db, sessionId), cardId);
+    } catch (error) {
+      undoBotWish(context, sessionId, before);
+      throw error;
+    }
   });
 }
 
