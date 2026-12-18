@@ -35,18 +35,25 @@ interface StepThread {
   readonly earlier: QuestionExchange;
 }
 
+export type SeesSession = (sessionId: string) => boolean;
+
 function threadOf(
   sender: StepSender,
   cardId: number,
   itemId: number,
-  threadId: number,
+  thread: { readonly id: number; readonly sees: SeesSession },
 ): StepThread {
-  const thread = stepQuestionThread(sender.db, cardId, threadId);
-  const earlier = thread?.exchanges.at(-1);
-  if (thread === undefined || thread.itemId !== itemId || earlier === undefined) {
+  const found = stepQuestionThread(sender.db, cardId, thread.id);
+  const earlier = found?.exchanges.at(-1);
+  if (
+    found === undefined ||
+    found.itemId !== itemId ||
+    earlier === undefined ||
+    !thread.sees(found.sessionId)
+  ) {
     throw new HttpError(404, 'No such question thread under this step', 'thread-not-found');
   }
-  return { id: thread.id, earlier };
+  return { id: found.id, earlier };
 }
 
 async function pasteQuestion(
@@ -107,10 +114,10 @@ export async function askAboutStep(
   itemId: number,
   question: string,
   by: string,
-  threadId: number | null = null,
+  thread: { readonly id: number; readonly sees: SeesSession } | null = null,
 ): Promise<SentSteps> {
   stepOf(sender, cardId, itemId);
-  if (threadId !== null) threadOf(sender, cardId, itemId, threadId);
+  if (thread !== null) threadOf(sender, cardId, itemId, thread);
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
   return await sender.sends.hold(session.id, () =>
@@ -120,7 +127,7 @@ export async function askAboutStep(
       itemId,
       question,
       by,
-      threadId === null ? null : threadOf(sender, cardId, itemId, threadId),
+      thread === null ? null : threadOf(sender, cardId, itemId, thread),
     ),
   );
 }

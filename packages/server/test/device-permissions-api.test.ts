@@ -12,6 +12,7 @@ import {
   recordPendingAttachment,
   recordQuestion,
   recordSession,
+  recordStepQuestion,
   setSessionState,
   startPlanItem,
   stepQueueMarksOfView,
@@ -364,6 +365,28 @@ describe('a limited device and the sessions it may not see', () => {
       const response = await guest.call(method, path, body);
       expect({ method, path, status: response.status }).toEqual({ method, path, status: 403 });
     }
+  });
+
+  it('refuses a reply in a question thread of a session the device does not see', async () => {
+    const where = folders();
+    const guest = await boardWithLimitedDevice(limited({ allowedFolders: [where.work] }));
+    const own = await ownCardOf(guest, where.work);
+    const { seed } = guest.board;
+    const itemId = addPlanItem(seed, own, 'Shared step').id;
+    seedSession(guest, hiddenSession, null, where.elsewhere);
+    const threadId = recordStepQuestion(seed, {
+      cardId: own,
+      itemId,
+      sessionId: hiddenSession,
+      question: 'Which key?',
+      prompt: 'Question about the key',
+    });
+    const refused = await guest.call(
+      'POST',
+      `/api/cards/${String(own)}/items/${String(itemId)}/question`,
+      { question: 'And the other one?', threadId },
+    );
+    expect(refused.status).toBe(404);
   });
 
   it('starts a session in its own card only without a launch profile', async () => {

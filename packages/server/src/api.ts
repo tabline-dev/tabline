@@ -357,17 +357,21 @@ export const apiRoutes: readonly Route[] = [
     pattern: cardRoute(`/items/${id}/question`),
     changesData: true,
     access: ofCardWrite,
-    handle: async ({ db, reach, env, processes, sends, params, body }) =>
-      ok(
+    handle: async ({ db, reach, env, processes, sends, params, body }) => {
+      const threadId = optionalPositiveInteger(body, 'threadId');
+      return ok(
         await askAboutStep(
           { db, env, processes, sends },
           numberParam(params, 0),
           numberParam(params, 1),
           requiredText(body, 'question'),
           authorOfReach(reach),
-          optionalPositiveInteger(body, 'threadId') ?? null,
+          threadId === undefined
+            ? null
+            : { id: threadId, sees: (sessionId) => seesSession(reach, sessionId) },
         ),
-      ),
+      );
+    },
   },
   {
     method: 'POST',
