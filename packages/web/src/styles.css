@@ -4852,7 +4852,7 @@ button.status-item:hover {
   transition: transform 0.15s ease;
 }
 
-.step-menu-move-to[aria-expanded="true"] .step-menu-chevron {
+.step-menu-move-to-inline[aria-expanded="true"] .step-menu-chevron {
   transform: rotate(90deg);
 }
 
@@ -4861,6 +4861,27 @@ button.status-item:hover {
   margin: 2px 0 4px 15px;
   padding-left: 8px;
   border-left: 1px solid var(--line);
+}
+
+.step-menu-submenu {
+  display: flex;
+  flex-direction: column;
+}
+
+.step-menu-lists.step-menu-flyout {
+  position: fixed;
+  z-index: 4;
+  min-width: 140px;
+  margin: 0;
+  padding: 4px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.14);
+}
+
+.step-menu-flyout .step-menu-item {
+  display: flex;
 }
 
 .step-menu-popup .step-menu-item[aria-disabled="true"] {

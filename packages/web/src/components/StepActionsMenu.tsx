@@ -1,8 +1,16 @@
 import type { SettableStepStatus } from '@tracker/core/step-status';
 import type { PlanItem, PlanList } from '@tracker/core/types';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { resumedStatusOf } from '../workbench/step-pause.ts';
 import { usePopupMenu } from '../workbench/use-popup-menu.ts';
+import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { LineIcon } from './LineIcon.tsx';
 import { PauseGlyph } from './PauseGlyph.tsx';
 
@@ -15,6 +23,18 @@ export interface StepActionsMenuProps {
   readonly onSetStatus: (status: SettableStepStatus) => void;
   readonly onMoveToList: (listId: number) => void;
   readonly onDelete: () => void;
+}
+
+type ListsOpening = 'pointer' | 'choice';
+
+const flyoutCloseMs = 200;
+const flyoutGap = 2;
+const flyoutRaise = 5;
+
+function flyoutPlaceOf(anchor: DOMRect, width: number): CSSProperties {
+  const right = anchor.right + flyoutGap;
+  const left = right + width <= window.innerWidth ? right : anchor.left - flyoutGap - width;
+  return { left: Math.max(0, left), top: anchor.top - flyoutRaise };
 }
 
 function MenuIcon({ children }: { readonly children: ReactNode }) {
@@ -37,12 +57,47 @@ export function StepActionsMenu({
 }: StepActionsMenuProps) {
   const { open, toggle, closeAndRefocus, root, button, menu, onMenuKeyDown } = usePopupMenu();
   const paused = (item.pausedAt ?? null) !== null;
-  const [listsOpen, setListsOpen] = useState(false);
+  const phone = usePhoneScreen();
+  const [opening, setOpening] = useState<ListsOpening | null>(null);
+  const listsOpen = opening !== null;
+  const setListsOpen = (shown: boolean) => {
+    setOpening(shown ? 'choice' : null);
+  };
+  const [place, setPlace] = useState<CSSProperties | null>(null);
   const moveTo = useRef<HTMLButtonElement>(null);
   const lists = useRef<HTMLDivElement>(null);
+  const closing = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (listsOpen) lists.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-  }, [listsOpen]);
+    if (opening === 'choice')
+      lists.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }, [opening]);
+  useEffect(
+    () => () => {
+      window.clearTimeout(closing.current);
+    },
+    [],
+  );
+  useLayoutEffect(() => {
+    const anchor = moveTo.current?.getBoundingClientRect();
+    const width = lists.current?.offsetWidth;
+    if (!listsOpen || phone || anchor === undefined || width === undefined) return;
+    setPlace(flyoutPlaceOf(anchor, width));
+  }, [listsOpen, phone]);
+  const keepLists = () => {
+    window.clearTimeout(closing.current);
+  };
+  const hoverLists = (pointerType: string) => {
+    if (phone || pointerType !== 'mouse') return;
+    keepLists();
+    if (opening === null) setOpening('pointer');
+  };
+  const leaveLists = (pointerType: string) => {
+    if (phone || pointerType !== 'mouse') return;
+    keepLists();
+    closing.current = window.setTimeout(() => {
+      setOpening(null);
+    }, flyoutCloseMs);
+  };
   const choose = (action: () => void) => () => {
     closeAndRefocus();
     action();
@@ -116,17 +171,25 @@ export function StepActionsMenu({
             </button>
           )}
           {otherLists.length > 0 && (
-            <>
+            <div
+              className="step-menu-submenu"
+              onPointerEnter={(event) => {
+                hoverLists(event.pointerType);
+              }}
+              onPointerLeave={(event) => {
+                leaveLists(event.pointerType);
+              }}
+            >
               <button
                 ref={moveTo}
                 type="button"
                 role="menuitem"
                 tabIndex={-1}
-                className="step-menu-item step-menu-move-to"
+                className={`step-menu-item step-menu-move-to${phone ? ' step-menu-move-to-inline' : ''}`}
                 aria-haspopup="menu"
                 aria-expanded={listsOpen}
                 onClick={() => {
-                  setListsOpen(!listsOpen);
+                  setListsOpen(opening !== 'choice');
                 }}
                 onKeyDown={(event) => {
                   if (event.key !== 'ArrowRight') return;
@@ -147,7 +210,8 @@ export function StepActionsMenu({
                   ref={lists}
                   role="menu"
                   aria-label={`Move ${item.text} to`}
-                  className="step-menu-lists"
+                  className={phone ? 'step-menu-lists' : 'step-menu-lists step-menu-flyout'}
+                  style={phone ? undefined : (place ?? { visibility: 'hidden' })}
                   onKeyDown={(event) => {
                     if (event.key !== 'ArrowLeft') return;
                     event.preventDefault();
@@ -172,7 +236,7 @@ export function StepActionsMenu({
                   ))}
                 </div>
               )}
-            </>
+            </div>
           )}
           <hr className="pane-menu-separator" />
           <button

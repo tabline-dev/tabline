@@ -1570,6 +1570,31 @@ describe('PlanChecklist dictation', () => {
       expect(screen.queryByRole('menu')).toBeNull();
     });
 
+    it('opens the lists beside the menu while the mouse rests on Move to and closes them after it leaves', async () => {
+      render(
+        <PlanChecklist
+          items={items}
+          {...noHandlers}
+          otherLists={otherLists}
+          onMoveToList={vi.fn()}
+        />,
+      );
+      const menu = await openStepMenu('Patch');
+      const moveTo = within(menu).getByRole('menuitem', { name: 'Move to' });
+      await userEvent.hover(moveTo);
+      const lists = within(menu).getByRole('menu', { name: 'Move Patch to' });
+      expect(lists.classList.contains('step-menu-flyout')).toBe(true);
+      expect(document.activeElement).not.toBe(
+        within(lists).getByRole('menuitem', { name: 'Bugs' }),
+      );
+      await userEvent.hover(within(lists).getByRole('menuitem', { name: 'Ideas' }));
+      expect(within(menu).getByRole('menu', { name: 'Move Patch to' })).toBe(lists);
+      await userEvent.unhover(lists);
+      await waitFor(() => {
+        expect(within(menu).queryByRole('menu', { name: 'Move Patch to' })).toBeNull();
+      });
+    });
+
     it('opens the lists with the right arrow on Move to and folds them back with the left arrow', async () => {
       render(
         <PlanChecklist
