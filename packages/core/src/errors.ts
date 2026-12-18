@@ -425,7 +425,7 @@ export class DeviceNotFound extends TrackerError {
 
 export class InvalidSessionIcon extends TrackerError {
   constructor() {
-    super('A session icon must be a single emoji');
+    super('A session icon must be a single emoji or an uploaded photo');
   }
 }
 

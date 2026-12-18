@@ -570,7 +570,7 @@ describe('PUT /api/sessions/:id/icon', () => {
     const response = await setup.server.api('PUT', `/api/sessions/${sessionId}/icon`, { icon });
     expect(response).toMatchObject({
       status: 400,
-      body: { error: 'A session icon must be a single emoji' },
+      body: { error: 'A session icon must be a single emoji or an uploaded photo' },
     });
     expect((await setup.server.api('GET', '/api/sessions')).body).toMatchObject([
       { session: { icon: '🧪' } },

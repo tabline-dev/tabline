@@ -35,7 +35,7 @@ describe('trk session icon', () => {
     const result = sandbox.run(['session', 'icon', 'ab'], inSession);
     expect(result).toMatchObject({
       status: 1,
-      stderr: 'trk: A session icon must be a single emoji\n',
+      stderr: 'trk: A session icon must be a single emoji or an uploaded photo\n',
     });
     expect(sessionIn(sandbox, 's1').icon).toBe('🧪');
   });
