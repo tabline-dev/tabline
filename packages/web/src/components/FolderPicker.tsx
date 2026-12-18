@@ -25,6 +25,7 @@ import {
 import { pathIsInsideFolder } from '../workbench/spaces.ts';
 import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
+import { IconLabel, icons } from './IconLabel.tsx';
 import { SheetBar } from './SheetBar.tsx';
 
 export interface FolderPickerProps {
@@ -402,6 +403,7 @@ export function FolderPicker({
               {!treeRow.empty && <path d={treeRow.expanded ? 'M4 6l4 4 4-4' : 'M6 4l4 4-4 4'} />}
             </svg>
           )}
+          <IconLabel icon={icons.folder} />
           {row.kind === 'quick' ? (
             <QuickPath path={row.path} />
           ) : (
@@ -432,28 +434,31 @@ export function FolderPicker({
     >
       {closable && <SheetBar title={pickerTitle} onClose={onClose} />}
       <div className="picker-body">
-        <input
-          ref={attachField}
-          className="picker-input"
-          role="combobox"
-          aria-label="Folder path"
-          aria-expanded="true"
-          aria-haspopup="tree"
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={activeIndex === -1 ? undefined : optionId(activeIndex)}
-          placeholder="Type a path or a folder name"
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          value={typed}
-          onChange={(event) => {
-            setTyped(event.target.value);
-            setActiveKey(null);
-            setProblem(null);
-          }}
-          onKeyDown={followFieldKey}
-        />
+        <div className="picker-search">
+          <IconLabel icon={icons.search} />
+          <input
+            ref={attachField}
+            className="picker-input"
+            role="combobox"
+            aria-label="Folder path"
+            aria-expanded="true"
+            aria-haspopup="tree"
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeIndex === -1 ? undefined : optionId(activeIndex)}
+            placeholder="Type a path or a folder name"
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            value={typed}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setActiveKey(null);
+              setProblem(null);
+            }}
+            onKeyDown={followFieldKey}
+          />
+        </div>
         {selected !== null && (
           <nav className="folder-picker-crumbs" aria-label="Path">
             {breadcrumbOf(selected).map((crumb, index, crumbs) => (
@@ -554,37 +559,38 @@ export function FolderPicker({
         <div className="folder-picker-actions">
           <button
             type="button"
+            className="icon-button"
             aria-expanded={newName !== null}
             disabled={selected === null}
             onClick={() => {
               setNewName(newName === null ? '' : null);
             }}
           >
-            New folder
-          </button>
-          <label className="folder-picker-hidden">
-            <input
-              type="checkbox"
-              checked={showHidden}
-              onChange={(event) => {
-                changeHidden(event.target.checked);
-              }}
-            />
-            Show hidden
-          </label>
-          <button type="button" onClick={onClose}>
-            Cancel
+            <IconLabel icon={icons.folderPlus}>New folder</IconLabel>
           </button>
           <button
             type="button"
-            className="button-primary"
+            className="icon-button folder-picker-hidden"
+            aria-pressed={showHidden}
+            onClick={() => {
+              changeHidden(!showHidden);
+            }}
+          >
+            <IconLabel icon={icons.eye}>Show hidden</IconLabel>
+          </button>
+          <button type="button" className="icon-button" onClick={onClose}>
+            <IconLabel icon={icons.close}>Cancel</IconLabel>
+          </button>
+          <button
+            type="button"
+            className="button-primary icon-button"
             disabled={!canPick && !canPickTyped}
             onClick={() => {
               if (canPick) onPick(current);
               else void pickTyped();
             }}
           >
-            Choose this folder
+            <IconLabel icon={icons.check}>Choose this folder</IconLabel>
           </button>
         </div>
       </div>

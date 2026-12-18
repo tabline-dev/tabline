@@ -1172,7 +1172,7 @@ describe('Workbench views', () => {
     });
     await userEvent.click(screen.getByRole('button', { name: 'Add a session' }));
     expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
-    expect(screen.queryByRole('checkbox', { name: 'All sessions on this machine' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'All sessions on this machine' })).toBeNull();
   });
 
   it('lets a paired device sign out after asking, and never the board machine', async () => {

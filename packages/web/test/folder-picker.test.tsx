@@ -121,7 +121,7 @@ describe('the folder picker of a space folder row', () => {
     renderForm();
     await openFolderRow(1);
     await waitForListingOf(userHome);
-    await userEvent.click(within(dialog()).getByRole('checkbox', { name: 'Show hidden' }));
+    await userEvent.click(within(dialog()).getByRole('button', { name: 'Show hidden' }));
     expect(await within(dialog()).findByRole('treeitem', { name: '.config' })).toBeDefined();
     expect(client.listFolders).toHaveBeenLastCalledWith(userHome, true);
   });
@@ -133,7 +133,7 @@ describe('the folder picker of a space folder row', () => {
     await userEvent.type(within(form()).getByRole('textbox', { name: 'Name' }), 'Work');
     await openFolderRow(1);
     await waitForListingOf(userHome);
-    within(dialog()).getByRole('checkbox', { name: 'Show hidden' }).focus();
+    within(dialog()).getByRole('button', { name: 'Show hidden' }).focus();
     await userEvent.keyboard('{Enter}');
     expect(onSubmit).not.toHaveBeenCalled();
     expect(client.createSpace).not.toHaveBeenCalled();

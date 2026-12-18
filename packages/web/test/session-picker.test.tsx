@@ -115,8 +115,14 @@ const activeRow = () => {
   const id = input().getAttribute('aria-activedescendant');
   return id === null ? null : document.getElementById(id);
 };
-const allSessionsBox = () =>
-  screen.getByRole<HTMLInputElement>('checkbox', { name: 'All sessions on this machine' });
+const allSessionsBox = () => {
+  const toggle = screen.getByRole('button', { name: 'All sessions on this machine' });
+  return Object.assign(toggle, {
+    get checked() {
+      return toggle.getAttribute('aria-pressed') === 'true';
+    },
+  });
+};
 
 const historicId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 

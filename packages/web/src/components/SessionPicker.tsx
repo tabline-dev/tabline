@@ -48,6 +48,7 @@ import { useModalPicker } from '../workbench/use-modal-picker.ts';
 import { useNarrowScreen } from '../workbench/use-screen.ts';
 import { useBotsUnavailableReason } from '../workbench/use-telegram-readiness.ts';
 import { FolderField } from './FolderPicker.tsx';
+import { IconLabel, icons } from './IconLabel.tsx';
 import { SessionTree, type SessionTreeEntry } from './SessionTree.tsx';
 import { SheetBar } from './SheetBar.tsx';
 
@@ -171,7 +172,9 @@ function NewSessionForm({
       }}
     >
       <div className="new-session-field">
-        <span aria-hidden="true">Folder</span>
+        <span aria-hidden="true">
+          <IconLabel icon={icons.folder}>Folder</IconLabel>
+        </span>
         <FolderField
           label="Folder"
           path={folder}
@@ -197,7 +200,9 @@ function NewSessionForm({
         </p>
       )}
       <label className="new-session-field">
-        <span>Session name</span>
+        <span>
+          <IconLabel icon={icons.tag}>Session name</IconLabel>
+        </span>
         <input
           ref={focusName}
           value={name}
@@ -209,7 +214,9 @@ function NewSessionForm({
       </label>
       {profiles.length > 0 && (
         <label className="new-session-field">
-          <span>Profile</span>
+          <span>
+            <IconLabel icon={icons.profile}>Profile</IconLabel>
+          </span>
           <select
             value={shownProfileId === null ? '' : String(shownProfileId)}
             onChange={(event) => {
@@ -227,7 +234,9 @@ function NewSessionForm({
         </label>
       )}
       <label className="new-session-field">
-        <span>Claude arguments</span>
+        <span>
+          <IconLabel icon={icons.terminal}>Claude arguments</IconLabel>
+        </span>
         <input
           ref={argumentsField}
           className="new-session-arguments"
@@ -264,7 +273,7 @@ function NewSessionForm({
             setWantsBot(event.target.checked);
           }}
         />
-        Telegram bot
+        <IconLabel icon={icons.paperPlane}>Telegram bot</IconLabel>
       </label>
       <p id={botHintId} className="picker-note new-session-hint">
         {botsUnavailable ?? 'Connects a free bot to the session, or creates a new one.'}
@@ -280,11 +289,16 @@ function NewSessionForm({
         </p>
       )}
       <div className="new-session-actions">
-        <button type="button" onClick={onBack}>
-          Back
+        <button type="button" className="icon-button" onClick={onBack}>
+          <IconLabel icon={icons.back}>Back</IconLabel>
         </button>
-        <button type="submit" disabled={launch.pending} aria-busy={launch.pending}>
-          {launch.pending ? 'Starting…' : 'Start'}
+        <button
+          type="submit"
+          className="icon-button"
+          disabled={launch.pending}
+          aria-busy={launch.pending}
+        >
+          <IconLabel icon={icons.play}>{launch.pending ? 'Starting…' : 'Start'}</IconLabel>
         </button>
       </div>
     </form>
@@ -505,41 +519,46 @@ export function SessionPicker({
                 setStartingNew(true);
               }}
             >
-              New session
+              <IconLabel icon={icons.plus}>New session</IconLabel>
             </button>
           )}
           <div className="picker-body">
-            <input
-              ref={attachField}
-              className="picker-input"
-              role="combobox"
-              aria-label="Find a session"
-              placeholder="Find a session"
-              aria-expanded="true"
-              aria-haspopup="tree"
-              aria-controls={treeId}
-              aria-autocomplete="list"
-              aria-activedescendant={activeIndex === -1 ? undefined : rowId(activeIndex)}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setChosenKey(null);
-                setExpandedByHand(new Map());
-              }}
-              onKeyDown={followFieldKey}
-            />
-            {!limited && (
-              <label className="picker-check">
-                <input
-                  type="checkbox"
-                  checked={allSessions}
-                  onChange={(event) => {
-                    allSessionsSetting.write(event.target.checked);
+            <div className="picker-search">
+              <IconLabel icon={icons.search} />
+              <input
+                ref={attachField}
+                className="picker-input"
+                role="combobox"
+                aria-label="Find a session"
+                placeholder="Find a session"
+                aria-expanded="true"
+                aria-haspopup="tree"
+                aria-controls={treeId}
+                aria-autocomplete="list"
+                aria-activedescendant={activeIndex === -1 ? undefined : rowId(activeIndex)}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setChosenKey(null);
+                  setExpandedByHand(new Map());
+                }}
+                onKeyDown={followFieldKey}
+              />
+              {!limited && (
+                <button
+                  type="button"
+                  className="side-panel-tool"
+                  aria-label="All sessions on this machine"
+                  title="All sessions on this machine"
+                  aria-pressed={allSessions}
+                  onClick={() => {
+                    allSessionsSetting.write(!allSessions);
                   }}
-                />
-                All sessions on this machine
-              </label>
-            )}
+                >
+                  <IconLabel icon={icons.layers} />
+                </button>
+              )}
+            </div>
             {error !== null && (
               <p role="alert" className="picker-error error">
                 {error}

@@ -2453,6 +2453,7 @@ body {
 }
 
 .folder-field {
+  max-width: 100%;
   overflow: hidden;
   text-align: start;
   text-overflow: ellipsis;
@@ -2655,12 +2656,7 @@ dialog.folder-picker {
 }
 
 .folder-picker-hidden {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin-inline-end: auto;
-  color: var(--muted);
-  font-size: 0.875rem;
 }
 
 @media (max-width: 599px) {
@@ -6466,10 +6462,54 @@ button.compose-send-outline:focus-visible {
   outline: none;
 }
 
+.picker-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.picker-search > .picker-input {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 6px;
+  border-bottom: none;
+  background: none;
+}
+
+.picker-search > .side-panel-tool[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.icon-label-icon {
+  flex: none;
+}
+
+.icon-button,
+.picker-new-session,
+.new-session-field > span,
+.new-session-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.new-session-field > span .icon-label-icon,
+.new-session-check .icon-label-icon,
+.folder-row .icon-label-icon {
+  color: var(--muted);
+}
+
+.folder-picker-hidden[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 .picker-new-session {
   position: relative;
   z-index: 1;
-  display: block;
   width: fit-content;
   max-width: 100%;
   margin: 0 0 -1px;
@@ -6634,22 +6674,6 @@ button.compose-send-outline:focus-visible {
   text-overflow: ellipsis;
   color: var(--muted);
   font-size: 0.875rem;
-}
-
-.picker-check {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.875rem;
-  cursor: pointer;
-}
-
-.picker-check input {
-  margin: 0;
 }
 
 .session-tree {
