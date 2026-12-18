@@ -119,6 +119,12 @@ const onOpenSessions = vi.fn();
 
 const pendingHeader = <button type="button">Pending header</button>;
 
+async function chooseStepAction(stepText: string, action: string): Promise<void> {
+  await userEvent.click(screen.getByRole('button', { name: `More actions for step ${stepText}` }));
+  const menu = screen.getByRole('menu', { name: `Actions for ${stepText}` });
+  await userEvent.click(within(menu).getByRole('menuitem', { name: action }));
+}
+
 function renderEditor(
   overrides: Partial<typeof view> & { readonly liveSessionOutOfReach?: true } = {},
   focusOnLoad = true,
@@ -492,7 +498,7 @@ describe('CardEditor', () => {
       ] as never[],
     });
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     expect(client.deleteItem).toHaveBeenCalledWith(1, 7);
     const undo = await screen.findByRole('button', { name: 'Undo delete' });
     expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
@@ -528,7 +534,7 @@ describe('CardEditor', () => {
       ] as never[],
     });
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     const undo = await screen.findByRole('button', { name: 'Undo delete' });
     await waitFor(() => {
       expect(document.activeElement).toBe(undo);
@@ -561,7 +567,7 @@ describe('CardEditor', () => {
       ] as never[],
     });
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     await screen.findByRole('button', { name: 'Undo delete' });
     expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
       'Step deleted; the session was not told',
@@ -593,7 +599,7 @@ describe('CardEditor', () => {
       ] as never[],
     });
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     await screen.findByRole('button', { name: 'Undo delete' });
     expect(screen.getAllByRole('status').map((region) => region.textContent)).toContain(
       'Step deleted; the session was interrupted but not told why',
@@ -682,9 +688,9 @@ describe('CardEditor', () => {
       });
       await heading();
       expect(screen.queryByRole('button', { name: 'Status of Patch' })).toBeNull();
-      await userEvent.click(screen.getByRole('button', { name: 'Pause step Patch' }));
+      await chooseStepAction('Patch', 'Pause step Patch');
       expect(client.updateItem).toHaveBeenCalledWith(1, 7, { status: 'paused' });
-      await userEvent.click(screen.getByRole('button', { name: 'Resume step Ship' }));
+      await chooseStepAction('Ship', 'Resume step Ship');
       expect(client.updateItem).toHaveBeenCalledWith(1, 8, { status: 'waiting' });
     });
 
@@ -934,7 +940,7 @@ describe('CardEditor', () => {
       ] as never[],
     });
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Ask about step Patch' }));
+    await chooseStepAction('Patch', 'Ask about step Patch');
     await userEvent.type(
       screen.getByRole('textbox', { name: 'Question about step Patch' }),
       'Which file?{Enter}',
@@ -1718,7 +1724,7 @@ describe('CardEditor plan lists', () => {
   it('moves a step to another list', async () => {
     renderEditor(withLists);
     await heading();
-    await userEvent.click(screen.getByRole('button', { name: 'Move step Patch to another list' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for step Patch' }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Bugs' }));
     expect(client.moveItemToList).toHaveBeenCalledWith(1, 11, 2);
   });
@@ -1801,7 +1807,7 @@ describe('CardEditor plan lists', () => {
     renderEditor(withLists);
     await heading();
     await showList('Bugs');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Crash on save' }));
+    await chooseStepAction('Crash on save', 'Delete step Crash on save');
     const undo = await screen.findByRole('button', { name: 'Undo delete' });
     client.getCard.mockResolvedValue({ ...view, lists: withLists.lists.slice(0, 1), items: [] });
     await act(async () => {
@@ -1823,7 +1829,7 @@ describe('CardEditor plan lists', () => {
     renderEditor(withLists);
     await heading();
     await showList('Bugs');
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Crash on save' }));
+    await chooseStepAction('Crash on save', 'Delete step Crash on save');
     await userEvent.click(await screen.findByRole('button', { name: 'Undo delete' }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       'The step can no longer be brought back',

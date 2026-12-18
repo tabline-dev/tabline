@@ -86,6 +86,16 @@ function renderSendable(sendable: boolean, shown: readonly PlanItem[] = items) {
   return onSend;
 }
 
+async function openStepMenu(stepText: string): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole('button', { name: `More actions for step ${stepText}` }));
+  return screen.getByRole('menu', { name: `Actions for ${stepText}` });
+}
+
+async function chooseStepAction(stepText: string, action: string): Promise<void> {
+  const menu = await openStepMenu(stepText);
+  await userEvent.click(within(menu).getByRole('menuitem', { name: action }));
+}
+
 function returnFocusOf(onDelete: ReturnType<typeof vi.fn>, call: number): () => void {
   const returnFocus: unknown = onDelete.mock.calls[call]?.[1];
   if (typeof returnFocus !== 'function') throw new Error('onDelete got no focus return');
@@ -261,22 +271,92 @@ describe('PlanChecklist', () => {
     expect(onAdd).toHaveBeenCalledWith('Ship to staging', [], expect.any(String));
   });
 
-  it('deletes a step with its delete button', async () => {
+  it('deletes a step from its actions menu and closes the menu', async () => {
     const { onDelete } = renderChecklist();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     expect(onDelete).toHaveBeenCalledWith(20, expect.any(Function));
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it("hands over a way to focus the next step's delete button after deleting a step", async () => {
+  it('keeps only the send, add a sub-step and more actions buttons on an open step', () => {
+    render(<PlanChecklist items={items} {...noHandlers} />);
+    const tools = screen
+      .getByText('Patch')
+      .closest('li')
+      ?.querySelector<HTMLElement>('.step-tools');
+    if (tools === null || tools === undefined) throw new Error('no step tools');
+    expect(
+      within(tools)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual([
+      'Send step Patch to the session',
+      'Add a sub-step to Patch',
+      'More actions for step Patch',
+    ]);
+  });
+
+  it('lists ask, pause, the other lists and delete in the actions menu, each with a caption', async () => {
+    render(
+      <PlanChecklist
+        items={items}
+        {...noHandlers}
+        otherLists={[
+          { id: 2, cardId: 1, name: 'Bugs', position: 2, working: false },
+          { id: 3, cardId: 1, name: 'Ideas', position: 3, working: false },
+        ]}
+        onMoveToList={vi.fn()}
+      />,
+    );
+    const menu = await openStepMenu('Patch');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((entry) => [entry.getAttribute('aria-label') ?? entry.textContent, entry.textContent]),
+    ).toEqual([
+      ['Ask about step Patch', 'Ask'],
+      ['Pause step Patch', 'Pause'],
+      ['Bugs', 'Bugs'],
+      ['Ideas', 'Ideas'],
+      ['Delete step Patch', 'Delete'],
+    ]);
+    expect(within(menu).getByRole('separator')).toBeDefined();
+    expect(document.activeElement).toBe(
+      within(menu).getByRole('menuitem', { name: 'Ask about step Patch' }),
+    );
+  });
+
+  it('closes the actions menu with Escape and returns focus to its button', async () => {
+    renderChecklist();
+    await openStepMenu('Patch');
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Pause step Patch' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'More actions for step Patch' }),
+    );
+  });
+
+  it('closes the actions menu on a press outside it', async () => {
+    renderChecklist();
+    await openStepMenu('Patch');
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it("hands over a way to focus the next step's actions button after deleting a step", async () => {
     const { onDelete } = renderChecklist();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     returnFocusOf(onDelete, 0)();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete step Test' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'More actions for step Test' }),
+    );
   });
 
   it('hands over a way to focus the new step field after deleting the last step', async () => {
     const { onDelete } = renderChecklist();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Test' }));
+    await chooseStepAction('Test', 'Delete step Test');
     returnFocusOf(onDelete, 0)();
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'New step' }));
   });
@@ -465,13 +545,17 @@ describe('PlanChecklist', () => {
       render(<PlanChecklist items={items} {...noHandlers} sendable={sendable} onAsk={onAsk} />);
       return onAsk;
     };
-    const askButton = () => screen.getByRole('button', { name: 'Ask about step Patch' });
+    const askItem = async (stepText = 'Patch') =>
+      within(await openStepMenu(stepText)).getByRole('menuitem', {
+        name: `Ask about step ${stepText}`,
+      });
     const questionField = () => screen.getByRole('textbox', { name: 'Question about step Patch' });
 
-    it('offers a question button on done steps as well as open ones, but no send button on done ones', () => {
+    it('offers a question on done steps as well as open ones, but no send button on done ones', async () => {
       renderAsking(true);
-      expect(askButton()).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Ask about step Reproduce' })).toBeDefined();
+      expect(await askItem()).toBeDefined();
+      await userEvent.keyboard('{Escape}');
+      expect(await askItem('Reproduce')).toBeDefined();
       expect(
         screen.queryByRole('button', { name: 'Send step Reproduce to the session' }),
       ).toBeNull();
@@ -479,7 +563,7 @@ describe('PlanChecklist', () => {
 
     it('opens the question field on a done step and sends the question about it', async () => {
       const onAsk = renderAsking(true);
-      await userEvent.click(screen.getByRole('button', { name: 'Ask about step Reproduce' }));
+      await userEvent.click(await askItem('Reproduce'));
       const field = screen.getByRole('textbox', { name: 'Question about step Reproduce' });
       expect(document.activeElement).toBe(field);
       await userEvent.type(field, 'How did you check it?{Enter}');
@@ -488,8 +572,8 @@ describe('PlanChecklist', () => {
 
     it('opens a one-line question field under the step and sends the question on Enter', async () => {
       const onAsk = renderAsking(true);
-      await userEvent.click(askButton());
-      expect(askButton().getAttribute('aria-expanded')).toBe('true');
+      await userEvent.click(await askItem());
+      expect(screen.queryByRole('menu')).toBeNull();
       expect(document.activeElement).toBe(questionField());
       await userEvent.type(questionField(), '  Which file?  {Enter}');
       expect(onAsk).toHaveBeenCalledWith(20, 'Which file?');
@@ -503,14 +587,14 @@ describe('PlanChecklist', () => {
         true,
         vi.fn(() => Promise.reject(new Error('offline'))),
       );
-      await userEvent.click(askButton());
+      await userEvent.click(await askItem());
       await userEvent.type(questionField(), 'Which file?{Enter}');
       expect((questionField() as HTMLInputElement).value).toBe('Which file?');
     });
 
     it('shows the Ask send button as an icon only while the question has text', async () => {
       const onAsk = renderAsking(true);
-      await userEvent.click(askButton());
+      await userEvent.click(await askItem());
       expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
       await userEvent.type(questionField(), '   ');
       expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
@@ -524,7 +608,7 @@ describe('PlanChecklist', () => {
 
     it('closes the question field with Escape without asking', async () => {
       const onAsk = renderAsking(true);
-      await userEvent.click(askButton());
+      await userEvent.click(await askItem());
       await userEvent.type(questionField(), 'Which{Escape}');
       expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
       expect(onAsk).not.toHaveBeenCalled();
@@ -532,9 +616,10 @@ describe('PlanChecklist', () => {
 
     it('says why nothing can be asked while no session is live', async () => {
       renderAsking(false);
-      expect(askButton().getAttribute('aria-disabled')).toBe('true');
-      expect(askButton().title).toBe('Start or open the session first');
-      await userEvent.click(askButton());
+      const ask = await askItem();
+      expect(ask.getAttribute('aria-disabled')).toBe('true');
+      expect(ask.title).toBe('Start or open the session first');
+      await userEvent.click(ask);
       expect(screen.queryByRole('textbox', { name: 'Question about step Patch' })).toBeNull();
     });
   });
@@ -641,7 +726,7 @@ describe('PlanChecklist', () => {
     it('pauses an open step from its actions', async () => {
       const onSetStatus = vi.fn();
       render(<PlanChecklist items={mixed} {...noHandlers} onSetStatus={onSetStatus} />);
-      await userEvent.click(screen.getByRole('button', { name: 'Pause step Ship' }));
+      await chooseStepAction('Ship', 'Pause step Ship');
       expect(onSetStatus).toHaveBeenCalledWith(40, 'paused');
     });
 
@@ -658,15 +743,17 @@ describe('PlanChecklist', () => {
           onSetStatus={onSetStatus}
         />,
       );
-      await userEvent.click(screen.getByRole('button', { name: 'Resume step Test' }));
+      await chooseStepAction('Test', 'Resume step Test');
       expect(onSetStatus).toHaveBeenCalledWith(30, 'waiting');
-      await userEvent.click(screen.getByRole('button', { name: 'Resume step Deploy' }));
+      await chooseStepAction('Deploy', 'Resume step Deploy');
       expect(onSetStatus).toHaveBeenCalledWith(50, 'in-progress');
     });
 
-    it('offers no pause on a done step', () => {
+    it('offers no pause on a done step', async () => {
       render(<PlanChecklist items={mixed} {...noHandlers} />);
-      expect(screen.queryByRole('button', { name: 'Pause step Reproduce' })).toBeNull();
+      const menu = await openStepMenu('Reproduce');
+      expect(within(menu).getByRole('menuitem', { name: 'Delete step Reproduce' })).toBeDefined();
+      expect(within(menu).queryByRole('menuitem', { name: /^(Pause|Resume) step/ })).toBeNull();
     });
   });
 
@@ -1045,7 +1132,7 @@ describe('PlanChecklist', () => {
         />,
       );
       await userEvent.click(screen.getByRole('button', { name: 'Send step Patch to the session' }));
-      await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+      await chooseStepAction('Patch', 'Delete step Patch');
       await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
       await userEvent.type(screen.getByRole('textbox', { name: 'step 2' }), '!{Enter}');
       expect(onSend).toHaveBeenCalledWith([20]);
@@ -1057,7 +1144,7 @@ describe('PlanChecklist', () => {
       renderChecklist();
       placeRows();
       const row = rowOf('2');
-      fireEvent.pointerDown(screen.getByRole('button', { name: 'Delete step Patch' }), {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'More actions for step Patch' }), {
         button: 0,
         pointerId: 1,
         clientX: 20,
@@ -1091,7 +1178,7 @@ describe('PlanChecklist on a touch screen', () => {
   it('keeps the step actions out of the row until it is tapped, so the text has the full width', () => {
     emulateTouchScreen(true);
     renderChecklist();
-    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for step Patch' })).toBeNull();
     expect(stepRow('Patch').querySelector('.step-grip')).toBeNull();
   });
 
@@ -1101,12 +1188,14 @@ describe('PlanChecklist on a touch screen', () => {
     await userEvent.click(stepRow('Patch'));
     const actions = stepRow('Patch').querySelector<HTMLElement>('.step-actions');
     if (actions === null) throw new Error('no actions row');
-    expect(within(actions).getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(
+      within(actions).getByRole('button', { name: 'More actions for step Patch' }),
+    ).toBeDefined();
     expect(
       within(actions).getByRole('button', { name: 'Send step Patch to the session' }),
     ).toBeDefined();
     expect(actions.querySelector('.step-grip')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Delete step Test' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for step Test' })).toBeNull();
   });
 
   it('reveals the actions on the first tap on the text and edits it on the next', async () => {
@@ -1114,7 +1203,7 @@ describe('PlanChecklist on a touch screen', () => {
     renderChecklist();
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
     expect(screen.queryByRole('textbox', { name: 'step 2' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'More actions for step Patch' })).toBeDefined();
     await userEvent.click(screen.getByRole('button', { name: 'Edit step 2' }));
     expect(screen.getByRole('textbox', { name: 'step 2' })).toBeDefined();
   });
@@ -1144,7 +1233,7 @@ describe('PlanChecklist on a touch screen', () => {
     renderChecklist();
     screen.getByRole('button', { name: 'Edit step 2' }).focus();
     await userEvent.keyboard('{Enter}');
-    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'More actions for step Patch' })).toBeDefined();
   });
 
   it('hides the actions only when a tap elsewhere completes, so nothing moves under the finger', async () => {
@@ -1152,9 +1241,9 @@ describe('PlanChecklist on a touch screen', () => {
     renderChecklist();
     await userEvent.click(stepRow('Patch'));
     fireEvent.pointerDown(document.body);
-    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'More actions for step Patch' })).toBeDefined();
     fireEvent.click(document.body);
-    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for step Patch' })).toBeNull();
   });
 
   it('hides the actions again on a tap elsewhere', async () => {
@@ -1162,7 +1251,7 @@ describe('PlanChecklist on a touch screen', () => {
     renderChecklist();
     await userEvent.click(stepRow('Patch'));
     await userEvent.click(document.body);
-    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for step Patch' })).toBeNull();
   });
 
   it('moves the actions to another step tapped next', async () => {
@@ -1170,17 +1259,17 @@ describe('PlanChecklist on a touch screen', () => {
     renderChecklist();
     await userEvent.click(stepRow('Patch'));
     await userEvent.click(stepRow('Test'));
-    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Delete step Test' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'More actions for step Patch' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More actions for step Test' })).toBeDefined();
   });
 
   it('keeps the actions behind a tap on a phone-width screen even without a touch screen', async () => {
     emulateTouchScreen(false);
     emulateScreenWidth(390);
     renderChecklist();
-    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for step Patch' })).toBeNull();
     await userEvent.click(stepRow('Patch'));
-    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'More actions for step Patch' })).toBeDefined();
     emulateScreenWidth(1200);
   });
 
@@ -1189,7 +1278,7 @@ describe('PlanChecklist on a touch screen', () => {
     const handlers = renderChecklist();
     await userEvent.click(screen.getByRole('checkbox', { name: 'Done: Patch' }));
     expect(handlers.onToggle).toHaveBeenCalledWith(20, true);
-    expect(screen.queryByRole('button', { name: 'Delete step Patch' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More actions for step Patch' })).toBeNull();
   });
 
   it('follows a link in a step on a tap without revealing its actions', async () => {
@@ -1204,7 +1293,7 @@ describe('PlanChecklist on a touch screen', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Go to step 1' }));
     expect(follow).toHaveBeenCalledWith({ kind: 'step', number: 1 });
-    expect(screen.queryByRole('button', { name: /^Delete step Patch/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More actions for step Patch/ })).toBeNull();
   });
 
   it('reveals the actions of a step reached with Tab, so a keyboard can use them', async () => {
@@ -1216,15 +1305,15 @@ describe('PlanChecklist on a touch screen', () => {
       await userEvent.tab();
     }
     expect(document.activeElement).toBe(patchCheckbox);
-    expect(screen.getByRole('button', { name: 'Delete step Patch' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Delete step Reproduce' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More actions for step Patch' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'More actions for step Reproduce' })).toBeNull();
   });
 
   it('keeps the actions shown while one of them is used', async () => {
     emulateTouchScreen(true);
     const handlers = renderChecklist();
     await userEvent.click(stepRow('Patch'));
-    await userEvent.click(screen.getByRole('button', { name: 'Delete step Patch' }));
+    await chooseStepAction('Patch', 'Delete step Patch');
     expect(handlers.onDelete).toHaveBeenCalledOnce();
   });
 });
@@ -1357,7 +1446,7 @@ describe('PlanChecklist dictation', () => {
     offerSpeechRecognition();
     const onAsk = vi.fn(() => Promise.resolve());
     render(<PlanChecklist items={items} {...noHandlers} sendable onAsk={onAsk} />);
-    await userEvent.click(screen.getAllByRole('button', { name: /^Ask about step/ })[0] as Element);
+    await chooseStepAction('Patch', 'Ask about step Patch');
     const form = screen.getByRole('textbox', { name: /^Question about step/ }).closest('form');
     if (form === null) throw new Error('no question form');
     await userEvent.click(within(form).getByRole('button', { name: 'Dictate' }));
@@ -1445,26 +1534,21 @@ describe('PlanChecklist dictation', () => {
           onMoveToList={onMoveToList}
         />,
       );
-      await userEvent.click(
-        screen.getByRole('button', { name: 'Move step Patch to another list' }),
-      );
-      const menu = screen.getByRole('menu', { name: 'Move Patch to' });
-      expect(
-        within(menu)
-          .getAllByRole('menuitem')
-          .map((entry) => entry.textContent),
-      ).toEqual(['Bugs', 'Ideas']);
+      const menu = await openStepMenu('Patch');
+      expect(within(menu).getByText('Move to').getAttribute('aria-hidden')).toBe('true');
       await userEvent.click(within(menu).getByRole('menuitem', { name: 'Ideas' }));
       expect(onMoveToList).toHaveBeenCalledWith(20, 3);
       expect(screen.queryByRole('menu')).toBeNull();
     });
 
-    it('offers no move when the card has no other list', () => {
+    it('offers no move when the card has no other list', async () => {
       render(<PlanChecklist items={items} {...noHandlers} />);
-      expect(screen.queryByRole('button', { name: 'Move step Patch to another list' })).toBeNull();
+      const menu = await openStepMenu('Patch');
+      expect(within(menu).queryByText('Move to')).toBeNull();
+      expect(within(menu).getAllByRole('menuitem')).toHaveLength(3);
     });
 
-    it('closes the move menu with Escape', async () => {
+    it('closes the actions menu with Escape when it offers other lists', async () => {
       render(
         <PlanChecklist
           items={items}
@@ -1473,7 +1557,7 @@ describe('PlanChecklist dictation', () => {
           onMoveToList={vi.fn()}
         />,
       );
-      const button = screen.getByRole('button', { name: 'Move step Test to another list' });
+      const button = screen.getByRole('button', { name: 'More actions for step Test' });
       await userEvent.click(button);
       await userEvent.keyboard('{Escape}');
       expect(screen.queryByRole('menu')).toBeNull();
@@ -1648,7 +1732,7 @@ describe('PlanChecklist selecting several steps', () => {
     const grip = rowOf('Test').querySelector('.step-grip');
     if (grip === null) throw new Error('no grip');
     await user.click(grip);
-    await user.click(screen.getByRole('button', { name: 'Delete step Ship' }));
+    await user.click(screen.getByRole('button', { name: 'More actions for step Ship' }));
     await user.keyboard('{/Shift}');
     expect(selectedTexts()).toEqual([]);
   });

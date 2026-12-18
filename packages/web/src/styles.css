@@ -4736,7 +4736,8 @@ button.status-item:hover {
   font-size: 0.75rem;
 }
 
-.plan-list-separator {
+.plan-list-separator,
+.pane-menu-separator {
   width: 100%;
   margin: 4px 0;
   border: none;
@@ -4775,6 +4776,45 @@ button.status-item:hover {
 
 .move-to-list-popup {
   right: 0;
+}
+
+.step-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.step-menu-button {
+  display: inline-grid;
+  place-items: center;
+}
+
+.step-menu-popup {
+  right: 0;
+  min-width: 160px;
+}
+
+.step-menu-popup .step-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-menu-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+}
+
+.step-menu-popup .step-menu-item[aria-disabled="true"] {
+  color: var(--muted);
+}
+
+.step-menu-popup .step-menu-delete:hover .step-menu-icon,
+.step-menu-popup .step-menu-delete:focus .step-menu-icon {
+  color: color-mix(in srgb, var(--danger) 55%, var(--muted));
 }
 
 .session-history summary {
@@ -7919,7 +7959,8 @@ button.compose-send-outline:focus-visible {
   flex: 1;
 }
 
-.step-actions .step-tools button {
+.step-actions .step-tools > button,
+.step-actions .step-menu-button {
   display: grid;
   place-items: center;
   width: 100%;

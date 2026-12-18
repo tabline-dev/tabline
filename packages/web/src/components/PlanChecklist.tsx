@@ -28,7 +28,7 @@ import { clockTime, dateTime, momentText, timeSinceOrDate } from '../time.ts';
 import { type DoneHighlights, doneHighlights } from '../workbench/done-highlights.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
-import { isPausedByHand, resumedStatusOf } from '../workbench/step-pause.ts';
+import { isPausedByHand } from '../workbench/step-pause.ts';
 import { stepProgressLines, type WorkingStepList } from '../workbench/step-progress.ts';
 import { useDictation } from '../workbench/use-dictation.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
@@ -52,12 +52,11 @@ import {
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
-import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { PastQuestionCount, PastQuestionList } from './PastQuestions.tsx';
-import { PauseGlyph } from './PauseGlyph.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SelectedStepsToolbar, type StepStatusChange } from './SelectedStepsToolbar.tsx';
 import { SendButton } from './SendButton.tsx';
+import { StepActionsMenu } from './StepActionsMenu.tsx';
 import { StepCheck } from './StepCheck.tsx';
 import { type SubstepActions, SubstepCount, SubstepList } from './SubstepList.tsx';
 
@@ -294,30 +293,6 @@ export interface StepProgressContext {
   readonly working: WorkingStepList | null;
 }
 
-function PauseStepButton({
-  item,
-  onSetStatus,
-}: {
-  readonly item: PlanItem;
-  readonly onSetStatus: (status: SettableStepStatus) => void;
-}) {
-  const paused = (item.pausedAt ?? null) !== null;
-  const resumedStatus = resumedStatusOf(item);
-  return (
-    <button
-      type="button"
-      className="pause-step-button"
-      aria-label={`${paused ? 'Resume' : 'Pause'} step ${item.text}`}
-      title={paused ? 'Resume this step' : 'Pause: Send open steps and auto-send skip this step'}
-      onClick={() => {
-        onSetStatus(paused ? resumedStatus : 'paused');
-      }}
-    >
-      <PauseGlyph paused={paused} />
-    </button>
-  );
-}
-
 function SessionRewordMark({ item }: { readonly item: PlanItem }) {
   if (item.editedBy === null || !isSessionAuthor(item.editedBy) || item.editedAt === null) {
     return null;
@@ -439,13 +414,13 @@ export function PlanChecklist({
     return target === undefined ? null : rowOf(target.id);
   });
   const focusAfterDeleting = (nextId: number | undefined) => () => {
-    const nextDelete =
+    const nextMenuButton =
       nextId === undefined
         ? null
         : list.current?.querySelector<HTMLElement>(
-            `[data-step-id="${String(nextId)}"] .delete-button`,
+            `[data-step-id="${String(nextId)}"] .step-menu-button`,
           );
-    (nextDelete ?? newStepField.current)?.focus();
+    (nextMenuButton ?? newStepField.current)?.focus();
   };
   return (
     <div className="checklist">
@@ -493,27 +468,6 @@ export function PlanChecklist({
                   ➤
                 </button>
               )}
-              <button
-                type="button"
-                className="ask-button"
-                aria-label={`Ask about step ${item.text}`}
-                aria-disabled={!sendable}
-                aria-expanded={askedStepId === item.id}
-                title={sendable ? 'Ask the session about this step' : unsendableReason}
-                onClick={() => {
-                  if (sendable) setAskedStepId(askedStepId === item.id ? null : item.id);
-                }}
-              >
-                ?
-              </button>
-              {!item.done && (
-                <PauseStepButton
-                  item={item}
-                  onSetStatus={(chosen) => {
-                    onSetStatus(item.id, chosen);
-                  }}
-                />
-              )}
               {!item.done && (
                 <button
                   type="button"
@@ -530,26 +484,24 @@ export function PlanChecklist({
                   </LineIcon>
                 </button>
               )}
-              {movesToLists && (
-                <MoveToListMenu
-                  buttonLabel={`Move step ${item.text} to another list`}
-                  menuLabel={`Move ${item.text} to`}
-                  lists={otherLists}
-                  onMove={(listId) => {
-                    onMoveToList(item.id, listId);
-                  }}
-                />
-              )}
-              <button
-                type="button"
-                className="delete-button"
-                aria-label={`Delete step ${item.text}`}
-                onClick={() => {
+              <StepActionsMenu
+                item={item}
+                sendable={sendable}
+                unsendableReason={unsendableReason}
+                otherLists={movesToLists ? otherLists : []}
+                onAsk={() => {
+                  setAskedStepId(askedStepId === item.id ? null : item.id);
+                }}
+                onSetStatus={(chosen) => {
+                  onSetStatus(item.id, chosen);
+                }}
+                onMoveToList={(listId) => {
+                  onMoveToList?.(item.id, listId);
+                }}
+                onDelete={() => {
                   onDelete(item.id, focusAfterDeleting(next?.id));
                 }}
-              >
-                ×
-              </button>
+              />
             </span>
           );
           return (
