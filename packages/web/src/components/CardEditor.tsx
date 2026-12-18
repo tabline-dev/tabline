@@ -404,9 +404,9 @@ export function CardEditor({
     sendCount.current += 1;
     setSendStatus({ key: sendCount.current, text });
   };
-  const ask = (itemId: number, question: string) =>
+  const ask = (itemId: number, question: string, threadId?: number) =>
     performAndWait(async () => {
-      const { queued } = await askAboutStep(cardId, itemId, question);
+      const { queued } = await askAboutStep(cardId, itemId, question, threadId);
       showSendStatus(queued ? 'Question queued for the session' : 'Asked the session');
     });
   const restoreStep = async (itemId: number) => {

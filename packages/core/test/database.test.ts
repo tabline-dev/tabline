@@ -709,7 +709,7 @@ describe('upgrading a database from before questions knew their step', () => {
       createdBy: 'user',
       items: ['Reproduce', 'Patch'],
     });
-    before.exec(`${withoutQuestionSteps} PRAGMA user_version = ${String(schemaVersion - 3)};
+    before.exec(`${withoutQuestionSteps} PRAGMA user_version = ${String(schemaVersion - 4)};
       INSERT INTO session (id, project_id, card_id) VALUES ('s1', ${String(project.id)}, ${String(card.id)});
       INSERT INTO card_event (card_id, at, by, action, subject, text)
         VALUES (${String(card.id)}, '2026-12-15T09:00:00.000Z', 's1', 'started', 'step', 'Patch');
@@ -1475,7 +1475,7 @@ describe('upgrading a database from before step questions', () => {
     const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
     createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
-    before.exec(`${withoutStepQuestions} PRAGMA user_version = ${String(schemaVersion - 1)};`);
+    before.exec(`${withoutStepQuestions} PRAGMA user_version = ${String(schemaVersion - 2)};`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -1486,5 +1486,27 @@ describe('upgrading a database from before step questions', () => {
         .map((row) => row['name']),
     ).toEqual(['step_question', 'step_question_by_card', 'step_question_by_session']);
     expect(getCard(after, 1).title).toBe('Fix login');
+  });
+});
+
+describe('upgrading a database from before question threads', () => {
+  it('lets step questions name the thread they follow and keeps the earlier questions', () => {
+    const path = tempDatabasePath();
+    const before = openClosingDatabase(path);
+    const project = ensureProject(before, '/work/app');
+    const card = createCard(before, {
+      projectId: project.id,
+      title: 'Fix login',
+      createdBy: 'user',
+    });
+    before.exec(`ALTER TABLE step_question DROP COLUMN thread_id;
+      PRAGMA user_version = ${String(schemaVersion - 1)};
+      INSERT INTO step_question (card_id, session_id, question, prompt) VALUES (${String(card.id)}, 's1', 'Why?', 'p');`);
+    before.close();
+    const after = openClosingDatabase(path);
+    expect(userVersion(after)).toBe(schemaVersion);
+    expect(after.prepare('SELECT question, thread_id FROM step_question').all()).toEqual([
+      { question: 'Why?', thread_id: null },
+    ]);
   });
 });

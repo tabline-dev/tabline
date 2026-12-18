@@ -945,7 +945,7 @@ describe('CardEditor', () => {
       screen.getByRole('textbox', { name: 'Question about step Patch' }),
       'Which file?{Enter}',
     );
-    expect(client.askAboutStep).toHaveBeenCalledWith(1, 7, 'Which file?');
+    expect(client.askAboutStep).toHaveBeenCalledWith(1, 7, 'Which file?', undefined);
     expect(await screen.findByText('Asked the session')).toBeDefined();
   });
 

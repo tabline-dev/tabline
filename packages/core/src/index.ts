@@ -332,6 +332,7 @@ export {
   recordStepQuestion,
   stepAnswerLimit,
   stepQuestionsOfCard,
+  stepQuestionThread,
 } from './step-questions.ts';
 export {
   type CardSessionFacts,

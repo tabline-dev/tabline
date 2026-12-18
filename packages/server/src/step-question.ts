@@ -4,7 +4,9 @@ import {
   PlanItemNotFound,
   recordCardEvent,
   recordStepQuestion,
+  stepQuestionThread,
 } from '@tracker/core';
+import type { QuestionExchange } from '@tracker/core/types';
 import { sendPastDraft } from './claude-prompt.ts';
 import { HttpError } from './http-json.ts';
 import {
@@ -15,7 +17,7 @@ import {
   type StepSender,
 } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { stepQuestionMessage } from './step-message.ts';
+import { stepFollowUpMessage, stepQuestionMessage } from './step-message.ts';
 
 function stepOf(sender: StepSender, cardId: number, itemId: number): PlanItem {
   const step = listPlanItems(sender.db, cardId).find((item) => item.id === itemId);
@@ -27,12 +29,32 @@ function refuseWithoutLiveSession(): never {
   throw new HttpError(409, 'Start or open the session first', 'no-live-session');
 }
 
+interface StepThread {
+  readonly id: number;
+  readonly earlier: QuestionExchange;
+}
+
+function threadOf(
+  sender: StepSender,
+  cardId: number,
+  itemId: number,
+  threadId: number,
+): StepThread {
+  const thread = stepQuestionThread(sender.db, cardId, threadId);
+  const earlier = thread?.exchanges.at(-1);
+  if (thread === undefined || thread.itemId !== itemId || earlier === undefined) {
+    throw new HttpError(404, 'No such question thread under this step', 'thread-not-found');
+  }
+  return { id: thread.id, earlier };
+}
+
 async function pasteQuestion(
   sender: StepSender,
   cardId: number,
   itemId: number,
   question: string,
   by: string,
+  thread: StepThread | null,
 ): Promise<SentSteps> {
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
@@ -48,7 +70,10 @@ async function pasteQuestion(
   }
   if (pane.kind === 'no-pane') refuseWithoutLiveSession();
   const listName = listNameForSession(sender.db, cardId, step);
-  const prompt = stepQuestionMessage(cardId, step, question, listName);
+  const prompt =
+    thread === null
+      ? stepQuestionMessage(cardId, step, question, listName)
+      : stepFollowUpMessage(cardId, step, thread.earlier, question, listName);
   await sendPastDraft(pane.tmux, pane.paneId, prompt);
   const queued = session.state === 'working';
   recordStepQuestion(sender.db, {
@@ -58,6 +83,7 @@ async function pasteQuestion(
     question,
     prompt,
     received: !queued,
+    ...(thread === null ? {} : { threadId: thread.id }),
   });
   recordCardEvent(sender.db, cardId, {
     by,
@@ -76,11 +102,20 @@ export async function askAboutStep(
   itemId: number,
   question: string,
   by: string,
+  threadId: number | null = null,
 ): Promise<SentSteps> {
   stepOf(sender, cardId, itemId);
+  if (threadId !== null) threadOf(sender, cardId, itemId, threadId);
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
   return await sender.sends.hold(session.id, () =>
-    pasteQuestion(sender, cardId, itemId, question, by),
+    pasteQuestion(
+      sender,
+      cardId,
+      itemId,
+      question,
+      by,
+      threadId === null ? null : threadOf(sender, cardId, itemId, threadId),
+    ),
   );
 }

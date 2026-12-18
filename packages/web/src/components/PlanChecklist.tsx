@@ -16,7 +16,6 @@ import {
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -30,7 +29,6 @@ import type { ReferenceLinks } from '../workbench/references.ts';
 import { type StepOrder, stepGroupOf, stepsInOrder } from '../workbench/step-order.ts';
 import { isPausedByHand } from '../workbench/step-pause.ts';
 import { stepProgressLines, type WorkingStepList } from '../workbench/step-progress.ts';
-import { useDictation } from '../workbench/use-dictation.ts';
 import { useMinuteClock } from '../workbench/use-minute-clock.ts';
 import {
   type ReferenceHighlight,
@@ -43,21 +41,15 @@ import { useStepSelection } from '../workbench/use-step-selection.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { DeviceSignature } from './DeviceSignature.tsx';
-import {
-  DictateButton,
-  DictationNotice,
-  dictatedField,
-  stopDictationOnEscape,
-} from './Dictation.tsx';
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { PastQuestionCount, PastQuestionList } from './PastQuestions.tsx';
 import { linkedText, ReferenceFlash } from './ReferenceText.tsx';
 import { SelectedStepsToolbar, type StepStatusChange } from './SelectedStepsToolbar.tsx';
-import { SendButton } from './SendButton.tsx';
 import { StepActionsMenu } from './StepActionsMenu.tsx';
 import { StepCheck } from './StepCheck.tsx';
+import { StepQuestion } from './StepQuestion.tsx';
 import { type SubstepActions, SubstepCount, SubstepList } from './SubstepList.tsx';
 
 export const noLiveSessionReason = 'Start or open the session first';
@@ -194,63 +186,6 @@ function startsOnControl(target: EventTarget): boolean {
   );
 }
 
-interface StepQuestionProps {
-  readonly stepText: string;
-  readonly onAsk: (question: string) => Promise<void>;
-  readonly onClose: () => void;
-}
-
-function StepQuestion({ stepText, onAsk, onClose }: StepQuestionProps) {
-  const [question, setQuestion] = useState('');
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    field.current?.focus();
-  }, []);
-  const dictation = useDictation(question, setQuestion);
-  const dictated = dictatedField(dictation, question);
-  const ask = () => {
-    const text = singleLine(dictated.value);
-    if (text === '') return;
-    dictation.commitInterim();
-    onAsk(text).then(onClose, () => undefined);
-  };
-  return (
-    <form
-      className="step-question"
-      onSubmit={(event) => {
-        event.preventDefault();
-        ask();
-      }}
-    >
-      <input
-        ref={field}
-        type="text"
-        className={`step-question-field${dictated.className}`}
-        aria-label={`Question about step ${stepText}`}
-        placeholder="Ask the session about this step"
-        value={dictated.value}
-        onChange={(event) => {
-          dictation.interrupt();
-          setQuestion(event.target.value);
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== 'Escape') return;
-          stopDictationOnEscape(dictation)(event);
-          if (event.isPropagationStopped()) return;
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-        }}
-      />
-      <span className="step-question-tools">
-        {dictation.available && <DictateButton dictation={dictation} keepsFieldFocused />}
-        {dictated.value.trim() !== '' && <SendButton label="Ask" />}
-      </span>
-      {dictation.available && <DictationNotice dictation={dictation} />}
-    </form>
-  );
-}
-
 export interface PlanChecklistProps {
   readonly items: readonly PlanItem[];
   readonly sendable: boolean;
@@ -261,7 +196,7 @@ export interface PlanChecklistProps {
   readonly order?: StepOrder;
   readonly offersNewStep?: boolean;
   readonly onSend: (itemIds: readonly number[]) => void;
-  readonly onAsk: (itemId: number, question: string) => Promise<void>;
+  readonly onAsk: (itemId: number, question: string, threadId?: number) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
   readonly onSetStatus: (itemId: number, status: SettableStepStatus) => void;
   readonly onAdd: (
@@ -660,10 +595,16 @@ export function PlanChecklist({
                   }}
                 />
               )}
-              {showsAnswers && <PastQuestionList questions={asked} />}
+              {showsAnswers && (
+                <PastQuestionList
+                  questions={asked}
+                  onReply={(threadId, question) => onAsk(item.id, question, threadId)}
+                />
+              )}
               {askedStepId === item.id && (
                 <StepQuestion
-                  stepText={item.text}
+                  label={`Question about step ${item.text}`}
+                  placeholder="Ask the session about this step"
                   onAsk={(question) =>
                     onAsk(item.id, question).then(() => {
                       setAnswersShownFor((shownFor) => new Set([...shownFor, item.id]));

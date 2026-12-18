@@ -3758,6 +3758,42 @@ button.status-item:hover {
   white-space: pre-wrap;
 }
 
+.past-question-follow-up {
+  margin-top: 8px;
+}
+
+.past-question-reply {
+  padding: 3px 0;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+
+.past-question-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.past-question-reply-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.past-question-reply-button:hover {
+  color: var(--text);
+}
+
+.past-question .step-question {
+  margin-top: 6px;
+}
+
 .substep-count-left-open {
   --tone: var(--waiting);
 }

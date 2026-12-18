@@ -10,6 +10,7 @@ import {
   recordStepQuestion,
   stepAnswerLimit,
   stepQuestionsOfCard,
+  stepQuestionThread,
 } from '../src/step-questions.ts';
 import { tempDatabase } from './temp-database.ts';
 
@@ -145,6 +146,42 @@ describe('the questions the user asks about a step', () => {
       ['user', 'Why Redis?'],
       ['session', 'Which database?'],
     ]);
+  });
+
+  it('folds a reply into the thread of the question it follows, in the order asked', () => {
+    const setup = sessionOnCard();
+    const first = askAbout(setup, 2, 'Why Redis?');
+    answerStepQuestions(setup.db, sessionId, 'Redis is faster.');
+    recordStepQuestion(setup.db, {
+      cardId: setup.cardId,
+      itemId: setup.stepId(2),
+      sessionId,
+      question: 'Faster than what?',
+      prompt: 'Follow-up: Faster than what?',
+      received: true,
+      threadId: first,
+    });
+    answerStepQuestions(setup.db, sessionId, 'Than Memcached.');
+    expect(stepQuestionsOfCard(setup.db, setup.cardId)).toMatchObject([
+      {
+        id: first,
+        exchanges: [
+          { question: 'Why Redis?', answer: 'Redis is faster.' },
+          { question: 'Faster than what?', answer: 'Than Memcached.' },
+        ],
+      },
+    ]);
+  });
+
+  it('finds the thread a reply follows only on its own card', () => {
+    const setup = sessionOnCard();
+    const first = askAbout(setup, 2, 'Why Redis?');
+    expect(stepQuestionThread(setup.db, setup.cardId, first)).toMatchObject({
+      id: first,
+      itemId: setup.stepId(2),
+      exchanges: [{ question: 'Why Redis?', answer: null }],
+    });
+    expect(stepQuestionThread(setup.db, setup.cardId + 1, first)).toBeUndefined();
   });
 
   it('goes away with its card', () => {

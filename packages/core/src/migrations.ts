@@ -491,6 +491,9 @@ const migrations: readonly string[] = [
   CREATE INDEX step_question_by_card ON step_question (card_id, id);
   CREATE INDEX step_question_by_session ON step_question (session_id) WHERE answer IS NULL;
   `,
+  `
+  ALTER TABLE step_question ADD COLUMN thread_id INTEGER REFERENCES step_question (id) ON DELETE CASCADE;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

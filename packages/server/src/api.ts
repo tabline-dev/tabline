@@ -365,6 +365,7 @@ export const apiRoutes: readonly Route[] = [
           numberParam(params, 1),
           requiredText(body, 'question'),
           authorOfReach(reach),
+          optionalPositiveInteger(body, 'threadId') ?? null,
         ),
       ),
   },

@@ -29,6 +29,8 @@ When a session asks you something with Claude Code's question dialog, the questi
 
 You can ask too: Ask about step opens a field under the step, and Enter types the question into the card's live session with the step it is about, asking it to answer and not to start or redo the step. The question shows at once under the step, next to the session's own, marked "You asked", with "Waiting for the session's answer" until the session replies. The closing reply of the turn that took the question becomes its answer, kept whole up to 20,000 characters. A question sent while the session is working waits in its queue, so the reply to the work in progress is not taken for its answer; the board waits for the turn that starts with the question.
 
+Once the session has answered, Reply under your question continues the conversation in the same thread. The reply reaches the session with the earlier question and its answer, so the session knows what it follows, and its answer joins the thread: question, answer, reply, answer, oldest first. Questions the session asked you have no Reply; answer them on the card as before.
+
 ## Who did what
 
 What a paired device adds, edits or checks carries that device's name, such as "added by Anna's Pixel"; on the device itself it reads as yours. Rename a device by clicking its name in Remote, and its earlier signatures follow. History, under the Plan pane's Sessions, lists who added, edited, checked, moved, deleted or restored steps, sub-steps, lists and notes, sent steps to the session, and started or stopped it. Deleted steps stay readable there. It starts with the version that brought it, so older changes are not listed.

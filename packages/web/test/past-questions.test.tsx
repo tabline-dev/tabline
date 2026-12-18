@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PastQuestion } from '@tracker/core/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PastQuestionList } from '../src/components/PastQuestions.tsx';
 
 const asked: PastQuestion = {
@@ -64,5 +64,52 @@ describe('PastQuestionList', () => {
     render(<PastQuestionList questions={[mine]} />);
     expect(rowOf('Why Redis?').textContent).toContain("Waiting for the session's answer");
     expect(rowOf('Why Redis?').textContent).not.toContain('No answer recorded');
+  });
+
+  it('shows a thread of yours as one conversation, oldest first', () => {
+    const thread: PastQuestion = {
+      ...asked,
+      askedBy: 'user',
+      exchanges: [
+        { question: 'Why Redis?', answer: 'Faster.' },
+        { question: 'Faster than what?', answer: null },
+      ],
+    };
+    render(<PastQuestionList questions={[thread]} />);
+    const row = rowOf('Why Redis?');
+    expect(row.open).toBe(true);
+    expect(row.textContent).toMatch(
+      /Faster\..*Faster than what\?.*Waiting for the session's answer/,
+    );
+    expect(screen.queryByText('Faster than what?')?.closest('details')).toBe(row);
+  });
+
+  it('sends a reply in the thread of an answered question of yours', async () => {
+    const onReply = vi.fn(() => Promise.resolve());
+    const mine: PastQuestion = {
+      ...asked,
+      id: 7,
+      askedBy: 'user',
+      exchanges: [{ question: 'Why Redis?', answer: 'Faster.' }],
+    };
+    render(<PastQuestionList questions={[mine]} onReply={onReply} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Reply to Why Redis?' }));
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Reply in the thread Why Redis?' }),
+      'Than what?{Enter}',
+    );
+    expect(onReply).toHaveBeenCalledWith(7, 'Than what?');
+    expect(screen.queryByRole('textbox', { name: /Reply in the thread/ })).toBeNull();
+  });
+
+  it('offers no reply while the session has not answered, nor to questions the session asked', () => {
+    const waiting: PastQuestion = {
+      ...asked,
+      id: 8,
+      askedBy: 'user',
+      exchanges: [{ question: 'Why Redis?', answer: null }],
+    };
+    render(<PastQuestionList questions={[waiting, asked]} onReply={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^Reply to/ })).toBeNull();
   });
 });

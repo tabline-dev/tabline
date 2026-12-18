@@ -1,4 +1,5 @@
 import { attachmentLine, type PlanItem, type Substep, substepNumber } from '@tracker/core';
+import type { QuestionExchange } from '@tracker/core/types';
 
 export type StepsChoice = 'open-steps' | 'chosen-steps';
 
@@ -154,6 +155,28 @@ export function stepQuestionMessage(
   const about = step.done ? 'done step' : 'step';
   const restraint = step.done ? 'do not reopen or redo the step' : 'do not start work on the step';
   return `Question about ${about} ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; ${restraint}.`;
+}
+
+const quotedAnswerLimit = 300;
+
+function quotedAnswer(answer: string | null): string {
+  if (answer === null) return 'have not answered yet';
+  const text = pastableText(answer);
+  const shortened =
+    text.length > quotedAnswerLimit ? `${text.slice(0, quotedAnswerLimit).trimEnd()}…` : text;
+  return `answered "${shortened}"`;
+}
+
+export function stepFollowUpMessage(
+  cardId: number,
+  step: PlanItem,
+  earlier: QuestionExchange,
+  question: string,
+  listName: string | null = null,
+): string {
+  const about = step.done ? 'done step' : 'step';
+  const restraint = step.done ? 'do not reopen or redo the step' : 'do not start work on the step';
+  return `Follow-up about ${about} ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}. You were asked "${withoutClosingPunctuation(pastableText(earlier.question))}" and ${quotedAnswer(earlier.answer)} Now: ${withoutClosingPunctuation(pastableText(question))}. Answer it; ${restraint}.`;
 }
 
 export function planRefreshMessage(cardId: number): string {

@@ -85,6 +85,47 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
     );
   });
 
+  it('sends a reply in a thread with the question and answer it follows', async () => {
+    const { server, cardId, recorder, stepId, pasted } = await boardWithSessionInTmux();
+    await server.api('POST', questionPath(cardId, stepId('Patch')), { question: 'Why?' });
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Because\nthe redirect loops.');
+    const response = await server.api('POST', questionPath(cardId, stepId('Patch')), {
+      question: 'Where does it loop?',
+      threadId: asked?.id,
+    });
+    expect(response).toEqual({ status: 200, body: { queued: false } });
+    await waitFor(() =>
+      recorder
+        .received()
+        .endsWith(
+          pasted(
+            `Follow-up about step 2 "Patch" on card #${String(cardId)}. You were asked "Why" and answered "Because the redirect loops." Now: Where does it loop. Answer it; do not start work on the step.`,
+          ),
+        ),
+    );
+    expect(getCardView(server.seed, cardId).pastQuestions).toMatchObject([
+      {
+        id: asked?.id,
+        exchanges: [
+          { question: 'Why?', answer: 'Because\nthe redirect loops.' },
+          { question: 'Where does it loop?', answer: null },
+        ],
+      },
+    ]);
+  });
+
+  it('refuses a reply to a thread of another step', async () => {
+    const { server, cardId, stepId } = await boardWithSessionInTmux();
+    await server.api('POST', questionPath(cardId, stepId('Patch')), { question: 'Why?' });
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    const response = await server.api('POST', questionPath(cardId, stepId('Reproduce')), {
+      question: 'And here?',
+      threadId: asked?.id,
+    });
+    expect(response).toMatchObject({ status: 404 });
+  });
+
   it('refuses an unknown step and an empty question', async () => {
     const { server, cardId, stepId } = await boardWithSessionInTmux();
     const ask = (itemId: number, question: unknown) =>
