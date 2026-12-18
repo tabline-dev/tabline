@@ -28,6 +28,17 @@ describe('readClaudePrompt', () => {
     expect(readClaudePrompt(screenOf([hint]), 2)?.draft).toBe('none');
   });
 
+  it('does not take the grey hint of an empty prompt for a draft while a message waits in the queue', () => {
+    const hint =
+      '\u001b[38;5;248m❯\u00a0\u001b[39m\u001b[38;5;246mPress up to edit queued messages\u001b[39m';
+    expect(readClaudePrompt(screenOf([hint]), 2)?.draft).toBe('none');
+  });
+
+  it('sees a draft typed after a grey prompt mark', () => {
+    const draft = '\u001b[38;5;248m❯\u00a0\u001b[39mmy draft';
+    expect(readClaudePrompt(screenOf([draft]), 2)?.draft).toBe('text');
+  });
+
   it('sees a draft whose cursor stands at its start', () => {
     const draft = '\u001b[38;5;248m❯\u00a0\u001b[7m\u001b[39mm\u001b[0my draft';
     expect(readClaudePrompt(screenOf([draft]), 2)?.draft).toBe('text');

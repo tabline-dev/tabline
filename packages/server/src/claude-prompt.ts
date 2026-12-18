@@ -18,7 +18,10 @@ const promptPollMs = 50;
 const promptWaitMs = 2000;
 const borderStart = '───';
 const escapeCode = '\u001b';
-const dimText = new RegExp(`${escapeCode}\\[(?:0;)?2m[^${escapeCode}]*`, 'g');
+const fadedText = new RegExp(
+  `${escapeCode}\\[(?:(?:0;)?2|90|38;5;(?:23[2-9]|24\\d|25[0-5]))m[^${escapeCode}]*`,
+  'g',
+);
 
 function isLowerBorder(line: string): boolean {
   return /^─{3,}$/.test(line.trimEnd());
@@ -30,9 +33,10 @@ function firstRowOf(line: string): { readonly mark: string; readonly text: strin
 }
 
 function isPlaceholder(styledRow: string): boolean {
-  const typed = styledRow.replace(dimText, '');
-  if (typed === styledRow) return false;
-  return (firstRowOf(stripVTControlCharacters(typed))?.text ?? '').length <= 1;
+  const afterMark = styledRow.slice(styledRow.indexOf('\u00a0') + 1);
+  const typed = afterMark.replace(fadedText, '');
+  if (typed === afterMark) return false;
+  return stripVTControlCharacters(typed).trim().length <= 1;
 }
 
 export function readClaudePrompt(styledScreen: string, cursorRow: number): ClaudePrompt | null {
