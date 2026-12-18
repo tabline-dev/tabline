@@ -47,7 +47,7 @@ Then see [Your first board](/getting-started/first-board/).
 
 ## Upgrading
 
-If you installed the npm package, run `trk update`: it installs the latest release with `npm install -g tabline@<version>` and updates the plugin with `claude plugin marketplace update tracker` and `claude plugin update tracker@tracker`. Then restart `trk board` and the running sessions. The board checks npm once a day and shows **Update to &lt;version&gt;** in the status bar when a newer release is out; clicking it copies `trk update`.
+If you installed the npm package, run `trk update`: it installs the latest release with `npm install -g tabline@<version>` and updates the plugin with `claude plugin marketplace update tracker` and `claude plugin update tracker@tracker`. Then restart `trk board` and the running sessions. The board checks npm once a day. When a newer release is out, it opens a window once with the version, what the release adds and what it fixes, and a button that copies `trk update`; later, **Update to &lt;version&gt;** in the status bar opens that window again. After the update, the first time you open the board it shows what is new in the installed release. Each browser remembers which windows it has shown.
 
 From a git checkout, stop `trk board` first, then `git pull`, run `npm install && npm run build` again and start `trk board`. Run `claude plugin update tracker@tracker` so sessions get the current hooks and skill, and restart running sessions to load it.
 

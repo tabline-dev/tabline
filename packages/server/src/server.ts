@@ -29,6 +29,7 @@ import {
   PlanListNameInvalid,
   PlanListNotFound,
   ProjectNotFound,
+  packageReleaseNotes,
   packageVersion,
   QuestionAnswersInvalid,
   SessionFileNotFound,
@@ -386,6 +387,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const account = createAccountService({ home: options.home, env, hostname: hostname() });
   const release = startReleaseWatch({
     current: packageVersion(),
+    currentNotes: packageReleaseNotes(),
     latestRelease:
       options.latestRelease === undefined
         ? installKindOf() === 'npm-package'

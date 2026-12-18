@@ -41,17 +41,17 @@ export async function runUpdateCommand(
     io.err('trk: Could not get the latest Tabline release from npm');
     return 1;
   }
-  if (!isNewerVersion(latest, current)) {
+  if (!isNewerVersion(latest.version, current)) {
     io.out(`Tabline ${current} is up to date`);
     return 0;
   }
-  const installArgs = ['install', '-g', `tabline@${latest}`];
+  const installArgs = ['install', '-g', `tabline@${latest.version}`];
   const installFailure = runProgram('npm', installArgs, io);
   if (installFailure !== null) {
     io.err(`trk: npm ${installArgs.join(' ')} failed: ${installFailure}`);
     return 1;
   }
-  io.out(`Updated Tabline ${current} to ${latest}`);
+  io.out(`Updated Tabline ${current} to ${latest.version}`);
   for (const pluginArgs of pluginCommands) {
     const pluginFailure = runProgram('claude', pluginArgs, io);
     if (pluginFailure !== null) {

@@ -1,7 +1,12 @@
-import { isNewerVersion } from '@tracker/core';
-import type { ReleaseView } from '@tracker/core/types';
+import { isNewerVersion, releaseNotesOf } from '@tracker/core';
+import type { ReleaseNotes, ReleaseView } from '@tracker/core/types';
 
-export type LatestRelease = () => Promise<string | null>;
+export interface PublishedRelease {
+  readonly version: string;
+  readonly notes: ReleaseNotes;
+}
+
+export type LatestRelease = () => Promise<PublishedRelease | null>;
 
 export interface ReleaseWatch {
   readonly view: () => ReleaseView;
@@ -11,6 +16,7 @@ export interface ReleaseWatch {
 
 export interface ReleaseWatchOptions {
   readonly current: string;
+  readonly currentNotes: ReleaseNotes;
   readonly latestRelease: LatestRelease | null;
   readonly checkMs: number;
 }
@@ -24,9 +30,10 @@ export function npmRegistryOf(env: NodeJS.ProcessEnv): string {
   return (env['TRK_NPM_REGISTRY']?.trim() || defaultRegistry).replace(/\/+$/, '');
 }
 
-function versionOf(manifest: unknown): string | null {
+function publishedReleaseOf(manifest: unknown): PublishedRelease | null {
   if (typeof manifest !== 'object' || manifest === null || !('version' in manifest)) return null;
-  return typeof manifest.version === 'string' ? manifest.version : null;
+  if (typeof manifest.version !== 'string') return null;
+  return { version: manifest.version, notes: releaseNotesOf(manifest) };
 }
 
 export function npmLatestRelease(env: NodeJS.ProcessEnv): LatestRelease {
@@ -38,7 +45,7 @@ export function npmLatestRelease(env: NodeJS.ProcessEnv): LatestRelease {
         signal: AbortSignal.timeout(registryTimeoutMs),
       });
       if (!response.ok) return null;
-      return versionOf(await response.json());
+      return publishedReleaseOf(await response.json());
     } catch {
       return null;
     }
@@ -46,13 +53,13 @@ export function npmLatestRelease(env: NodeJS.ProcessEnv): LatestRelease {
 }
 
 export function startReleaseWatch(options: ReleaseWatchOptions): ReleaseWatch {
-  const { current, latestRelease } = options;
-  let available: string | null = null;
+  const { current, currentNotes, latestRelease } = options;
+  let available: PublishedRelease | null = null;
   const check = async () => {
     if (latestRelease === null) return;
     const latest = await latestRelease();
     if (latest === null) return;
-    available = isNewerVersion(latest, current) ? latest : null;
+    available = isNewerVersion(latest.version, current) ? latest : null;
   };
   const timer =
     latestRelease === null
@@ -64,7 +71,9 @@ export function startReleaseWatch(options: ReleaseWatchOptions): ReleaseWatch {
   return {
     view: () => ({
       current,
-      available,
+      currentNotes,
+      available: available?.version ?? null,
+      availableNotes: available?.notes ?? null,
       updateCommand: available === null ? null : updateCommand,
     }),
     check,

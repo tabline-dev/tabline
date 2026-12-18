@@ -103,42 +103,25 @@ function StatusUsage({ usage }: { readonly usage: UsageSnapshot }) {
   );
 }
 
-const copiedShownMs = 3000;
-
 function StatusRelease({
   available,
   updateCommand,
+  onOpen,
 }: {
   readonly available: string;
   readonly updateCommand: string;
+  readonly onOpen: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => {
-      setCopied(false);
-    }, copiedShownMs);
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [copied]);
   const explanation = `Tabline ${available} is out. Run ${updateCommand} in a terminal, then restart trk board`;
   return (
     <button
       type="button"
       className="status-item status-release"
-      aria-label={`${explanation}. Copy the command`}
+      aria-label={`${explanation}. Show what is new`}
       title={explanation}
-      onClick={() => {
-        void navigator.clipboard.writeText(updateCommand).then(
-          () => {
-            setCopied(true);
-          },
-          () => undefined,
-        );
-      }}
+      onClick={onOpen}
     >
-      {copied ? `Copied: ${updateCommand}` : `Update to ${available}`}
+      {`Update to ${available}`}
     </button>
   );
 }
@@ -156,6 +139,7 @@ export interface StatusBarProps {
   readonly onOpenPicker: () => void;
   readonly notifications: NotificationsControl;
   readonly release: ReleaseView | null;
+  readonly onOpenRelease: () => void;
 }
 
 export function StatusBar({
@@ -171,6 +155,7 @@ export function StatusBar({
   onOpenPicker,
   notifications,
   release,
+  onOpenRelease,
 }: StatusBarProps) {
   const phone = usePhoneScreen();
   if (phone) {
@@ -206,7 +191,11 @@ export function StatusBar({
         <LiveStatus live={connection} />
       </div>
       {release?.available != null && release.updateCommand !== null && (
-        <StatusRelease available={release.available} updateCommand={release.updateCommand} />
+        <StatusRelease
+          available={release.available}
+          updateCommand={release.updateCommand}
+          onOpen={onOpenRelease}
+        />
       )}
       <button
         type="button"

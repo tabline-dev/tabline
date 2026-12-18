@@ -1,6 +1,12 @@
 {
   "name": "tabline",
   "version": "0.1.0",
+  "releaseNotes": {
+    "added": [
+      "The first release of Tabline"
+    ],
+    "fixed": []
+  },
   "description": "A local board and workbench for running several Claude Code sessions at once",
   "keywords": [
     "claude",

@@ -43,6 +43,7 @@ import { spaceKeyOf } from '../workbench/tabs.ts';
 import { useGuidedTour } from '../workbench/use-guided-tour.ts';
 import { useNotifications } from '../workbench/use-notifications.ts';
 import { useRelease } from '../workbench/use-release.ts';
+import { useReleaseAnnouncement } from '../workbench/use-release-announcement.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { useSharedList } from '../workbench/use-shared-list.ts';
 import { startLoadingSystemTerminalTheme } from '../workbench/use-system-terminal-theme.ts';
@@ -55,6 +56,7 @@ import { CardPicker } from './CardPicker.tsx';
 import { type EditorTab, editorTabId } from './EditorTabs.tsx';
 import { ProfileView } from './ProfileView.tsx';
 import { RefusalToast } from './RefusalToast.tsx';
+import { ReleaseNotesDialog } from './ReleaseNotesDialog.tsx';
 import { RemoteView } from './RemoteView.tsx';
 import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
@@ -309,6 +311,7 @@ export function Workbench() {
     return true;
   };
   const release = useRelease();
+  const releaseAnnouncement = useReleaseAnnouncement(release);
   const notifications = useNotifications(loadedCards, loadedSessions, {
     view,
     activeCardId: active,
@@ -443,6 +446,7 @@ export function Workbench() {
             onSpaceChange={chooseSpace}
             onOpenPicker={openPicker}
             release={release}
+            onOpenRelease={releaseAnnouncement.openAvailable}
             notifications={{
               enabled: notifications.enabled,
               unavailableReason: notifications.unavailableReason,
@@ -499,6 +503,13 @@ export function Workbench() {
               layout={phone ? 'phone' : 'desktop'}
               navigation={tour.navigation}
               onEnd={tour.endTour}
+            />
+          )}
+          {releaseAnnouncement.shown !== null && !tour.welcomeShown && !tourIsShown && (
+            <ReleaseNotesDialog
+              key={`${releaseAnnouncement.shown.kind} ${releaseAnnouncement.shown.version}`}
+              announcement={releaseAnnouncement.shown}
+              onClose={releaseAnnouncement.dismiss}
             />
           )}
           {sessionRefusal !== null && (

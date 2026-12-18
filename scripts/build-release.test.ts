@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { releaseNotesOf } from '../packages/core/src/release-version.ts';
 import { buildRelease } from './build-release.ts';
 
 const root = mkdtempSync(join(tmpdir(), 'trk-release-'));
@@ -55,6 +56,14 @@ describe('the release build', () => {
     const manifest = releaseManifest();
     expect(manifest.name).toBe('tabline');
     expect(manifest.bin['tabline']).toBe(manifest.bin['trk']);
+  });
+
+  it('carries the notes of the release for the update window of older boards', () => {
+    const root = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as unknown;
+    expect(releaseNotesOf(releaseManifest())).toEqual(releaseNotesOf(root));
+    expect(releaseNotesOf(root).added.length).toBeGreaterThan(0);
   });
 
   it('leaves out what only the repository needs', () => {

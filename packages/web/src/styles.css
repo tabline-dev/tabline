@@ -9579,3 +9579,26 @@ button.compose-send-outline:focus-visible {
     padding: 10px 4px;
   }
 }
+
+.release-notes-part h3 {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.release-notes-part ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.release-notes-empty,
+.release-notes-how {
+  color: var(--muted);
+  font-size: 0.875rem;
+}

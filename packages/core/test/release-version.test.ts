@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { installKindOf, isNewerVersion, packageVersion } from '../src/release-version.ts';
+import {
+  installKindOf,
+  isNewerVersion,
+  packageReleaseNotes,
+  packageVersion,
+  releaseNotesOf,
+} from '../src/release-version.ts';
 
 function packageFolder(manifest: unknown): string {
   const root = mkdtempSync(join(tmpdir(), 'trk-release-'));
@@ -27,6 +33,29 @@ describe('the installed release', () => {
 
   it('counts a folder without git as an installed npm package', () => {
     expect(installKindOf(packageFolder({ version: '0.1.0' }))).toBe('npm-package');
+  });
+});
+
+describe('the notes of a release', () => {
+  it('reads what the installed release added and fixed from its manifest', () => {
+    const root = packageFolder({
+      version: '0.2.0',
+      releaseNotes: { added: ['Search the steps'], fixed: ['A lost draft'] },
+    });
+    expect(packageReleaseNotes(root)).toEqual({
+      added: ['Search the steps'],
+      fixed: ['A lost draft'],
+    });
+  });
+
+  it('has nothing to tell when the manifest carries no notes', () => {
+    expect(releaseNotesOf({ version: '0.2.0' })).toEqual({ added: [], fixed: [] });
+  });
+
+  it('keeps only the lines that are text', () => {
+    expect(
+      releaseNotesOf({ releaseNotes: { added: ['Icons', 3, '  ', null], fixed: 'A bug' } }),
+    ).toEqual({ added: ['Icons'], fixed: [] });
   });
 });
 

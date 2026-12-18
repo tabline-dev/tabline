@@ -857,9 +857,16 @@ export interface CloudAccount {
   readonly sessions: readonly CloudSession[];
 }
 
+export interface ReleaseNotes {
+  readonly added: readonly string[];
+  readonly fixed: readonly string[];
+}
+
 export interface ReleaseView {
   readonly current: string;
+  readonly currentNotes: ReleaseNotes;
   readonly available: string | null;
+  readonly availableNotes: ReleaseNotes | null;
   readonly updateCommand: string | null;
 }
 

@@ -1,5 +1,5 @@
 export { openWebLink } from './desktop-files.ts';
-export { type LatestRelease, npmLatestRelease } from './release-watch.ts';
+export { type LatestRelease, npmLatestRelease, type PublishedRelease } from './release-watch.ts';
 export {
   defaultPort,
   defaultWebRoot,

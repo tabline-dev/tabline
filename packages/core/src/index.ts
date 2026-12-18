@@ -203,8 +203,11 @@ export {
   type InstallKind,
   installKindOf,
   isNewerVersion,
+  noReleaseNotes,
+  packageReleaseNotes,
   packageRoot,
   packageVersion,
+  releaseNotesOf,
 } from './release-version.ts';
 export {
   forgetRemoteConfig,

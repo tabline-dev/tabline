@@ -1,19 +1,47 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ReleaseNotes } from './types.ts';
 
 export type InstallKind = 'npm-package' | 'source-checkout';
 
 export const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
+function readManifest(root: string): unknown {
+  return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+}
+
 export function packageVersion(root: string = packageRoot): string {
-  const manifest: unknown = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const manifest = readManifest(root);
   const version =
     typeof manifest === 'object' && manifest !== null && 'version' in manifest
       ? manifest.version
       : undefined;
   if (typeof version !== 'string') throw new Error('The package manifest names no version');
   return version;
+}
+
+export const noReleaseNotes: ReleaseNotes = { added: [], fixed: [] };
+
+function noteLinesOf(lines: unknown): readonly string[] {
+  if (!Array.isArray(lines)) return [];
+  return lines.filter((line): line is string => typeof line === 'string' && line.trim() !== '');
+}
+
+export function releaseNotesOf(manifest: unknown): ReleaseNotes {
+  if (typeof manifest !== 'object' || manifest === null || !('releaseNotes' in manifest)) {
+    return noReleaseNotes;
+  }
+  const notes = manifest.releaseNotes;
+  if (typeof notes !== 'object' || notes === null) return noReleaseNotes;
+  return {
+    added: noteLinesOf('added' in notes ? notes.added : undefined),
+    fixed: noteLinesOf('fixed' in notes ? notes.fixed : undefined),
+  };
+}
+
+export function packageReleaseNotes(root: string = packageRoot): ReleaseNotes {
+  return releaseNotesOf(readManifest(root));
 }
 
 export function installKindOf(root: string = packageRoot): InstallKind {
