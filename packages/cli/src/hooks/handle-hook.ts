@@ -75,6 +75,7 @@ import { type ChangedFile, changedFileAt, filesChangedUnder } from './changed-fi
 import type { HookInput } from './hook-input.ts';
 import { promptGuidanceOf } from './prompt-guidance.ts';
 import { askOnTheCard, askUserQuestionTool, keepAnswers } from './question-on-card.ts';
+import { askOnTheCardReminder, endsByAskingTheUser } from './question-reminder.ts';
 import { shareReminderFor } from './share-reminder.ts';
 import { shellOutputPathsOf } from './shell-output-paths.ts';
 import { writtenFileOf } from './written-file.ts';
@@ -243,13 +244,21 @@ function stopTurn(input: HookInput, db: DatabaseSync, io: Io): void {
   }
   answerStepQuestions(db, session.id, reply);
   const shownReply = shorten(reply, lastMessageLimit);
-  const reminder = session.state === 'paused' ? null : shareReminderFor(db, session.id, reply);
+  const reminder = session.state === 'paused' ? null : stopReminderFor(db, session, reply);
   if (reminder === null) {
     recordStop(db, session.id, shownReply);
     return;
   }
   recordReplyBeforeStop(db, session.id, shownReply);
   io.out(JSON.stringify({ decision: 'block', reason: reminder }));
+}
+
+function stopReminderFor(db: DatabaseSync, session: Session, reply: string): string | null {
+  const reminders = [
+    shareReminderFor(db, session.id, reply),
+    session.cardId !== null && endsByAskingTheUser(reply) ? askOnTheCardReminder : null,
+  ].filter((reminder) => reminder !== null);
+  return reminders.length === 0 ? null : reminders.join('\n\n');
 }
 
 function recordWrittenFile(input: HookInput, db: DatabaseSync, env: NodeJS.ProcessEnv): void {
