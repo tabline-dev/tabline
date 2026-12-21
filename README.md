@@ -2,7 +2,7 @@
 
 **A board for many Claude Code sessions, with a plan for every task.**
 
-![The Tabline board: sessions in tabs, a card with its plan on the left and the session's terminal on the right](https://tabline.tech/assets/shots/board-1440.webp)
+![The Tabline board: a new step is written in the plan, sent to the session, and checked off when the session finishes it](https://tabline.tech/assets/video/flow.gif)
 
 Each task gets a card with its own plan and notes. Claude Code sessions work through the plan and check off the steps, and you watch, reorder and answer from one page. When a session ends, the plan stays, and the next session picks it up.
 
