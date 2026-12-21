@@ -70,7 +70,8 @@ describe('the release build', () => {
       readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
     ) as unknown;
     expect(releaseNotesOf(releaseManifest())).toEqual(releaseNotesOf(root));
-    expect(releaseNotesOf(root).added.length).toBeGreaterThan(0);
+    const { added, fixed } = releaseNotesOf(root);
+    expect([...added, ...fixed].length).toBeGreaterThan(0);
   });
 
   it('leaves out what only the repository needs', () => {

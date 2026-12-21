@@ -1,14 +1,19 @@
 {
   "name": "@tabline-dev/tabline",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publishConfig": {
     "access": "public"
   },
   "releaseNotes": {
-    "added": [
-      "The first release of Tabline"
-    ],
-    "fixed": []
+    "added": [],
+    "fixed": [
+      "The usage statistics question no longer covers the tour while it starts",
+      "Statistics held by another open board are dropped as soon as you stop sharing",
+      "A program that fails at launch shows what it printed",
+      "Sending a step in progress or a sub-step says on screen that it was sent",
+      "The board stops quickly when statistics cannot be sent",
+      "Steps of lists with several words in the name become links in the terminal"
+    ]
   },
   "description": "A local board and workbench for running several Claude Code sessions at once",
   "keywords": [
