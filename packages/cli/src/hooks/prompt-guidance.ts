@@ -26,7 +26,13 @@ export const askingTheUser =
   'A decision or an answer you need from the user goes through the AskUserQuestion tool, after `trk plan start <n>` for the step it is about, ' +
   'never only as questions in the text of a reply: the board shows such a question on the card, and the user answers it there.';
 
-const standingRules = `${sharingRequestedFiles} ${askingTheUser}`;
+export const namingSteps =
+  'When a reply mentions work on the card, name it by its number there and its list, `step 20.6 of list Landing` ' +
+  '(in Russian, `шаг 20.6 списка Landing`): the board turns that into a link to the step. ' +
+  'Never refer to work by the numbering of your own message, like "items 2 and 3" (`пункты 2 и 3`): ' +
+  'the board links those to unrelated steps 2 and 3. Work that is not on the card yet goes there first, or is named in words.';
+
+const standingRules = `${sharingRequestedFiles} ${askingTheUser} ${namingSteps}`;
 
 export const guidanceWithoutCard =
   'The user follows this session on the Tabline board, and it has no card yet. If this message asks for work, ' +

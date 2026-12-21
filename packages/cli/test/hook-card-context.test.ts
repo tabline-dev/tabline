@@ -4,6 +4,7 @@ import { cardAttachedNotice, cardContextReminder } from '../src/hooks/handle-hoo
 import {
   askingTheUser,
   guidanceWithoutCard,
+  namingSteps,
   sharingRequestedFiles,
 } from '../src/hooks/prompt-guidance.ts';
 import { contextOf, createCardIn, inDatabase, sendHook, sessionIn } from './hook-fixtures.ts';
@@ -107,10 +108,29 @@ describe('card context after the session started', () => {
   );
 
   it.each([
+    { state: 'without a card', cardTitle: null, steps: [] },
+    { state: 'with an empty plan', cardTitle: 'Fix login', steps: [] },
+    { state: 'with open steps', cardTitle: 'Fix login', steps: ['Reproduce'] },
+  ])(
+    'reminds a session $state on every prompt to name steps by card number and list, never by its own numbering',
+    (session) => {
+      const sandbox = createSandbox();
+      if (session.cardTitle !== null) createCardIn(sandbox, session.cardTitle, session.steps);
+      sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
+        env: session.cardTitle === null ? {} : { TRK_CARD_ID: '1' },
+      });
+      const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
+      expect(contextOf(stdout)).toContain(namingSteps);
+      expect(namingSteps).toContain('step 20.6 of list Landing');
+      expect(namingSteps).toContain('Never refer to work by the numbering of your own message');
+    },
+  );
+
+  it.each([
     'Work on step 1 of tracker card #1 and keep the card current: Reproduce',
     'Question about step 1 "Reproduce" on card #1: why. Answer it; do not start the step.',
   ])(
-    'reminds only about sharing files and asking with the question tool in a message that names its step: %s',
+    'reminds only about sharing files, asking with the question tool and naming steps in a message that names its step: %s',
     (prompt) => {
       const sandbox = createSandbox();
       createCardIn(sandbox, 'Fix login', ['Reproduce']);
@@ -120,7 +140,7 @@ describe('card context after the session started', () => {
       const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
         overrides: { prompt },
       });
-      expect(contextOf(stdout)).toBe(`${sharingRequestedFiles} ${askingTheUser}`);
+      expect(contextOf(stdout)).toBe(`${sharingRequestedFiles} ${askingTheUser} ${namingSteps}`);
     },
   );
 
