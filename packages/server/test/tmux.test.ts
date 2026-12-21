@@ -19,6 +19,7 @@ import {
   liveTargets,
   liveTargetsAsync,
   ProgramExitedAtOnce,
+  paneOfSessionAsync,
   type Tmux,
   tmuxArgument,
   tmuxAt,
@@ -671,6 +672,28 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
       env,
     );
     expect((await liveTargetsAsync(tmux))?.targets.has(target)).toBe(true);
+  });
+
+  it('sees the program on a machine without a UTF-8 locale', async () => {
+    const { tmux, env } = privateTmux({
+      TRK_CLAUDE: fakeClaude('sleep 30'),
+      LANG: undefined,
+      LC_ALL: undefined,
+      LC_CTYPE: undefined,
+    });
+    const target = await launchSessionAsync(
+      tmux,
+      {
+        cwd: tempFolder('trk-async-'),
+        cardId: null,
+        resume: null,
+        claudeArgs: [],
+        keepExitedPane: true,
+      },
+      env,
+    );
+    expect((await liveTargetsAsync(tmux))?.targets.has(target)).toBe(true);
+    expect((await paneOfSessionAsync(tmux, target))?.pid).toBeGreaterThan(0);
   });
 
   it('explains a program that exits at once', async () => {

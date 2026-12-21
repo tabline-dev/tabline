@@ -6,7 +6,14 @@ import { type IPty, spawn } from 'node-pty';
 import { WebSocket, WebSocketServer } from 'ws';
 import { makePtySpawnHelperExecutable } from './pty-spawn-helper.ts';
 import { type LivePane, livePaneOfSession, liveTarget } from './session-pane.ts';
-import { attachArgs, createTmux, hideStatusLine, type Tmux, withoutOuterSession } from './tmux.ts';
+import {
+  attachArgs,
+  createTmux,
+  hideStatusLine,
+  type Tmux,
+  utf8Client,
+  withoutOuterSession,
+} from './tmux.ts';
 
 export interface Terminals {
   readonly accept: (
@@ -136,7 +143,7 @@ function attach(
   };
   let terminal: IPty;
   try {
-    terminal = spawn('tmux', attachArgs(attachment.tmux, attachment.target), {
+    terminal = spawn('tmux', [utf8Client, ...attachArgs(attachment.tmux, attachment.target)], {
       name: 'xterm-256color',
       cols: attachment.cols,
       rows: attachment.rows,

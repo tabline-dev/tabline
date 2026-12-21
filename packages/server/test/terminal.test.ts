@@ -10,9 +10,15 @@ import { fakeClaude, privateTmux, stopTmuxServer, waitFor } from './tmux-harness
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
-async function startWithProgram(script: string, maxTerminals?: number) {
+const withoutLocale = { LANG: undefined, LC_ALL: undefined, LC_CTYPE: undefined };
+
+async function startWithProgram(
+  script: string,
+  maxTerminals?: number,
+  extraEnv: NodeJS.ProcessEnv = {},
+) {
   const claude = fakeClaude(script);
-  const { tmux, env, socket } = privateTmux({ TRK_CLAUDE: claude });
+  const { tmux, env, socket } = privateTmux({ TRK_CLAUDE: claude, ...extraEnv });
   const server = await startTestServer({
     env,
     ...(maxTerminals === undefined ? {} : { maxTerminals }),
@@ -112,6 +118,16 @@ describe.skipIf(!tmuxAvailable())('the /term WebSocket', () => {
     const output = outputOf(socket);
     socket.send(JSON.stringify({ type: 'input', data: 'hello\r' }));
     await waitFor(() => output().includes('hello'));
+  });
+
+  it('shows letters outside ASCII on a machine without a UTF-8 locale', async () => {
+    const { server, target } = await startWithProgram(
+      "printf 'Привет ✓'; exec cat",
+      undefined,
+      withoutLocale,
+    );
+    const output = outputOf(await open(termUrl(server, `target=${target}`)));
+    await waitFor(() => output().includes('Привет ✓'));
   });
 
   it('attaches a recorded session through the socket stored with it', async () => {

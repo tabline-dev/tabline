@@ -166,8 +166,10 @@ function tmuxWith(env: NodeJS.ProcessEnv, baseArgs: readonly string[], socketPat
   };
 }
 
+export const utf8Client = '-u';
+
 function tmuxCommand(baseArgs: readonly string[], args: readonly string[]): string[] {
-  return [...baseArgs, ...args].map(tmuxArgument);
+  return [utf8Client, ...baseArgs, ...args].map(tmuxArgument);
 }
 
 export function tmuxArgument(argument: string): string {
