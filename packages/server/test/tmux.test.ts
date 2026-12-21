@@ -543,14 +543,10 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
           { cwd, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
           env,
         );
-        const shown = tmux.run([
-          'display-message',
-          '-p',
-          '-t',
-          `=${name}:`,
-          '#{pane_current_path}',
-        ]);
-        expect(shown.trim()).toBe(cwd);
+        const shownPath = () =>
+          tmux.run(['display-message', '-p', '-t', `=${name}:`, '#{pane_current_path}']).trim();
+        await waitFor(() => shownPath() === cwd).catch(() => undefined);
+        expect(shownPath()).toBe(cwd);
         await new Promise((resolve) => setTimeout(resolve, 200));
         expect(markerPaths.filter((path) => existsSync(path))).toEqual([]);
       } finally {
