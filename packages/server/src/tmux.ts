@@ -2,6 +2,7 @@ import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import type { LaunchProfile, LaunchProxy } from '@tracker/core';
 import { launchCommandOf } from './launch-command.ts';
@@ -579,6 +580,30 @@ export function launchSession(tmux: Tmux, launch: Launch, env: NodeJS.ProcessEnv
   return plan.name;
 }
 
+const programStartWaitMs = 3000;
+const programStartPollMs = 10;
+const commandsBeforeProgram: ReadonlySet<string> = new Set(['env', 'tmux', 'tmux: server']);
+
+async function programStarted(tmux: Tmux, plan: LaunchPlan): Promise<void> {
+  const deadline = Date.now() + programStartWaitMs;
+  while (Date.now() < deadline) {
+    const shown = await tmux.runAsync([
+      'display-message',
+      '-p',
+      '-t',
+      `${exactTarget(plan.name)}:`,
+      '#{pane_dead}\t#{pane_current_command}',
+    ]);
+    const [dead, command = ''] = shown.trim().split('\t');
+    if (dead === '1') {
+      await tmux.runAsync(['kill-session', '-t', exactTarget(plan.name)]);
+      throw new Error('The program ended before it was shown');
+    }
+    if (!commandsBeforeProgram.has(command)) return;
+    await sleep(programStartPollMs);
+  }
+}
+
 export async function launchSessionAsync(
   tmux: Tmux,
   launch: Launch,
@@ -592,6 +617,7 @@ export async function launchSessionAsync(
   }
   try {
     for (const command of plan.configure) await tmux.runAsync(command);
+    await programStarted(tmux, plan);
   } catch (error) {
     throw launchFailure(plan, await liveTargetsAsync(tmux), error);
   }

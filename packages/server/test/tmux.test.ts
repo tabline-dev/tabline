@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node-pty';
@@ -713,6 +713,33 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
         env,
       ),
     ).rejects.toThrow('exited as soon as it started');
+  });
+
+  it('explains a missing program even when the machine is slow to try it, and leaves no session', async () => {
+    const slowFolder = tempFolder('tabline-slow-env-');
+    writeFileSync(
+      join(slowFolder, 'env'),
+      `#!/bin/bash\nexec -a env bash -c 'sleep 0.4; exec /usr/bin/env "$@"' env "$@"\n`,
+      { mode: 0o755 },
+    );
+    const { tmux, env } = privateTmux({
+      TABLINE_CLAUDE: '/nonexistent/claude',
+      PATH: `${slowFolder}:${process.env['PATH'] ?? ''}`,
+    });
+    await expect(
+      launchSessionAsync(
+        tmux,
+        {
+          cwd: tempFolder('tabline-async-'),
+          cardId: null,
+          resume: null,
+          claudeArgs: [],
+          keepExitedPane: true,
+        },
+        env,
+      ),
+    ).rejects.toThrow('/nonexistent/claude exited as soon as it started');
+    expect(liveTargets(tmux)?.targets.size ?? 0).toBe(0);
   });
 });
 
