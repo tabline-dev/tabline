@@ -96,7 +96,13 @@ import {
   type RemoteAdmission,
 } from './remote-admission.ts';
 import { onlyOnBoardMachine } from './remote-api.ts';
-import { findRoute, type Route, type RouteAccess, type RouteContext } from './routes.ts';
+import {
+  findRoute,
+  type Route,
+  type RouteAccess,
+  type RouteContext,
+  type RouteResult,
+} from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { streamServedFile } from './served-file.ts';
 import {
@@ -741,12 +747,12 @@ async function dispatch(
   if (match.route.changesData) setup.announceChange();
 }
 
-async function countedAction<T>(
+async function countedAction(
   setup: Setup,
   route: Route,
   remote: boolean,
-  run: () => T | Promise<T>,
-): Promise<T> {
+  run: () => RouteResult | Promise<RouteResult>,
+): Promise<RouteResult> {
   if (route.method === 'GET' || route.automatic === true) return run();
   const startedAt = performance.now();
   const count = (status: number, reason: string | null) => {
@@ -760,7 +766,7 @@ async function countedAction<T>(
   };
   try {
     const result = await run();
-    count(200, null);
+    count(result.status, null);
     return result;
   } catch (thrown) {
     const error = thrown instanceof CardLaunchFailed ? thrown.cause : thrown;

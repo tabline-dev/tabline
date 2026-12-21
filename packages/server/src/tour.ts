@@ -102,10 +102,14 @@ export function startTourSession(context: RouteContext, demo: TourDemo): Promise
   });
 }
 
-async function startTourDemo(context: RouteContext): Promise<RouteResult> {
-  const demo = ensureTourDemo(context.db, tourFolderOf(context.home));
-  await startTourSession(context, demo);
-  return created(tourStateOf(context));
+const demoLock = 'tour-demo';
+
+function startTourDemo(context: RouteContext): Promise<RouteResult> {
+  return context.launches.hold(demoLock, async () => {
+    const demo = ensureTourDemo(context.db, tourFolderOf(context.home));
+    await startTourSession(context, demo);
+    return created(tourStateOf(context));
+  });
 }
 
 function runsStandIn(context: RouteContext, pid: number): boolean {
@@ -141,7 +145,11 @@ function isTourFolderOfBoard(folder: string, home: string): boolean {
   }
 }
 
-async function removeDemo(context: RouteContext): Promise<RouteResult> {
+function removeDemo(context: RouteContext): Promise<RouteResult> {
+  return context.launches.hold(demoLock, () => removeHeldDemo(context));
+}
+
+async function removeHeldDemo(context: RouteContext): Promise<RouteResult> {
   const tourFolder = tourFolderOf(context.home);
   if (isLink(tourFolder)) {
     throw new HttpError(

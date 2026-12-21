@@ -97,6 +97,17 @@ async function boardForTheTour() {
 }
 
 describe.skipIf(!tmuxAvailable())('the tour demo', () => {
+  it('is started and then removed when both are asked for at once, leaving no session behind', async () => {
+    const { server, tmux } = await boardForTheTour();
+    const [started, removed] = await Promise.all([
+      server.api('POST', '/api/tour/demo'),
+      server.api('DELETE', '/api/tour/demo'),
+    ]);
+    expect([started.status, removed.status]).toEqual([201, 200]);
+    expect(removed.body).toMatchObject({ demo: null });
+    expect(() => tmux.run(['list-sessions'])).toThrow();
+  });
+
   it('makes a Tour space on a folder of the board, with a card and a live stand-in session', async () => {
     const { server, startDemo, viewOf, liveSessionOf, paneText } = await boardForTheTour();
     const demo = await startDemo();

@@ -119,6 +119,17 @@ describe('sharing usage statistics', () => {
     ]);
   });
 
+  it('counts an answer that lists what to fix as refused, not as done', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    expect((await server.api('PUT', '/api/telegram/profile', {})).status).toBe(400);
+    await server.close();
+    expect(sent.at(-1)).toMatchObject({
+      event: 'change Telegram bot profile',
+      properties: { outcome: 'refused', status: 400 },
+    });
+  });
+
   it('refuses an answer that is not true or false', async () => {
     const { server } = await boardWithStatistics();
     expect((await server.api('PUT', '/api/statistics', { allowed: 'yes' })).status).toBe(400);
