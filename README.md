@@ -12,7 +12,7 @@ Each task gets a card with its own plan and notes. Claude Code sessions work thr
 npm i -g tabline && tabline
 ```
 
-You need Node 24 and [Claude Code](https://code.claude.com/docs/en/setup), on Linux, macOS or Windows through WSL 2.
+You need Node 24 and [Claude Code](https://code.claude.com/docs/en/setup), on Linux, macOS or Windows through WSL 2 (not tested yet).
 
 The first run asks once before it adds what is missing: tmux, its Claude Code plugin and its status line. Then it opens the board in your browser. Next time, `tabline` opens the board right away.
 

@@ -6,7 +6,7 @@ description: Requirements and the two ways to install Tabline.
 
 ## Requirements
 
-- Linux with glibc, macOS, or Windows through WSL 2. WSL 1 does not work: Node 24 does not start there. `wsl -l -v` in PowerShell shows the version, `wsl --set-version Ubuntu 2` changes it.
+- Linux with glibc, macOS, or Windows through WSL 2. We have not tested WSL 2 yet: it should work like Linux, and we want to hear if it does not. WSL 1 does not work: Node 24 does not start there. `wsl -l -v` in PowerShell shows the version, `wsl --set-version Ubuntu 2` changes it.
 - Node 24.
 - Claude Code.
 - tmux for terminals; the first run offers to install it.
