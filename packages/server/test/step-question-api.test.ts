@@ -1,4 +1,6 @@
 import {
+  addPlanItem,
+  addPlanList,
   answerStepQuestions,
   getCardView,
   receiveStepQuestions,
@@ -151,5 +153,49 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
       server.api('POST', questionPath(cardId, itemId), { question });
     expect((await ask(999, 'Why?')).status).toBe(404);
     expect((await ask(stepId('Patch'), '   ')).status).toBe(400);
+  });
+});
+
+describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/question', () => {
+  it('asks one question about several steps and continues it from any of them', async () => {
+    const { server, cardId, recorder, stepId, pasted } = await boardWithSessionInTmux();
+    setPlanItemDone(server.seed, cardId, 1, true, 'user');
+    const response = await server.api('POST', `/api/cards/${String(cardId)}/question`, {
+      itemIds: [stepId('Ship'), stepId('Reproduce')],
+      question: 'What links them?',
+    });
+    expect(response).toEqual({ status: 200, body: { queued: false } });
+    const prompt = `Question about steps 1 "Reproduce" (done), 3 "Ship" on card #${String(cardId)}: What links them. Answer it; do not start, reopen or redo these steps.`;
+    await waitFor(() => recorder.received() === pasted(prompt));
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    expect(asked).toMatchObject({ itemId: stepId('Reproduce'), otherItemIds: [stepId('Ship')] });
+    receiveStepQuestions(server.seed, asked?.sessionId ?? '', prompt);
+    answerStepQuestions(server.seed, asked?.sessionId ?? '', 'The release.');
+    await server.api('POST', questionPath(cardId, stepId('Ship')), {
+      question: 'Which one?',
+      threadId: asked?.id,
+    });
+    await waitFor(() =>
+      recorder
+        .received()
+        .endsWith(
+          pasted(
+            `Follow-up about steps 1 "Reproduce" (done), 3 "Ship" on card #${String(cardId)}. You were asked "What links them" and answered "The release." Now: Which one. Answer it; do not start, reopen or redo these steps.`,
+          ),
+        ),
+    );
+    expect(getCardView(server.seed, cardId).pastQuestions).toHaveLength(1);
+  });
+
+  it('refuses no steps, an unknown step and steps of two lists', async () => {
+    const { server, cardId, stepId } = await boardWithSessionInTmux();
+    const ask = (itemIds: readonly number[]) =>
+      server.api('POST', `/api/cards/${String(cardId)}/question`, { itemIds, question: 'Why?' });
+    expect((await ask([])).status).toBe(400);
+    expect((await ask([stepId('Patch'), 999])).status).toBe(404);
+    const bugs = addPlanList(server.seed, cardId, 'Bugs');
+    const elsewhere = addPlanItem(server.seed, cardId, 'Crash', 'user', { listId: bugs.id });
+    expect((await ask([stepId('Patch'), elsewhere.id])).status).toBe(400);
+    expect(getCardView(server.seed, cardId).pastQuestions).toEqual([]);
   });
 });

@@ -197,6 +197,7 @@ export interface PlanChecklistProps {
   readonly offersNewStep?: boolean;
   readonly onSend: (itemIds: readonly number[]) => void;
   readonly onAsk: (itemId: number, question: string, threadId?: number) => Promise<void>;
+  readonly onAskSteps: (itemIds: readonly number[], question: string) => Promise<void>;
   readonly onToggle: (itemId: number, done: boolean) => void;
   readonly onSetStatus: (itemId: number, status: SettableStepStatus) => void;
   readonly onAdd: (
@@ -253,6 +254,7 @@ export function PlanChecklist({
   offersNewStep = true,
   onSend,
   onAsk,
+  onAskSteps,
   onToggle,
   onSetStatus,
   onAdd,
@@ -328,6 +330,7 @@ export function PlanChecklist({
     selectionRegions,
   );
   const selectedSteps = shown.filter((step) => selection.selectedIds.includes(step.id));
+  const stepNumbers = new Map(items.map((item) => [item.id, item.position]));
   const selectionAnnouncement =
     selectedSteps.length >= 2 ? `${String(selectedSteps.length)} steps selected` : '';
   const newStepField = useRef<HTMLTextAreaElement>(null);
@@ -378,7 +381,9 @@ export function PlanChecklist({
           const revealed = touch && revealedStepId === item.id;
           const selected = selection.selectedIds.includes(item.id);
           const adding = addingUnderId === item.id;
-          const asked = pastQuestions.filter((question) => question.itemId === item.id);
+          const asked = pastQuestions.filter(
+            ({ itemId, otherItemIds = [] }) => itemId === item.id || otherItemIds.includes(item.id),
+          );
           const showsAnswers = asked.length > 0 && answersShownFor.has(item.id);
           const showsSubsteps = adding || (substepsShown.get(item.id) ?? !item.done);
           const grip = (
@@ -598,6 +603,7 @@ export function PlanChecklist({
               {showsAnswers && (
                 <PastQuestionList
                   questions={asked}
+                  stepNumbers={stepNumbers}
                   onReply={(threadId, question) => onAsk(item.id, question, threadId)}
                 />
               )}
@@ -629,6 +635,10 @@ export function PlanChecklist({
           unsendableReason={unsendableReason}
           otherLists={otherLists}
           onSend={onSend}
+          onAsk={async (itemIds, question) => {
+            await onAskSteps(itemIds, question);
+            setAnswersShownFor(new Set(itemIds.slice(0, 1)));
+          }}
           onToggle={onToggleSteps}
           onSetStatuses={onSetStepStatuses}
           onMoveToList={movesToLists && onMoveStepsToList !== undefined ? onMoveStepsToList : null}

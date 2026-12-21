@@ -9502,6 +9502,26 @@ button.compose-send-outline:focus-visible {
   font-size: 0.875rem;
 }
 
+.selected-steps-toolbar:has(.step-question) {
+  flex-wrap: wrap;
+  width: min(420px, 100%);
+}
+
+.selected-steps-toolbar .selected-steps-actions {
+  margin-left: auto;
+}
+
+.selected-steps-toolbar .step-question-field {
+  color: var(--text);
+}
+
+.selected-steps-toolbar .step-question {
+  flex: 1 0 100%;
+  margin: 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--line);
+}
+
 .selected-steps-count {
   display: inline-flex;
   align-items: center;
@@ -9554,6 +9574,11 @@ button.compose-send-outline:focus-visible {
 .selected-steps-actions [type="button"]:hover,
 .selected-steps-actions [type="button"]:focus-visible {
   background: var(--row-hover);
+}
+
+.selected-steps-actions .ask-steps-button[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .selected-steps-actions .send-button:not([aria-disabled="true"]):hover,

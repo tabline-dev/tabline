@@ -24,6 +24,7 @@ const client = vi.hoisted(() => ({
   sendSteps: vi.fn(),
   refreshPlan: vi.fn(),
   askAboutStep: vi.fn(),
+  askAboutSteps: vi.fn(),
   answerQuestion: vi.fn(),
   releaseQuestion: vi.fn(),
   pauseSession: vi.fn(),
@@ -1338,6 +1339,16 @@ describe('CardEditor', () => {
       expect(client.sendSteps).toHaveBeenCalledTimes(1);
       expect(client.sendSteps).toHaveBeenCalledWith(1, [7, 8], 1);
       expect(await screen.findByText('Sent to the session')).toBeDefined();
+    });
+
+    it('asks one question about the selected steps', async () => {
+      client.askAboutSteps.mockResolvedValue({ queued: true });
+      renderEditor({ sessions: [runningSession], items: twoSteps });
+      const toolbar = await selectBoth();
+      await userEvent.click(toolbar.getByRole('button', { name: 'Ask about selected steps' }));
+      await userEvent.type(toolbar.getByRole('textbox'), 'In what order?{Enter}');
+      expect(client.askAboutSteps).toHaveBeenCalledWith(1, [7, 8], 'In what order?');
+      expect(await screen.findByText('Question queued for the session')).toBeDefined();
     });
 
     it('marks each selected step done, one after another in list order', async () => {

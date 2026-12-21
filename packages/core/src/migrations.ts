@@ -494,6 +494,13 @@ const migrations: readonly string[] = [
   `
   ALTER TABLE step_question ADD COLUMN thread_id INTEGER REFERENCES step_question (id) ON DELETE CASCADE;
   `,
+  `
+  CREATE TABLE step_question_other_step (
+    question_id INTEGER NOT NULL REFERENCES step_question (id) ON DELETE CASCADE,
+    plan_item_id INTEGER NOT NULL REFERENCES plan_item (id) ON DELETE CASCADE,
+    PRIMARY KEY (question_id, plan_item_id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

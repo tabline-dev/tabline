@@ -1,6 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
+
 import { nowSql } from './sql.ts';
+import { inTransaction } from './transaction.ts';
 import type { PastQuestion, QuestionExchange } from './types.ts';
 
 export const stepAnswerLimit = 20_000;
@@ -8,6 +10,7 @@ export const stepAnswerLimit = 20_000;
 export interface AskedStepQuestion {
   readonly cardId: number;
   readonly itemId: number;
+  readonly otherItemIds?: readonly number[];
   readonly sessionId: string;
   readonly question: string;
   readonly prompt: string;
@@ -15,6 +18,17 @@ export interface AskedStepQuestion {
 }
 
 export function recordStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): number {
+  return inTransaction(db, () => {
+    const id = insertStepQuestion(db, asked);
+    const addOther = db.prepare(
+      'INSERT INTO step_question_other_step (question_id, plan_item_id) VALUES (?, ?)',
+    );
+    for (const itemId of asked.otherItemIds ?? []) addOther.run(id, itemId);
+    return id;
+  });
+}
+
+function insertStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): number {
   const row = db
     .prepare(
       `INSERT INTO step_question (card_id, plan_item_id, session_id, question, prompt, thread_id)
@@ -78,6 +92,16 @@ function exchangeOf(row: column.Row): QuestionExchange {
   };
 }
 
+const withOtherSteps = `SELECT step_question.*,
+  (SELECT group_concat(plan_item_id) FROM step_question_other_step
+   WHERE question_id = step_question.id) AS other_item_ids
+  FROM step_question`;
+
+function otherItemIdsOf(row: column.Row): number[] {
+  const joined = column.nullableText(row, 'other_item_ids');
+  return joined === null ? [] : joined.split(',').map(Number);
+}
+
 function threadsOf(rows: readonly column.Row[]): PastQuestion[] {
   const replies = new Map<number, column.Row[]>();
   for (const row of rows) {
@@ -89,11 +113,13 @@ function threadsOf(rows: readonly column.Row[]): PastQuestion[] {
     .map((root) => {
       const thread = [root, ...(replies.get(column.integer(root, 'id')) ?? [])];
       const latest = thread.at(-1) ?? root;
+      const otherItemIds = otherItemIdsOf(root);
       return {
         id: column.integer(root, 'id'),
         sessionId: column.text(latest, 'session_id'),
         askedBy: 'user',
         itemId: column.nullableInteger(root, 'plan_item_id'),
+        ...(otherItemIds.length === 0 ? {} : { otherItemIds }),
         askedAt: column.text(latest, 'asked_at'),
         exchanges: thread.map(exchangeOf),
       };
@@ -101,7 +127,7 @@ function threadsOf(rows: readonly column.Row[]): PastQuestion[] {
 }
 
 export function stepQuestionsOfCard(db: DatabaseSync, cardId: number): PastQuestion[] {
-  const rows = db.prepare('SELECT * FROM step_question WHERE card_id = ? ORDER BY id').all(cardId);
+  const rows = db.prepare(`${withOtherSteps} WHERE card_id = ? ORDER BY id`).all(cardId);
   return threadsOf(rows).sort(
     (left, right) => right.askedAt.localeCompare(left.askedAt) || right.id - left.id,
   );
@@ -113,9 +139,7 @@ export function stepQuestionThread(
   threadId: number,
 ): PastQuestion | undefined {
   const rows = db
-    .prepare(
-      'SELECT * FROM step_question WHERE card_id = ? AND (id = ? OR thread_id = ?) ORDER BY id',
-    )
+    .prepare(`${withOtherSteps} WHERE card_id = ? AND (id = ? OR thread_id = ?) ORDER BY id`)
     .all(cardId, threadId, threadId);
   return threadsOf(rows).find((thread) => thread.id === threadId);
 }

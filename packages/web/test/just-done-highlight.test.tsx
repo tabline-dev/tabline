@@ -50,6 +50,7 @@ const handlers = {
   onSetStatus: vi.fn(),
   onSend: vi.fn(),
   onAsk: vi.fn(() => Promise.resolve()),
+  onAskSteps: vi.fn(() => Promise.resolve()),
   onToggle: vi.fn(),
   onAdd: vi.fn(() => Promise.resolve()),
   onRename: vi.fn(),

@@ -13,6 +13,7 @@ const checklistHandlers = {
   sendable: false,
   onSend: vi.fn(),
   onAsk: vi.fn(() => Promise.resolve()),
+  onAskSteps: vi.fn(() => Promise.resolve()),
   onToggle: vi.fn(),
   onSetStatus: vi.fn(),
   onRename: vi.fn(),

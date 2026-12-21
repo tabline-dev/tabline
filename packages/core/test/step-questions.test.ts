@@ -214,6 +214,35 @@ describe('the questions the user asks about a step', () => {
     ]);
   });
 
+  it('names every step a question about several steps is about', () => {
+    const setup = sessionOnCard();
+    const about = {
+      cardId: setup.cardId,
+      itemId: setup.stepId(1),
+      otherItemIds: [setup.stepId(2)],
+      sessionId,
+    };
+    const first = recordStepQuestion(setup.db, {
+      ...about,
+      question: 'In what order?',
+      prompt: 'p',
+    });
+    recordStepQuestion(setup.db, {
+      ...about,
+      question: 'And why?',
+      prompt: 'q',
+      threadId: first,
+    });
+    const thread = {
+      id: first,
+      itemId: setup.stepId(1),
+      otherItemIds: [setup.stepId(2)],
+      exchanges: [{ question: 'In what order?' }, { question: 'And why?' }],
+    };
+    expect(stepQuestionsOfCard(setup.db, setup.cardId)).toMatchObject([thread]);
+    expect(stepQuestionThread(setup.db, setup.cardId, first)).toMatchObject(thread);
+  });
+
   it('finds the thread a reply follows only on its own card', () => {
     const setup = sessionOnCard();
     const first = askAbout(setup, 2, 'Why Redis?');

@@ -146,15 +146,33 @@ export function sentStepRemovedMessage(
   return `The user removed step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" from card #${String(cardId)} after sending it to you. Do not start it, and stop if you already have; carry on with the rest of your work.`;
 }
 
+export type AskedSteps = readonly [PlanItem, ...PlanItem[]];
+
+function askedStepsText([first, ...others]: AskedSteps, listName: string | null): string {
+  if (others.length === 0) {
+    const about = first.done ? 'done step' : 'step';
+    return `${about} ${String(first.position)}${ofList(listName)} "${pastableText(first.text)}"`;
+  }
+  const named = [first, ...others].map(
+    (step) => `${String(step.position)} "${pastableText(step.text)}"${step.done ? ' (done)' : ''}`,
+  );
+  return `steps ${named.join(', ')}${ofList(listName)}`;
+}
+
+function answerOnly([first, ...others]: AskedSteps): string {
+  if (others.length > 0) return 'Answer it; do not start, reopen or redo these steps.';
+  return first.done
+    ? 'Answer it; do not reopen or redo the step.'
+    : 'Answer it; do not start work on the step.';
+}
+
 export function stepQuestionMessage(
   cardId: number,
-  step: PlanItem,
+  steps: AskedSteps,
   question: string,
   listName: string | null = null,
 ): string {
-  const about = step.done ? 'done step' : 'step';
-  const restraint = step.done ? 'do not reopen or redo the step' : 'do not start work on the step';
-  return `Question about ${about} ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. Answer it; ${restraint}.`;
+  return `Question about ${askedStepsText(steps, listName)} on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. ${answerOnly(steps)}`;
 }
 
 const quotedAnswerLimit = 300;
@@ -169,14 +187,12 @@ function quotedAnswer(answer: string | null): string {
 
 export function stepFollowUpMessage(
   cardId: number,
-  step: PlanItem,
+  steps: AskedSteps,
   earlier: QuestionExchange,
   question: string,
   listName: string | null = null,
 ): string {
-  const about = step.done ? 'done step' : 'step';
-  const restraint = step.done ? 'do not reopen or redo the step' : 'do not start work on the step';
-  return `Follow-up about ${about} ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}" on card #${String(cardId)}. You were asked "${withoutClosingPunctuation(pastableText(earlier.question))}" and ${quotedAnswer(earlier.answer)} Now: ${withoutClosingPunctuation(pastableText(question))}. Answer it; ${restraint}.`;
+  return `Follow-up about ${askedStepsText(steps, listName)} on card #${String(cardId)}. You were asked "${withoutClosingPunctuation(pastableText(earlier.question))}" and ${quotedAnswer(earlier.answer)} Now: ${withoutClosingPunctuation(pastableText(question))}. ${answerOnly(steps)}`;
 }
 
 export function planRefreshMessage(cardId: number): string {

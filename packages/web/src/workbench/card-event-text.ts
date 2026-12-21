@@ -50,9 +50,11 @@ export function cardDeedText(event: CardEvent): string {
   if (subject === 'list') return listDeedOf(event);
   if (subject === 'card') return cardDeedOf(event);
   const number = place === null ? '' : ` ${place}`;
+  const several = subject === 'step' && place?.includes(',') === true;
+  const subjectWord = several ? 'steps' : subjectWords[subject];
   const ofList = list === null ? '' : ` of list ${list}`;
   const from = action === 'moved' && before !== null ? ` from ${before}` : '';
-  return `${actionWords[action]} ${subjectWords[subject]}${number}${ofList}${from}`;
+  return `${actionWords[action]} ${subjectWord}${number}${ofList}${from}`;
 }
 
 export interface CardEventDetail {

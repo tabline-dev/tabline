@@ -1,10 +1,11 @@
 import type { SettableStepStatus } from '@tracker/core/step-status';
 import type { PlanItem, PlanList } from '@tracker/core/types';
-import { type RefObject, useLayoutEffect } from 'react';
+import { type RefObject, useLayoutEffect, useState } from 'react';
 import { isPausedByHand, resumedStatusOf } from '../workbench/step-pause.ts';
 import { LineIcon } from './LineIcon.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { PauseGlyph } from './PauseGlyph.tsx';
+import { StepQuestion } from './StepQuestion.tsx';
 
 export interface StepStatusChange {
   readonly itemId: number;
@@ -19,6 +20,7 @@ export interface SelectedStepsToolbarProps {
   readonly unsendableReason: string;
   readonly otherLists: readonly PlanList[];
   readonly onSend: (itemIds: readonly number[]) => void;
+  readonly onAsk: (itemIds: readonly number[], question: string) => Promise<void>;
   readonly onToggle: (itemIds: readonly number[], done: boolean) => void;
   readonly onSetStatuses: (changes: readonly StepStatusChange[]) => void;
   readonly onMoveToList: ((itemIds: readonly number[], listId: number) => void) | null;
@@ -64,12 +66,14 @@ export function SelectedStepsToolbar({
   unsendableReason,
   otherLists,
   onSend,
+  onAsk,
   onToggle,
   onSetStatuses,
   onMoveToList,
   onDelete,
   onClear,
 }: SelectedStepsToolbarProps) {
+  const [asking, setAsking] = useState(false);
   useLayoutEffect(() => {
     const first = steps[0];
     const last = steps.at(-1);
@@ -117,6 +121,21 @@ export function SelectedStepsToolbar({
             ➤
           </button>
         )}
+        <button
+          type="button"
+          className="ask-steps-button"
+          aria-label="Ask about selected steps"
+          aria-disabled={!sendable}
+          aria-expanded={asking}
+          title={sendable ? 'Ask about these steps' : unsendableReason}
+          onClick={() => {
+            if (sendable) setAsking(!asking);
+          }}
+        >
+          <LineIcon className="selected-steps-icon" size={14}>
+            <path d="M4 5h16v11H10l-5 4v-4H4Z" />
+          </LineIcon>
+        </button>
         {openSteps.length > 0 && (
           <button
             type="button"
@@ -193,6 +212,16 @@ export function SelectedStepsToolbar({
           ×
         </button>
       </span>
+      {asking && (
+        <StepQuestion
+          label="Question about selected steps"
+          placeholder="Ask the session about these steps"
+          onAsk={(question) => onAsk(idsOf(steps), question).then(onClear)}
+          onClose={() => {
+            setAsking(false);
+          }}
+        />
+      )}
     </div>
   );
 }

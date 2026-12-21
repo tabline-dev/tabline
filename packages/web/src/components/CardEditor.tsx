@@ -8,6 +8,7 @@ import {
   addSubstep,
   answerQuestion,
   askAboutStep,
+  askAboutSteps,
   deleteItem,
   deleteNote,
   deletePlanList,
@@ -404,11 +405,13 @@ export function CardEditor({
     sendCount.current += 1;
     setSendStatus({ key: sendCount.current, text });
   };
-  const ask = (itemId: number, question: string, threadId?: number) =>
+  const askAndReport = (deliver: () => Promise<SentSteps>) =>
     performAndWait(async () => {
-      const { queued } = await askAboutStep(cardId, itemId, question, threadId);
+      const { queued } = await deliver();
       showSendStatus(queued ? 'Question queued for the session' : 'Asked the session');
     });
+  const ask = (itemId: number, question: string, threadId?: number) =>
+    askAndReport(() => askAboutStep(cardId, itemId, question, threadId));
   const restoreStep = async (itemId: number) => {
     try {
       return await restoreItem(cardId, itemId);
@@ -608,6 +611,7 @@ export function CardEditor({
     links,
     onSend: send,
     onAsk: ask,
+    onAskSteps: (itemIds, question) => askAndReport(() => askAboutSteps(cardId, itemIds, question)),
     onToggle: (itemId, done) => {
       perform(() => updateItem(cardId, itemId, { done }));
     },

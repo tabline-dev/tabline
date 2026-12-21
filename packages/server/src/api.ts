@@ -110,7 +110,7 @@ import { continueSessionProcess, reportSessionProcess } from './session-process.
 import { signInRoutes } from './sign-in-api.ts';
 import { requireKnownSpace, spaceRoutes } from './space-api.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
-import { askAboutStep } from './step-question.ts';
+import { askAboutSteps, replyInThread } from './step-question.ts';
 import { substepRoutes } from './substep-api.ts';
 import { botProfileRoutes } from './telegram/bot-profile-api.ts';
 import { sessionTelegramRoutes } from './telegram/session-telegram-api.ts';
@@ -358,20 +358,37 @@ export const apiRoutes: readonly Route[] = [
     changesData: true,
     access: ofCardWrite,
     handle: async ({ db, reach, env, processes, sends, params, body }) => {
+      const sender = { db, env, processes, sends };
+      const cardId = numberParam(params, 0);
+      const itemId = numberParam(params, 1);
+      const question = requiredText(body, 'question');
+      const by = authorOfReach(reach);
       const threadId = optionalPositiveInteger(body, 'threadId');
-      return ok(
-        await askAboutStep(
+      if (threadId === undefined) {
+        return ok(await askAboutSteps(sender, cardId, [itemId], question, by));
+      }
+      const thread = {
+        id: threadId,
+        sees: (sessionId: string) => seesSession(reach, sessionId),
+      };
+      return ok(await replyInThread(sender, cardId, itemId, thread, question, by));
+    },
+  },
+  {
+    method: 'POST',
+    pattern: cardRoute('/question'),
+    changesData: true,
+    access: ofCardWrite,
+    handle: async ({ db, reach, env, processes, sends, params, body }) =>
+      ok(
+        await askAboutSteps(
           { db, env, processes, sends },
           numberParam(params, 0),
-          numberParam(params, 1),
+          optionalIdList(body, 'itemIds') ?? [],
           requiredText(body, 'question'),
           authorOfReach(reach),
-          threadId === undefined
-            ? null
-            : { id: threadId, sees: (sessionId) => seesSession(reach, sessionId) },
         ),
-      );
-    },
+      ),
   },
   {
     method: 'POST',

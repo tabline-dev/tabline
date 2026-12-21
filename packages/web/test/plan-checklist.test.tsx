@@ -49,6 +49,7 @@ const noHandlers = {
   onSetStatus: vi.fn(),
   onSend: vi.fn(),
   onAsk: vi.fn(() => Promise.resolve()),
+  onAskSteps: vi.fn(() => Promise.resolve()),
   onToggle: vi.fn(),
   onAdd: vi.fn(() => Promise.resolve()),
   onRename: vi.fn(),
@@ -66,6 +67,7 @@ function renderChecklist() {
     onSetStatus: vi.fn(),
     onSend: vi.fn(),
     onAsk: vi.fn(() => Promise.resolve()),
+    onAskSteps: vi.fn(() => Promise.resolve()),
     onToggle: vi.fn(),
     onAdd: vi.fn(() => Promise.resolve()),
     onRename: vi.fn(),
@@ -1818,6 +1820,71 @@ describe('PlanChecklist selecting several steps', () => {
     await user.click(rowOf('Ship'));
     await user.keyboard('{/Control}');
     expect(within(shownToolbar()).getByText('2 selected')).toBeDefined();
+  });
+
+  it('asks one question about the selected steps and shows it under the first of them', async () => {
+    const onAskSteps = vi.fn(() => Promise.resolve());
+    const { user, view } = renderSelectable({ onAskSteps });
+    await selectRange(user, 'Patch', 'Test');
+    await user.click(screen.getByRole('button', { name: 'Ask about selected steps' }));
+    const field = screen.getByRole('textbox', { name: 'Question about selected steps' });
+    expect(document.activeElement).toBe(field);
+    await user.type(field, 'In what order?{Enter}');
+    expect(onAskSteps).toHaveBeenCalledWith([20, 30], 'In what order?');
+    await waitFor(() => {
+      expect(toolbar()).toBeNull();
+    });
+    const asked = {
+      id: 1,
+      sessionId: 's1',
+      askedBy: 'user' as const,
+      itemId: 20,
+      otherItemIds: [30],
+      askedAt: '2026-12-15T09:00:00.000Z',
+      exchanges: [{ question: 'In what order?', answer: null }],
+    };
+    view.rerender(
+      <PlanChecklist
+        items={steps}
+        {...noHandlers}
+        onAskSteps={onAskSteps}
+        pastQuestions={[asked]}
+      />,
+    );
+    expect(within(rowOf('Patch')).getByText(/You asked about steps 2, 3/)).toBeDefined();
+    expect(
+      within(rowOf('Test')).getByRole('button', { name: '1 question, step Test' }),
+    ).toBeDefined();
+  });
+
+  it('closes the question about selected steps with Escape and keeps the steps selected', async () => {
+    const { user } = renderSelectable();
+    await selectRange(user, 'Patch', 'Test');
+    await user.click(screen.getByRole('button', { name: 'Ask about selected steps' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox', { name: 'Question about selected steps' })).toBeNull();
+    expect(selectedTexts()).toEqual(['Patch', 'Test']);
+  });
+
+  it('keeps the question about selected steps when asking fails', async () => {
+    const { user } = renderSelectable({
+      onAskSteps: vi.fn(() => Promise.reject(new Error('offline'))),
+    });
+    await selectRange(user, 'Patch', 'Test');
+    await user.click(screen.getByRole('button', { name: 'Ask about selected steps' }));
+    const field = screen.getByRole('textbox', { name: 'Question about selected steps' });
+    await user.type(field, 'Why?{Enter}');
+    expect((field as HTMLInputElement).value).toBe('Why?');
+    expect(selectedTexts()).toEqual(['Patch', 'Test']);
+  });
+
+  it('says why nothing can be asked about selected steps while no session is live', async () => {
+    const { user } = renderSelectable({ sendable: false });
+    await selectRange(user, 'Patch', 'Test');
+    const ask = screen.getByRole('button', { name: 'Ask about selected steps' });
+    expect(ask.title).toBe('Start or open the session first');
+    await user.click(ask);
+    expect(screen.queryByRole('textbox', { name: 'Question about selected steps' })).toBeNull();
   });
 
   it('floats the toolbar above the first selected step, or below the last when no room is above', async () => {

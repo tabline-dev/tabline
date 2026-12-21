@@ -55,21 +55,40 @@ interface QuestionRow {
   readonly threadId: number;
   readonly askedBy: QuestionAsker;
   readonly askedAt: string;
+  readonly about: string | null;
   readonly exchanges: readonly QuestionExchange[];
 }
 
-function rowsOf(questions: readonly PastQuestion[]): QuestionRow[] {
-  return questions.flatMap(({ id, askedBy, askedAt, exchanges }): QuestionRow[] =>
-    askedBy === 'user'
-      ? [{ key: `user ${String(id)}`, threadId: id, askedBy, askedAt, exchanges }]
+function aboutSteps(
+  { itemId, otherItemIds = [] }: PastQuestion,
+  stepNumbers: ReadonlyMap<number, number>,
+): string | null {
+  if (otherItemIds.length === 0) return null;
+  const itemIds = itemId === null ? otherItemIds : [itemId, ...otherItemIds];
+  const numbers = itemIds.flatMap((id) => stepNumbers.get(id) ?? []);
+  return numbers.length === itemIds.length
+    ? `steps ${numbers.sort((left, right) => left - right).join(', ')}`
+    : `${String(itemIds.length)} steps`;
+}
+
+function rowsOf(
+  questions: readonly PastQuestion[],
+  stepNumbers: ReadonlyMap<number, number>,
+): QuestionRow[] {
+  return questions.flatMap((asked): QuestionRow[] => {
+    const { id, askedBy, askedAt, exchanges } = asked;
+    const about = aboutSteps(asked, stepNumbers);
+    return askedBy === 'user'
+      ? [{ key: `user ${String(id)}`, threadId: id, askedBy, askedAt, about, exchanges }]
       : exchanges.map((exchange) => ({
           key: `session ${String(id)} ${exchange.question}`,
           threadId: id,
           askedBy,
           askedAt,
+          about,
           exchanges: [exchange],
-        })),
-  );
+        }));
+  });
 }
 
 const answerers: Readonly<Record<QuestionAsker, string>> = {
@@ -117,17 +136,21 @@ function AnswerOf({
   );
 }
 
+const noStepNumbers: ReadonlyMap<number, number> = new Map();
+
 export function PastQuestionList({
   questions,
+  stepNumbers = noStepNumbers,
   onReply,
 }: {
   readonly questions: readonly PastQuestion[];
+  readonly stepNumbers?: ReadonlyMap<number, number>;
   readonly onReply?: (threadId: number, question: string) => Promise<void>;
 }) {
-  const rows = rowsOf(questions);
+  const rows = rowsOf(questions, stepNumbers);
   return (
     <ul className="past-questions">
-      {rows.map(({ key, threadId, askedBy, askedAt, exchanges }) => {
+      {rows.map(({ key, threadId, askedBy, askedAt, about, exchanges }) => {
         const [first, ...replies] = exchanges;
         if (first === undefined) return null;
         const answered = exchanges.at(-1)?.answer != null;
@@ -138,7 +161,9 @@ export function PastQuestionList({
               <summary title={first.question}>
                 <span className="past-question-title">{first.question}</span>
                 <span className="past-question-meta">
-                  {askerCaptions[askedBy]}, <time dateTime={askedAt}>{dateTime(askedAt)}</time>
+                  {askerCaptions[askedBy]}
+                  {about !== null && ` about ${about}`},{' '}
+                  <time dateTime={askedAt}>{dateTime(askedAt)}</time>
                   {replies.length > 0 && `, ${countedReplies(replies.length)}`}
                 </span>
               </summary>

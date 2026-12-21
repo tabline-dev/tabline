@@ -682,6 +682,17 @@ export function askAboutStep(
   }) as Promise<SentSteps>;
 }
 
+export function askAboutSteps(
+  cardId: number,
+  itemIds: readonly number[],
+  question: string,
+): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/question`, {
+    itemIds,
+    question,
+  }) as Promise<SentSteps>;
+}
+
 export function deleteItem(cardId: number, itemId: number): Promise<DeletedStep> {
   return request('DELETE', `${cardPath(cardId)}/items/${String(itemId)}`) as Promise<DeletedStep>;
 }

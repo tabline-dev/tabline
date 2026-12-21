@@ -66,6 +66,7 @@ function renderSteps(
       onSetStatus={vi.fn()}
       onSend={vi.fn()}
       onAsk={vi.fn(() => Promise.resolve())}
+      onAskSteps={vi.fn(() => Promise.resolve())}
       onToggle={onToggle}
       onAdd={vi.fn(() => Promise.resolve())}
       onRename={vi.fn()}

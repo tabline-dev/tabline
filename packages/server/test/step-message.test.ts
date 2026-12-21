@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   planRefreshMessage,
   stepCancelledMessage,
+  stepFollowUpMessage,
   stepQuestionMessage,
   stepsMessage,
   substepsMessage,
@@ -173,10 +174,24 @@ describe('stepQuestionMessage', () => {
       'Which file?!',
       'Which file',
     ]) {
-      expect(stepQuestionMessage(6, step(2, 'Patch'), question)).toBe(
+      expect(stepQuestionMessage(6, [step(2, 'Patch')], question)).toBe(
         'Question about step 2 "Patch" on card #6: Which file. Answer it; do not start work on the step.',
       );
     }
+  });
+});
+
+describe('a question about several steps', () => {
+  it('names each step, which of them are done and their list, and asks to leave them alone', () => {
+    const steps = [{ ...step(1, 'Reproduce'), done: true }, step(3, 'Ship')] as const;
+    expect(stepQuestionMessage(6, steps, 'In what order?', 'Bugs')).toBe(
+      'Question about steps 1 "Reproduce" (done), 3 "Ship" of list Bugs on card #6: In what order. Answer it; do not start, reopen or redo these steps.',
+    );
+    expect(
+      stepFollowUpMessage(6, steps, { question: 'In what order?', answer: 'As listed.' }, 'Why?'),
+    ).toBe(
+      'Follow-up about steps 1 "Reproduce" (done), 3 "Ship" on card #6. You were asked "In what order" and answered "As listed." Now: Why. Answer it; do not start, reopen or redo these steps.',
+    );
   });
 });
 
@@ -223,7 +238,7 @@ describe('messages about a step outside the working list', () => {
     expect(stepCancelledMessage(6, step(2, 'Patch'), 'Bugs')).toBe(
       'The user cancelled step 2 of list Bugs "Patch" on card #6. Stop working on it and do not redo it.',
     );
-    expect(stepQuestionMessage(6, step(2, 'Patch'), 'Why?', 'Bugs')).toBe(
+    expect(stepQuestionMessage(6, [step(2, 'Patch')], 'Why?', 'Bugs')).toBe(
       'Question about step 2 of list Bugs "Patch" on card #6: Why. Answer it; do not start work on the step.',
     );
   });

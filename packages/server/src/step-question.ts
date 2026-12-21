@@ -7,7 +7,7 @@ import {
   recordStepQuestion,
   stepQuestionThread,
 } from '@tracker/core';
-import type { QuestionExchange } from '@tracker/core/types';
+import type { PastQuestion, QuestionExchange } from '@tracker/core/types';
 import { sendPastDraft } from './claude-prompt.ts';
 import { HttpError } from './http-json.ts';
 import {
@@ -18,12 +18,32 @@ import {
   type StepSender,
 } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { stepFollowUpMessage, stepQuestionMessage } from './step-message.ts';
+import { type AskedSteps, stepFollowUpMessage, stepQuestionMessage } from './step-message.ts';
 
-function stepOf(sender: StepSender, cardId: number, itemId: number): PlanItem {
-  const step = listPlanItems(sender.db, cardId).find((item) => item.id === itemId);
-  if (step === undefined) throw new PlanItemNotFound(cardId, itemId, 'id');
-  return step;
+function stepsOf(sender: StepSender, cardId: number, itemIds: readonly number[]): AskedSteps {
+  const items = listPlanItems(sender.db, cardId);
+  const missing = itemIds.find((itemId) => !items.some((item) => item.id === itemId));
+  if (missing !== undefined) throw new PlanItemNotFound(cardId, missing, 'id');
+  const [first, ...others] = items.filter((item) => itemIds.includes(item.id));
+  if (first === undefined) throw new HttpError(400, 'Choose the steps to ask about');
+  if (others.some((step) => step.listId !== first.listId)) {
+    throw new HttpError(400, 'Chosen steps must come from one plan list');
+  }
+  return [first, ...others];
+}
+
+function stepsOfThread(
+  sender: StepSender,
+  cardId: number,
+  itemId: number,
+  thread: PastQuestion,
+): AskedSteps {
+  const [asked] = stepsOf(sender, cardId, [itemId]);
+  const about = [thread.itemId, ...(thread.otherItemIds ?? [])];
+  const [first = asked, ...others] = listPlanItems(sender.db, cardId).filter(
+    (item: PlanItem) => about.includes(item.id) && item.listId === asked.listId,
+  );
+  return [first, ...others];
 }
 
 function refuseWithoutLiveSession(): never {
@@ -32,7 +52,13 @@ function refuseWithoutLiveSession(): never {
 
 interface StepThread {
   readonly id: number;
+  readonly steps: AskedSteps;
   readonly earlier: QuestionExchange;
+}
+
+export interface FollowedThread {
+  readonly id: number;
+  readonly sees: SeesSession;
 }
 
 export type SeesSession = (sessionId: string) => boolean;
@@ -41,32 +67,31 @@ function threadOf(
   sender: StepSender,
   cardId: number,
   itemId: number,
-  thread: { readonly id: number; readonly sees: SeesSession },
+  thread: FollowedThread,
 ): StepThread {
   const found = stepQuestionThread(sender.db, cardId, thread.id);
   const earlier = found?.exchanges.at(-1);
   if (
     found === undefined ||
-    found.itemId !== itemId ||
+    ![found.itemId, ...(found.otherItemIds ?? [])].includes(itemId) ||
     earlier === undefined ||
     !thread.sees(found.sessionId)
   ) {
     throw new HttpError(404, 'No such question thread under this step', 'thread-not-found');
   }
-  return { id: found.id, earlier };
+  return { id: found.id, steps: stepsOfThread(sender, cardId, itemId, found), earlier };
 }
 
 async function pasteQuestion(
   sender: StepSender,
   cardId: number,
-  itemId: number,
+  steps: AskedSteps,
   question: string,
   by: string,
   thread: StepThread | null,
 ): Promise<SentSteps> {
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
-  const step = stepOf(sender, cardId, itemId);
   const pane = await paneRunningSession(sender.db, sender.env, sender.processes, session);
   if (pane.kind === 'unverifiable') refuseUnverifiable(pane.reason);
   if (pane.kind === 'other-program') {
@@ -77,14 +102,16 @@ async function pasteQuestion(
     );
   }
   if (pane.kind === 'no-pane') refuseWithoutLiveSession();
-  const listName = listNameForSession(sender.db, cardId, step);
+  const [first, ...others] = steps;
+  const listName = listNameForSession(sender.db, cardId, first);
   const prompt =
     thread === null
-      ? stepQuestionMessage(cardId, step, question, listName)
-      : stepFollowUpMessage(cardId, step, thread.earlier, question, listName);
+      ? stepQuestionMessage(cardId, steps, question, listName)
+      : stepFollowUpMessage(cardId, steps, thread.earlier, question, listName);
   const askedId = recordStepQuestion(sender.db, {
     cardId,
-    itemId,
+    itemId: first.id,
+    otherItemIds: others.map((step) => step.id),
     sessionId: session.id,
     question,
     prompt,
@@ -102,32 +129,51 @@ async function pasteQuestion(
     action: 'asked',
     subject: 'step',
     text: question,
-    place: String(step.position),
+    place: steps.map((step) => String(step.position)).join(', '),
     list: listName,
   });
   return { queued };
 }
 
-export async function askAboutStep(
+async function askSession(
+  sender: StepSender,
+  cardId: number,
+  question: string,
+  by: string,
+  subject: () => { readonly steps: AskedSteps; readonly thread: StepThread | null },
+): Promise<SentSteps> {
+  subject();
+  const session = currentSessionOfCard(sender.db, cardId);
+  if (session === undefined) refuseWithoutLiveSession();
+  return await sender.sends.hold(session.id, () => {
+    const { steps, thread } = subject();
+    return pasteQuestion(sender, cardId, steps, question, by, thread);
+  });
+}
+
+export async function askAboutSteps(
+  sender: StepSender,
+  cardId: number,
+  itemIds: readonly number[],
+  question: string,
+  by: string,
+): Promise<SentSteps> {
+  return await askSession(sender, cardId, question, by, () => ({
+    steps: stepsOf(sender, cardId, itemIds),
+    thread: null,
+  }));
+}
+
+export async function replyInThread(
   sender: StepSender,
   cardId: number,
   itemId: number,
+  followed: FollowedThread,
   question: string,
   by: string,
-  thread: { readonly id: number; readonly sees: SeesSession } | null = null,
 ): Promise<SentSteps> {
-  stepOf(sender, cardId, itemId);
-  if (thread !== null) threadOf(sender, cardId, itemId, thread);
-  const session = currentSessionOfCard(sender.db, cardId);
-  if (session === undefined) refuseWithoutLiveSession();
-  return await sender.sends.hold(session.id, () =>
-    pasteQuestion(
-      sender,
-      cardId,
-      itemId,
-      question,
-      by,
-      thread === null ? null : threadOf(sender, cardId, itemId, thread),
-    ),
-  );
+  return await askSession(sender, cardId, question, by, () => {
+    const thread = threadOf(sender, cardId, itemId, followed);
+    return { steps: thread.steps, thread };
+  });
 }
