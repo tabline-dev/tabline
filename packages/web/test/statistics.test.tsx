@@ -12,23 +12,44 @@ vi.mock('../src/api/events.ts', () => ({ onChange: () => () => undefined }));
 
 const { StatisticsQuestion, StatisticsSetting } = await import('../src/components/Statistics.tsx');
 
+const shareBox = 'Share anonymous usage statistics';
+
 beforeEach(() => {
   client.getStatistics.mockReset().mockResolvedValue({ available: true, allowed: null });
   client.saveStatisticsAllowed.mockReset().mockResolvedValue({ available: true, allowed: true });
 });
 
 describe('StatisticsQuestion', () => {
-  it('says what is shared and what never is, with refusing in focus', async () => {
+  it('says why it asks, what is shared and what never is', async () => {
     render(<StatisticsQuestion />);
-    await screen.findByRole('heading', { name: 'Share anonymous usage statistics?' });
+    await screen.findByRole('heading', { name: 'Help us make Tabline better' });
+    expect(screen.getByText(/Which action, whether it worked/)).toBeDefined();
     expect(screen.getByText(/Never your cards, notes, code/)).toBeDefined();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Don’t share' }));
   });
 
-  it('shares only after the user chooses to', async () => {
+  it('offers sharing with the box checked and sends nothing until the button is pressed', async () => {
     render(<StatisticsQuestion />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: shareBox });
+    expect(box.checked).toBe(true);
+    expect(client.saveStatisticsAllowed).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
     expect(client.saveStatisticsAllowed).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('turns the button into a refusal when the box is cleared', async () => {
+    render(<StatisticsQuestion />);
+    await userEvent.click(await screen.findByRole('checkbox', { name: shareBox }));
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Don’t share' }));
+    expect(client.saveStatisticsAllowed).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('does not share by pressing Enter as soon as the question opens', async () => {
+    render(<StatisticsQuestion />);
+    const box = await screen.findByRole('checkbox', { name: shareBox });
+    expect(document.activeElement).toBe(box);
+    await userEvent.keyboard('{Enter}');
+    expect(client.saveStatisticsAllowed).not.toHaveBeenCalled();
   });
 
   it('takes closing the question as a refusal', async () => {

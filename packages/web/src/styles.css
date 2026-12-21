@@ -9156,6 +9156,16 @@ button.compose-send-outline:focus-visible {
   color: var(--muted);
 }
 
+.statistics-answer {
+  min-width: 124px;
+  padding: 8px 18px;
+  font-weight: 500;
+}
+
+.statistics-choice {
+  color: inherit;
+}
+
 .welcome-buttons {
   display: flex;
   gap: 8px;

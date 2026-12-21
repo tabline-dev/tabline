@@ -4,7 +4,7 @@ title: Usage statistics
 description: What Tabline shares when you agree, what it never shares, and how to turn it off.
 ---
 
-Tabline asks once whether you want to share anonymous usage statistics. Until you choose **Share**, nothing is sent. Closing the question counts as a refusal. You can change your answer in **Settings, Privacy**.
+Tabline asks once whether you want to share anonymous usage statistics. The box in the question is checked; nothing is sent until you press **Share**, and clearing the box turns the button into **Don’t share**. Closing the question counts as a refusal. You can change your answer in **Settings, Privacy**.
 
 ## What is shared
 
