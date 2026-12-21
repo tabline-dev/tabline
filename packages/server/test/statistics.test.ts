@@ -48,6 +48,24 @@ describe('sharing usage statistics', () => {
     expect(sent).toEqual([]);
   });
 
+  it('tells once that the user agreed, and whether in the question or in the settings', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    await server.close();
+    expect(sent.map(({ event, properties }) => [event, properties['answered_in']])).toEqual([
+      ['statistics agreed', 'question'],
+    ]);
+
+    const changedMind = await boardWithStatistics();
+    await changedMind.server.api('PUT', '/api/statistics', { allowed: false });
+    await changedMind.server.api('PUT', '/api/statistics', { allowed: true });
+    await changedMind.server.close();
+    expect(changedMind.sent.map(({ properties }) => properties['answered_in'])).toEqual([
+      'settings',
+    ]);
+  });
+
   it('drops what it has not sent yet when the user stops sharing', async () => {
     const { server, sent } = await boardWithStatistics();
     await server.api('PUT', '/api/statistics', { allowed: true });
@@ -66,16 +84,17 @@ describe('sharing usage statistics', () => {
     await server.api('GET', '/api/cards');
     await server.close();
     expect(sent.map(({ event, properties }) => [event, properties['action']])).toEqual([
+      ['statistics agreed', undefined],
       ['action', 'PUT tour/welcome'],
       ['action', 'POST spaces'],
       ['action', 'PATCH cards/:id'],
     ]);
-    expect(sent[0]?.properties).toMatchObject({
+    expect(sent[1]?.properties).toMatchObject({
       outcome: 'done',
       reason: null,
       from: 'board computer',
     });
-    expect(sent[2]?.properties).toMatchObject({
+    expect(sent[3]?.properties).toMatchObject({
       outcome: 'refused',
       status: 404,
       reason: 'CardNotFound',
@@ -108,7 +127,7 @@ describe('sharing usage statistics', () => {
     await statistics.flush();
     offline = false;
     await statistics.close();
-    expect(sent.map(({ event }) => event)).toEqual(['board started']);
+    expect(sent.map(({ event }) => event)).toEqual(['statistics agreed', 'board started']);
   });
 });
 

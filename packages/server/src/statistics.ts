@@ -10,7 +10,7 @@ import { HttpError } from './http-json.ts';
 import { ok, type Route } from './routes.ts';
 
 export interface StatisticsEvent {
-  readonly event: 'board started' | 'action';
+  readonly event: 'board started' | 'statistics agreed' | 'action';
   readonly installId: string;
   readonly at: string;
   readonly properties: Readonly<Record<string, string | number | null>>;
@@ -146,8 +146,12 @@ export function createStatistics(options: StatisticsOptions): Statistics {
   return {
     state: () => ({ available: sink !== null, allowed: statisticsConsent(db) }),
     allow: (allowed) => {
+      const before = statisticsConsent(db);
       setStatisticsConsent(db, allowed);
       if (!allowed) held = [];
+      if (allowed && before !== true) {
+        hold('statistics agreed', { answered_in: before === null ? 'question' : 'settings' });
+      }
     },
     boardStarted: () => {
       hold('board started', {});

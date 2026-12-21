@@ -12,6 +12,7 @@ Tabline asks once whether you want to share anonymous usage statistics. The box 
 - whether it was done, refused or failed, the status code and the kind of error, without its text;
 - how long it took, and whether it came from the board's computer or a paired device;
 - that the board started;
+- that you agreed to share, in the question or in Settings; a refusal is not sent;
 - the Tabline version, the operating system and the time.
 
 Events carry a random number made when you agree. It is deleted when you stop sharing, and agreeing again makes a new one.
