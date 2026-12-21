@@ -1,7 +1,15 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!**/package-lock.json", "!docs", "!plugin/skills/**/SKILL.md"] },
+  "files": {
+    "includes": [
+      "**",
+      "!**/package-lock.json",
+      "!docs",
+      "!site/yandex_*.html",
+      "!plugin/skills/**/SKILL.md"
+    ]
+  },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
   "javascript": { "formatter": { "quoteStyle": "single" } },
   "linter": { "rules": { "preset": "recommended", "complexity": { "useLiteralKeys": "off" } } }
