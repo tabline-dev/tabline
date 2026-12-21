@@ -916,6 +916,7 @@ describe('CardEditor', () => {
     const status = await screen.findByText('Queued for the session');
     expect(status.closest('.pane-title-group')).not.toBeNull();
     expect(status.previousElementSibling?.getAttribute('aria-label')).toBe('Send open steps');
+    expect(status.className).toBe('visually-hidden');
   });
 
   it('asks the session about a step and says it was asked', async () => {
@@ -948,7 +949,7 @@ describe('CardEditor', () => {
       'Which file?{Enter}',
     );
     expect(client.askAboutStep).toHaveBeenCalledWith(1, 7, 'Which file?', undefined);
-    expect(await screen.findByText('Asked the session')).toBeDefined();
+    expect((await screen.findByText('Asked the session')).className).toBe('send-status');
   });
 
   it('keeps steps from being sent while the session is paused and says why', async () => {

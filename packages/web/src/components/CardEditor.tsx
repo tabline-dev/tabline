@@ -293,6 +293,7 @@ export function CardEditor({
   const [sendStatus, setSendStatus] = useState<{
     readonly key: number;
     readonly text: string;
+    readonly spokenOnly: boolean;
   } | null>(null);
   const sendCount = useRef(0);
   useEffect(() => {
@@ -402,9 +403,9 @@ export function CardEditor({
   const sessionLive = terminalActionOf(sessions).kind === 'open';
   const sendable = sessionLive && !sessionPaused;
   const unsendableReason = sessionPaused ? pausedSessionReason : noLiveSessionReason;
-  const showSendStatus = (text: string) => {
+  const showSendStatus = (text: string, spokenOnly = false) => {
     sendCount.current += 1;
-    setSendStatus({ key: sendCount.current, text });
+    setSendStatus({ key: sendCount.current, text, spokenOnly });
   };
   const askAndReport = (deliver: () => Promise<SentSteps>) =>
     performAndWait(async () => {
@@ -425,7 +426,7 @@ export function CardEditor({
     if (!sendable) return;
     perform(async () => {
       const { queued } = await deliver();
-      showSendStatus(queued ? 'Queued for the session' : 'Sent to the session');
+      showSendStatus(queued ? 'Queued for the session' : 'Sent to the session', true);
     });
   };
   const send = (itemIds: readonly number[]) => {
@@ -776,7 +777,10 @@ export function CardEditor({
                   }}
                 />
               )}
-              <span role="status" className="send-status">
+              <span
+                role="status"
+                className={sendStatus?.spokenOnly === true ? 'visually-hidden' : 'send-status'}
+              >
                 {sendStatus?.text ?? ''}
               </span>
             </>
