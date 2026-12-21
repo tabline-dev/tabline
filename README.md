@@ -9,7 +9,7 @@ Each task gets a card with its own plan and notes. Claude Code sessions work thr
 ## Install
 
 ```sh
-npm i -g tabline && tabline
+npm i -g @tabline-dev/tabline && tabline
 ```
 
 You need Node 24 and [Claude Code](https://code.claude.com/docs/en/setup), on Linux, macOS or Windows through WSL 2 (not tested yet).

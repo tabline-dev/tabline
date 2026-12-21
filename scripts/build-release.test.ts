@@ -56,9 +56,12 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('the release build', () => {
-  it('names the package tabline and puts only the tabline command on the PATH', () => {
+  it('names the package @tabline-dev/tabline, publishes it for everyone and puts only the tabline command on the PATH', () => {
     const manifest = releaseManifest();
-    expect(manifest.name).toBe('tabline');
+    expect(manifest).toMatchObject({
+      name: '@tabline-dev/tabline',
+      publishConfig: { access: 'public' },
+    });
     expect(Object.keys(manifest.bin)).toEqual(['tabline']);
   });
 

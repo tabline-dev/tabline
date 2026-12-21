@@ -313,6 +313,10 @@ h2 {
   font-size: 14px;
 }
 
+.package-name {
+  white-space: nowrap;
+}
+
 .command code {
   overflow: hidden;
   white-space: nowrap;

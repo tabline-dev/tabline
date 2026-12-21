@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ReleaseNotes } from './types.ts';
 
+export const publishedPackageName = '@tabline-dev/tabline';
+
 export type InstallKind = 'npm-package' | 'source-checkout';
 
 export const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));

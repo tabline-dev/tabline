@@ -98,7 +98,7 @@ describe('tabline update', () => {
     const run = await update(target, await registryWithLatest('0.2.0'));
     expect(run.code).toBe(0);
     expect(callsOf(target)).toEqual([
-      'npm install -g tabline@0.2.0',
+      'npm install -g @tabline-dev/tabline@0.2.0',
       'claude plugin marketplace update tracker',
       'claude plugin update tracker@tracker',
     ]);
@@ -126,8 +126,10 @@ describe('tabline update', () => {
     const target = machine('0.1.0', ['npm']);
     const run = await update(target, await registryWithLatest('0.2.0'));
     expect(run.code).toBe(1);
-    expect(callsOf(target)).toEqual(['npm install -g tabline@0.2.0']);
-    expect(run.err).toEqual(['tabline: npm install -g tabline@0.2.0 failed: npm broke']);
+    expect(callsOf(target)).toEqual(['npm install -g @tabline-dev/tabline@0.2.0']);
+    expect(run.err).toEqual([
+      'tabline: npm install -g @tabline-dev/tabline@0.2.0 failed: npm broke',
+    ]);
   });
 
   it('reports the plugin command to run by hand when the plugin update fails', async () => {

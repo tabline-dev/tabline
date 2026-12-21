@@ -1,4 +1,4 @@
-import { isNewerVersion, releaseNotesOf } from '@tracker/core';
+import { isNewerVersion, publishedPackageName, releaseNotesOf } from '@tracker/core';
 import type { ReleaseNotes, ReleaseView } from '@tracker/core/types';
 
 export interface PublishedRelease {
@@ -37,7 +37,7 @@ function publishedReleaseOf(manifest: unknown): PublishedRelease | null {
 }
 
 export function npmLatestRelease(env: NodeJS.ProcessEnv): LatestRelease {
-  const url = `${npmRegistryOf(env)}/tabline/latest`;
+  const url = `${npmRegistryOf(env)}/${publishedPackageName}/latest`;
   return async () => {
     try {
       const response = await fetch(url, {

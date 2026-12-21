@@ -1,5 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { installKindOf, isNewerVersion, packageRoot, packageVersion } from '@tracker/core';
+import {
+  installKindOf,
+  isNewerVersion,
+  packageRoot,
+  packageVersion,
+  publishedPackageName,
+} from '@tracker/core';
 import type { Io } from '../io.ts';
 
 export const updateUsage = 'tabline update';
@@ -45,7 +51,7 @@ export async function runUpdateCommand(
     io.out(`Tabline ${current} is up to date`);
     return 0;
   }
-  const installArgs = ['install', '-g', `tabline@${latest.version}`];
+  const installArgs = ['install', '-g', `${publishedPackageName}@${latest.version}`];
   const installFailure = runProgram('npm', installArgs, io);
   if (installFailure !== null) {
     io.err(`tabline: npm ${installArgs.join(' ')} failed: ${installFailure}`);

@@ -19,7 +19,7 @@ The `node` and `tabline` on the PATH that Claude Code sees must be Node 24. With
 ## Install from npm
 
 ```sh
-npm i -g tabline && tabline
+npm i -g @tabline-dev/tabline && tabline
 ```
 
 On the first run `tabline` checks what is missing, shows it in one list and asks once. It can install tmux (`apt-get`, `dnf` or `pacman` with `sudo`, or Homebrew on a Mac), add the Claude Code plugin with the hooks and the `tracker` skill, and add the status line through which the board sees your usage. It keeps a status line you already have. Then it starts the board and opens it in your browser by a link that works once. If the board already runs, it only opens the page. After a refusal it does not ask again; `tabline setup` does. Without a terminal to ask in, it prints the commands instead.

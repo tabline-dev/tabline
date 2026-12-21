@@ -1,6 +1,9 @@
 {
-  "name": "tabline",
+  "name": "@tabline-dev/tabline",
   "version": "0.1.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "releaseNotes": {
     "added": [
       "The first release of Tabline"

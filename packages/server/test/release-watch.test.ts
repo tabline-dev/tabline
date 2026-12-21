@@ -47,7 +47,7 @@ describe('asking npm for the latest release', () => {
       version: '0.3.1',
       notes: { added: [], fixed: [] },
     });
-    expect(asked).toEqual(['/tabline/latest']);
+    expect(asked).toEqual(['/@tabline-dev/tabline/latest']);
   });
 
   it('reads what the latest release added and fixed from its manifest', async () => {

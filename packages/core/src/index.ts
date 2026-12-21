@@ -208,6 +208,7 @@ export {
   packageReleaseNotes,
   packageRoot,
   packageVersion,
+  publishedPackageName,
   releaseNotesOf,
 } from './release-version.ts';
 export {
