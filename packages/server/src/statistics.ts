@@ -1,0 +1,194 @@
+import type { DatabaseSync } from 'node:sqlite';
+import {
+  type InstallKind,
+  setStatisticsConsent,
+  statisticsConsent,
+  statisticsInstallId,
+} from '@tracker/core';
+import type { StatisticsState } from '@tracker/core/types';
+import { HttpError } from './http-json.ts';
+import { ok, type Route } from './routes.ts';
+
+export interface StatisticsEvent {
+  readonly event: 'board started' | 'action';
+  readonly installId: string;
+  readonly at: string;
+  readonly properties: Readonly<Record<string, string | number | null>>;
+}
+
+export type StatisticsSink = (events: readonly StatisticsEvent[]) => Promise<void>;
+
+export interface CountedAction {
+  readonly action: string;
+  readonly status: number;
+  readonly reason: string | null;
+  readonly durationMs: number;
+  readonly remote: boolean;
+}
+
+export interface Statistics {
+  readonly state: () => StatisticsState;
+  readonly allow: (allowed: boolean) => void;
+  readonly boardStarted: () => void;
+  readonly action: (action: CountedAction) => void;
+  readonly flush: () => Promise<void>;
+  readonly close: () => Promise<void>;
+}
+
+export interface StatisticsOptions {
+  readonly db: DatabaseSync;
+  readonly version: string;
+  readonly platform: string;
+  readonly sink: StatisticsSink | null;
+  readonly flushMs?: number;
+}
+
+const defaultFlushMs = 60_000;
+const heldEventLimit = 500;
+const sendTimeoutMs = 3000;
+const defaultHost = 'https://eu.i.posthog.com';
+const publishedProjectToken = '';
+const reasonPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
+
+export function actionNameOf(route: Pick<Route, 'method' | 'pattern'>): string {
+  const path = route.pattern.source
+    .replace(/^\^\\?\/api\\?\//, '')
+    .replace(/\$$/, '')
+    .replaceAll('\\/', '/')
+    .replace(/\([^()]*\)/g, ':id');
+  return `${route.method} ${path}`;
+}
+
+export function failureReasonOf(error: unknown): string {
+  if (!(error instanceof Error)) return 'unknown';
+  const reason = error instanceof HttpError ? (error.reason ?? error.name) : error.name;
+  return reasonPattern.test(reason) ? reason : 'unknown';
+}
+
+function outcomeOf(status: number): 'done' | 'refused' | 'failed' {
+  if (status < 400) return 'done';
+  return status < 500 ? 'refused' : 'failed';
+}
+
+export function posthogSink(host: string, projectToken: string): StatisticsSink {
+  return async (events) => {
+    const response = await fetch(`${host.replace(/\/+$/, '')}/batch/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        api_key: projectToken,
+        batch: events.map(({ event, installId, at, properties }) => ({
+          event,
+          distinct_id: installId,
+          timestamp: at,
+          properties: { ...properties, $process_person_profile: false, $geoip_disable: true },
+        })),
+      }),
+      signal: AbortSignal.timeout(sendTimeoutMs),
+    });
+    await response.arrayBuffer();
+    if (!response.ok) throw new Error(`Statistics were answered ${String(response.status)}`);
+  };
+}
+
+export function statisticsSinkOf(
+  env: NodeJS.ProcessEnv,
+  installKind: InstallKind,
+): StatisticsSink | null {
+  if (env['TRK_STATISTICS'] === 'off' || env['DO_NOT_TRACK'] === '1') return null;
+  const token =
+    env['TRK_POSTHOG_TOKEN']?.trim() ||
+    (installKind === 'npm-package' ? publishedProjectToken : '');
+  if (token === '') return null;
+  return posthogSink(env['TRK_POSTHOG_HOST']?.trim() || defaultHost, token);
+}
+
+export function createStatistics(options: StatisticsOptions): Statistics {
+  const { db, sink, version, platform } = options;
+  let held: StatisticsEvent[] = [];
+  let sending: Promise<void> = Promise.resolve();
+  const hold = (
+    event: StatisticsEvent['event'],
+    properties: Readonly<Record<string, string | number | null>>,
+  ) => {
+    if (sink === null || statisticsConsent(db) !== true) return;
+    const installId = statisticsInstallId(db);
+    if (installId === null) return;
+    held.push({
+      event,
+      installId,
+      at: new Date().toISOString(),
+      properties: { ...properties, version, platform },
+    });
+    held = held.slice(-heldEventLimit);
+  };
+  const sendHeld = async () => {
+    if (sink === null || held.length === 0) return;
+    const batch = held;
+    held = [];
+    try {
+      await sink(batch);
+    } catch {
+      if (statisticsConsent(db) === true) held = [...batch, ...held].slice(-heldEventLimit);
+    }
+  };
+  const flush = () => {
+    sending = sending.then(sendHeld);
+    return sending;
+  };
+  const timer =
+    sink === null
+      ? null
+      : setInterval(() => {
+          void flush();
+        }, options.flushMs ?? defaultFlushMs);
+  timer?.unref();
+  return {
+    state: () => ({ available: sink !== null, allowed: statisticsConsent(db) }),
+    allow: (allowed) => {
+      setStatisticsConsent(db, allowed);
+      if (!allowed) held = [];
+    },
+    boardStarted: () => {
+      hold('board started', {});
+    },
+    action: ({ action, status, reason, durationMs, remote }) => {
+      hold('action', {
+        action,
+        outcome: outcomeOf(status),
+        status,
+        reason,
+        duration_ms: durationMs,
+        from: remote ? 'paired device' : 'board computer',
+      });
+    },
+    flush,
+    close: () => {
+      if (timer !== null) clearInterval(timer);
+      return flush();
+    },
+  };
+}
+
+export const statisticsRoutes: readonly Route[] = [
+  {
+    method: 'GET',
+    pattern: /^\/api\/statistics$/,
+    changesData: false,
+    access: 'full-access',
+    handle: ({ statistics }) => ok(statistics.state()),
+  },
+  {
+    method: 'PUT',
+    pattern: /^\/api\/statistics$/,
+    automatic: true,
+    changesData: true,
+    access: 'full-access',
+    handle: ({ statistics, body }) => {
+      const allowed = body['allowed'];
+      if (typeof allowed !== 'boolean') throw new HttpError(400, 'allowed must be true or false');
+      statistics.allow(allowed);
+      return ok(statistics.state());
+    },
+  },
+];

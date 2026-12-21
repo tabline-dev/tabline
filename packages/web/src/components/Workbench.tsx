@@ -62,6 +62,7 @@ import { SessionPicker } from './SessionPicker.tsx';
 import { SessionsView } from './SessionsView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { SignOutDialog } from './SignOutDialog.tsx';
+import { StatisticsQuestion } from './Statistics.tsx';
 import { StatusBar } from './StatusBar.tsx';
 import { GuidedTour, WelcomeDialog } from './Tour.tsx';
 
@@ -505,6 +506,10 @@ export function Workbench() {
               onEnd={tour.endTour}
             />
           )}
+          {permissions?.access === 'full' &&
+            releaseAnnouncement.shown === null &&
+            !tour.welcomeShown &&
+            !tourIsShown && <StatisticsQuestion />}
           {releaseAnnouncement.shown !== null && !tour.welcomeShown && !tourIsShown && (
             <ReleaseNotesDialog
               key={`${releaseAnnouncement.shown.kind} ${releaseAnnouncement.shown.version}`}

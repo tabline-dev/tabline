@@ -57,6 +57,7 @@ vi.mock('../src/api/client.ts', () => ({
   getBoardProxy: () => new Promise(() => undefined),
   getLaunchProfiles: () => new Promise(() => undefined),
   listSshKeys: () => new Promise(() => undefined),
+  getStatistics: vi.fn(() => Promise.resolve({ available: false, allowed: null })),
   getTour: () => Promise.resolve(tourState.current),
   removeTourDemo,
 }));
@@ -174,6 +175,7 @@ describe('SettingsView', () => {
       'Spaces',
       'Session states',
       'Layout',
+      'Privacy',
       'Keyboard shortcuts',
     ]);
     expect(category('Appearance').getAttribute('aria-selected')).toBe('true');
@@ -248,7 +250,7 @@ describe('SettingsView', () => {
     await userEvent.keyboard('{End}');
     expect(document.activeElement).toBe(category('Keyboard shortcuts'));
     await userEvent.keyboard('{ArrowUp}');
-    expect(sectionTitles()).toEqual(['Layout']);
+    expect(sectionTitles()).toEqual(['Privacy']);
     await userEvent.keyboard('{Home}');
     expect(document.activeElement).toBe(category('Appearance'));
     expect(window.location.hash).toBe('#settings/appearance');

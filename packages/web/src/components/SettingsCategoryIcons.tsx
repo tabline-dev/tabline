@@ -57,6 +57,12 @@ export const settingsCategoryIcons: Readonly<Record<SettingsCategory, ReactNode>
       <path d="M10 4.5v15M10 12h10.5" />
     </CategoryIcon>
   ),
+  privacy: (
+    <CategoryIcon>
+      <path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6Z" />
+      <path d="m9 12 2.2 2.2L15 10.4" />
+    </CategoryIcon>
+  ),
   shortcuts: (
     <CategoryIcon>
       <rect x="2.5" y="6" width="19" height="12" rx="2" />

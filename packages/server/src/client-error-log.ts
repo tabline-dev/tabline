@@ -61,6 +61,7 @@ export const clientErrorRoutes: readonly Route[] = [
   {
     method: 'POST',
     pattern: /^\/api\/client-errors$/,
+    automatic: true,
     changesData: false,
     access: 'signed-in',
     handle: ({ body, clientErrors }) => {

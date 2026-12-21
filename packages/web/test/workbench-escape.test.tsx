@@ -26,6 +26,7 @@ const client = vi.hoisted(() => ({
     }),
   ),
   getCard: vi.fn(),
+  getStatistics: vi.fn(() => Promise.resolve({ available: false, allowed: null })),
   getTour: vi.fn(() => Promise.resolve({ welcomeDismissed: true, demo: null })),
   saveWelcomeDismissed: vi.fn(),
   startTourDemo: vi.fn(),

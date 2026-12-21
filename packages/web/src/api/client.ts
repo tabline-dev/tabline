@@ -40,6 +40,7 @@ import type {
   SpaceFolderCheck,
   SshKeyList,
   StaleSessionsRestart,
+  StatisticsState,
   TelegramBotChoice,
   TelegramBotProfile,
   TelegramStatus,
@@ -169,6 +170,14 @@ export interface SpaceChanges {
 }
 
 const spacePath = (spaceId: number) => `/api/spaces/${String(spaceId)}`;
+
+export function getStatistics(): Promise<StatisticsState> {
+  return request('GET', '/api/statistics') as Promise<StatisticsState>;
+}
+
+export function saveStatisticsAllowed(allowed: boolean): Promise<StatisticsState> {
+  return request('PUT', '/api/statistics', { allowed }) as Promise<StatisticsState>;
+}
 
 export function getTour(): Promise<TourState> {
   return request('GET', '/api/tour') as Promise<TourState>;

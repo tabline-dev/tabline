@@ -8,6 +8,7 @@ import { startServer } from '../src/index.ts';
 import type { ProxyCheckTarget } from '../src/proxy-check.ts';
 import type { LatestRelease } from '../src/release-watch.ts';
 import type { RemoteAdmission } from '../src/remote-admission.ts';
+import type { StatisticsSink } from '../src/statistics.ts';
 import type { BotApi } from '../src/telegram/bot-api.ts';
 import type { BotPoolWaits } from '../src/telegram/bot-pool.ts';
 import type { TelegramConnector } from '../src/telegram/telegram-connection.ts';
@@ -57,6 +58,7 @@ export interface TestServerOptions {
   readonly downloadTicketLifetimeMs?: number;
   readonly desktopFiles?: DesktopFiles;
   readonly latestRelease?: LatestRelease | null;
+  readonly statisticsSink?: StatisticsSink | null;
 }
 
 const unreachableCheckTarget: ProxyCheckTarget = {
@@ -124,6 +126,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       ? {}
       : { terminalThemeSystem: options.terminalThemeSystem }),
     claudeProcesses: options.claudeProcesses ?? noProcesses(),
+    statisticsSink: options.statisticsSink ?? null,
     proxyCheckTarget: options.proxyCheckTarget ?? unreachableCheckTarget,
     ...(options.claudeStopTimeoutMs === undefined
       ? {}

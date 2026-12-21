@@ -45,6 +45,7 @@ export const settingsCategories = [
   'spaces',
   'states',
   'layout',
+  'privacy',
   'shortcuts',
 ] as const;
 

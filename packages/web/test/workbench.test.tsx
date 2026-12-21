@@ -57,6 +57,7 @@ const client = vi.hoisted(() => ({
   getRelayServer: vi.fn(() => new Promise(() => undefined)),
   listSshKeys: vi.fn(() => new Promise(() => undefined)),
   listDevices: vi.fn(() => new Promise(() => undefined)),
+  getStatistics: vi.fn(() => Promise.resolve({ available: false, allowed: null })),
   getTour: vi.fn(),
   saveWelcomeDismissed: vi.fn(),
   startTourDemo: vi.fn(),

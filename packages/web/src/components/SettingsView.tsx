@@ -55,6 +55,7 @@ import { settingsCategoryIcons } from './SettingsCategoryIcons.tsx';
 import { ShortcutList } from './ShortcutList.tsx';
 import { SidePanelFilter } from './SidePanel.tsx';
 import { SpacesSetting } from './SpacesSetting.tsx';
+import { StatisticsSetting } from './Statistics.tsx';
 import { TourSetting } from './Tour.tsx';
 
 const themeLabels: Readonly<Record<Theme, string>> = {
@@ -303,6 +304,7 @@ function settingControlsOf({ spaces, onTakeTour }: SettingsViewProps): SettingCo
     'session-states': () => <SessionStateLegend />,
     'pane-layout': (ids) => <LayoutSetting ids={ids} />,
     shortcuts: () => <ShortcutList />,
+    statistics: () => <StatisticsSetting />,
     tour: () => <TourSetting onTakeTour={onTakeTour} />,
   };
 }
@@ -383,7 +385,11 @@ function SettingsSection({
   );
 }
 
-const fullAccessCategories: ReadonlySet<SettingsCategory> = new Set(['launch-profiles', 'network']);
+const fullAccessCategories: ReadonlySet<SettingsCategory> = new Set([
+  'launch-profiles',
+  'network',
+  'privacy',
+]);
 
 export function SettingsView(props: SettingsViewProps) {
   const [addressedCategory, chooseCategory] = useAddressedCategory(settingsAddress, 'appearance');

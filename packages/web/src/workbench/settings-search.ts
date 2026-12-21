@@ -10,6 +10,7 @@ export const settingsCategoryTitles: Readonly<Record<SettingsCategory, string>> 
   states: 'Session states',
   layout: 'Layout',
   shortcuts: 'Keyboard shortcuts',
+  privacy: 'Privacy',
 };
 
 export const settingsCategoryDescriptions: Readonly<Record<SettingsCategory, string>> = {
@@ -22,6 +23,7 @@ export const settingsCategoryDescriptions: Readonly<Record<SettingsCategory, str
   states: 'What each session indicator on the board means.',
   layout: 'Arrange the card, notes and terminal panes.',
   shortcuts: 'Keys that work anywhere on the board.',
+  privacy: 'What Tabline may learn about how you use it.',
 };
 
 export const settingsCategoryBadges: Readonly<Partial<Record<SettingsCategory, string>>> = {

@@ -896,6 +896,11 @@ export interface WaitlistSignUp {
   readonly plan: WaitlistPlan;
 }
 
+export interface StatisticsState {
+  readonly available: boolean;
+  readonly allowed: boolean | null;
+}
+
 export interface TourState {
   readonly welcomeDismissed: boolean;
   readonly demo: { readonly spaceId: number; readonly cardId: number } | null;

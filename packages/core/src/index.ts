@@ -328,6 +328,11 @@ export {
   updateSpace,
 } from './spaces.ts';
 export {
+  setStatisticsConsent,
+  statisticsConsent,
+  statisticsInstallId,
+} from './statistics-consent.ts';
+export {
   type AskedStepQuestion,
   abandonStepQuestions,
   answerStepQuestions,

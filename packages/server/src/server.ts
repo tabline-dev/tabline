@@ -96,7 +96,7 @@ import {
   type RemoteAdmission,
 } from './remote-admission.ts';
 import { onlyOnBoardMachine } from './remote-api.ts';
-import { findRoute, type RouteAccess } from './routes.ts';
+import { findRoute, type Route, type RouteAccess, type RouteContext } from './routes.ts';
 import { deliverSteps } from './send-steps.ts';
 import { streamServedFile } from './served-file.ts';
 import {
@@ -108,6 +108,14 @@ import { CardLaunchFailed } from './session-launch.ts';
 import { defaultResumeCheckMs, startResumingAfterUsageReset } from './session-pause.ts';
 import { createSignInLinks, type SignInLinks, signInLinkLifetimeMs } from './sign-in-links.ts';
 import { isServableFile, serveStatic } from './static-files.ts';
+import {
+  actionNameOf,
+  createStatistics,
+  failureReasonOf,
+  type Statistics,
+  type StatisticsSink,
+  statisticsSinkOf,
+} from './statistics.ts';
 import { readTelegramAccount } from './telegram/account-file.ts';
 import { type BotApi, botApiOf } from './telegram/bot-api.ts';
 import { createBotChatOpener } from './telegram/bot-chat.ts';
@@ -172,6 +180,7 @@ export interface ServerOptions {
   readonly downloadTicketLifetimeMs?: number;
   readonly desktopFiles?: DesktopFiles;
   readonly latestRelease?: LatestRelease | null;
+  readonly statisticsSink?: StatisticsSink | null;
 }
 
 export interface RunningServer {
@@ -216,6 +225,7 @@ interface Setup {
   readonly signInLinks: SignInLinks;
   readonly boardToken: string;
   readonly clientErrors: ClientErrorLog;
+  readonly statistics: Statistics;
   readonly release: ReleaseWatch;
 }
 
@@ -397,6 +407,16 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     checkMs: releaseCheckMs,
   });
   void release.check();
+  const statistics = createStatistics({
+    db,
+    version: packageVersion(),
+    platform: process.platform,
+    sink:
+      options.statisticsSink === undefined
+        ? statisticsSinkOf(env, installKindOf())
+        : options.statisticsSink,
+  });
+  statistics.boardStarted();
   const setup: Setup = {
     home: options.home,
     db,
@@ -444,6 +464,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     }),
     clientErrors: createClientErrorLog({ home: options.home }),
     release,
+    statistics,
   };
   server.on('request', (request: IncomingMessage, response: ServerResponse) => {
     handleRequest(setup, request, response).catch((error: unknown) => {
@@ -471,6 +492,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       updater.close();
       botMenus.close();
       release.stop();
+      await statistics.close();
       await bots.close();
       await telegram.close();
       server.closeAllConnections();
@@ -656,7 +678,7 @@ async function dispatch(
     request.method === 'GET' || rawBodyLimit !== undefined || streamsBody
       ? {}
       : await readJsonObject(request);
-  const result = await match.route.handle({
+  const context: RouteContext = {
     db: setup.db,
     params: match.params,
     body,
@@ -697,7 +719,11 @@ async function dispatch(
     boardToken: setup.boardToken,
     clientErrors: setup.clientErrors,
     release: setup.release,
-  });
+    statistics: setup.statistics,
+  };
+  const result = await countedAction(setup, match.route, requester.kind === 'remote', () =>
+    match.route.handle(context),
+  );
   if (result.redirect !== undefined) {
     response.writeHead(result.status, {
       location: result.redirect.location,
@@ -713,6 +739,34 @@ async function dispatch(
   else if (result.file === undefined) sendJson(response, result.status, result.body);
   else sendFile(response, result.status, result.file);
   if (match.route.changesData) setup.announceChange();
+}
+
+async function countedAction<T>(
+  setup: Setup,
+  route: Route,
+  remote: boolean,
+  run: () => T | Promise<T>,
+): Promise<T> {
+  if (route.method === 'GET' || route.automatic === true) return run();
+  const startedAt = performance.now();
+  const count = (status: number, reason: string | null) => {
+    setup.statistics.action({
+      action: actionNameOf(route),
+      status,
+      reason,
+      durationMs: Math.round(performance.now() - startedAt),
+      remote,
+    });
+  };
+  try {
+    const result = await run();
+    count(200, null);
+    return result;
+  } catch (thrown) {
+    const error = thrown instanceof CardLaunchFailed ? thrown.cause : thrown;
+    count(statusOf(error), failureReasonOf(error));
+    throw thrown;
+  }
 }
 
 interface Refusal {

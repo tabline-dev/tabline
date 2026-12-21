@@ -1,0 +1,184 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { apiRoutes } from '../src/api.ts';
+import {
+  actionNameOf,
+  createStatistics,
+  posthogSink,
+  type StatisticsEvent,
+  statisticsSinkOf,
+} from '../src/statistics.ts';
+import { startTestServer } from './harness.ts';
+
+async function boardWithStatistics() {
+  const sent: StatisticsEvent[] = [];
+  const server = await startTestServer({
+    statisticsSink: (events) => {
+      sent.push(...events);
+      return Promise.resolve();
+    },
+  });
+  return { server, sent };
+}
+
+describe('sharing usage statistics', () => {
+  it('is offered and unanswered on a new board', async () => {
+    const { server } = await boardWithStatistics();
+    expect((await server.api('GET', '/api/statistics')).body).toEqual({
+      available: true,
+      allowed: null,
+    });
+  });
+
+  it('is not offered by a board that has nowhere to send them', async () => {
+    const server = await startTestServer();
+    expect((await server.api('GET', '/api/statistics')).body).toEqual({
+      available: false,
+      allowed: null,
+    });
+  });
+
+  it('sends nothing before the user agrees or after they refuse', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('POST', '/api/spaces', { name: 'Before', folders: [] });
+    await server.api('PUT', '/api/statistics', { allowed: false });
+    await server.api('POST', '/api/spaces', { name: 'After', folders: [] });
+    await server.close();
+    expect(sent).toEqual([]);
+  });
+
+  it('drops what it has not sent yet when the user stops sharing', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    await server.api('PUT', '/api/tour/welcome', { dismissed: true });
+    await server.api('PUT', '/api/statistics', { allowed: false });
+    await server.close();
+    expect(sent).toEqual([]);
+  });
+
+  it('tells which action was done or refused, and nothing the user typed', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    await server.api('PUT', '/api/tour/welcome', { dismissed: true });
+    await server.api('POST', '/api/spaces', { name: 'Secret plans', folders: ['/secret/folder'] });
+    await server.api('PATCH', '/api/cards/987654', { title: 'Secret title' });
+    await server.api('GET', '/api/cards');
+    await server.close();
+    expect(sent.map(({ event, properties }) => [event, properties['action']])).toEqual([
+      ['action', 'PUT tour/welcome'],
+      ['action', 'POST spaces'],
+      ['action', 'PATCH cards/:id'],
+    ]);
+    expect(sent[0]?.properties).toMatchObject({
+      outcome: 'done',
+      reason: null,
+      from: 'board computer',
+    });
+    expect(sent[2]?.properties).toMatchObject({
+      outcome: 'refused',
+      status: 404,
+      reason: 'CardNotFound',
+    });
+    expect(new Set(sent.map(({ installId }) => installId)).size).toBe(1);
+    expect(JSON.stringify(sent)).not.toMatch(/secret|987654/i);
+  });
+
+  it('refuses an answer that is not true or false', async () => {
+    const { server } = await boardWithStatistics();
+    expect((await server.api('PUT', '/api/statistics', { allowed: 'yes' })).status).toBe(400);
+  });
+
+  it('keeps events for the next try when they could not be sent', async () => {
+    const sent: StatisticsEvent[] = [];
+    let offline = true;
+    const server = await startTestServer();
+    const statistics = createStatistics({
+      db: server.seed,
+      version: '1.0.0',
+      platform: 'linux',
+      sink: (events) => {
+        if (offline) return Promise.reject(new Error('offline'));
+        sent.push(...events);
+        return Promise.resolve();
+      },
+    });
+    statistics.allow(true);
+    statistics.boardStarted();
+    await statistics.flush();
+    offline = false;
+    await statistics.close();
+    expect(sent.map(({ event }) => event)).toEqual(['board started']);
+  });
+});
+
+describe('the name of an action', () => {
+  it('is readable and free of values for every route that changes something', () => {
+    const names = apiRoutes.filter(({ method }) => method !== 'GET').map(actionNameOf);
+    expect(names.length).toBeGreaterThan(50);
+    for (const name of names) expect(name).toMatch(/^(POST|PUT|PATCH|DELETE) [a-z:/-]+$/);
+  });
+});
+
+describe('where statistics go', () => {
+  it('is nowhere without a project token or when the environment turns them off', () => {
+    expect(statisticsSinkOf({}, 'npm-package')).toBeNull();
+    expect(
+      statisticsSinkOf({ TRK_POSTHOG_TOKEN: 'phc_x', DO_NOT_TRACK: '1' }, 'source-checkout'),
+    ).toBeNull();
+    expect(
+      statisticsSinkOf({ TRK_POSTHOG_TOKEN: 'phc_x', TRK_STATISTICS: 'off' }, 'source-checkout'),
+    ).toBeNull();
+    expect(statisticsSinkOf({ TRK_POSTHOG_TOKEN: 'phc_x' }, 'source-checkout')).not.toBeNull();
+  });
+
+  it('is the PostHog batch endpoint, without a person profile or a location', async () => {
+    const received: { url: string | undefined; body: unknown }[] = [];
+    const posthog = createServer((request, response) => {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
+      request.on('end', () => {
+        received.push({ url: request.url, body: JSON.parse(Buffer.concat(chunks).toString()) });
+        response.end('{"status":"Ok"}');
+      });
+    });
+    await new Promise<void>((resolve) => {
+      posthog.listen(0, '127.0.0.1', resolve);
+    });
+    onTestFinished(() => {
+      posthog.close();
+    });
+    const { port } = posthog.address() as AddressInfo;
+    await posthogSink(
+      `http://127.0.0.1:${String(port)}/`,
+      'phc_x',
+    )([
+      {
+        event: 'action',
+        installId: 'random-id',
+        at: '2026-12-21T10:00:00.000Z',
+        properties: { action: 'POST spaces' },
+      },
+    ]);
+    expect(received).toEqual([
+      {
+        url: '/batch/',
+        body: {
+          api_key: 'phc_x',
+          batch: [
+            {
+              event: 'action',
+              distinct_id: 'random-id',
+              timestamp: '2026-12-21T10:00:00.000Z',
+              properties: {
+                action: 'POST spaces',
+                $process_person_profile: false,
+                $geoip_disable: true,
+              },
+            },
+          ],
+        },
+      },
+    ]);
+  });
+});

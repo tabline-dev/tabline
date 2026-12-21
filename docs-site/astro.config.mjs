@@ -57,7 +57,7 @@ export default defineConfig({
           items: ['remote/phone-and-relay', 'remote/deploying-a-relay'],
         },
         { label: 'Self-hosting', items: ['self-hosting/cloud'] },
-        { label: 'Reference', items: ['reference/trk'] },
+        { label: 'Reference', items: ['reference/trk', 'reference/usage-statistics'] },
         'troubleshooting',
         'known-limitations',
       ],

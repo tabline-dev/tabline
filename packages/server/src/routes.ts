@@ -17,6 +17,7 @@ import type { ReleaseWatch } from './release-watch.ts';
 import type { RemoteAccess } from './remote-access.ts';
 import type { DeviceLaunches } from './session-allowance.ts';
 import type { SignInLinks } from './sign-in-links.ts';
+import type { Statistics } from './statistics.ts';
 import type { BotGreeter } from './telegram/bot-greeting.ts';
 import type { BotMenuKeeper } from './telegram/bot-menu.ts';
 import type { BotPool } from './telegram/bot-pool.ts';
@@ -66,6 +67,7 @@ export interface RouteContext {
   readonly boardToken: string;
   readonly clientErrors: ClientErrorLog;
   readonly release: ReleaseWatch;
+  readonly statistics: Statistics;
 }
 
 export interface ServedFile {
@@ -91,6 +93,7 @@ export interface Route {
   readonly changesData: boolean;
   readonly rawBodyLimit?: number;
   readonly streamsBody?: boolean;
+  readonly automatic?: boolean;
   readonly access: RouteAccess;
   readonly handle: (context: RouteContext) => RouteResult | Promise<RouteResult>;
 }

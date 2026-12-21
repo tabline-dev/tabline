@@ -109,6 +109,7 @@ import { pauseSessionByHand, resumePausedSession } from './session-pause.ts';
 import { continueSessionProcess, reportSessionProcess } from './session-process.ts';
 import { signInRoutes } from './sign-in-api.ts';
 import { requireKnownSpace, spaceRoutes } from './space-api.ts';
+import { statisticsRoutes } from './statistics.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
 import { askAboutSteps, askAboutSubstep, replyInThread } from './step-question.ts';
 import { substepRoutes } from './substep-api.ts';
@@ -139,6 +140,7 @@ export const apiRoutes: readonly Route[] = [
   ...remoteRoutes,
   ...accountRoutes,
   ...releaseRoutes,
+  ...statisticsRoutes,
   ...signInRoutes,
   ...relayServerRoutes,
   ...attachmentRoutes,
@@ -254,6 +256,7 @@ export const apiRoutes: readonly Route[] = [
   {
     method: 'POST',
     pattern: cardRoute('/items/seen'),
+    automatic: true,
     changesData: true,
     access: ofCard,
     handle: ({ db, params, body }) => {

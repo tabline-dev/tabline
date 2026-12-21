@@ -95,4 +95,12 @@ export const settingEntries: readonly SettingEntry[] = [
     keywords: shortcutReference.flatMap((shortcut) => [shortcut.keys, shortcut.action]),
     fillsCategory: true,
   },
+  {
+    id: 'statistics',
+    category: 'privacy',
+    label: 'Usage statistics',
+    description: 'Share which actions you use and whether they worked.',
+    keywords: ['telemetry', 'analytics', 'metrics', 'tracking', 'PostHog'],
+    fillsCategory: true,
+  },
 ];
