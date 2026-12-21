@@ -47,6 +47,7 @@ vi.mock('../src/api/client.ts', () => ({
   startDeviceLink,
   saveDevicePermissions,
   listSessions,
+  reportScreen: () => Promise.resolve(),
   getMachine: () => Promise.resolve({ userHome: '/home/ann' }),
   getTelegramStatus,
   getTelegramInstructions: () => new Promise(() => undefined),

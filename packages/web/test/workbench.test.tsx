@@ -58,6 +58,7 @@ const client = vi.hoisted(() => ({
   listSshKeys: vi.fn(() => new Promise(() => undefined)),
   listDevices: vi.fn(() => new Promise(() => undefined)),
   getStatistics: vi.fn(() => Promise.resolve({ available: false, allowed: null })),
+  reportScreen: vi.fn(() => Promise.resolve()),
   getTour: vi.fn(),
   saveWelcomeDismissed: vi.fn(),
   startTourDemo: vi.fn(),
@@ -214,6 +215,16 @@ describe('Workbench', () => {
     within(screen.getByRole('tree', { name: 'Sessions' }))
       .getAllByRole('treeitem')
       .map((row) => row.getAttribute('aria-label')?.split(',')[0]);
+
+  it('reports the screens that are opened: the card first, then a category of Settings', async () => {
+    client.reportScreen.mockClear();
+    startWithTabs([1, 3], 3);
+    render(<Workbench />);
+    await cardsLoaded();
+    expect(client.reportScreen.mock.calls).toEqual([['card']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(client.reportScreen.mock.calls.slice(1)).toEqual([['settings appearance']]);
+  });
 
   it('shows the Explorer beside the tabs by default with a resizable edge', async () => {
     startWithTabs([1, 3], 3);

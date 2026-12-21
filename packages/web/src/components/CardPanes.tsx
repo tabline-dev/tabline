@@ -1,4 +1,6 @@
+import type { BoardScreen } from '@tracker/core/types';
 import { type ReactNode, type Ref, useImperativeHandle, useRef, useState } from 'react';
+import { screenOpened } from '../api/use-screen-report.ts';
 import {
   defaultPaneLayout,
   type PaneLayout,
@@ -22,6 +24,13 @@ const paneTitles: Readonly<Record<PaneName, string>> = {
   notes: 'Notes',
   files: 'Files',
   terminal: 'Terminal',
+};
+
+const phoneScreens: Readonly<Record<PaneName, BoardScreen>> = {
+  card: 'plan on phone',
+  notes: 'notes on phone',
+  files: 'files on phone',
+  terminal: 'terminal on phone',
 };
 
 const paneIcons: Readonly<Record<PaneName, ReactNode>> = {
@@ -95,6 +104,7 @@ export function CardPanes({
   const phone = usePhoneScreen();
   const phonePane = phonePaneOf(useStoredSetting(phonePanesSetting), cardId);
   const showOnPhone = (pane: PaneName) => {
+    screenOpened(phoneScreens[pane]);
     phonePanesSetting.write(withPhonePane(phonePanesSetting.read(), cardId, pane));
   };
   const persistedLayout = useStoredSetting(paneLayoutSetting);

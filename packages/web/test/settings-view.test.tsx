@@ -58,6 +58,7 @@ vi.mock('../src/api/client.ts', () => ({
   getLaunchProfiles: () => new Promise(() => undefined),
   listSshKeys: () => new Promise(() => undefined),
   getStatistics: vi.fn(() => Promise.resolve({ available: false, allowed: null })),
+  reportScreen: vi.fn(() => Promise.resolve()),
   getTour: () => Promise.resolve(tourState.current),
   removeTourDemo,
 }));

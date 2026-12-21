@@ -6,9 +6,11 @@ import {
   actionNameOf,
   createStatistics,
   posthogSink,
+  routeNameOf,
   type StatisticsEvent,
   statisticsSinkOf,
 } from '../src/statistics.ts';
+import { actionNames } from '../src/statistics-action-names.ts';
 import { startTestServer } from './harness.ts';
 
 async function boardWithStatistics() {
@@ -83,11 +85,11 @@ describe('sharing usage statistics', () => {
     await server.api('PATCH', '/api/cards/987654', { title: 'Secret title' });
     await server.api('GET', '/api/cards');
     await server.close();
-    expect(sent.map(({ event, properties }) => [event, properties['action']])).toEqual([
-      ['statistics agreed', undefined],
-      ['action', 'PUT tour/welcome'],
-      ['action', 'POST spaces'],
-      ['action', 'PATCH cards/:id'],
+    expect(sent.map(({ event }) => event)).toEqual([
+      'statistics agreed',
+      'dismiss welcome',
+      'create space',
+      'change card',
     ]);
     expect(sent[1]?.properties).toMatchObject({
       outcome: 'done',
@@ -101,6 +103,20 @@ describe('sharing usage statistics', () => {
     });
     expect(new Set(sent.map(({ installId }) => installId)).size).toBe(1);
     expect(JSON.stringify(sent)).not.toMatch(/secret|987654/i);
+  });
+
+  it('tells which screen was opened, only after the user agreed', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('POST', '/api/statistics/screens', { screen: 'profile' });
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    await server.api('POST', '/api/statistics/screens', { screen: 'remote access' });
+    const unknown = await server.api('POST', '/api/statistics/screens', { screen: '/secret' });
+    await server.close();
+    expect(unknown.status).toBe(400);
+    expect(sent.map(({ event, properties }) => [event, properties['screen']])).toEqual([
+      ['statistics agreed', undefined],
+      ['open screen', 'remote access'],
+    ]);
   });
 
   it('refuses an answer that is not true or false', async () => {
@@ -132,10 +148,14 @@ describe('sharing usage statistics', () => {
 });
 
 describe('the name of an action', () => {
-  it('is readable and free of values for every route that changes something', () => {
-    const names = apiRoutes.filter(({ method }) => method !== 'GET').map(actionNameOf);
-    expect(names.length).toBeGreaterThan(50);
-    for (const name of names) expect(name).toMatch(/^(POST|PUT|PATCH|DELETE) [a-z:/-]+$/);
+  const counted = apiRoutes.filter((route) => route.method !== 'GET' && route.automatic !== true);
+
+  it('is in plain words for every action the board counts', () => {
+    expect(Object.keys(actionNames).sort()).toEqual(counted.map(routeNameOf).sort());
+  });
+
+  it('is different for every action', () => {
+    expect(new Set(counted.map(actionNameOf)).size).toBe(counted.length);
   });
 });
 

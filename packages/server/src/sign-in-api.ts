@@ -8,6 +8,7 @@ export const signInRoutes: readonly Route[] = [
   {
     method: 'POST',
     pattern: /^\/api\/sign-in-links$/,
+    automatic: true,
     changesData: false,
     access: 'board-machine',
     handle: ({ signInLinks }) => created({ path: `${signInLinksPath}/${signInLinks.issue()}` }),

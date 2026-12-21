@@ -4,6 +4,7 @@ import type {
   AccountView,
   Attachment,
   BoardProxy,
+  BoardScreen,
   BotMenuCommand,
   BotProfileQueue,
   CardFileEntry,
@@ -177,6 +178,10 @@ export function getStatistics(): Promise<StatisticsState> {
 
 export function saveStatisticsAllowed(allowed: boolean): Promise<StatisticsState> {
   return request('PUT', '/api/statistics', { allowed }) as Promise<StatisticsState>;
+}
+
+export async function reportScreen(screen: BoardScreen): Promise<void> {
+  await request('POST', '/api/statistics/screens', { screen });
 }
 
 export function getTour(): Promise<TourState> {

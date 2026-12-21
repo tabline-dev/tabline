@@ -896,6 +896,28 @@ export interface WaitlistSignUp {
   readonly plan: WaitlistPlan;
 }
 
+export const boardScreens = [
+  'card',
+  'plan on phone',
+  'notes on phone',
+  'files on phone',
+  'terminal on phone',
+  'remote access',
+  'remote telegram',
+  'profile',
+  'settings appearance',
+  'settings notifications',
+  'settings launch-profiles',
+  'settings network',
+  'settings spaces',
+  'settings states',
+  'settings layout',
+  'settings privacy',
+  'settings shortcuts',
+] as const;
+
+export type BoardScreen = (typeof boardScreens)[number];
+
 export interface StatisticsState {
   readonly available: boolean;
   readonly allowed: boolean | null;

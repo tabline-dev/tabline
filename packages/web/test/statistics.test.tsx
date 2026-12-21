@@ -23,7 +23,7 @@ describe('StatisticsQuestion', () => {
   it('says why it asks, what is shared and what never is', async () => {
     render(<StatisticsQuestion />);
     await screen.findByRole('heading', { name: 'Help us make Tabline better' });
-    expect(screen.getByText(/Which action, whether it worked/)).toBeDefined();
+    expect(screen.getByText(/Actions and screens, whether they worked/)).toBeDefined();
     expect(screen.getByText(/Never your cards, notes, code/)).toBeDefined();
   });
 

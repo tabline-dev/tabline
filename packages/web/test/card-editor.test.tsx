@@ -43,6 +43,7 @@ const client = vi.hoisted(() => ({
   moveSubstep: vi.fn(),
   deleteSubstep: vi.fn(),
   restoreSubstep: vi.fn(),
+  reportScreen: vi.fn(() => Promise.resolve()),
 }));
 
 const changeListeners = vi.hoisted(() => new Set<() => void>());

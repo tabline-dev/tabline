@@ -5,12 +5,13 @@ import {
   statisticsConsent,
   statisticsInstallId,
 } from '@tracker/core';
-import type { StatisticsState } from '@tracker/core/types';
+import { type BoardScreen, boardScreens, type StatisticsState } from '@tracker/core/types';
 import { HttpError } from './http-json.ts';
 import { ok, type Route } from './routes.ts';
+import { actionNames } from './statistics-action-names.ts';
 
 export interface StatisticsEvent {
-  readonly event: 'board started' | 'statistics agreed' | 'action';
+  readonly event: string;
   readonly installId: string;
   readonly at: string;
   readonly properties: Readonly<Record<string, string | number | null>>;
@@ -31,6 +32,7 @@ export interface Statistics {
   readonly allow: (allowed: boolean) => void;
   readonly boardStarted: () => void;
   readonly action: (action: CountedAction) => void;
+  readonly screenOpened: (screen: BoardScreen, remote: boolean) => void;
   readonly flush: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
@@ -50,13 +52,22 @@ const defaultHost = 'https://eu.i.posthog.com';
 const publishedProjectToken = 'phc_tD7Uy4NfJ3e3n5LFc5X88BHvCHUtwoGr2psb3PZ7piPj';
 const reasonPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
-export function actionNameOf(route: Pick<Route, 'method' | 'pattern'>): string {
+export function routeNameOf(route: Pick<Route, 'method' | 'pattern'>): string {
   const path = route.pattern.source
     .replace(/^\^\\?\/api\\?\//, '')
     .replace(/\$$/, '')
     .replaceAll('\\/', '/')
     .replace(/\([^()]*\)/g, ':id');
   return `${route.method} ${path}`;
+}
+
+export function actionNameOf(route: Pick<Route, 'method' | 'pattern'>): string {
+  const routeName = routeNameOf(route);
+  return actionNames[routeName] ?? routeName;
+}
+
+function placeOf(remote: boolean): 'paired device' | 'board computer' {
+  return remote ? 'paired device' : 'board computer';
 }
 
 export function failureReasonOf(error: unknown): string {
@@ -157,14 +168,16 @@ export function createStatistics(options: StatisticsOptions): Statistics {
       hold('board started', {});
     },
     action: ({ action, status, reason, durationMs, remote }) => {
-      hold('action', {
-        action,
+      hold(action, {
         outcome: outcomeOf(status),
         status,
         reason,
         duration_ms: durationMs,
-        from: remote ? 'paired device' : 'board computer',
+        from: placeOf(remote),
       });
+    },
+    screenOpened: (screen, remote) => {
+      hold('open screen', { screen, from: placeOf(remote) });
     },
     flush,
     close: () => {
@@ -193,6 +206,19 @@ export const statisticsRoutes: readonly Route[] = [
       if (typeof allowed !== 'boolean') throw new HttpError(400, 'allowed must be true or false');
       statistics.allow(allowed);
       return ok(statistics.state());
+    },
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/statistics\/screens$/,
+    automatic: true,
+    changesData: false,
+    access: 'signed-in',
+    handle: ({ statistics, body, viewer }) => {
+      const screen = boardScreens.find((known) => known === body['screen']);
+      if (screen === undefined) throw new HttpError(400, 'screen must be a screen of the board');
+      statistics.screenOpened(screen, viewer === 'remote');
+      return ok({});
     },
   },
 ];

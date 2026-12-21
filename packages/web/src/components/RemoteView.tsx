@@ -2,6 +2,7 @@ import type { RemoteView as RemoteStatus } from '@tracker/core/types';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { getRemoteStatus } from '../api/client.ts';
 import { messageOf } from '../api/use-action.ts';
+import { useScreenReport } from '../api/use-screen-report.ts';
 import { checkingHealth, type RemoteHealth } from '../workbench/remote-status.ts';
 import { useAddressedCategory } from '../workbench/use-addressed-category.ts';
 import { type RemoteCategory, remoteAddress, remoteCategories } from '../workbench/view.ts';
@@ -82,6 +83,7 @@ function useHealths() {
 export function RemoteView() {
   const { status, setStatus, loadError, reload } = useRemoteStatus();
   const [category, chooseCategory] = useAddressedCategory(remoteAddress, 'access');
+  useScreenReport(`remote ${category}`);
   const { healths, reporters } = useHealths();
   const statuses: CategoryStatuses<RemoteCategory> = healths;
   return (

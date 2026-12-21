@@ -8,7 +8,7 @@ import { SheetGrip } from './SheetGrip.tsx';
 import { type WelcomeHook, WelcomeHooks } from './WelcomeHooks.tsx';
 
 const whatIsShared =
-  'Which action you used, whether it worked, how long it took, the Tabline version and your operating system, under a random number. Never your cards, notes, code, folder names or Claude sessions.';
+  'Which actions you used and screens you opened, whether it worked, how long it took, the Tabline version and your operating system, under a random number. Never your cards, notes, code, folder names or Claude sessions.';
 const whereItGoes = 'Statistics are kept by PostHog on servers in the EU.';
 
 const statisticsHooks: readonly WelcomeHook[] = [
@@ -25,7 +25,7 @@ const statisticsHooks: readonly WelcomeHook[] = [
   },
   {
     title: 'Only how the app is used',
-    text: 'Which action, whether it worked, how long it took, the Tabline version and your system.',
+    text: 'Actions and screens, whether they worked, how long they took, the Tabline version and your system.',
     icon: (
       <ActivityIcon>
         <path d="M4 20V4" />

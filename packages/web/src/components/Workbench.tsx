@@ -9,6 +9,7 @@ import {
   listSpaces,
 } from '../api/client.ts';
 import { type Live, useLive } from '../api/use-live.ts';
+import { useCardReport, useScreenReport } from '../api/use-screen-report.ts';
 import { listenToLaunchNotices } from '../launch-notices.ts';
 import {
   nextWaitingCardId,
@@ -225,6 +226,8 @@ export function Workbench() {
   }, []);
   useEffect(() => listenToLaunchNotices(setSessionRefusal), []);
   const { active } = tabs;
+  useCardReport(view === 'sessions' ? active : null);
+  useScreenReport(view === 'profile' ? 'profile' : null);
   useTabsFollowingSessions(loadedCards, hadStoredTabs, (cardIds) => {
     if (active === null) setEditorTakesFocus(false);
     for (const cardId of cardIds) addCard(cardId);

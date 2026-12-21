@@ -8,8 +8,9 @@ Tabline asks once whether you want to share anonymous usage statistics. The box 
 
 ## What is shared
 
-- the action, by its kind: for example `POST cards/:id/send` for sending steps, without the card number;
-- whether it was done, refused or failed, the status code and the kind of error, without its text;
+- the kind of action, for example `send steps`, `create card` or `connect session to Telegram`, without the card or the text;
+- which screen you opened: a card, a category of Remote or Settings, the profile, or on a phone Plan, Notes, Files or Terminal, without saying which card;
+- whether the action was done, refused or failed, the status code and the kind of error, without its text;
 - how long it took, and whether it came from the board's computer or a paired device;
 - that the board started;
 - that you agreed to share, in the question or in Settings; a refusal is not sent;

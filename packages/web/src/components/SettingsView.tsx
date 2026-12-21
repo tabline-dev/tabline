@@ -1,5 +1,6 @@
 import type { Space } from '@tracker/core/types';
 import { type ReactNode, useId, useState } from 'react';
+import { useScreenReport } from '../api/use-screen-report.ts';
 import {
   type ScrollSpeed,
   scrollSpeeds,
@@ -401,6 +402,7 @@ export function SettingsView(props: SettingsViewProps) {
     : settingsCategories.filter((candidate) => !fullAccessCategories.has(candidate));
   const shownEntries = settingEntries.filter((entry) => shownCategories.includes(entry.category));
   const category = shownCategories.includes(addressedCategory) ? addressedCategory : 'appearance';
+  useScreenReport(`settings ${category}`);
   const searching = query.trim() !== '';
   const groups: readonly SettingsGroup[] = searching
     ? matchingSettings(shownEntries, query)
