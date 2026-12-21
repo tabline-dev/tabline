@@ -6,7 +6,7 @@
       "**",
       "!**/package-lock.json",
       "!docs",
-      "!site/yandex_*.html",
+      "!**/yandex_*.html",
       "!plugin/skills/**/SKILL.md"
     ]
   },
