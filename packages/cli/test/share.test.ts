@@ -33,7 +33,11 @@ function sessionOnCard(sandbox: Sandbox): number {
 
 function giveSessionABot(sandbox: Sandbox): void {
   inDatabase(sandbox, (db) => {
-    addTelegramBot(db, { telegramBotId: '7000000001', username: 'trk_bot', token: 'bot-token' });
+    addTelegramBot(db, {
+      telegramBotId: '7000000001',
+      username: 'tabline_bot',
+      token: 'bot-token',
+    });
     bindTelegramBot(db, '7000000001', 's1');
   });
   const folder = join(sandbox.home, 'telegram', 'bots', '7000000001');
@@ -58,13 +62,13 @@ async function share(
 ) {
   return sandbox.start(['share', ...args], {
     env: {
-      ...(sessionId === null ? {} : { TRK_SESSION_ID: sessionId }),
-      ...(botApi === null ? {} : { TRK_TELEGRAM_BOT_API_URL: botApi.url }),
+      ...(sessionId === null ? {} : { TABLINE_SESSION_ID: sessionId }),
+      ...(botApi === null ? {} : { TABLINE_TELEGRAM_BOT_API_URL: botApi.url }),
     },
   }).finished;
 }
 
-describe('trk share', () => {
+describe('tabline share', () => {
   it('offers the file under its title, notes a named link on the card and sends it by the session bot', async () => {
     const sandbox = createSandbox();
     const cardId = sessionOnCard(sandbox);
@@ -214,13 +218,13 @@ describe('trk share', () => {
     const missing = await share(sandbox, ['missing.txt']);
     expect(missing.status).toBe(1);
     expect(missing.stderr).toBe(
-      `trk: ${join(sandbox.project, 'missing.txt')} is not a file this session can read\n`,
+      `tabline: ${join(sandbox.project, 'missing.txt')} is not a file this session can read\n`,
     );
     expect((await share(sandbox, [sandbox.project])).status).toBe(1);
     const outside = await share(sandbox, [fileIn(sandbox, 'a.txt')], null, null);
     expect(outside.status).toBe(1);
-    expect(outside.stderr).toContain('TRK_SESSION_ID is not set');
-    expect((await share(sandbox, [])).stderr).toContain('Usage: trk share');
+    expect(outside.stderr).toContain('TABLINE_SESSION_ID is not set');
+    expect((await share(sandbox, [])).stderr).toContain('Usage: tabline share');
   });
 
   it('lists the files of the session with the offered ones marked', async () => {

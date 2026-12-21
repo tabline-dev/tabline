@@ -37,7 +37,7 @@ export function UsageBars({ usage, now }: UsageBarsProps) {
   if (usage === null || (usage.fiveHour === null && usage.sevenDay === null)) {
     return (
       <p className="muted usage-note">
-        No usage reported yet. It appears once the status line runs `trk statusline`.
+        No usage reported yet. It appears once the status line runs `tabline statusline`.
       </p>
     );
   }

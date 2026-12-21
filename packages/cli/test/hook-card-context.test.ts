@@ -39,7 +39,7 @@ describe('card context after the session started', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CARD_ID: '1' },
+      env: { TABLINE_CARD_ID: '1' },
     });
     for (const prompt of ['Fix the login', 'And the logout']) {
       const context = contextOf(
@@ -48,7 +48,7 @@ describe('card context after the session started', () => {
         }).stdout,
       );
       expect(context).toContain('card #1, whose plan is still empty');
-      expect(context).toContain('trk plan add');
+      expect(context).toContain('tabline plan add');
       expect(context).not.toContain('Tracker card #1');
     }
   });
@@ -65,12 +65,12 @@ describe('card context after the session started', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login', ['Reproduce', 'Patch']);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CARD_ID: '1' },
+      env: { TABLINE_CARD_ID: '1' },
     });
     const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(contextOf(stdout)).toContain('card #1 (2 open steps)');
     expect(contextOf(stdout)).toContain('add what is missing');
-    expect(contextOf(stdout)).toContain('trk plan queue <n> <n>');
+    expect(contextOf(stdout)).toContain('tabline plan queue <n> <n>');
   });
 
   it.each([
@@ -81,11 +81,11 @@ describe('card context after the session started', () => {
     const sandbox = createSandbox();
     if (session.cardTitle !== null) createCardIn(sandbox, session.cardTitle, session.steps);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: session.cardTitle === null ? {} : { TRK_CARD_ID: '1' },
+      env: session.cardTitle === null ? {} : { TABLINE_CARD_ID: '1' },
     });
     const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(contextOf(stdout)).toContain(sharingRequestedFiles);
-    expect(sharingRequestedFiles).toContain('trk share <path> "<title>"');
+    expect(sharingRequestedFiles).toContain('tabline share <path> "<title>"');
     expect(sharingRequestedFiles).toContain('write its file name or path there');
   });
 
@@ -99,7 +99,7 @@ describe('card context after the session started', () => {
       const sandbox = createSandbox();
       if (session.cardTitle !== null) createCardIn(sandbox, session.cardTitle, session.steps);
       sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: session.cardTitle === null ? {} : { TRK_CARD_ID: '1' },
+        env: session.cardTitle === null ? {} : { TABLINE_CARD_ID: '1' },
       });
       const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
       expect(contextOf(stdout)).toContain(askingTheUser);
@@ -117,7 +117,7 @@ describe('card context after the session started', () => {
       const sandbox = createSandbox();
       if (session.cardTitle !== null) createCardIn(sandbox, session.cardTitle, session.steps);
       sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: session.cardTitle === null ? {} : { TRK_CARD_ID: '1' },
+        env: session.cardTitle === null ? {} : { TABLINE_CARD_ID: '1' },
       });
       const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
       expect(contextOf(stdout)).toContain(namingSteps);
@@ -135,7 +135,7 @@ describe('card context after the session started', () => {
       const sandbox = createSandbox();
       createCardIn(sandbox, 'Fix login', ['Reproduce']);
       sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: { TRK_CARD_ID: '1' },
+        env: { TABLINE_CARD_ID: '1' },
       });
       const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
         overrides: { prompt },
@@ -149,7 +149,7 @@ describe('card context after the session started', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login', ['Reproduce']);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CARD_ID: '1' },
+      env: { TABLINE_CARD_ID: '1' },
     });
     const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1', {
       overrides: { prompt },
@@ -160,7 +160,7 @@ describe('card context after the session started', () => {
   it('does not repeat the card on the next prompt after the agent created its own card', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
-    sandbox.run(['card', 'new', 'TG Bot'], { env: { TRK_SESSION_ID: 's1' } });
+    sandbox.run(['card', 'new', 'TG Bot'], { env: { TABLINE_SESSION_ID: 's1' } });
     expect(sessionIn(sandbox, 's1').cardId).toBe(1);
     expect(
       contextOf(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout),
@@ -171,7 +171,7 @@ describe('card context after the session started', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'TG Bot');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
-    sandbox.run(['card', 'take', '1'], { env: { TRK_SESSION_ID: 's1' } });
+    sandbox.run(['card', 'take', '1'], { env: { TABLINE_SESSION_ID: 's1' } });
     expect(sessionIn(sandbox, 's1').cardId).toBe(1);
     expect(
       contextOf(sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1').stdout),
@@ -189,7 +189,7 @@ describe('card context after the session started', () => {
     createCardIn(sandbox, 'First');
     createCardIn(sandbox, 'Second');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CARD_ID: '1' },
+      env: { TABLINE_CARD_ID: '1' },
     });
     bindInDatabase(sandbox, 's1', 2);
     const context = contextOf(

@@ -486,7 +486,7 @@ describe('endSessionsMissingFrom', () => {
     recordSession(db, sighting({ id: 'alive', tmuxTarget: '%2', tmuxSocket: socketA }));
     recordSession(
       db,
-      sighting({ id: 'also-gone', tmuxTarget: 'trk-0a1b2c3d', tmuxSocket: socketA }),
+      sighting({ id: 'also-gone', tmuxTarget: 'tabline-0a1b2c3d', tmuxSocket: socketA }),
     );
     expect(endSessionsMissingFrom(db, socketA, 100, new Set(['%2']))).toBe(2);
   });
@@ -646,7 +646,7 @@ describe('createCardForSession', () => {
 
 describe('recordLaunch', () => {
   const launch = {
-    tmuxTarget: 'trk-0a1b2c3d',
+    tmuxTarget: 'tabline-0a1b2c3d',
     tmuxSocket: '/tmp/tmux-1000/board',
     tmuxServerPid: 77,
     claudePid: 4321,

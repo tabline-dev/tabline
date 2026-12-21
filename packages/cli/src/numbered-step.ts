@@ -4,12 +4,12 @@ const stageNumber =
 
 const numberedPartAdvice =
   'Hint: this step is numbered by hand. If it is a part of another step n, make it a sub-step: ' +
-  '`trk plan remove` it here and run `trk plan add "<text without the number>" --under n`. ' +
+  '`tabline plan remove` it here and run `tabline plan add "<text without the number>" --under n`. ' +
   'The board numbers sub-steps itself.';
 
 const stageAdvice =
   'Hint: this step names its stage in its text. A stage of several steps is a list of its own: ' +
-  '`trk plan add-list "<stage>"`, then `trk plan add "<text without the stage>" --list "<stage>"`. ' +
+  '`tabline plan add-list "<stage>"`, then `tabline plan add "<text without the stage>" --list "<stage>"`. ' +
   'If the whole stage is one step n, add its parts with `--under n`.';
 
 export function adviceOnNumbering(text: string): string | null {
@@ -32,8 +32,8 @@ export function stageSharedWith(text: string, others: readonly string[]): string
 export function stageNeedsList(stage: string): string {
   return (
     `Not added: another step already starts with "${stage}", and a stage of several steps is a list, not a prefix.\n` +
-    `Run \`trk plan add-list "${stage}: <name>"\`, then \`trk plan add "<text without the stage>" --list "${stage}: <name>"\` for each step, ` +
-    `and \`trk plan work-on "${stage}: <name>"\` when you begin the stage.\n` +
+    `Run \`tabline plan add-list "${stage}: <name>"\`, then \`tabline plan add "<text without the stage>" --list "${stage}: <name>"\` for each step, ` +
+    `and \`tabline plan work-on "${stage}: <name>"\` when you begin the stage.\n` +
     'If the whole stage is one step n of this list, add its parts with `--under n` instead.'
   );
 }

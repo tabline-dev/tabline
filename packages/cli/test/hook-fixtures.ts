@@ -108,7 +108,7 @@ export function startSessionOnCardIn(sandbox: Sandbox, sessionId: string, cardId
 export function takeCardOnS1(sandbox: Sandbox, env: NodeJS.ProcessEnv): void {
   createCardIn(sandbox, 'Fix login');
   sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-    env: { ...env, TRK_CARD_ID: '1' },
+    env: { ...env, TABLINE_CARD_ID: '1' },
   });
 }
 

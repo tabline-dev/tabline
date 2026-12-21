@@ -77,7 +77,7 @@ describe('SessionHistory', () => {
   it('shows the badge, times, tmux target and last message of a session', () => {
     const working = session({
       state: 'working',
-      tmuxTarget: 'trk-1',
+      tmuxTarget: 'tabline-1',
       lastMessage: 'Patched the cookie path',
     });
     render(<SessionHistory sessions={[working]} />);
@@ -85,7 +85,7 @@ describe('SessionHistory', () => {
     expect(screen.getByText('aaaaaaaa')).toBeDefined();
     expect(
       screen.getByText(
-        `started ${dateTime(working.startedAt)} · last activity ${dateTime(working.lastActivityAt)} · tmux trk-1`,
+        `started ${dateTime(working.startedAt)} · last activity ${dateTime(working.lastActivityAt)} · tmux tabline-1`,
       ),
     ).toBeDefined();
     expect(screen.getByText('Patched the cookie path')).toBeDefined();

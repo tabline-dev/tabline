@@ -52,7 +52,7 @@ describe('the welcome of the tour', () => {
 });
 
 async function boardForTheTour() {
-  const { tmux, env } = privateTmux({ TRK_CLAUDE: '/nonexistent/claude' });
+  const { tmux, env } = privateTmux({ TABLINE_CLAUDE: '/nonexistent/claude' });
   const server = await startTestServer({
     env: { ...isolatedEnv(), ...env },
     claudeProcesses: testProcesses({ unchanged: [tourProgramPath] }),
@@ -236,7 +236,7 @@ describe.skipIf(!tmuxAvailable())('the tour demo', () => {
 
   it('refuses to remove a tour folder that is a link to another folder', async () => {
     const { server, startDemo } = await boardForTheTour();
-    const elsewhere = tempFolder('trk-tour-elsewhere-');
+    const elsewhere = tempFolder('tabline-tour-elsewhere-');
     mkdirSync(elsewhere, { recursive: true });
     writeFileSync(join(elsewhere, 'keep.txt'), 'keep');
     symlinkSync(elsewhere, join(server.home, 'tour'));

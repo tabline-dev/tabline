@@ -18,12 +18,12 @@ async function startWithProgram(
   extraEnv: NodeJS.ProcessEnv = {},
 ) {
   const claude = fakeClaude(script);
-  const { tmux, env, socket } = privateTmux({ TRK_CLAUDE: claude, ...extraEnv });
+  const { tmux, env, socket } = privateTmux({ TABLINE_CLAUDE: claude, ...extraEnv });
   const server = await startTestServer({
     env,
     ...(maxTerminals === undefined ? {} : { maxTerminals }),
   });
-  const folder = tempFolder('trk-terminal-');
+  const folder = tempFolder('tabline-terminal-');
   const target = launchSession(
     tmux,
     { cwd: folder, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
@@ -246,7 +246,7 @@ describe.skipIf(!tmuxAvailable())('the /term WebSocket', () => {
 
   it('refuses a target that is not live', async () => {
     const { server } = await startWithCat();
-    expect(await refusedWith(termUrl(server, 'target=trk-deadbeef'))).toBe(404);
+    expect(await refusedWith(termUrl(server, 'target=tabline-deadbeef'))).toBe(404);
   });
 
   it('refuses a malformed target without attaching any client', async () => {

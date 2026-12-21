@@ -50,6 +50,6 @@ export function usagePauseReason(limit: UsageLimit, now = new Date()): string {
 export function usagePromptBlockReason(limit: UsageLimit, now = new Date()): string {
   return (
     `${usageAt(limit)} The board resumes the session after ${localClock(limit.pausedUntil, now)}. ` +
-    'To go on now, raise the pause threshold on the board or run: trk session resume --force'
+    'To go on now, raise the pause threshold on the board or run: tabline session resume --force'
   );
 }

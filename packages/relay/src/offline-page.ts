@@ -15,7 +15,7 @@ export function offlinePage(lastSeen: Date | null): string {
     '<body>',
     '<h1>The board is offline</h1>',
     `<p>${seen}</p>`,
-    '<p>Start <code>trk board</code> on its machine and reload this page.</p>',
+    '<p>Start <code>tabline board</code> on its machine and reload this page.</p>',
     '</body>',
     '</html>',
     '',

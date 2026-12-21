@@ -28,7 +28,7 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     replaceClaudeArgs(server.seed, sessionId, ['--channels', telegramChannel]);
     const bot = addTelegramBot(server.seed, {
       telegramBotId: '7000000001',
-      username: 'trk_00000001_bot',
+      username: 'tabline_00000001_bot',
       token: 'token',
     });
     bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
@@ -44,13 +44,13 @@ describe.skipIf(!tmuxAvailable())('ending a session from the board', () => {
     const { server, recorder, tmux } = await boardWithSessionInTmux();
     const bot = addTelegramBot(server.seed, {
       telegramBotId: '7000000001',
-      username: 'trk_00000001_bot',
+      username: 'tabline_00000001_bot',
       token: 'token',
     });
     bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
     expect((await server.api('POST', endPath, {})).status).toBe(200);
     recordLaunch(server.seed, sessionId, {
-      tmuxTarget: 'trk-0000000b',
+      tmuxTarget: 'tabline-0000000b',
       tmuxSocket: tmux.socketPath,
       tmuxServerPid: null,
       claudePid: 999_999_999,

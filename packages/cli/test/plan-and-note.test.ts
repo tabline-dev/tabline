@@ -16,7 +16,7 @@ function sandboxWithCard() {
   return sandbox;
 }
 
-describe('trk plan', () => {
+describe('tabline plan', () => {
   it('checks an item on a given card', () => {
     const sandbox = sandboxWithCard();
     expect(sandbox.run(['plan', 'check', '1', '--card', '1']).stdout).toBe('[x] 1. Reproduce\n');
@@ -84,7 +84,7 @@ describe('trk plan', () => {
   it('shows the steps the user asked for in the chat as queued until each one starts', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'TG Bot', ['Stop', 'Send links', 'Announce', 'Copy']);
-    const env = { TRK_CARD_ID: '1', TRK_SESSION_ID: 's1' };
+    const env = { TABLINE_CARD_ID: '1', TABLINE_SESSION_ID: 's1' };
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
     sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     expect(sandbox.run(['plan', 'queue', '1', '2', '3'], { env }).stdout).toBe(
@@ -105,7 +105,7 @@ describe('trk plan', () => {
   it('keeps a started step in progress when it is queued together with the next ones', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'TG Bot', ['Stop', 'Send links']);
-    const env = { TRK_CARD_ID: '1', TRK_SESSION_ID: 's1' };
+    const env = { TABLINE_CARD_ID: '1', TABLINE_SESSION_ID: 's1' };
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
     sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
     sandbox.run(['plan', 'start', '1'], { env });
@@ -116,8 +116,8 @@ describe('trk plan', () => {
   });
 
   it.each([
-    { wrong: 'done', numbers: ['2', '1'], stderr: 'trk: Step 1 of card #1 is already done\n' },
-    { wrong: 'missing', numbers: ['2', '5'], stderr: 'trk: Card #1 has no plan item 5\n' },
+    { wrong: 'done', numbers: ['2', '1'], stderr: 'tabline: Step 1 of card #1 is already done\n' },
+    { wrong: 'missing', numbers: ['2', '5'], stderr: 'tabline: Card #1 has no plan item 5\n' },
   ])('queues none of the steps when one of them is $wrong', ({ numbers, stderr }) => {
     const sandbox = sandboxWithCard();
     sandbox.run(['plan', 'check', '1', '--card', '1']);
@@ -132,13 +132,13 @@ describe('trk plan', () => {
   it('asks for the step numbers when none are given to queue', () => {
     const result = sandboxWithCard().run(['plan', 'queue', '--card', '1']);
     expect(result.status).not.toBe(0);
-    expect(result.stderr).toContain('trk plan queue <n> [<n> ...]');
+    expect(result.stderr).toContain('tabline plan queue <n> [<n> ...]');
   });
 
   it('refuses to start a step the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'start', '5', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #1 has no plan item 5\n',
+      stderr: 'tabline: Card #1 has no plan item 5\n',
     });
   });
 
@@ -148,7 +148,7 @@ describe('trk plan', () => {
     sandbox.run(['plan', 'check', '1', '--card', '1']);
     expect(sandbox.run(['plan', 'start', '1', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Step 1 of card #1 is already done\n',
+      stderr: 'tabline: Step 1 of card #1 is already done\n',
     });
     const db = openDatabase(databasePath(sandbox.home));
     try {
@@ -193,7 +193,7 @@ describe('trk plan', () => {
     sandbox.run(['plan', 'check', '1', '--card', '1']);
     expect(sandbox.run(['plan', 'pause', '1', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Step 1 of card #1 is done, so it cannot be paused\n',
+      stderr: 'tabline: Step 1 of card #1 is done, so it cannot be paused\n',
     });
     expect(sandbox.run(['card', 'show', '1']).stdout).toContain('  [x] 1. Reproduce\n');
   });
@@ -201,7 +201,7 @@ describe('trk plan', () => {
   it('refuses to pause a step the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'pause', '9', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #1 has no plan item 9\n',
+      stderr: 'tabline: Card #1 has no plan item 9\n',
     });
   });
 
@@ -226,7 +226,7 @@ describe('trk plan', () => {
   it('refuses to move an item to a position the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'move', '1', '3', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #1 has no plan item 3\n',
+      stderr: 'tabline: Card #1 has no plan item 3\n',
     });
   });
 
@@ -244,14 +244,14 @@ describe('trk plan', () => {
   it('refuses to remove an item the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'remove', '3', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #1 has no plan item 3\n',
+      stderr: 'tabline: Card #1 has no plan item 3\n',
     });
   });
 
   it('fails for an item the card does not have', () => {
     expect(sandboxWithCard().run(['plan', 'check', '9', '--card', '1'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #1 has no plan item 9\n',
+      stderr: 'tabline: Card #1 has no plan item 9\n',
     });
   });
 
@@ -270,7 +270,7 @@ describe('trk plan', () => {
   it('prints the usage for an unknown plan command', () => {
     const result = sandboxWithCard().run(['plan', 'shuffle', '--card', '1']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('trk plan check');
+    expect(result.stderr).toContain('tabline plan check');
   });
 
   it('rejects an item number that is not a positive integer', () => {
@@ -280,7 +280,7 @@ describe('trk plan', () => {
   });
 });
 
-describe('trk note', () => {
+describe('tabline note', () => {
   it('adds a note written by the user', () => {
     const sandbox = sandboxWithCard();
     expect(sandbox.run(['note', 'Check Safari too', '--card', '1']).stdout).toBe(
@@ -290,7 +290,7 @@ describe('trk note', () => {
   });
 });
 
-describe('trk note without text', () => {
+describe('tabline note without text', () => {
   it('refuses an empty note', () => {
     const result = sandboxWithCard().run(['note', '  ', '--card', '1']);
     expect(result.status).toBe(1);
@@ -299,7 +299,7 @@ describe('trk note without text', () => {
 });
 
 describe('inside a session', () => {
-  const env = { TRK_SESSION_ID: 's1' };
+  const env = { TABLINE_SESSION_ID: 's1' };
 
   function sandboxWithAttachedSession() {
     const sandbox = sandboxWithCard();
@@ -342,7 +342,7 @@ describe('inside a session', () => {
   });
 });
 
-describe('trk plan with several lists', () => {
+describe('tabline plan with several lists', () => {
   function sandboxWithLists() {
     const sandbox = sandboxWithCard();
     inDatabase(sandbox, (db) => {
@@ -389,7 +389,7 @@ describe('trk plan with several lists', () => {
       sandboxWithLists().run(['plan', 'check', '1', '--list', 'Later', '--card', '1']),
     ).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #1 has no plan list "Later" (lists: Main, Bugs, Ideas)\n',
+      stderr: 'tabline: Card #1 has no plan list "Later" (lists: Main, Bugs, Ideas)\n',
     });
   });
 
@@ -403,14 +403,14 @@ describe('trk plan with several lists', () => {
     );
   });
 
-  it('shows the working list in trk card show and sums up the others', () => {
+  it('shows the working list in tabline card show and sums up the others', () => {
     const shown = sandboxWithLists().run(['card', 'show', '1']).stdout;
     expect(shown).toContain('Plan, list Main (0/2 done):\n  [ ] 1. Reproduce\n  [ ] 2. Patch\n');
     expect(shown).toContain('Other lists: Bugs (1 open), Ideas (0 open)');
     expect(shown).not.toContain('Crash on save');
   });
 
-  it('keeps trk card show unchanged for a card with only its Main list', () => {
+  it('keeps tabline card show unchanged for a card with only its Main list', () => {
     const shown = sandboxWithCard().run(['card', 'show', '1']).stdout;
     expect(shown).toContain('Plan (0/2 done):\n  [ ] 1. Reproduce\n  [ ] 2. Patch');
     expect(shown).not.toContain('Other lists');

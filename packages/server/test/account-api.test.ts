@@ -19,7 +19,7 @@ async function accountBoard(
   home: string = tempHome(),
 ): Promise<AccountBoard> {
   const cloud = await startFakeCloud();
-  const env = { ...isolatedEnv(), TRK_CLOUD_URL: cloud.url, ...extraEnv };
+  const env = { ...isolatedEnv(), TABLINE_CLOUD_URL: cloud.url, ...extraEnv };
   const board = await startTestServer({ home, env });
   return { board, cloud, env };
 }
@@ -59,7 +59,7 @@ describe('the board account while signed out', () => {
   });
 
   it('uses the production cloud when nothing else is set', async () => {
-    const board = await startTestServer({ env: { ...isolatedEnv(), TRK_CLOUD_URL: '' } });
+    const board = await startTestServer({ env: { ...isolatedEnv(), TABLINE_CLOUD_URL: '' } });
     expect((await accountOf(board)).cloudUrl).toBe('https://cloud.tabline.tech');
   });
 
@@ -72,7 +72,7 @@ describe('the board account while signed out', () => {
       entitlement: null,
       lastMe: null,
     });
-    const board = await startTestServer({ home, env: { ...isolatedEnv(), TRK_CLOUD_URL: '' } });
+    const board = await startTestServer({ home, env: { ...isolatedEnv(), TABLINE_CLOUD_URL: '' } });
     expect((await accountOf(board)).cloudUrl).toBe('https://cloud.self.example');
   });
 });
@@ -125,9 +125,9 @@ describe('signing the board in', () => {
     expect(isPro(new Date(), board.home, env)).toBe(true);
   });
 
-  it('uses the key from TRK_CLOUD_PUBLIC_KEY instead of asking the cloud', async () => {
+  it('uses the key from TABLINE_CLOUD_PUBLIC_KEY instead of asking the cloud', async () => {
     const pinned = (await startFakeCloud()).publicKey;
-    const { board, cloud, env } = await signedInBoard({ TRK_CLOUD_PUBLIC_KEY: pinned });
+    const { board, cloud, env } = await signedInBoard({ TABLINE_CLOUD_PUBLIC_KEY: pinned });
     expect(cloud.requests.some((request) => request.path === '/v1/public-key')).toBe(false);
     expect((await accountOf(board)).cloudKey).toBe(keyFingerprintOf(pinned));
     expect(isPro(new Date(), board.home, env)).toBe(false);
@@ -158,7 +158,7 @@ describe('signing the board in', () => {
     if (stored === null) throw new Error('No account was stored');
     writeAccountFile(home, { ...stored, lastMe: null });
     first.cloud.plan = 'pro';
-    const { board } = await accountBoard({ TRK_CLOUD_URL: first.cloud.url }, home);
+    const { board } = await accountBoard({ TABLINE_CLOUD_URL: first.cloud.url }, home);
     await vi.waitFor(async () => {
       expect(await accountOf(board)).toMatchObject({ email: 'ann@example.com', plan: 'pro' });
     });
@@ -263,7 +263,7 @@ describe('a board whose cloud changed', () => {
     const first = await signedInBoard();
     await first.board.close();
     const other = await startFakeCloud();
-    const env = { ...isolatedEnv(), TRK_CLOUD_URL: other.url };
+    const env = { ...isolatedEnv(), TABLINE_CLOUD_URL: other.url };
     const board = await startTestServer({ home: first.board.home, env });
     expect(await accountOf(board, true)).toMatchObject({
       signedIn: false,
@@ -284,7 +284,7 @@ describe('a board whose cloud changed', () => {
   });
 
   it('refuses a cloud address over plain http outside the loopback', async () => {
-    const { board, cloud } = await accountBoard({ TRK_CLOUD_URL: 'http://cloud.example' });
+    const { board, cloud } = await accountBoard({ TABLINE_CLOUD_URL: 'http://cloud.example' });
     expect(await board.api('POST', '/api/account/sign-in', { email: 'ann@example.com' })).toEqual({
       status: 400,
       body: { error: 'The cloud address http://cloud.example must use https' },
@@ -316,8 +316,8 @@ describe('signing out during a refresh', () => {
 });
 
 describe('the device name', () => {
-  it('can be set with TRK_DEVICE_NAME', async () => {
-    const { cloud } = await signedInBoard({ TRK_DEVICE_NAME: 'work laptop' });
+  it('can be set with TABLINE_DEVICE_NAME', async () => {
+    const { cloud } = await signedInBoard({ TABLINE_DEVICE_NAME: 'work laptop' });
     const verify = cloud.requests.find((request) => request.path === '/v1/sign-in/verify');
     expect(verify?.body).toMatchObject({ deviceName: 'work laptop' });
   });
@@ -406,7 +406,7 @@ describe('the account seen through the relay', () => {
     const cloud = await startFakeCloud();
     const board = await startTestServer({
       home,
-      env: { ...isolatedEnv(), TRK_CLOUD_URL: cloud.url },
+      env: { ...isolatedEnv(), TABLINE_CLOUD_URL: cloud.url },
       admitsRemote: () => true,
     });
     await tunnelOf(board, 'connected');

@@ -182,7 +182,7 @@ describe('StatusBar release', () => {
         currentNotes: { added: [], fixed: [] },
         available: '0.2.0',
         availableNotes: { added: [], fixed: [] },
-        updateCommand: 'trk update',
+        updateCommand: 'tabline update',
       },
       onOpenRelease,
     });

@@ -8,7 +8,7 @@ import { rawRequest, startTestServer, tempHome } from './harness.ts';
 import { tempFolder } from './temp-folder.ts';
 
 function builtWebRoot(): string {
-  const root = tempFolder('trk-web-');
+  const root = tempFolder('tabline-web-');
   writeFileSync(join(root, 'index.html'), '<html><head></head><body>board</body></html>');
   writeFileSync(join(root, 'app.js'), 'console.log(1)');
   return root;

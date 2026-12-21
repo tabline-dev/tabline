@@ -43,7 +43,7 @@ function sessionHas(telegram: Partial<SessionTelegram>): void {
 
 function savingAnswers(telegram: Partial<SessionTelegram>): void {
   client.saveSessionTelegramInstructions.mockResolvedValue({
-    bot: { username: 'trk_00000001_bot' },
+    bot: { username: 'tabline_00000001_bot' },
     ownBot: false,
     declined: false,
     connectable: false,
@@ -99,7 +99,7 @@ describe('SessionTelegramSection', () => {
 
   it('says Telegram is off and offers only to disconnect the bot a session still has', async () => {
     accountIs('signed-in', false);
-    sessionHas({ bot: { username: 'trk_1_bot' }, connectable: false });
+    sessionHas({ bot: { username: 'tabline_1_bot' }, connectable: false });
     render(<SessionTelegramSection sessionId="s1" />);
     const link = within(await section()).getByRole('link', { name: 'Turn on on Remote' });
     expect(link.getAttribute('title')).toBe(
@@ -124,30 +124,34 @@ describe('SessionTelegramSection', () => {
     sessionHas({ ownBot: true, connectable: false });
     client.listSessionTelegramBots.mockResolvedValue({
       bots: [
-        { username: 'trk_00000002_bot', name: 'Claude Code session', holder: { kind: 'free' } },
+        { username: 'tabline_00000002_bot', name: 'Claude Code session', holder: { kind: 'free' } },
       ],
     });
-    client.chooseSessionTelegramBot.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    client.chooseSessionTelegramBot.mockResolvedValue({ target: 'tabline-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Choose bot' }));
-    await userEvent.click(await screen.findByRole('button', { name: /@trk_00000002_bot/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /@tabline_00000002_bot/ }));
     expect(
       screen.getByText(
-        'The session restarts and uses @trk_00000002_bot instead of your own bot (~/.claude/channels/telegram). Your own bot stays as it is.',
+        'The session restarts and uses @tabline_00000002_bot instead of your own bot (~/.claude/channels/telegram). Your own bot stays as it is.',
       ),
     ).toBeDefined();
-    sessionHas({ bot: { username: 'trk_00000002_bot' } });
+    sessionHas({ bot: { username: 'tabline_00000002_bot' } });
     await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
-    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith('s1', 'trk_00000002_bot', null);
-    expect(await screen.findByRole('link', { name: '@trk_00000002_bot' })).toBeDefined();
+    expect(client.chooseSessionTelegramBot).toHaveBeenCalledWith(
+      's1',
+      'tabline_00000002_bot',
+      null,
+    );
+    expect(await screen.findByRole('link', { name: '@tabline_00000002_bot' })).toBeDefined();
     expect(screen.queryByText('Your own bot')).toBeNull();
   });
 
   it('links the bot of the session to its Telegram page', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' } });
     render(<SessionTelegramSection sessionId="s1" />);
-    const link = await screen.findByRole('link', { name: '@trk_00000001_bot' });
-    expect(link.getAttribute('href')).toBe('https://t.me/trk_00000001_bot');
+    const link = await screen.findByRole('link', { name: '@tabline_00000001_bot' });
+    expect(link.getAttribute('href')).toBe('https://t.me/tabline_00000001_bot');
     expect(screen.getByRole('button', { name: 'Disconnect bot' })).toBeDefined();
   });
 
@@ -161,7 +165,7 @@ describe('SessionTelegramSection', () => {
   });
 
   it('does not disconnect when the restart is cancelled', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' } });
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -170,8 +174,8 @@ describe('SessionTelegramSection', () => {
   });
 
   it('disconnects the bot after confirming the restart', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
-    client.disconnectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' } });
+    client.disconnectSessionTelegram.mockResolvedValue({ target: 'tabline-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
     sessionHas({});
@@ -181,7 +185,7 @@ describe('SessionTelegramSection', () => {
   });
 
   it('shows why a restart failed', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' } });
     client.disconnectSessionTelegram.mockRejectedValue(new Error('Claude Code did not exit'));
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
@@ -219,7 +223,7 @@ describe('SessionTelegramSection', () => {
   });
 
   it('offers a restart when saved instructions differ from those the running session started with', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' }, connectable: false });
     savingAnswers({ instructionsApplyAfterRestart: true });
     let finishRestart: (launched: { target: string; sessionId: string }) => void = () => undefined;
     client.restartToApplyTelegramInstructions.mockReturnValue(
@@ -233,14 +237,14 @@ describe('SessionTelegramSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Restart now' }));
     expect(client.restartToApplyTelegramInstructions).toHaveBeenCalledWith('s1');
     expect(screen.getByRole('button', { name: 'Restarting…' })).toHaveProperty('disabled', true);
-    finishRestart({ target: 'trk-1', sessionId: 's1' });
+    finishRestart({ target: 'tabline-1', sessionId: 's1' });
     await vi.waitFor(() => {
       expect(screen.queryByText('Applies after restart')).toBeNull();
     });
   });
 
   it('offers no restart when the saved instructions are those the session runs with', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' }, connectable: false });
     savingAnswers({ instructionsApplyAfterRestart: false });
     render(<SessionTelegramSection sessionId="s1" />);
     await saveOwnInstructions();
@@ -252,7 +256,7 @@ describe('SessionTelegramSection', () => {
   });
 
   it('shows why the restart for new instructions failed and keeps offering it', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' }, connectable: false });
     savingAnswers({ instructionsApplyAfterRestart: true });
     client.restartToApplyTelegramInstructions.mockRejectedValue(
       new Error('Claude Code did not exit'),
@@ -266,7 +270,7 @@ describe('SessionTelegramSection', () => {
 
   it('offers a restart after going back to the default when the session started with its own', async () => {
     sessionHas({
-      bot: { username: 'trk_00000001_bot' },
+      bot: { username: 'tabline_00000001_bot' },
       connectable: false,
       instructions: 'Report only when done.',
     });
@@ -300,11 +304,11 @@ describe('SessionTelegramSection', () => {
 
   it('lets a signed-out account disconnect the bot a session still holds', async () => {
     accountIs('signed-out');
-    sessionHas({ bot: { username: 'trk_00000001_bot' }, connectable: false });
-    client.disconnectSessionTelegram.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' }, connectable: false });
+    client.disconnectSessionTelegram.mockResolvedValue({ target: 'tabline-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
     expect(within(await section()).getByRole('link', { name: 'Sign in on Remote' })).toBeDefined();
-    expect(screen.getByRole('link', { name: '@trk_00000001_bot' })).toBeDefined();
+    expect(screen.getByRole('link', { name: '@tabline_00000001_bot' })).toBeDefined();
     expect(screen.queryByRole('switch', { name: 'Default reply instructions' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Disconnect bot' }));
     sessionHas({ connectable: false });
@@ -313,7 +317,7 @@ describe('SessionTelegramSection', () => {
   });
 
   it('says the restart moves a session that runs outside the board into it', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' }, outsideBoard: true });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' }, outsideBoard: true });
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Disconnect bot' }));
     expect(screen.getByText('This restarts the session in the board. Continue?')).toBeDefined();
@@ -342,9 +346,11 @@ describe('SessionTelegramSection', () => {
   });
 
   it('offers to change the bot of a session in a dialog listing the bots', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' } });
     client.listSessionTelegramBots.mockResolvedValue({
-      bots: [{ username: 'trk_00000001_bot', name: 'Fix login', holder: { kind: 'this-session' } }],
+      bots: [
+        { username: 'tabline_00000001_bot', name: 'Fix login', holder: { kind: 'this-session' } },
+      ],
     });
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Change bot' }));
@@ -362,20 +368,20 @@ describe('SessionTelegramSection', () => {
   });
 
   it('shows the new bot after switching', async () => {
-    sessionHas({ bot: { username: 'trk_00000001_bot' } });
+    sessionHas({ bot: { username: 'tabline_00000001_bot' } });
     client.listSessionTelegramBots.mockResolvedValue({
       bots: [
-        { username: 'trk_00000001_bot', name: 'Fix login', holder: { kind: 'this-session' } },
-        { username: 'trk_00000002_bot', name: 'Claude Code session', holder: { kind: 'free' } },
+        { username: 'tabline_00000001_bot', name: 'Fix login', holder: { kind: 'this-session' } },
+        { username: 'tabline_00000002_bot', name: 'Claude Code session', holder: { kind: 'free' } },
       ],
     });
-    client.chooseSessionTelegramBot.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    client.chooseSessionTelegramBot.mockResolvedValue({ target: 'tabline-1', sessionId: 's1' });
     render(<SessionTelegramSection sessionId="s1" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Change bot' }));
-    await userEvent.click(await screen.findByRole('button', { name: /@trk_00000002_bot/ }));
-    sessionHas({ bot: { username: 'trk_00000002_bot' } });
+    await userEvent.click(await screen.findByRole('button', { name: /@tabline_00000002_bot/ }));
+    sessionHas({ bot: { username: 'tabline_00000002_bot' } });
     await userEvent.click(screen.getByRole('button', { name: 'Switch' }));
-    expect(await screen.findByRole('link', { name: '@trk_00000002_bot' })).toBeDefined();
+    expect(await screen.findByRole('link', { name: '@tabline_00000002_bot' })).toBeDefined();
     expect(screen.queryByRole('dialog', { name: 'Choose a bot' })).toBeNull();
   });
 });

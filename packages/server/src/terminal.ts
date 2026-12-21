@@ -43,7 +43,7 @@ const pauseAboveBytes = 1024 * 1024;
 const resumeBelowBytes = 256 * 1024;
 const inputBytesPerSecond = 1024 * 1024;
 export const defaultMaxTerminals = 16;
-const boardTargetPattern = /^trk-[0-9a-f]{8}$/;
+const boardTargetPattern = /^tabline-[0-9a-f]{8}$/;
 
 export function createTerminals(
   db: DatabaseSync,

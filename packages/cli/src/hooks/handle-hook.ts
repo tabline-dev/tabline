@@ -83,7 +83,7 @@ export const contextLimit = 10_000;
 
 export const unattachedContext =
   'No tracker card is attached to this session. Once the user asks for work, before starting it, ' +
-  'create a card for it with `trk card new` or take an existing one with `trk card take <id>`. ' +
+  'create a card for it with `tabline card new` or take an existing one with `tabline card take <id>`. ' +
   'The tracker skill explains how.';
 
 export const cardContextReminder =
@@ -94,7 +94,7 @@ export function cardAttachedNotice(cardId: number): string {
 }
 
 export const continueInProgressInstruction =
-  '\n\nCards already in progress in this project. If you are continuing one of them, run `trk card take <id>` instead of creating a new card:';
+  '\n\nCards already in progress in this project. If you are continuing one of them, run `tabline card take <id>` instead of creating a new card:';
 
 const lastMessageLimit = 500;
 const shellTool = 'Bash';
@@ -119,11 +119,11 @@ const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'CLAUDE_PID',
   'TMUX',
   'TMUX_PANE',
-  'TRK_CARD_ID',
-  'TRK_CLAUDE_ARGS',
-  'TRK_LAUNCH_NAME',
-  'TRK_LAUNCH_PROFILE',
-  'TRK_TELEGRAM_DECLINED',
+  'TABLINE_CARD_ID',
+  'TABLINE_CLAUDE_ARGS',
+  'TABLINE_LAUNCH_NAME',
+  'TABLINE_LAUNCH_PROFILE',
+  'TABLINE_TELEGRAM_DECLINED',
   'CLAUDE_ENV_FILE',
   'TELEGRAM_STATE_DIR',
 ]);
@@ -385,7 +385,7 @@ function sight(
 }
 
 function launchArgsOf(env: NodeJS.ProcessEnv): string[] | null {
-  const raw = env['TRK_CLAUDE_ARGS'];
+  const raw = env['TABLINE_CLAUDE_ARGS'];
   if (raw === undefined) return null;
   let parsed: unknown;
   try {
@@ -490,7 +490,7 @@ function bindBoardBot(
     db,
     telegramBotId,
     sessionId,
-    env['TRK_LAUNCH_NAME'] ?? null,
+    env['TABLINE_LAUNCH_NAME'] ?? null,
     (holderId) => input.source === 'clear' && clearedInTheSameProcess(db, holderId, env),
   );
 }
@@ -517,7 +517,7 @@ function sightAtStart(input: HookInput, db: DatabaseSync, io: Io): Session {
 }
 
 function cardIdHintOf(env: NodeJS.ProcessEnv): number | null {
-  const raw = env['TRK_CARD_ID'];
+  const raw = env['TABLINE_CARD_ID'];
   return raw === undefined ? null : positiveIntegerOf(raw);
 }
 
@@ -526,7 +526,7 @@ function telegramInstructionsContext(instructions: string): string {
 }
 
 export const telegramFilesContext =
-  '\n\nIf the user sends /files in Telegram, run `trk share --list` and reply with that list; when they pick a file, run `trk share <path> "<title>"` to send it to them.';
+  '\n\nIf the user sends /files in Telegram, run `tabline share --list` and reply with that list; when they pick a file, run `tabline share <path> "<title>"` to send it to them.';
 
 function telegramContextOf(db: DatabaseSync, sessionId: string): string {
   if (telegramBotOfSession(db, sessionId) === null) {
@@ -550,7 +550,7 @@ function recordLaunchProfileOfStart(
   const resumedWithout =
     input.source === 'resume' && sessionLaunchProfileId(db, sessionId) === null;
   if (!launched && !resumedWithout) return;
-  const raw = env['TRK_LAUNCH_PROFILE'];
+  const raw = env['TABLINE_LAUNCH_PROFILE'];
   const profileId = raw === undefined ? null : positiveIntegerOf(raw);
   if (profileId !== null) recordLaunchedProfile(db, sessionId, profileId);
 }
@@ -562,7 +562,8 @@ function recordTelegramChoiceOfStart(
   env: NodeJS.ProcessEnv,
 ): void {
   const launched = input.source === 'startup' || input.source === 'clear';
-  if (launched && env['TRK_TELEGRAM_DECLINED'] === '1') setTelegramDeclined(db, sessionId, true);
+  if (launched && env['TABLINE_TELEGRAM_DECLINED'] === '1')
+    setTelegramDeclined(db, sessionId, true);
 }
 
 function startSession(input: HookInput, db: DatabaseSync, io: Io): void {
@@ -684,7 +685,7 @@ function unattachedContextWith(inProgress: readonly CardSummary[], limit: number
 
 function exportSessionId(envFile: string | undefined, sessionId: string): void {
   if (envFile === undefined || envFile === '') return;
-  appendFileSync(envFile, `export TRK_SESSION_ID=${singleQuoted(sessionId)}\n`);
+  appendFileSync(envFile, `export TABLINE_SESSION_ID=${singleQuoted(sessionId)}\n`);
 }
 
 function singleQuoted(value: string): string {

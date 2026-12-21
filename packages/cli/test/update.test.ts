@@ -41,7 +41,7 @@ interface Machine {
 }
 
 function machine(installed: string, failing: readonly string[] = []): Machine {
-  const folder = mkdtempSync(join(tmpdir(), 'trk-update-'));
+  const folder = mkdtempSync(join(tmpdir(), 'tabline-update-'));
   const root = join(folder, 'tabline');
   const bin = join(folder, 'bin');
   const calls = join(folder, 'calls.log');
@@ -73,9 +73,8 @@ async function update(target: Machine, registry: string): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
   const io: Io = {
-    programName: 'trk',
     argv: ['update'],
-    env: { PATH: `${target.bin}:/usr/bin:/bin`, TRK_NPM_REGISTRY: registry },
+    env: { PATH: `${target.bin}:/usr/bin:/bin`, TABLINE_NPM_REGISTRY: registry },
     cwd: target.root,
     readStdin: () => Promise.resolve(''),
     interactive: false,
@@ -93,7 +92,7 @@ function callsOf(target: Machine): string[] {
   return readFileSync(target.calls, 'utf8').split('\n').filter(Boolean);
 }
 
-describe('trk update', () => {
+describe('tabline update', () => {
   it('installs the newer release from npm and updates the Claude Code plugin', async () => {
     const target = machine('0.1.0');
     const run = await update(target, await registryWithLatest('0.2.0'));
@@ -104,7 +103,7 @@ describe('trk update', () => {
       'claude plugin update tracker@tracker',
     ]);
     expect(run.out.join('\n')).toMatch(/Updated Tabline 0\.1\.0 to 0\.2\.0/);
-    expect(run.out.join('\n')).toMatch(/restart trk board/i);
+    expect(run.out.join('\n')).toMatch(/restart tabline board/i);
   });
 
   it('changes nothing when the installed release is the latest', async () => {
@@ -120,7 +119,7 @@ describe('trk update', () => {
     const run = await update(target, await registryWithLatest(null));
     expect(run.code).toBe(1);
     expect(callsOf(target)).toEqual([]);
-    expect(run.err).toEqual(['trk: Could not get the latest Tabline release from npm']);
+    expect(run.err).toEqual(['tabline: Could not get the latest Tabline release from npm']);
   });
 
   it('stops before the plugin when npm fails to install the release', async () => {
@@ -128,7 +127,7 @@ describe('trk update', () => {
     const run = await update(target, await registryWithLatest('0.2.0'));
     expect(run.code).toBe(1);
     expect(callsOf(target)).toEqual(['npm install -g tabline@0.2.0']);
-    expect(run.err).toEqual(['trk: npm install -g tabline@0.2.0 failed: npm broke']);
+    expect(run.err).toEqual(['tabline: npm install -g tabline@0.2.0 failed: npm broke']);
   });
 
   it('reports the plugin command to run by hand when the plugin update fails', async () => {
@@ -137,7 +136,7 @@ describe('trk update', () => {
     expect(run.code).toBe(1);
     expect(run.out.join('\n')).toMatch(/Updated Tabline 0\.1\.0 to 0\.2\.0/);
     expect(run.err).toEqual([
-      'trk: The plugin was not updated (claude broke); run: claude plugin marketplace update tracker && claude plugin update tracker@tracker',
+      'tabline: The plugin was not updated (claude broke); run: claude plugin marketplace update tracker && claude plugin update tracker@tracker',
     ]);
   });
 
@@ -148,7 +147,7 @@ describe('trk update', () => {
     expect(run.code).toBe(1);
     expect(callsOf(target)).toEqual([]);
     expect(run.err).toEqual([
-      'trk: This Tabline runs from a git checkout; update it with git pull, npm install and npm run build',
+      'tabline: This Tabline runs from a git checkout; update it with git pull, npm install and npm run build',
     ]);
   });
 });

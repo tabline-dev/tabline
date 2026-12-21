@@ -3,8 +3,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export function trackerHome(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env['TRK_HOME'];
-  return override !== undefined && override !== '' ? override : join(homedir(), '.tracker');
+  const override = env['TABLINE_HOME'];
+  return override !== undefined && override !== '' ? override : join(homedir(), '.tabline');
 }
 
 export function databasePath(home: string): string {

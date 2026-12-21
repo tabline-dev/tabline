@@ -51,7 +51,7 @@ export function findCardLaunches(
   panes: readonly Pane[],
   cardId: number,
 ): ClaudeCopy[] {
-  const cardEntry = `TRK_CARD_ID=${String(cardId)}`;
+  const cardEntry = `TABLINE_CARD_ID=${String(cardId)}`;
   return claudeProcesses(table, (pid) => table.environmentOf(pid).includes(cardEntry))
     .map((pid) => ({ pid, pane: paneHolding(table, pid, panes) }))
     .filter((copy) => copy.pane !== null);

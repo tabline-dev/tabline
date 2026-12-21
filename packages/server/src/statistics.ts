@@ -95,12 +95,12 @@ export function statisticsSinkOf(
   env: NodeJS.ProcessEnv,
   installKind: InstallKind,
 ): StatisticsSink | null {
-  if (env['TRK_STATISTICS'] === 'off' || env['DO_NOT_TRACK'] === '1') return null;
+  if (env['TABLINE_STATISTICS'] === 'off' || env['DO_NOT_TRACK'] === '1') return null;
   const token =
-    env['TRK_POSTHOG_TOKEN']?.trim() ||
+    env['TABLINE_POSTHOG_TOKEN']?.trim() ||
     (installKind === 'npm-package' ? publishedProjectToken : '');
   if (token === '') return null;
-  return posthogSink(env['TRK_POSTHOG_HOST']?.trim() || defaultHost, token);
+  return posthogSink(env['TABLINE_POSTHOG_HOST']?.trim() || defaultHost, token);
 }
 
 export function createStatistics(options: StatisticsOptions): Statistics {

@@ -5,7 +5,7 @@ export function SignInNotice() {
     <main className="sign-in" role="alert">
       <ProductLogo />
       <p>
-        This browser is not signed in. Open the link printed by <code>trk board</code> in your
+        This browser is not signed in. Open the link printed by <code>tabline board</code> in your
         terminal.
       </p>
     </main>

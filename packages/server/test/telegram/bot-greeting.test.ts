@@ -43,14 +43,14 @@ describe('greetingText', () => {
 
 describe('greeting from a bot whose chat the user never opened', () => {
   it('logs once that the user should press Start and stops trying for that bot', async () => {
-    const home = tempFolder('trk-greeting-');
+    const home = tempFolder('tabline-greeting-');
     const db = openDatabase(databasePath(home));
     onTestFinished(() => {
       db.close();
     });
     const bot = addTelegramBot(db, {
       telegramBotId: '7000000001',
-      username: 'trk_00000001_bot',
+      username: 'tabline_00000001_bot',
       token: `7000000001:${'A'.repeat(35)}`,
     });
     writeBotFolder(home, bot, '777000123');
@@ -70,7 +70,7 @@ describe('greeting from a bot whose chat the user never opened', () => {
     greeter.greet(bot, session);
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(logged).toEqual([
-      '@trk_00000001_bot could not say it is ready in Telegram: Bad Request: chat not found. Open @trk_00000001_bot in Telegram and press Start.',
+      '@tabline_00000001_bot could not say it is ready in Telegram: Bad Request: chat not found. Open @tabline_00000001_bot in Telegram and press Start.',
     ]);
     expect(botApi.events).toEqual(['sendMessage 777000123']);
     expect(telegramBotGreeted(db, bot.id)).toBe(false);
@@ -79,14 +79,14 @@ describe('greeting from a bot whose chat the user never opened', () => {
 
 describe('greeting once the chat of the bot opens', () => {
   it('says the bot is ready only after its chat has opened', async () => {
-    const home = tempFolder('trk-greeting-');
+    const home = tempFolder('tabline-greeting-');
     const db = openDatabase(databasePath(home));
     onTestFinished(() => {
       db.close();
     });
     const bot = addTelegramBot(db, {
       telegramBotId: '7000000001',
-      username: 'trk_00000001_bot',
+      username: 'tabline_00000001_bot',
       token: `7000000001:${'A'.repeat(35)}`,
     });
     writeBotFolder(home, bot, '777000123');

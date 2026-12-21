@@ -38,7 +38,9 @@ export function shareReminderFor(
   files.forEach((file) => {
     remindToShare(db, file.id);
   });
-  const commands = files.map((file) => `trk share ${shellQuote(file.path)} "<title>"`).join('\n');
+  const commands = files
+    .map((file) => `tabline share ${shellQuote(file.path)} "<title>"`)
+    .join('\n');
   return (
     'Your reply names files that are not shared with the user on the Tabline board. ' +
     `For each one the user asked for or should take away, run:\n${commands}\n` +

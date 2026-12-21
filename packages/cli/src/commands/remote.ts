@@ -12,9 +12,9 @@ import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
 
 const usage = {
-  connect: 'trk remote connect <relay-url> [--secret-file <path>]',
-  status: 'trk remote status',
-  disconnect: 'trk remote disconnect',
+  connect: 'tabline remote connect <relay-url> [--secret-file <path>]',
+  status: 'tabline remote status',
+  disconnect: 'tabline remote disconnect',
 } as const;
 
 export const remoteUsage = Object.values(usage).join('\n');
@@ -53,7 +53,7 @@ async function connectToRelay(args: readonly string[], io: Io): Promise<number> 
   const { config, host } = await enrollBoard(relayUrl, secret);
   writeRemoteConfig(trackerHome(io.env), config);
   io.out(
-    `Connected this board to ${relayUrl} as ${host}. trk board opens the tunnel while it runs`,
+    `Connected this board to ${relayUrl} as ${host}. tabline board opens the tunnel while it runs`,
   );
   return 0;
 }
@@ -62,7 +62,7 @@ function showRemoteStatus(io: Io): number {
   const home = trackerHome(io.env);
   const config = readRemoteConfig(home);
   if (config === null) {
-    io.out('Remote access is not set up. Run trk remote connect <relay-url>');
+    io.out('Remote access is not set up. Run tabline remote connect <relay-url>');
     return 0;
   }
   const board = boardIsRunning(home)

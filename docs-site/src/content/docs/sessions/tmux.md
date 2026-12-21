@@ -1,18 +1,18 @@
 ---
 
 title: Sessions in tmux
-description: Starting, resuming, moving and ending sessions with trk run and the board terminal.
+description: Starting, resuming, moving and ending sessions with tabline run and the board terminal.
 ---
 
-`trk run --card <id>` starts Claude Code for that card in a tmux session named `trk-…` in the card's project folder and attaches it to your terminal; `trk run --resume <session id>` resumes a session the same way, and arguments after `--` go to `claude`. Add `--detached` to leave it running in the background.
+`tabline run --card <id>` starts Claude Code for that card in a tmux session named `tabline-…` in the card's project folder and attaches it to your terminal; `tabline run --resume <session id>` resumes a session the same way, and arguments after `--` go to `claude`. Add `--detached` to leave it running in the background.
 
-Inside tmux, `trk run` switches your client to the new session when it runs on the same tmux socket; otherwise it prints the `tmux attach` command instead of nesting.
+Inside tmux, `tabline run` switches your client to the new session when it runs on the same tmux socket; otherwise it prints the `tmux attach` command instead of nesting.
 
 ## Remembered arguments
 
-Tabline remembers the arguments after `--` for each session it launches (for example `trk run -- --channels plugin:telegram@claude-plugins-official`), never the `--resume` it adds itself. Resume and Move on the board, and `trk run --resume <session id>` without `--`, start the session again with the same arguments; `trk run --resume <session id> -- <args>` uses the arguments given instead, and a bare `--` starts it with none. Sessions started before this have no remembered arguments and resume with none.
+Tabline remembers the arguments after `--` for each session it launches (for example `tabline run -- --channels plugin:telegram@claude-plugins-official`), never the `--resume` it adds itself. Resume and Move on the board, and `tabline run --resume <session id>` without `--`, start the session again with the same arguments; `tabline run --resume <session id> -- <args>` uses the arguments given instead, and a bare `--` starts it with none. Sessions started before this have no remembered arguments and resume with none.
 
-When the board moves a session started in a plain terminal, it reads the original Claude Code's arguments on Linux and keeps them only if every one is a flag it knows (`--channels`, `--model`, `--permission-mode`, `--add-dir`, `--settings`, `--mcp-config`, `--append-system-prompt`, `--fallback-model`, `--dangerously-skip-permissions`, `--verbose`; resume and session flags are dropped); with anything else, such as a prompt, it moves the session with no flags. `trk run --resume` starts the session in the folder it last ran in, like Resume on the board.
+When the board moves a session started in a plain terminal, it reads the original Claude Code's arguments on Linux and keeps them only if every one is a flag it knows (`--channels`, `--model`, `--permission-mode`, `--add-dir`, `--settings`, `--mcp-config`, `--append-system-prompt`, `--fallback-model`, `--dangerously-skip-permissions`, `--verbose`; resume and session flags are dropped); with anything else, such as a prompt, it moves the session with no flags. `tabline run --resume` starts the session in the folder it last ran in, like Resume on the board.
 
 ## The Terminal pane
 
@@ -38,12 +38,12 @@ To end a session on purpose, use End session in the session settings, which asks
 
 ### When the process exits
 
-Sessions the board starts, and those `trk run --detached` starts, keep their tmux pane when Claude Code exits (`remain-on-exit on`, set on that `trk-…` session only; a `trk run` in the foreground returns you to your shell as before), so if it exits anyway, for example after Ctrl+D twice or a crash, nothing is lost. When the process in the pane exits, the pane says "The session ended" and offers Resume, which starts the session again with its remembered arguments and then closes the dead pane.
+Sessions the board starts, and those `tabline run --detached` starts, keep their tmux pane when Claude Code exits (`remain-on-exit on`, set on that `tabline-…` session only; a `tabline run` in the foreground returns you to your shell as before), so if it exits anyway, for example after Ctrl+D twice or a crash, nothing is lost. When the process in the pane exits, the pane says "The session ended" and offers Resume, which starts the session again with its remembered arguments and then closes the dead pane.
 
-The board also closes a `trk-…` session whose panes have all been dead for ten minutes with no client attached, on the tmux sockets its sessions were seen on; Resume still works afterwards. Otherwise, when there is nothing to attach, the pane shows Resume when the session has ended, Start session when there is none, and Open terminal after a dropped connection. Sessions whose tmux pane disappears are marked ended within ten seconds. A tmux setting that closes the session by itself at once, such as `destroy-unattached on`, shows up as "exited as soon as it started".
+The board also closes a `tabline-…` session whose panes have all been dead for ten minutes with no client attached, on the tmux sockets its sessions were seen on; Resume still works afterwards. Otherwise, when there is nothing to attach, the pane shows Resume when the session has ended, Start session when there is none, and Open terminal after a dropped connection. Sessions whose tmux pane disappears are marked ended within ten seconds. A tmux setting that closes the session by itself at once, such as `destroy-unattached on`, shows up as "exited as soon as it started".
 
 ## Session icons
 
 The session settings give a session an icon: pick one of thirty ready emoji (arrow keys move through the grid, Enter picks), type or paste any single emoji, upload a photo, or remove it. The icon appears before the session's name in its tab, the `+` list, the card heading, the Terminal pane title, the card's Sessions history and desktop notifications.
 
-Upload photo takes a PNG, JPEG, WebP or GIF image. The browser crops it to the centre square and shrinks it to 64×64 pixels before sending it, so the original never leaves your device. The board keeps it in `~/.tracker/session-icons`, named by the SHA-256 of its content, and a paired device that sees the session loads it like any other part of the board. Desktop notifications leave a photo icon out of their title, since a notification title holds only text. A new session that joins the card, after `/clear` or a fresh Start, takes the icon of the card's previous session unless it has one of its own. `trk session icon <emoji|none>` sets or removes the icon of the session it runs in.
+Upload photo takes a PNG, JPEG, WebP or GIF image. The browser crops it to the centre square and shrinks it to 64×64 pixels before sending it, so the original never leaves your device. The board keeps it in `~/.tabline/session-icons`, named by the SHA-256 of its content, and a paired device that sees the session loads it like any other part of the board. Desktop notifications leave a photo icon out of their title, since a notification title holds only text. A new session that joins the card, after `/clear` or a fresh Start, takes the icon of the card's previous session unless it has one of its own. `tabline session icon <emoji|none>` sets or removes the icon of the session it runs in.

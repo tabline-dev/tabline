@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "trk": "./src/main.ts"
+    "tabline": "./src/main.ts"
   },
   "dependencies": {
     "@tracker/core": "0.1.0",

@@ -21,7 +21,7 @@ const start = new Date('2027-01-10T12:00:00.000Z');
 const trialDays = 14;
 
 function stateFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-accounts-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-cloud-accounts-')));
   onTestFinished(() => {
     rmSync(folder, { recursive: true, force: true });
   });

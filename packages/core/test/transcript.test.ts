@@ -13,7 +13,7 @@ import {
 } from '../src/transcript.ts';
 
 function tempHome(): string {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'trk-transcript-')));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-transcript-')));
   onTestFinished(() => {
     rmSync(home, { recursive: true, force: true });
   });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readRemoteConfig, remoteConfigPath, writeRemoteConfig } from '@tracker/core';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { type RunningRelay, startRelay } from '../../relay/src/relay.ts';
-import { createSandbox, type RunOptions, type Sandbox, type TrkResult } from './sandbox.ts';
+import { createSandbox, type RunOptions, type Sandbox, type TablineResult } from './sandbox.ts';
 
 const secret = 'cli-enroll-secret-0123456789abcdefgh';
 
@@ -20,7 +20,11 @@ async function startTestRelay(sandbox: Sandbox): Promise<RunningRelay> {
   return relay;
 }
 
-function trk(sandbox: Sandbox, args: readonly string[], options?: RunOptions): Promise<TrkResult> {
+function tabline(
+  sandbox: Sandbox,
+  args: readonly string[],
+  options?: RunOptions,
+): Promise<TablineResult> {
   return sandbox.start(args, options).finished;
 }
 
@@ -37,11 +41,11 @@ function enrolledKey(sandbox: Sandbox): string | undefined {
   return boards?.['relay.test']?.publicKey;
 }
 
-describe('trk remote connect', () => {
+describe('tabline remote connect', () => {
   it('enrolls a new board key with the relay and keeps it in remote.json for the owner only', async () => {
     const sandbox = createSandbox();
     const relay = await startTestRelay(sandbox);
-    const result = await trk(sandbox, [
+    const result = await tabline(sandbox, [
       'remote',
       'connect',
       `${relay.url}/`,
@@ -60,7 +64,9 @@ describe('trk remote connect', () => {
   it('reads the secret from standard input when it is not a terminal', async () => {
     const sandbox = createSandbox();
     const relay = await startTestRelay(sandbox);
-    const result = await trk(sandbox, ['remote', 'connect', relay.url], { stdin: `${secret}\n` });
+    const result = await tabline(sandbox, ['remote', 'connect', relay.url], {
+      stdin: `${secret}\n`,
+    });
     expect(result.status).toBe(0);
     expect(result.stderr).toBe('Enrollment secret: \n');
     expect(enrolledKey(sandbox)).toBe(readRemoteConfig(sandbox.home)?.publicKey);
@@ -69,7 +75,7 @@ describe('trk remote connect', () => {
   it('keeps nothing when the relay refuses the secret', async () => {
     const sandbox = createSandbox();
     const relay = await startTestRelay(sandbox);
-    const result = await trk(sandbox, [
+    const result = await tabline(sandbox, [
       'remote',
       'connect',
       relay.url,
@@ -78,14 +84,14 @@ describe('trk remote connect', () => {
     ]);
     expect(result).toMatchObject({
       status: 1,
-      stderr: 'trk: The relay refused the enrollment secret\n',
+      stderr: 'tabline: The relay refused the enrollment secret\n',
     });
     expect(existsSync(remoteConfigPath(sandbox.home))).toBe(false);
   });
 
   it('says when the relay cannot be reached', async () => {
     const sandbox = createSandbox();
-    const result = await trk(sandbox, [
+    const result = await tabline(sandbox, [
       'remote',
       'connect',
       'http://127.0.0.1:9',
@@ -93,12 +99,12 @@ describe('trk remote connect', () => {
       secretFile(sandbox),
     ]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/^trk: Could not reach the relay at http:\/\/127\.0\.0\.1:9/);
+    expect(result.stderr).toMatch(/^tabline: Could not reach the relay at http:\/\/127\.0\.0\.1:9/);
   });
 
   it('wants https for a relay that is not on this machine', async () => {
     const sandbox = createSandbox();
-    const result = await trk(sandbox, [
+    const result = await tabline(sandbox, [
       'remote',
       'connect',
       'http://tracker.example',
@@ -106,23 +112,26 @@ describe('trk remote connect', () => {
       secretFile(sandbox),
     ]);
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/^trk: The relay URL must start with https:\/\//);
+    expect(result.stderr).toMatch(/^tabline: The relay URL must start with https:\/\//);
   });
 
   it('refuses an empty secret', async () => {
     const sandbox = createSandbox();
-    const result = await trk(sandbox, [
+    const result = await tabline(sandbox, [
       'remote',
       'connect',
       'https://tracker.example',
       '--secret-file',
       secretFile(sandbox, '\n'),
     ]);
-    expect(result).toMatchObject({ status: 1, stderr: 'trk: The enrollment secret is empty\n' });
+    expect(result).toMatchObject({
+      status: 1,
+      stderr: 'tabline: The enrollment secret is empty\n',
+    });
   });
 });
 
-describe('trk remote status and disconnect', () => {
+describe('tabline remote status and disconnect', () => {
   const config = {
     relayUrl: 'https://tracker.example',
     privateKey: 'private',
@@ -132,16 +141,16 @@ describe('trk remote status and disconnect', () => {
 
   it('says remote access is not set up', async () => {
     const sandbox = createSandbox();
-    expect(await trk(sandbox, ['remote', 'status'])).toMatchObject({
+    expect(await tabline(sandbox, ['remote', 'status'])).toMatchObject({
       status: 0,
-      stdout: 'Remote access is not set up. Run trk remote connect <relay-url>\n',
+      stdout: 'Remote access is not set up. Run tabline remote connect <relay-url>\n',
     });
   });
 
   it('shows the relay, the switch and whether a board is running', async () => {
     const sandbox = createSandbox();
     writeRemoteConfig(sandbox.home, { ...config, enabled: false });
-    expect((await trk(sandbox, ['remote', 'status'])).stdout).toBe(
+    expect((await tabline(sandbox, ['remote', 'status'])).stdout).toBe(
       [
         'Relay: https://tracker.example',
         'Remote access: off',
@@ -154,19 +163,19 @@ describe('trk remote status and disconnect', () => {
   it('forgets the relay', async () => {
     const sandbox = createSandbox();
     writeRemoteConfig(sandbox.home, config);
-    expect(await trk(sandbox, ['remote', 'disconnect'])).toMatchObject({
+    expect(await tabline(sandbox, ['remote', 'disconnect'])).toMatchObject({
       status: 0,
       stdout: 'Forgot the relay https://tracker.example; a running board closes its tunnel\n',
     });
     expect(existsSync(remoteConfigPath(sandbox.home))).toBe(false);
-    expect((await trk(sandbox, ['remote', 'disconnect'])).stdout).toBe(
+    expect((await tabline(sandbox, ['remote', 'disconnect'])).stdout).toBe(
       'Remote access was not set up\n',
     );
   });
 
   it('explains its usage', async () => {
-    const result = await trk(createSandbox(), ['remote', 'open']);
+    const result = await tabline(createSandbox(), ['remote', 'open']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('trk remote connect <relay-url> [--secret-file <path>]');
+    expect(result.stderr).toContain('tabline remote connect <relay-url> [--secret-file <path>]');
   });
 });

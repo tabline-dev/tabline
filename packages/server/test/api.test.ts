@@ -51,14 +51,15 @@ describe('projects', () => {
   });
 });
 
-describe('a database upgraded by a newer trk while the board runs', () => {
-  it('answers every API call with the message to restart or update trk', async () => {
+describe('a database upgraded by a newer tabline while the board runs', () => {
+  it('answers every API call with the message to restart or update tabline', async () => {
     const server = await startTestServer();
     server.seed.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
     expect(await server.api('GET', '/api/cards')).toEqual({
       status: 503,
       body: {
-        error: 'The Tabline database is newer than this trk; restart trk board / update trk',
+        error:
+          'The database is newer than this Tabline; restart tabline board or run tabline update',
         reason: 'database-newer',
       },
     });

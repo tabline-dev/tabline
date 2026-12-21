@@ -3,7 +3,7 @@ import { onTestFinished } from 'vitest';
 import { tempFolder } from './temp-folder.ts';
 
 export function openTemporaryDatabase() {
-  const db = openDatabase(databasePath(tempFolder('trk-reconcile-')));
+  const db = openDatabase(databasePath(tempFolder('tabline-reconcile-')));
   onTestFinished(() => {
     if (db.isOpen) db.close();
   });

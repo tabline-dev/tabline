@@ -101,14 +101,14 @@ export function isolatedEnv(): NodeJS.ProcessEnv {
     ALL_PROXY: undefined,
     no_proxy: undefined,
     NO_PROXY: undefined,
-    TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
-    TRK_CLAUDE: '/nonexistent/claude',
-    TRK_CLOUD_URL: 'http://127.0.0.1:9',
+    TABLINE_TMUX_SOCKET: `tabline-test-unused-${String(process.pid)}`,
+    TABLINE_CLAUDE: '/nonexistent/claude',
+    TABLINE_CLOUD_URL: 'http://127.0.0.1:9',
   };
 }
 
 export function tempHome(): string {
-  return tempFolder('trk-server-');
+  return tempFolder('tabline-server-');
 }
 
 export async function startTestServer(options: TestServerOptions = {}): Promise<TestServer> {
@@ -138,7 +138,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.downloadTicketLifetimeMs === undefined
       ? {}
       : { downloadTicketLifetimeMs: options.downloadTicketLifetimeMs }),
-    claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('trk-no-transcripts-'),
+    claudeProjectsFolder: options.claudeProjectsFolder ?? tempFolder('tabline-no-transcripts-'),
     desktopFiles: options.desktopFiles ?? noDesktop,
     latestRelease: options.latestRelease ?? null,
     ...(options.machineScanWaitMs === undefined

@@ -157,7 +157,7 @@ type Waited<T> =
   | { readonly kind: 'timeout' };
 
 export function randomBotUsername(): string {
-  return `trk_${randomBytes(4).toString('hex')}_bot`;
+  return `tabline_${randomBytes(4).toString('hex')}_bot`;
 }
 
 export function botNameOf(displayName: string): string {

@@ -61,7 +61,7 @@ async function packWorkspace(
   output: string,
 ): Promise<{ readonly sha256: string }> {
   const files = workspaceFiles(workspace);
-  const stage = mkdtempSync(join(tmpdir(), 'trk-relay-pack-'));
+  const stage = mkdtempSync(join(tmpdir(), 'tabline-relay-pack-'));
   try {
     chmodSync(stage, 0o755);
     for (const file of files) {

@@ -787,8 +787,9 @@ describe('Workbench', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('The server answered 500');
   });
 
-  it('says to restart or update trk when the board refuses a newer database', async () => {
-    const newer = 'The Tabline database is newer than this trk; restart trk board / update trk';
+  it('says to restart or update tabline when the board refuses a newer database', async () => {
+    const newer =
+      'The database is newer than this Tabline; restart tabline board or run tabline update';
     client.listCards.mockRejectedValue(new Error(newer));
     render(<Workbench />);
     expect((await screen.findByRole('alert')).textContent).toBe(newer);
@@ -910,7 +911,7 @@ describe('Workbench', () => {
     if (working === undefined || session === null || session === undefined) {
       throw new Error('no working card');
     }
-    const attachable = { ...session, tmuxTarget: 'trk-3', tmuxSocket: 'sock' };
+    const attachable = { ...session, tmuxTarget: 'tabline-3', tmuxSocket: 'sock' };
     client.listCards.mockResolvedValue([
       ...cards.slice(0, 2),
       { ...working, latestSession: attachable, currentSession: attachable },

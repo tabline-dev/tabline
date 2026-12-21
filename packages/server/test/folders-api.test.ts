@@ -38,7 +38,7 @@ function sessionIn(server: TestServer, id: string, folder: string, lastActivityA
 describe('GET /api/folders', () => {
   it('lists the sub-folders of a folder by name, ignoring case, leaving out hidden ones', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     for (const name of ['beta', '.git', 'Alpha']) folderIn(root, name);
     expect((await listing(server, root)).body).toMatchObject({
       folders: [{ name: 'Alpha' }, { name: 'beta' }],
@@ -47,7 +47,7 @@ describe('GET /api/folders', () => {
 
   it('lists hidden folders too when asked, marking them', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     for (const name of ['beta', 'Alpha', '.git', 'gamma']) folderIn(root, name);
     writeFileSync(join(root, 'notes.txt'), '');
     const response = await listing(server, root, true);
@@ -69,8 +69,8 @@ describe('GET /api/folders', () => {
 
   it('counts a link to a folder as a folder and leaves out a link to a file or to nothing', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-folders-');
-    const target = folderIn(tempFolder('trk-folders-target-'), 'target');
+    const root = tempFolder('tabline-folders-');
+    const target = folderIn(tempFolder('tabline-folders-target-'), 'target');
     writeFileSync(join(root, 'notes.txt'), '');
     symlinkSync(target, join(root, 'linked'));
     symlinkSync(join(root, 'notes.txt'), join(root, 'linked-file'));
@@ -82,7 +82,7 @@ describe('GET /api/folders', () => {
   });
 
   it('expands ~ and ~/ to the home folder of the board user', async () => {
-    const userHome = tempFolder('trk-folders-home-');
+    const userHome = tempFolder('tabline-folders-home-');
     folderIn(userHome, 'code/tracker');
     const server = await serverWithHome(userHome);
     expect((await listing(server, '~')).body).toMatchObject({
@@ -103,7 +103,7 @@ describe('GET /api/folders', () => {
 
   it('refuses a relative path, a missing path and a file, saying why', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     writeFileSync(join(root, 'notes.txt'), '');
     expect(await listing(server, 'code/tracker')).toEqual({
       status: 400,
@@ -124,7 +124,7 @@ describe('GET /api/folders', () => {
     'refuses a folder the board user cannot read, saying why',
     async () => {
       const server = await startTestServer();
-      const locked = folderIn(tempFolder('trk-folders-'), 'locked');
+      const locked = folderIn(tempFolder('tabline-folders-'), 'locked');
       chmodSync(locked, 0o000);
       try {
         expect(await listing(server, locked)).toEqual({
@@ -139,7 +139,7 @@ describe('GET /api/folders', () => {
 
   it('lists at most 1000 folders and says the list was cut', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     for (let index = 0; index < 1001; index += 1) {
       mkdirSync(join(root, `folder-${String(index).padStart(4, '0')}`));
     }
@@ -154,7 +154,7 @@ describe('GET /api/folders', () => {
 
   it('does not let hidden folders take places in the first 1000 unless they are shown', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     for (let index = 0; index < 1000; index += 1) {
       mkdirSync(join(root, `.hidden-${String(index).padStart(4, '0')}`));
     }
@@ -181,7 +181,7 @@ describe('GET /api/folders', () => {
 describe('GET /api/recent-folders', () => {
   it('lists the distinct folders of known sessions, most recently active first', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-recent-');
+    const root = tempFolder('tabline-recent-');
     const alpha = folderIn(root, 'alpha');
     const beta = folderIn(root, 'beta');
     const gamma = folderIn(root, 'gamma');
@@ -197,7 +197,7 @@ describe('GET /api/recent-folders', () => {
 
   it('answers at most 50 recent folders', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-recent-');
+    const root = tempFolder('tabline-recent-');
     for (let index = 0; index < 55; index += 1) {
       const folder = folderIn(root, `project-${String(index)}`);
       sessionIn(
@@ -214,7 +214,7 @@ describe('GET /api/recent-folders', () => {
 
   it('leaves out folders that are gone from disk', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-recent-');
+    const root = tempFolder('tabline-recent-');
     const kept = folderIn(root, 'kept');
     sessionIn(server, 'kept', kept, '2026-12-01T10:00:00.000Z');
     sessionIn(server, 'gone', join(root, 'gone'), '2026-12-02T10:00:00.000Z');
@@ -224,7 +224,7 @@ describe('GET /api/recent-folders', () => {
 
 describe('POST /api/folders', () => {
   it('creates a folder, with the ones above it, and lists it', async () => {
-    const home = tempFolder('trk-home-');
+    const home = tempFolder('tabline-home-');
     const server = await serverWithHome(home);
     const response = await server.api('POST', '/api/folders', { path: '~/code/app' });
     expect(response).toMatchObject({
@@ -235,14 +235,14 @@ describe('POST /api/folders', () => {
   });
 
   it('refuses a path that is already taken and one that is not absolute', async () => {
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     const server = await startTestServer();
     expect((await server.api('POST', '/api/folders', { path: root })).status).toBe(409);
     expect((await server.api('POST', '/api/folders', { path: 'app' })).status).toBe(400);
   });
 
   it('says so when a file is in the way', async () => {
-    const root = tempFolder('trk-folders-');
+    const root = tempFolder('tabline-folders-');
     writeFileSync(join(root, 'notes'), '');
     const server = await startTestServer();
     const response = await server.api('POST', '/api/folders', { path: join(root, 'notes', 'in') });

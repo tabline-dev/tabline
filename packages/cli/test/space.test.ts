@@ -4,7 +4,7 @@ import { databasePath, listCardSummaries, openDatabase } from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { createSandbox } from './sandbox.ts';
 
-describe('trk space', () => {
+describe('tabline space', () => {
   it('says there are no spaces before any is added', () => {
     expect(createSandbox().run(['space', 'list'])).toMatchObject({
       status: 0,
@@ -38,11 +38,11 @@ describe('trk space', () => {
     expect(sandbox.run(['space', 'add', 'Work'])).toMatchObject({ status: 1 });
     expect(sandbox.run(['space', 'add', 'Work', 'relative'])).toMatchObject({
       status: 1,
-      stderr: 'trk: relative is not an absolute path\n',
+      stderr: 'tabline: relative is not an absolute path\n',
     });
     expect(sandbox.run(['space', 'add', 'Work', join(notes, 'inner')])).toMatchObject({
       status: 1,
-      stderr: `trk: ${join(notes, 'inner')} cannot be created: ${notes} is not a folder\n`,
+      stderr: `tabline: ${join(notes, 'inner')} cannot be created: ${notes} is not a folder\n`,
     });
     expect(sandbox.run(['space', 'list']).stdout).toBe('No spaces\n');
   });
@@ -63,7 +63,7 @@ describe('trk space', () => {
     sandbox.run(['space', 'add', 'Work', sandbox.project]);
     expect(sandbox.run(['space', 'add', 'Work', sandbox.root])).toMatchObject({
       status: 1,
-      stderr: 'trk: A space named Work already exists\n',
+      stderr: 'tabline: A space named Work already exists\n',
     });
   });
 
@@ -87,7 +87,7 @@ describe('trk space', () => {
   it('refuses to remove a space that does not exist', () => {
     expect(createSandbox().run(['space', 'remove', 'Nope'])).toMatchObject({
       status: 1,
-      stderr: 'trk: There is no space named Nope\n',
+      stderr: 'tabline: There is no space named Nope\n',
     });
   });
 });

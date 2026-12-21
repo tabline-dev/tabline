@@ -38,7 +38,7 @@ import {
 import { tempDatabase } from './temp-database.ts';
 
 function tempFolder(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'trk-space-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-space-')));
   onTestFinished(() => {
     rmSync(root, { recursive: true, force: true });
   });

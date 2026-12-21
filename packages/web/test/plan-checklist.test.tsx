@@ -256,7 +256,7 @@ describe('PlanChecklist', () => {
     expect(tools?.previousElementSibling?.classList.contains('step-body')).toBe(true);
   });
 
-  it('shows the number trk card show gives each step right before its text', () => {
+  it('shows the number tabline card show gives each step right before its text', () => {
     render(
       <PlanChecklist items={[item(4, 'Patch'), item(7, 'Test', { done: true })]} {...noHandlers} />,
     );

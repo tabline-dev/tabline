@@ -103,7 +103,7 @@ const runningSession = {
   pausedAt: null,
   lastActivityAt: '2026-11-27T10:05:00.000Z',
   lastMessage: null,
-  tmuxTarget: 'trk-1',
+  tmuxTarget: 'tabline-1',
   tmuxSocket: 'sock',
   tmuxServerPid: 1,
   title: null,
@@ -448,7 +448,7 @@ describe('CardEditor', () => {
       mime: 'image/jpeg',
       size: 10,
       storedName: '1/ab-photo.jpg',
-      path: '/home/u/.tracker/attachments/1/ab-photo.jpg',
+      path: '/home/u/.tabline/attachments/1/ab-photo.jpg',
       createdAt: '2026-12-05T10:00:00.000Z',
       createdBy: 'user',
     };

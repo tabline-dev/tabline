@@ -13,7 +13,7 @@ const required = {
 };
 
 function folder(): string {
-  const path = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-options-')));
+  const path = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-cloud-options-')));
   onTestFinished(() => {
     rmSync(path, { recursive: true, force: true });
   });

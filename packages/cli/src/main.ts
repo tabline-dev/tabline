@@ -9,6 +9,6 @@ if (oldNode === null) {
   const { run } = await import('./run.ts');
   process.exitCode = await run(processIo());
 } else {
-  process.stderr.write(`trk: ${oldNode}\n`);
+  process.stderr.write(`tabline: ${oldNode}\n`);
   process.exitCode = 1;
 }

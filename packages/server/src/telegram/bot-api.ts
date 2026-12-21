@@ -49,7 +49,7 @@ export function withoutToken(text: string, token: string): string {
 export class BotApiRefused extends Error {}
 
 export function botApiOf(env: NodeJS.ProcessEnv, boardProxy: ProxySetting | null): BotApi {
-  const base = env['TRK_TELEGRAM_BOT_API_URL'] ?? defaultBotApiUrl;
+  const base = env['TABLINE_TELEGRAM_BOT_API_URL'] ?? defaultBotApiUrl;
   const proxy = telegramProxyOf(boardProxy, env, new URL(base).hostname);
   const post = posterThrough(proxy, boardProxy !== null);
   const call = async (token: string, method: string, form: FormData): Promise<unknown> => {

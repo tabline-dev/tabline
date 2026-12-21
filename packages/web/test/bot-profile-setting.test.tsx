@@ -147,14 +147,14 @@ describe('the bot profile in Settings', () => {
           state: 'waiting',
           bots: 3,
           waitSeconds: 120,
-          failures: [{ username: 'trk_00000001_bot', reason: 'BotFather refused: Sorry.' }],
+          failures: [{ username: 'tabline_00000001_bot', reason: 'BotFather refused: Sorry.' }],
         },
       ),
     );
     render(<BotProfileSetting />);
     const queue = await screen.findByText('Waiting 120 s: BotFather asked to slow down');
     expect(queue.getAttribute('data-tone')).toBe('pending');
-    expect(screen.getByText('@trk_00000001_bot: BotFather refused: Sorry.')).toBeDefined();
+    expect(screen.getByText('@tabline_00000001_bot: BotFather refused: Sorry.')).toBeDefined();
   });
 });
 

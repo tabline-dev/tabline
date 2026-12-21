@@ -110,7 +110,7 @@ describe('remote access settings of the board', () => {
     const board = await startTestServer();
     expect(await board.api('POST', '/api/remote', { enabled: true })).toMatchObject({
       status: 409,
-      body: { error: expect.stringMatching(/trk remote connect/) as unknown },
+      body: { error: expect.stringMatching(/tabline remote connect/) as unknown },
     });
   });
 

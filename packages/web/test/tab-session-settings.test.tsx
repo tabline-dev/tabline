@@ -26,7 +26,7 @@ const runningSession = {
   startedAt: '2026-11-27T10:00:00.000Z',
   lastActivityAt: '2026-11-27T10:05:00.000Z',
   lastMessage: null,
-  tmuxTarget: 'trk-1',
+  tmuxTarget: 'tabline-1',
   tmuxSocket: 'sock',
   tmuxServerPid: 1,
   title: null,

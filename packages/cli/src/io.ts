@@ -1,10 +1,8 @@
-import { basename } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { text } from 'node:stream/consumers';
 import { UsageError } from './errors.ts';
 
 export interface Io {
-  readonly programName: string;
   readonly argv: readonly string[];
   readonly env: NodeJS.ProcessEnv;
   readonly cwd: string;
@@ -19,7 +17,6 @@ export interface Io {
 
 export function processIo(): Io {
   return {
-    programName: process.platform === 'win32' ? 'tabline' : basename(process.argv[1] ?? ''),
     argv: process.argv.slice(2),
     env: process.env,
     cwd: process.cwd(),

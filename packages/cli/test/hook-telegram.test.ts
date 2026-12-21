@@ -33,7 +33,7 @@ function poolBot(sandbox: Sandbox): TelegramBot {
   return withDatabase(sandbox, (db) =>
     addTelegramBot(db, {
       telegramBotId: '7000000001',
-      username: 'trk_00000001_bot',
+      username: 'tabline_00000001_bot',
       token: 'token',
     }),
   );
@@ -46,7 +46,7 @@ function botOf(sandbox: Sandbox, sessionId: string): TelegramBot | null {
 function botEnv(sandbox: Sandbox): NodeJS.ProcessEnv {
   return {
     TELEGRAM_STATE_DIR: join(sandbox.home, 'telegram', 'bots', '7000000001'),
-    TRK_CLAUDE_ARGS: channelArgs,
+    TABLINE_CLAUDE_ARGS: channelArgs,
   };
 }
 
@@ -60,7 +60,7 @@ describe('Telegram bots in the session hooks', () => {
 
   it('remembers that a session was started without a bot, across /clear too', () => {
     const sandbox = createSandbox();
-    const env = { TRK_TELEGRAM_DECLINED: '1' };
+    const env = { TABLINE_TELEGRAM_DECLINED: '1' };
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
     sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env });
     sendHook(sandbox, 'session-start', 'session-start-startup', 's3');
@@ -108,7 +108,7 @@ describe('Telegram bots in the session hooks', () => {
 
   it('keeps the channel of a session that ends without a board bot', () => {
     const sandbox = createSandbox();
-    const env = { TRK_CLAUDE_ARGS: channelArgs };
+    const env = { TABLINE_CLAUDE_ARGS: channelArgs };
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
     sendHook(sandbox, 'session-end', 'session-end-prompt-input-exit', 's1', { env });
     expect(sessionIn(sandbox, 's1').claudeArgs).toEqual([
@@ -160,7 +160,7 @@ describe('Telegram bots in the session hooks', () => {
     const sandbox = createSandbox();
     poolBot(sandbox);
     const other = withDatabase(sandbox, (db) =>
-      addTelegramBot(db, { telegramBotId: '7000000002', username: 'trk_2_bot', token: 't' }),
+      addTelegramBot(db, { telegramBotId: '7000000002', username: 'tabline_2_bot', token: 't' }),
     );
     const env = botEnv(sandbox);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
@@ -184,13 +184,13 @@ describe('Telegram bots in the session hooks', () => {
   it('binds a reserved bot only for the launch it was reserved for', () => {
     const sandbox = createSandbox();
     const bot = poolBot(sandbox);
-    withDatabase(sandbox, (db) => reserveTelegramBot(db, bot.id, 'trk-0000000c'));
+    withDatabase(sandbox, (db) => reserveTelegramBot(db, bot.id, 'tabline-0000000c'));
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { ...botEnv(sandbox), TRK_LAUNCH_NAME: 'trk-0000000a' },
+      env: { ...botEnv(sandbox), TABLINE_LAUNCH_NAME: 'tabline-0000000a' },
     });
     expect(botOf(sandbox, 's1')).toBeNull();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's2', {
-      env: { ...botEnv(sandbox), TRK_LAUNCH_NAME: 'trk-0000000c' },
+      env: { ...botEnv(sandbox), TABLINE_LAUNCH_NAME: 'tabline-0000000c' },
     });
     expect(botOf(sandbox, 's2')?.id).toBe(bot.id);
   });
@@ -202,7 +202,7 @@ describe('Telegram bots in the session hooks', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env });
     withDatabase(sandbox, (db) =>
       recordLaunch(db, 's1', {
-        tmuxTarget: 'trk-0000000b',
+        tmuxTarget: 'tabline-0000000b',
         tmuxSocket: '/tmp/sock',
         tmuxServerPid: null,
         claudePid: 999_999_999,
@@ -225,7 +225,7 @@ describe('Telegram reply instructions in the session-start context', () => {
       setDefaultTelegramInstructions(db, 'Answer briefly.');
     });
     const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { ...botEnv(sandbox), TRK_CARD_ID: '1' },
+      env: { ...botEnv(sandbox), TABLINE_CARD_ID: '1' },
     });
     const context = contextOf(result.stdout);
     expect(context).toContain('Fix login');
@@ -307,7 +307,7 @@ describe('Telegram reply instructions in the session-start context', () => {
 });
 
 const filesLine =
-  'If the user sends /files in Telegram, run `trk share --list` and reply with that list; when they pick a file, run `trk share <path> "<title>"` to send it to them.';
+  'If the user sends /files in Telegram, run `tabline share --list` and reply with that list; when they pick a file, run `tabline share <path> "<title>"` to send it to them.';
 
 describe('session files in the session-start context', () => {
   it('tells a session with a board bot how to answer /files, before the reply instructions', () => {

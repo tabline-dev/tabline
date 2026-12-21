@@ -2,19 +2,19 @@
   "description": "Keeps Tabline cards and session state in sync with this Claude Code session",
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "trk hook session-start", "timeout": 10 }] }
+      { "hooks": [{ "type": "command", "command": "tabline hook session-start", "timeout": 10 }] }
     ],
     "PreToolUse": [
       {
         "matcher": "^(?!AskUserQuestion$).*",
-        "hooks": [{ "type": "command", "command": "trk hook pre-tool-use", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "tabline hook pre-tool-use", "timeout": 5 }]
       },
       {
         "matcher": "AskUserQuestion",
         "hooks": [
           {
             "type": "command",
-            "command": "trk hook pre-tool-use",
+            "command": "tabline hook pre-tool-use",
             "timeout": 43200,
             "statusMessage": "The question is on the Tabline board: answer it there, or choose Answer in the terminal"
           }
@@ -24,36 +24,42 @@
     "PostToolUse": [
       {
         "matcher": "*",
-        "hooks": [{ "type": "command", "command": "trk hook post-tool-use", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "tabline hook post-tool-use", "timeout": 5 }]
       }
     ],
     "PostToolUseFailure": [
       {
         "matcher": "*",
-        "hooks": [{ "type": "command", "command": "trk hook post-tool-use-failure", "timeout": 5 }]
+        "hooks": [
+          { "type": "command", "command": "tabline hook post-tool-use-failure", "timeout": 5 }
+        ]
       }
     ],
     "PermissionDenied": [
       {
         "matcher": "*",
-        "hooks": [{ "type": "command", "command": "trk hook permission-denied", "timeout": 5 }]
+        "hooks": [{ "type": "command", "command": "tabline hook permission-denied", "timeout": 5 }]
       }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "trk hook user-prompt-submit", "timeout": 10 }] }
+      {
+        "hooks": [
+          { "type": "command", "command": "tabline hook user-prompt-submit", "timeout": 10 }
+        ]
+      }
     ],
     "Notification": [
-      { "hooks": [{ "type": "command", "command": "trk hook notification", "timeout": 10 }] }
+      { "hooks": [{ "type": "command", "command": "tabline hook notification", "timeout": 10 }] }
     ],
-    "Stop": [{ "hooks": [{ "type": "command", "command": "trk hook stop", "timeout": 10 }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "tabline hook stop", "timeout": 10 }] }],
     "SubagentStop": [
-      { "hooks": [{ "type": "command", "command": "trk hook subagent-stop", "timeout": 5 }] }
+      { "hooks": [{ "type": "command", "command": "tabline hook subagent-stop", "timeout": 5 }] }
     ],
     "Interrupt": [
-      { "hooks": [{ "type": "command", "command": "trk hook interrupt", "timeout": 5 }] }
+      { "hooks": [{ "type": "command", "command": "tabline hook interrupt", "timeout": 5 }] }
     ],
     "SessionEnd": [
-      { "hooks": [{ "type": "command", "command": "trk hook session-end", "timeout": 10 }] }
+      { "hooks": [{ "type": "command", "command": "tabline hook session-end", "timeout": 10 }] }
     ]
   }
 }

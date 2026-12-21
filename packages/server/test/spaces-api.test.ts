@@ -38,7 +38,7 @@ function cardIn(server: TestServer, path: string, title: string): void {
 describe('spaces API', () => {
   it('creates a space from existing folders and lists it', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const work = folderIn(root, 'work');
     const space = await createdSpace(server, 'Work', [`${work}/`, root]);
     expect(space).toMatchObject({ name: 'Work', folders: [work, root] });
@@ -48,7 +48,7 @@ describe('spaces API', () => {
 
   it('refuses a space without folders, with a relative folder, a file or a folder below a file', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     writeFileSync(join(root, 'notes.txt'), '');
     const attempts = [
       { name: 'Work', folders: [] },
@@ -66,7 +66,7 @@ describe('spaces API', () => {
 
   it('refuses a second space with a name already taken', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     await createdSpace(server, 'Work', [root]);
     const response = await server.api('POST', '/api/spaces', { name: 'Work', folders: [root] });
     expect(response).toMatchObject({
@@ -77,7 +77,7 @@ describe('spaces API', () => {
 
   it('renames a space and replaces its folders', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const other = folderIn(root, 'other');
     const space = await createdSpace(server, 'Work', [root]);
     const response = await server.api('PATCH', `/api/spaces/${String(space.id)}`, {
@@ -92,7 +92,7 @@ describe('spaces API', () => {
 
   it('adds and removes a folder while another stored folder is gone from disk', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const gone = folderIn(root, 'gone');
     const kept = folderIn(root, 'kept');
     const added = folderIn(root, 'added');
@@ -116,7 +116,7 @@ describe('spaces API', () => {
 
   it('creates a missing folder when a space is created or edited', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const fresh = join(root, 'fresh', 'deeper');
     const space = await createdSpace(server, 'Work', [fresh]);
     expect(space.folders).toEqual([fresh]);
@@ -131,7 +131,7 @@ describe('spaces API', () => {
 
   it('refuses a missing folder below a file with the reason', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     writeFileSync(join(root, 'notes.txt'), '');
     const response = await server.api('POST', '/api/spaces', {
       name: 'Work',
@@ -147,7 +147,7 @@ describe('spaces API', () => {
 
   it('tells whether a typed folder exists or will be created without creating it', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const check = (path: string) =>
       server.api('GET', `/api/space-folder?path=${encodeURIComponent(path)}`);
     expect(await check(root)).toMatchObject({ status: 200, body: { path: root, exists: true } });
@@ -162,7 +162,7 @@ describe('spaces API', () => {
 
   it('stores a folder typed through a symlink by its real path', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const real = folderIn(root, 'real');
     symlinkSync(real, join(root, 'link'));
     const space = await createdSpace(server, 'Work', [join(root, 'link')]);
@@ -171,7 +171,7 @@ describe('spaces API', () => {
 
   it('refuses an edit that changes nothing or leaves no folder', async () => {
     const server = await startTestServer();
-    const space = await createdSpace(server, 'Work', [tempFolder('trk-space-')]);
+    const space = await createdSpace(server, 'Work', [tempFolder('tabline-space-')]);
     const path = `/api/spaces/${String(space.id)}`;
     expect((await server.api('PATCH', path, {})).status).toBe(400);
     expect((await server.api('PATCH', path, { folders: [] })).status).toBe(400);
@@ -179,7 +179,7 @@ describe('spaces API', () => {
 
   it('deletes a space and keeps the cards in its folders', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const space = await createdSpace(server, 'Work', [root]);
     cardIn(server, join(root, 'app'), 'Fix login');
     const path = `/api/spaces/${String(space.id)}`;
@@ -197,7 +197,7 @@ describe('spaces API', () => {
 describe('listing by space', () => {
   it('lists only the cards whose project folder is in the space', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const work = folderIn(root, 'work');
     const space = await createdSpace(server, 'Work', [work]);
     cardIn(server, join(work, 'app'), 'Inside');
@@ -211,7 +211,7 @@ describe('listing by space', () => {
 
   it('lists only the live sessions whose project folder is in the space', async () => {
     const server = await startTestServer();
-    const root = tempFolder('trk-space-');
+    const root = tempFolder('tabline-space-');
     const space = await createdSpace(server, 'Work', [folderIn(root, 'work')]);
     for (const [id, path] of [
       ['inside', join(root, 'work', 'app')],

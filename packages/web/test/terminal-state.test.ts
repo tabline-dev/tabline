@@ -20,17 +20,17 @@ describe('terminalReducer', () => {
   });
 
   it('keeps a launched terminal and the disabled controls until the new session shows up', () => {
-    const launched = run([{ type: 'attach', source: { target: 'trk-1' }, launched: true }]);
+    const launched = run([{ type: 'attach', source: { target: 'tabline-1' }, launched: true }]);
     expect(run([{ type: 'action-changed', action: { kind: 'start' } }], launched)).toEqual(
       launched,
     );
     const shown = run([{ type: 'action-changed', action: open('s9') }], launched);
     expect(shown.launching).toBe(false);
-    expect(shown.source).toEqual({ target: 'trk-1' });
+    expect(shown.source).toEqual({ target: 'tabline-1' });
   });
 
   it('enables the controls again when the launched terminal closes', () => {
-    const launched = run([{ type: 'attach', source: { target: 'trk-1' }, launched: true }]);
+    const launched = run([{ type: 'attach', source: { target: 'tabline-1' }, launched: true }]);
     expect(run([{ type: 'closed' }], launched).launching).toBe(false);
   });
 
@@ -54,9 +54,9 @@ describe('terminalReducer', () => {
     const state = run([
       { type: 'attach', source: { sessionId: 's1' }, launched: false },
       { type: 'action-changed', action: { kind: 'resume', sessionId: 's1' } },
-      { type: 'attach', source: { target: 'trk-2' }, launched: true },
+      { type: 'attach', source: { target: 'tabline-2' }, launched: true },
     ]);
-    expect(state.source).toEqual({ target: 'trk-2' });
+    expect(state.source).toEqual({ target: 'tabline-2' });
   });
 
   it('keeps the source while the same session stays current', () => {

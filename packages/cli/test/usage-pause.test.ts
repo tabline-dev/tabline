@@ -62,7 +62,7 @@ function outputOf(stdout: string): unknown {
   return stdout.trim() === '' ? null : JSON.parse(stdout);
 }
 
-describe('trk statusline', () => {
+describe('tabline statusline', () => {
   it('prints both usage windows', () => {
     const sandbox = createSandbox();
     const result = sandbox.run(['statusline'], { stdin: statusInput() });
@@ -116,7 +116,7 @@ describe('trk statusline', () => {
   });
 });
 
-describe('trk statusline --install', () => {
+describe('tabline statusline --install', () => {
   const mainPath = realpathSync(fileURLToPath(new URL('../src/main.ts', import.meta.url)));
   const ours = {
     type: 'command',
@@ -161,7 +161,7 @@ describe('trk statusline --install', () => {
     });
   });
 
-  it('writes a command that runs without trk on PATH', () => {
+  it('writes a command that runs without tabline on PATH', () => {
     const sandbox = createSandbox();
     install(sandbox);
     const result = spawnSync('/bin/sh', ['-c', ours.command], {
@@ -169,7 +169,7 @@ describe('trk statusline --install', () => {
         rate_limits: { five_hour: { used_percentage: 5, resets_at: inOneHour } },
       }),
       encoding: 'utf8',
-      env: { PATH: '/nonexistent', TRK_HOME: sandbox.home },
+      env: { PATH: '/nonexistent', TABLINE_HOME: sandbox.home },
     });
     expect(result.stdout).toBe('5h 5%\n');
   });
@@ -194,7 +194,7 @@ describe('trk statusline --install', () => {
     writeSettings(sandbox, { statusLine: theirs });
     const result = install(sandbox);
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/^trk: .*~\/bin\/my-line.*--replace/);
+    expect(result.stderr).toMatch(/^tabline: .*~\/bin\/my-line.*--replace/);
     expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: theirs });
   });
 
@@ -205,9 +205,9 @@ describe('trk statusline --install', () => {
     expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
   });
 
-  it('replaces the bare trk statusline command without being told to', () => {
+  it('replaces the bare tabline statusline command without being told to', () => {
     const sandbox = createSandbox();
-    writeSettings(sandbox, { statusLine: { type: 'command', command: 'trk statusline' } });
+    writeSettings(sandbox, { statusLine: { type: 'command', command: 'tabline statusline' } });
     expect(install(sandbox).status).toBe(0);
     expect(settingsOf(settingsPath(sandbox))).toEqual({ statusLine: ours });
   });
@@ -254,7 +254,7 @@ describe('trk statusline --install', () => {
 
 describe('pausing a session at the usage limit of its card', () => {
   const reason = `Usage is at 82% of the 5-hour limit (pause at 80%). Stop working now and wait; the board resumes you after the reset at ${resetClock}.`;
-  const promptReason = `Usage is at 82% of the 5-hour limit (pause at 80%). The board resumes the session after ${resetClock}. To go on now, raise the pause threshold on the board or run: trk session resume --force`;
+  const promptReason = `Usage is at 82% of the 5-hour limit (pause at 80%). The board resumes the session after ${resetClock}. To go on now, raise the pause threshold on the board or run: tabline session resume --force`;
 
   it('lets tool calls through while usage is below the threshold', () => {
     const sandbox = sessionOnCardWithThreshold(90);
@@ -382,7 +382,7 @@ describe('pausing a session at the usage limit of its card', () => {
   });
 });
 
-describe('trk session resume', () => {
+describe('tabline session resume', () => {
   function pausedAtUsage(): Sandbox {
     const sandbox = sessionOnCardWithThreshold(80);
     sandbox.run(['statusline'], { stdin: statusInput() });
@@ -402,7 +402,7 @@ describe('trk session resume', () => {
   it('lifts the pause of the session it runs in', () => {
     const sandbox = sessionOnCardWithThreshold(null);
     inDatabase(sandbox, (db) => pauseSession(db, 's1', 'manual', null));
-    const result = sandbox.run(['session', 'resume'], { env: { TRK_SESSION_ID: 's1' } });
+    const result = sandbox.run(['session', 'resume'], { env: { TABLINE_SESSION_ID: 's1' } });
     expect(result.status).toBe(0);
     expect(sessionIn(sandbox, 's1').state).toBe('idle');
   });
@@ -411,7 +411,7 @@ describe('trk session resume', () => {
     const sandbox = pausedAtUsage();
     const result = sandbox.run(['session', 'resume', '--card', '1']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/^trk: Usage is still at 82%.*--force/);
+    expect(result.stderr).toMatch(/^tabline: Usage is still at 82%.*--force/);
     expect(sessionIn(sandbox, 's1').state).toBe('paused');
   });
 

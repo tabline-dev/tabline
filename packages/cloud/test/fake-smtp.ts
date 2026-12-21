@@ -20,7 +20,7 @@ export function opensslIsInstalled(): boolean {
 }
 
 export function selfSignedCertificate(): TestCertificate {
-  const folder = mkdtempSync(join(tmpdir(), 'trk-cloud-cert-'));
+  const folder = mkdtempSync(join(tmpdir(), 'tabline-cloud-cert-'));
   try {
     execFileSync(
       'openssl',

@@ -86,7 +86,7 @@ describe('the avatar file', () => {
   });
 
   it('keeps one avatar readable only by its owner', () => {
-    const home = tempFolder('trk-avatar-');
+    const home = tempFolder('tabline-avatar-');
     writeAvatar(home, png, 'png');
     expect(readFileSync(avatarPath(home, 'png'))).toEqual(png);
     expect(statSync(avatarPath(home, 'png')).mode & 0o777).toBe(0o600);
@@ -100,13 +100,13 @@ describe('the avatar file', () => {
 
 describe('the desired profile of a bot', () => {
   it('names a bot only when it serves a session', () => {
-    const home = tempFolder('trk-avatar-');
+    const home = tempFolder('tabline-avatar-');
     expect(desiredPart(home, profile, 'name', null)).toBeNull();
     expect(desiredPart(home, profile, 'name', 'tracker')?.hash).toBe(hashOf('Claude: tracker'));
   });
 
   it('hashes each part from its value, and the avatar from its bytes', () => {
-    const home = tempFolder('trk-avatar-');
+    const home = tempFolder('tabline-avatar-');
     expect(desiredPart(home, profile, 'about', null)?.hash).toBe(hashOf('A session'));
     expect(desiredPart(home, profile, 'userpic', null)).toBeNull();
     writeAvatar(home, png, 'png');
@@ -116,7 +116,7 @@ describe('the desired profile of a bot', () => {
   });
 
   it('reads the avatar again only when its time or size changes', () => {
-    const home = tempFolder('trk-avatar-');
+    const home = tempFolder('tabline-avatar-');
     writeAvatar(home, png, 'png');
     const path = avatarPath(home, 'png');
     const stamp = new Date('2026-12-01T10:00:00Z');

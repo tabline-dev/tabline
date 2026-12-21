@@ -239,7 +239,7 @@ describe('TerminalView sizing', () => {
   });
 
   it('opens no socket while the host has no size', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     act(() => {
       resizeCallback();
     });
@@ -249,7 +249,7 @@ describe('TerminalView sizing', () => {
 
   it('connects once at the real size when the host first gets one', () => {
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -265,7 +265,7 @@ describe('TerminalView sizing', () => {
 
   it('sends a resize frame when a connected host changes size later', () => {
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -294,7 +294,7 @@ describe('TerminalView sizing', () => {
       get: () => 400,
     });
     try {
-      render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+      render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
       expect(fitCalls.count).toBe(1);
       expect(sizeOf(FakeSocket.instances[0])).toEqual({ cols: '132', rows: '43' });
     } finally {
@@ -322,13 +322,13 @@ describe('TerminalView keys', () => {
   };
 
   it('keeps a key the page already took as a shortcut away from the terminal', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'w', code: 'KeyW', altKey: true }, true)).toBe(false);
     expect(terminalTakes({ key: '2', code: 'Digit2', altKey: true }, true)).toBe(false);
   });
 
   it('passes every key the page did not take to the terminal', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'a', code: 'KeyA' })).toBe(true);
     expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: 'k', code: 'KeyK', ctrlKey: true })).toBe(true);
@@ -337,7 +337,7 @@ describe('TerminalView keys', () => {
   });
 
   it('keeps Ctrl+Z and Ctrl+Backslash from the session so its process is never suspended or killed', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'z', code: 'KeyZ', ctrlKey: true })).toBe(false);
     expect(terminalTakes({ key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true })).toBe(false);
     expect(terminalTakes({ key: '\\', code: 'Backslash', ctrlKey: true })).toBe(false);
@@ -346,20 +346,20 @@ describe('TerminalView keys', () => {
   });
 
   it('keeps Ctrl+4 away too, since the terminal sends it as Ctrl+Backslash', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: '4', code: 'Digit4', ctrlKey: true })).toBe(false);
     expect(terminalTakes({ key: '4', code: 'Digit4' })).toBe(true);
   });
 
   it('passes a backslash typed with AltGr, which browsers report as Ctrl+Alt', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     const altGraph = { ctrlKey: true, altKey: true, modifierAltGraph: true };
     expect(terminalTakes({ key: '\\', code: 'Minus', ...altGraph })).toBe(true);
     expect(terminalTakes({ key: '\\', code: 'IntlBackslash', ...altGraph })).toBe(true);
   });
 
   it('keeps Ctrl+Alt+Z and Ctrl+Alt+Backslash away when they are not AltGr', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'z', code: 'KeyZ', ctrlKey: true, altKey: true })).toBe(false);
     expect(terminalTakes({ key: '\\', code: 'Backslash', ctrlKey: true, altKey: true })).toBe(
       false,
@@ -367,12 +367,12 @@ describe('TerminalView keys', () => {
   });
 
   it('keeps a suspending key away on every keyboard layout by its physical key', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'я', code: 'KeyZ', ctrlKey: true })).toBe(false);
   });
 
   it('still passes Ctrl+C, Ctrl+D and a plain z to the session', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(terminalTakes({ key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: 'd', code: 'KeyD', ctrlKey: true })).toBe(true);
     expect(terminalTakes({ key: 'z', code: 'KeyZ' })).toBe(true);
@@ -382,7 +382,7 @@ describe('TerminalView keys', () => {
   it('says the key is disabled in the board terminal when it keeps one away', () => {
     vi.useFakeTimers();
     try {
-      render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+      render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
       const note = screen.getByRole('status');
       expect(note.textContent).toBe('');
       act(() => {
@@ -403,7 +403,7 @@ describe('TerminalView keys', () => {
   });
 
   it('says nothing when the key that comes back up is a kept-away one', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     const event = new KeyboardEvent('keyup', { key: 'z', code: 'KeyZ', ctrlKey: true });
     act(() => {
       expect(keyHandler.current?.(event)).toBe(false);
@@ -428,7 +428,7 @@ describe('TerminalView typing /exit', () => {
 
   function connectedTerminal() {
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -494,7 +494,7 @@ describe('TerminalView font', () => {
   });
 
   it('opens the terminal with the given colours, font and cursor', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={systemLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={systemLook} />);
     expect(createdOptions).toEqual([
       {
         theme: systemLook.theme,
@@ -508,17 +508,17 @@ describe('TerminalView font', () => {
 
   it('hands the terminal background to the page around the cells', () => {
     const { container, rerender } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={systemLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={systemLook} />,
     );
     const host = container.querySelector<HTMLElement>('section');
     expect(host?.style.getPropertyValue('--terminal-background')).toBe('#300a24');
-    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    rerender(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(host?.style.getPropertyValue('--terminal-background')).toBe('');
   });
 
   it('switches colours, font and cursor in place, refits and keeps the connection', () => {
     const { container, rerender } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -528,7 +528,7 @@ describe('TerminalView font', () => {
     });
     fitResult.cols = 100;
     fitResult.rows = 30;
-    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={systemLook} />);
+    rerender(<TerminalView source={{ target: 'tabline-1' }} appearance={systemLook} />);
     expect(createdOptions).toHaveLength(1);
     expect(createdOptions[0]).toEqual({
       theme: systemLook.theme,
@@ -545,7 +545,7 @@ describe('TerminalView font', () => {
 
   it('changes the font size in place, refits and tells the server the new size', () => {
     const { container, rerender } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(13)} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={withFontSize(13)} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -555,7 +555,7 @@ describe('TerminalView font', () => {
     });
     fitResult.cols = 110;
     fitResult.rows = 36;
-    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(15)} />);
+    rerender(<TerminalView source={{ target: 'tabline-1' }} appearance={withFontSize(15)} />);
     expect(createdOptions).toHaveLength(1);
     expect(createdOptions[0]?.fontSize).toBe(15);
     expect(FakeSocket.instances).toHaveLength(1);
@@ -566,9 +566,9 @@ describe('TerminalView font', () => {
 
   it('sends no resize while a hidden terminal changes its font size', () => {
     const { rerender } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(13)} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={withFontSize(13)} />,
     );
-    rerender(<TerminalView source={{ target: 'trk-1' }} appearance={withFontSize(15)} />);
+    rerender(<TerminalView source={{ target: 'tabline-1' }} appearance={withFontSize(15)} />);
     expect(createdOptions[0]?.fontSize).toBe(15);
     expect(fitCalls.count).toBe(0);
     expect(FakeSocket.instances).toHaveLength(0);
@@ -593,7 +593,7 @@ describe('TerminalView wheel', () => {
 
   const connectedTerminal = () => {
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -672,7 +672,7 @@ describe('TerminalView touch scrolling', () => {
 
   const connectedHost = (): HTMLElement => {
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -928,7 +928,7 @@ describe('TerminalView key row', () => {
     if (keysShown) localStorage.setItem('tracker.terminalKeys', 'shown');
     emulateTouchScreen(true);
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     if (host === null) throw new Error('no terminal host');
@@ -959,7 +959,7 @@ describe('TerminalView key row', () => {
   it('shows no key row and no toggle for it without a touch screen', () => {
     localStorage.setItem('tracker.terminalKeys', 'shown');
     emulateTouchScreen(false);
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     expect(screen.queryByRole('group', { name: 'Terminal keys' })).toBeNull();
     expect(screen.queryByRole('button', { name: /terminal keys$/ })).toBeNull();
   });
@@ -1128,7 +1128,7 @@ describe('TerminalView typing on a phone keyboard', () => {
   function connectedTerminal(touch: boolean) {
     emulateTouchScreen(touch);
     const { container } = render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />,
+      <TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />,
     );
     const host = container.querySelector('section');
     const textarea = container.querySelector('textarea');
@@ -1214,7 +1214,7 @@ describe('TerminalView references', () => {
     const exists = ({ number }: { number: number }) => number <= 3;
     render(
       <TerminalView
-        source={{ target: 'trk-1' }}
+        source={{ target: 'tabline-1' }}
         appearance={trackerLook}
         references={{ exists, follow }}
       />,
@@ -1254,7 +1254,11 @@ describe('TerminalView references', () => {
     terminalSize.cols = 80;
     terminalSize.rows = 24;
     render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+      <TerminalView
+        source={{ target: 'tabline-1' }}
+        appearance={trackerLook}
+        references={stepThree}
+      />,
     );
     bufferLines.set(1, 'Пункт 3 готов');
     bufferLines.set(3, '  steps 1–3 done, note 9');
@@ -1274,7 +1278,11 @@ describe('TerminalView references', () => {
     terminalSize.cols = 80;
     terminalSize.rows = 24;
     render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+      <TerminalView
+        source={{ target: 'tabline-1' }}
+        appearance={trackerLook}
+        references={stepThree}
+      />,
     );
     bufferLines.set(30, 'Finished step 2');
     renderedFrames();
@@ -1289,7 +1297,11 @@ describe('TerminalView references', () => {
 
   it('shows the number, text and state of the step under the pointer', () => {
     render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+      <TerminalView
+        source={{ target: 'tabline-1' }}
+        appearance={trackerLook}
+        references={stepThree}
+      />,
     );
     bufferLines.set(4, 'Finished step 3');
     const [link] = linksOnLine(5) as unknown as [
@@ -1317,7 +1329,11 @@ describe('TerminalView references', () => {
       return 1;
     });
     render(
-      <TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} references={stepThree} />,
+      <TerminalView
+        source={{ target: 'tabline-1' }}
+        appearance={trackerLook}
+        references={stepThree}
+      />,
     );
     bufferLines.set(4, 'Finished step 3');
     renderedFrames();
@@ -1343,7 +1359,7 @@ describe('TerminalView references', () => {
     const follow = vi.fn();
     render(
       <TerminalView
-        source={{ target: 'trk-1' }}
+        source={{ target: 'tabline-1' }}
         appearance={trackerLook}
         references={{ ...stepThree, follow }}
       />,
@@ -1377,7 +1393,7 @@ describe('TerminalView references', () => {
     const open = vi.fn();
     render(
       <TerminalView
-        source={{ target: 'trk-1' }}
+        source={{ target: 'tabline-1' }}
         appearance={trackerLook}
         files={{ find: (mention) => (mention === 'docs/plan.md' ? file : null), open }}
       />,
@@ -1407,7 +1423,7 @@ describe('TerminalView references', () => {
   });
 
   it('underlines nothing in a terminal that has no card', () => {
-    render(<TerminalView source={{ target: 'trk-1' }} appearance={trackerLook} />);
+    render(<TerminalView source={{ target: 'tabline-1' }} appearance={trackerLook} />);
     bufferLines.set(0, 'Finished step 3');
     expect(linksOnLine(1)).toBeUndefined();
   });
@@ -1415,7 +1431,7 @@ describe('TerminalView references', () => {
   it('stops offering links once the terminal is gone', () => {
     const { unmount } = render(
       <TerminalView
-        source={{ target: 'trk-1' }}
+        source={{ target: 'tabline-1' }}
         appearance={trackerLook}
         references={{ exists: () => true, follow: vi.fn() }}
       />,

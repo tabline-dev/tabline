@@ -11,7 +11,7 @@ export interface Context {
 }
 
 export function openContext(io: Io): Context {
-  const sessionId = io.env['TRK_SESSION_ID'];
+  const sessionId = io.env['TABLINE_SESSION_ID'];
   return {
     db: openDatabase(databasePath(trackerHome(io.env))),
     io,
@@ -26,7 +26,7 @@ export function authorOf(context: Context): string {
 export function requireSessionId(context: Context): string {
   if (context.sessionId === null) {
     throw new UsageError(
-      'This shell is not a tracked Claude Code session (TRK_SESSION_ID is not set). Pass a card id explicitly.',
+      'This shell is not a tracked Claude Code session (TABLINE_SESSION_ID is not set). Pass a card id explicitly.',
     );
   }
   return context.sessionId;

@@ -11,9 +11,9 @@ import type { Context } from '../context.ts';
 import { UsageError } from '../errors.ts';
 
 const usage = {
-  list: 'trk space list',
-  add: 'trk space add <name> <folder>...',
-  remove: 'trk space remove <name>',
+  list: 'tabline space list',
+  add: 'tabline space add <name> <folder>...',
+  remove: 'tabline space remove <name>',
 } as const;
 
 export const spaceUsage = Object.values(usage).join('\n');

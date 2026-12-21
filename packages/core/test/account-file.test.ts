@@ -18,7 +18,7 @@ import {
 import { AccountFileInvalid } from '../src/errors.ts';
 
 function tempHome(): string {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'trk-account-')));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-account-')));
   onTestFinished(() => {
     rmSync(home, { recursive: true, force: true });
   });
@@ -132,12 +132,12 @@ describe('isPro', () => {
     expect(isPro(now, home, {})).toBe(false);
   });
 
-  it('checks against the key in TRK_CLOUD_PUBLIC_KEY when it is set', () => {
+  it('checks against the key in TABLINE_CLOUD_PUBLIC_KEY when it is set', () => {
     const home = tempHome();
     const { privateKey, publicKey } = cloudKeys();
     writeAccountFile(home, signedInAccount(publicKey, entitlementOf(privateKey)));
-    expect(isPro(now, home, { TRK_CLOUD_PUBLIC_KEY: cloudKeys().publicKey })).toBe(false);
-    expect(isPro(now, home, { TRK_CLOUD_PUBLIC_KEY: publicKey })).toBe(true);
+    expect(isPro(now, home, { TABLINE_CLOUD_PUBLIC_KEY: cloudKeys().publicKey })).toBe(false);
+    expect(isPro(now, home, { TABLINE_CLOUD_PUBLIC_KEY: publicKey })).toBe(true);
   });
 
   it('is false for a free plan, without an account or with a broken file', () => {
@@ -150,12 +150,12 @@ describe('isPro', () => {
     expect(isPro(now, home, {})).toBe(false);
   });
 
-  it('is false when TRK_CLOUD_URL names another cloud than the one that signed the board in', () => {
+  it('is false when TABLINE_CLOUD_URL names another cloud than the one that signed the board in', () => {
     const home = tempHome();
     const { privateKey, publicKey } = cloudKeys();
     writeAccountFile(home, signedInAccount(publicKey, entitlementOf(privateKey)));
-    expect(isPro(now, home, { TRK_CLOUD_URL: 'https://other.example' })).toBe(false);
-    expect(isPro(now, home, { TRK_CLOUD_URL: 'https://cloud.example/' })).toBe(true);
+    expect(isPro(now, home, { TABLINE_CLOUD_URL: 'https://other.example' })).toBe(false);
+    expect(isPro(now, home, { TABLINE_CLOUD_URL: 'https://cloud.example/' })).toBe(true);
   });
 
   it('is false for a signed-out account that still holds an entitlement', () => {
@@ -177,11 +177,11 @@ describe('the cloud key', () => {
     expect(cloudPublicKeyOf({}, null)).toBe(key);
   });
 
-  it('is the stored key for another cloud, and TRK_CLOUD_PUBLIC_KEY wins over both', () => {
+  it('is the stored key for another cloud, and TABLINE_CLOUD_PUBLIC_KEY wins over both', () => {
     const stored = signedInAccount('stored key', null);
     expect(cloudPublicKeyOf({}, stored)).toBe('stored key');
-    expect(cloudPublicKeyOf({ TRK_CLOUD_PUBLIC_KEY: 'env key' }, stored)).toBe('env key');
-    expect(cloudPublicKeyOf({ TRK_CLOUD_PUBLIC_KEY: 'env key' }, null)).toBe('env key');
+    expect(cloudPublicKeyOf({ TABLINE_CLOUD_PUBLIC_KEY: 'env key' }, stored)).toBe('env key');
+    expect(cloudPublicKeyOf({ TABLINE_CLOUD_PUBLIC_KEY: 'env key' }, null)).toBe('env key');
   });
 });
 

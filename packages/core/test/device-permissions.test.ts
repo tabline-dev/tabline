@@ -54,7 +54,7 @@ function cardOf(db: DatabaseSync, createdByDevice?: number): number {
 }
 
 function tempRoot(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'trk-folders-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-folders-')));
   onTestFinished(() => {
     rmSync(root, { recursive: true, force: true });
   });

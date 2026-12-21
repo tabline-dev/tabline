@@ -28,7 +28,7 @@ function writeTranscript(
 
 describe('machine session scanner', () => {
   it('lists one session per transcript with its folder, title, first prompt and change time', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     const path = writeTranscript(root, '-work-app', `${firstId}.jsonl`, [
       prompt('/work/app', 'Fix the login form'),
       reply('Done'),
@@ -51,7 +51,7 @@ describe('machine session scanner', () => {
   });
 
   it('skips subagent transcripts, files not named by a session id and transcripts without a folder', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     writeTranscript(root, `-work-app/${firstId}/subagents`, 'agent-1.jsonl', [
       prompt('/work/app', 'Sub task'),
     ]);
@@ -63,7 +63,7 @@ describe('machine session scanner', () => {
   });
 
   it('reads the folder from the head and the title from the tail of a long transcript', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     const filler = Array.from({ length: 400 }, () => reply('x'.repeat(1000)));
     writeTranscript(root, '-work-app', `${firstId}.jsonl`, [
       prompt('/work/app', 'Start'),
@@ -76,7 +76,7 @@ describe('machine session scanner', () => {
   });
 
   it('reads a transcript again only when its size or change time differs', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     const records = (title: string) => [prompt('/work/app', 'Start'), aiTitle(title)];
     const path = writeTranscript(root, '-work-app', `${firstId}.jsonl`, records('Alpha'));
     const instant = new Date('2026-12-01T10:00:00Z');
@@ -91,7 +91,7 @@ describe('machine session scanner', () => {
   });
 
   it('answers with what it has read so far when the scan outlasts the wait', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     for (let index = 0; index < 300; index += 1) {
       const id = `${index.toString(16).padStart(8, '0')}-0a1b-4c3d-8a1b-2c3d0a1b2c3d`;
       writeTranscript(root, `-work-app-${String(index % 30)}`, `${id}.jsonl`, [
@@ -108,7 +108,7 @@ describe('machine session scanner', () => {
   });
 
   it('forgets a transcript that was deleted', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     writeTranscript(root, '-work-app', `${firstId}.jsonl`, [prompt('/work/app', 'Gone')]);
     const scanner = createMachineSessionScanner(root);
     expect((await scanner.scan(10_000)).transcripts).toHaveLength(1);
@@ -117,7 +117,7 @@ describe('machine session scanner', () => {
   });
 
   it('lists nothing when the projects folder does not exist', async () => {
-    const root = join(tempFolder('trk-machine-'), 'missing');
+    const root = join(tempFolder('tabline-machine-'), 'missing');
     expect(await createMachineSessionScanner(root).scan(10_000)).toEqual({
       complete: true,
       transcripts: [],
@@ -125,7 +125,7 @@ describe('machine session scanner', () => {
   });
 
   it('finds the folder of a session whose first record is longer than 64 KB', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     writeTranscript(root, '-work-app', `${firstId}.jsonl`, [
       JSON.stringify({ type: 'user', cwd: '/work/app', message: { content: 'x'.repeat(100_000) } }),
       aiTitle('Long start'),
@@ -135,7 +135,7 @@ describe('machine session scanner', () => {
   });
 
   it('gives up on a folder that is not named in the first megabyte', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     writeTranscript(root, '-work-app', `${firstId}.jsonl`, [
       reply('y'.repeat(1_100_000)),
       prompt('/work/app', 'Too late'),
@@ -144,8 +144,8 @@ describe('machine session scanner', () => {
   });
 
   it('neither lists nor finds a transcript that is a symbolic link', async () => {
-    const root = tempFolder('trk-machine-');
-    const outside = writeTranscript(tempFolder('trk-outside-'), 'any', 'secret.jsonl', [
+    const root = tempFolder('tabline-machine-');
+    const outside = writeTranscript(tempFolder('tabline-outside-'), 'any', 'secret.jsonl', [
       prompt('/work/secret', 'Private'),
     ]);
     mkdirSync(join(root, '-work-app'));
@@ -156,7 +156,7 @@ describe('machine session scanner', () => {
   });
 
   it('finds the transcript of one session by its id', async () => {
-    const root = tempFolder('trk-machine-');
+    const root = tempFolder('tabline-machine-');
     writeTranscript(root, '-work-web', `${secondId}.jsonl`, [prompt('/work/web', 'Found')]);
     const scanner = createMachineSessionScanner(root);
     expect(await scanner.find(secondId)).toMatchObject({ id: secondId, cwd: '/work/web' });

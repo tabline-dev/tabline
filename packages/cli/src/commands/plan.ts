@@ -38,19 +38,19 @@ import { adviceOnNumbering, stageNeedsList, stageSharedWith } from '../numbered-
 import { formatPlanItem, formatStepWithStatus, formatSubstep } from '../render-card.ts';
 
 const usage = {
-  check: 'trk plan check <n|n.m> [--list <name>] [--card <id>]',
-  uncheck: 'trk plan uncheck <n|n.m> [--list <name>] [--card <id>]',
-  start: 'trk plan start <n> [--also] [--list <name>] [--card <id>]',
-  queue: 'trk plan queue <n> [<n> ...] [--list <name>] [--card <id>]',
-  pause: 'trk plan pause <n> [--list <name>] [--card <id>]',
-  resume: 'trk plan resume <n> [--list <name>] [--card <id>]',
-  add: 'trk plan add "<text>" [--under <n>] [--list <name>] [--card <id>]',
-  edit: 'trk plan edit <n|n.m> "<text>" [--list <name>] [--card <id>]',
-  remove: 'trk plan remove <n|n.m> [--list <name>] [--card <id>]',
-  move: 'trk plan move <n|n.m> <to> [--list <name>] [--card <id>]',
-  lists: 'trk plan lists [--card <id>]',
-  addList: 'trk plan add-list "<name>" [--card <id>]',
-  workOn: 'trk plan work-on "<list name>" [--card <id>]',
+  check: 'tabline plan check <n|n.m> [--list <name>] [--card <id>]',
+  uncheck: 'tabline plan uncheck <n|n.m> [--list <name>] [--card <id>]',
+  start: 'tabline plan start <n> [--also] [--list <name>] [--card <id>]',
+  queue: 'tabline plan queue <n> [<n> ...] [--list <name>] [--card <id>]',
+  pause: 'tabline plan pause <n> [--list <name>] [--card <id>]',
+  resume: 'tabline plan resume <n> [--list <name>] [--card <id>]',
+  add: 'tabline plan add "<text>" [--under <n>] [--list <name>] [--card <id>]',
+  edit: 'tabline plan edit <n|n.m> "<text>" [--list <name>] [--card <id>]',
+  remove: 'tabline plan remove <n|n.m> [--list <name>] [--card <id>]',
+  move: 'tabline plan move <n|n.m> <to> [--list <name>] [--card <id>]',
+  lists: 'tabline plan lists [--card <id>]',
+  addList: 'tabline plan add-list "<name>" [--card <id>]',
+  workOn: 'tabline plan work-on "<list name>" [--card <id>]',
 } as const;
 
 export const planUsage = Object.values(usage).join('\n');
@@ -295,7 +295,7 @@ function moveItem(args: readonly string[], context: Context): number {
   if (substep !== null || to.substep !== null) {
     if (substep === null || to.substep === null || to.step !== from.step) {
       throw new UsageError(
-        `A sub-step moves only within its step: trk plan move 3.2 3.1\nUsage: ${usage.move}`,
+        `A sub-step moves only within its step: tabline plan move 3.2 3.1\nUsage: ${usage.move}`,
       );
     }
     const placed = moveSubstep(context.db, cardId, substep.id, to.substep, authorOf(context));

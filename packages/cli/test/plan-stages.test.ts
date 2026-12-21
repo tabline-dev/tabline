@@ -11,17 +11,17 @@ function sandboxWithPlan() {
     (...args: readonly string[]) =>
       sandbox.run(['plan', ...args, '--card', '1'], { env });
   const view = () => inDatabase(sandbox, (db) => getCardView(db, 1));
-  return { sandbox, byUser: planOf({}), bySession: planOf({ TRK_SESSION_ID: 's1' }), view };
+  return { sandbox, byUser: planOf({}), bySession: planOf({ TABLINE_SESSION_ID: 's1' }), view };
 }
 
 describe('stages of a plan', () => {
   it('suggests a list for a step that names its stage', () => {
     const { byUser } = sandboxWithPlan();
     for (const text of ['Этап 2, каркас веба', 'Stage 3: launch', 'Phase 4 - billing']) {
-      expect(byUser('add', text).stdout).toContain('trk plan add-list');
+      expect(byUser('add', text).stdout).toContain('tabline plan add-list');
     }
     for (const text of ['Этап 2 согласовать', 'Stage the changes', 'Sprint planning: agenda']) {
-      expect(byUser('add', text).stdout).not.toContain('trk plan add-list');
+      expect(byUser('add', text).stdout).not.toContain('tabline plan add-list');
     }
   });
 
@@ -30,7 +30,7 @@ describe('stages of a plan', () => {
     expect(bySession('add', 'Этап 2, каркас веба').status).toBe(0);
     const refused = bySession('add', 'этап 2.1: экран «Сегодня»');
     expect(refused.status).not.toBe(0);
-    expect(refused.stderr).toContain('trk plan add-list "этап 2: <name>"');
+    expect(refused.stderr).toContain('tabline plan add-list "этап 2: <name>"');
     expect(bySession('add', 'Этап 3, выпуск').status).toBe(0);
     expect(view().items.map((item) => item.text)).toEqual([
       'Write the spec',

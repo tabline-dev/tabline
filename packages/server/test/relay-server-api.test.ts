@@ -49,7 +49,7 @@ async function boardWithFakeSsh(
   options: TestServerOptions & { readonly agent?: boolean } = {},
 ): Promise<Board> {
   const ssh = fakeSsh();
-  const userHome = tempFolder('trk-user-home-');
+  const userHome = tempFolder('tabline-user-home-');
   const board = await startTestServer({
     ...options,
     env: ssh.env({
@@ -98,7 +98,7 @@ async function freshRelay(): Promise<RunningRelay> {
   const relay = await startRelay({
     host: '127.0.0.1',
     port: 0,
-    stateDir: tempFolder('trk-relay-state-'),
+    stateDir: tempFolder('tabline-relay-state-'),
     enrollSecret,
     publicHost: '127.0.0.1',
     version: relayBuildVersion(),
@@ -273,7 +273,7 @@ describe("confirming the server's host key", () => {
   it.skipIf(spawnSync('ssh-keygen', ['-?']).error !== undefined)(
     'computes the same fingerprint as ssh-keygen',
     () => {
-      const folder = tempFolder('trk-fingerprint-');
+      const folder = tempFolder('tabline-fingerprint-');
       const key = publicKeyBlob();
       writeFileSync(join(folder, 'key.pub'), `ssh-ed25519 ${key} test\n`);
       const listed = spawnSync(
@@ -555,7 +555,7 @@ describe('deploying the relay', () => {
     expect(sshCalls[0]?.stdin.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b]));
     const script = sshCalls[1]?.stdin.toString('utf8') ?? '';
     expect(script).toContain(`domain=${domain}`);
-    expect(script).not.toContain('trk remote connect');
+    expect(script).not.toContain('tabline remote connect');
     expect(readRemoteConfig(setup.board.home)).toMatchObject({
       relayUrl: relay.url,
       enabled: true,
@@ -753,7 +753,7 @@ describe('the relay already on the server', () => {
     const relay = await startRelay({
       host: '127.0.0.1',
       port: 0,
-      stateDir: tempFolder('trk-relay-state-'),
+      stateDir: tempFolder('tabline-relay-state-'),
       enrollSecret,
       publicHost: '127.0.0.1',
     });

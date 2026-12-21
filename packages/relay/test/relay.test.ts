@@ -19,7 +19,7 @@ const secret = 'enroll-secret-for-tests-0123456789abcdef';
 const publicHost = 'relay.test';
 
 function stateFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-relay-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-relay-')));
   onTestFinished(() => {
     rmSync(folder, { recursive: true, force: true });
   });

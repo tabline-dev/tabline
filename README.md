@@ -37,15 +37,15 @@ Sessions you start yourself with `claude` get a card too, once they have a plan.
 
 ## Your data
 
-Cards, plans and sessions stay on your computer, in `~/.tracker`. The board listens only on 127.0.0.1, needs no account and sends anonymous usage statistics only if you agree when it asks. Once a day it asks npm whether a newer version is out.
+Cards, plans and sessions stay on your computer, in `~/.tabline`. The board listens only on 127.0.0.1, needs no account and sends anonymous usage statistics only if you agree when it asks. Once a day it asks npm whether a newer version is out.
 
 ## Update
 
 ```sh
-trk update
+tabline update
 ```
 
-`trk` is the same program as `tabline`. Sessions use it to keep their cards current, and [you can too](https://docs.tabline.tech/reference/trk/).
+Sessions use the same command to keep their cards current, and [you can too](https://docs.tabline.tech/reference/tabline/).
 
 ## Documentation
 

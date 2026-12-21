@@ -15,7 +15,7 @@ const sessionProxyPath = `/api/sessions/${sessionId}/proxy`;
 const claudePid = 4242;
 
 async function boardWithSession(env?: NodeJS.ProcessEnv, options: TestServerOptions = {}) {
-  const folder = tempFolder('trk-proxy-api-');
+  const folder = tempFolder('tabline-proxy-api-');
   const server = await startTestServer(env === undefined ? options : { ...options, env });
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
@@ -192,7 +192,7 @@ function runningWith(environment: readonly string[]) {
 }
 
 function runningInBoardPane(tmux: Tmux, options: { readonly splitsArguments?: boolean } = {}) {
-  tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '60']);
+  tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d', '--', 'sleep', '60']);
   const panePid = Number(tmux.run(['list-panes', '-a', '-F', '#{pane_pid}']).trim());
   return testProcesses({
     fixed: new Map([[claudePid, { ...claudeEntry('--resume'), parentId: panePid }]]),
@@ -384,12 +384,12 @@ describe.skipIf(!opensslIsInstalled())('checking a proxy from the board', () => 
 
 describe.skipIf(!tmuxAvailable())('launching sessions through the proxy', () => {
   function claudeRecordingProxy() {
-    const seen = join(tempFolder('trk-seen-'), 'seen');
+    const seen = join(tempFolder('tabline-seen-'), 'seen');
     const claude = fakeClaude(
       `printf '%s\\n%s\\n%s\\n' "\${HTTPS_PROXY-unset}" "\${NO_PROXY-unset}" "$*" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
     );
     const { env, tmux } = privateTmux({
-      TRK_CLAUDE: claude,
+      TABLINE_CLAUDE: claude,
       HTTPS_PROXY: undefined,
       HTTP_PROXY: undefined,
       https_proxy: undefined,

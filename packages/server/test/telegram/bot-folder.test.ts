@@ -12,7 +12,7 @@ function modeOf(path: string): number {
 
 describe('writeBotFolder', () => {
   it('writes the token and an allowlist of the user into a private folder named by the bot id', () => {
-    const home = tempFolder('trk-bot-folder-');
+    const home = tempFolder('tabline-bot-folder-');
     const folder = writeBotFolder(home, { telegramBotId: '7000000001', token }, '777000123');
     expect(folder).toBe(join(home, 'telegram', 'bots', '7000000001'));
     expect(modeOf(folder)).toBe(0o700);
@@ -25,7 +25,7 @@ describe('writeBotFolder', () => {
   });
 
   it('rewrites both files and tightens their modes when the folder already exists', () => {
-    const home = tempFolder('trk-bot-folder-');
+    const home = tempFolder('tabline-bot-folder-');
     const folder = writeBotFolder(home, { telegramBotId: '7000000001', token }, '1');
     writeFileSync(join(folder, 'access.json'), '{}', { mode: 0o644 });
     writeBotFolder(home, { telegramBotId: '7000000001', token }, '2');
@@ -38,7 +38,7 @@ describe('writeBotFolder', () => {
 
 describe('allowedChatsOf', () => {
   it('reads the users the bot may talk to from its access list', () => {
-    const home = tempFolder('trk-bot-folder-');
+    const home = tempFolder('tabline-bot-folder-');
     const folder = writeBotFolder(home, { telegramBotId: '7000000001', token }, '777000123');
     expect(allowedChatsOf(home, '7000000001')).toEqual(['777000123']);
     writeFileSync(join(folder, 'access.json'), '{"allowFrom":["1","",2,"3"]}');
@@ -46,7 +46,7 @@ describe('allowedChatsOf', () => {
   });
 
   it('finds no one for a bot without a readable access list', () => {
-    const home = tempFolder('trk-bot-folder-');
+    const home = tempFolder('tabline-bot-folder-');
     expect(allowedChatsOf(home, '7000000001')).toEqual([]);
     const folder = writeBotFolder(home, { telegramBotId: '7000000001', token }, '1');
     writeFileSync(join(folder, 'access.json'), 'not json');

@@ -63,9 +63,9 @@ function ofList(listName: string | null): string {
 
 function progressRequest(steps: readonly PlanItem[], listName: string | null): string {
   const option = listOption(listName);
-  const request = `Run \`trk plan start <n>${option}\` when you begin a step and \`trk plan check <n>${option}\` when it is done.`;
+  const request = `Run \`tabline plan start <n>${option}\` when you begin a step and \`tabline plan check <n>${option}\` when it is done.`;
   return steps.some((step) => step.substeps.some((substep) => !substep.done))
-    ? `${request} Check each sub-step with \`trk plan check <n.m>${option}\` as soon as it is done, before its step.`
+    ? `${request} Check each sub-step with \`tabline plan check <n.m>${option}\` as soon as it is done, before its step.`
     : request;
 }
 
@@ -126,7 +126,7 @@ export function substepsMessage(
   return [
     ...request,
     withFiles(`Step ${stepNumber}, which they belong to: ${pastableText(step.text)}`, step),
-    `Do only what is listed here, not the rest of the step. Run \`trk plan start ${stepNumber}${option}\` when you begin and \`trk plan check ${checked}${option}\` as soon as a sub-step is done. Check step ${stepNumber} itself only when nothing of it is left.`,
+    `Do only what is listed here, not the rest of the step. Run \`tabline plan start ${stepNumber}${option}\` when you begin and \`tabline plan check ${checked}${option}\` as soon as a sub-step is done. Check step ${stepNumber} itself only when nothing of it is left.`,
   ].join('\n');
 }
 
@@ -215,7 +215,7 @@ export function stepFollowUpMessage(
 }
 
 export function planRefreshMessage(cardId: number): string {
-  return `Review our conversation so far against the plan of card #${String(cardId)} (\`trk card show\`). Update the plan with trk so it matches what we have agreed and done: add missing steps (\`trk plan add\`), reword steps whose scope changed (\`trk plan edit\`), check finished ones (\`trk plan check\`), remove steps that were dropped (\`trk plan remove\`), keep the order as the order of work (\`trk plan move\`). Do not start new work; reply with one short line saying what you changed.`;
+  return `Review our conversation so far against the plan of card #${String(cardId)} (\`tabline card show\`). Update the plan with tabline so it matches what we have agreed and done: add missing steps (\`tabline plan add\`), reword steps whose scope changed (\`tabline plan edit\`), check finished ones (\`tabline plan check\`), remove steps that were dropped (\`tabline plan remove\`), keep the order as the order of work (\`tabline plan move\`). Do not start new work; reply with one short line saying what you changed.`;
 }
 
 export function workingListChangedMessage(
@@ -227,5 +227,5 @@ export function workingListChangedMessage(
     previousList === null
       ? 'The previous working list was deleted with its steps, so stop any work on them.'
       : `Steps you were given without a list are in list ${spokenListName(previousList)}, so pass \`${listOption(previousList).trim()}\` for them.`;
-  return `The working list of card #${String(cardId)} is now ${spokenListName(workingList)}: \`trk card show\` and \`trk plan\` without \`--list\` now act on it. ${previous} Do not start new work because of this; reply with one short line.`;
+  return `The working list of card #${String(cardId)} is now ${spokenListName(workingList)}: \`tabline card show\` and \`tabline plan\` without \`--list\` now act on it. ${previous} Do not start new work because of this; reply with one short line.`;
 }

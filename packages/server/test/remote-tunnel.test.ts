@@ -73,7 +73,7 @@ async function startStandInBoard(): Promise<StandInBoard> {
           path: request.url,
           host: request.headers.host,
           origin: request.headers.origin ?? null,
-          mark: request.headers['x-trk-tunnel'] ?? null,
+          mark: request.headers['x-tabline-tunnel'] ?? null,
           body: Buffer.concat(chunks).toString('utf8'),
         }),
       );
@@ -183,7 +183,7 @@ async function tunnelThroughRelay(
   limits: Partial<RelayLimits> = {},
   extra: Partial<ConnectorOptions> = {},
 ) {
-  const stateDir = tempFolder('trk-relay-state-');
+  const stateDir = tempFolder('tabline-relay-state-');
   const relay = await startTestRelay(stateDir, 0, limits);
   const board = await startStandInBoard();
   const key = newBoardKey();
@@ -271,7 +271,7 @@ describe('remote access through the relay', () => {
   it('marks tunnelled requests with its own mark and drops a mark the browser sent', async () => {
     const { relay } = await tunnelThroughRelay();
     const response = await fetch(`${relay.url}/api/cards`, {
-      headers: { 'x-trk-tunnel': 'forged' },
+      headers: { 'x-tabline-tunnel': 'forged' },
     });
     expect(await response.json()).toMatchObject({ mark: tunnelMark });
   });
@@ -307,7 +307,7 @@ describe('remote access through the relay', () => {
     });
     const last = board.seen.at(-1);
     expect(last?.headers.cookie).toBe('a=1; b=2');
-    expect(last?.headers['x-trk-tunnel']).toBe(tunnelMark);
+    expect(last?.headers['x-tabline-tunnel']).toBe(tunnelMark);
   });
 
   it('answers 400 to a request target the board could not parse and keeps the tunnel', async () => {
@@ -449,7 +449,7 @@ describe('remote access through the relay', () => {
   });
 
   it('answers 502 while the board listener does not answer', async () => {
-    const relay = await startTestRelay(tempFolder('trk-relay-state-'));
+    const relay = await startTestRelay(tempFolder('tabline-relay-state-'));
     const board = await startStandInBoard();
     const key = newBoardKey();
     await enroll(relay, key.publicKey);
@@ -489,7 +489,7 @@ describe('remote access through the relay', () => {
   });
 
   it('keeps retrying and reports the refusal when its key does not match the enrolled one', async () => {
-    const relay = await startTestRelay(tempFolder('trk-relay-state-'));
+    const relay = await startTestRelay(tempFolder('tabline-relay-state-'));
     const board = await startStandInBoard();
     await enroll(relay, newBoardKey().publicKey);
     const connector = connect(relay.url, newBoardKey().privateKey, board.port);
@@ -506,7 +506,7 @@ describe('remote access through the relay', () => {
     const relay = await startRelay({
       host: '127.0.0.1',
       port: 0,
-      stateDir: tempFolder('trk-relay-state-'),
+      stateDir: tempFolder('tabline-relay-state-'),
       enrollSecret: secret,
       publicHost: 'tracker.example',
     });
@@ -519,7 +519,7 @@ describe('remote access through the relay', () => {
       expect(connector.state()).toEqual({
         tunnel: 'reconnecting',
         lastError:
-          'The relay serves tracker.example, but this board reaches it as 127.0.0.1; run trk remote connect https://tracker.example',
+          'The relay serves tracker.example, but this board reaches it as 127.0.0.1; run tabline remote connect https://tracker.example',
       });
     });
   });

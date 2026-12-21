@@ -97,7 +97,7 @@ const mutatingCommand =
   /^\s*(?:if\s+!?\s*)?(rm|mv|ln|install|chown|chmod|cp|mkdir|tar|userdel|useradd|openssl genpkey)\b/;
 
 function tempFolder(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'trk-cloud-deploy-'));
+  const folder = mkdtempSync(join(tmpdir(), 'tabline-cloud-deploy-'));
   onTestFinished(() => {
     rmSync(folder, { recursive: true, force: true });
   });

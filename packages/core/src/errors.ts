@@ -5,9 +5,9 @@ export class TrackerError extends Error {
   }
 }
 
-export class DatabaseNewerThanThisTrk extends TrackerError {
+export class DatabaseNewerThanThisTabline extends TrackerError {
   constructor() {
-    super('The Tabline database is newer than this trk; restart trk board / update trk');
+    super('The database is newer than this Tabline; restart tabline board or run tabline update');
   }
 }
 
@@ -238,7 +238,7 @@ export class SessionHasNoCard extends TrackerError {
 
   constructor(sessionId: string) {
     super(
-      `Session ${sessionId} has no card. Create one with \`trk card new\` or take one with \`trk card take <id>\``,
+      `Session ${sessionId} has no card. Create one with \`tabline card new\` or take one with \`tabline card take <id>\``,
     );
     this.sessionId = sessionId;
   }
@@ -403,14 +403,16 @@ export class RemoteConfigInvalid extends TrackerError {
   readonly path: string;
 
   constructor(path: string) {
-    super(`${path} is not valid remote access settings; run trk remote connect <relay-url> again`);
+    super(
+      `${path} is not valid remote access settings; run tabline remote connect <relay-url> again`,
+    );
     this.path = path;
   }
 }
 
 export class RemoteAccessNotSetUp extends TrackerError {
   constructor() {
-    super('Remote access is not set up; run trk remote connect <relay-url>');
+    super('Remote access is not set up; run tabline remote connect <relay-url>');
   }
 }
 

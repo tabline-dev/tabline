@@ -4,7 +4,7 @@ import { parseOrExplain } from '../args.ts';
 import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
 
-export const boardUsage = 'trk board [--port <n>] [--allow-origin <origin>]...';
+export const boardUsage = 'tabline board [--port <n>] [--allow-origin <origin>]...';
 
 export async function runBoardCommand(args: readonly string[], io: Io): Promise<number> {
   const { values } = parseOrExplain(
@@ -42,7 +42,7 @@ export async function serveBoard(board: BoardToServe, io: Io): Promise<number> {
   }).catch((error: unknown) => {
     if (isPortTaken(error)) {
       throw new UsageError(
-        `Port ${String(port)} is already in use. Is another trk board running? Pick another with --port <n>`,
+        `Port ${String(port)} is already in use. Is another tabline board running? Pick another with --port <n>`,
       );
     }
     throw error;

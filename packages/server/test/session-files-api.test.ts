@@ -46,7 +46,7 @@ function backdate(db: DatabaseSync, fileId: number, at: string): void {
 
 async function boardWithSession(): Promise<{ board: TestServer; folder: string }> {
   const board = await startTestServer();
-  const folder = tempFolder('trk-files-');
+  const folder = tempFolder('tabline-files-');
   seedSession(board.seed, sessionId, folder);
   return { board, folder };
 }
@@ -83,7 +83,7 @@ describe('listing the files of a session', () => {
 
   it('shows the whole folder of a file outside the session folder and marks an offered file', async () => {
     const { board } = await boardWithSession();
-    const elsewhere = tempFolder('trk-elsewhere-');
+    const elsewhere = tempFolder('tabline-elsewhere-');
     writeFileSync(join(elsewhere, 'data.csv'), 'a,b');
     offerSessionFile(board.seed, sessionId, join(elsewhere, 'data.csv'), 'Sales data');
     const { body } = await board.api('GET', `/api/sessions/${sessionId}/files`);
@@ -131,7 +131,7 @@ function cardWithSessions(db: DatabaseSync, folder: string, sessionIds: readonly
 describe('listing the files of a card', () => {
   it('lists the files of every session of the card, newest change first, with their session', async () => {
     const board = await startTestServer();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     const cardId = cardWithSessions(board.seed, folder, [sessionId, otherSessionId]);
     board.seed.prepare('UPDATE session SET title = ? WHERE id = ?').run('First go', sessionId);
     const oldest = written(board.seed, join(folder, 'a.txt'), 'a', sessionId);
@@ -159,7 +159,7 @@ describe('listing the files of a card', () => {
 
   it('answers an empty list for a card without sessions and not found for an unknown card', async () => {
     const board = await startTestServer();
-    const cardId = cardWithSessions(board.seed, tempFolder('trk-files-'), []);
+    const cardId = cardWithSessions(board.seed, tempFolder('tabline-files-'), []);
     expect((await board.api('GET', `/api/cards/${String(cardId)}/files`)).body).toEqual([]);
     expect((await board.api('GET', '/api/cards/999/files')).status).toBe(404);
   });
@@ -251,7 +251,7 @@ describe('session files and a paired device', () => {
 
   it('lists and downloads the files of a session it sees through the relay with its token', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'from the board');
     const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
@@ -269,7 +269,7 @@ describe('session files and a paired device', () => {
 
   it('answers not found for the files of a session it does not see', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     seedSession(paired.board.seed, otherSessionId, folder);
     const hidden = written(paired.board.seed, join(folder, 'hidden.txt'), 'hidden', otherSessionId);
@@ -287,7 +287,7 @@ describe('session files and a paired device', () => {
 
   it('lists only the files of the sessions of a card it sees', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     const cardId = cardWithSessions(paired.board.seed, folder, [sessionId, otherSessionId]);
     const seen = written(paired.board.seed, join(folder, 'seen.txt'), 'seen', sessionId);
     written(paired.board.seed, join(folder, 'hidden.txt'), 'hidden', otherSessionId);
@@ -302,7 +302,7 @@ describe('session files and a paired device', () => {
 
   it('downloads through the relay with a ticket it took with its token', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     const fileId = written(paired.board.seed, join(folder, 'big.bin'), 'large artefact');
     const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
@@ -320,7 +320,7 @@ describe('session files and a paired device', () => {
 
   it('gets no ticket for a file of a session it does not see', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     seedSession(paired.board.seed, otherSessionId, folder);
     const hidden = written(paired.board.seed, join(folder, 'hidden.txt'), 'hidden', otherSessionId);
@@ -334,7 +334,7 @@ describe('session files and a paired device', () => {
 
   it('refuses a device ticket once the device no longer sees the session or is unpaired', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     seedSession(paired.board.seed, otherSessionId, folder);
     const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'out');
@@ -362,7 +362,7 @@ describe('session files and a paired device', () => {
 
   it('refuses a device ticket taken with a token that a re-pair has since replaced', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'out');
     const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
@@ -383,7 +383,7 @@ describe('session files and a paired device', () => {
 
   it('keeps a device ticket and a board ticket each on its own side of the relay', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     const fileId = written(paired.board.seed, join(folder, 'out.txt'), 'out');
     const token = await pairDevice(paired, 'Phone', { permissions: ownOnly });
@@ -435,7 +435,7 @@ describe('downloading a session file with a ticket', () => {
 
   it('refuses a ticket after it expires', async () => {
     const board = await startTestServer({ downloadTicketLifetimeMs: 30 });
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(board.seed, sessionId, folder);
     const fileId = written(board.seed, join(folder, 'late.txt'), 'late');
     const url = await ticketUrl(board, fileId);
@@ -496,7 +496,7 @@ describe('opening a file on the board machine', () => {
         },
       },
     });
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(board.seed, sessionId, folder);
     const path = join(folder, 'report.html');
     const fileId = written(board.seed, path, '<h1>Report</h1>');
@@ -531,7 +531,7 @@ describe('opening a file on the board machine', () => {
 
   it('refuses a paired device, which is not at the board machine', async () => {
     const paired = await boardBehindRelay();
-    const folder = tempFolder('trk-files-');
+    const folder = tempFolder('tabline-files-');
     seedSession(paired.board.seed, sessionId, folder);
     const fileId = written(paired.board.seed, join(folder, 'report.html'), 'x');
     const token = await pairDevice(paired, 'Phone');

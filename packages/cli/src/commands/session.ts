@@ -12,8 +12,8 @@ import { type Context, requireSessionId } from '../context.ts';
 import { UsageError } from '../errors.ts';
 
 const usage = {
-  resume: 'trk session resume [--card <id>] [--force]',
-  icon: 'trk session icon <emoji|none>',
+  resume: 'tabline session resume [--card <id>] [--force]',
+  icon: 'tabline session icon <emoji|none>',
 } as const;
 
 export const sessionUsage = Object.values(usage).join('\n');

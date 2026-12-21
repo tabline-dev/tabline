@@ -12,7 +12,7 @@ import {
 } from '../src/remote-config.ts';
 
 function tempHome(): string {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'trk-remote-')));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-remote-')));
   onTestFinished(() => {
     rmSync(home, { recursive: true, force: true });
   });
@@ -28,7 +28,7 @@ const config: RemoteConfig = {
 
 describe('remote access settings', () => {
   it('keeps them in remote.json inside the tracker home', () => {
-    expect(remoteConfigPath('/tmp/trk')).toBe('/tmp/trk/remote.json');
+    expect(remoteConfigPath('/tmp/tabline')).toBe('/tmp/tabline/remote.json');
   });
 
   it('reads nothing before remote access is set up', () => {

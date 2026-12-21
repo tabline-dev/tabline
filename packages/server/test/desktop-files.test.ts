@@ -9,7 +9,7 @@ function fakeDesktop(
   programs: Readonly<Record<string, string>>,
   variables: NodeJS.ProcessEnv = {},
 ) {
-  const folder = tempFolder('trk-desktop-');
+  const folder = tempFolder('tabline-desktop-');
   const opened = join(folder, 'opened');
   for (const [name, script] of Object.entries(programs)) {
     writeFileSync(join(folder, name), `#!/bin/sh\n${script}\n`);
@@ -28,7 +28,7 @@ function fakeDesktop(
 }
 
 function savedFile(name: string, mode = 0o644): string {
-  const path = join(tempFolder('trk-desktop-file-'), name);
+  const path = join(tempFolder('tabline-desktop-file-'), name);
   writeFileSync(path, 'content');
   chmodSync(path, mode);
   return path;

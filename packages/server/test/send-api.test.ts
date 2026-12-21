@@ -35,7 +35,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     const response = await server.api('POST', sendPath, { itemIds: [] });
     expect(response).toEqual({ status: 200, body: { queued: false } });
     const expected = pasted(
-      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -45,7 +45,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     setStepStatus(server.seed, cardId, stepId('Patch'), 'paused', 'user');
     await server.api('POST', sendPath, { itemIds: [] });
     const expected = pasted(
-      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Reproduce\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Reproduce\n3. Ship\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -54,7 +54,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
     await server.api('POST', sendPath, { itemIds: [stepId('Patch')] });
     const expected = pasted(
-      `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -66,7 +66,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     setPlanItemDone(server.seed, cardId, 1, true, 'user');
     await server.api('POST', sendPath, { itemIds: [] });
     const expected = pasted(
-      `Work on the open steps of list Main of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`trk plan start <n> --list Main\` when you begin a step and \`trk plan check <n> --list Main\` when it is done.`,
+      `Work on the open steps of list Main of tracker card #${String(cardId)}, in order, and keep the card current:\n2. Patch\n3. Ship\nRun \`tabline plan start <n> --list Main\` when you begin a step and \`tabline plan check <n> --list Main\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -81,7 +81,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
       body: { queued: false },
     });
     const expected = pasted(
-      `Work on the open steps of list Bugs of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Crash\n2. Typo\nRun \`trk plan start <n> --list Bugs\` when you begin a step and \`trk plan check <n> --list Bugs\` when it is done.`,
+      `Work on the open steps of list Bugs of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Crash\n2. Typo\nRun \`tabline plan start <n> --list Bugs\` when you begin a step and \`tabline plan check <n> --list Bugs\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -100,7 +100,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     }
     await server.api('POST', sendPath, { itemIds: [stepId('Ship')] });
     const sent = pasted(
-      `Work on step 3 of list Main of tracker card #${String(cardId)} and keep the card current: Ship\nRun \`trk plan start <n> --list Main\` when you begin a step and \`trk plan check <n> --list Main\` when it is done.`,
+      `Work on step 3 of list Main of tracker card #${String(cardId)} and keep the card current: Ship\nRun \`tabline plan start <n> --list Main\` when you begin a step and \`tabline plan check <n> --list Main\` when it is done.`,
     );
     await waitFor(() => recorder.received() === sent);
     const switched = await server.api(
@@ -134,13 +134,13 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     );
   });
 
-  it('sends a step of another list naming the list for trk plan', async () => {
+  it('sends a step of another list naming the list for tabline plan', async () => {
     const { server, cardId, recorder, stepId, sendPath, pasted } = await boardWithSessionInTmux();
     const bugs = addPlanList(server.seed, cardId, 'Bugs');
     addPlanItem(server.seed, cardId, 'Crash', 'user', { listId: bugs.id });
     await server.api('POST', sendPath, { itemIds: [stepId('Crash')] });
     const expected = pasted(
-      `Work on step 1 of list Bugs of tracker card #${String(cardId)} and keep the card current: Crash\nRun \`trk plan start <n> --list Bugs\` when you begin a step and \`trk plan check <n> --list Bugs\` when it is done.`,
+      `Work on step 1 of list Bugs of tracker card #${String(cardId)} and keep the card current: Crash\nRun \`tabline plan start <n> --list Bugs\` when you begin a step and \`tabline plan check <n> --list Bugs\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -172,10 +172,10 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     await server.api('POST', sendPath, { itemIds: [] });
     const expected =
       pasted(
-        `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+        `Work on step 2 of tracker card #${String(cardId)} and keep the card current: Patch\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
       ) +
       pasted(
-        `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Reproduce\n3. Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+        `Work on the open steps of tracker card #${String(cardId)}, in order, and keep the card current:\n1. Reproduce\n3. Ship\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
       );
     await waitFor(() => recorder.received() === expected);
   });
@@ -251,7 +251,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     setSessionState(server.seed, laterSessionId, 'ended');
     expect((await server.api('POST', sendPath, { itemIds: [stepId('Ship')] })).status).toBe(200);
     const expected = pasted(
-      `Work on step 3 of tracker card #${String(cardId)} and keep the card current: Ship\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on step 3 of tracker card #${String(cardId)} and keep the card current: Ship\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected);
   });
@@ -270,7 +270,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     expect((patch.body as { card: { autoSend: boolean } }).card.autoSend).toBe(true);
     await server.api('POST', `/api/cards/${String(cardId)}/items`, { text: 'Deploy' });
     const expected = pasted(
-      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected, 5000);
   });
@@ -283,7 +283,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/send', () => {
     expect(recorder.received()).toBe('');
     setSessionState(server.seed, sessionId, 'done');
     const expected = pasted(
-      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`trk plan start <n>\` when you begin a step and \`trk plan check <n>\` when it is done.`,
+      `Work on step 4 of tracker card #${String(cardId)} and keep the card current: Deploy\nRun \`tabline plan start <n>\` when you begin a step and \`tabline plan check <n>\` when it is done.`,
     );
     await waitFor(() => recorder.received() === expected, 5000);
     expect(getCard(server.seed, cardId).autoSend).toBe(true);
@@ -376,7 +376,7 @@ describe.skipIf(!tmuxAvailable())('sending only into the pane of the session its
       claudeProcesses: testProcesses({ stubs: [recorder.program] }),
     });
     const card = createCard(server.seed, {
-      projectId: ensureProject(server.seed, tempFolder('trk-send-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-send-')).id,
       title: 'Fix login',
       createdBy: 'user',
       items: ['Reproduce'],
@@ -441,7 +441,7 @@ describe('POST /api/cards/:id/send without a session', () => {
   it('refuses when the card has no session', async () => {
     const server = await startTestServer();
     const card = createCard(server.seed, {
-      projectId: ensureProject(server.seed, tempFolder('trk-send-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-send-')).id,
       title: 'Fix login',
       createdBy: 'user',
       items: ['Reproduce'],
@@ -460,7 +460,7 @@ describe('PATCH /api/cards/:id autoSend', () => {
   it('refuses a value that is not true or false', async () => {
     const server = await startTestServer();
     const card = createCard(server.seed, {
-      projectId: ensureProject(server.seed, tempFolder('trk-send-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-send-')).id,
       title: 'Fix login',
       createdBy: 'user',
     });

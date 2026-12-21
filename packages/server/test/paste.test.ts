@@ -9,28 +9,30 @@ describe.skipIf(!tmuxAvailable())('pasteIntoPane', () => {
   async function sessionRunningRecorder() {
     const recorder = recordingProgram();
     const { tmux } = privateTmux();
-    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', recorder.program]);
+    tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d', '--', recorder.program]);
     await waitFor(recorder.ready);
     return { tmux, recorder };
   }
 
   it('pastes the text as one bracketed paste followed by Enter', async () => {
     const { tmux, recorder } = await sessionRunningRecorder();
-    await pasteIntoPane(tmux, 'trk-0a1b2c3d', 'Work on step 2; then stop');
+    await pasteIntoPane(tmux, 'tabline-0a1b2c3d', 'Work on step 2; then stop');
     await waitFor(() => recorder.received().endsWith('\r'));
     expect(recorder.received()).toBe(`${pasteStart}Work on step 2; then stop${pasteEnd}\r`);
   });
 
   it('keeps the lines of a message inside the one paste', async () => {
     const { tmux, recorder } = await sessionRunningRecorder();
-    await pasteIntoPane(tmux, 'trk-0a1b2c3d', 'Steps:\n1. Patch\n2. Ship');
+    await pasteIntoPane(tmux, 'tabline-0a1b2c3d', 'Steps:\n1. Patch\n2. Ship');
     await waitFor(() => recorder.received().endsWith(`${pasteEnd}\r`));
     expect(recorder.received()).toBe(`${pasteStart}Steps:\r1. Patch\r2. Ship${pasteEnd}\r`);
   });
 
   it('reaches a pane named by its pane id', async () => {
     const { tmux, recorder } = await sessionRunningRecorder();
-    const paneId = tmux.run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{pane_id}']).trim();
+    const paneId = tmux
+      .run(['display-message', '-p', '-t', '=tabline-0a1b2c3d:', '#{pane_id}'])
+      .trim();
     await pasteIntoPane(tmux, paneId, 'Hello');
     await waitFor(() => recorder.received().endsWith('\r'));
     expect(recorder.received()).toBe(`${pasteStart}Hello${pasteEnd}\r`);
@@ -38,21 +40,21 @@ describe.skipIf(!tmuxAvailable())('pasteIntoPane', () => {
 
   it('leaves no paste buffer behind', async () => {
     const { tmux } = await sessionRunningRecorder();
-    await pasteIntoPane(tmux, 'trk-0a1b2c3d', 'Hello');
+    await pasteIntoPane(tmux, 'tabline-0a1b2c3d', 'Hello');
     expect(tmux.run(['list-buffers']).trim()).toBe('');
   });
 
   it('leaves no paste buffer behind when the paste fails', async () => {
     const { tmux } = privateTmux();
     tmux.run(['new-session', '-d', '-s', 'work', '--', 'sleep', '30']);
-    await expect(pasteIntoPane(tmux, 'trk-0a1b2c3d', 'Hello')).rejects.toThrow();
+    await expect(pasteIntoPane(tmux, 'tabline-0a1b2c3d', 'Hello')).rejects.toThrow();
     expect(tmux.run(['list-buffers']).trim()).toBe('');
   });
 
   it('pastes into the exact session, not one whose name merely starts the same', async () => {
     const { tmux } = privateTmux();
-    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d0', '--', 'sleep', '30']);
-    await expect(pasteIntoPane(tmux, 'trk-0a1b2c3d', 'Hello')).rejects.toThrow();
+    tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d0', '--', 'sleep', '30']);
+    await expect(pasteIntoPane(tmux, 'tabline-0a1b2c3d', 'Hello')).rejects.toThrow();
   });
 });
 
@@ -68,7 +70,7 @@ describe('pasteIntoPane when Enter cannot be pressed', () => {
     const commands: string[] = [];
     const tmux: Tmux = {
       baseArgs: [],
-      socketPath: '/tmp/trk-test-none',
+      socketPath: '/tmp/tabline-test-none',
       run: () => '',
       runAsync: (args) => {
         commands.push(args[0] ?? '');

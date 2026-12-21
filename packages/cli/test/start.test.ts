@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -29,7 +29,13 @@ function machineWithScreen(sandbox: Sandbox) {
   chmodSync(join(bin, 'xdg-open'), 0o755);
   return {
     opened,
-    env: { PATH: bin, HOME: sandbox.root, TRK_HOME: sandbox.home, DISPLAY: ':1', OPENED: opened },
+    env: {
+      PATH: bin,
+      HOME: sandbox.root,
+      TABLINE_HOME: sandbox.home,
+      DISPLAY: ':1',
+      OPENED: opened,
+    },
   };
 }
 
@@ -50,7 +56,7 @@ function startTabline(port: number, env: NodeJS.ProcessEnv) {
   return { exited, output: () => output, stop: () => child.kill('SIGTERM') };
 }
 
-describe.runIf(process.platform === 'linux')('trk start', () => {
+describe.runIf(process.platform === 'linux')('tabline start', () => {
   it('opens the board in the browser by a link without the token, again when it already runs', async () => {
     const sandbox = createSandbox();
     const { env, opened } = machineWithScreen(sandbox);
@@ -104,26 +110,17 @@ describe.runIf(process.platform === 'linux')('trk start', () => {
 });
 
 describe('the program without arguments', () => {
-  async function firstOutputOf(name: string): Promise<string> {
+  it('starts setting up', async () => {
     const sandbox = createSandbox();
-    const link = join(sandbox.root, name);
-    symlinkSync(mainPath, link);
-    const child = spawn(process.execPath, [link], {
-      env: { PATH: '/nonexistent', HOME: sandbox.root, TRK_HOME: sandbox.home },
+    const child = spawn(process.execPath, [mainPath], {
+      env: { PATH: '/nonexistent', HOME: sandbox.root, TABLINE_HOME: sandbox.home },
     });
     onTestFinished(() => {
       child.kill('SIGKILL');
     });
-    return await new Promise((resolve) => {
+    const firstOutput = await new Promise((resolve) => {
       child.stdout.setEncoding('utf8').once('data', resolve);
     });
-  }
-
-  it('prints the help when called trk, which sessions do', async () => {
-    expect(await firstOutputOf('trk')).toContain('Usage:');
-  });
-
-  it('starts setting up when called tabline', async () => {
-    expect(await firstOutputOf('tabline')).toContain('Claude Code is missing');
+    expect(firstOutput).toContain('Claude Code is missing');
   });
 });

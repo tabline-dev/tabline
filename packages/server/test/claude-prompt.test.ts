@@ -127,39 +127,39 @@ describe.skipIf(!tmuxAvailable())('sendPastDraft', () => {
     const program = fakeClaude(
       `PROMPT='${state}' exec '${process.execPath}' -e "$(cat <<'SOURCE'\n${standInSource}\nSOURCE\n)"`,
     );
-    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', program]);
+    tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d', '--', program]);
     await waitFor(() => screenIn(tmux).includes('───'));
     return tmux;
   }
 
   function screenIn(tmux: Tmux): string {
-    return tmux.run(['capture-pane', '-p', '-t', '=trk-0a1b2c3d:']);
+    return tmux.run(['capture-pane', '-p', '-t', '=tabline-0a1b2c3d:']);
   }
 
   it('sends only the message and leaves the draft at the prompt', async () => {
     const tmux = await sessionWith({ draft: 'my draft' });
-    await sendPastDraft(tmux, 'trk-0a1b2c3d', 'Work on step 2');
+    await sendPastDraft(tmux, 'tabline-0a1b2c3d', 'Work on step 2');
     await waitFor(() => screenIn(tmux).includes('❯\u00a0my draft'));
     expect(screenIn(tmux)).toMatch(/^SENT Work on step 2$/m);
   });
 
   it('brings back a shell command, which Claude Code keeps stashed', async () => {
     const tmux = await sessionWith({ draft: '!ls -la' });
-    await sendPastDraft(tmux, 'trk-0a1b2c3d', 'Work on step 2');
+    await sendPastDraft(tmux, 'tabline-0a1b2c3d', 'Work on step 2');
     await waitFor(() => screenIn(tmux).includes('!\u00a0ls -la'));
     expect(screenIn(tmux)).toMatch(/^SENT Work on step 2$/m);
   });
 
   it('does not pull a stashed draft into the message when the prompt is empty', async () => {
     const tmux = await sessionWith({ stash: 'kept for later' });
-    await sendPastDraft(tmux, 'trk-0a1b2c3d', 'Work on step 2');
+    await sendPastDraft(tmux, 'tabline-0a1b2c3d', 'Work on step 2');
     await waitFor(() => screenIn(tmux).includes('SENT'));
     expect(screenIn(tmux)).toMatch(/^SENT Work on step 2$/m);
   });
 
   it('sends nothing when stashing the draft would lose an earlier stashed one', async () => {
     const tmux = await sessionWith({ draft: 'second', stash: 'first' });
-    await expect(sendPastDraft(tmux, 'trk-0a1b2c3d', 'Work on step 2')).rejects.toThrow(
+    await expect(sendPastDraft(tmux, 'tabline-0a1b2c3d', 'Work on step 2')).rejects.toThrow(
       'unsent text at its prompt',
     );
     expect(screenIn(tmux)).toContain('❯\u00a0second');
@@ -168,7 +168,7 @@ describe.skipIf(!tmuxAvailable())('sendPastDraft', () => {
 
   it('sends nothing when the stash key does not clear the prompt', async () => {
     const tmux = await sessionWith({ draft: 'my draft', ignoresStashKey: true });
-    await expect(sendPastDraft(tmux, 'trk-0a1b2c3d', 'Work on step 2')).rejects.toThrow(
+    await expect(sendPastDraft(tmux, 'tabline-0a1b2c3d', 'Work on step 2')).rejects.toThrow(
       'unsent text at its prompt',
     );
     expect(screenIn(tmux)).not.toContain('SENT');

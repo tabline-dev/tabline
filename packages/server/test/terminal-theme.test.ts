@@ -347,7 +347,7 @@ describe('createTerminalThemeCache', () => {
 
 describe('createSystemAccess', () => {
   it('gives up on a command that hangs for two seconds', async () => {
-    const bin = tempFolder('trk-theme-bin-');
+    const bin = tempFolder('tabline-theme-bin-');
     const hanging = join(bin, 'gsettings');
     writeFileSync(hanging, `#!/bin/sh\nexec ${sleepProgram} 30\n`);
     chmodSync(hanging, 0o755);
@@ -360,7 +360,7 @@ describe('createSystemAccess', () => {
   }, 10_000);
 
   it('reads a command output larger than a mebibyte', async () => {
-    const bin = tempFolder('trk-theme-bin-');
+    const bin = tempFolder('tabline-theme-bin-');
     const large = join(bin, 'gresource');
     writeFileSync(large, `#!/bin/sh\nhead -c 3000000 /dev/zero | tr '\\0' a\n`);
     chmodSync(large, 0o755);

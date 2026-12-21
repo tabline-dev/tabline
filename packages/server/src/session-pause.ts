@@ -161,7 +161,7 @@ function refuseWhileUsageStillHigh(db: DatabaseSync, sessionId: string): void {
   if (limit === null) return;
   throw new HttpError(
     409,
-    `Usage is still at ${String(Math.floor(limit.usedPercent))}%, at or above the pause threshold of ${String(limit.pauseAtPercent)}%; raise or turn off the threshold first, or run trk session resume --force`,
+    `Usage is still at ${String(Math.floor(limit.usedPercent))}%, at or above the pause threshold of ${String(limit.pauseAtPercent)}%; raise or turn off the threshold first, or run tabline session resume --force`,
     'usage-still-high',
   );
 }

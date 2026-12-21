@@ -21,7 +21,7 @@ import {
 import { tempDatabase } from './temp-database.ts';
 
 function tourFolder(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'trk-tour-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-tour-')));
   onTestFinished(() => {
     rmSync(root, { recursive: true, force: true });
   });

@@ -41,7 +41,7 @@ export interface TestCloud {
 export async function startTestCloud(
   overrides: Partial<CloudServerOptions> = {},
 ): Promise<TestCloud> {
-  const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-')));
+  const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-cloud-')));
   onTestFinished(() => {
     rmSync(stateDir, { recursive: true, force: true });
   });

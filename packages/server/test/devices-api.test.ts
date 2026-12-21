@@ -21,7 +21,7 @@ import { tempFolder } from './temp-folder.ts';
 import { fakeClaude, privateTmux } from './tmux-harness.ts';
 
 function builtBoard(): string {
-  const webRoot = tempFolder('trk-web-');
+  const webRoot = tempFolder('tabline-web-');
   mkdirSync(join(webRoot, 'assets'));
   writeFileSync(join(webRoot, 'index.html'), '<!doctype html><div id="root"></div>');
   writeFileSync(join(webRoot, 'assets', 'app.js'), 'export {};');
@@ -204,7 +204,7 @@ describe('what the tunnel serves without a device token', () => {
     expect((await fetch(`${relay.url}/api/cards`)).status).toBe(403);
     expect((await fetch(`${relay.url}/api/remote`)).status).toBe(403);
     expect(await refusalStatus(socketUrl(relay, '/events'))).toBe(403);
-    expect(await refusalStatus(socketUrl(relay, '/term?target=trk-00000000'))).toBe(403);
+    expect(await refusalStatus(socketUrl(relay, '/term?target=tabline-00000000'))).toBe(403);
   });
 
   it('keeps the board token useless through the tunnel', async () => {
@@ -270,8 +270,8 @@ describe('path tricks through the tunnel without a device token', () => {
     '/events/',
     '/%65vents',
     '/EVENTS',
-    '/term?target=trk-00000000',
-    '/%74erm?target=trk-00000000',
+    '/term?target=tabline-00000000',
+    '/%74erm?target=tabline-00000000',
     '/assets/app.js',
     '/pair',
     '/',
@@ -439,12 +439,12 @@ describe('revoking a device', () => {
   });
 
   it.skipIf(!tmuxAvailable())('closes its open terminal at once', async () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exec cat') });
     const paired = await boardBehindRelay({ env });
     const target = launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-terminal-'),
+        cwd: tempFolder('tabline-terminal-'),
         cardId: null,
         resume: null,
         claudeArgs: [],

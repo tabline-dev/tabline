@@ -564,7 +564,7 @@ describe('starting the board', () => {
 
   it('keeps uploads beside the database the board reads them from when tracker.db is a link', async () => {
     const home = tempHome();
-    const elsewhere = tempFolder('trk-real-db-');
+    const elsewhere = tempFolder('tabline-real-db-');
     openDatabase(join(elsewhere, 'tracker.db')).close();
     symlinkSync(join(elsewhere, 'tracker.db'), join(home, 'tracker.db'));
     const { board, cardId } = await boardWithCard(await startTestServer({ home }));
@@ -636,7 +636,7 @@ describe('starting the board', () => {
 });
 
 function symlinkTo(home: string): string {
-  const link = join(tempFolder('trk-home-link-'), 'home');
+  const link = join(tempFolder('tabline-home-link-'), 'home');
   symlinkSync(home, link);
   return link;
 }

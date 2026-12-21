@@ -64,7 +64,7 @@ export async function runSetup(
   const names = tasks.map((task) => task.name);
   const declined = new Set(readDeclined(io.env));
   if (question === 'unless-declined' && names.every((name) => declined.has(name))) {
-    if (!hasTmux) io.out('✗ tmux is missing, so the board has no terminals. Run: trk setup');
+    if (!hasTmux) io.out('✗ tmux is missing, so the board has no terminals. Run: tabline setup');
     return;
   }
   if (!io.interactive) {
@@ -76,7 +76,7 @@ export async function runSetup(
   for (const task of tasks) io.out(`  - ${task.plan}`);
   if (!isYes(await io.ask('Continue? [Y/n] '))) {
     writeDeclined(io.env, names);
-    io.out('Nothing was changed. Run trk setup when you want it.');
+    io.out('Nothing was changed. Run tabline setup when you want it.');
     return;
   }
   writeDeclined(io.env, []);
@@ -129,7 +129,7 @@ function statusLineTask(env: NodeJS.ProcessEnv): SetupTask {
     name: 'status-line',
     plan: `add its status line to ${statusLineSettingsPath(env)}, so the board sees your usage`,
     done: 'Status line added',
-    byHand: 'trk statusline --install',
+    byHand: 'tabline statusline --install',
     run: () => {
       try {
         writeTrackerStatusLine(env);

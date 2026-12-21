@@ -18,9 +18,9 @@ import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
 import { shellQuote } from '../shell-quote.ts';
 
-export const statusLineUsage = 'trk statusline [--install [--replace]]';
+export const statusLineUsage = 'tabline statusline [--install [--replace]]';
 
-const bareCommand = 'trk statusline';
+const bareCommand = 'tabline statusline';
 const earlierTrackerCommand = /main\.[jt]s'? statusline$/;
 
 type Settings = Record<string, unknown>;
@@ -101,8 +101,8 @@ export function installStatusLine(args: readonly string[], io: Io): number {
   const addition = JSON.stringify({ statusLine: wanted }, null, 2);
   io.out(
     `Writing to ${path}:\n${addition}\n` +
-      'The command names node and trk by absolute paths, so it works where trk is not on PATH. ' +
-      'Run trk statusline --install again after moving or upgrading Node.',
+      'The command names node and tabline by absolute paths, so it works where tabline is not on PATH. ' +
+      'Run tabline statusline --install again after moving or upgrading Node.',
   );
   writeSettings(path, { ...settings, statusLine: wanted });
   return 0;

@@ -14,7 +14,7 @@ import { waitFor } from './tmux-harness.ts';
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
 function hangingTmux(): { env: NodeJS.ProcessEnv; invocations: () => number } {
-  const folder = tempFolder('trk-hanging-tmux-');
+  const folder = tempFolder('tabline-hanging-tmux-');
   const log = join(folder, 'invocations');
   const pids = join(folder, 'pids');
   const script = join(folder, 'tmux');
@@ -53,7 +53,7 @@ function refusedWith(url: string): Promise<number> {
 describe('a tmux that never answers', () => {
   it('does not stop the board from answering while a session is being launched', async () => {
     const { env } = hangingTmux();
-    const folder = tempFolder('trk-hang-');
+    const folder = tempFolder('tabline-hang-');
     const server = await startTestServer({ env });
     const project = await server.api('POST', '/api/projects', { path: folder });
     const projectId = (project.body as { id: number }).id;
@@ -80,7 +80,7 @@ describe('a tmux that never answers', () => {
     recordSession(server.seed, {
       id: sessionId,
       projectId: project.id,
-      tmuxTarget: 'trk-0a1b2c3d',
+      tmuxTarget: 'tabline-0a1b2c3d',
       tmuxSocket: join(tmpdir(), 'no-such-socket'),
       tmuxServerPid: null,
       cardIdHint: null,

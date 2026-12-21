@@ -7,7 +7,7 @@ import { onTestFinished } from 'vitest';
 
 const mainPath = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 
-export interface TrkResult {
+export interface TablineResult {
   readonly status: number | null;
   readonly stdout: string;
   readonly stderr: string;
@@ -19,8 +19,8 @@ export interface RunOptions {
   readonly cwd?: string;
 }
 
-export interface RunningTrk {
-  readonly finished: Promise<TrkResult>;
+export interface RunningTabline {
+  readonly finished: Promise<TablineResult>;
   readonly send: (signal: NodeJS.Signals) => void;
 }
 
@@ -28,8 +28,8 @@ export interface Sandbox {
   readonly root: string;
   readonly home: string;
   readonly project: string;
-  readonly run: (args: readonly string[], options?: RunOptions) => TrkResult;
-  readonly start: (args: readonly string[], options?: RunOptions) => RunningTrk;
+  readonly run: (args: readonly string[], options?: RunOptions) => TablineResult;
+  readonly start: (args: readonly string[], options?: RunOptions) => RunningTabline;
 }
 
 export function createGitRepo(path: string): string {
@@ -39,7 +39,7 @@ export function createGitRepo(path: string): string {
 }
 
 export function createSandbox(): Sandbox {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cli-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-cli-')));
   onTestFinished(() => {
     rmSync(root, { recursive: true, force: true });
   });
@@ -54,19 +54,19 @@ export function createSandbox(): Sandbox {
         cwd: options.cwd ?? project,
         input: options.stdin ?? '',
         encoding: 'utf8',
-        env: { PATH: process.env['PATH'], TRK_HOME: home, ...options.env },
+        env: { PATH: process.env['PATH'], TABLINE_HOME: home, ...options.env },
       });
       return { status: result.status, stdout: result.stdout, stderr: result.stderr };
     },
     start: (args, options = {}) => {
       const child = spawn(process.execPath, [mainPath, ...args], {
         cwd: options.cwd ?? project,
-        env: { PATH: process.env['PATH'], TRK_HOME: home, ...options.env },
+        env: { PATH: process.env['PATH'], TABLINE_HOME: home, ...options.env },
       });
       onTestFinished(() => {
         child.kill('SIGKILL');
       });
-      const finished = new Promise<TrkResult>((resolve, reject) => {
+      const finished = new Promise<TablineResult>((resolve, reject) => {
         let stdout = '';
         let stderr = '';
         child.stdout.setEncoding('utf8').on('data', (chunk: string) => {

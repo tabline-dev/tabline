@@ -12,7 +12,7 @@ const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 const otherSessionId = '1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
 async function withProjectCard(env?: NodeJS.ProcessEnv, options: TestServerOptions = {}) {
-  const folder = tempFolder('trk-sessions-api-');
+  const folder = tempFolder('tabline-sessions-api-');
   const server = await startTestServer(env === undefined ? options : { ...options, env });
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
@@ -240,9 +240,9 @@ describe('POST /api/sessions/:id/move without tmux', () => {
 
 describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () => {
   async function movable(processes: FakeProcesses, options: TestServerOptions = {}) {
-    const seen = join(tempFolder('trk-seen-'), 'seen');
-    const claude = fakeClaude(`echo "$TRK_CARD_ID $*" > "${seen}"; sleep 30`);
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const seen = join(tempFolder('tabline-seen-'), 'seen');
+    const claude = fakeClaude(`echo "$TABLINE_CARD_ID $*" > "${seen}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
     const setup = await withProjectCard(env, { ...options, claudeProcesses: processes });
     return { ...setup, tmux, seen };
   }
@@ -263,9 +263,9 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () =>
   });
 
   it('moves a session into tmux in the folder it started in', async () => {
-    const seen = join(tempFolder('trk-seen-'), 'seen');
+    const seen = join(tempFolder('tabline-seen-'), 'seen');
     const claude = fakeClaude(`echo "$PWD $*" > "${seen}"; sleep 30`);
-    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const { env } = privateTmux({ TABLINE_CLAUDE: claude });
     const setup = await withProjectCard(env, { claudeProcesses: fakeProcesses(null) });
     const subfolder = join(setup.folder, 'packages', 'web');
     mkdirSync(subfolder, { recursive: true });
@@ -423,26 +423,26 @@ describe('POST /api/sessions/:id/card', () => {
 
 describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () => {
   it('starts a session in the project folder with the card in its environment', async () => {
-    const seen = join(tempFolder('trk-seen-'), 'seen');
-    const claude = fakeClaude(`echo "$TRK_CARD_ID $PWD $*" > "${seen}"; sleep 30`);
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const seen = join(tempFolder('tabline-seen-'), 'seen');
+    const claude = fakeClaude(`echo "$TABLINE_CARD_ID $PWD $*" > "${seen}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
     const { server, folder, cardId } = await withProjectCard(env);
     const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {});
     expect(response.status).toBe(201);
     const target = (response.body as { target: string }).target;
-    expect(target).toMatch(/^trk-[0-9a-f]{8}$/);
+    expect(target).toMatch(/^tabline-[0-9a-f]{8}$/);
     expect(liveTargets(tmux)?.targets.has(target)).toBe(true);
     await waitFor(() => existsSync(seen));
     expect(readFileSync(seen, 'utf8').trim()).toBe(`${String(cardId)} ${folder}`);
   });
 
   it('passes each Claude argument verbatim to claude and runs nothing a shell would', async () => {
-    const seenFolder = tempFolder('trk-seen-');
+    const seenFolder = tempFolder('tabline-seen-');
     const seen = join(seenFolder, 'seen');
     const claude = fakeClaude(
-      `printf '%s\\n' "$TRK_CLAUDE_ARGS" "$@" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
+      `printf '%s\\n' "$TABLINE_CLAUDE_ARGS" "$@" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
     );
-    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const { env } = privateTmux({ TABLINE_CLAUDE: claude });
     const { server, cardId, folder } = await withProjectCard(env);
     const pwned = join(folder, 'pwned');
     const awkward = `it's "two words" $(touch ${pwned}) \`touch ${pwned}\`; touch ${pwned} #{session_name} ~ *;`;
@@ -459,9 +459,9 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
   });
 
   it('resumes a session of the card', async () => {
-    const seen = join(tempFolder('trk-seen-'), 'seen');
+    const seen = join(tempFolder('tabline-seen-'), 'seen');
     const claude = fakeClaude(`echo "$*" > "${seen}"; sleep 30`);
-    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const { env } = privateTmux({ TABLINE_CLAUDE: claude });
     const setup = await withProjectCard(env);
     sessionOf(setup, sessionId, setup.cardId);
     sessionOf(setup, otherSessionId, null);
@@ -475,7 +475,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
 
   it('starts a new run of the session it resumes, so steps sent before read as not taken', async () => {
     const claude = fakeClaude('sleep 30');
-    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const { env } = privateTmux({ TABLINE_CLAUDE: claude });
     const setup = await withProjectCard(env);
     sessionOf(setup, sessionId, setup.cardId);
     const earlier = '2026-01-01T00:00:00.000Z';
@@ -490,7 +490,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
   });
 
   it('refuses to start a session in a project folder that no longer exists', async () => {
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const setup = await withProjectCard(env);
     rmSync(setup.folder, { recursive: true });
     const response = await setup.server.api(
@@ -505,7 +505,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
   });
 
   it('answers 409 for a project folder whose name tmux cannot pass', async () => {
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const setup = await withProjectCard(env);
     const awkward = join(setup.folder, String.raw`odd\;`);
     mkdirSync(awkward);
@@ -522,7 +522,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
 
   it('answers 409 with the reason when the program exits at once', async () => {
     const claude = fakeClaude('exit 1');
-    const { env } = privateTmux({ TRK_CLAUDE: claude });
+    const { env } = privateTmux({ TABLINE_CLAUDE: claude });
     const { server, cardId } = await withProjectCard(env);
     const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {});
     expect(response.status).toBe(409);

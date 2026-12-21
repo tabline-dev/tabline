@@ -73,7 +73,7 @@ export function keepAnswers(input: HookInput, db: DatabaseSync): void {
 }
 
 function waitMsOf(env: NodeJS.ProcessEnv): number {
-  const raw = env['TRK_QUESTION_WAIT_MS'];
+  const raw = env['TABLINE_QUESTION_WAIT_MS'];
   return (raw === undefined ? null : positiveIntegerOf(raw)) ?? questionWaitMs;
 }
 

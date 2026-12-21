@@ -23,7 +23,7 @@ export interface RenderOptions {
   readonly pathOfFile?: (fileId: number) => string | null;
 }
 
-export const truncationMarker = '\n... (truncated, run `trk card show` for the full card)';
+export const truncationMarker = '\n... (truncated, run `tabline card show` for the full card)';
 
 export function renderCard(view: CardView, options: RenderOptions = {}): string {
   const numbered = numberNotes(view.notes);

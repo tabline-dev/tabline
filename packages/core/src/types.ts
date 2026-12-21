@@ -217,10 +217,10 @@ export function sharedFileTitle(title: string): string {
 }
 
 export function sharedFileNoteBody(title: string, fileId: number): string {
-  return `[${sharedFileTitle(title)}](trk-file:${String(fileId)})`;
+  return `[${sharedFileTitle(title)}](tabline-file:${String(fileId)})`;
 }
 
-const sharedFileLinkPattern = /\[([^\][\n]{1,200})\]\(trk-file:([1-9][0-9]{0,14})\)/g;
+const sharedFileLinkPattern = /\[([^\][\n]{1,200})\]\(tabline-file:([1-9][0-9]{0,14})\)/g;
 
 export function sharedFileLinksOf(text: string): SharedFileLink[] {
   return [...text.matchAll(sharedFileLinkPattern)].map((match) => ({

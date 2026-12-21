@@ -97,7 +97,7 @@ describe('SessionProxySection', () => {
         status: { effective: { url: 'http://proxy.lan:3128' }, matchesSaved: false },
       }),
     );
-    client.restartWithNewProxy.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    client.restartWithNewProxy.mockResolvedValue({ target: 'tabline-1', sessionId: 's1' });
     client.getSessionProxy.mockResolvedValueOnce(
       sessionProxy({ kind: 'off', running: true, status: { effective: null, matchesSaved: true } }),
     );

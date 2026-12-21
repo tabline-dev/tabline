@@ -15,7 +15,7 @@ export async function enrolledRelay(): Promise<{
   const relay = await startRelay({
     host: '127.0.0.1',
     port: 0,
-    stateDir: tempFolder('trk-relay-state-'),
+    stateDir: tempFolder('tabline-relay-state-'),
     enrollSecret: secret,
     publicHost: '127.0.0.1',
   });

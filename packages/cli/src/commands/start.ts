@@ -13,8 +13,8 @@ import type { Io } from '../io.ts';
 import { runSetup } from '../setup/setup.ts';
 import { portOf, serveBoard } from './board.ts';
 
-export const startUsage = 'trk start [--port <n>]';
-export const setupUsage = 'trk setup';
+export const startUsage = 'tabline start [--port <n>]';
+export const setupUsage = 'tabline setup';
 
 const probeTimeoutMs = 2000;
 

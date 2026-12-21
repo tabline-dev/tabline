@@ -15,7 +15,7 @@ import { privateTmux, recordingProgram, waitFor } from './tmux-harness.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 const laterSessionId = '1a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
-const sessionName = 'trk-0a1b2c3d';
+const sessionName = 'tabline-0a1b2c3d';
 const processPath = `/api/sessions/${sessionId}/process`;
 const continuePath = `/api/sessions/${sessionId}/continue`;
 
@@ -59,7 +59,7 @@ async function boardWithSessionInTmux(setup: SessionInTmux = {}) {
   });
   const server = await startTestServer({ env, claudeProcesses: processes });
   const card = createCard(server.seed, {
-    projectId: ensureProject(server.seed, tempFolder('trk-process-')).id,
+    projectId: ensureProject(server.seed, tempFolder('tabline-process-')).id,
     title: 'Fix login',
     createdBy: 'user',
     items: [],
@@ -124,7 +124,7 @@ describe.skipIf(!tmuxAvailable())('GET /api/sessions/:id/process', () => {
     const server = await startTestServer();
     recordSession(server.seed, {
       id: sessionId,
-      projectId: ensureProject(server.seed, tempFolder('trk-process-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-process-')).id,
       tmuxTarget: null,
       tmuxSocket: null,
       tmuxServerPid: null,
@@ -207,7 +207,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/continue', () => {
     const server = await startTestServer();
     recordSession(server.seed, {
       id: sessionId,
-      projectId: ensureProject(server.seed, tempFolder('trk-process-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-process-')).id,
       tmuxTarget: null,
       tmuxSocket: null,
       tmuxServerPid: null,
@@ -227,7 +227,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/continue', () => {
     tmux.run(['new-session', '-d', '-s', sessionName, '--', 'sleep', '30']);
     recordSession(server.seed, {
       id: sessionId,
-      projectId: ensureProject(server.seed, tempFolder('trk-process-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-process-')).id,
       tmuxTarget: sessionName,
       tmuxSocket: tmux.socketPath,
       tmuxServerPid: null,

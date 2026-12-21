@@ -372,19 +372,19 @@ describe('TelegramSetting', () => {
           {
             sessionId: 'a1b2c3d4-0000',
             sessionTitle: 'Fix the login',
-            username: 'trk_1_bot',
+            username: 'tabline_1_bot',
             sessionState: 'working',
           },
           {
             sessionId: 'c1b2c3d4-0000',
             sessionTitle: 'Wait for limits',
-            username: 'trk_3_bot',
+            username: 'tabline_3_bot',
             sessionState: 'paused',
           },
           {
             sessionId: 'b1b2c3d4-0000',
             sessionTitle: null,
-            username: 'trk_2_bot',
+            username: 'tabline_2_bot',
             sessionState: 'ended',
           },
         ],
@@ -409,18 +409,20 @@ describe('TelegramSetting', () => {
         .getAllByRole('listitem')
         .map((row) => row.textContent),
     ).toEqual([
-      'Fix the loginRunningBot@trk_1_botSession IDa1b2c3d4',
-      'Wait for limitsPausedBot@trk_3_botSession IDc1b2c3d4',
-      'Session b1b2c3d4StoppedBot@trk_2_botSession IDb1b2c3d4',
+      'Fix the loginRunningBot@tabline_1_botSession IDa1b2c3d4',
+      'Wait for limitsPausedBot@tabline_3_botSession IDc1b2c3d4',
+      'Session b1b2c3d4StoppedBot@tabline_2_botSession IDb1b2c3d4',
     ]);
     expect(bots.closest('.panel-page')?.firstElementChild?.contains(bots)).toBe(false);
-    const disconnect = within(bots).getByRole('button', { name: 'Disconnect @trk_1_bot' });
+    const disconnect = within(bots).getByRole('button', { name: 'Disconnect @tabline_1_bot' });
     expect(disconnect.closest('li')?.firstElementChild?.contains(disconnect)).toBe(true);
     const stopped = within(bots).getByText('1 ended session still holds a bot');
     expect(stopped.closest('details')).toBeNull();
     expect(
-      within(bots).getByRole('link', { name: 'Open @trk_1_bot in Telegram' }).getAttribute('href'),
-    ).toBe('https://t.me/trk_1_bot');
+      within(bots)
+        .getByRole('link', { name: 'Open @tabline_1_bot in Telegram' })
+        .getAttribute('href'),
+    ).toBe('https://t.me/tabline_1_bot');
   });
 
   it('marks each session bot with the shared status indicator and explains nothing under the list', async () => {
@@ -430,19 +432,19 @@ describe('TelegramSetting', () => {
           {
             sessionId: 'a1b2c3d4-0000',
             sessionTitle: 'Fix the login',
-            username: 'trk_1_bot',
+            username: 'tabline_1_bot',
             sessionState: 'working',
           },
           {
             sessionId: 'c1b2c3d4-0000',
             sessionTitle: 'Wait for limits',
-            username: 'trk_3_bot',
+            username: 'tabline_3_bot',
             sessionState: 'paused',
           },
           {
             sessionId: 'b1b2c3d4-0000',
             sessionTitle: null,
-            username: 'trk_2_bot',
+            username: 'tabline_2_bot',
             sessionState: 'ended',
           },
         ],
@@ -481,7 +483,7 @@ describe('TelegramSetting', () => {
   it('disconnects the bot of a running session after asking, and shows the list again', async () => {
     const withBot = status('signed-in', {
       sessionBots: [
-        { sessionId: 's1', sessionTitle: 'Fix', username: 'trk_1_bot', sessionState: 'idle' },
+        { sessionId: 's1', sessionTitle: 'Fix', username: 'tabline_1_bot', sessionState: 'idle' },
       ],
     });
     telegram.getTelegramStatus
@@ -489,7 +491,7 @@ describe('TelegramSetting', () => {
       .mockResolvedValue(status('signed-in'));
     telegram.disconnectSessionTelegram.mockResolvedValue({ sessionId: 's1' });
     render(<TelegramSetting />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect @trk_1_bot' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Disconnect @tabline_1_bot' }));
     expect(screen.getByText('This restarts the session. Continue?')).toBeDefined();
     expect(telegram.disconnectSessionTelegram).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }));

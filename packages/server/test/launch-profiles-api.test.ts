@@ -13,7 +13,7 @@ const sessionProfilePath = `/api/sessions/${sessionId}/launch-profile`;
 const claudePid = 4242;
 
 function wrapperFolder(body = 'exit 0'): string {
-  const bin = tempFolder('trk-bin-');
+  const bin = tempFolder('tabline-bin-');
   const path = join(bin, 'claude-issue');
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o755);
@@ -25,7 +25,7 @@ function envWithWrapper(bin: string, extra: NodeJS.ProcessEnv = {}): NodeJS.Proc
 }
 
 async function boardWithSession(env: NodeJS.ProcessEnv, options: TestServerOptions = {}) {
-  const folder = tempFolder('trk-profile-api-');
+  const folder = tempFolder('tabline-profile-api-');
   const server = await startTestServer({ ...options, env });
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
@@ -145,8 +145,8 @@ describe('launch profiles in the board settings', () => {
     ],
     [
       'a variable of the board',
-      { ...issueProfile, environment: [{ name: 'TRK_CARD_ID', value: '7' }] },
-      'TRK_CARD_ID belongs to the board',
+      { ...issueProfile, environment: [{ name: 'TABLINE_CARD_ID', value: '7' }] },
+      'TABLINE_CARD_ID belongs to the board',
     ],
     [
       'a variable listed twice',
@@ -252,12 +252,12 @@ describe('starting a session with a launch profile', () => {
 
 describe.skipIf(!tmuxAvailable())('launching sessions through their launch profile', () => {
   function wrapperRecording() {
-    const seen = join(tempFolder('trk-seen-'), 'seen');
+    const seen = join(tempFolder('tabline-seen-'), 'seen');
     const claude = fakeClaude(
       `printf '%s\\n%s\\n' "$*" "\${WRAPPED-unset}" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
     );
     const bin = wrapperFolder(`export WRAPPED=yes\nexec "${claude}" "$@"`);
-    const { env } = privateTmux(envWithWrapper(bin, { TRK_CLAUDE: '/nonexistent/claude' }));
+    const { env } = privateTmux(envWithWrapper(bin, { TABLINE_CLAUDE: '/nonexistent/claude' }));
     const launchSeen = async () => {
       await waitFor(() => existsSync(seen));
       const [args = '', wrapped = ''] = readFileSync(seen, 'utf8').split('\n');

@@ -15,7 +15,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { releaseNotesOf } from '../packages/core/src/release-version.ts';
 import { buildRelease } from './build-release.ts';
 
-const root = mkdtempSync(join(tmpdir(), 'trk-release-'));
+const root = mkdtempSync(join(tmpdir(), 'tabline-release-'));
 const output = join(root, 'tabline');
 const webBuild = join(root, 'web');
 
@@ -35,11 +35,15 @@ function releaseManifest(): ReleaseManifest {
 }
 
 function runReleased(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
-  return spawnSync(process.execPath, [join(output, releaseManifest().bin['trk'] ?? ''), ...args], {
-    cwd: root,
-    encoding: 'utf8',
-    env: { PATH: process.env['PATH'], TRK_HOME: join(root, 'home'), ...env },
-  });
+  return spawnSync(
+    process.execPath,
+    [join(output, releaseManifest().bin['tabline'] ?? ''), ...args],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'], TABLINE_HOME: join(root, 'home'), ...env },
+    },
+  );
 }
 
 beforeAll(async () => {
@@ -52,10 +56,10 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('the release build', () => {
-  it('names the package tabline with tabline and trk running the same command', () => {
+  it('names the package tabline and puts only the tabline command on the PATH', () => {
     const manifest = releaseManifest();
     expect(manifest.name).toBe('tabline');
-    expect(manifest.bin['tabline']).toBe(manifest.bin['trk']);
+    expect(Object.keys(manifest.bin)).toEqual(['tabline']);
   });
 
   it('carries the notes of the release for the update window of older boards', () => {

@@ -8,7 +8,7 @@ const deviceToken = 'd'.repeat(43);
 const guard = createGuard('127.0.0.1', 4477, token, [], mark, (presented) =>
   presented === deviceToken ? 7 : null,
 );
-const tunnelled = { 'x-trk-tunnel': mark };
+const tunnelled = { 'x-tabline-tunnel': mark };
 
 function requestWith(headers: Record<string, string>, url = '/api/cards'): IncomingMessage {
   return { headers: { host: '127.0.0.1:4477', ...headers }, url } as unknown as IncomingMessage;
@@ -68,7 +68,7 @@ describe('the board guard', () => {
     expect(
       requesterOf(
         guard,
-        requestWith({ 'x-trk-tunnel': 'forged', authorization: `Bearer ${deviceToken}` }),
+        requestWith({ 'x-tabline-tunnel': 'forged', authorization: `Bearer ${deviceToken}` }),
         false,
       ),
     ).toEqual({ kind: 'refused' });

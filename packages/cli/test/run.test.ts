@@ -22,7 +22,7 @@ import { createSandbox } from './sandbox.ts';
 const knownSessionId = '3f2b8c1e-5a47-4d9e-9b60-1c2d3e4f5a6b';
 
 function startedName(stdout: string): string {
-  const name = /Started (trk-[0-9a-f]{8})/.exec(stdout)?.[1];
+  const name = /Started (tabline-[0-9a-f]{8})/.exec(stdout)?.[1];
   expect(name).toBeDefined();
   return name ?? '';
 }
@@ -32,51 +32,54 @@ describe('planAttach', () => {
   const standard = { baseArgs: [], socketPath: '/tmp/tmux-1000/default' };
 
   it('attaches when the command runs outside tmux', () => {
-    expect(planAttach(undefined, named, 'trk-0a1b2c3d')).toEqual({ kind: 'attach' });
-    expect(planAttach('', named, 'trk-0a1b2c3d')).toEqual({ kind: 'attach' });
+    expect(planAttach(undefined, named, 'tabline-0a1b2c3d')).toEqual({ kind: 'attach' });
+    expect(planAttach('', named, 'tabline-0a1b2c3d')).toEqual({ kind: 'attach' });
   });
 
   it('switches the current client when the command runs on the same tmux socket', () => {
-    expect(planAttach('/tmp/tmux-1000/work,99,1', named, 'trk-0a1b2c3d')).toEqual({
+    expect(planAttach('/tmp/tmux-1000/work,99,1', named, 'tabline-0a1b2c3d')).toEqual({
       kind: 'switch',
     });
   });
 
   it('prints how to attach when the command runs inside another tmux server', () => {
-    expect(planAttach('/tmp/tmux-1000/default,99,1', named, 'trk-0a1b2c3d')).toEqual({
+    expect(planAttach('/tmp/tmux-1000/default,99,1', named, 'tabline-0a1b2c3d')).toEqual({
       kind: 'print',
-      message: 'Started trk-0a1b2c3d. Attach with: tmux -L work attach -t trk-0a1b2c3d',
+      message: 'Started tabline-0a1b2c3d. Attach with: tmux -L work attach -t tabline-0a1b2c3d',
     });
   });
 
   it('quotes socket paths and names that a shell would split', () => {
     const spaced = { baseArgs: ['-S', '/tmp/my dir/it`s'], socketPath: '/tmp/my dir/it`s' };
-    expect(planAttach('/tmp/other,1,0', spaced, 'trk-0a1b2c3d')).toEqual({
+    expect(planAttach('/tmp/other,1,0', spaced, 'tabline-0a1b2c3d')).toEqual({
       kind: 'print',
       message:
-        "Started trk-0a1b2c3d. Attach with: tmux -S '/tmp/my dir/it`s' attach -t trk-0a1b2c3d",
+        "Started tabline-0a1b2c3d. Attach with: tmux -S '/tmp/my dir/it`s' attach -t tabline-0a1b2c3d",
     });
   });
 
   it('prints the plain tmux command when the session is on the default socket', () => {
-    expect(planAttach('/tmp/tmux-1000/work,99,1', standard, 'trk-0a1b2c3d')).toEqual({
+    expect(planAttach('/tmp/tmux-1000/work,99,1', standard, 'tabline-0a1b2c3d')).toEqual({
       kind: 'print',
-      message: 'Started trk-0a1b2c3d. Attach with: tmux attach -t trk-0a1b2c3d',
+      message: 'Started tabline-0a1b2c3d. Attach with: tmux attach -t tabline-0a1b2c3d',
     });
   });
 });
 
-describe.skipIf(!tmuxAvailable())('trk run', () => {
+describe.skipIf(!tmuxAvailable())('tabline run', () => {
   it('starts a detached session for a card in the card project folder', async () => {
     const sandbox = createSandbox();
     sandbox.run(['card', 'new', 'Fix login', '--item', 'Reproduce']);
     const out = join(sandbox.root, 'seen');
     const { env, tmux } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$PWD $TRK_CARD_ID" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$PWD $TABLINE_CARD_ID" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--card', '1', '--detached'], {
       cwd: sandbox.root,
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     const name = startedName(result.stdout);
@@ -89,10 +92,13 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     const sandbox = createSandbox();
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--detached', '--', '--model', 'x'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -104,7 +110,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     const out = join(sandbox.root, 'seen');
     const pwned = join(sandbox.root, 'pwned');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(
+      TABLINE_CLAUDE: fakeClaude(
         `printf '%s\\n' "$@" > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`,
       ),
     });
@@ -114,7 +120,10 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
       '',
     ];
     const result = sandbox.run(['run', '--detached', '--', ...claudeArgs], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -125,7 +134,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
   function wrapperRecording(sandbox: ReturnType<typeof createSandbox>) {
     const out = join(sandbox.root, 'seen');
     const claude = fakeClaude(
-      `printf '%s|%s|%s\\n' "$*" "\${WRAPPED-unset}" "\${TRK_LAUNCH_PROFILE-unset}" > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`,
+      `printf '%s|%s|%s\\n' "$*" "\${WRAPPED-unset}" "\${TABLINE_LAUNCH_PROFILE-unset}" > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`,
     );
     const bin = join(sandbox.root, 'bin');
     mkdirSync(bin);
@@ -136,7 +145,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     );
     const { env } = privateTmux();
     const runEnv = {
-      TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'],
+      TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
       PATH: `${bin}:${process.env['PATH'] ?? ''}`,
     };
     const seen = async () => {
@@ -214,7 +223,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     const result = sandbox.run(['run', '--profile', 'Ghost', '--detached']);
     expect(result).toMatchObject({
       status: 1,
-      stderr: 'trk: No launch profile named Ghost\n',
+      stderr: 'tabline: No launch profile named Ghost\n',
     });
   });
 
@@ -223,11 +232,14 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId);
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$PWD $*" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$PWD $*" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
       cwd: sandbox.root,
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -236,16 +248,19 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
 
   it('resumes with the arguments saved on the board even after a hook carried the launch ones', async () => {
     const sandbox = createSandbox();
-    const opus = { TRK_CLAUDE_ARGS: '["--model","opus"]' };
+    const opus = { TABLINE_CLAUDE_ARGS: '["--model","opus"]' };
     sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, { env: opus });
     inDatabase(sandbox, (db) => replaceClaudeArgs(db, knownSessionId, ['--model', 'sonnet']));
     sendHook(sandbox, 'stop', 'stop', knownSessionId, { env: opus });
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -264,10 +279,13 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     });
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$HTTPS_PROXY $NO_PROXY" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$HTTPS_PROXY $NO_PROXY" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -281,10 +299,13 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     });
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$HTTPS_PROXY" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$HTTPS_PROXY" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -294,14 +315,17 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
   it('resumes a known session with the Claude arguments it was launched with', async () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, {
-      env: { TRK_CLAUDE_ARGS: '["--channels","plugin:telegram@claude-plugins-official"]' },
+      env: { TABLINE_CLAUDE_ARGS: '["--channels","plugin:telegram@claude-plugins-official"]' },
     });
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$* | $TRK_CLAUDE_ARGS" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$* | $TABLINE_CLAUDE_ARGS" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -313,14 +337,17 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
   it('resumes with the arguments after -- in place of the stored ones, even none', async () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', knownSessionId, {
-      env: { TRK_CLAUDE_ARGS: '["--channels","x"]' },
+      env: { TABLINE_CLAUDE_ARGS: '["--channels","x"]' },
     });
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$*" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--resume', knownSessionId, '--detached', '--'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -329,9 +356,12 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
 
   it('keeps the pane of a detached session once Claude exits, so the board can offer Resume', () => {
     const sandbox = createSandbox();
-    const { env, tmux } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { env, tmux } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const result = sandbox.run(['run', '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     const name = startedName(result.stdout);
     expect(tmux.run(['show-options', '-w', '-t', `=${name}:`, '-v', 'remain-on-exit']).trim()).toBe(
@@ -347,10 +377,13 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
       overrides: { cwd: subfolder },
     });
     const out = join(sandbox.root, 'seen');
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude(`echo "$PWD" > "${out}"; sleep 30`) });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude(`echo "$PWD" > "${out}"; sleep 30`) });
     const result = sandbox.run(['run', '--resume', knownSessionId, '--detached'], {
       cwd: sandbox.root,
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -367,10 +400,13 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     });
     const out = join(sandbox.root, 'seen');
     const { env } = privateTmux({
-      TRK_CLAUDE: fakeClaude(`echo "$PWD $TRK_CARD_ID" > "${out}"; sleep 30`),
+      TABLINE_CLAUDE: fakeClaude(`echo "$PWD $TABLINE_CARD_ID" > "${out}"; sleep 30`),
     });
     const result = sandbox.run(['run', '--card', '1', '--resume', knownSessionId, '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(0);
     await waitFor(() => existsSync(out));
@@ -381,7 +417,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     const sandbox = createSandbox();
     const { env } = privateTmux();
     const result = sandbox.run(['run', '--card', '9', '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
+      env: { TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'] },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Card #9 does not exist');
@@ -391,7 +427,7 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     const sandbox = createSandbox();
     const { env } = privateTmux();
     const result = sandbox.run(['run', '--resume=--dangerous', '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
+      env: { TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'] },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('Expected a Claude session id, got --dangerous');
@@ -402,89 +438,98 @@ describe.skipIf(!tmuxAvailable())('trk run', () => {
     const { env } = privateTmux();
     const unknown = '00000000-0000-4000-8000-000000000000';
     const result = sandbox.run(['run', '--resume', unknown, '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
+      env: { TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'] },
     });
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe(`trk: Session ${unknown} is not known to Tabline\n`);
+    expect(result.stderr).toBe(`tabline: Session ${unknown} is not known to Tabline\n`);
   });
 
   it('refuses claude arguments that end in a backslash and a semicolon', () => {
     const sandbox = createSandbox();
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const result = sandbox.run(['run', '--detached', '--', String.raw`a\;`], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(1);
     expect(result.stderr.trim().split('\n')).toHaveLength(1);
-    expect(result.stderr).toMatch(/^trk: /);
+    expect(result.stderr).toMatch(/^tabline: /);
   });
 
   it('reports a claude that exits at once as a one-line error', () => {
     const sandbox = createSandbox();
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exit 1') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exit 1') });
     const result = sandbox.run(['run', '--detached'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(1);
     expect(result.stderr.trim().split('\n')).toHaveLength(1);
-    expect(result.stderr).toMatch(/^trk: .* exited as soon as it started\n$/);
+    expect(result.stderr).toMatch(/^tabline: .* exited as soon as it started\n$/);
   });
 
   it('reports a tmux failure that is not a known launch failure as an unexpected one-line error', () => {
     const sandbox = createSandbox();
     const blocker = join(sandbox.root, 'blocker');
     writeFileSync(blocker, 'a file where the tmux folder should be');
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const result = sandbox.run(['run', '--detached'], {
       env: {
-        TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'],
-        TRK_CLAUDE: env['TRK_CLAUDE'],
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
         TMUX_TMPDIR: blocker,
       },
     });
     expect(result.status).toBe(2);
-    expect(result.stderr).toMatch(/^trk: [^\n]+\n$/);
+    expect(result.stderr).toMatch(/^tabline: [^\n]+\n$/);
   });
 
   it('reports a project folder that no longer exists as a runtime error', () => {
     const sandbox = createSandbox();
     sandbox.run(['card', 'new', 'Fix login']);
     rmSync(sandbox.project, { recursive: true });
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const result = sandbox.run(['run', '--card', '1', '--detached'], {
       cwd: sandbox.root,
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'], TRK_CLAUDE: env['TRK_CLAUDE'] },
+      env: {
+        TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'],
+        TABLINE_CLAUDE: env['TABLINE_CLAUDE'],
+      },
     });
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe(`trk: Folder ${sandbox.project} does not exist\n`);
+    expect(result.stderr).toBe(`tabline: Folder ${sandbox.project} does not exist\n`);
   });
 
   it('refuses words that are not after -- and says where claude arguments go', () => {
     const sandbox = createSandbox();
     const { env } = privateTmux();
     const result = sandbox.run(['run', '--detached', 'fix', 'the', 'bug'], {
-      env: { TRK_TMUX_SOCKET: env['TRK_TMUX_SOCKET'] },
+      env: { TABLINE_TMUX_SOCKET: env['TABLINE_TMUX_SOCKET'] },
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('after --');
-    expect(result.stderr).toContain('Usage: trk run');
+    expect(result.stderr).toContain('Usage: tabline run');
   });
 });
 
-describe('trk run without tmux', () => {
+describe('tabline run without tmux', () => {
   it('explains that tmux is needed', () => {
     const sandbox = createSandbox();
-    const emptyPath = tempFolder('trk-no-tmux-');
+    const emptyPath = tempFolder('tabline-no-tmux-');
     const result = sandbox.run(['run', '--detached'], { env: { PATH: emptyPath } });
     expect(spawnSync('tmux', ['-V'], { env: { PATH: emptyPath } }).error).toBeDefined();
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('trk run needs tmux');
+    expect(result.stderr).toContain('tabline run needs tmux');
   });
 });
 
 describe('error messages', () => {
   it('names an error with an empty message by its class in an unexpected failure', () => {
-    expect(unexpectedFailure(new RangeError(''), false)).toBe('trk: RangeError');
+    expect(unexpectedFailure(new RangeError(''), false)).toBe('tabline: RangeError');
   });
 
   it('names an error with an empty message by its class in a launch failure line', () => {
@@ -496,7 +541,7 @@ describe('error messages', () => {
   });
 });
 
-describe('trk --version', () => {
+describe('tabline --version', () => {
   it('prints Tabline and the version of the package it was installed from', () => {
     const manifest = JSON.parse(
       readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),

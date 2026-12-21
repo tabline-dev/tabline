@@ -14,7 +14,7 @@ description: Requirements and the two ways to install Tabline.
 
 npm 11.16 or newer enforces the install-script policy in `.npmrc` (`strict-allow-scripts`); older npm ignores it.
 
-The `node` and `trk` on the PATH that Claude Code sees must be Node 24. With nvm, run `nvm alias default 24`.
+The `node` and `tabline` on the PATH that Claude Code sees must be Node 24. With nvm, run `nvm alias default 24`.
 
 ## Install from npm
 
@@ -22,9 +22,9 @@ The `node` and `trk` on the PATH that Claude Code sees must be Node 24. With nvm
 npm i -g tabline && tabline
 ```
 
-On the first run `tabline` checks what is missing, shows it in one list and asks once. It can install tmux (`apt-get`, `dnf` or `pacman` with `sudo`, or Homebrew on a Mac), add the Claude Code plugin with the hooks and the `tracker` skill, and add the status line through which the board sees your usage. It keeps a status line you already have. Then it starts the board and opens it in your browser by a link that works once. If the board already runs, it only opens the page. After a refusal it does not ask again; `trk setup` does. Without a terminal to ask in, it prints the commands instead.
+On the first run `tabline` checks what is missing, shows it in one list and asks once. It can install tmux (`apt-get`, `dnf` or `pacman` with `sudo`, or Homebrew on a Mac), add the Claude Code plugin with the hooks and the `tracker` skill, and add the status line through which the board sees your usage. It keeps a status line you already have. Then it starts the board and opens it in your browser by a link that works once. If the board already runs, it only opens the page. After a refusal it does not ask again; `tabline setup` does. Without a terminal to ask in, it prints the commands instead.
 
-The package puts `trk` and `tabline` on the PATH. They are the same command, except that `tabline` alone starts the board and `trk` alone prints the help.
+The package puts one command, `tabline`, on the PATH. Alone it starts the board; `tabline --help` lists the rest.
 
 ## Install from source
 

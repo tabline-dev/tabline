@@ -33,7 +33,7 @@ interface Delivered {
 }
 
 function setup(options: { readonly state?: SessionState; readonly autoSend?: boolean } = {}) {
-  const db: DatabaseSync = openDatabase(databasePath(tempFolder('trk-auto-send-')));
+  const db: DatabaseSync = openDatabase(databasePath(tempFolder('tabline-auto-send-')));
   const card = createCard(db, {
     projectId: ensureProject(db, '/work/app').id,
     title: 'Fix login',
@@ -43,8 +43,8 @@ function setup(options: { readonly state?: SessionState; readonly autoSend?: boo
   recordSession(db, {
     id: sessionId,
     projectId: card.projectId,
-    tmuxTarget: 'trk-0a1b2c3d',
-    tmuxSocket: '/tmp/trk-test.sock',
+    tmuxTarget: 'tabline-0a1b2c3d',
+    tmuxSocket: '/tmp/tabline-test.sock',
     tmuxServerPid: null,
     cardIdHint: card.id,
   });
@@ -179,7 +179,7 @@ describe('sending new steps automatically', () => {
     expect(delivered).toEqual([]);
   });
 
-  it('sends nothing while a newer trk owns the database', async () => {
+  it('sends nothing while a newer tabline owns the database', async () => {
     const { add, delivered, db } = setup();
     db.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
     add('Patch');

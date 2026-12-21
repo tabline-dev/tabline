@@ -24,10 +24,10 @@ export interface ReleaseWatchOptions {
 const defaultRegistry = 'https://registry.npmjs.org';
 const registryTimeoutMs = 10_000;
 export const releaseCheckMs = 24 * 60 * 60 * 1000;
-export const updateCommand = 'trk update';
+export const updateCommand = 'tabline update';
 
 export function npmRegistryOf(env: NodeJS.ProcessEnv): string {
-  return (env['TRK_NPM_REGISTRY']?.trim() || defaultRegistry).replace(/\/+$/, '');
+  return (env['TABLINE_NPM_REGISTRY']?.trim() || defaultRegistry).replace(/\/+$/, '');
 }
 
 function publishedReleaseOf(manifest: unknown): PublishedRelease | null {

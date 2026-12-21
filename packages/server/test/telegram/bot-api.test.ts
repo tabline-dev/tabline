@@ -67,7 +67,10 @@ describe('the Bot API through a proxy', () => {
   it('sends a message straight to the Bot API when no proxy applies', async () => {
     const calls: BotApiCall[] = [];
     const port = await fakeBotApi(calls);
-    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    const api = botApiOf(
+      { TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
+      null,
+    );
     await api.sendMessage('123:token', '42', 'hello');
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe('/bot123:token/sendMessage');
@@ -78,10 +81,10 @@ describe('the Bot API through a proxy', () => {
     const seen = newSeen();
     const port = await fakeBotApi(calls);
     const proxy = await fakeProxy(seen, { credentials: 'ann:secret' });
-    const file = join(tempFolder('trk-bot-api-'), 'notes.txt');
+    const file = join(tempFolder('tabline-bot-api-'), 'notes.txt');
     writeFileSync(file, 'file body');
     const api = botApiOf(
-      { TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
+      { TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
       { url: `http://ann:secret@127.0.0.1:${String(proxy)}`, noProxy: '' },
     );
     await api.sendMessage('123:token', '42', 'hello');
@@ -103,7 +106,7 @@ describe('the Bot API through a proxy', () => {
     const port = await fakeBotApi(calls);
     const proxy = await fakeProxy(seen);
     const env = {
-      TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}`,
+      TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}`,
       HTTPS_PROXY: `http://127.0.0.1:${String(proxy)}`,
     };
     await botApiOf(env, null).sendMessage('123:token', '42', 'through');
@@ -118,7 +121,10 @@ describe('the Bot API through a proxy', () => {
 
   it('says it went direct when Telegram cannot be reached without a proxy', async () => {
     const port = await closedPort();
-    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    const api = botApiOf(
+      { TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
+      null,
+    );
     await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(
       new BotApiRefused(
         'Could not reach Telegram directly. This network may block Telegram; set a proxy in Settings > Network > Proxy.',
@@ -130,7 +136,7 @@ describe('the Bot API through a proxy', () => {
     const seen = newSeen();
     const proxy = await fakeProxy(seen, { answer: 502 });
     const api = botApiOf(
-      { TRK_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
+      { TABLINE_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
       { url: `http://ann:secret@127.0.0.1:${String(proxy)}`, noProxy: '' },
     );
     await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(
@@ -145,7 +151,7 @@ describe('the Bot API through a proxy', () => {
     const seen = newSeen();
     const proxy = await fakeProxy(seen, { credentials: 'ann:right' });
     const api = botApiOf(
-      { TRK_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
+      { TABLINE_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
       { url: `http://ann:wrong@127.0.0.1:${String(proxy)}`, noProxy: '' },
     );
     await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(
@@ -158,7 +164,7 @@ describe('the Bot API through a proxy', () => {
     const port = await fakeBotApi(calls);
     const api = botApiOf(
       {
-        TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}`,
+        TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}`,
         ALL_PROXY: 'socks5://127.0.0.1:1',
       },
       null,
@@ -169,7 +175,7 @@ describe('the Bot API through a proxy', () => {
 
   it('refuses a SOCKS proxy set on the board', async () => {
     const api = botApiOf(
-      { TRK_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
+      { TABLINE_TELEGRAM_BOT_API_URL: 'https://api.telegram.org' },
       { url: 'socks5://127.0.0.1:1', noProxy: '' },
     );
     await expect(api.sendMessage('123:token', '42', 'hello')).rejects.toThrow(BotApiRefused);
@@ -240,7 +246,10 @@ describe('reading the updates of a bot', () => {
       { update_id: 41, message: { text: '/start board' } },
       { update_id: 42, edited_message: { text: 'edited' } },
     ]);
-    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    const api = botApiOf(
+      { TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
+      null,
+    );
     expect(await api.getUpdates('123:token', 40, 2)).toEqual([
       { updateId: 41, text: '/start board' },
       { updateId: 42, text: null },
@@ -253,7 +262,10 @@ describe('reading the updates of a bot', () => {
   it('asks from the oldest waiting update when there is no offset yet', async () => {
     const calls: BotApiCall[] = [];
     const port = await fakeBotApi(calls, null, []);
-    const api = botApiOf({ TRK_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` }, null);
+    const api = botApiOf(
+      { TABLINE_TELEGRAM_BOT_API_URL: `http://127.0.0.1:${String(port)}` },
+      null,
+    );
     expect(await api.getUpdates('123:token', null, 0)).toEqual([]);
     expect(calls[0]?.body).not.toContain('name="offset"');
   });

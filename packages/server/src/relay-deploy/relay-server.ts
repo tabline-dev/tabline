@@ -180,7 +180,7 @@ export function createRelayServer(options: RelayServerOptions): RelayServer {
     const sshRun = { env: options.env, signal };
     const relayUrl = relayUrlOf(settings.domain);
     job.begin('Upload');
-    const folder = mkdtempSync(join(tmpdir(), 'trk-relay-upload-'));
+    const folder = mkdtempSync(join(tmpdir(), 'tabline-relay-upload-'));
     try {
       const tarball = join(folder, 'relay.tgz');
       const { sha256 } = await packRelay(tarball);

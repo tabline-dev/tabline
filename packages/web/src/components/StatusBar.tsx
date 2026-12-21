@@ -112,7 +112,7 @@ function StatusRelease({
   readonly updateCommand: string;
   readonly onOpen: () => void;
 }) {
-  const explanation = `Tabline ${available} is out. Run ${updateCommand} in a terminal, then restart trk board`;
+  const explanation = `Tabline ${available} is out. Run ${updateCommand} in a terminal, then restart tabline board`;
   return (
     <button
       type="button"

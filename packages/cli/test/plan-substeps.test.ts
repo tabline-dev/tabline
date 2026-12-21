@@ -11,7 +11,7 @@ function sandboxWithSubsteps() {
   return { sandbox, plan };
 }
 
-describe('trk plan with sub-steps', () => {
+describe('tabline plan with sub-steps', () => {
   it('adds a sub-step under a step and echoes its number', () => {
     const { plan } = sandboxWithSubsteps();
     expect(plan('add', 'Test it', '--under', '2').stdout).toBe('[ ] 2.3. Test it\n');

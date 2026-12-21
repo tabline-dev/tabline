@@ -87,7 +87,7 @@ export {
   BotLimitReached,
   CardNotEmpty,
   CardNotFound,
-  DatabaseNewerThanThisTrk,
+  DatabaseNewerThanThisTabline,
   DeviceNotFound,
   DoneStepNotPausable,
   InvalidRelayAddress,

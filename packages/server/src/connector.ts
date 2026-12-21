@@ -365,7 +365,7 @@ export async function proveToRelay(
 class RelayHostMismatch extends Error {
   constructor(servedHost: string, relayHost: string) {
     super(
-      `The relay serves ${servedHost}, but this board reaches it as ${relayHost}; run trk remote connect https://${servedHost}`,
+      `The relay serves ${servedHost}, but this board reaches it as ${relayHost}; run tabline remote connect https://${servedHost}`,
     );
     this.name = new.target.name;
   }

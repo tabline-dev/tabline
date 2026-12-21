@@ -135,7 +135,7 @@ describe('a hook run under the Claude of another session', () => {
   it('does not record the Claude arguments the other session was launched with', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', {
-      env: { ...otherClaude, TRK_CLAUDE_ARGS: '["--channels","x"]' },
+      env: { ...otherClaude, TABLINE_CLAUDE_ARGS: '["--channels","x"]' },
     });
     expect(sessionIn(sandbox, 'session-b').claudeArgs).toBeNull();
   });
@@ -144,7 +144,7 @@ describe('a hook run under the Claude of another session', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-startup', 'session-b', {
-      env: { ...otherClaude, TRK_CARD_ID: '1' },
+      env: { ...otherClaude, TABLINE_CARD_ID: '1' },
     });
     expect(sessionIn(sandbox, 'session-b').cardId).toBeNull();
   });
@@ -173,7 +173,7 @@ describe('a hook run under the Claude of another session', () => {
     const before = { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1' };
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { ...before, TRK_CARD_ID: '1' },
+      env: { ...before, TABLINE_CARD_ID: '1' },
     });
     sendHook(sandbox, 'session-end', 'session-end-clear', 's1', { env: before });
     sendHook(sandbox, 'session-start', 'session-start-clear', 's2', { env: before });
@@ -186,7 +186,7 @@ describe('a hook run under the Claude of another session', () => {
     writeFileSync(envFile, '');
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-clear', 's2', {
-      env: { ...otherClaude, TRK_CARD_ID: '1', CLAUDE_ENV_FILE: envFile },
+      env: { ...otherClaude, TABLINE_CARD_ID: '1', CLAUDE_ENV_FILE: envFile },
     });
     expect(sessionIn(sandbox, 's2')).toMatchObject({
       cardId: null,
@@ -210,7 +210,7 @@ describe('a hook run under the Claude of another session', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1', TRK_CARD_ID: '1' },
+      env: { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1', TABLINE_CARD_ID: '1' },
     });
     sendHook(sandbox, 'session-end', 'session-end-clear', 's1', {
       env: { ...otherClaude, CLAUDE_CODE_SESSION_ID: 's1' },

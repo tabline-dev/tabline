@@ -109,7 +109,7 @@ describe('recorded /clear sequence', () => {
   it('replays the recorded events and ends both sessions', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
-    const env = { TRK_CARD_ID: '1' };
+    const env = { TABLINE_CARD_ID: '1' };
     const startupId = recordedSessionId('session-start-startup');
     const clearId = recordedSessionId('session-start-clear');
     const replay: [string, string][] = [

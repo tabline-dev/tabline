@@ -52,7 +52,7 @@ function photoAttachment(): Attachment {
     mime: 'image/jpeg',
     size: 2048,
     storedName: '1/ab12-photo.jpg',
-    path: '/home/u/.tracker/attachments/1/ab12-photo.jpg',
+    path: '/home/u/.tabline/attachments/1/ab12-photo.jpg',
     createdAt: '2026-12-05T10:00:00.000Z',
     createdBy: 'user',
   };

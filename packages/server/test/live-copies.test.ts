@@ -29,14 +29,14 @@ async function boardWithCard(
   } = {},
 ): Promise<Board> {
   const stub = fakeClaude('sleep 30');
-  const { tmux, env } = privateTmux({ TRK_CLAUDE: stub });
+  const { tmux, env } = privateTmux({ TABLINE_CLAUDE: stub });
   const processes = testProcesses({
     stubs: [stub],
     ...(setup.fixed === undefined ? {} : { fixed: setup.fixed }),
     ...(setup.exitsOnTerm === undefined ? {} : { exitsOnTerm: setup.exitsOnTerm }),
     ...(setup.splitsArguments === undefined ? {} : { splitsArguments: setup.splitsArguments }),
   });
-  const folder = tempFolder('trk-copies-');
+  const folder = tempFolder('tabline-copies-');
   const server = await startTestServer({ ...setup.options, env, claudeProcesses: processes });
   const project = await server.api('POST', '/api/projects', { path: folder });
   const projectId = (project.body as { id: number }).id;
@@ -295,7 +295,7 @@ describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
     setSessionState(board.server.seed, sessionId, 'ended');
     const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
     expect(response.status).toBe(201);
-    expect((response.body as { target: string }).target).toMatch(/^trk-[0-9a-f]{8}$/);
+    expect((response.body as { target: string }).target).toMatch(/^tabline-[0-9a-f]{8}$/);
     expect(sessionNames(board.tmux)).toHaveLength(2);
   });
 
@@ -343,15 +343,18 @@ describe.skipIf(!tmuxAvailable())('one live copy per session', () => {
 
   it('attaches Start to the board pane already running Claude Code for the card', async () => {
     const board = await boardWithCard();
-    await runningCopy(board, 'trk-00c0ffee', [], [`TRK_CARD_ID=${String(board.cardId)}`]);
+    await runningCopy(board, 'tabline-00c0ffee', [], [`TABLINE_CARD_ID=${String(board.cardId)}`]);
     const response = await board.server.api('POST', resumePath(board), {});
-    expect(response).toEqual({ status: 200, body: { target: 'trk-00c0ffee', sessionId: null } });
-    expect(sessionNames(board.tmux)).toEqual(['trk-00c0ffee']);
+    expect(response).toEqual({
+      status: 200,
+      body: { target: 'tabline-00c0ffee', sessionId: null },
+    });
+    expect(sessionNames(board.tmux)).toEqual(['tabline-00c0ffee']);
   });
 
   it('refuses Start while Claude Code for the card runs in a tmux the board cannot show', async () => {
     const board = await boardWithCard();
-    const pane = await runningCopy(board, 'work', [], [`TRK_CARD_ID=${String(board.cardId)}`]);
+    const pane = await runningCopy(board, 'work', [], [`TABLINE_CARD_ID=${String(board.cardId)}`]);
     const response = await board.server.api('POST', resumePath(board), {});
     expect(response).toEqual({
       status: 409,
@@ -414,7 +417,7 @@ describe.skipIf(!tmuxAvailable())('copies of a session', () => {
       exitsOnTerm: false,
       options: { claudeStopTimeoutMs: 100 },
     });
-    const shown = await runningCopy(board, 'trk-0000aaaa', ['--resume', sessionId]);
+    const shown = await runningCopy(board, 'tabline-0000aaaa', ['--resume', sessionId]);
     recordSession(board.server.seed, {
       id: sessionId,
       projectId: board.projectId,
@@ -480,9 +483,9 @@ describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', (
     expect(startCommandOf(board.tmux, target)).toContain(
       `--resume ${sessionId} --channels plugin:telegram@claude-plugins-official`,
     );
-    expect(board.tmux.run(['show-environment', '-t', `=${target}`, 'TRK_CLAUDE_ARGS']).trim()).toBe(
-      'TRK_CLAUDE_ARGS=["--channels","plugin:telegram@claude-plugins-official"]',
-    );
+    expect(
+      board.tmux.run(['show-environment', '-t', `=${target}`, 'TABLINE_CLAUDE_ARGS']).trim(),
+    ).toBe('TABLINE_CLAUDE_ARGS=["--channels","plugin:telegram@claude-plugins-official"]');
   });
 
   it('moves a session into the board with the Claude arguments it was launched with', async () => {
@@ -505,21 +508,21 @@ describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', (
 
   it('does not count a dead pane kept by remain-on-exit as a live copy and resumes anew', async () => {
     const board = await boardWithCard();
-    await deadBoardPane(board, 'trk-0a1b2c3d');
-    recordWithArgs(board, ['--channels', 'x'], 'trk-0a1b2c3d');
+    await deadBoardPane(board, 'tabline-0a1b2c3d');
+    recordWithArgs(board, ['--channels', 'x'], 'tabline-0a1b2c3d');
     setSessionState(board.server.seed, sessionId, 'ended');
     expect((await board.server.api('GET', copiesPath)).body).toEqual({ copies: [] });
     const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
     expect(response.status).toBe(201);
     const target = (response.body as { target: string }).target;
-    expect(target).not.toBe('trk-0a1b2c3d');
+    expect(target).not.toBe('tabline-0a1b2c3d');
     expect(startCommandOf(board.tmux, target)).toContain(`--resume ${sessionId} --channels x`);
   });
 
   it('closes the dead board pane of the session once Resume has launched a new one', async () => {
     const board = await boardWithCard();
-    await deadBoardPane(board, 'trk-0a1b2c3d');
-    recordWithArgs(board, [], 'trk-0a1b2c3d');
+    await deadBoardPane(board, 'tabline-0a1b2c3d');
+    recordWithArgs(board, [], 'tabline-0a1b2c3d');
     setSessionState(board.server.seed, sessionId, 'ended');
     const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
     const target = (response.body as { target: string }).target;
@@ -528,9 +531,9 @@ describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', (
 
   it('closes the dead board pane when the hooks recorded it by its pane id', async () => {
     const board = await boardWithCard();
-    await deadBoardPane(board, 'trk-0a1b2c3d');
+    await deadBoardPane(board, 'tabline-0a1b2c3d');
     const paneId = board.tmux
-      .run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{pane_id}'])
+      .run(['display-message', '-p', '-t', '=tabline-0a1b2c3d:', '#{pane_id}'])
       .trim();
     recordWithArgs(board, [], paneId);
     setSessionState(board.server.seed, sessionId, 'ended');
@@ -541,9 +544,9 @@ describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', (
 
   it('leaves a dead pane alone when the tmux server has restarted since it was recorded', async () => {
     const board = await boardWithCard();
-    await deadBoardPane(board, 'trk-0a1b2c3d');
+    await deadBoardPane(board, 'tabline-0a1b2c3d');
     const paneId = board.tmux
-      .run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{pane_id}'])
+      .run(['display-message', '-p', '-t', '=tabline-0a1b2c3d:', '#{pane_id}'])
       .trim();
     recordSession(board.server.seed, {
       id: sessionId,
@@ -556,7 +559,7 @@ describe.skipIf(!tmuxAvailable())('sessions that keep their launch arguments', (
     setSessionState(board.server.seed, sessionId, 'ended');
     const response = await board.server.api('POST', resumePath(board), { resume: sessionId });
     const target = (response.body as { target: string }).target;
-    expect(sessionNames(board.tmux).sort()).toEqual([target, 'trk-0a1b2c3d'].sort());
+    expect(sessionNames(board.tmux).sort()).toEqual([target, 'tabline-0a1b2c3d'].sort());
   });
 
   it('leaves a dead pane alone when it is not a session the board named', async () => {

@@ -52,7 +52,7 @@ describe('POST /api/cards/:id/refresh-plan without a session', () => {
   it('refuses when the card has no session', async () => {
     const server = await startTestServer();
     const card = createCard(server.seed, {
-      projectId: ensureProject(server.seed, tempFolder('trk-refresh-')).id,
+      projectId: ensureProject(server.seed, tempFolder('tabline-refresh-')).id,
       title: 'Fix login',
       createdBy: 'user',
     });

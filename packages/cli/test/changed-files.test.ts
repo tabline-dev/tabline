@@ -16,8 +16,8 @@ function scanBudget() {
 
 describe('files changed under a folder that holds several repositories', () => {
   it('finds files outside the repositories and none inside them', () => {
-    const root = mkdtempSync(join(tmpdir(), 'trk-scan-'));
-    const home = mkdtempSync(join(tmpdir(), 'trk-home-'));
+    const root = mkdtempSync(join(tmpdir(), 'tabline-scan-'));
+    const home = mkdtempSync(join(tmpdir(), 'tabline-home-'));
     mkdirSync(join(root, 'one', '.git'), { recursive: true });
     mkdirSync(join(root, 'two', '.git'), { recursive: true });
     const sinceMs = Date.now() - 1000;

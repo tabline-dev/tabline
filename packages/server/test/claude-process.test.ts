@@ -20,7 +20,7 @@ const statusOf = (state: string, userId: number) =>
 function fakeProc(
   entries: Record<string, { status: string; cmdline: string; environ?: string }>,
 ): string {
-  const root = tempFolder('trk-proc-');
+  const root = tempFolder('tabline-proc-');
   for (const [pid, entry] of Object.entries(entries)) {
     mkdirSync(join(root, pid));
     writeFileSync(join(root, pid, 'status'), entry.status);
@@ -65,11 +65,11 @@ describe('procProcessTable', () => {
       '4242': {
         status: statusOf('S (sleeping)', 1000),
         cmdline: 'claude\0',
-        environ: 'HOME=/home/someone\0TRK_CARD_ID=7\0',
+        environ: 'HOME=/home/someone\0TABLINE_CARD_ID=7\0',
       },
     });
     const table = procProcessTable(root);
-    expect(table.environmentOf(4242)).toEqual(['HOME=/home/someone', 'TRK_CARD_ID=7']);
+    expect(table.environmentOf(4242)).toEqual(['HOME=/home/someone', 'TABLINE_CARD_ID=7']);
     expect(table.environmentOf(4343)).toEqual([]);
   });
 
@@ -303,7 +303,7 @@ describe('processTableOfThisSystem', () => {
 
   it('falls back to ps where there is no /proc, as on macOS', () => {
     const table = processTableOfThisSystem({
-      procRoot: join(tempFolder('trk-noproc-'), 'proc'),
+      procRoot: join(tempFolder('tabline-noproc-'), 'proc'),
       runPs: () => recordedMacPs,
     });
     expect(table.read(4243)?.stopped).toBe(true);

@@ -65,7 +65,7 @@ else {
 `;
 
 export function fakeSsh(): FakeSsh {
-  const folder = tempFolder('trk-fake-ssh-');
+  const folder = tempFolder('tabline-fake-ssh-');
   const bin = join(folder, 'bin');
   mkdirSync(bin);
   const script = join(folder, 'fake-tool.cjs');
@@ -109,8 +109,8 @@ export function fakeSsh(): FakeSsh {
       ...process.env,
       TMUX: undefined,
       SSH_AUTH_SOCK: undefined,
-      TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
-      TRK_CLAUDE: '/nonexistent/claude',
+      TABLINE_TMUX_SOCKET: `tabline-test-unused-${String(process.pid)}`,
+      TABLINE_CLAUDE: '/nonexistent/claude',
       FAKE_SSH_FOLDER: folder,
       PATH: `${bin}:${process.env['PATH'] ?? ''}`,
       ...extra,

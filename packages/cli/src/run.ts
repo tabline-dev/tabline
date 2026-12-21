@@ -32,8 +32,8 @@ const usage = [
   runUsage,
   statusLineUsage,
   updateUsage,
-  'trk hook <event>',
-  'trk --version',
+  'tabline hook <event>',
+  'tabline --version',
 ].join('\n');
 
 const commands = {
@@ -45,8 +45,7 @@ const commands = {
 } as const;
 
 export async function run(io: Io): Promise<number> {
-  const [group, ...rest] =
-    io.argv.length === 0 && io.programName === 'tabline' ? ['start'] : io.argv;
+  const [group, ...rest] = io.argv.length === 0 ? ['start'] : io.argv;
   if (group === 'hook') return runHook(rest, io);
   if (group === 'statusline' && rest.length === 0) return runStatusLine(io);
   if (group === '--version') {
@@ -73,17 +72,18 @@ export async function run(io: Io): Promise<number> {
       error instanceof UsageError ||
       error instanceof LaunchFailed
     ) {
-      io.err(`trk: ${error.message}`);
+      io.err(`tabline: ${error.message}`);
       return 1;
     }
-    io.err(unexpectedFailure(error, io.env['TRK_DEBUG'] === '1'));
+    io.err(unexpectedFailure(error, io.env['TABLINE_DEBUG'] === '1'));
     return 2;
   }
 }
 
 export function unexpectedFailure(error: unknown, debug: boolean): string {
-  if (debug && error instanceof Error && error.stack !== undefined) return `trk: ${error.stack}`;
-  return `trk: ${firstLineOf(error)}`;
+  if (debug && error instanceof Error && error.stack !== undefined)
+    return `tabline: ${error.stack}`;
+  return `tabline: ${firstLineOf(error)}`;
 }
 
 function runCommand(group: string, args: readonly string[], io: Io): number {

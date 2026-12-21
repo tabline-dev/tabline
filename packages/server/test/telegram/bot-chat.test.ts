@@ -28,13 +28,13 @@ interface ChatSetup {
 }
 
 function chatSetup(overrides: Partial<BotChatOptions> = {}): ChatSetup {
-  const db = openDatabase(databasePath(tempFolder('trk-bot-chat-')));
+  const db = openDatabase(databasePath(tempFolder('tabline-bot-chat-')));
   onTestFinished(() => {
     if (db.isOpen) db.close();
   });
   const bot = addTelegramBot(db, {
     telegramBotId: '7000000001',
-    username: 'trk_00000001_bot',
+    username: 'tabline_00000001_bot',
     token,
   });
   const botApi = fakeBotApi();
@@ -65,9 +65,9 @@ describe('opening the chat of a bot', () => {
   it('presses Start in the bot from the account and confirms the /start it sent', async () => {
     const { db, bot, botApi, started, logged, open } = chatSetup();
     await open(bot);
-    expect(started).toEqual(['trk_00000001_bot board']);
+    expect(started).toEqual(['tabline_00000001_bot board']);
     expect(botApi.events).toEqual([
-      'startBot trk_00000001_bot',
+      'startBot tabline_00000001_bot',
       'getUpdates from the start',
       'getUpdates 102',
     ]);
@@ -98,7 +98,7 @@ describe('opening the chat of a bot', () => {
     const { bot, botApi, logged, open } = chatSetup();
     botApi.queueUpdate(token, 'hello');
     await open(bot);
-    expect(botApi.events).toEqual(['startBot trk_00000001_bot', 'getUpdates from the start']);
+    expect(botApi.events).toEqual(['startBot tabline_00000001_bot', 'getUpdates from the start']);
     expect(botApi.waitingUpdates(token).map((update) => update.text)).toEqual([
       'hello',
       '/start board',
@@ -130,7 +130,7 @@ describe('opening the chat of a bot', () => {
     expect(botApi.events).toEqual([]);
     expect(telegramBotChatOpened(db, bot.id)).toBe(false);
     expect(messagesOf(logged)).toEqual([
-      '@trk_00000001_bot could not open its chat in Telegram: refused for <token>',
+      '@tabline_00000001_bot could not open its chat in Telegram: refused for <token>',
     ]);
   });
 
@@ -141,7 +141,7 @@ describe('opening the chat of a bot', () => {
     });
     await open(bot);
     expect(telegramBotChatOpened(db, bot.id)).toBe(false);
-    expect(messagesOf(logged)[0]).toContain('@trk_00000001_bot could not open its chat');
+    expect(messagesOf(logged)[0]).toContain('@tabline_00000001_bot could not open its chat');
   });
 
   it('keeps the chat open and logs without the token when the /start cannot be confirmed', async () => {
@@ -151,7 +151,7 @@ describe('opening the chat of a bot', () => {
     expect(telegramBotChatOpened(db, bot.id)).toBe(true);
     const messages = messagesOf(logged);
     expect(messages).toEqual([
-      '@trk_00000001_bot could not confirm its /start in Telegram: fetch failed for /bot<token>/getUpdates',
+      '@tabline_00000001_bot could not confirm its /start in Telegram: fetch failed for /bot<token>/getUpdates',
     ]);
   });
 
@@ -170,7 +170,7 @@ describe('opening the chat of a bot', () => {
     botApi.updatesFailure = new BotApiRefused('Unauthorized');
     await open(bot);
     expect(messagesOf(logged)).toEqual([
-      '@trk_00000001_bot could not confirm its /start in Telegram: Unauthorized',
+      '@tabline_00000001_bot could not confirm its /start in Telegram: Unauthorized',
     ]);
   });
 
@@ -178,7 +178,7 @@ describe('opening the chat of a bot', () => {
     const { db, bot, logged, open } = chatSetup({ startBot: () => Promise.resolve() });
     await open(bot);
     expect(telegramBotChatOpened(db, bot.id)).toBe(true);
-    expect(messagesOf(logged)[0]).toContain('@trk_00000001_bot could not confirm its /start');
+    expect(messagesOf(logged)[0]).toContain('@tabline_00000001_bot could not confirm its /start');
   });
 
   it('waits in one long poll for a /start Telegram delivers seconds after Start was pressed', async () => {

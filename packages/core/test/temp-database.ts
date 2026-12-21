@@ -6,7 +6,7 @@ import { onTestFinished } from 'vitest';
 import { openDatabase } from '../src/database.ts';
 
 export function tempDatabasePath(): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'trk-core-')));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-core-')));
   onTestFinished(() => {
     rmSync(root, { recursive: true, force: true });
   });

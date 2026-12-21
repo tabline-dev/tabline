@@ -67,7 +67,7 @@ async function launchTourSession(context: RouteContext, demo: TourDemo): Promise
         keepExitedPane: true,
         standIn: {
           command: [process.execPath, tourProgramPath, sessionId],
-          environment: [`TRK_HOME=${context.home}`],
+          environment: [`TABLINE_HOME=${context.home}`],
         },
       },
       context.env,

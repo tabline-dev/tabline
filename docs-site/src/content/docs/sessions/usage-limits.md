@@ -4,7 +4,7 @@ title: Usage and pausing at a limit
 description: How the board reads Claude usage and pauses sessions at a threshold.
 ---
 
-Claude Code reports the plan's usage only to its status line command, so `trk statusline` is that command (installed in [step 3 of the setup](/getting-started/new-machine/)). It prints `5h 23% · 7d 41%` for the 5-hour and 7-day windows, plus `· paused` when the session is paused, and records the latest usage for the board.
+Claude Code reports the plan's usage only to its status line command, so `tabline statusline` is that command (installed in [step 3 of the setup](/getting-started/new-machine/)). It prints `5h 23% · 7d 41%` for the 5-hour and 7-day windows, plus `· paused` when the session is paused, and records the latest usage for the board.
 
 On a desktop the status bar shows the same numbers; click them to see both windows as bars with their reset times. On a phone the board does not show usage yet. Usage older than ten minutes is shown muted, "as of" the time it was seen. Usage appears only for subscription plans and after the first reply of a session.
 
@@ -18,7 +18,7 @@ The board checks paused sessions every 30 seconds and, once the window has reset
 
 ## Resuming from the command line
 
-`trk session resume [--card <id>]` lifts a pause of either kind from the command line, for the card's live session or, without `--card`, for the session it runs in. It types nothing into the session, so the agent goes on with your next prompt. While usage is still at or over the threshold it refuses a usage pause unless you add `--force`; then the hooks leave the session alone until that window resets.
+`tabline session resume [--card <id>]` lifts a pause of either kind from the command line, for the card's live session or, without `--card`, for the session it runs in. It types nothing into the session, so the agent goes on with your next prompt. While usage is still at or over the threshold it refuses a usage pause unless you add `--force`; then the hooks leave the session alone until that window resets.
 
 ## Pausing by hand
 

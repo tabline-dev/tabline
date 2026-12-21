@@ -32,15 +32,15 @@ describe.skipIf(!tmuxAvailable())(
   () => {
     it('records the board tmux socket and its own pane, not the pane or session the board runs in', async () => {
       const home = tempHome();
-      const project = tempFolder('trk-launch-env-');
-      const outerSocket = join(tempFolder('trk-outer-tmux-'), 'default');
+      const project = tempFolder('tabline-launch-env-');
+      const outerSocket = join(tempFolder('tabline-outer-tmux-'), 'default');
       const { tmux, env } = privateTmux({
-        TRK_HOME: home,
+        TABLINE_HOME: home,
         TMUX: `${outerSocket},4242,0`,
         TMUX_PANE: '%10',
         CLAUDE_CODE_SESSION_ID: 'outer-session',
         CLAUDE_PID: '4242',
-        TRK_CLAUDE: claudeRunningSessionStartHook(project),
+        TABLINE_CLAUDE: claudeRunningSessionStartHook(project),
       });
       const server = await startTestServer({ home, env });
       const card = createCard(server.seed, {

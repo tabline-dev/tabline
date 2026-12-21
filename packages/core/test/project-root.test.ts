@@ -6,7 +6,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { findProjectRoot, projectRootOf } from '../src/project-root.ts';
 
 function tempFolder(): string {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'trk-root-')));
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-root-')));
   onTestFinished(() => {
     rmSync(folder, { recursive: true, force: true });
   });

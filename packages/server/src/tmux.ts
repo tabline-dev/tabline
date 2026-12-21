@@ -49,10 +49,10 @@ export interface StandInProgram {
 }
 
 export function newBoardSessionName(): string {
-  return `trk-${randomBytes(4).toString('hex')}`;
+  return `tabline-${randomBytes(4).toString('hex')}`;
 }
 
-const targetPattern = /^(%[0-9]+|trk-[0-9a-f]{8})$/;
+const targetPattern = /^(%[0-9]+|tabline-[0-9a-f]{8})$/;
 
 export function isTmuxTarget(value: string): boolean {
   return targetPattern.test(value);
@@ -67,14 +67,14 @@ export function switchArgs(tmux: Tmux, target: string): string[] {
 }
 
 export function exactTarget(target: string): string {
-  return target.startsWith('trk-') ? `=${target}` : target;
+  return target.startsWith('tabline-') ? `=${target}` : target;
 }
 
 export function exactPaneTarget(target: string): string {
   if (!isTmuxTarget(target)) {
     throw new UnsafeTmuxArgument(`Not a board session or pane id: ${target}`);
   }
-  return target.startsWith('trk-') ? `=${target}:` : target;
+  return target.startsWith('tabline-') ? `=${target}:` : target;
 }
 
 export type PasteOutcome = 'submitted' | 'pasted-without-enter';
@@ -85,7 +85,7 @@ export async function pasteIntoPane(
   text: string,
 ): Promise<PasteOutcome> {
   const pane = exactPaneTarget(target);
-  const buffer = `trk-send-${randomBytes(4).toString('hex')}`;
+  const buffer = `tabline-send-${randomBytes(4).toString('hex')}`;
   await tmux.runAsync(['load-buffer', '-b', buffer, '-'], text);
   try {
     await tmux.runAsync(['paste-buffer', '-p', '-d', '-b', buffer, '-t', pane]);
@@ -122,7 +122,7 @@ export function tmuxAvailableCached(env: NodeJS.ProcessEnv = process.env): boole
 }
 
 export function createTmux(env: NodeJS.ProcessEnv): Tmux {
-  const name = env['TRK_TMUX_SOCKET'];
+  const name = env['TABLINE_TMUX_SOCKET'];
   const named = name !== undefined && name !== '';
   return tmuxWith(
     env,
@@ -187,12 +187,12 @@ const variablesOfTheOuterSession: ReadonlySet<string> = new Set([
   'CLAUDE_PID',
   'CLAUDE_CODE_SESSION_ID',
   'CLAUDE_ENV_FILE',
-  'TRK_CARD_ID',
-  'TRK_SESSION_ID',
-  'TRK_CLAUDE_ARGS',
-  'TRK_LAUNCH_NAME',
-  'TRK_LAUNCH_PROFILE',
-  'TRK_TELEGRAM_DECLINED',
+  'TABLINE_CARD_ID',
+  'TABLINE_SESSION_ID',
+  'TABLINE_CLAUDE_ARGS',
+  'TABLINE_LAUNCH_NAME',
+  'TABLINE_LAUNCH_PROFILE',
+  'TABLINE_TELEGRAM_DECLINED',
 ]);
 
 export function withoutOuterSession(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -225,7 +225,7 @@ interface LaunchPlan {
 }
 
 function programOf(profile: LaunchProfile | null, env: NodeJS.ProcessEnv): string {
-  if (profile === null) return env['TRK_CLAUDE'] ?? 'claude';
+  if (profile === null) return env['TABLINE_CLAUDE'] ?? 'claude';
   const command = launchCommandOf(profile.command, env);
   if (!command.found) throw new LaunchFailure(command.problem);
   return command.path;
@@ -249,7 +249,7 @@ function profileEnvironment(
     ...Object.entries(profile.environment)
       .filter(([name]) => !boardNames.has(name))
       .map(([name, value]) => `${name}=${value}`),
-    `TRK_LAUNCH_PROFILE=${String(profile.id)}`,
+    `TABLINE_LAUNCH_PROFILE=${String(profile.id)}`,
   ].flatMap((assignment) => ['-e', assignment]);
 }
 
@@ -257,17 +257,17 @@ function planLaunch(launch: Launch, env: NodeJS.ProcessEnv): LaunchPlan {
   if (!isDirectory(launch.cwd)) throw new FolderMissing(`Folder ${launch.cwd} does not exist`);
   const name = launch.name ?? newBoardSessionName();
   const profile = launch.standIn === undefined ? (launch.profile ?? null) : null;
-  const cardEnv = launch.cardId === null ? [] : ['-e', `TRK_CARD_ID=${String(launch.cardId)}`];
+  const cardEnv = launch.cardId === null ? [] : ['-e', `TABLINE_CARD_ID=${String(launch.cardId)}`];
   const argsEnv = [
     '-e',
-    `TRK_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`,
+    `TABLINE_CLAUDE_ARGS=${JSON.stringify(launch.claudeArgs)}`,
     '-e',
-    `TRK_LAUNCH_NAME=${name}`,
+    `TABLINE_LAUNCH_NAME=${name}`,
   ];
   const telegramEnv =
     launch.telegramStateDir === undefined
       ? launch.telegramDeclined === true
-        ? ['-e', 'TRK_TELEGRAM_DECLINED=1']
+        ? ['-e', 'TABLINE_TELEGRAM_DECLINED=1']
         : []
       : ['-e', `TELEGRAM_STATE_DIR=${launch.telegramStateDir}`];
   const resume = launch.resume === null ? [] : ['--resume', launch.resume];
@@ -316,7 +316,7 @@ function statusLineOff(target: string): string[] {
   return ['set-option', '-t', `${exactTarget(target)}:`, 'status', 'off'];
 }
 
-const boardSessionPattern = /^trk-[0-9a-f]{8}$/;
+const boardSessionPattern = /^tabline-[0-9a-f]{8}$/;
 
 export function isBoardSessionName(name: string): boolean {
   return boardSessionPattern.test(name);
@@ -327,7 +327,7 @@ export async function hideStatusLine(tmux: Tmux, target: string): Promise<void> 
     'display-message',
     '-p',
     '-t',
-    target.startsWith('trk-') ? `=${target}:` : target,
+    target.startsWith('tabline-') ? `=${target}:` : target,
     '#{session_name}',
   ]);
   if (isBoardSessionName(name.trim())) await tmux.runAsync(statusLineOff(name.trim()));

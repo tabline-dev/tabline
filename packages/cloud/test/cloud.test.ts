@@ -345,7 +345,7 @@ describe('the cap on sign-in emails to new addresses', () => {
 
 describe('the legal pages', () => {
   it('serve the offer and the privacy policy from the pages folder with the owner filled in', async () => {
-    const pagesDir = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-pages-')));
+    const pagesDir = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-cloud-pages-')));
     onTestFinished(() => {
       rmSync(pagesDir, { recursive: true, force: true });
     });

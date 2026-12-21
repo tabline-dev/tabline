@@ -288,7 +288,7 @@ describe('a shared file in a note', () => {
     id: 1,
     cardId: 1,
     author: sessionId,
-    body: 'Here it is: [Quarterly report](trk-file:7)',
+    body: 'Here it is: [Quarterly report](tabline-file:7)',
     createdAt: '2026-11-27T10:00:00.000Z',
     attachments: [],
   };
@@ -299,7 +299,7 @@ describe('a shared file in a note', () => {
     const link = screen.getByRole('button', { name: 'Download Quarterly report' });
     expect(link.textContent).toBe('Quarterly report');
     expect(screen.getByRole('listitem').textContent).toContain('Here it is: Quarterly report');
-    expect(screen.queryByText(/trk-file/)).toBeNull();
+    expect(screen.queryByText(/tabline-file/)).toBeNull();
     await userEvent.click(link);
     await waitFor(() => {
       expect(navigations).toEqual([{ href: '/api/files/download?ticket=t7', download: '' }]);

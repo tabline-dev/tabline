@@ -67,7 +67,7 @@ const mutatingCommand =
   /^\s*(?:if\s+!?\s*)?(rm|mv|ln|install|chown|chmod|cp|mkdir|tar|userdel|useradd)\b/;
 
 function tempFolder(): string {
-  const folder = mkdtempSync(join(tmpdir(), 'trk-deploy-'));
+  const folder = mkdtempSync(join(tmpdir(), 'tabline-deploy-'));
   onTestFinished(() => {
     rmSync(folder, { recursive: true, force: true });
   });
@@ -525,7 +525,9 @@ describe('installing a relay', () => {
     const public_ = script.indexOf('wait_for "https://$domain/_relay/health"');
     expect(loopback).toBeGreaterThan(script.indexOf('systemctl restart tracker-relay.service'));
     expect(public_).toBeGreaterThan(loopback);
-    expect(script).toContain('echo "Next, on your machine: trk remote connect https://$domain"');
+    expect(script).toContain(
+      'echo "Next, on your machine: tabline remote connect https://$domain"',
+    );
     expect(script).toContain('RELAY_ENROLL_SECRET in /etc/tracker-relay/env');
   });
 
@@ -641,7 +643,7 @@ describe('the scripts the board runs on the server', () => {
     const script = boardInstallScript();
     const echoes = script.split('\n').filter((line) => /\becho\b|printf|cat\s*$/.test(line));
     expect(echoes.filter((line) => line.includes('$secret'))).toEqual([]);
-    expect(script).not.toContain('trk remote connect');
+    expect(script).not.toContain('tabline remote connect');
   });
 
   it('mark every removal step in order and finish with done', () => {

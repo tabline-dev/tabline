@@ -9,7 +9,7 @@ import {
 } from '../src/board-heartbeat.ts';
 
 function emptyHome(): string {
-  return mkdtempSync(join(tmpdir(), 'trk-heartbeat-'));
+  return mkdtempSync(join(tmpdir(), 'tabline-heartbeat-'));
 }
 
 describe('the port of the running board', () => {

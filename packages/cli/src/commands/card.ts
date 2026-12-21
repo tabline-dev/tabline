@@ -22,11 +22,11 @@ import { adviceOnNumbering } from '../numbered-step.ts';
 import { renderCard } from '../render-card.ts';
 
 const usage = {
-  show: 'trk card show [<id>]',
-  list: 'trk card list [--all]',
-  new: 'trk card new "<title>" [--item "<text>"]... [--description "<text>"]',
-  take: 'trk card take <id>',
-  done: 'trk card done [<id>]',
+  show: 'tabline card show [<id>]',
+  list: 'tabline card list [--all]',
+  new: 'tabline card new "<title>" [--item "<text>"]... [--description "<text>"]',
+  take: 'tabline card take <id>',
+  done: 'tabline card done [<id>]',
 } as const;
 
 export const cardUsage = Object.values(usage).join('\n');

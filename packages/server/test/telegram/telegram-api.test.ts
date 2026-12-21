@@ -21,13 +21,13 @@ interface Board {
 }
 
 async function startBoard(telegram: FakeTelegram = fakeTelegram()): Promise<Board> {
-  const userHome = tempFolder('trk-user-home-');
+  const userHome = tempFolder('tabline-user-home-');
   const server = await startTestServer({
     env: {
       HOME: userHome,
       PATH: '',
-      TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
-      TRK_CLAUDE: '/nonexistent/claude',
+      TABLINE_TMUX_SOCKET: `tabline-test-unused-${String(process.pid)}`,
+      TABLINE_CLAUDE: '/nonexistent/claude',
     },
     telegramConnector: telegram.connect,
   });
@@ -83,7 +83,7 @@ describe('Telegram API', () => {
     });
     const bot = addTelegramBot(server.seed, {
       telegramBotId: '7000000001',
-      username: 'trk_00000001_bot',
+      username: 'tabline_00000001_bot',
       token: `7000000001:${'A'.repeat(35)}`,
     });
     bindTelegramBot(server.seed, bot.telegramBotId, sessionId);
@@ -92,7 +92,7 @@ describe('Telegram API', () => {
         {
           sessionId,
           sessionTitle: 'Fix the login',
-          username: 'trk_00000001_bot',
+          username: 'tabline_00000001_bot',
           sessionState: 'idle',
         },
       ],

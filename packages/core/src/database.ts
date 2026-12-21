@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { DatabaseNewerThanThisTrk } from './errors.ts';
+import { DatabaseNewerThanThisTabline } from './errors.ts';
 import { migrate, schemaVersion, userVersion } from './migrations.ts';
 import { adoptStepsWithoutList } from './plan-list-repair.ts';
 
@@ -10,7 +10,7 @@ export function schemaIsNewer(db: DatabaseSync): boolean {
 }
 
 export function ensureSchemaNotNewer(db: DatabaseSync): void {
-  if (schemaIsNewer(db)) throw new DatabaseNewerThanThisTrk();
+  if (schemaIsNewer(db)) throw new DatabaseNewerThanThisTabline();
 }
 
 export function openDatabase(path: string): DatabaseSync {

@@ -43,7 +43,7 @@ describe('asking npm for the latest release', () => {
       asked.push(path);
       return { status: 200, body: JSON.stringify({ name: 'tabline', version: '0.3.1' }) };
     });
-    expect(await npmLatestRelease({ TRK_NPM_REGISTRY: `${registry}/` })()).toEqual({
+    expect(await npmLatestRelease({ TABLINE_NPM_REGISTRY: `${registry}/` })()).toEqual({
       version: '0.3.1',
       notes: { added: [], fixed: [] },
     });
@@ -59,7 +59,7 @@ describe('asking npm for the latest release', () => {
         releaseNotes: { added: ['Step search'], fixed: ['Lost drafts'] },
       }),
     }));
-    expect(await npmLatestRelease({ TRK_NPM_REGISTRY: registry })()).toEqual({
+    expect(await npmLatestRelease({ TABLINE_NPM_REGISTRY: registry })()).toEqual({
       version: '0.3.1',
       notes: { added: ['Step search'], fixed: ['Lost drafts'] },
     });
@@ -67,11 +67,11 @@ describe('asking npm for the latest release', () => {
 
   it('answers nothing while the package is not published', async () => {
     const registry = await fakeRegistry(() => ({ status: 404, body: '"Not Found"' }));
-    expect(await npmLatestRelease({ TRK_NPM_REGISTRY: registry })()).toBeNull();
+    expect(await npmLatestRelease({ TABLINE_NPM_REGISTRY: registry })()).toBeNull();
   });
 
   it('answers nothing when the registry is out of reach', async () => {
-    expect(await npmLatestRelease({ TRK_NPM_REGISTRY: 'http://127.0.0.1:9' })()).toBeNull();
+    expect(await npmLatestRelease({ TABLINE_NPM_REGISTRY: 'http://127.0.0.1:9' })()).toBeNull();
   });
 });
 
@@ -84,7 +84,7 @@ function published(version: string) {
 }
 
 describe('watching for a newer release', () => {
-  it('offers trk update with the notes of a newer release once it is out', async () => {
+  it('offers tabline update with the notes of a newer release once it is out', async () => {
     const watch = startReleaseWatch({
       current: '0.1.0',
       currentNotes: installedNotes,
@@ -97,7 +97,7 @@ describe('watching for a newer release', () => {
       currentNotes: installedNotes,
       available: '0.2.0',
       availableNotes: publishedNotes,
-      updateCommand: 'trk update',
+      updateCommand: 'tabline update',
     });
     watch.stop();
   });
@@ -162,7 +162,7 @@ describe('the release the board reports', () => {
       .toMatchObject({
         available: '99.0.0',
         availableNotes: publishedNotes,
-        updateCommand: 'trk update',
+        updateCommand: 'tabline update',
       });
     const { body } = await board.api('GET', '/api/release');
     expect((body as { current: string }).current).toMatch(/^\d+\.\d+\.\d+/);

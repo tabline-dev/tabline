@@ -268,7 +268,7 @@ describe('client requests', () => {
   });
 
   it('starts a new session with Claude arguments only when there are some', async () => {
-    answer(201, { target: 'trk-1', sessionId: null });
+    answer(201, { target: 'tabline-1', sessionId: null });
     await startSession(1, null, ['--model', 'opus']);
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/cards/1/sessions',
@@ -282,7 +282,7 @@ describe('client requests', () => {
   });
 
   it('starts a new session with a launch profile only when one is chosen', async () => {
-    answer(201, { target: 'trk-1', sessionId: null });
+    answer(201, { target: 'tabline-1', sessionId: null });
     await startSession(1, null, [], 3);
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/cards/1/sessions',
@@ -296,7 +296,7 @@ describe('client requests', () => {
   });
 
   it('tells the server when a new session gets no Telegram bot', async () => {
-    answer(201, { target: 'trk-1', sessionId: null });
+    answer(201, { target: 'tabline-1', sessionId: null });
     await startSession(1, null, [], null, false);
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/cards/1/sessions',
@@ -305,13 +305,13 @@ describe('client requests', () => {
   });
 
   it('tells the server whether a resumed session gets a Telegram bot only when that was chosen', async () => {
-    answer(201, { target: 'trk-1', sessionId: 's1' });
+    answer(201, { target: 'tabline-1', sessionId: 's1' });
     await startSession(1, 's1');
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/cards/1/sessions',
       expect.objectContaining({ body: '{"resume":"s1"}' }),
     );
-    answer(201, { target: 'trk-1', sessionId: 's1' });
+    answer(201, { target: 'tabline-1', sessionId: 's1' });
     await startSession(1, 's1', [], null, true);
     expect(fetchMock).toHaveBeenLastCalledWith(
       '/api/cards/1/sessions',
@@ -364,16 +364,21 @@ describe('client requests', () => {
   it('announces the Telegram notice a launch answers with', async () => {
     const heard: string[] = [];
     const stopListening = listenToLaunchNotices((notice) => heard.push(notice));
-    answer(201, { target: 'trk-1', sessionId: null, telegramNotice: 'Started without a bot' });
-    expect(await startSession(1, null)).toMatchObject({ target: 'trk-1' });
-    answer(201, { target: 'trk-2', sessionId: 's1', telegramNotice: 'No bot either' });
+    answer(201, { target: 'tabline-1', sessionId: null, telegramNotice: 'Started without a bot' });
+    expect(await startSession(1, null)).toMatchObject({ target: 'tabline-1' });
+    answer(201, { target: 'tabline-2', sessionId: 's1', telegramNotice: 'No bot either' });
     await moveSession('s1');
-    answer(201, { target: 'trk-5', sessionId: 's2', cardId: 3, telegramNotice: 'From the list' });
+    answer(201, {
+      target: 'tabline-5',
+      sessionId: 's2',
+      cardId: 3,
+      telegramNotice: 'From the list',
+    });
     expect(await resumeMachineSession('s2')).toMatchObject({ cardId: 3 });
-    answer(201, { target: 'trk-3', sessionId: null });
+    answer(201, { target: 'tabline-3', sessionId: null });
     await startSession(1, null);
     stopListening();
-    answer(201, { target: 'trk-4', sessionId: null, telegramNotice: 'Unheard' });
+    answer(201, { target: 'tabline-4', sessionId: null, telegramNotice: 'Unheard' });
     await startSession(1, null);
     expect(heard).toEqual(['Started without a bot', 'No bot either', 'From the list']);
   });
@@ -383,7 +388,7 @@ describe('client requests', () => {
     const relaunched: string[] = [];
     const stopNotices = listenToLaunchNotices((notice) => notices.push(notice));
     const stopRelaunches = listenToRelaunches((sessionId) => relaunched.push(sessionId));
-    answer(201, { target: 'trk-1', sessionId: 's1', telegramNotice: 'No bot' });
+    answer(201, { target: 'tabline-1', sessionId: 's1', telegramNotice: 'No bot' });
     await disconnectSessionTelegram('s1');
     stopNotices();
     stopRelaunches();
@@ -398,7 +403,7 @@ describe('client requests', () => {
   it('announces the restart when it restarts a session with its new proxy', async () => {
     const relaunched: string[] = [];
     const stopRelaunches = listenToRelaunches((sessionId) => relaunched.push(sessionId));
-    answer(201, { target: 'trk-1', sessionId: 's1' });
+    answer(201, { target: 'tabline-1', sessionId: 's1' });
     await restartWithNewProxy('s1');
     stopRelaunches();
     expect(fetchMock).toHaveBeenCalledWith(

@@ -345,7 +345,7 @@ describe('SessionPicker', () => {
     renderPicker({ sessions: [sessionSummaryOf('in-tab', { cardId: 1 })] });
     expect(screen.queryByRole('treeitem')).toBeNull();
     expect(screen.getByText(/No other live sessions\./).textContent).toBe(
-      'No other live sessions. Start one with trk run in a project, or open a card with Ctrl+K.',
+      'No other live sessions. Start one with tabline run in a project, or open a card with Ctrl+K.',
     );
   });
 
@@ -449,7 +449,7 @@ describe('SessionPicker with all sessions on this machine', () => {
     client.listMachineSessions.mockResolvedValue(machineList([historic]));
     client.resumeMachineSession.mockResolvedValue({
       cardId: 14,
-      target: 'trk-0a1b2c3d',
+      target: 'tabline-0a1b2c3d',
       sessionId: historicId,
     });
     const { onOpenCard } = renderPicker({ sessions: [] });
@@ -500,7 +500,7 @@ describe('SessionPicker new session form', () => {
     for (const mock of Object.values(client)) mock.mockReset();
     client.createCard.mockResolvedValue({ card: { id: 12 } });
     client.updateCard.mockResolvedValue({ card: { id: 12 } });
-    client.startSession.mockResolvedValue({ target: 'trk-12' });
+    client.startSession.mockResolvedValue({ target: 'tabline-12' });
     client.getLaunchStages.mockResolvedValue({ stages: [] });
     client.getLaunchProfiles.mockResolvedValue({ profiles: [] });
     client.getTelegramStatus.mockResolvedValue(readyTelegram);

@@ -58,7 +58,8 @@ export function ReleaseNotesDialog({
           {withoutNotes && <p className="release-notes-empty">This release came without notes.</p>}
           {announcement.kind === 'available' && (
             <p className="release-notes-how">
-              Run <code>{announcement.updateCommand}</code> in a terminal, then restart trk board.
+              Run <code>{announcement.updateCommand}</code> in a terminal, then restart tabline
+              board.
             </p>
           )}
           <div className="device-dialog-actions">

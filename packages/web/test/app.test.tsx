@@ -57,6 +57,6 @@ describe('the board app', () => {
     window.history.replaceState(null, '', '/');
     const { App } = await freshApp();
     render(<App />);
-    expect(screen.getByRole('alert').textContent).toContain('link printed by trk board');
+    expect(screen.getByRole('alert').textContent).toContain('link printed by tabline board');
   });
 });

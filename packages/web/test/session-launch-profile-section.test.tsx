@@ -67,7 +67,7 @@ describe('SessionLaunchProfileSection', () => {
     client.saveSessionLaunchProfile.mockResolvedValue(
       sessionProfile({ profileId: 3, running: true, appliesAfterRestart: true }),
     );
-    client.restartWithNewProfile.mockResolvedValue({ target: 'trk-1', sessionId: 's1' });
+    client.restartWithNewProfile.mockResolvedValue({ target: 'tabline-1', sessionId: 's1' });
     client.getSessionLaunchProfile.mockResolvedValueOnce(
       sessionProfile({ profileId: 3, running: true }),
     );

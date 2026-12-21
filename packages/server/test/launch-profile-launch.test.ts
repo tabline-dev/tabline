@@ -40,7 +40,7 @@ function profileOf(command: string, fields: Partial<LaunchProfile> = {}): Launch
 
 describe('launchCommandOf', () => {
   it('finds a command name on the PATH of the board', () => {
-    const bin = tempFolder('trk-bin-');
+    const bin = tempFolder('tabline-bin-');
     const wrapper = script(bin, 'claude-issue', 'exit 0');
     expect(launchCommandOf('claude-issue', { PATH: `/nowhere:${bin}` })).toEqual({
       found: true,
@@ -49,7 +49,7 @@ describe('launchCommandOf', () => {
   });
 
   it('takes an absolute path to an executable file as it is', () => {
-    const wrapper = script(tempFolder('trk-bin-'), 'claude-nomina', 'exit 0');
+    const wrapper = script(tempFolder('tabline-bin-'), 'claude-nomina', 'exit 0');
     expect(launchCommandOf(wrapper, { PATH: '' })).toEqual({ found: true, path: wrapper });
   });
 
@@ -62,14 +62,14 @@ describe('launchCommandOf', () => {
     ],
     ['an empty command', '  ', 'Name the command to run'],
   ])('explains %s', (_case, command, problem) => {
-    expect(launchCommandOf(command, { PATH: tempFolder('trk-bin-') })).toEqual({
+    expect(launchCommandOf(command, { PATH: tempFolder('tabline-bin-') })).toEqual({
       found: false,
       problem,
     });
   });
 
   it('refuses a command ending in ; that tmux would read as the end of its command', () => {
-    const bin = tempFolder('trk-bin-');
+    const bin = tempFolder('tabline-bin-');
     const wrapper = script(bin, 'claude-issue;', 'exit 0');
     expect(launchCommandOf(wrapper, {})).toEqual({
       found: false,
@@ -82,7 +82,7 @@ describe('launchCommandOf', () => {
   });
 
   it('refuses a file that is not executable and a folder', () => {
-    const bin = tempFolder('trk-bin-');
+    const bin = tempFolder('tabline-bin-');
     const plain = script(bin, 'claude-plain', 'exit 0', 0o644);
     expect(launchCommandOf(plain, {})).toEqual({
       found: false,
@@ -117,17 +117,17 @@ describe('resumedSessionOf a wrapper that resumes a fixed session first', () => 
 
 describe.skipIf(!tmuxAvailable())('launching through a launch profile', () => {
   function wrapperRecording() {
-    const folder = tempFolder('trk-profile-');
+    const folder = tempFolder('tabline-profile-');
     const seen = join(folder, 'seen');
     const claude = fakeClaude(
-      `printf '%s\\n%s\\n%s\\n%s\\n%s\\n' "$*" "\${WRAPPED-unset}" "\${API_TOKEN-unset}" "\${HTTPS_PROXY-unset}" "\${TRK_LAUNCH_PROFILE-unset}" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
+      `printf '%s\\n%s\\n%s\\n%s\\n%s\\n' "$*" "\${WRAPPED-unset}" "\${API_TOKEN-unset}" "\${HTTPS_PROXY-unset}" "\${TABLINE_LAUNCH_PROFILE-unset}" > "${seen}.part"; mv "${seen}.part" "${seen}"; sleep 30`,
     );
-    const bin = tempFolder('trk-bin-');
+    const bin = tempFolder('tabline-bin-');
     script(bin, 'claude-issue', `export WRAPPED=yes\nexec "${claude}" --from-wrapper "$@"`);
     const { tmux, env } = privateTmux({
       PATH: `${bin}:${process.env['PATH'] ?? ''}`,
       HTTPS_PROXY: undefined,
-      TRK_CLAUDE: undefined,
+      TABLINE_CLAUDE: undefined,
     });
     const launchSeen = async () => {
       await waitFor(() => existsSync(seen));
@@ -142,7 +142,7 @@ describe.skipIf(!tmuxAvailable())('launching through a launch profile', () => {
 
   function launchOf(profile: LaunchProfile, fields: Partial<Launch> = {}): Launch {
     return {
-      cwd: tempFolder('trk-run-'),
+      cwd: tempFolder('tabline-run-'),
       cardId: null,
       resume: sessionId,
       claudeArgs: ['--model', 'opus'],
@@ -203,7 +203,7 @@ describe.skipIf(!tmuxAvailable())('launching through a launch profile', () => {
     const { tmux, env } = wrapperRecording();
     const launch = launchOf(
       profileOf('claude-issue', { environment: { API_TOKEN: 'tok-secret-1' } }),
-      { name: 'trk-0a0b0c0d', cwd: tmpdir() },
+      { name: 'tabline-0a0b0c0d', cwd: tmpdir() },
     );
     launchSession(tmux, launch, env);
     let refusal: unknown = null;

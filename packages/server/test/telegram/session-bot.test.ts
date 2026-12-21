@@ -19,7 +19,7 @@ import { tempFolder } from '../temp-folder.ts';
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
 
 function sessionWithArgs(claudeArgs: readonly string[]) {
-  const db = openDatabase(databasePath(tempFolder('trk-session-bot-')));
+  const db = openDatabase(databasePath(tempFolder('tabline-session-bot-')));
   onTestFinished(() => {
     db.close();
   });

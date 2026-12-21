@@ -13,7 +13,7 @@ import { tempFolder } from './temp-folder.ts';
 import { privateTmux, type RecordingProgram, recordingProgram, waitFor } from './tmux-harness.ts';
 
 export const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
-export const sessionName = 'trk-0a1b2c3d';
+export const sessionName = 'tabline-0a1b2c3d';
 const pasteStart = '\u001b[200~';
 const pasteEnd = '\u001b[201~';
 
@@ -47,7 +47,7 @@ export async function boardWithSessionInTmux(setup: SessionInTmux = {}) {
     claudeProcesses: setup.claudeProcesses ?? testProcesses({ stubs: [recorder.program] }),
   });
   const card = createCard(server.seed, {
-    projectId: ensureProject(server.seed, tempFolder('trk-send-')).id,
+    projectId: ensureProject(server.seed, tempFolder('tabline-send-')).id,
     title: 'Fix login',
     createdBy: 'user',
     items: ['Reproduce', 'Patch', 'Ship'],

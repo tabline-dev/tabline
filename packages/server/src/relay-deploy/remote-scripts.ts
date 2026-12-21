@@ -88,7 +88,7 @@ const secretNotice = [
   'else',
   '  echo "The enrollment secret is unchanged; it is RELAY_ENROLL_SECRET in /etc/tracker-relay/env on the server."',
   'fi',
-  'echo "Next, on your machine: trk remote connect https://$domain"',
+  'echo "Next, on your machine: tabline remote connect https://$domain"',
 ].join('\n');
 
 export function requireDomain(domain: string): string {

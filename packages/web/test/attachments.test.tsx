@@ -59,7 +59,7 @@ function attachment(id: number, name: string, mime: string, size: number): Attac
     mime,
     size,
     storedName: `1/ab12-${name}`,
-    path: `/home/u/.tracker/attachments/1/ab12-${name}`,
+    path: `/home/u/.tabline/attachments/1/ab12-${name}`,
     createdAt: '2026-12-05T10:00:00.000Z',
     createdBy: 'user',
   };

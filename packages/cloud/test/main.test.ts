@@ -8,7 +8,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 const main = fileURLToPath(new URL('../src/main.ts', import.meta.url));
 
 function folder(): string {
-  const path = realpathSync(mkdtempSync(join(tmpdir(), 'trk-cloud-main-')));
+  const path = realpathSync(mkdtempSync(join(tmpdir(), 'tabline-cloud-main-')));
   onTestFinished(() => {
     rmSync(path, { recursive: true, force: true });
   });

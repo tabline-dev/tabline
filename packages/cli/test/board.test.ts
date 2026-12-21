@@ -17,7 +17,7 @@ interface RunningBoard {
 async function startBoard(extraArgs: readonly string[] = []): Promise<RunningBoard> {
   const sandbox = createSandbox();
   const child = spawn(process.execPath, [mainPath, 'board', '--port', '0', ...extraArgs], {
-    env: { PATH: process.env['PATH'], TRK_HOME: sandbox.home },
+    env: { PATH: process.env['PATH'], TABLINE_HOME: sandbox.home },
   });
   const loginUrl = await new Promise<string>((resolve, reject) => {
     let output = '';
@@ -28,7 +28,7 @@ async function startBoard(extraArgs: readonly string[] = []): Promise<RunningBoa
       if (match?.[1] !== undefined) resolve(match[1]);
     });
     child.once('exit', () => {
-      reject(new Error(`trk board exited early: ${output}`));
+      reject(new Error(`tabline board exited early: ${output}`));
     });
   });
   const token = readFileSync(join(sandbox.home, 'token'), 'utf8').trim();
@@ -50,7 +50,7 @@ async function startBoard(extraArgs: readonly string[] = []): Promise<RunningBoa
   };
 }
 
-describe('trk board', () => {
+describe('tabline board', () => {
   it('serves the board API until it is stopped', async () => {
     const board = await startBoard();
     const response = await fetch(`${board.url}/api/projects`, {
@@ -74,7 +74,7 @@ describe('trk board', () => {
   it('exits cleanly on a stop signal that arrives while the server is still starting', async () => {
     const sandbox = createSandbox();
     const child = spawn(process.execPath, [mainPath, 'board', '--port', '0'], {
-      env: { PATH: process.env['PATH'], TRK_HOME: sandbox.home },
+      env: { PATH: process.env['PATH'], TABLINE_HOME: sandbox.home },
     });
     onTestFinished(() => {
       child.kill('SIGKILL');
@@ -88,7 +88,7 @@ describe('trk board', () => {
     );
     const deadline = Date.now() + 10_000;
     while (!existsSync(join(sandbox.home, 'token'))) {
-      if (Date.now() > deadline) throw new Error('trk board never created its token');
+      if (Date.now() > deadline) throw new Error('tabline board never created its token');
       await new Promise((resolve) => {
         setTimeout(resolve, 5);
       });
@@ -100,7 +100,7 @@ describe('trk board', () => {
   it('refuses a port that is not a number', () => {
     const result = createSandbox().run(['board', '--port', 'abc']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('Usage: trk board');
+    expect(result.stderr).toContain('Usage: tabline board');
   });
 
   it('explains a port that is already taken instead of crashing', async () => {
@@ -115,7 +115,7 @@ describe('trk board', () => {
     blocker.close();
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
-      `trk: Port ${String(port)} is already in use. Is another trk board running? Pick another with --port <n>\n`,
+      `tabline: Port ${String(port)} is already in use. Is another tabline board running? Pick another with --port <n>\n`,
     );
   });
 });

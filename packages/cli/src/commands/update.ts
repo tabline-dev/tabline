@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { installKindOf, isNewerVersion, packageRoot, packageVersion } from '@tracker/core';
 import type { Io } from '../io.ts';
 
-export const updateUsage = 'trk update';
+export const updateUsage = 'tabline update';
 
 const pluginCommands = [
   ['plugin', 'marketplace', 'update', 'tracker'],
@@ -25,12 +25,12 @@ export async function runUpdateCommand(
   root: string = packageRoot,
 ): Promise<number> {
   if (args.length > 0) {
-    io.err(`trk: Usage: ${updateUsage}`);
+    io.err(`tabline: Usage: ${updateUsage}`);
     return 1;
   }
   if (installKindOf(root) === 'source-checkout') {
     io.err(
-      'trk: This Tabline runs from a git checkout; update it with git pull, npm install and npm run build',
+      'tabline: This Tabline runs from a git checkout; update it with git pull, npm install and npm run build',
     );
     return 1;
   }
@@ -38,7 +38,7 @@ export async function runUpdateCommand(
   const { npmLatestRelease } = await import('@tracker/server');
   const latest = await npmLatestRelease(io.env)();
   if (latest === null) {
-    io.err('trk: Could not get the latest Tabline release from npm');
+    io.err('tabline: Could not get the latest Tabline release from npm');
     return 1;
   }
   if (!isNewerVersion(latest.version, current)) {
@@ -48,17 +48,17 @@ export async function runUpdateCommand(
   const installArgs = ['install', '-g', `tabline@${latest.version}`];
   const installFailure = runProgram('npm', installArgs, io);
   if (installFailure !== null) {
-    io.err(`trk: npm ${installArgs.join(' ')} failed: ${installFailure}`);
+    io.err(`tabline: npm ${installArgs.join(' ')} failed: ${installFailure}`);
     return 1;
   }
   io.out(`Updated Tabline ${current} to ${latest.version}`);
   for (const pluginArgs of pluginCommands) {
     const pluginFailure = runProgram('claude', pluginArgs, io);
     if (pluginFailure !== null) {
-      io.err(`trk: The plugin was not updated (${pluginFailure}); run: ${pluginCommandLine}`);
+      io.err(`tabline: The plugin was not updated (${pluginFailure}); run: ${pluginCommandLine}`);
       return 1;
     }
   }
-  io.out('Restart trk board and the running Claude Code sessions to load it');
+  io.out('Restart tabline board and the running Claude Code sessions to load it');
   return 0;
 }

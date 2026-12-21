@@ -44,9 +44,8 @@ function newMachine(options: NewMachine) {
   const out: string[] = [];
   const err: string[] = [];
   const questions: string[] = [];
-  const env = { PATH: bin, HOME: root, TRK_HOME: home };
+  const env = { PATH: bin, HOME: root, TABLINE_HOME: home };
   const io: Io = {
-    programName: 'tabline',
     argv: [],
     env,
     cwd: root,
@@ -113,7 +112,7 @@ describe('the first start', () => {
     await machine.setUp();
     expect(machine.calls()).toEqual([]);
     expect(statusLineIn(machine.settings)).toBeUndefined();
-    expect((await machine.setUp()).out).toContain('trk setup');
+    expect((await machine.setUp()).out).toContain('tabline setup');
     expect(machine.questions).toHaveLength(1);
     await machine.setUp('always');
     expect(machine.questions).toHaveLength(2);

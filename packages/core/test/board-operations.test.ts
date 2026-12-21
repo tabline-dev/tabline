@@ -134,7 +134,7 @@ describe('card summaries', () => {
 
 describe('tokenPath', () => {
   it('keeps the token next to the database', () => {
-    expect(tokenPath('/home/me/.tracker')).toBe('/home/me/.tracker/token');
+    expect(tokenPath('/home/me/.tabline')).toBe('/home/me/.tabline/token');
   });
 });
 

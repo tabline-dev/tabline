@@ -105,7 +105,7 @@ const signedIn: TelegramStatus = {
 const bot = (sessionState: SessionState, number: number) => ({
   sessionId: `session-${String(number)}`,
   sessionTitle: null,
-  username: `trk_${String(number)}_bot`,
+  username: `tabline_${String(number)}_bot`,
   sessionState,
 });
 

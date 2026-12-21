@@ -20,7 +20,7 @@ import {
   sessionIn,
   startSessionOnCardIn,
 } from './hook-fixtures.ts';
-import { createSandbox, type RunningTrk, type Sandbox } from './sandbox.ts';
+import { createSandbox, type RunningTabline, type Sandbox } from './sandbox.ts';
 
 const fixture = 'pre-tool-use-ask-user-question';
 const cacheQuestion = 'Which database should the cache use?';
@@ -48,7 +48,7 @@ function boardRunsIn(sandbox: Sandbox): void {
   beatBoardHeartbeat(sandbox.home, 4477);
 }
 
-function askInBackground(sandbox: Sandbox, env: NodeJS.ProcessEnv = {}): RunningTrk {
+function askInBackground(sandbox: Sandbox, env: NodeJS.ProcessEnv = {}): RunningTabline {
   return sandbox.start(['hook', 'pre-tool-use'], {
     stdin: hookInput(fixture, { session_id: 's1', cwd: sandbox.project }),
     env,
@@ -68,7 +68,7 @@ function questionOnCard(sandbox: Sandbox): SessionQuestion | null {
   return inDatabase(sandbox, (db) => getCardView(db, 1).question);
 }
 
-describe('trk hook pre-tool-use for AskUserQuestion', () => {
+describe('tabline hook pre-tool-use for AskUserQuestion', () => {
   it('prints nothing at once when the session has no card', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
@@ -188,7 +188,7 @@ describe('trk hook pre-tool-use for AskUserQuestion', () => {
   it('prints nothing and leaves the card when nobody answers in time', async () => {
     const sandbox = sessionOnCard();
     boardRunsIn(sandbox);
-    const result = await askInBackground(sandbox, { TRK_QUESTION_WAIT_MS: '300' }).finished;
+    const result = await askInBackground(sandbox, { TABLINE_QUESTION_WAIT_MS: '300' }).finished;
     expect(result).toMatchObject({ status: 0, stdout: '' });
     expect(questionOnCard(sandbox)).toBeNull();
   });
@@ -291,7 +291,7 @@ describe('the plugin hook for AskUserQuestion', () => {
     ['AskUserQuestion', 1],
     ['Bash', 1],
     ['AskUserQuestionLater', 1],
-  ])('runs trk once for %s, so the question is not stored twice', (tool, expected) => {
+  ])('runs tabline once for %s, so the question is not stored twice', (tool, expected) => {
     const matching = preToolUseMatchers().filter((matcher) =>
       /^[\w\s,|-]*$/.test(matcher)
         ? matcher.split(/[|,]/).includes(tool)
@@ -313,7 +313,7 @@ describe('the plugin hook for AskUserQuestion', () => {
             hooks: [
               {
                 type: 'command',
-                command: 'trk hook pre-tool-use',
+                command: 'tabline hook pre-tool-use',
                 timeout: 43_200,
                 statusMessage: expect.stringContaining('on the Tabline board') as unknown,
               },
@@ -325,7 +325,7 @@ describe('the plugin hook for AskUserQuestion', () => {
   });
 });
 
-describe('trk hook post-tool-use for AskUserQuestion', () => {
+describe('tabline hook post-tool-use for AskUserQuestion', () => {
   it('keeps the answers given in the terminal on the card', () => {
     const sandbox = sessionOnCard();
     sendHook(sandbox, 'post-tool-use', fixture, 's1', {

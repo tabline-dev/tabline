@@ -15,7 +15,7 @@ function releaseOf(current: string, available: string | null = null): ReleaseVie
     currentNotes: installedNotes,
     available,
     availableNotes: available === null ? null : publishedNotes,
-    updateCommand: available === null ? null : 'trk update',
+    updateCommand: available === null ? null : 'tabline update',
   };
 }
 
@@ -27,7 +27,7 @@ describe('which release the board announces', () => {
       kind: 'available',
       version: '0.2.0',
       notes: publishedNotes,
-      updateCommand: 'trk update',
+      updateCommand: 'tabline update',
     });
   });
 
@@ -111,7 +111,7 @@ describe('the release notes window', () => {
           kind: 'available',
           version: '0.2.0',
           notes: { added: ['Photos as icons'], fixed: ['A lost draft'] },
-          updateCommand: 'trk update',
+          updateCommand: 'tabline update',
         }}
         onClose={onClose}
       />,
@@ -121,8 +121,8 @@ describe('the release notes window', () => {
     expect(dialog.textContent).toContain('A lost draft');
     expect(screen.getByRole('heading', { name: 'Added' })).toBeDefined();
     expect(screen.getByRole('heading', { name: 'Fixed' })).toBeDefined();
-    await userEvent.click(screen.getByRole('button', { name: 'Copy trk update' }));
-    expect(writeText).toHaveBeenCalledWith('trk update');
+    await userEvent.click(screen.getByRole('button', { name: 'Copy tabline update' }));
+    expect(writeText).toHaveBeenCalledWith('tabline update');
     await userEvent.click(screen.getByRole('button', { name: 'Later' }));
     expect(onClose).toHaveBeenCalledOnce();
   });

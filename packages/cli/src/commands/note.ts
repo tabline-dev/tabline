@@ -4,7 +4,7 @@ import { parseOrExplain } from '../args.ts';
 import { authorOf, type Context, resolveCardId } from '../context.ts';
 import { UsageError } from '../errors.ts';
 
-export const noteUsage = 'trk note "<text>" [--card <id>]';
+export const noteUsage = 'tabline note "<text>" [--card <id>]';
 
 export function runNoteCommand(args: readonly string[], context: Context): number {
   const { values, positionals } = parseOrExplain(

@@ -64,12 +64,12 @@ describe('renderCard', () => {
   it('prints the path of a shared file beside its link, so the session can name the file', () => {
     const [note] = view().notes;
     if (note === undefined) throw new Error('the view has no note');
-    const body = '[Privacy, draft](trk-file:7) and [Gone](trk-file:8)';
+    const body = '[Privacy, draft](tabline-file:7) and [Gone](tabline-file:8)';
     const rendered = renderCard(view({ notes: [{ ...note, body }] }), {
       pathOfFile: (fileId) => (fileId === 7 ? '/work/privacy.html' : null),
     });
     expect(rendered).toContain(
-      '[Privacy, draft](trk-file:7) (file: /work/privacy.html) and [Gone](trk-file:8)',
+      '[Privacy, draft](tabline-file:7) (file: /work/privacy.html) and [Gone](tabline-file:8)',
     );
   });
 
@@ -194,7 +194,7 @@ describe('renderCard', () => {
       mime,
       size,
       storedName: `12/ab12-${name}`,
-      path: `/home/u/.tracker/attachments/12/ab12-${name}`,
+      path: `/home/u/.tabline/attachments/12/ab12-${name}`,
       createdAt: at,
       createdBy: 'user',
     });
@@ -212,13 +212,13 @@ describe('renderCard', () => {
     expect(rendered).toContain(
       [
         '  [ ] 1. Match the mockup',
-        '    attachment: /home/u/.tracker/attachments/12/ab12-mockup.png (image/png, 240 KB)',
+        '    attachment: /home/u/.tabline/attachments/12/ab12-mockup.png (image/png, 240 KB)',
       ].join('\n'),
     );
     expect(rendered).toContain(
       [
         '- note 1, 2026-11-27 10:00 UTC, you: Logs',
-        '  attachment: /home/u/.tracker/attachments/12/ab12-log.txt (text/plain, 900 B)',
+        '  attachment: /home/u/.tabline/attachments/12/ab12-log.txt (text/plain, 900 B)',
       ].join('\n'),
     );
   });

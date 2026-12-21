@@ -53,7 +53,7 @@ describe('the launch of a new card session', () => {
   });
 
   it('starts the session with the arguments and profile chosen', async () => {
-    client.startSession.mockResolvedValue({ target: 'trk-7', sessionId: null });
+    client.startSession.mockResolvedValue({ target: 'tabline-7', sessionId: null });
     await launchCardSession(7, request, 5);
     expect(client.startSession).toHaveBeenCalledWith(7, null, ['--model', 'opus'], 3, true);
   });
@@ -71,7 +71,7 @@ describe('the launch of a new card session', () => {
     await vi.waitFor(() => {
       expect(cardLaunchOf(7)).toEqual({ kind: 'running', stages: ['telegram', 'bot-father'] });
     });
-    start.finish('trk-7');
+    start.finish('tabline-7');
     await running;
     expect(cardLaunchOf(7)).toBeNull();
   });
@@ -86,7 +86,7 @@ describe('the launch of a new card session', () => {
       expect(client.getLaunchStages.mock.calls.length).toBeGreaterThan(2);
     });
     expect(cardLaunchOf(7)).toEqual({ kind: 'running', stages: ['telegram', 'claude'] });
-    start.finish('trk-7');
+    start.finish('tabline-7');
     await running;
   });
 
@@ -96,18 +96,18 @@ describe('the launch of a new card session', () => {
     const second = launchCardSession(7, request, 5);
     retryCardLaunch(7);
     expect(client.startSession).toHaveBeenCalledOnce();
-    start.finish('trk-7');
+    start.finish('tabline-7');
     await Promise.all([first, second]);
   });
 
   it('remembers the launched terminal for the card and tells who listens', async () => {
     const launched: [number, string][] = [];
     const stop = listenToCardLaunched((cardId, target) => launched.push([cardId, target]));
-    client.startSession.mockResolvedValue({ target: 'trk-7', sessionId: null });
+    client.startSession.mockResolvedValue({ target: 'tabline-7', sessionId: null });
     await launchCardSession(7, request, 5);
     stop();
-    expect(pendingLaunchOf(7)).toBe('trk-7');
-    expect(launched).toEqual([[7, 'trk-7']]);
+    expect(pendingLaunchOf(7)).toBe('tabline-7');
+    expect(launched).toEqual([[7, 'tabline-7']]);
   });
 
   it('keeps a failed launch with its reason and the stages reached, then retries it', async () => {
@@ -124,7 +124,7 @@ describe('the launch of a new card session', () => {
       stages: ['telegram', 'claude'],
       error: 'tmux is not installed',
     });
-    client.startSession.mockResolvedValue({ target: 'trk-7', sessionId: null });
+    client.startSession.mockResolvedValue({ target: 'tabline-7', sessionId: null });
     retryCardLaunch(7);
     expect(cardLaunchOf(7)).toEqual({ kind: 'running', stages: [] });
     await vi.waitFor(() => {
@@ -166,7 +166,7 @@ describe('the launch of a new card session', () => {
   it('tells subscribers each time the launch changes', async () => {
     const changes = vi.fn();
     const stop = subscribeToCardLaunches(changes);
-    client.startSession.mockResolvedValue({ target: 'trk-7', sessionId: null });
+    client.startSession.mockResolvedValue({ target: 'tabline-7', sessionId: null });
     await launchCardSession(7, request, 5);
     stop();
     expect(changes).toHaveBeenCalledTimes(2);

@@ -30,7 +30,7 @@ describe('the reminder to share a file named in the closing reply', () => {
     const path = join(sandbox.project, 'answer.md');
     const held: unknown = JSON.parse(stopSaying(sandbox, `The reply is ready: \`${path}\``));
     expect(held).toMatchObject({ decision: 'block' });
-    expect(JSON.stringify(held)).toContain(`trk share ${path} `);
+    expect(JSON.stringify(held)).toContain(`tabline share ${path} `);
     expect(stopSaying(sandbox, `The reply is ready: \`${path}\``)).toBe('');
   });
 

@@ -26,4 +26,4 @@ The board sends the events once a minute to [PostHog](https://posthog.com), on s
 
 ## Turning it off for good
 
-Start the board with `DO_NOT_TRACK=1` or `TRK_STATISTICS=off`. The board then neither asks nor sends anything.
+Start the board with `DO_NOT_TRACK=1` or `TABLINE_STATISTICS=off`. The board then neither asks nor sends anything.

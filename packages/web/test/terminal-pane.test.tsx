@@ -131,7 +131,7 @@ function session(overrides: Partial<Session> = {}): Session {
     runStartedAt: '2026-11-27T10:00:00.000Z',
     lastActivityAt: '2026-11-27T10:05:00.000Z',
     lastMessage: null,
-    tmuxTarget: 'trk-1',
+    tmuxTarget: 'tabline-1',
     tmuxSocket: 'sock',
     tmuxServerPid: 1,
     title: null,
@@ -294,7 +294,7 @@ describe('TerminalPane', () => {
     await screen.findByTestId('terminal-view');
     update([
       session({ state: 'ended' }),
-      session({ id: 's2', tmuxTarget: 'trk-2', startedAt: '2026-11-27T11:00:00.000Z' }),
+      session({ id: 's2', tmuxTarget: 'tabline-2', startedAt: '2026-11-27T11:00:00.000Z' }),
     ]);
     await waitFor(() => {
       expect(terminalMounts.sources).toEqual([{ sessionId: 's1' }, { sessionId: 's2' }]);
@@ -331,7 +331,7 @@ describe('TerminalPane', () => {
       renderPane([outsideTmux({ state })]);
       expect((await screen.findByRole('status')).textContent).toBe(movingMessage);
       expect(moveSession).toHaveBeenCalledWith('s1');
-      moved({ target: 'trk-9', sessionId: 's1' });
+      moved({ target: 'tabline-9', sessionId: 's1' });
       await waitFor(() => {
         expect(terminalMounts.sources).toEqual([{ sessionId: 's1' }]);
       });
@@ -340,7 +340,7 @@ describe('TerminalPane', () => {
   );
 
   it('waits until its pane is visible before moving the session', async () => {
-    moveSession.mockResolvedValue({ target: 'trk-9', sessionId: 's1' });
+    moveSession.mockResolvedValue({ target: 'tabline-9', sessionId: 's1' });
     const update = renderPane([outsideTmux()], false);
     expect(moveSession).not.toHaveBeenCalled();
     update([outsideTmux()], true);
@@ -354,7 +354,7 @@ describe('TerminalPane', () => {
   });
 
   it('does not move a session whose tab the user did not open, and offers Move here', async () => {
-    moveSession.mockResolvedValue({ target: 'trk-9', sessionId: 's1' });
+    moveSession.mockResolvedValue({ target: 'tabline-9', sessionId: 's1' });
     renderPane([outsideTmux()], true, false);
     expect(screen.getByText(runningElsewhereMessage)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Move here' })).toBeDefined();
@@ -363,7 +363,7 @@ describe('TerminalPane', () => {
   });
 
   it('waits for the page to be visible before moving the session', async () => {
-    moveSession.mockResolvedValue({ target: 'trk-9', sessionId: 's1' });
+    moveSession.mockResolvedValue({ target: 'tabline-9', sessionId: 's1' });
     setPageVisibility('hidden');
     renderPane([outsideTmux()]);
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -469,7 +469,7 @@ describe('TerminalPane', () => {
   });
 
   it('leaves a working session in its terminal and offers Move here', async () => {
-    moveSession.mockResolvedValue({ target: 'trk-9', sessionId: 's1' });
+    moveSession.mockResolvedValue({ target: 'tabline-9', sessionId: 's1' });
     renderPane([outsideTmux({ state: 'working' })]);
     expect(screen.getByText(workingElsewhereMessage)).toBeDefined();
     expect(moveSession).not.toHaveBeenCalled();
@@ -497,23 +497,23 @@ describe('TerminalPane', () => {
   });
 
   it('shows Starting… instead of Start while the launched terminal waits for its session', async () => {
-    startSession.mockResolvedValue({ target: 'trk-1', sessionId: null });
+    startSession.mockResolvedValue({ target: 'tabline-1', sessionId: null });
     renderPane([]);
     fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
     await waitFor(() => {
-      expect(terminalMounts.sources).toEqual([{ target: 'trk-1' }]);
+      expect(terminalMounts.sources).toEqual([{ target: 'tabline-1' }]);
     });
     expect(screen.getByRole('status').textContent).toBe(startingMessage);
     expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull();
   });
 
   it('shows Starting… and the launched terminal for a card started from the New session form', async () => {
-    rememberCardLaunch(1, 'trk-5');
+    rememberCardLaunch(1, 'tabline-5');
     renderPane([]);
     expect(screen.getByRole('status').textContent).toBe(startingMessage);
     expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull();
     await waitFor(() => {
-      expect(terminalMounts.sources).toEqual([{ target: 'trk-5' }]);
+      expect(terminalMounts.sources).toEqual([{ target: 'tabline-5' }]);
     });
     expect(startSession).not.toHaveBeenCalled();
   });
@@ -551,7 +551,7 @@ describe('TerminalPane', () => {
     };
 
     it('resumes without a bot once the checkbox is cleared', async () => {
-      withTelegram({ bot: { username: 'trk_1_bot' } });
+      withTelegram({ bot: { username: 'tabline_1_bot' } });
       const box = await checkbox();
       expect(box.checked).toBe(true);
       fireEvent.click(box);
@@ -580,7 +580,7 @@ describe('TerminalPane', () => {
     });
 
     it('is off for a session that still has its bot while Telegram is off', async () => {
-      withTelegram({ bot: { username: 'trk_1_bot' } }, { ...ready, enabled: false });
+      withTelegram({ bot: { username: 'tabline_1_bot' } }, { ...ready, enabled: false });
       const box = await checkbox();
       expect([box.checked, box.disabled]).toEqual([false, true]);
       expect(box.closest('label')?.title).toBe('Telegram is off on the Remote tab.');
@@ -625,7 +625,7 @@ describe('TerminalPane', () => {
   });
 
   it('keeps the launched terminal once its session shows up', async () => {
-    startSession.mockResolvedValue({ target: 'trk-1', sessionId: null });
+    startSession.mockResolvedValue({ target: 'tabline-1', sessionId: null });
     const update = renderPane([]);
     fireEvent.click(screen.getByRole('button', { name: 'Start session' }));
     await screen.findByTestId('terminal-view');
@@ -633,7 +633,7 @@ describe('TerminalPane', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Start session' })).toBeNull();
     });
-    expect(terminalMounts.sources).toEqual([{ target: 'trk-1' }]);
+    expect(terminalMounts.sources).toEqual([{ target: 'tabline-1' }]);
   });
 
   it('shows the start failure', async () => {
@@ -818,11 +818,11 @@ describe('TerminalPane during the launch of a new session', () => {
     renderPane([]);
     await screen.findByRole('list', { name: 'Starting the session' });
     await act(async () => {
-      start.finish('trk-1');
+      start.finish('tabline-1');
       await Promise.resolve();
     });
     await waitFor(() => {
-      expect(terminalMounts.sources).toEqual([{ target: 'trk-1' }]);
+      expect(terminalMounts.sources).toEqual([{ target: 'tabline-1' }]);
     });
     expect(screen.queryByRole('list', { name: 'Starting the session' })).toBeNull();
   });

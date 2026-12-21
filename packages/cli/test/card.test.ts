@@ -11,10 +11,10 @@ function startSession(sandbox: Sandbox, sessionId: string): NodeJS.ProcessEnv {
       source: 'startup',
     }),
   });
-  return { TRK_SESSION_ID: sessionId };
+  return { TABLINE_SESSION_ID: sessionId };
 }
 
-describe('trk card', () => {
+describe('tabline card', () => {
   it('creates a card for the current project outside a session', () => {
     const sandbox = createSandbox();
     const created = sandbox.run([
@@ -72,7 +72,7 @@ describe('trk card', () => {
   it('fails with exit code 1 for a card that does not exist', () => {
     expect(createSandbox().run(['card', 'show', '42'])).toMatchObject({
       status: 1,
-      stderr: 'trk: Card #42 does not exist\n',
+      stderr: 'tabline: Card #42 does not exist\n',
     });
   });
 
@@ -85,6 +85,6 @@ describe('trk card', () => {
   it('prints usage for an unknown command', () => {
     const result = createSandbox().run(['card', 'fly']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('trk card new');
+    expect(result.stderr).toContain('tabline card new');
   });
 });

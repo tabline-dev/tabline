@@ -81,7 +81,7 @@ function normalisedUrl(url: string): string {
 }
 
 export function cloudUrlOf(env: NodeJS.ProcessEnv, account: StoredAccount | null): string {
-  const chosen = env['TRK_CLOUD_URL']?.trim() || account?.cloudUrl || defaultCloudUrl;
+  const chosen = env['TABLINE_CLOUD_URL']?.trim() || account?.cloudUrl || defaultCloudUrl;
   return normalisedUrl(chosen);
 }
 
@@ -89,7 +89,7 @@ export function cloudPublicKeyOf(
   env: NodeJS.ProcessEnv,
   account: StoredAccount | null,
 ): string | null {
-  const fromEnv = env['TRK_CLOUD_PUBLIC_KEY']?.trim();
+  const fromEnv = env['TABLINE_CLOUD_PUBLIC_KEY']?.trim();
   if (fromEnv) return fromEnv;
   const pinned = pinnedCloudKeys[cloudUrlOf(env, account)];
   if (pinned !== undefined) return pinned;

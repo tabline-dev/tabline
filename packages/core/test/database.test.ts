@@ -8,7 +8,7 @@ import { createCard, getCard } from '../src/cards.ts';
 import { ensureSchemaNotNewer, openDatabase } from '../src/database.ts';
 import { devicePermissionsOf, fullAccess } from '../src/device-permissions.ts';
 import { addDevice, listDevices } from '../src/devices.ts';
-import { DatabaseNewerThanThisTrk } from '../src/errors.ts';
+import { DatabaseNewerThanThisTabline } from '../src/errors.ts';
 import { type HandoffKey, recordHandoff, takeHandoff } from '../src/handoff.ts';
 import { listLaunchProfiles, sessionLaunchProfileId } from '../src/launch-profiles.ts';
 import { schemaVersion, userVersion } from '../src/migrations.ts';
@@ -589,15 +589,15 @@ describe('upgrading a database from before sessions kept their launch arguments'
   });
 });
 
-describe('opening a database a newer trk has upgraded', () => {
-  it('refuses with a message that says to restart or update trk, and leaves the file alone', () => {
+describe('opening a database a newer tabline has upgraded', () => {
+  it('refuses with a message that says to restart or update tabline, and leaves the file alone', () => {
     const path = tempDatabasePath();
     const newer = openClosingDatabase(path);
     newer.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
     newer.close();
-    expect(() => openDatabase(path)).toThrow(DatabaseNewerThanThisTrk);
+    expect(() => openDatabase(path)).toThrow(DatabaseNewerThanThisTabline);
     expect(() => openDatabase(path)).toThrow(
-      'The Tabline database is newer than this trk; restart trk board / update trk',
+      'The database is newer than this Tabline; restart tabline board or run tabline update',
     );
     const reopened = new DatabaseSync(path);
     expect(userVersion(reopened)).toBe(schemaVersion + 1);
@@ -612,7 +612,7 @@ describe('opening a database a newer trk has upgraded', () => {
     db.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
     expect(() => {
       ensureSchemaNotNewer(db);
-    }).toThrow(DatabaseNewerThanThisTrk);
+    }).toThrow(DatabaseNewerThanThisTabline);
   });
 });
 
@@ -1277,7 +1277,7 @@ describe('upgrading a database from before bots greeted their sessions', () => {
       username: 'b',
       token: 't',
     });
-    reserveTelegramBot(before, reserved.id, 'trk-launch');
+    reserveTelegramBot(before, reserved.id, 'tabline-launch');
     const spare = addTelegramBot(before, {
       telegramBotId: '7000000003',
       username: 'c',

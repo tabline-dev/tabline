@@ -578,8 +578,8 @@ export function SessionPicker({
             {readingMachine && <p className="picker-note">Reading the sessions on this machine…</p>}
             {sessions !== null && !allSessions && liveCandidates.length === 0 && (
               <p className="picker-note">
-                No other live sessions. Start one with <code>trk run</code> in a project, or open a
-                card with <kbd>Ctrl+K</kbd>.
+                No other live sessions. Start one with <code>tabline run</code> in a project, or
+                open a card with <kbd>Ctrl+K</kbd>.
               </p>
             )}
             {sessions !== null && machine.list !== null && allSessions && leaves.length === 0 && (

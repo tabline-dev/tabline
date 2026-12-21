@@ -101,7 +101,7 @@ function variableOf(entry: unknown): VariableRequest {
   if (!variableNamePattern.test(name)) {
     throw new HttpError(400, `${name} is not a valid variable name`);
   }
-  if (name.startsWith('TRK_')) throw new HttpError(400, `${name} belongs to the board`);
+  if (name.startsWith('TABLINE_')) throw new HttpError(400, `${name} belongs to the board`);
   if (value !== null && !passesToTheProgram(value)) {
     throw new HttpError(400, `The value of ${name} cannot hold a NUL character or end in ;`);
   }
@@ -138,7 +138,7 @@ function fieldsFrom(
   };
 }
 
-const launchedProfilePrefix = 'TRK_LAUNCH_PROFILE=';
+const launchedProfilePrefix = 'TABLINE_LAUNCH_PROFILE=';
 
 function launchedProfileOf(environment: readonly string[]): number | null {
   const entry = environment.find((variable) => variable.startsWith(launchedProfilePrefix));

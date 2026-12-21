@@ -36,31 +36,37 @@ describe('withoutOuterSession', () => {
     expect(
       withoutOuterSession({
         PATH: '/usr/bin',
-        TRK_HOME: '/home/me/.tracker',
+        TABLINE_HOME: '/home/me/.tabline',
         TMUX: '/tmp/tmux-1000/default,123,0',
         TMUX_PANE: '%10',
         CLAUDE_PID: '4242',
         CLAUDE_CODE_SESSION_ID: 'session-a',
-        TRK_CARD_ID: '3',
-        TRK_SESSION_ID: 'session-a',
-        TRK_CLAUDE_ARGS: '["--channels","x"]',
+        TABLINE_CARD_ID: '3',
+        TABLINE_SESSION_ID: 'session-a',
+        TABLINE_CLAUDE_ARGS: '["--channels","x"]',
         CLAUDE_ENV_FILE: '/tmp/claude-env',
       }),
-    ).toEqual({ PATH: '/usr/bin', TRK_HOME: '/home/me/.tracker' });
+    ).toEqual({ PATH: '/usr/bin', TABLINE_HOME: '/home/me/.tabline' });
   });
 });
 
 describe('isTmuxTarget', () => {
-  it.each(['%0', '%12', 'trk-0a1b2c3d'])('accepts %s', (target) => {
+  it.each(['%0', '%12', 'tabline-0a1b2c3d'])('accepts %s', (target) => {
     expect(isTmuxTarget(target)).toBe(true);
   });
 
-  it.each(['', '%', '%1a', 'trk-0A1B2C3D', 'trk-0a1b2c3', '-t', 'main', 'trk-0a1b2c3d;x'])(
-    'refuses %j',
-    (target) => {
-      expect(isTmuxTarget(target)).toBe(false);
-    },
-  );
+  it.each([
+    '',
+    '%',
+    '%1a',
+    'tabline-0A1B2C3D',
+    'tabline-0a1b2c3',
+    '-t',
+    'main',
+    'tabline-0a1b2c3d;x',
+  ])('refuses %j', (target) => {
+    expect(isTmuxTarget(target)).toBe(false);
+  });
 });
 
 describe('tmuxAvailableCached', () => {
@@ -80,8 +86,8 @@ describe('createTmux socketPath', () => {
     expect(createTmux({}).socketPath).toBe(`/tmp/tmux-${uid}/default`);
   });
 
-  it('follows TRK_TMUX_SOCKET and TMUX_TMPDIR', () => {
-    const env = { TRK_TMUX_SOCKET: 'work', TMUX_TMPDIR: '/var/tmp' };
+  it('follows TABLINE_TMUX_SOCKET and TMUX_TMPDIR', () => {
+    const env = { TABLINE_TMUX_SOCKET: 'work', TMUX_TMPDIR: '/var/tmp' };
     expect(createTmux(env).socketPath).toBe(`/var/tmp/tmux-${uid}/work`);
   });
 });
@@ -95,21 +101,21 @@ describe('tmuxAt', () => {
 
   it.skipIf(!tmuxAvailable())('sees the panes of the server behind a named socket', () => {
     const { tmux, env } = privateTmux();
-    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '30']);
+    tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d', '--', 'sleep', '30']);
     expect(liveTargets(tmuxAt(env, tmux.socketPath))).toEqual(liveTargets(tmux));
-    expect(liveTargets(tmuxAt(env, tmux.socketPath))?.targets.has('trk-0a1b2c3d')).toBe(true);
+    expect(liveTargets(tmuxAt(env, tmux.socketPath))?.targets.has('tabline-0a1b2c3d')).toBe(true);
   });
 });
 
 describe('attachArgs', () => {
   it('attaches to a session name exactly through the tmux base arguments', () => {
     const tmux = tmuxAt({}, '/run/work.sock');
-    expect(attachArgs(tmux, 'trk-0a1b2c3d')).toEqual([
+    expect(attachArgs(tmux, 'tabline-0a1b2c3d')).toEqual([
       '-S',
       '/run/work.sock',
       'attach-session',
       '-t',
-      '=trk-0a1b2c3d',
+      '=tabline-0a1b2c3d',
     ]);
   });
 
@@ -124,7 +130,7 @@ describe('attachArgs', () => {
 
 describe('exactTarget', () => {
   it('pins a session name to an exact match', () => {
-    expect(exactTarget('trk-0a1b2c3d')).toBe('=trk-0a1b2c3d');
+    expect(exactTarget('tabline-0a1b2c3d')).toBe('=tabline-0a1b2c3d');
   });
 
   it('leaves a pane id unchanged', () => {
@@ -134,10 +140,10 @@ describe('exactTarget', () => {
 
 describe.skipIf(!tmuxAvailable())('launchSession', () => {
   it('runs a program whose folder name contains a space with no arguments', async () => {
-    const cwd = tempFolder('trk-run-');
+    const cwd = tempFolder('tabline-run-');
     const out = join(cwd, 'seen');
     const claude = fakeClaude(`echo ran > "${out}"; sleep 30`, 'with space');
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
     launchSession(
       tmux,
       { cwd, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
@@ -148,7 +154,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('explains a program that exits at once instead of failing on tmux setup', async () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exit 1') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exit 1') });
     let name = '';
     try {
       name = launchSession(
@@ -164,11 +170,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('passes arguments ending in a semicolon to the program instead of running them as tmux commands', async () => {
-    const folder = tempFolder('trk-semi-');
+    const folder = tempFolder('tabline-semi-');
     const out = join(folder, 'args');
     const pwned = join(folder, 'pwned');
     const claude = fakeClaude(`for a in "$@"; do printf '[%s]' "$a"; done > "${out}"; sleep 30`);
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
     launchSession(
       tmux,
       {
@@ -187,31 +193,31 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
 
   it('does not list a user session whose name merely ends with a tracker name', () => {
     const { tmux } = privateTmux();
-    tmux.run(['new-session', '-d', '-s', 'x trk-0a1b2c3d', '--', 'sleep', '30']);
-    expect(liveTargets(tmux)?.targets.has('trk-0a1b2c3d')).toBe(false);
+    tmux.run(['new-session', '-d', '-s', 'x tabline-0a1b2c3d', '--', 'sleep', '30']);
+    expect(liveTargets(tmux)?.targets.has('tabline-0a1b2c3d')).toBe(false);
   });
 
   it('starts the program in a named tmux session in the given folder with the card id', async () => {
-    const cwd = tempFolder('trk-run-');
+    const cwd = tempFolder('tabline-run-');
     const out = join(cwd, 'seen');
-    const claude = fakeClaude(`echo "$PWD $TRK_CARD_ID $*" > "${out}"; sleep 30`);
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const claude = fakeClaude(`echo "$PWD $TABLINE_CARD_ID $*" > "${out}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
     const name = launchSession(
       tmux,
       { cwd, cardId: 7, resume: 'abc', claudeArgs: ['--model', 'x'], keepExitedPane: false },
       env,
     );
-    expect(name).toMatch(/^trk-[0-9a-f]{8}$/);
+    expect(name).toMatch(/^tabline-[0-9a-f]{8}$/);
     await waitFor(() => existsSync(out));
     expect(readFileSync(out, 'utf8').trim()).toBe(`${cwd} 7 --resume abc --model x`);
     expect(tmux.run(['show-options', '-t', name, '-v', 'window-size']).trim()).toBe('latest');
   });
 
-  it('hands the program only its own Claude arguments as TRK_CLAUDE_ARGS, never the resume', async () => {
-    const cwd = tempFolder('trk-run-');
+  it('hands the program only its own Claude arguments as TABLINE_CLAUDE_ARGS, never the resume', async () => {
+    const cwd = tempFolder('tabline-run-');
     const out = join(cwd, 'seen');
-    const claude = fakeClaude(`printf '%s' "$TRK_CLAUDE_ARGS" > "${out}"; sleep 30`);
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
+    const claude = fakeClaude(`printf '%s' "$TABLINE_CLAUDE_ARGS" > "${out}"; sleep 30`);
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
     launchSession(
       tmux,
       {
@@ -239,11 +245,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   ]);
 
   async function proxyVariablesSeen(proxy: Launch['proxy']): Promise<Record<string, string>> {
-    const cwd = tempFolder('trk-run-');
+    const cwd = tempFolder('tabline-run-');
     const out = join(cwd, 'seen');
     const claude = fakeClaude(`env > "${out}.part"; mv "${out}.part" "${out}"; sleep 30`);
     const { tmux, env } = privateTmux({
-      TRK_CLAUDE: claude,
+      TABLINE_CLAUDE: claude,
       HTTPS_PROXY: 'http://outer.lan:1',
       HTTP_PROXY: undefined,
       https_proxy: undefined,
@@ -326,14 +332,14 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('keeps the proxy password out of the error when tmux refuses the launch', () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const launch: Launch = {
       cwd: tmpdir(),
       cardId: null,
       resume: null,
       claudeArgs: [],
       keepExitedPane: false,
-      name: 'trk-0a0b0c0d',
+      name: 'tabline-0a0b0c0d',
       proxy: { kind: 'through', proxy: { url: 'http://ada:secret@proxy.lan:3128', noProxy: '' } },
     };
     launchSession(tmux, launch, env);
@@ -362,11 +368,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('sets no remain-on-exit on a session launched without keeping its pane, so it closes on exit', () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const name = launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-cwd-'),
+        cwd: tempFolder('tabline-cwd-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -380,11 +386,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('keeps the pane of a session launched to keep it once its program exited, so it can be resumed', async () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 0.3') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 0.3') });
     const name = launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-cwd-'),
+        cwd: tempFolder('tabline-cwd-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -403,12 +409,12 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('leaves remain-on-exit of the tmux server and its other sessions alone', () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     tmux.run(['new-session', '-d', '-s', 'work', 'sleep 30']);
     launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-cwd-'),
+        cwd: tempFolder('tabline-cwd-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -421,11 +427,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('hides the tmux status line of a session it launches', () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const name = launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-cwd-'),
+        cwd: tempFolder('tabline-cwd-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -437,11 +443,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('hides the status line of a session started before that rule', async () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const name = launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-cwd-'),
+        cwd: tempFolder('tabline-cwd-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -455,11 +461,11 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('hides the status line of a board session attached by its pane id', async () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const name = launchSession(
       tmux,
       {
-        cwd: tempFolder('trk-cwd-'),
+        cwd: tempFolder('tabline-cwd-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -484,7 +490,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('lists the panes and session names that are alive', () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     const name = launchSession(
       tmux,
       { cwd: tmpdir(), cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
@@ -501,7 +507,7 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
   });
 
   it('reports the pid of the tmux server behind the panes', () => {
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
     launchSession(
       tmux,
       { cwd: tmpdir(), cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
@@ -513,25 +519,25 @@ describe.skipIf(!tmuxAvailable())('launchSession', () => {
 
   it('ignores a pane whose program has exited and was kept by remain-on-exit', async () => {
     const { tmux } = privateTmux();
-    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '30']);
+    tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d', '--', 'sleep', '30']);
     tmux.run(['set-option', '-g', 'remain-on-exit', 'on']);
-    tmux.run(['new-session', '-d', '-s', 'trk-1a1b2c3d', '--', 'true']);
+    tmux.run(['new-session', '-d', '-s', 'tabline-1a1b2c3d', '--', 'true']);
     await waitFor(() => tmux.run(['list-panes', '-a', '-F', '#{pane_dead}']).includes('1'));
     const targets = liveTargets(tmux)?.targets;
-    expect(targets?.has('trk-0a1b2c3d')).toBe(true);
-    expect(targets?.has('trk-1a1b2c3d')).toBe(false);
+    expect(targets?.has('tabline-0a1b2c3d')).toBe(true);
+    expect(targets?.has('tabline-1a1b2c3d')).toBe(false);
   });
 
-  it.each(['a#{session_name}b', 'p#(touch TRK_MARKER)', '#', '##x#'])(
+  it.each(['a#{session_name}b', 'p#(touch TABLINE_MARKER)', '#', '##x#'])(
     'starts the program in a folder named %s exactly',
     async (folderName) => {
-      const marker = `trk-marker-${String(process.pid)}-${Math.random().toString(16).slice(2, 8)}`;
-      const parent = tempFolder('trk-hash-');
-      const cwd = join(parent, folderName.replace('TRK_MARKER', marker));
+      const marker = `tabline-marker-${String(process.pid)}-${Math.random().toString(16).slice(2, 8)}`;
+      const parent = tempFolder('tabline-hash-');
+      const cwd = join(parent, folderName.replace('TABLINE_MARKER', marker));
       mkdirSync(cwd);
       const markerPaths = [join(process.cwd(), marker), join(homedir(), marker), join(cwd, marker)];
       try {
-        const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('sleep 30') });
+        const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('sleep 30') });
         const name = launchSession(
           tmux,
           { cwd, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
@@ -664,8 +670,8 @@ function tmuxThatWaitsForTheProgramToExit(tmux: Tmux): Tmux {
 describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
   it('starts the program in a named session that liveTargetsAsync then sees', async () => {
     const claude = fakeClaude('sleep 30');
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
-    const folder = tempFolder('trk-async-');
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
+    const folder = tempFolder('tabline-async-');
     const target = await launchSessionAsync(
       tmux,
       { cwd: folder, cardId: null, resume: null, claudeArgs: [], keepExitedPane: false },
@@ -676,7 +682,7 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
 
   it('sees the program on a machine without a UTF-8 locale', async () => {
     const { tmux, env } = privateTmux({
-      TRK_CLAUDE: fakeClaude('sleep 30'),
+      TABLINE_CLAUDE: fakeClaude('sleep 30'),
       LANG: undefined,
       LC_ALL: undefined,
       LC_CTYPE: undefined,
@@ -684,7 +690,7 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
     const target = await launchSessionAsync(
       tmux,
       {
-        cwd: tempFolder('trk-async-'),
+        cwd: tempFolder('tabline-async-'),
         cardId: null,
         resume: null,
         claudeArgs: [],
@@ -698,8 +704,8 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
 
   it('explains a program that exits at once', async () => {
     const claude = fakeClaude('exit 3');
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: claude });
-    const folder = tempFolder('trk-async-');
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: claude });
+    const folder = tempFolder('tabline-async-');
     await expect(
       launchSessionAsync(
         tmuxThatWaitsForTheProgramToExit(tmux),
@@ -728,22 +734,22 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
   it('closes a board session whose panes have all been dead longer than the grace period', async () => {
     const { tmux } = privateTmux();
     tmux.run(['new-session', '-d', '-s', 'keepalive', '--', 'sleep', '30']);
-    await deadSession(tmux, 'trk-0a1b2c3d');
+    await deadSession(tmux, 'tabline-0a1b2c3d');
     expect(await closeLongDeadBoardSessions(tmux, 1000, later(), new Map())).toBe(1);
     expect(sessionNames(tmux)).toEqual(['keepalive']);
   });
 
   it('keeps a dead board session within the grace period', async () => {
     const { tmux } = privateTmux();
-    await deadSession(tmux, 'trk-0a1b2c3d');
+    await deadSession(tmux, 'tabline-0a1b2c3d');
     expect(await closeLongDeadBoardSessions(tmux, 600_000, later(), new Map())).toBe(0);
-    expect(sessionNames(tmux)).toEqual(['trk-0a1b2c3d']);
+    expect(sessionNames(tmux)).toEqual(['tabline-0a1b2c3d']);
   });
 
   it('keeps a dead board session while a client is attached to it', async () => {
     const { tmux, env } = privateTmux();
-    await deadSession(tmux, 'trk-0a1b2c3d');
-    const client = spawn('tmux', attachArgs(tmux, 'trk-0a1b2c3d'), {
+    await deadSession(tmux, 'tabline-0a1b2c3d');
+    const client = spawn('tmux', attachArgs(tmux, 'tabline-0a1b2c3d'), {
       name: 'xterm-256color',
       cols: 80,
       rows: 24,
@@ -753,11 +759,11 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
       await waitFor(
         () =>
           tmux
-            .run(['display-message', '-p', '-t', '=trk-0a1b2c3d:', '#{session_attached}'])
+            .run(['display-message', '-p', '-t', '=tabline-0a1b2c3d:', '#{session_attached}'])
             .trim() !== '0',
       );
       expect(await closeLongDeadBoardSessions(tmux, 1000, later(), new Map())).toBe(0);
-      expect(sessionNames(tmux)).toEqual(['trk-0a1b2c3d']);
+      expect(sessionNames(tmux)).toEqual(['tabline-0a1b2c3d']);
     } finally {
       client.kill();
     }
@@ -765,17 +771,17 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
 
   it('keeps a board session whose program still runs', async () => {
     const { tmux } = privateTmux();
-    tmux.run(['new-session', '-d', '-s', 'trk-0a1b2c3d', '--', 'sleep', '30']);
+    tmux.run(['new-session', '-d', '-s', 'tabline-0a1b2c3d', '--', 'sleep', '30']);
     expect(await closeLongDeadBoardSessions(tmux, 0, later(), new Map())).toBe(0);
-    expect(sessionNames(tmux)).toEqual(['trk-0a1b2c3d']);
+    expect(sessionNames(tmux)).toEqual(['tabline-0a1b2c3d']);
   });
 
   it('keeps a dead session the board did not name', async () => {
     const { tmux } = privateTmux();
     await deadSession(tmux, 'work');
-    await deadSession(tmux, 'x trk-0a1b2c3d');
+    await deadSession(tmux, 'x tabline-0a1b2c3d');
     expect(await closeLongDeadBoardSessions(tmux, 1000, later(), new Map())).toBe(0);
-    expect(sessionNames(tmux)).toEqual(['work', 'x trk-0a1b2c3d']);
+    expect(sessionNames(tmux)).toEqual(['work', 'x tabline-0a1b2c3d']);
   });
 
   it('closes nothing when no tmux server runs', async () => {
@@ -786,7 +792,7 @@ describe.skipIf(!tmuxAvailable())('closeLongDeadBoardSessions', () => {
   it('closes a dead board session whose exit tmux has not recorded, by when the board first saw it dead', async () => {
     const { tmux } = privateTmux();
     tmux.run(['new-session', '-d', '-s', 'keepalive', '--', 'sleep', '30']);
-    await startDeadSession(tmux, 'trk-0a1b2c3d', { recordedExit: false });
+    await startDeadSession(tmux, 'tabline-0a1b2c3d', { recordedExit: false });
     const firstSeenDead = new Map<string, number>();
     const seen = Date.now();
     const closed = [
@@ -813,7 +819,7 @@ describe('closeLongDeadBoardSessions on a tmux that missed a pane exit', () => {
     };
   }
 
-  const deadWithoutTime = '1\t0\t\t%3\ttrk-0a1b2c3d';
+  const deadWithoutTime = '1\t0\t\t%3\ttabline-0a1b2c3d';
 
   it('counts a dead pane without a death time as dead since the board first saw it', async () => {
     const tmux = tmuxListing(() => deadWithoutTime);
@@ -822,7 +828,7 @@ describe('closeLongDeadBoardSessions on a tmux that missed a pane exit', () => {
     expect(await closeLongDeadBoardSessions(tmux, 1000, 50_999, firstSeenDead)).toBe(0);
     expect(tmux.killed).toEqual([]);
     expect(await closeLongDeadBoardSessions(tmux, 1000, 51_000, firstSeenDead)).toBe(1);
-    expect(tmux.killed).toEqual(['=trk-0a1b2c3d']);
+    expect(tmux.killed).toEqual(['=tabline-0a1b2c3d']);
   });
 
   it('starts the grace period again for a pane that came back to life in between', async () => {
@@ -830,7 +836,7 @@ describe('closeLongDeadBoardSessions on a tmux that missed a pane exit', () => {
     const tmux = tmuxListing(() => listing);
     const firstSeenDead = new Map<string, number>();
     await closeLongDeadBoardSessions(tmux, 1000, 50_000, firstSeenDead);
-    listing = '0\t0\t\t%3\ttrk-0a1b2c3d';
+    listing = '0\t0\t\t%3\ttabline-0a1b2c3d';
     await closeLongDeadBoardSessions(tmux, 1000, 50_500, firstSeenDead);
     listing = deadWithoutTime;
     expect(await closeLongDeadBoardSessions(tmux, 1000, 51_000, firstSeenDead)).toBe(0);

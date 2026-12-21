@@ -11,7 +11,7 @@ import {
 } from '../src/release-version.ts';
 
 function packageFolder(manifest: unknown): string {
-  const root = mkdtempSync(join(tmpdir(), 'trk-release-'));
+  const root = mkdtempSync(join(tmpdir(), 'tabline-release-'));
   writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
   return root;
 }

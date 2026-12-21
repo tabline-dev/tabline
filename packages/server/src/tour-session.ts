@@ -50,7 +50,7 @@ interface Step {
 }
 
 const [sessionId = ''] = process.argv.slice(2);
-const cardId = Number(process.env['TRK_CARD_ID']);
+const cardId = Number(process.env['TABLINE_CARD_ID']);
 const db = openDatabase(databasePath(trackerHome(process.env)));
 const queue: Step[] = [];
 let listing: number | null = null;
@@ -136,7 +136,7 @@ function readLine(raw: string): void {
   if (single !== null) enqueue(listIdNamed(single), Number(single[1]), single[4] ?? '');
   else if (listStart !== null) listing = listIdNamed(listStart);
   else if (listed !== null) enqueue(listing, Number(listed[1]), listed[2] ?? '');
-  else if (line.startsWith('Run `trk plan start')) listing = null;
+  else if (line.startsWith('Run `tabline plan start')) listing = null;
   else if (cancelled !== null) {
     const position = Number(cancelled[1]);
     const listId = listIdNamed(cancelled);

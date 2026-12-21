@@ -59,7 +59,7 @@ interface Folders {
 }
 
 function folders(): Folders {
-  const root = realpathSync(tempFolder('trk-reach-'));
+  const root = realpathSync(tempFolder('tabline-reach-'));
   const work = join(root, 'work');
   const elsewhere = join(root, 'elsewhere');
   mkdirSync(join(work, 'app'), { recursive: true });
@@ -313,7 +313,7 @@ describe('pairing a device with a permission profile', () => {
   it('refuses a profile with an allowed folder that does not exist', async () => {
     const paired = await boardBehindRelay();
     const { status } = await paired.board.api('POST', '/api/remote/pairing', {
-      permissions: limited({ allowedFolders: ['/nonexistent/trk-folder'] }),
+      permissions: limited({ allowedFolders: ['/nonexistent/tabline-folder'] }),
     });
     expect(status).toBe(400);
   });
@@ -779,7 +779,7 @@ describe('a limited device starting sessions', () => {
 describe.skipIf(!tmuxAvailable())('the session limit of a limited device', () => {
   async function guestWithLimit(sessionLimit: number, extra: Partial<DevicePermissions> = {}) {
     const where = folders();
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec sleep 30') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exec sleep 30') });
     const guest = await boardWithLimitedDevice(
       limited({ allowedFolders: [where.work], sessionLimit, ...extra }),
       { env },
@@ -831,7 +831,7 @@ describe.skipIf(!tmuxAvailable())('the session limit of a limited device', () =>
 
   it('does not count its own running session against itself when it resumes it', async () => {
     const where = folders();
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec sleep 30') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exec sleep 30') });
     const guest = await boardWithLimitedDevice(
       limited({ allowedFolders: [where.work], sessionLimit: 1 }),
       { env },
@@ -885,7 +885,7 @@ describe('who may change a device permissions', () => {
 describe.skipIf(!tmuxAvailable())('terminals of a limited device', () => {
   it('opens the terminal of its chosen session, refuses another session on the same card, and closes it at once when the session is taken away', async () => {
     const where = folders();
-    const { tmux, env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exec cat') });
     const guest = await boardWithLimitedDevice(limited(), { env });
     const launch = () =>
       launchSession(
@@ -930,7 +930,7 @@ describe.skipIf(!tmuxAvailable())('terminals of a limited device', () => {
 describe.skipIf(!tmuxAvailable())('terminals a device launched', () => {
   it('stops honouring the target of a resumed chosen session once that session is unticked', async () => {
     const where = folders();
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exec cat') });
     const guest = await boardWithLimitedDevice(limited(), { env });
     const ownerCard = createCard(guest.board.seed, {
       projectId: ensureProject(guest.board.seed, where.work).id,
@@ -959,7 +959,7 @@ describe.skipIf(!tmuxAvailable())('terminals a device launched', () => {
 
   it('takes the terminals of owner sessions a full device launched away once it is limited to its own', async () => {
     const where = folders();
-    const { env } = privateTmux({ TRK_CLAUDE: fakeClaude('exec cat') });
+    const { env } = privateTmux({ TABLINE_CLAUDE: fakeClaude('exec cat') });
     const paired = await boardBehindRelay({ env });
     const token = await pairDevice(paired, 'Laptop');
     const ownerCard = createCard(paired.board.seed, {

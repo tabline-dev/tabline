@@ -136,8 +136,8 @@ describe('the note link of a shared file', () => {
   });
 
   it('finds no link in ordinary markdown links or other schemes', () => {
-    expect(sharedFileLinksOf('[x](https://example.com) [y](trk-file:0) [z](trk-file:1x)')).toEqual(
-      [],
-    );
+    expect(
+      sharedFileLinksOf('[x](https://example.com) [y](tabline-file:0) [z](tabline-file:1x)'),
+    ).toEqual([]);
   });
 });

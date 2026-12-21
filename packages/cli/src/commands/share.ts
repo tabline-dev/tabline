@@ -6,7 +6,7 @@ import { type Context, openContext, requireSessionId } from '../context.ts';
 import { UsageError } from '../errors.ts';
 import type { Io } from '../io.ts';
 
-export const shareUsage = 'trk share <path> ["<title>"] | trk share --list';
+export const shareUsage = 'tabline share <path> ["<title>"] | tabline share --list';
 
 export async function runShareCommand(args: readonly string[], io: Io): Promise<number> {
   const { values, positionals } = parseOrExplain(

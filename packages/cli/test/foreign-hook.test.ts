@@ -30,7 +30,7 @@ describe.skipIf(!tmuxAvailable())('a hook run by hand from inside another Claude
     const paneOfA = tmux.run(['list-panes', '-a', '-F', '#{pane_id}']).trim();
     const tmuxServerPid = tmux.run(['display-message', '-p', '#{pid}']).trim();
     const home = tempHome();
-    const project = tempFolder('trk-foreign-hook-');
+    const project = tempFolder('tabline-foreign-hook-');
     const server = await startTestServer({
       home,
       env,
@@ -42,7 +42,7 @@ describe.skipIf(!tmuxAvailable())('a hook run by hand from inside another Claude
       createdBy: 'user',
       items: ['Reproduce'],
     });
-    const envFile = join(tempFolder('trk-foreign-env-'), 'claude-env');
+    const envFile = join(tempFolder('tabline-foreign-env-'), 'claude-env');
     writeFileSync(envFile, '');
     const hook = spawnSync(process.execPath, [mainPath, 'hook', 'session-start'], {
       cwd: project,
@@ -50,7 +50,7 @@ describe.skipIf(!tmuxAvailable())('a hook run by hand from inside another Claude
       encoding: 'utf8',
       env: {
         PATH: process.env['PATH'],
-        TRK_HOME: home,
+        TABLINE_HOME: home,
         CLAUDE_CODE_SESSION_ID: sessionA,
         CLAUDE_PID: String(claudeOfA.pid()),
         TMUX: `${tmux.socketPath},${tmuxServerPid},0`,

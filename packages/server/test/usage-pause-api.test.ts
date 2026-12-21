@@ -76,7 +76,7 @@ describe.skipIf(!tmuxAvailable())('resuming a session paused at the usage limit'
     });
   });
 
-  it('leaves a due pause alone while a newer trk owns the database', async () => {
+  it('leaves a due pause alone while a newer tabline owns the database', async () => {
     const { server, recorder } = await boardWithSessionInTmux({ resumeCheckMs: 50 });
     server.seed.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
     pauseSession(server.seed, sessionId, 'usage', longAgo);

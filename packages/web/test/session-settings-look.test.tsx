@@ -38,7 +38,7 @@ const client = vi.hoisted(() => ({
   ),
   getSessionTelegram: vi.fn(() =>
     Promise.resolve({
-      bot: { username: 'trk_00000001_bot' },
+      bot: { username: 'tabline_00000001_bot' },
       ownBot: false,
       declined: false,
       connectable: true,
@@ -143,7 +143,7 @@ describe('the look of session settings', () => {
     expect(proxy.closest('.session-row')?.lastElementChild).toBe(proxy);
     const profile = within(dialog).getByRole('combobox', { name: 'Launch profile' });
     expect(profile.closest('.session-row')?.lastElementChild).toBe(profile);
-    const bot = within(dialog).getByRole('link', { name: '@trk_00000001_bot' });
+    const bot = within(dialog).getByRole('link', { name: '@tabline_00000001_bot' });
     const disconnect = within(dialog).getByRole('button', { name: 'Disconnect bot' });
     const actions = disconnect.closest('.session-settings-actions');
     expect(bot.closest('.session-row')?.nextElementSibling).toBe(actions);
@@ -172,9 +172,9 @@ describe('the look of session settings', () => {
 
   it('keeps the bot name on one line, cut with an ellipsis, with the full name in its title', async () => {
     const dialog = await openFullSettings();
-    const bot = within(dialog).getByRole('link', { name: '@trk_00000001_bot' });
+    const bot = within(dialog).getByRole('link', { name: '@tabline_00000001_bot' });
     expect(bot.classList.contains('session-bot-link')).toBe(true);
-    expect(bot.title).toBe('@trk_00000001_bot');
+    expect(bot.title).toBe('@tabline_00000001_bot');
   });
 
   it('draws the dialog flat, with a border and no glow around it', () => {

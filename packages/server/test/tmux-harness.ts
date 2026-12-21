@@ -13,8 +13,8 @@ export interface PrivateTmux {
 }
 
 export function privateTmux(extraEnv: NodeJS.ProcessEnv = {}): PrivateTmux {
-  const socket = `trk-test-${String(process.pid)}-${Math.random().toString(16).slice(2, 10)}`;
-  const env = { ...process.env, TMUX: undefined, TRK_TMUX_SOCKET: socket, ...extraEnv };
+  const socket = `tabline-test-${String(process.pid)}-${Math.random().toString(16).slice(2, 10)}`;
+  const env = { ...process.env, TMUX: undefined, TABLINE_TMUX_SOCKET: socket, ...extraEnv };
   onTestFinished(() => {
     spawnSync('tmux', ['-L', socket, 'kill-server']);
     rmSync(join(tmpdir(), `tmux-${String(process.getuid?.() ?? 0)}`, socket), { force: true });
@@ -46,7 +46,7 @@ function socketAnswers(socket: string): boolean {
 }
 
 export function fakeClaude(script: string, folderName = ''): string {
-  const folder = tempFolder('trk-fake-claude-');
+  const folder = tempFolder('tabline-fake-claude-');
   const directory = folderName === '' ? folder : join(folder, folderName);
   mkdirSync(directory, { recursive: true });
   const path = join(directory, 'claude');
@@ -115,7 +115,7 @@ export interface RecordingProgram {
 export function recordingProgram(
   options: { readonly keepsShell?: boolean; readonly quitsAfterFirstKey?: boolean } = {},
 ): RecordingProgram {
-  const folder = tempFolder('trk-recording-');
+  const folder = tempFolder('tabline-recording-');
   const log = join(folder, 'received');
   const readyFile = join(folder, 'ready');
   const pidFile = join(folder, 'pid');

@@ -13,7 +13,7 @@ import {
   boardProxy,
   CardNotFound,
   claudeProjectsFolder,
-  DatabaseNewerThanThisTrk,
+  DatabaseNewerThanThisTabline,
   DeviceNotFound,
   DoneStepNotPausable,
   databasePath,
@@ -807,7 +807,7 @@ function refuseNewerDatabase(db: DatabaseSync): void {
   try {
     ensureSchemaNotNewer(db);
   } catch (error) {
-    if (error instanceof DatabaseNewerThanThisTrk) {
+    if (error instanceof DatabaseNewerThanThisTabline) {
       throw new HttpError(503, error.message, 'database-newer');
     }
     throw error;

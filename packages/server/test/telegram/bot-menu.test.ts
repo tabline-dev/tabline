@@ -17,7 +17,7 @@ import { fakeBotApi } from './fake-bot-api.ts';
 const state = { command: 'state', description: 'What the session is doing' };
 
 function board(commands = [state]) {
-  const db = openDatabase(databasePath(tempFolder('trk-bot-menu-')));
+  const db = openDatabase(databasePath(tempFolder('tabline-bot-menu-')));
   onTestFinished(() => {
     db.close();
   });
@@ -26,15 +26,15 @@ function board(commands = [state]) {
   const botOf = (number: number, sessionId: string | null) => {
     const bot = addTelegramBot(db, {
       telegramBotId: `700000000${String(number)}`,
-      username: `trk_0000000${String(number)}_bot`,
+      username: `tabline_0000000${String(number)}_bot`,
       token: `700000000${String(number)}:${'A'.repeat(35)}`,
     });
     if (sessionId === null) return bot;
     recordSession(db, {
       id: sessionId,
       projectId,
-      tmuxTarget: `trk-${String(number)}`,
-      tmuxSocket: '/tmp/trk-test.sock',
+      tmuxTarget: `tabline-${String(number)}`,
+      tmuxSocket: '/tmp/tabline-test.sock',
       tmuxServerPid: null,
       cardIdHint: null,
     });
@@ -99,6 +99,6 @@ describe('the private chat menu of a session bot', () => {
     await keeper.check();
     await keeper.check();
     expect(botApi.menus.get(working.token)).toEqual([state, ...telegramPluginCommands]);
-    expect(logged).toEqual(['@trk_00000001_bot menu: Unauthorized <token>']);
+    expect(logged).toEqual(['@tabline_00000001_bot menu: Unauthorized <token>']);
   });
 });

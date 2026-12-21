@@ -16,15 +16,15 @@ describe('the plugin hooks', () => {
   const pluginHooks = fileURLToPath(new URL('../../../plugin/hooks/hooks.json', import.meta.url));
 
   it.each([
-    ['PreToolUse', 'trk hook pre-tool-use'],
-    ['PostToolUse', 'trk hook post-tool-use'],
-    ['PostToolUseFailure', 'trk hook post-tool-use-failure'],
-    ['PermissionDenied', 'trk hook permission-denied'],
-    ['Interrupt', 'trk hook interrupt'],
-    ['Notification', 'trk hook notification'],
-    ['Stop', 'trk hook stop'],
-    ['SubagentStop', 'trk hook subagent-stop'],
-  ])('runs trk on every %s', (hookEventName, command) => {
+    ['PreToolUse', 'tabline hook pre-tool-use'],
+    ['PostToolUse', 'tabline hook post-tool-use'],
+    ['PostToolUseFailure', 'tabline hook post-tool-use-failure'],
+    ['PermissionDenied', 'tabline hook permission-denied'],
+    ['Interrupt', 'tabline hook interrupt'],
+    ['Notification', 'tabline hook notification'],
+    ['Stop', 'tabline hook stop'],
+    ['SubagentStop', 'tabline hook subagent-stop'],
+  ])('runs tabline on every %s', (hookEventName, command) => {
     const config: unknown = JSON.parse(readFileSync(pluginHooks, 'utf8'));
     expect(config).toMatchObject({
       hooks: {

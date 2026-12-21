@@ -34,7 +34,7 @@ const directlyOutOfReach =
 
 function setUp(
   telegram: FakeTelegram = fakeTelegram(),
-  home = tempFolder('trk-telegram-'),
+  home = tempFolder('tabline-telegram-'),
   proxy: URL | null = null,
   proxyNow: () => URL | null = () => proxy,
 ): Setup {
@@ -227,7 +227,7 @@ describe('Telegram account', () => {
 
   it('checks a stored session when the board starts', async () => {
     const telegram = fakeTelegram();
-    const home = tempFolder('trk-telegram-');
+    const home = tempFolder('tabline-telegram-');
     mkdirSync(telegramFolder(home), { recursive: true, mode: 0o700 });
     writeFileSync(
       telegramAccountPath(home),
@@ -424,7 +424,7 @@ describe('Telegram account', () => {
 
   it('logs a failure that is not Telegram refusing or out of reach during a background session check', async () => {
     const telegram = fakeTelegram();
-    const home = tempFolder('trk-telegram-');
+    const home = tempFolder('tabline-telegram-');
     await signIn(setUp(telegram, home));
     const bug = new TypeError('user.id.toString is not a function');
     const broken: TelegramConnector = async (given, session, proxy) => ({
@@ -539,9 +539,9 @@ describe('Telegram account', () => {
     setup.telegram.world.mostOpenConnections = 0;
     setup.clock.now += 60_000;
     await Promise.all([
-      setup.account.withBotFather((bots) => bots.createBot('one', 'trk_00000001_bot')),
+      setup.account.withBotFather((bots) => bots.createBot('one', 'tabline_00000001_bot')),
       setup.account.status(),
-      setup.account.withBotFather((bots) => bots.createBot('two', 'trk_00000002_bot')),
+      setup.account.withBotFather((bots) => bots.createBot('two', 'tabline_00000002_bot')),
     ]);
     expect(botFather.bots.size).toBe(2);
     expect(setup.telegram.world.currentUserChecks).toEqual(['fake-session-1']);
@@ -570,14 +570,14 @@ describe('Telegram account', () => {
     const setup = setUp();
     await signIn(setup);
     setup.telegram.world.mostOpenConnections = 0;
-    await setup.account.startBot('trk_00000001_bot', 'board');
-    expect(setup.telegram.world.startedBots).toEqual(['trk_00000001_bot board']);
+    await setup.account.startBot('tabline_00000001_bot', 'board');
+    expect(setup.telegram.world.startedBots).toEqual(['tabline_00000001_bot board']);
     expect(setup.telegram.world.mostOpenConnections).toBe(1);
   });
 
   it('presses Start in no bot while signed out', async () => {
     const setup = setUp();
-    await expect(setup.account.startBot('trk_00000001_bot', 'board')).rejects.toThrow(
+    await expect(setup.account.startBot('tabline_00000001_bot', 'board')).rejects.toThrow(
       TelegramSignedOut,
     );
     expect(setup.telegram.world.startedBots).toEqual([]);
@@ -585,7 +585,7 @@ describe('Telegram account', () => {
 
   it('closes the shared connection after it has been idle', async () => {
     const telegram = fakeTelegram();
-    const home = tempFolder('trk-telegram-');
+    const home = tempFolder('tabline-telegram-');
     const first = setUp(telegram, home);
     await signIn(first);
     const account = createTelegramAccount({

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createSandbox } from './sandbox.ts';
 
-describe('starting trk', () => {
+describe('starting tabline', () => {
   it('keeps the compiled code of its modules in a cache folder only the user can open', () => {
     const sandbox = createSandbox();
     const cacheHome = join(sandbox.root, 'cache');

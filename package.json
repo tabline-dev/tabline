@@ -31,8 +31,7 @@
   "type": "module",
   "license": "FSL-1.1-MIT",
   "bin": {
-    "tabline": "packages/cli/src/main.js",
-    "trk": "packages/cli/src/main.js"
+    "tabline": "packages/cli/src/main.js"
   },
   "files": [
     "packages",

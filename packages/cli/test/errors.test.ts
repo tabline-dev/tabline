@@ -9,38 +9,38 @@ function sandboxWithBrokenHome() {
   const sandbox = createSandbox();
   const blocker = join(sandbox.root, 'blocker');
   writeFileSync(blocker, 'a file where a folder should be');
-  return { sandbox, env: { TRK_HOME: join(blocker, 'home') } };
+  return { sandbox, env: { TABLINE_HOME: join(blocker, 'home') } };
 }
 
-describe('trk errors', () => {
+describe('tabline errors', () => {
   it('prints an unexpected failure as one line and exits with 2', () => {
     const { sandbox, env } = sandboxWithBrokenHome();
     const result = sandbox.run(['card', 'list'], { env });
     expect(result.status).toBe(2);
     expect(result.stdout).toBe('');
-    expect(result.stderr).toMatch(/^trk: [^\n]+\n$/);
+    expect(result.stderr).toMatch(/^tabline: [^\n]+\n$/);
   });
 
-  it('prints the stack of an unexpected failure when TRK_DEBUG is 1', () => {
+  it('prints the stack of an unexpected failure when TABLINE_DEBUG is 1', () => {
     const { sandbox, env } = sandboxWithBrokenHome();
-    const result = sandbox.run(['card', 'list'], { env: { ...env, TRK_DEBUG: '1' } });
+    const result = sandbox.run(['card', 'list'], { env: { ...env, TABLINE_DEBUG: '1' } });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain('\n    at ');
   });
 
-  it('keeps exit code 1 for a usage mistake and prefixes it with trk', () => {
+  it('keeps exit code 1 for a usage mistake and prefixes it with tabline', () => {
     const result = createSandbox().run(['card', 'fly']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/^trk: /);
+    expect(result.stderr).toMatch(/^tabline: /);
   });
 
-  it('prefixes a domain error with trk and exits with 1', () => {
+  it('prefixes a domain error with tabline and exits with 1', () => {
     const result = createSandbox().run(['card', 'show', '42']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toBe('trk: Card #42 does not exist\n');
+    expect(result.stderr).toBe('tabline: Card #42 does not exist\n');
   });
 
-  it('refuses a database a newer trk upgraded, saying to restart or update trk', () => {
+  it('refuses a database a newer tabline upgraded, saying to restart or update tabline', () => {
     const sandbox = createSandbox();
     const db = openDatabase(databasePath(sandbox.home));
     db.exec(`PRAGMA user_version = ${String(schemaVersion + 1)}`);
@@ -48,14 +48,14 @@ describe('trk errors', () => {
     const result = sandbox.run(['card', 'list']);
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
-      'trk: The Tabline database is newer than this trk; restart trk board / update trk\n',
+      'tabline: The database is newer than this Tabline; restart tabline board or run tabline update\n',
     );
     const hook = sandbox.run(['hook', 'post-tool-use'], {
       stdin: JSON.stringify({ session_id: 's1', cwd: sandbox.project }),
     });
     expect(hook.status).toBe(0);
     expect(readFileSync(join(sandbox.home, 'errors.log'), 'utf8')).toContain(
-      'DatabaseNewerThanThisTrk',
+      'DatabaseNewerThanThisTabline',
     );
   });
 
@@ -70,12 +70,12 @@ describe('trk errors', () => {
   });
 });
 
-describe('trk help', () => {
-  it.each([['help'], ['--help'], []])('prints the usage for %s and exits with 0', (...args) => {
-    const result = createSandbox().run(args.flat());
+describe('tabline help', () => {
+  it.each(['help', '--help'])('prints the usage for %s and exits with 0', (argument) => {
+    const result = createSandbox().run([argument]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('Usage:');
-    expect(result.stdout).toContain('trk hook <event>');
+    expect(result.stdout).toContain('tabline hook <event>');
     expect(result.stderr).toBe('');
   });
 

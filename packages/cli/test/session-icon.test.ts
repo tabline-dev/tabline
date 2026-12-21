@@ -2,18 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox, type Sandbox } from './sandbox.ts';
 
-const inSession = { env: { TRK_SESSION_ID: 's1' } };
+const inSession = { env: { TABLINE_SESSION_ID: 's1' } };
 
 function trackedSession(): Sandbox {
   const sandbox = createSandbox();
   sandbox.run(['card', 'new', 'Fix login']);
   sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-    env: { TRK_CARD_ID: '1' },
+    env: { TABLINE_CARD_ID: '1' },
   });
   return sandbox;
 }
 
-describe('trk session icon', () => {
+describe('tabline session icon', () => {
   it('gives the session it runs in the emoji', () => {
     const sandbox = trackedSession();
     const result = sandbox.run(['session', 'icon', '🧪'], inSession);
@@ -35,7 +35,7 @@ describe('trk session icon', () => {
     const result = sandbox.run(['session', 'icon', 'ab'], inSession);
     expect(result).toMatchObject({
       status: 1,
-      stderr: 'trk: A session icon must be a single emoji or an uploaded photo\n',
+      stderr: 'tabline: A session icon must be a single emoji or an uploaded photo\n',
     });
     expect(sessionIn(sandbox, 's1').icon).toBe('🧪');
   });
@@ -44,13 +44,13 @@ describe('trk session icon', () => {
     const sandbox = trackedSession();
     const result = sandbox.run(['session', 'icon'], inSession);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('trk session icon <emoji|none>');
+    expect(result.stderr).toContain('tabline session icon <emoji|none>');
   });
 
   it('refuses outside a tracked session', () => {
     const sandbox = trackedSession();
     const result = sandbox.run(['session', 'icon', '🧪']);
     expect(result.status).toBe(1);
-    expect(result.stderr).toContain('TRK_SESSION_ID is not set');
+    expect(result.stderr).toContain('TABLINE_SESSION_ID is not set');
   });
 });

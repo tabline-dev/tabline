@@ -25,21 +25,21 @@ import { fakeTelegram } from './fake-telegram.ts';
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 function signedInEnv(): NodeJS.ProcessEnv {
-  const config = tempFolder('trk-claude-config-');
+  const config = tempFolder('tabline-claude-config-');
   mkdirSync(join(config, 'plugins'), { recursive: true });
   writeFileSync(
     join(config, 'plugins', 'installed_plugins.json'),
     JSON.stringify({ plugins: { 'telegram@claude-plugins-official': [{}] } }),
   );
-  const bunFolder = tempFolder('trk-bun-');
+  const bunFolder = tempFolder('tabline-bun-');
   writeFileSync(join(bunFolder, 'bun'), '#!/bin/sh\n');
   chmodSync(join(bunFolder, 'bun'), 0o755);
   return {
-    HOME: tempFolder('trk-user-home-'),
+    HOME: tempFolder('tabline-user-home-'),
     PATH: bunFolder,
     CLAUDE_CONFIG_DIR: config,
-    TRK_TMUX_SOCKET: `trk-test-unused-${String(process.pid)}`,
-    TRK_CLAUDE: '/nonexistent/claude',
+    TABLINE_TMUX_SOCKET: `tabline-test-unused-${String(process.pid)}`,
+    TABLINE_CLAUDE: '/nonexistent/claude',
   };
 }
 
@@ -116,15 +116,15 @@ describe('the bot profile API', () => {
     const server = await startTestServer({ home: tempHome(), botApi });
     const bot = addTelegramBot(server.seed, {
       telegramBotId: '7000000009',
-      username: 'trk_00000009_bot',
+      username: 'tabline_00000009_bot',
       token: `7000000009:${'A'.repeat(35)}`,
     });
     const sessionId = '0a1b2c3d-0000-4000-8000-000000000009';
     recordSession(server.seed, {
       id: sessionId,
       projectId: ensureProject(server.seed, '/work/app').id,
-      tmuxTarget: 'trk-9',
-      tmuxSocket: '/tmp/trk-test.sock',
+      tmuxTarget: 'tabline-9',
+      tmuxSocket: '/tmp/tabline-test.sock',
       tmuxServerPid: null,
       cardIdHint: null,
     });
@@ -201,7 +201,7 @@ describe('the bot profile API', () => {
   it('applies the profile once the account signs in again', async () => {
     const home = tempHome();
     const botFather = fakeBotFather();
-    botFather.bots.set('trk_00000001_bot', {
+    botFather.bots.set('tabline_00000001_bot', {
       botId: '6000000001',
       token: 't',
       name: 'tracker',
@@ -211,7 +211,11 @@ describe('the bot profile API', () => {
       commands: [],
     });
     const db = openDatabase(databasePath(home));
-    addTelegramBot(db, { telegramBotId: '6000000001', username: 'trk_00000001_bot', token: 't' });
+    addTelegramBot(db, {
+      telegramBotId: '6000000001',
+      username: 'tabline_00000001_bot',
+      token: 't',
+    });
     saveTelegramBotProfile(db, { ...telegramBotProfile(db), about: 'Saved while signed out' });
     db.close();
     const server = await startTestServer({
@@ -225,6 +229,8 @@ describe('the bot profile API', () => {
       phone: '+15550001111',
     });
     await server.api('POST', '/api/telegram/code', { code: '24680' });
-    await waitFor(() => botFather.bots.get('trk_00000001_bot')?.about === 'Saved while signed out');
+    await waitFor(
+      () => botFather.bots.get('tabline_00000001_bot')?.about === 'Saved while signed out',
+    );
   });
 });

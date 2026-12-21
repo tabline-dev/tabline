@@ -23,7 +23,7 @@ import {
 import { contextOf, createCardIn, inDatabase, sendHook, sessionIn } from './hook-fixtures.ts';
 import { createSandbox } from './sandbox.ts';
 
-describe('trk hook session-start', () => {
+describe('tabline hook session-start', () => {
   it('tells an agent without a card how to get one', () => {
     const sandbox = createSandbox();
     const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
@@ -50,7 +50,7 @@ describe('trk hook session-start', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
       env: { CLAUDE_ENV_FILE: envFile },
     });
-    expect(readFileSync(envFile, 'utf8')).toBe("export TRK_SESSION_ID='s1'\n");
+    expect(readFileSync(envFile, 'utf8')).toBe("export TABLINE_SESSION_ID='s1'\n");
   });
 
   it('writes a session id with a single quote safely to CLAUDE_ENV_FILE', () => {
@@ -60,15 +60,15 @@ describe('trk hook session-start', () => {
     sendHook(sandbox, 'session-start', 'session-start-startup', "it's", {
       env: { CLAUDE_ENV_FILE: envFile },
     });
-    expect(readFileSync(envFile, 'utf8')).toBe("export TRK_SESSION_ID='it'\\''s'\n");
+    expect(readFileSync(envFile, 'utf8')).toBe("export TABLINE_SESSION_ID='it'\\''s'\n");
   });
 
-  it('attaches the card named by TRK_CARD_ID and shows its plan', () => {
+  it('attaches the card named by TABLINE_CARD_ID and shows its plan', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login', ['Reproduce']);
     const context = contextOf(
       sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: { TRK_CARD_ID: '1' },
+        env: { TABLINE_CARD_ID: '1' },
       }).stdout,
     );
     expect(context).toContain('Tracker card #1: Fix login [in_progress]');
@@ -85,7 +85,7 @@ describe('trk hook session-start', () => {
     });
     const context = contextOf(
       sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: { TRK_CARD_ID: '1' },
+        env: { TABLINE_CARD_ID: '1' },
       }).stdout,
     );
     expect(context).toMatch(
@@ -97,7 +97,7 @@ describe('trk hook session-start', () => {
   it('records the Claude arguments the tracker launched the session with', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CLAUDE_ARGS: '["--channels","plugin:telegram@claude-plugins-official"]' },
+      env: { TABLINE_CLAUDE_ARGS: '["--channels","plugin:telegram@claude-plugins-official"]' },
     });
     sendHook(sandbox, 'stop', 'stop', 's1');
     expect(sessionIn(sandbox, 's1').claudeArgs).toEqual([
@@ -108,7 +108,7 @@ describe('trk hook session-start', () => {
 
   it('keeps arguments the board saved while the session runs when later hooks carry the launch ones', () => {
     const sandbox = createSandbox();
-    const opus = { TRK_CLAUDE_ARGS: '["--model","opus"]' };
+    const opus = { TABLINE_CLAUDE_ARGS: '["--model","opus"]' };
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: opus });
     inDatabase(sandbox, (db) => replaceClaudeArgs(db, 's1', ['--model', 'sonnet']));
     sendHook(sandbox, 'stop', 'stop', 's1', { env: opus });
@@ -120,10 +120,10 @@ describe('trk hook session-start', () => {
   it('takes the arguments of a new launch of the session over the stored ones', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CLAUDE_ARGS: '["--model","opus"]' },
+      env: { TABLINE_CLAUDE_ARGS: '["--model","opus"]' },
     });
     sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
-      env: { TRK_CLAUDE_ARGS: '["--model","sonnet"]' },
+      env: { TABLINE_CLAUDE_ARGS: '["--model","sonnet"]' },
     });
     expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--model', 'sonnet']);
   });
@@ -131,25 +131,25 @@ describe('trk hook session-start', () => {
   it('fills unknown arguments from any hook that carries them', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
-    sendHook(sandbox, 'stop', 'stop', 's1', { env: { TRK_CLAUDE_ARGS: '["--verbose"]' } });
+    sendHook(sandbox, 'stop', 'stop', 's1', { env: { TABLINE_CLAUDE_ARGS: '["--verbose"]' } });
     expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--verbose']);
   });
 
   it('keeps the recorded arguments when Claude is resumed outside the tracker', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CLAUDE_ARGS: '["--channels","x"]' },
+      env: { TABLINE_CLAUDE_ARGS: '["--channels","x"]' },
     });
     sendHook(sandbox, 'session-start', 'session-start-resume', 's1');
     expect(sessionIn(sandbox, 's1').claudeArgs).toEqual(['--channels', 'x']);
   });
 
   it.each(['', 'not json', '{"a":1}', '["ok",2]', 'null'])(
-    'starts the session and records no arguments from a TRK_CLAUDE_ARGS of %j',
+    'starts the session and records no arguments from a TABLINE_CLAUDE_ARGS of %j',
     (value) => {
       const sandbox = createSandbox();
       const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: { TRK_CLAUDE_ARGS: value },
+        env: { TABLINE_CLAUDE_ARGS: value },
       });
       expect(result.status).toBe(0);
       expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'idle', claudeArgs: null });
@@ -169,7 +169,7 @@ describe('trk hook session-start', () => {
         }).id,
     );
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_LAUNCH_PROFILE: String(profileId) },
+      env: { TABLINE_LAUNCH_PROFILE: String(profileId) },
     });
     expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(profileId);
   });
@@ -186,7 +186,7 @@ describe('trk hook session-start', () => {
         args: [],
       }).id,
     ]);
-    const launched = { TRK_LAUNCH_PROFILE: String(issue) };
+    const launched = { TABLINE_LAUNCH_PROFILE: String(issue) };
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', { env: launched });
     inDatabase(sandbox, (db) => {
       setSessionLaunchProfile(db, 's1', nomina);
@@ -209,21 +209,21 @@ describe('trk hook session-start', () => {
     ]);
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1');
     sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
-      env: { TRK_LAUNCH_PROFILE: String(nomina) },
+      env: { TABLINE_LAUNCH_PROFILE: String(nomina) },
     });
     expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(nomina);
     sendHook(sandbox, 'session-start', 'session-start-resume', 's1', {
-      env: { TRK_LAUNCH_PROFILE: String(issue) },
+      env: { TABLINE_LAUNCH_PROFILE: String(issue) },
     });
     expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBe(nomina);
   });
 
   it.each(['', 'x', '0', '99'])(
-    'starts the session on the Default profile from a TRK_LAUNCH_PROFILE of %j',
+    'starts the session on the Default profile from a TABLINE_LAUNCH_PROFILE of %j',
     (value) => {
       const sandbox = createSandbox();
       const result = sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-        env: { TRK_LAUNCH_PROFILE: value },
+        env: { TABLINE_LAUNCH_PROFILE: value },
       });
       expect(result.status).toBe(0);
       expect(inDatabase(sandbox, (db) => sessionLaunchProfileId(db, 's1'))).toBeNull();
@@ -234,20 +234,20 @@ describe('trk hook session-start', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CARD_ID: '1' },
+      env: { TABLINE_CARD_ID: '1' },
     });
     const resumed = sendHook(sandbox, 'session-start', 'session-start-resume', 's1');
     expect(contextOf(resumed.stdout)).toContain('Tracker card #1: Fix login');
   });
 });
 
-describe('trk hook session-start after /clear', () => {
+describe('tabline hook session-start after /clear', () => {
   it('lists the in-progress cards of the project for an unattached session', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login', ['Reproduce', 'Patch']);
     createCardIn(sandbox, 'Untouched');
     sendHook(sandbox, 'session-start', 'session-start-startup', 's1', {
-      env: { TRK_CARD_ID: '1' },
+      env: { TABLINE_CARD_ID: '1' },
     });
     inDatabase(sandbox, (db) => setPlanItemDone(db, 1, 1, true, userAuthor));
     const context = contextOf(
@@ -284,12 +284,12 @@ describe('trk hook session-start after /clear', () => {
     expect(context.length).toBeLessThanOrEqual(contextLimit);
   });
 
-  it('ignores a TRK_CARD_ID that is not a plain positive integer', () => {
+  it('ignores a TABLINE_CARD_ID that is not a plain positive integer', () => {
     const sandbox = createSandbox();
     createCardIn(sandbox, 'Fix login');
     for (const hint of ['0x1', '1e0', ' 1', '0']) {
       sendHook(sandbox, 'session-start', 'session-start-startup', `s${hint}`, {
-        env: { TRK_CARD_ID: hint },
+        env: { TABLINE_CARD_ID: hint },
       });
       expect(sessionIn(sandbox, `s${hint}`).cardId).toBeNull();
     }

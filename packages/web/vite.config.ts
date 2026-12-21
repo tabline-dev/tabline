@@ -3,7 +3,7 @@ import { tokenPath, trackerHome } from '@tracker/core/paths';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
-const boardServer = process.env['TRK_BOARD_URL'] ?? 'http://127.0.0.1:4477';
+const boardServer = process.env['TABLINE_BOARD_URL'] ?? 'http://127.0.0.1:4477';
 
 function devToken(): Plugin {
   return {

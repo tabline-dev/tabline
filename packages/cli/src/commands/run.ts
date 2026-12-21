@@ -20,7 +20,7 @@ import { shellQuote } from '../shell-quote.ts';
 import { parseTmuxEnvironment } from '../tmux-environment.ts';
 
 export const runUsage =
-  'trk run [--card <id>] [--resume <session_id>] [--profile <name>] [--detached] [-- <claude args>]';
+  'tabline run [--card <id>] [--resume <session_id>] [--profile <name>] [--detached] [-- <claude args>]';
 
 const sessionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -62,7 +62,7 @@ export async function runRunCommand(args: readonly string[], io: Io): Promise<nu
   } = await import('@tracker/server');
   if (!tmuxAvailable(io.env)) {
     throw new UsageError(
-      'trk run needs tmux. Install it (for example `sudo apt install tmux`) and try again.',
+      'tabline run needs tmux. Install it (for example `sudo apt install tmux`) and try again.',
     );
   }
   const context = openContext(io);
