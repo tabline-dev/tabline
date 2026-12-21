@@ -41,6 +41,7 @@ import { useStepSelection } from '../workbench/use-step-selection.ts';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { DeviceSignature } from './DeviceSignature.tsx';
+import { DoneStepActions } from './DoneStepActions.tsx';
 import { EditableText } from './EditableText.tsx';
 import { JustDoneHighlight } from './JustDoneHighlight.tsx';
 import { LineIcon } from './LineIcon.tsx';
@@ -356,7 +357,7 @@ export function PlanChecklist({
       nextId === undefined
         ? null
         : list.current?.querySelector<HTMLElement>(
-            `[data-step-id="${String(nextId)}"] .step-menu-button`,
+            `[data-step-id="${String(nextId)}"] :is(.step-menu-button, .done-step-delete)`,
           );
     (nextMenuButton ?? newStepField.current)?.focus();
   };
@@ -393,6 +394,21 @@ export function PlanChecklist({
               ⋮⋮
             </span>
           );
+          const sharedActions = {
+            item,
+            sendable,
+            unsendableReason,
+            otherLists: movesToLists ? otherLists : [],
+            onAsk: () => {
+              setAskedStepId(askedStepId === item.id ? null : item.id);
+            },
+            onMoveToList: (listId: number) => {
+              onMoveToList?.(item.id, listId);
+            },
+            onDelete: () => {
+              onDelete(item.id, focusAfterDeleting(next?.id));
+            },
+          };
           const tools = (
             <span className="step-tools">
               {!item.done && (
@@ -426,24 +442,16 @@ export function PlanChecklist({
                   </LineIcon>
                 </button>
               )}
-              <StepActionsMenu
-                item={item}
-                sendable={sendable}
-                unsendableReason={unsendableReason}
-                otherLists={movesToLists ? otherLists : []}
-                onAsk={() => {
-                  setAskedStepId(askedStepId === item.id ? null : item.id);
-                }}
-                onSetStatus={(chosen) => {
-                  onSetStatus(item.id, chosen);
-                }}
-                onMoveToList={(listId) => {
-                  onMoveToList?.(item.id, listId);
-                }}
-                onDelete={() => {
-                  onDelete(item.id, focusAfterDeleting(next?.id));
-                }}
-              />
+              {item.done ? (
+                <DoneStepActions {...sharedActions} />
+              ) : (
+                <StepActionsMenu
+                  {...sharedActions}
+                  onSetStatus={(chosen) => {
+                    onSetStatus(item.id, chosen);
+                  }}
+                />
+              )}
             </span>
           );
           return (

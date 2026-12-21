@@ -3615,7 +3615,8 @@ button.status-item:hover {
 }
 
 .substep > .past-question-count {
-  align-self: center;
+  align-self: flex-start;
+  margin-top: calc((var(--step-line-box) - 1.375rem) / 2);
 }
 
 .substep.dragging {
@@ -4876,6 +4877,27 @@ button.status-item:hover {
 
 .move-to-list-popup {
   right: 0;
+}
+
+.step-tools .done-step-action,
+.step-tools .move-to-list-button {
+  display: inline-grid;
+  place-items: center;
+}
+
+.step-tools .done-step-action[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.step-tools .done-step-ask:not([aria-disabled="true"]):hover,
+.step-tools .done-step-ask:not([aria-disabled="true"]):focus-visible {
+  color: var(--accent);
+}
+
+.step-tools .done-step-delete:hover,
+.step-tools .done-step-delete:focus-visible {
+  color: var(--danger);
 }
 
 .step-menu {
@@ -8136,6 +8158,7 @@ button.compose-send-outline:focus-visible {
 }
 
 .step-actions .step-tools > button,
+.step-actions .move-to-list-button,
 .step-actions .step-menu-button {
   display: grid;
   place-items: center;

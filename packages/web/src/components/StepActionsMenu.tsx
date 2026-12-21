@@ -12,6 +12,7 @@ import { resumedStatusOf } from '../workbench/step-pause.ts';
 import { usePopupMenu } from '../workbench/use-popup-menu.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { AskIcon } from './AskIcon.tsx';
+import { DeleteIcon } from './DeleteIcon.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { PauseGlyph } from './PauseGlyph.tsx';
 
@@ -245,9 +246,7 @@ export function StepActionsMenu({
             aria-label={`Delete step ${item.text}`}
             onClick={choose(onDelete)}
           >
-            <MenuIcon>
-              <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-            </MenuIcon>
+            <DeleteIcon className="step-menu-icon" size={15} />
             Delete
           </button>
         </div>

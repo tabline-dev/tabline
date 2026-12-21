@@ -547,6 +547,7 @@ describe('PlanChecklist', () => {
       render(<PlanChecklist items={items} {...noHandlers} sendable={sendable} onAsk={onAsk} />);
       return onAsk;
     };
+    const askButton = () => screen.getByRole('button', { name: 'Ask about step Reproduce' });
     const askItem = async (stepText = 'Patch') =>
       within(await openStepMenu(stepText)).getByRole('menuitem', {
         name: `Ask about step ${stepText}`,
@@ -557,7 +558,7 @@ describe('PlanChecklist', () => {
       renderAsking(true);
       expect(await askItem()).toBeDefined();
       await userEvent.keyboard('{Escape}');
-      expect(await askItem('Reproduce')).toBeDefined();
+      expect(askButton()).toBeDefined();
       expect(
         screen.queryByRole('button', { name: 'Send step Reproduce to the session' }),
       ).toBeNull();
@@ -565,7 +566,7 @@ describe('PlanChecklist', () => {
 
     it('opens the question field on a done step and sends the question about it', async () => {
       const onAsk = renderAsking(true);
-      await userEvent.click(await askItem('Reproduce'));
+      await userEvent.click(askButton());
       const field = screen.getByRole('textbox', { name: 'Question about step Reproduce' });
       expect(document.activeElement).toBe(field);
       await userEvent.type(field, 'How did you check it?{Enter}');
@@ -769,11 +770,28 @@ describe('PlanChecklist', () => {
       expect(onSetStatus).toHaveBeenCalledWith(50, 'in-progress');
     });
 
-    it('offers no pause on a done step', async () => {
-      render(<PlanChecklist items={mixed} {...noHandlers} />);
-      const menu = await openStepMenu('Reproduce');
-      expect(within(menu).getByRole('menuitem', { name: 'Delete step Reproduce' })).toBeDefined();
-      expect(within(menu).queryByRole('menuitem', { name: /^(Pause|Resume) step/ })).toBeNull();
+    it('shows the actions of a done step in its row, without a menu or a pause', async () => {
+      const onMoveToList = vi.fn();
+      const onDelete = vi.fn();
+      render(
+        <PlanChecklist
+          items={mixed}
+          {...noHandlers}
+          otherLists={[{ id: 2, cardId: 1, name: 'Bugs', position: 2, working: false }]}
+          onMoveToList={onMoveToList}
+          onDelete={onDelete}
+        />,
+      );
+      expect(screen.queryByRole('button', { name: 'More actions for step Reproduce' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /^(Pause|Resume) step Reproduce/ })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Ask about step Reproduce' })).toBeDefined();
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Move step Reproduce to another list' }),
+      );
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Bugs' }));
+      expect(onMoveToList).toHaveBeenCalledWith(10, 2);
+      await userEvent.click(screen.getByRole('button', { name: 'Delete step Reproduce' }));
+      expect(onDelete).toHaveBeenCalledWith(10, expect.any(Function));
     });
   });
 
@@ -1321,7 +1339,7 @@ describe('PlanChecklist on a touch screen', () => {
     renderChecklist();
     const patchCheckbox = screen.getByRole('checkbox', { name: 'Done: Patch' });
     screen.getByRole('checkbox', { name: 'Done: Reproduce' }).focus();
-    for (let press = 0; press < 5 && document.activeElement !== patchCheckbox; press += 1) {
+    for (let press = 0; press < 8 && document.activeElement !== patchCheckbox; press += 1) {
       await userEvent.tab();
     }
     expect(document.activeElement).toBe(patchCheckbox);
