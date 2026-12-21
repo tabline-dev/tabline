@@ -110,7 +110,7 @@ import { continueSessionProcess, reportSessionProcess } from './session-process.
 import { signInRoutes } from './sign-in-api.ts';
 import { requireKnownSpace, spaceRoutes } from './space-api.ts';
 import { deleteStepTellingSession } from './step-cancel.ts';
-import { askAboutSteps, replyInThread } from './step-question.ts';
+import { askAboutSteps, askAboutSubstep, replyInThread } from './step-question.ts';
 import { substepRoutes } from './substep-api.ts';
 import { botProfileRoutes } from './telegram/bot-profile-api.ts';
 import { sessionTelegramRoutes } from './telegram/session-telegram-api.ts';
@@ -365,7 +365,12 @@ export const apiRoutes: readonly Route[] = [
       const by = authorOfReach(reach);
       const threadId = optionalPositiveInteger(body, 'threadId');
       if (threadId === undefined) {
-        return ok(await askAboutSteps(sender, cardId, [itemId], question, by));
+        const substepId = optionalPositiveInteger(body, 'substepId');
+        return ok(
+          substepId === undefined
+            ? await askAboutSteps(sender, cardId, [itemId], question, by)
+            : await askAboutSubstep(sender, cardId, itemId, substepId, question, by),
+        );
       }
       const thread = {
         id: threadId,

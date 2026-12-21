@@ -5,7 +5,9 @@ import {
   PlanItemNotFound,
   recordCardEvent,
   recordStepQuestion,
+  SubstepNotFound,
   stepQuestionThread,
+  substepNumber,
 } from '@tracker/core';
 import type { PastQuestion, QuestionExchange } from '@tracker/core/types';
 import { sendPastDraft } from './claude-prompt.ts';
@@ -18,7 +20,13 @@ import {
   type StepSender,
 } from './send-steps.ts';
 import { paneRunningSession } from './session-pane.ts';
-import { type AskedSteps, stepFollowUpMessage, stepQuestionMessage } from './step-message.ts';
+import {
+  type AskedAbout,
+  type AskedSteps,
+  type AskedSubstep,
+  stepFollowUpMessage,
+  stepQuestionMessage,
+} from './step-message.ts';
 
 function stepsOf(sender: StepSender, cardId: number, itemIds: readonly number[]): AskedSteps {
   const items = listPlanItems(sender.db, cardId);
@@ -32,13 +40,29 @@ function stepsOf(sender: StepSender, cardId: number, itemIds: readonly number[])
   return [first, ...others];
 }
 
-function stepsOfThread(
+function substepOf(
+  sender: StepSender,
+  cardId: number,
+  itemId: number,
+  substepId: number,
+): AskedSubstep {
+  const [step] = stepsOf(sender, cardId, [itemId]);
+  const substep = step.substeps.find((candidate) => candidate.id === substepId);
+  if (substep === undefined) {
+    throw new SubstepNotFound(cardId, `with id ${String(substepId)} under this step`);
+  }
+  return { step, substep };
+}
+
+function subjectOfThread(
   sender: StepSender,
   cardId: number,
   itemId: number,
   thread: PastQuestion,
-): AskedSteps {
+): AskedAbout {
   const [asked] = stepsOf(sender, cardId, [itemId]);
+  const substep = asked.substeps.find((candidate) => candidate.id === thread.substepId);
+  if (substep !== undefined) return { step: asked, substep };
   const about = [thread.itemId, ...(thread.otherItemIds ?? [])];
   const [first = asked, ...others] = listPlanItems(sender.db, cardId).filter(
     (item: PlanItem) => about.includes(item.id) && item.listId === asked.listId,
@@ -52,7 +76,7 @@ function refuseWithoutLiveSession(): never {
 
 interface StepThread {
   readonly id: number;
-  readonly steps: AskedSteps;
+  readonly about: AskedAbout;
   readonly earlier: QuestionExchange;
 }
 
@@ -79,13 +103,37 @@ function threadOf(
   ) {
     throw new HttpError(404, 'No such question thread under this step', 'thread-not-found');
   }
-  return { id: found.id, steps: stepsOfThread(sender, cardId, itemId, found), earlier };
+  return { id: found.id, about: subjectOfThread(sender, cardId, itemId, found), earlier };
+}
+
+interface QuestionPlace {
+  readonly first: PlanItem;
+  readonly others: readonly PlanItem[];
+  readonly subject: 'step' | 'substep';
+  readonly place: string;
+  readonly substepId?: number;
+}
+
+function placeOf(about: AskedAbout): QuestionPlace {
+  if ('substep' in about) {
+    const { step, substep } = about;
+    return {
+      first: step,
+      others: [],
+      subject: 'substep',
+      place: substepNumber(step, substep),
+      substepId: substep.id,
+    };
+  }
+  const [first, ...others] = about;
+  const place = about.map((step) => String(step.position)).join(', ');
+  return { first, others, subject: 'step', place };
 }
 
 async function pasteQuestion(
   sender: StepSender,
   cardId: number,
-  steps: AskedSteps,
+  about: AskedAbout,
   question: string,
   by: string,
   thread: StepThread | null,
@@ -102,16 +150,17 @@ async function pasteQuestion(
     );
   }
   if (pane.kind === 'no-pane') refuseWithoutLiveSession();
-  const [first, ...others] = steps;
+  const { first, others, subject, place, substepId } = placeOf(about);
   const listName = listNameForSession(sender.db, cardId, first);
   const prompt =
     thread === null
-      ? stepQuestionMessage(cardId, steps, question, listName)
-      : stepFollowUpMessage(cardId, steps, thread.earlier, question, listName);
+      ? stepQuestionMessage(cardId, about, question, listName)
+      : stepFollowUpMessage(cardId, about, thread.earlier, question, listName);
   const askedId = recordStepQuestion(sender.db, {
     cardId,
     itemId: first.id,
     otherItemIds: others.map((step) => step.id),
+    ...(substepId === undefined ? {} : { substepId }),
     sessionId: session.id,
     question,
     prompt,
@@ -127,9 +176,9 @@ async function pasteQuestion(
   recordCardEvent(sender.db, cardId, {
     by,
     action: 'asked',
-    subject: 'step',
+    subject,
     text: question,
-    place: steps.map((step) => String(step.position)).join(', '),
+    place,
     list: listName,
   });
   return { queued };
@@ -140,14 +189,14 @@ async function askSession(
   cardId: number,
   question: string,
   by: string,
-  subject: () => { readonly steps: AskedSteps; readonly thread: StepThread | null },
+  subject: () => { readonly about: AskedAbout; readonly thread: StepThread | null },
 ): Promise<SentSteps> {
   subject();
   const session = currentSessionOfCard(sender.db, cardId);
   if (session === undefined) refuseWithoutLiveSession();
   return await sender.sends.hold(session.id, () => {
-    const { steps, thread } = subject();
-    return pasteQuestion(sender, cardId, steps, question, by, thread);
+    const { about, thread } = subject();
+    return pasteQuestion(sender, cardId, about, question, by, thread);
   });
 }
 
@@ -159,7 +208,21 @@ export async function askAboutSteps(
   by: string,
 ): Promise<SentSteps> {
   return await askSession(sender, cardId, question, by, () => ({
-    steps: stepsOf(sender, cardId, itemIds),
+    about: stepsOf(sender, cardId, itemIds),
+    thread: null,
+  }));
+}
+
+export async function askAboutSubstep(
+  sender: StepSender,
+  cardId: number,
+  itemId: number,
+  substepId: number,
+  question: string,
+  by: string,
+): Promise<SentSteps> {
+  return await askSession(sender, cardId, question, by, () => ({
+    about: substepOf(sender, cardId, itemId, substepId),
     thread: null,
   }));
 }
@@ -174,6 +237,6 @@ export async function replyInThread(
 ): Promise<SentSteps> {
   return await askSession(sender, cardId, question, by, () => {
     const thread = threadOf(sender, cardId, itemId, followed);
-    return { steps: thread.steps, thread };
+    return { about: thread.about, thread };
   });
 }

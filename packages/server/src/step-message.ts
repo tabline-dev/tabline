@@ -148,6 +148,19 @@ export function sentStepRemovedMessage(
 
 export type AskedSteps = readonly [PlanItem, ...PlanItem[]];
 
+export interface AskedSubstep {
+  readonly step: PlanItem;
+  readonly substep: Substep;
+}
+
+export type AskedAbout = AskedSteps | AskedSubstep;
+
+function askedText(about: AskedAbout, listName: string | null): string {
+  if (!('substep' in about)) return askedStepsText(about, listName);
+  const { step, substep } = about;
+  return `${substep.done ? 'done sub-step' : 'sub-step'} ${substepNumber(step, substep)} "${pastableText(substep.text)}" of step ${String(step.position)}${ofList(listName)} "${pastableText(step.text)}"`;
+}
+
 function askedStepsText([first, ...others]: AskedSteps, listName: string | null): string {
   if (others.length === 0) {
     const about = first.done ? 'done step' : 'step';
@@ -159,7 +172,13 @@ function askedStepsText([first, ...others]: AskedSteps, listName: string | null)
   return `steps ${named.join(', ')}${ofList(listName)}`;
 }
 
-function answerOnly([first, ...others]: AskedSteps): string {
+function answerOnly(about: AskedAbout): string {
+  if ('substep' in about) {
+    return about.substep.done
+      ? 'Answer it; do not reopen or redo the sub-step.'
+      : 'Answer it; do not start work on the sub-step.';
+  }
+  const [first, ...others] = about;
   if (others.length > 0) return 'Answer it; do not start, reopen or redo these steps.';
   return first.done
     ? 'Answer it; do not reopen or redo the step.'
@@ -168,11 +187,11 @@ function answerOnly([first, ...others]: AskedSteps): string {
 
 export function stepQuestionMessage(
   cardId: number,
-  steps: AskedSteps,
+  about: AskedAbout,
   question: string,
   listName: string | null = null,
 ): string {
-  return `Question about ${askedStepsText(steps, listName)} on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. ${answerOnly(steps)}`;
+  return `Question about ${askedText(about, listName)} on card #${String(cardId)}: ${withoutClosingPunctuation(pastableText(question))}. ${answerOnly(about)}`;
 }
 
 const quotedAnswerLimit = 300;
@@ -187,12 +206,12 @@ function quotedAnswer(answer: string | null): string {
 
 export function stepFollowUpMessage(
   cardId: number,
-  steps: AskedSteps,
+  about: AskedAbout,
   earlier: QuestionExchange,
   question: string,
   listName: string | null = null,
 ): string {
-  return `Follow-up about ${askedStepsText(steps, listName)} on card #${String(cardId)}. You were asked "${withoutClosingPunctuation(pastableText(earlier.question))}" and ${quotedAnswer(earlier.answer)} Now: ${withoutClosingPunctuation(pastableText(question))}. ${answerOnly(steps)}`;
+  return `Follow-up about ${askedText(about, listName)} on card #${String(cardId)}. You were asked "${withoutClosingPunctuation(pastableText(earlier.question))}" and ${quotedAnswer(earlier.answer)} Now: ${withoutClosingPunctuation(pastableText(question))}. ${answerOnly(about)}`;
 }
 
 export function planRefreshMessage(cardId: number): string {

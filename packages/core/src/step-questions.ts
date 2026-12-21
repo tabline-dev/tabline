@@ -1,6 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
 import * as column from './columns.ts';
-
 import { nowSql } from './sql.ts';
 import { inTransaction } from './transaction.ts';
 import type { PastQuestion, QuestionExchange } from './types.ts';
@@ -11,6 +10,7 @@ export interface AskedStepQuestion {
   readonly cardId: number;
   readonly itemId: number;
   readonly otherItemIds?: readonly number[];
+  readonly substepId?: number;
   readonly sessionId: string;
   readonly question: string;
   readonly prompt: string;
@@ -31,8 +31,8 @@ export function recordStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): 
 function insertStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): number {
   const row = db
     .prepare(
-      `INSERT INTO step_question (card_id, plan_item_id, session_id, question, prompt, thread_id)
-       VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO step_question (card_id, plan_item_id, session_id, question, prompt, thread_id, substep_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     )
     .get(
       asked.cardId,
@@ -41,6 +41,7 @@ function insertStepQuestion(db: DatabaseSync, asked: AskedStepQuestion): number 
       asked.question,
       asked.prompt,
       asked.threadId ?? null,
+      asked.substepId ?? null,
     );
   return column.integer(
     column.requireRow(row, () => new Error('The step question was not stored')),
@@ -114,12 +115,14 @@ function threadsOf(rows: readonly column.Row[]): PastQuestion[] {
       const thread = [root, ...(replies.get(column.integer(root, 'id')) ?? [])];
       const latest = thread.at(-1) ?? root;
       const otherItemIds = otherItemIdsOf(root);
+      const substepId = column.nullableInteger(root, 'substep_id');
       return {
         id: column.integer(root, 'id'),
         sessionId: column.text(latest, 'session_id'),
         askedBy: 'user',
         itemId: column.nullableInteger(root, 'plan_item_id'),
         ...(otherItemIds.length === 0 ? {} : { otherItemIds }),
+        ...(substepId === null ? {} : { substepId }),
         askedAt: column.text(latest, 'asked_at'),
         exchanges: thread.map(exchangeOf),
       };

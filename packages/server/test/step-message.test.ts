@@ -195,6 +195,33 @@ describe('a question about several steps', () => {
   });
 });
 
+describe('a question about a sub-step', () => {
+  it('names the sub-step and its step, and asks to leave the sub-step alone', () => {
+    const substep = {
+      id: 21,
+      stepId: 2,
+      position: 1,
+      text: 'Schema',
+      done: false,
+      doneAt: null,
+      doneBy: null,
+      addedBy: 'user',
+      editedAt: null,
+      editedBy: null,
+      attachments: [],
+    };
+    const about = { step: step(2, 'Build'), substep };
+    expect(stepQuestionMessage(6, about, 'Which table?', 'Bugs')).toBe(
+      'Question about sub-step 2.1 "Schema" of step 2 of list Bugs "Build" on card #6: Which table. Answer it; do not start work on the sub-step.',
+    );
+    expect(
+      stepQuestionMessage(6, { ...about, substep: { ...substep, done: true } }, 'Which table?'),
+    ).toBe(
+      'Question about done sub-step 2.1 "Schema" of step 2 "Build" on card #6: Which table. Answer it; do not reopen or redo the sub-step.',
+    );
+  });
+});
+
 describe('planRefreshMessage', () => {
   it('asks the session to bring the plan of the card up to date with the conversation and start nothing new', () => {
     expect(planRefreshMessage(6)).toBe(

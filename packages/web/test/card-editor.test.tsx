@@ -25,6 +25,7 @@ const client = vi.hoisted(() => ({
   refreshPlan: vi.fn(),
   askAboutStep: vi.fn(),
   askAboutSteps: vi.fn(),
+  askAboutSubstep: vi.fn(),
   answerQuestion: vi.fn(),
   releaseQuestion: vi.fn(),
   pauseSession: vi.fn(),

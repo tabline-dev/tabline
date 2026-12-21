@@ -1,23 +1,28 @@
 import {
   type ItemPlacement,
+  type PastQuestion,
   type PlanItem,
   type Substep,
   substepNumber,
 } from '@tracker/core/types';
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { UploadFile } from '../attachment-uploads.ts';
 import { type AuthorNames, authorName, useAuthors } from '../authors.ts';
 import { singleLine } from '../single-line.ts';
 import { clockTime } from '../time.ts';
 import type { ReferenceLinks } from '../workbench/references.ts';
 import { useRowDrag } from '../workbench/use-row-drag.ts';
+import { AskIcon } from './AskIcon.tsx';
 import { AttachmentList } from './Attachments.tsx';
 import { ComposeField } from './ComposeField.tsx';
 import { DeviceSignature } from './DeviceSignature.tsx';
 import { EditableText } from './EditableText.tsx';
+import { PastQuestionCount, PastQuestionList } from './PastQuestions.tsx';
 import { linkedText } from './ReferenceText.tsx';
+import { StepQuestion } from './StepQuestion.tsx';
 
 export interface SubstepActions {
+  readonly onAsk: (stepId: number, substepId: number, question: string) => Promise<void>;
   readonly onSend: (stepId: number, substepIds: readonly number[]) => void;
   readonly onAdd: (
     stepId: number,
@@ -107,6 +112,8 @@ export interface SubstepListProps {
   readonly sendable: boolean;
   readonly unsendableReason: string;
   readonly actions: SubstepActions;
+  readonly pastQuestions: readonly PastQuestion[];
+  readonly onReply: (threadId: number, question: string) => Promise<void>;
   readonly links: ReferenceLinks | undefined;
   readonly onUpload: UploadFile | undefined;
   readonly onCloseAdding: () => void;
@@ -120,6 +127,8 @@ export function SubstepList({
   sendable,
   unsendableReason,
   actions,
+  pastQuestions,
+  onReply,
   links,
   onUpload,
   onCloseAdding,
@@ -127,6 +136,8 @@ export function SubstepList({
   const list = useRef<HTMLOListElement>(null);
   const authors = useAuthors();
   const { substeps } = step;
+  const [askedId, setAskedId] = useState<number | null>(null);
+  const [answersShownFor, setAnswersShownFor] = useState<number | null>(null);
   const openCount = step.done ? 0 : substeps.filter((substep) => !substep.done).length;
   const { draggedId, markedGap, press, rowHandlers } = useRowDrag({
     rows: substeps,
@@ -136,6 +147,7 @@ export function SubstepList({
   const moveByKey = (event: KeyboardEvent, substep: Substep, index: number) => {
     event.stopPropagation();
     if (event.target instanceof HTMLTextAreaElement) return;
+    if (event.target instanceof HTMLInputElement && event.target.type === 'text') return;
     if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
@@ -155,6 +167,8 @@ export function SubstepList({
         <ol ref={list} aria-label={`Sub-steps of ${step.text}`}>
           {substeps.map((substep, index) => {
             const number = substepNumber(step, substep);
+            const asked = pastQuestions.filter((question) => question.substepId === substep.id);
+            const showsAnswers = asked.length > 0 && answersShownFor === substep.id;
             return (
               <li
                 key={substep.id}
@@ -166,7 +180,7 @@ export function SubstepList({
                   if (event.button !== primaryButton || !(event.target instanceof Element)) return;
                   if (
                     event.target.closest(
-                      'input, textarea, .send-button, .delete-button, .step-editor, .attachments, .web-link',
+                      'input, textarea, .substep-tool, .substep-count, .step-question, .past-questions, .step-editor, .attachments, .web-link',
                     ) !== null
                   )
                     return;
@@ -232,6 +246,21 @@ export function SubstepList({
                 {toolsShown && (
                   <button
                     type="button"
+                    className="ask-button substep-tool"
+                    aria-label={`Ask about sub-step ${substep.text}`}
+                    aria-disabled={!sendable}
+                    aria-expanded={askedId === substep.id}
+                    title={sendable ? 'Ask the session about this sub-step' : unsendableReason}
+                    onClick={() => {
+                      if (sendable) setAskedId(askedId === substep.id ? null : substep.id);
+                    }}
+                  >
+                    <AskIcon className="substep-tool-icon" size={14} />
+                  </button>
+                )}
+                {toolsShown && (
+                  <button
+                    type="button"
                     className="delete-button substep-tool"
                     aria-label={`Delete sub-step ${substep.text}`}
                     onClick={() => {
@@ -243,6 +272,31 @@ export function SubstepList({
                   >
                     ×
                   </button>
+                )}
+                {asked.length > 0 && (
+                  <PastQuestionCount
+                    about={`sub-step ${substep.text}`}
+                    count={asked.flatMap(({ exchanges }) => exchanges).length}
+                    shown={showsAnswers}
+                    onShow={(show) => {
+                      setAnswersShownFor(show ? substep.id : null);
+                    }}
+                  />
+                )}
+                {showsAnswers && <PastQuestionList questions={asked} onReply={onReply} />}
+                {askedId === substep.id && (
+                  <StepQuestion
+                    label={`Question about sub-step ${substep.text}`}
+                    placeholder="Ask the session about this sub-step"
+                    onAsk={(question) =>
+                      actions.onAsk(step.id, substep.id, question).then(() => {
+                        setAnswersShownFor(substep.id);
+                      })
+                    }
+                    onClose={() => {
+                      setAskedId(null);
+                    }}
+                  />
                 )}
               </li>
             );

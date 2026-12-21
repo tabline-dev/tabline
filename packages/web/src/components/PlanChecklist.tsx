@@ -382,7 +382,9 @@ export function PlanChecklist({
           const selected = selection.selectedIds.includes(item.id);
           const adding = addingUnderId === item.id;
           const asked = pastQuestions.filter(
-            ({ itemId, otherItemIds = [] }) => itemId === item.id || otherItemIds.includes(item.id),
+            ({ itemId, otherItemIds = [], substepId }) =>
+              (itemId === item.id || otherItemIds.includes(item.id)) &&
+              !item.substeps.some((substep) => substep.id === substepId),
           );
           const showsAnswers = asked.length > 0 && answersShownFor.has(item.id);
           const showsSubsteps = adding || (substepsShown.get(item.id) ?? !item.done);
@@ -543,7 +545,7 @@ export function PlanChecklist({
                 questionCount={
                   asked.length > 0 && (
                     <PastQuestionCount
-                      stepText={item.text}
+                      about={`step ${item.text}`}
                       count={asked.flatMap(({ exchanges }) => exchanges).length}
                       shown={showsAnswers}
                       onShow={(show) => {
@@ -594,6 +596,8 @@ export function PlanChecklist({
                   sendable={sendable}
                   unsendableReason={unsendableReason}
                   actions={substepActions}
+                  pastQuestions={pastQuestions}
+                  onReply={(threadId, question) => onAsk(item.id, question, threadId)}
                   links={links}
                   onCloseAdding={() => {
                     setAddingUnderId((current) => (current === item.id ? null : current));

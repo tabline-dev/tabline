@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { PlanItem, Substep } from '@tracker/core/types';
+import type { PastQuestion, PlanItem, Substep } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
 import { PlanChecklist } from '../src/components/PlanChecklist.tsx';
 import { latestRecognition, offerSpeechRecognition } from './fake-recognition.ts';
@@ -55,17 +55,20 @@ const withSubsteps = step(1, 'Build', {
 function renderSteps(
   items: readonly PlanItem[] = [withSubsteps, step(2, 'Ship')],
   sendable = true,
+  pastQuestions: readonly PastQuestion[] = [],
 ) {
   const actions = noSubstepActions();
   const onMove = vi.fn();
   const onToggle = vi.fn();
+  const onAsk = vi.fn(() => Promise.resolve());
   render(
     <PlanChecklist
       items={items}
       sendable={sendable}
       onSetStatus={vi.fn()}
       onSend={vi.fn()}
-      onAsk={vi.fn(() => Promise.resolve())}
+      onAsk={onAsk}
+      pastQuestions={pastQuestions}
       onAskSteps={vi.fn(() => Promise.resolve())}
       onToggle={onToggle}
       onAdd={vi.fn(() => Promise.resolve())}
@@ -78,12 +81,66 @@ function renderSteps(
       onDeleteSteps={vi.fn()}
     />,
   );
-  return { actions, onMove, onToggle };
+  return { actions, onAsk, onMove, onToggle };
 }
 
 function substepRows(): HTMLElement[] {
   return [...document.querySelectorAll<HTMLElement>('.substep')];
 }
+
+describe('asking about a sub-step', () => {
+  const asked: PastQuestion = {
+    id: 5,
+    sessionId: 's1',
+    askedBy: 'user',
+    itemId: 10,
+    substepId: 101,
+    askedAt: '2026-12-15T09:00:00.000Z',
+    exchanges: [{ question: 'Which table?', answer: 'Users.' }],
+  };
+
+  it('opens a field under the sub-step, done or not, and sends the question about it', async () => {
+    const { actions } = renderSteps();
+    for (const [id, text] of [
+      [101, 'Schema'],
+      [102, 'Routes'],
+    ] as const) {
+      await userEvent.click(screen.getByRole('button', { name: `Ask about sub-step ${text}` }));
+      const field = screen.getByRole('textbox', { name: `Question about sub-step ${text}` });
+      expect(document.activeElement).toBe(field);
+      await userEvent.type(field, 'Which one?{Enter}');
+      expect(actions.onAsk).toHaveBeenLastCalledWith(10, id, 'Which one?');
+      expect(screen.queryByRole('textbox', { name: `Question about sub-step ${text}` })).toBeNull();
+    }
+  });
+
+  it('keeps the thread under the sub-step, not under its step, and continues it there', async () => {
+    const { onAsk } = renderSteps(undefined, true, [asked]);
+    expect(screen.queryByRole('button', { name: '1 question, step Build' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: '1 question, sub-step Schema' }));
+    const row = substepRows()[0];
+    if (row === undefined) throw new Error('no sub-step');
+    expect(within(row).getByText('Users.')).toBeDefined();
+    await userEvent.type(
+      within(row).getByRole('textbox', { name: 'Reply in the thread Which table?' }),
+      'Why?{Enter}',
+    );
+    expect(onAsk).toHaveBeenCalledWith(10, 'Why?', 5);
+  });
+
+  it('shows the thread of a deleted sub-step under its step', () => {
+    renderSteps(undefined, true, [{ ...asked, substepId: 999 }]);
+    expect(screen.getByRole('button', { name: '1 question, step Build' })).toBeDefined();
+  });
+
+  it('says why nothing can be asked while no session is live', async () => {
+    renderSteps(undefined, false);
+    const ask = screen.getByRole('button', { name: 'Ask about sub-step Routes' });
+    expect(ask.title).toBe('Start or open the session first');
+    await userEvent.click(ask);
+    expect(screen.queryByRole('textbox', { name: /^Question about/ })).toBeNull();
+  });
+});
 
 describe('sub-steps on the board', () => {
   it('show under an open step with their numbers and a count of the done ones', () => {

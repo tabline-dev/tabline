@@ -2,6 +2,7 @@ import type { SettableStepStatus } from '@tracker/core/step-status';
 import type { PlanItem, PlanList } from '@tracker/core/types';
 import { type RefObject, useLayoutEffect, useState } from 'react';
 import { isPausedByHand, resumedStatusOf } from '../workbench/step-pause.ts';
+import { AskIcon } from './AskIcon.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { MoveToListMenu } from './MoveToListMenu.tsx';
 import { PauseGlyph } from './PauseGlyph.tsx';
@@ -132,9 +133,7 @@ export function SelectedStepsToolbar({
             if (sendable) setAsking(!asking);
           }}
         >
-          <LineIcon className="selected-steps-icon" size={14}>
-            <path d="M4 5h16v11H10l-5 4v-4H4Z" />
-          </LineIcon>
+          <AskIcon className="selected-steps-icon" size={14} />
         </button>
         {openSteps.length > 0 && (
           <button

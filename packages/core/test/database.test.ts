@@ -711,7 +711,7 @@ describe('upgrading a database from before questions knew their step', () => {
       createdBy: 'user',
       items: ['Reproduce', 'Patch'],
     });
-    before.exec(`${withoutQuestionSteps} PRAGMA user_version = ${String(schemaVersion - 5)};
+    before.exec(`${withoutQuestionSteps} PRAGMA user_version = ${String(schemaVersion - 6)};
       INSERT INTO session (id, project_id, card_id) VALUES ('s1', ${String(project.id)}, ${String(card.id)});
       INSERT INTO card_event (card_id, at, by, action, subject, text)
         VALUES (${String(card.id)}, '2026-12-15T09:00:00.000Z', 's1', 'started', 'step', 'Patch');
@@ -1477,7 +1477,7 @@ describe('upgrading a database from before step questions', () => {
     const before = openClosingDatabase(path);
     const project = ensureProject(before, '/work/app');
     createCard(before, { projectId: project.id, title: 'Fix login', createdBy: 'user' });
-    before.exec(`${withoutStepQuestions} PRAGMA user_version = ${String(schemaVersion - 3)};`);
+    before.exec(`${withoutStepQuestions} PRAGMA user_version = ${String(schemaVersion - 4)};`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
@@ -1501,14 +1501,15 @@ describe('upgrading a database from before question threads', () => {
       title: 'Fix login',
       createdBy: 'user',
     });
-    before.exec(`${withoutOtherQuestionSteps} ALTER TABLE step_question DROP COLUMN thread_id;
-      PRAGMA user_version = ${String(schemaVersion - 2)};
+    before.exec(`${withoutOtherQuestionSteps} ALTER TABLE step_question DROP COLUMN substep_id;
+      ALTER TABLE step_question DROP COLUMN thread_id;
+      PRAGMA user_version = ${String(schemaVersion - 3)};
       INSERT INTO step_question (card_id, session_id, question, prompt) VALUES (${String(card.id)}, 's1', 'Why?', 'p');`);
     before.close();
     const after = openClosingDatabase(path);
     expect(userVersion(after)).toBe(schemaVersion);
-    expect(after.prepare('SELECT question, thread_id FROM step_question').all()).toEqual([
-      { question: 'Why?', thread_id: null },
-    ]);
+    expect(
+      after.prepare('SELECT question, thread_id, substep_id FROM step_question').all(),
+    ).toEqual([{ question: 'Why?', thread_id: null, substep_id: null }]);
   });
 });

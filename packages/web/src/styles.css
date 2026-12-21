@@ -3604,6 +3604,20 @@ button.status-item:hover {
   font-size: 0.875rem;
 }
 
+.substep:has(> .past-questions, > .step-question) {
+  flex-wrap: wrap;
+}
+
+.substep > .past-questions,
+.substep > .step-question {
+  flex: 1 0 100%;
+  margin-left: 0;
+}
+
+.substep > .past-question-count {
+  align-self: center;
+}
+
 .substep.dragging {
   opacity: 0.4;
 }
@@ -3635,6 +3649,15 @@ button.status-item:hover {
   border: none;
   background: none;
   color: var(--muted);
+}
+
+.substep-tool-icon {
+  display: block;
+}
+
+.substeps .ask-button:not([aria-disabled="true"]):hover,
+.substeps .ask-button:not([aria-disabled="true"]):focus-visible {
+  color: var(--accent);
 }
 
 .substeps-send {

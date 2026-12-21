@@ -506,6 +506,7 @@ export interface PastQuestion {
   readonly askedBy: QuestionAsker;
   readonly itemId: number | null;
   readonly otherItemIds?: readonly number[];
+  readonly substepId?: number;
   readonly askedAt: string;
   readonly exchanges: readonly QuestionExchange[];
 }

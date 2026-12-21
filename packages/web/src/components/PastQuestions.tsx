@@ -10,12 +10,12 @@ function countedQuestions(count: number): string {
 }
 
 export function PastQuestionCount({
-  stepText,
+  about,
   count,
   shown,
   onShow,
 }: {
-  readonly stepText: string;
+  readonly about: string;
   readonly count: number;
   readonly shown: boolean;
   readonly onShow: (shown: boolean) => void;
@@ -26,7 +26,7 @@ export function PastQuestionCount({
       type="button"
       className="substep-count past-question-count"
       aria-expanded={shown}
-      aria-label={`${counted}, step ${stepText}`}
+      aria-label={`${counted}, ${about}`}
       title={`${counted}. ${shown ? 'Hide the questions' : 'Show the questions'}`}
       onClick={() => {
         onShow(!shown);

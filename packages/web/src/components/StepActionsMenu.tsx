@@ -11,6 +11,7 @@ import {
 import { resumedStatusOf } from '../workbench/step-pause.ts';
 import { usePopupMenu } from '../workbench/use-popup-menu.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { AskIcon } from './AskIcon.tsx';
 import { LineIcon } from './LineIcon.tsx';
 import { PauseGlyph } from './PauseGlyph.tsx';
 
@@ -144,10 +145,7 @@ export function StepActionsMenu({
               if (sendable) choose(onAsk)();
             }}
           >
-            <MenuIcon>
-              <circle cx="12" cy="12" r="9" />
-              <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17h.01" />
-            </MenuIcon>
+            <AskIcon className="step-menu-icon" size={15} />
             Ask
           </button>
           {!item.done && (

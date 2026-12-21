@@ -501,6 +501,9 @@ const migrations: readonly string[] = [
     PRIMARY KEY (question_id, plan_item_id)
   ) WITHOUT ROWID;
   `,
+  `
+  ALTER TABLE step_question ADD COLUMN substep_id INTEGER REFERENCES substep (id) ON DELETE SET NULL;
+  `,
 ];
 
 export const schemaVersion = migrations.length;

@@ -1,7 +1,9 @@
 import {
   addPlanItem,
   addPlanList,
+  addSubstep,
   answerStepQuestions,
+  deleteSubstep,
   getCardView,
   receiveStepQuestions,
   setPlanItemDone,
@@ -134,6 +136,34 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/items/:itemId/question', 
         ],
       },
     ]);
+  });
+
+  it('asks about a sub-step, and once it is deleted continues the thread about its step', async () => {
+    const { server, cardId, recorder, stepId, pasted } = await boardWithSessionInTmux();
+    const itemId = stepId('Patch');
+    const substep = addSubstep(server.seed, cardId, itemId, 'Cookie', 'user');
+    const asking = { question: 'Which flag?', substepId: substep.id };
+    expect((await server.api('POST', questionPath(cardId, stepId('Ship')), asking)).status).toBe(
+      404,
+    );
+    expect(await server.api('POST', questionPath(cardId, itemId), asking)).toEqual({
+      status: 200,
+      body: { queued: false },
+    });
+    const prompt = `Question about sub-step 2.1 "Cookie" of step 2 "Patch" on card #${String(cardId)}: Which flag. Answer it; do not start work on the sub-step.`;
+    await waitFor(() => recorder.received() === pasted(prompt));
+    const [asked] = getCardView(server.seed, cardId).pastQuestions;
+    expect(asked).toMatchObject({ itemId, substepId: substep.id });
+    receiveStepQuestions(server.seed, asked?.sessionId ?? '', prompt);
+    answerStepQuestions(server.seed, asked?.sessionId ?? '', 'Secure.');
+    const reply = (question: string) =>
+      server.api('POST', questionPath(cardId, itemId), { question, threadId: asked?.id });
+    await reply('Why that one?');
+    await waitFor(() => recorder.received().includes('Follow-up about sub-step 2.1 "Cookie"'));
+    deleteSubstep(server.seed, cardId, substep.id, 'user');
+    await reply('And now?');
+    await waitFor(() => recorder.received().includes('Follow-up about step 2 "Patch"'));
+    expect(getCardView(server.seed, cardId).pastQuestions).toHaveLength(1);
   });
 
   it('refuses a reply to a thread of another step', async () => {

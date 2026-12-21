@@ -682,6 +682,18 @@ export function askAboutStep(
   }) as Promise<SentSteps>;
 }
 
+export function askAboutSubstep(
+  cardId: number,
+  stepId: number,
+  substepId: number,
+  question: string,
+): Promise<SentSteps> {
+  return request('POST', `${cardPath(cardId)}/items/${String(stepId)}/question`, {
+    question,
+    substepId,
+  }) as Promise<SentSteps>;
+}
+
 export function askAboutSteps(
   cardId: number,
   itemIds: readonly number[],

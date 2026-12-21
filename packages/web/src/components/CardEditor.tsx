@@ -9,6 +9,7 @@ import {
   answerQuestion,
   askAboutStep,
   askAboutSteps,
+  askAboutSubstep,
   deleteItem,
   deleteNote,
   deletePlanList,
@@ -565,6 +566,8 @@ export function CardEditor({
     (listId: number) => (text: string, attachmentIds: readonly number[], requestId: string) =>
       performAndWait(() => addItem(cardId, text, attachmentIds, requestId, listId));
   const substepActions: SubstepActions = {
+    onAsk: (stepId, substepId, question) =>
+      askAndReport(() => askAboutSubstep(cardId, stepId, substepId, question)),
     onSend: (stepId, substepIds) => {
       sendAndReport(() => sendSubsteps(cardId, stepId, substepIds));
     },

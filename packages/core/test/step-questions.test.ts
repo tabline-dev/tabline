@@ -14,6 +14,7 @@ import {
   stepQuestionsOfCard,
   stepQuestionThread,
 } from '../src/step-questions.ts';
+import { addSubstep } from '../src/substeps.ts';
 import { tempDatabase } from './temp-database.ts';
 
 const sessionId = '0a1b2c3d-0a1b-4c3d-8a1b-2c3d0a1b2c3d';
@@ -241,6 +242,21 @@ describe('the questions the user asks about a step', () => {
     };
     expect(stepQuestionsOfCard(setup.db, setup.cardId)).toMatchObject([thread]);
     expect(stepQuestionThread(setup.db, setup.cardId, first)).toMatchObject(thread);
+  });
+
+  it('names the sub-step a question is about', () => {
+    const setup = sessionOnCard();
+    const itemId = setup.stepId(2);
+    const substepId = addSubstep(setup.db, setup.cardId, itemId, 'Schema', 'user').id;
+    recordStepQuestion(setup.db, {
+      cardId: setup.cardId,
+      itemId,
+      substepId,
+      sessionId,
+      question: 'Which table?',
+      prompt: 'p',
+    });
+    expect(stepQuestionsOfCard(setup.db, setup.cardId)).toMatchObject([{ itemId, substepId }]);
   });
 
   it('finds the thread a reply follows only on its own card', () => {
