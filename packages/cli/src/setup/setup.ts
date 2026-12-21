@@ -38,7 +38,9 @@ export async function runSetup(
   machine: Machine = thisMachine(io.env),
 ): Promise<void> {
   if (machine.platform === 'win32') {
-    io.out(`✗ Windows has no tmux, so the board has no terminals. Run Tabline in WSL: ${wslGuide}`);
+    io.out(
+      `✗ Windows has no tmux, so the board has no terminals. Run Tabline in WSL 2: ${wslGuide}`,
+    );
     return;
   }
   const hasTmux = isOnPath('tmux', io.env);
