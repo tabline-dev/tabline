@@ -528,9 +528,23 @@ function parsePanes(tmux: Tmux, listing: string): Pane[] {
   });
 }
 
+class ProgramEnded extends Error {
+  readonly lastWords: string;
+
+  constructor(lastWords: string) {
+    super('The program ended before it was shown');
+    this.name = new.target.name;
+    this.lastWords = lastWords;
+  }
+}
+
 function launchFailure(plan: LaunchPlan, live: LiveTargets | null, error: unknown): unknown {
   if (live?.targets.has(plan.name) === true) return error;
-  return new ProgramExitedAtOnce(`${plan.claude} exited as soon as it started`, { cause: error });
+  const lastWords = error instanceof ProgramEnded ? error.lastWords : '';
+  return new ProgramExitedAtOnce(
+    `${plan.claude} exited as soon as it started${lastWords === '' ? '' : `: ${lastWords}`}`,
+    { cause: error },
+  );
 }
 
 function passwordHidden(url: string): string {
@@ -554,11 +568,14 @@ function secretsOf(launch: Launch): [string, string][] {
   return [...proxySecret, ...profileSecrets];
 }
 
+function hideSecrets(text: string, secrets: readonly [string, string][]): string {
+  return secrets.reduce((shown, [secret, hidden]) => shown.replaceAll(secret, hidden), text);
+}
+
 function withoutSecrets(error: unknown, launch: Launch): unknown {
   const secrets = secretsOf(launch);
   if (secrets.length === 0 || !(error instanceof Error)) return error;
-  const hide = (text: string) =>
-    secrets.reduce((shown, [secret, hidden]) => shown.replaceAll(secret, hidden), text);
+  const hide = (text: string) => hideSecrets(text, secrets);
   const redacted = new Error(hide(error.message));
   redacted.name = error.name;
   redacted.stack = hide(error.stack ?? '');
@@ -584,7 +601,24 @@ const programStartWaitMs = 3000;
 const programStartPollMs = 10;
 const commandsBeforeProgram: ReadonlySet<string> = new Set(['env', 'tmux', 'tmux: server']);
 
-async function programStarted(tmux: Tmux, plan: LaunchPlan): Promise<void> {
+const lastWordsLines = 5;
+const lastWordsLimit = 500;
+const deadPaneNotice = /^Pane is dead\b/;
+
+async function lastWordsOf(tmux: Tmux, plan: LaunchPlan, launch: Launch): Promise<string> {
+  const text = await tmux
+    .runAsync(['capture-pane', '-p', '-J', '-S', '-', '-t', `${exactTarget(plan.name)}:`])
+    .catch(() => '');
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !deadPaneNotice.test(line));
+  return hideSecrets(lines.slice(-lastWordsLines).join('\n'), secretsOf(launch)).slice(
+    -lastWordsLimit,
+  );
+}
+
+async function programStarted(tmux: Tmux, plan: LaunchPlan, launch: Launch): Promise<void> {
   const deadline = Date.now() + programStartWaitMs;
   while (Date.now() < deadline) {
     const shown = await tmux.runAsync([
@@ -596,8 +630,9 @@ async function programStarted(tmux: Tmux, plan: LaunchPlan): Promise<void> {
     ]);
     const [dead, command = ''] = shown.trim().split('\t');
     if (dead === '1') {
+      const lastWords = await lastWordsOf(tmux, plan, launch);
       await tmux.runAsync(['kill-session', '-t', exactTarget(plan.name)]);
-      throw new Error('The program ended before it was shown');
+      throw new ProgramEnded(lastWords);
     }
     if (!commandsBeforeProgram.has(command)) return;
     await sleep(programStartPollMs);
@@ -617,7 +652,7 @@ export async function launchSessionAsync(
   }
   try {
     for (const command of plan.configure) await tmux.runAsync(command);
-    await programStarted(tmux, plan);
+    await programStarted(tmux, plan, launch);
   } catch (error) {
     throw launchFailure(plan, await liveTargetsAsync(tmux), error);
   }

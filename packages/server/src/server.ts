@@ -498,7 +498,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       updater.close();
       botMenus.close();
       release.stop();
-      await statistics.close();
       await bots.close();
       await telegram.close();
       server.closeAllConnections();
@@ -507,6 +506,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           resolve();
         });
       });
+      await statistics.close();
       db.close();
     },
   };

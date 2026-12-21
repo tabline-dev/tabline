@@ -422,15 +422,22 @@ export function CardEditor({
       throw cause;
     }
   };
-  const sendAndReport = (deliver: () => Promise<SentSteps>) => {
+  const sendAndReport = (deliver: () => Promise<SentSteps>, markAppears: boolean) => {
     if (!sendable) return;
     perform(async () => {
       const { queued } = await deliver();
-      showSendStatus(queued ? 'Queued for the session' : 'Sent to the session', true);
+      showSendStatus(queued ? 'Queued for the session' : 'Sent to the session', markAppears);
     });
   };
   const send = (itemIds: readonly number[]) => {
-    sendAndReport(() => sendSteps(cardId, itemIds, shownListId));
+    const sent =
+      itemIds.length === 0
+        ? shownSteps.filter((step) => !step.done && (step.pausedAt ?? null) === null)
+        : items.filter((item) => itemIds.includes(item.id));
+    const markAppears = sent.some(
+      (step) => (step.startedAt ?? null) === null && !queueMarks.has(step.id),
+    );
+    sendAndReport(() => sendSteps(cardId, itemIds, shownListId), markAppears);
   };
   const refresh = () => {
     if (!sendable) return;
@@ -570,7 +577,7 @@ export function CardEditor({
     onAsk: (stepId, substepId, question) =>
       askAndReport(() => askAboutSubstep(cardId, stepId, substepId, question)),
     onSend: (stepId, substepIds) => {
-      sendAndReport(() => sendSubsteps(cardId, stepId, substepIds));
+      sendAndReport(() => sendSubsteps(cardId, stepId, substepIds), false);
     },
     onAdd: (stepId, text, attachmentIds, requestId) =>
       performAndWait(() => addSubstep(cardId, stepId, text, attachmentIds, requestId)),

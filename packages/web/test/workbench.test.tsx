@@ -1246,6 +1246,32 @@ describe('Workbench views', () => {
     expect(screen.queryByRole('heading', { name: 'Your demo session' })).toBeNull();
   });
 
+  it('asks about usage statistics only after the tour, not while it is starting', async () => {
+    client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
+    client.saveWelcomeDismissed.mockResolvedValue({ welcomeDismissed: true, demo: null });
+    client.getStatistics.mockResolvedValue({ available: true, allowed: null });
+    let started: (tour: unknown) => void = () => undefined;
+    client.startTourDemo.mockReturnValue(
+      new Promise((resolve) => {
+        started = resolve;
+      }),
+    );
+    const question = () => screen.queryByRole('dialog', { name: 'Help us make Tabline better' });
+    render(<Workbench />);
+    await cardsLoaded();
+    const welcome = await screen.findByRole('dialog', { name: 'Welcome to Tabline' });
+    await userEvent.click(within(welcome).getByRole('button', { name: 'Take the tour' }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(question()).toBeNull();
+    started({ welcomeDismissed: true, demo: { spaceId: 1, cardId: 1 } });
+    expect(await screen.findByRole('heading', { name: 'Your demo session' })).toBeDefined();
+    expect(question()).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(question()).not.toBeNull();
+    });
+  });
+
   it('shows the welcome again on the next visit after Not now', async () => {
     client.getTour.mockResolvedValue({ welcomeDismissed: false, demo: null });
     const first = render(<Workbench />);

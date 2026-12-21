@@ -18,6 +18,7 @@ export interface GuidedTourControl {
   readonly closeWelcome: () => void;
   readonly takeTour: () => void;
   readonly running: RunningTour | null;
+  readonly outOfTheWay: boolean;
   readonly endTour: () => void;
   readonly navigation: TourNavigation;
 }
@@ -42,6 +43,7 @@ export function useGuidedTour(
     setWelcome(offersWelcome(tour, permissions) ? 'shown' : 'closed');
   }
   const [running, setRunning] = useState<RunningTour | null>(null);
+  const [starting, setStarting] = useState(false);
   const latestMoves = useRef(moves);
   const latestRefusal = useRef(onRefusal);
   useLayoutEffect(() => {
@@ -64,11 +66,14 @@ export function useGuidedTour(
   );
   const takeTour = useCallback(() => {
     setWelcome('closed');
+    setStarting(true);
     startTourDemo().then(
       ({ demo }) => {
+        setStarting(false);
         if (demo !== null) setRunning(demo);
       },
       (error: unknown) => {
+        setStarting(false);
         latestRefusal.current(messageOf(error));
       },
     );
@@ -88,6 +93,7 @@ export function useGuidedTour(
     closeWelcome,
     takeTour,
     running,
+    outOfTheWay: welcome === 'closed' && !starting && running === null,
     endTour,
     navigation,
   };

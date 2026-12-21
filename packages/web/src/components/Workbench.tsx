@@ -511,8 +511,7 @@ export function Workbench() {
           )}
           {permissions?.access === 'full' &&
             releaseAnnouncement.shown === null &&
-            !tour.welcomeShown &&
-            !tourIsShown && <StatisticsQuestion />}
+            tour.outOfTheWay && <StatisticsQuestion />}
           {releaseAnnouncement.shown !== null && !tour.welcomeShown && !tourIsShown && (
             <ReleaseNotesDialog
               key={`${releaseAnnouncement.shown.kind} ${releaseAnnouncement.shown.version}`}

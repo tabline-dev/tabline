@@ -527,7 +527,7 @@ describe.skipIf(!tmuxAvailable())('POST /api/cards/:id/sessions with tmux', () =
     const response = await server.api('POST', `/api/cards/${String(cardId)}/sessions`, {});
     expect(response.status).toBe(409);
     expect(response.body).toEqual({
-      error: `${claude} exited as soon as it started`,
+      error: expect.stringContaining(`${claude} exited as soon as it started`) as unknown,
       stages: ['claude'],
     });
   });

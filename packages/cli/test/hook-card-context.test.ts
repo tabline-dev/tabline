@@ -122,6 +122,7 @@ describe('card context after the session started', () => {
       const { stdout } = sendHook(sandbox, 'user-prompt-submit', 'user-prompt-submit', 's1');
       expect(contextOf(stdout)).toContain(namingSteps);
       expect(namingSteps).toContain('step 20.6 of list Landing');
+      expect(namingSteps).toContain('step 3 of list "Stage 4"');
       expect(namingSteps).toContain('Never refer to work by the numbering of your own message');
     },
   );

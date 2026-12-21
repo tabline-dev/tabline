@@ -28,7 +28,8 @@ export const askingTheUser =
 
 export const namingSteps =
   'When a reply mentions work on the card, name it by its number there and its list, `step 20.6 of list Landing` ' +
-  '(in Russian, `шаг 20.6 списка Landing`): the board turns that into a link to the step. ' +
+  '(in Russian, `шаг 20.6 списка Landing`), with a list name of several words in quotes, `step 3 of list "Stage 4"`: ' +
+  'the board turns that into a link to the step. ' +
   'Never refer to work by the numbering of your own message, like "items 2 and 3" (`пункты 2 и 3`): ' +
   'the board links those to unrelated steps 2 and 3. Work that is not on the card yet goes there first, or is named in words.';
 

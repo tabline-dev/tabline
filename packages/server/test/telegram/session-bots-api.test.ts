@@ -651,7 +651,7 @@ describe.skipIf(!tmuxAvailable())('the stages of a new session launch', () => {
     const response = await startNewSession(board);
     expect(response.status).toBe(409);
     expect(response.body).toMatchObject({
-      error: '/nonexistent/claude exited as soon as it started',
+      error: expect.stringContaining('/nonexistent/claude exited as soon as it started') as unknown,
       stages: ['telegram', 'bot-chat', 'claude'],
     });
     expect((await launchStagesOf(board)).body).toEqual({ stages: [] });

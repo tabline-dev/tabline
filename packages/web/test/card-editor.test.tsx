@@ -1054,6 +1054,7 @@ describe('CardEditor', () => {
     );
     expect(client.sendSubsteps).toHaveBeenLastCalledWith(1, 7, [72]);
     expect(await screen.findByText('Queued for the session')).toBeDefined();
+    expect(screen.getByText('Queued for the session').className).toBe('send-status');
     await userEvent.click(
       screen.getByRole('button', { name: 'Send open sub-steps of Patch to the session' }),
     );

@@ -715,6 +715,45 @@ describe.skipIf(!tmuxAvailable())('launchSessionAsync', () => {
     ).rejects.toThrow('exited as soon as it started');
   });
 
+  it('tells what a program printed before it exited at once, without the secrets of its launch', async () => {
+    const program = fakeClaude('echo "config missing for $API_SECRET, run setup"; exit 1');
+    const { tmux, env } = privateTmux({ TABLINE_CLAUDE: program });
+    const beforeCheck: Tmux = {
+      ...tmux,
+      runAsync: async (args, input) => {
+        if (args[0] === 'display-message') {
+          await waitFor(() => tmux.run(['list-panes', '-a', '-F', '#{pane_dead}']).trim() === '1');
+        }
+        return tmux.runAsync(args, input);
+      },
+    };
+    const slow = fakeClaude(`sleep 0.3; exec "${program}"`);
+    const failure = await launchSessionAsync(
+      beforeCheck,
+      {
+        cwd: tempFolder('tabline-async-'),
+        cardId: null,
+        resume: null,
+        claudeArgs: [],
+        keepExitedPane: true,
+        profile: {
+          id: 1,
+          createdAt: '2026-12-22T00:00:00.000Z',
+          name: 'Wrapper',
+          command: slow,
+          args: [],
+          environment: { API_SECRET: 'hunter2-long' },
+        },
+      },
+      env,
+    ).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ProgramExitedAtOnce);
+    expect((failure as Error).message).toBe(
+      `${slow} exited as soon as it started: config missing for ••••, run setup`,
+    );
+    expect(liveTargets(tmux)?.targets.size ?? 0).toBe(0);
+  });
+
   it('explains a missing program even when the machine is slow to try it, and leaves no session', async () => {
     const slowFolder = tempFolder('tabline-slow-env-');
     writeFileSync(

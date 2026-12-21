@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { setTimeout as waitMs } from 'node:timers/promises';
 import {
   type InstallKind,
   setStatisticsConsent,
@@ -17,7 +18,10 @@ export interface StatisticsEvent {
   readonly properties: Readonly<Record<string, string | number | null>>;
 }
 
-export type StatisticsSink = (events: readonly StatisticsEvent[]) => Promise<void>;
+export type StatisticsSink = (
+  events: readonly StatisticsEvent[],
+  signal: AbortSignal,
+) => Promise<void>;
 
 export interface CountedAction {
   readonly action: string;
@@ -48,6 +52,7 @@ export interface StatisticsOptions {
 const defaultFlushMs = 60_000;
 const heldEventLimit = 500;
 const sendTimeoutMs = 3000;
+const closeWaitMs = 1000;
 const defaultHost = 'https://eu.i.posthog.com';
 const publishedProjectToken = 'phc_tD7Uy4NfJ3e3n5LFc5X88BHvCHUtwoGr2psb3PZ7piPj';
 const reasonPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
@@ -82,7 +87,7 @@ function outcomeOf(status: number): 'done' | 'refused' | 'failed' {
 }
 
 export function posthogSink(host: string, projectToken: string): StatisticsSink {
-  return async (events) => {
+  return async (events, signal) => {
     const response = await fetch(`${host.replace(/\/+$/, '')}/batch/`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -95,7 +100,7 @@ export function posthogSink(host: string, projectToken: string): StatisticsSink 
           properties: { ...properties, $process_person_profile: false, $geoip_disable: true },
         })),
       }),
-      signal: AbortSignal.timeout(sendTimeoutMs),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(sendTimeoutMs)]),
     });
     await response.arrayBuffer();
     if (!response.ok) throw new Error(`Statistics were answered ${String(response.status)}`);
@@ -118,6 +123,13 @@ export function createStatistics(options: StatisticsOptions): Statistics {
   const { db, sink, version, platform } = options;
   let held: StatisticsEvent[] = [];
   let sending: Promise<void> = Promise.resolve();
+  const closed = new AbortController();
+  const isClosed = () => closed.signal.aborted;
+  const stillAgreed = (events: readonly StatisticsEvent[]): StatisticsEvent[] => {
+    if (statisticsConsent(db) !== true) return [];
+    const installId = statisticsInstallId(db);
+    return events.filter((event) => event.installId === installId);
+  };
   const hold = (
     event: StatisticsEvent['event'],
     properties: Readonly<Record<string, string | number | null>>,
@@ -134,13 +146,15 @@ export function createStatistics(options: StatisticsOptions): Statistics {
     held = held.slice(-heldEventLimit);
   };
   const sendHeld = async () => {
-    if (sink === null || held.length === 0) return;
-    const batch = held;
+    if (sink === null || isClosed()) return;
+    const batch = stillAgreed(held);
     held = [];
+    if (batch.length === 0) return;
     try {
-      await sink(batch);
+      await sink(batch, closed.signal);
     } catch {
-      if (statisticsConsent(db) === true) held = [...batch, ...held].slice(-heldEventLimit);
+      if (isClosed()) return;
+      held = [...stillAgreed(batch), ...held].slice(-heldEventLimit);
     }
   };
   const flush = () => {
@@ -180,9 +194,10 @@ export function createStatistics(options: StatisticsOptions): Statistics {
       hold('open screen', { screen, from: placeOf(remote) });
     },
     flush,
-    close: () => {
+    close: async () => {
       if (timer !== null) clearInterval(timer);
-      return flush();
+      await Promise.race([flush(), waitMs(closeWaitMs)]);
+      closed.abort();
     },
   };
 }

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { setStatisticsConsent, statisticsInstallId } from '@tracker/core';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { apiRoutes } from '../src/api.ts';
 import {
   actionNameOf,
@@ -156,6 +157,63 @@ describe('sharing usage statistics', () => {
     await statistics.close();
     expect(sent.map(({ event }) => event)).toEqual(['statistics agreed', 'board started']);
   });
+
+  it('sends nothing held by one board once the user stopped sharing on another', async () => {
+    const { server, sent } = await boardWithStatistics();
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    setStatisticsConsent(server.seed, false);
+    await server.close();
+    expect(sent).toEqual([]);
+  });
+
+  it('never sends again under the number of an earlier consent', async () => {
+    const attempts: StatisticsEvent[][] = [];
+    let fail: () => void = () => undefined;
+    const server = await startTestServer();
+    const statistics = createStatistics({
+      db: server.seed,
+      version: '1.0.0',
+      platform: 'linux',
+      sink: (events) => {
+        attempts.push([...events]);
+        if (attempts.length > 1) return Promise.resolve();
+        return new Promise((_resolve, reject) => {
+          fail = () => {
+            reject(new Error('timed out'));
+          };
+        });
+      },
+    });
+    statistics.allow(true);
+    const first = statistics.flush();
+    await vi.waitFor(() => {
+      expect(attempts).toHaveLength(1);
+    });
+    statistics.allow(false);
+    statistics.allow(true);
+    fail();
+    await first;
+    await statistics.close();
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]?.map(({ installId }) => installId)).toEqual([
+      statisticsInstallId(server.seed),
+    ]);
+  });
+
+  it('frees the port at once and stops soon when the statistics cannot be sent', async () => {
+    const server = await startTestServer({ statisticsSink: () => new Promise(() => undefined) });
+    await server.api('PUT', '/api/statistics', { allowed: true });
+    const startedAt = Date.now();
+    const closing = server.close();
+    await vi.waitFor(
+      async () => {
+        await expect(fetch(server.url)).rejects.toThrow();
+      },
+      { timeout: 500, interval: 20 },
+    );
+    await closing;
+    expect(Date.now() - startedAt).toBeLessThan(2500);
+  });
 });
 
 describe('the name of an action', () => {
@@ -207,17 +265,17 @@ describe('where statistics go', () => {
       posthog.close();
     });
     const { port } = posthog.address() as AddressInfo;
-    await posthogSink(
-      `http://127.0.0.1:${String(port)}/`,
-      'phc_x',
-    )([
-      {
-        event: 'action',
-        installId: 'random-id',
-        at: '2026-12-21T10:00:00.000Z',
-        properties: { action: 'POST spaces' },
-      },
-    ]);
+    await posthogSink(`http://127.0.0.1:${String(port)}/`, 'phc_x')(
+      [
+        {
+          event: 'action',
+          installId: 'random-id',
+          at: '2026-12-21T10:00:00.000Z',
+          properties: { action: 'POST spaces' },
+        },
+      ],
+      new AbortController().signal,
+    );
     expect(received).toEqual([
       {
         url: '/batch/',
