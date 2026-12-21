@@ -1,0 +1,20 @@
+# Tabline
+
+> Tabline is a source-available board for running dozens of Claude Code sessions at once, across projects. Every task keeps its own plan (steps, lists, notes and files) on a card, apart from the sessions that work on it. Sessions run in tmux; the board runs locally on 127.0.0.1 and opens in the browser.
+
+Install with `npm i -g @tabline-dev/tabline && tabline`. It needs Node 24 and Claude Code on Linux, macOS or Windows through WSL 2, and offers to install tmux on the first run. The local board is free and needs no account. Tabline is an independent project, not made by Anthropic. Licence: FSL-1.1-MIT; every version becomes MIT two years after release.
+
+## Main pages
+
+- [Tabline home](https://tabline.tech/): what the board does, pricing and FAQ
+- [Documentation](https://docs.tabline.tech/): how to install and use Tabline
+- [Compared with other tools](https://tabline.tech/compare): Tabline next to Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor and Nimbalyst
+- [Install](https://docs.tabline.tech/getting-started/install/): requirements and the one-line install
+- [Source code](https://github.com/tabline-dev/tabline): the repository on GitHub
+- [npm package](https://www.npmjs.com/package/@tabline-dev/tabline): @tabline-dev/tabline
+
+## Optional
+
+- [Privacy policy](https://tabline.tech/privacy)
+- [Terms](https://tabline.tech/terms)
+- [Documentation index for LLMs](https://docs.tabline.tech/llms.txt)

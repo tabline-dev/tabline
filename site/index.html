@@ -22,6 +22,114 @@
 <meta property="og:image:alt" content="Tabline: the headline next to the board with a card plan and its sessions.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" as="image" href="assets/shots/board-1440.webp" imagesrcset="assets/shots/board-1440.webp 1440w, assets/shots/board.webp 2880w" imagesizes="(min-width: 1280px) 1200px, 100vw" media="(min-width: 641px)">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "SoftwareApplication",
+   "@id": "https://tabline.tech/#app",
+   "name": "Tabline",
+   "url": "https://tabline.tech/",
+   "description": "A source-available board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, apart from the sessions that work on it.",
+   "applicationCategory": "DeveloperApplication",
+   "operatingSystem": "Linux, macOS, Windows (WSL 2)",
+   "softwareRequirements": "Node 24, Claude Code, tmux",
+   "license": "https://github.com/tabline-dev/tabline/blob/main/LICENSE",
+   "installUrl": "https://www.npmjs.com/package/@tabline-dev/tabline",
+   "image": "https://tabline.tech/assets/og.png",
+   "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+   },
+   "sameAs": [
+    "https://github.com/tabline-dev/tabline",
+    "https://www.npmjs.com/package/@tabline-dev/tabline",
+    "https://docs.tabline.tech/"
+   ]
+  },
+  {
+   "@type": "FAQPage",
+   "@id": "https://tabline.tech/#faq",
+   "mainEntity": [
+    {
+     "@type": "Question",
+     "name": "Do I need an account?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. The board runs locally without one. An account will only be needed for hosted services."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Where do my code and data live?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "On your machine. The board listens on 127.0.0.1. A relay only forwards traffic to devices you paired."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Does it work offline?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "The board does. Claude Code still needs its own connection, and remote access needs the internet."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How do I run several Claude Code sessions at once?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Install Tabline with npm i -g @tabline-dev/tabline and run tabline. Each session runs in its own tmux window, and the board shows them all next to the plans of their cards."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Which systems does it run on?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Linux, macOS and Windows through WSL 2. It needs Node 24 and Claude Code, and offers to install tmux on the first run."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "How is it different from Claude Code Desktop and agent view?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "There a task and a session are one thing. Here the plan lives on a card and outlasts the sessions working on it."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What does source-available mean here?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "The code is public under FSL-1.1-MIT. Use, change and self-host it freely; just do not sell it as a competing product or service. Every version turns MIT two years after release."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "What if your hosting shuts down?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Everything local keeps working. Every hosted part can run on your own server."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is Tabline made by Anthropic?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "No. Tabline is an independent project, not affiliated with Anthropic."
+     }
+    }
+   ]
+  }
+ ]
+}
+</script>
 <link rel="stylesheet" href="styles.css">
 <script src="main.js" defer></script>
 </head>
@@ -393,7 +501,9 @@
       <details open><summary>Do I need an account?</summary><p>No. The board runs locally without one. An account will only be needed for hosted services.</p></details>
       <details><summary>Where do my code and data live?</summary><p>On your machine. The board listens on 127.0.0.1. A relay only forwards traffic to devices you paired.</p></details>
       <details><summary>Does it work offline?</summary><p>The board does. Claude Code still needs its own connection, and remote access needs the internet.</p></details>
-      <details><summary>How is it different from Claude Code Desktop and agent view?</summary><p>There a task and a session are one thing. Here the plan lives on a card and outlasts the sessions working on it.</p></details>
+      <details><summary>How do I run several Claude Code sessions at once?</summary><p>Install Tabline with <code>npm i -g @tabline-dev/tabline</code> and run <code>tabline</code>. Each session runs in its own tmux window, and the board shows them all next to the plans of their cards.</p></details>
+<details><summary>Which systems does it run on?</summary><p>Linux, macOS and Windows through WSL 2. It needs Node 24 and Claude Code, and offers to install tmux on the first run.</p></details>
+<details><summary>How is it different from Claude Code Desktop and agent view?</summary><p>There a task and a session are one thing. Here the plan lives on a card and outlasts the sessions working on it.</p></details>
       <details><summary>What does source-available mean here?</summary><p>The code is public under FSL-1.1-MIT. Use, change and self-host it freely; just do not sell it as a competing product or service. Every version turns MIT two years after release.</p></details>
       <details><summary>What if your hosting shuts down?</summary><p>Everything local keeps working. Every hosted part can run on your own server.</p></details>
       <details><summary>Is Tabline made by Anthropic?</summary><p>No. Tabline is an independent project, not affiliated with Anthropic.</p></details>
@@ -409,7 +519,7 @@
       <a class="brand" href="#top"><img src="assets/mark.svg" alt="" width="24" height="24"><span>Tabline</span></a>
       <p>A board for many Claude Code sessions, with a plan for every task.</p>
     </div>
-    <nav aria-label="Product"><h2>Product</h2><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="https://docs.tabline.tech/">Docs</a></nav>
+    <nav aria-label="Product"><h2>Product</h2><a href="#features">Features</a><a href="#pricing">Pricing</a><a href="https://docs.tabline.tech/">Docs</a><a href="/compare">Compare</a></nav>
     <nav aria-label="Project"><h2>Project</h2><a href="https://github.com/tabline-dev/tabline">GitHub</a><a href="https://github.com/tabline-dev/tabline/releases">Changelog</a><a href="https://github.com/tabline-dev/tabline/issues">Contact</a></nav>
     <nav aria-label="Legal"><h2>Legal</h2><a href="https://github.com/tabline-dev/tabline/blob/main/LICENSE">License</a><a href="/terms">Terms of service</a><a href="/privacy">Privacy</a></nav>
   </div>

@@ -1,7 +1,7 @@
 ---
 
 title: Usage and pausing at a limit
-description: How the board reads Claude usage and pauses sessions at a threshold.
+description: How the board reads Claude Code usage and pauses sessions before the 5-hour or 7-day limit.
 ---
 
 Claude Code reports the plan's usage only to its status line command, so `tabline statusline` is that command (installed in [step 3 of the setup](/getting-started/new-machine/)). It prints `5h 23% · 7d 41%` for the 5-hour and 7-day windows, plus `· paused` when the session is paused, and records the latest usage for the board.

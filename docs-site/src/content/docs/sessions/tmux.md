@@ -1,7 +1,7 @@
 ---
 
 title: Sessions in tmux
-description: Starting, resuming, moving and ending sessions with tabline run and the board terminal.
+description: Starting, resuming, moving and ending Claude Code sessions in tmux with tabline run and the board terminal.
 ---
 
 `tabline run --card <id>` starts Claude Code for that card in a tmux session named `tabline-…` in the card's project folder and attaches it to your terminal; `tabline run --resume <session id>` resumes a session the same way, and arguments after `--` go to `claude`. Add `--detached` to leave it running in the background.

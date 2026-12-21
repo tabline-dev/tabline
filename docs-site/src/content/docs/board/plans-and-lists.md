@@ -1,7 +1,7 @@
 ---
 
 title: Plans and lists
-description: The Plan pane, working lists, sending steps to a session and step references.
+description: Steps, lists and sub-steps of a card that Claude Code sessions keep current, and sending a step to a session.
 ---
 
 The Plan pane shows a card's steps and the session history. In the Plan pane, the field for a new step wraps long text and grows with it; Enter adds, Shift+Enter starts a new line. Hovering a step shows its arrow (send it), the branch icon (add a sub-step) and ⋯, a menu with Ask, Pause or Resume, Move to another list and Delete. A done step has no menu: its Ask, Move and Delete icons stand in the row itself. On a phone, tap the step first. Resting the mouse on Move to opens the other lists beside the menu, on its right (on its left when the screen ends); a click or the right arrow opens them too, and on a phone they unfold under Move to. After a delete, a toast at the bottom of its pane offers ✓ (keep it deleted) and ✕ (undo the delete) for six seconds, takes the keyboard focus on ✕ and waits while the pointer is over it. Deleting a step the session is working on interrupts it and says why; deleting one that was sent but not started tells the session without interrupting it. If it cannot be told, because it is paused or waits for your answer, the board says so. `tabline plan remove <n>` deletes a step from the command line, and deleted steps leave the plan's numbering at once.

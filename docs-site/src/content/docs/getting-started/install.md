@@ -1,7 +1,7 @@
 ---
 
 title: Install
-description: Requirements and the two ways to install Tabline.
+description: Requirements and the two ways to install Tabline, the board for Claude Code sessions.
 ---
 
 ## Requirements

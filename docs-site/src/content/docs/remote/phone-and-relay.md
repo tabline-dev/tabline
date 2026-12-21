@@ -1,7 +1,7 @@
 ---
 
 title: Phone and relay
-description: Reach the board from a phone or another computer through a relay, and pair devices safely.
+description: Reach the board and its Claude Code sessions from a phone or another computer through a relay, and pair devices safely.
 ---
 
 The Remote tab gathers remote access, your own relay server and Telegram, with a one-line summary of what is on at its top.

@@ -1,0 +1,41 @@
+# Tabline documentation
+
+> Tabline is a source-available board for running dozens of Claude Code sessions at once, across projects. Every task keeps its own plan on a card, apart from the sessions that work on it. Sessions run in tmux; the board runs locally and opens in the browser. Install: `npm i -g @tabline-dev/tabline && tabline`.
+
+Product site: https://tabline.tech/. Source: https://github.com/tabline-dev/tabline.
+
+## Getting started
+
+- [Install](https://docs.tabline.tech/getting-started/install/): Requirements and the two ways to install Tabline, the board for Claude Code sessions.
+- [Your first board](https://docs.tabline.tech/getting-started/first-board/): Start the board and let a Claude Code session create its first card.
+- [Setup by hand](https://docs.tabline.tech/getting-started/new-machine/): The steps behind the one-line install, for a source checkout or when you prefer to run them yourself.
+
+## The board
+
+- [The workbench](https://docs.tabline.tech/board/workbench/): Views, session tabs and states, panes, the card picker and notifications.
+- [Plans and lists](https://docs.tabline.tech/board/plans-and-lists/): Steps, lists and sub-steps of a card that Claude Code sessions keep current, and sending a step to a session.
+- [Notes and files](https://docs.tabline.tech/board/notes-and-files/): Notes, attachments, dictation and the Files pane.
+- [Spaces](https://docs.tabline.tech/board/spaces/): Group project folders into spaces such as Work or Home.
+- [Profile and plans](https://docs.tabline.tech/board/profile/): The Profile view, the Free, Pro and Team plans and the waitlist.
+
+## Sessions
+
+- [Sessions in tmux](https://docs.tabline.tech/sessions/tmux/): Starting, resuming, moving and ending Claude Code sessions in tmux with tabline run and the board terminal.
+- [Usage and pausing at a limit](https://docs.tabline.tech/sessions/usage-limits/): How the board reads Claude Code usage and pauses sessions before the 5-hour or 7-day limit.
+- [Telegram](https://docs.tabline.tech/sessions/telegram/): Sign the board in to Telegram so each Claude Code session gets its own bot.
+
+## Remote access
+
+- [Phone and relay](https://docs.tabline.tech/remote/phone-and-relay/): Reach the board and its Claude Code sessions from a phone or another computer through a relay, and pair devices safely.
+- [Deploying a relay](https://docs.tabline.tech/remote/deploying-a-relay/): Let the board install a relay on your own server, or run the install scripts.
+
+## Reference
+
+- [tabline command reference](https://docs.tabline.tech/reference/tabline/): Every tabline command and its options.
+- [Usage statistics](https://docs.tabline.tech/reference/usage-statistics/): What Tabline shares when you agree, what it never shares, and how to turn it off.
+- [Troubleshooting](https://docs.tabline.tech/troubleshooting/): What tabline prints when something fails and how to see more.
+- [Known limitations](https://docs.tabline.tech/known-limitations/): Where Tabline cannot check or do something, and what to do instead.
+
+## Optional
+
+- [Running the cloud](https://docs.tabline.tech/self-hosting/cloud/): For the owner of a Tabline cloud, covering configuration, waitlist, deploying, payments and receipts.

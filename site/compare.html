@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools for running several Claude Code sessions: Tabline compared · Tabline</title>
+<meta name="description" content="How Tabline compares with Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor and Nimbalyst for running many Claude Code sessions at once.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161615">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="canonical" href="https://tabline.tech/compare">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="wrap legal compare-page">
+<a class="brand" href="/" aria-label="Tabline home">
+  <img src="/assets/mark.svg" alt="" width="28" height="28">
+  <span>Tabline</span>
+</a>
+<h1>Tools for running several Claude Code sessions</h1>
+<p class="legal-date">Checked against each project's own site and README on 22 December 2026</p>
+<p>Once you run more than two or three Claude Code sessions, you need a place to see them all and to remember what each one is doing. Several tools do this, and they make different choices. This page lists the main ones and says plainly when another tool may suit you better than Tabline.</p>
+
+<h2>At a glance</h2>
+<section class="compare-table" aria-label="Comparison table">
+<table>
+  <thead>
+    <tr><th scope="col">Tool</th><th scope="col">Runs as</th><th scope="col">Sessions in</th><th scope="col">Plan or tasks outside the session</th><th scope="col">From a phone</th><th scope="col">Licence</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Tabline</th><td>Local web board; Linux, macOS, WSL 2</td><td>tmux</td><td>Yes, a plan on a card that outlasts its sessions</td><td>Your own relay, Telegram bot per session</td><td>FSL-1.1-MIT, free locally</td></tr>
+    <tr><th scope="row">Claude Code agent view</th><td>Built into the Claude Code CLI, research preview</td><td>Background sessions, a git worktree each</td><td>No, it shows session states</td><td>Remote Control</td><td>Part of Claude Code</td></tr>
+    <tr><th scope="row">Claude Code Desktop</th><td>Desktop app; macOS, Windows, Linux beta</td><td>The app, worktree optional</td><td>No, a plan pane in plan mode</td><td>Remote Control</td><td>Part of Claude Code</td></tr>
+    <tr><th scope="row">claude-squad</th><td>Terminal UI</td><td>tmux, a git worktree each</td><td>No</td><td>No</td><td>AGPL-3.0</td></tr>
+    <tr><th scope="row">Agent Deck</th><td>Terminal UI; macOS, Linux, WSL</td><td>tmux, worktree optional</td><td>No</td><td>Web view, Telegram and Slack bridge</td><td>MIT</td></tr>
+    <tr><th scope="row">Conductor</th><td>Mac app</td><td>An isolated workspace and branch each</td><td>No task list in its docs</td><td>Not documented</td><td>See its site</td></tr>
+    <tr><th scope="row">Nimbalyst, formerly Crystal</th><td>Desktop app; macOS, Windows, Linux</td><td>The app, a git worktree each</td><td>Yes, a board of tasks and plans</td><td>iOS app</td><td>MIT</td></tr>
+  </tbody>
+</table>
+</section>
+
+<h2>What Tabline does differently</h2>
+<ul>
+  <li><strong>The plan lives outside the session.</strong> Each task is a card with its steps, lists, notes and files. Sessions attach to the card and keep it current, and the plan stays when a session ends or a new one picks the task up.</li>
+  <li><strong>Many projects on one board.</strong> Cards from different repositories sit side by side, grouped into spaces such as Work or Home.</li>
+  <li><strong>Real terminals.</strong> Every session runs in tmux, so it survives a closed browser and you can attach to it from any terminal.</li>
+  <li><strong>Usage limits.</strong> The board shows the 5-hour and 7-day usage and can pause a session before it reaches a limit you set.</li>
+  <li><strong>Local first.</strong> The board listens on 127.0.0.1 and needs no account. Remote access goes through a relay you run yourself.</li>
+</ul>
+
+<h2>When another tool may suit you better</h2>
+<ul>
+  <li><strong>You want nothing extra to install.</strong> Claude Code agent view and Claude Code Desktop come with Claude Code.</li>
+  <li><strong>You want each session in its own git worktree.</strong> claude-squad, Conductor, Nimbalyst and agent view create one per session. Tabline runs sessions in the folders you choose.</li>
+  <li><strong>You work on Windows without WSL.</strong> Claude Code Desktop and Nimbalyst run there natively; Tabline needs WSL 2.</li>
+  <li><strong>You run Codex or other agents too.</strong> claude-squad, Agent Deck, Conductor and Nimbalyst support several agents. Tabline is built for Claude Code.</li>
+</ul>
+
+<h2>Try Tabline</h2>
+<p>Install it with <code>npm i -g @tabline-dev/tabline &amp;&amp; tabline</code>. It needs Node 24 and Claude Code, and offers to install tmux on the first run. Read the <a href="https://docs.tabline.tech/getting-started/install/">install guide</a> or the <a href="https://github.com/tabline-dev/tabline">source on GitHub</a>.</p>
+<p>Tabline is an independent project, not affiliated with Anthropic or with the other tools on this page. If something here is out of date, write to <a href="mailto:support@tabline.tech">support@tabline.tech</a> and we will fix it.</p>
+</main>
+<footer class="site-footer">
+  <div class="wrap legal-footer">
+    <a href="/">Home</a><a href="/compare">Compare</a><a href="/terms">Terms of service</a><a href="/privacy">Privacy</a><a href="https://docs.tabline.tech/">Docs</a>
+  </div>
+</footer>
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "db7c84ae0e794e4f824a2269c65de752"}'></script>
+</body>
+</html>
