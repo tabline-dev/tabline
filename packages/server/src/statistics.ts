@@ -47,7 +47,7 @@ const defaultFlushMs = 60_000;
 const heldEventLimit = 500;
 const sendTimeoutMs = 3000;
 const defaultHost = 'https://eu.i.posthog.com';
-const publishedProjectToken = '';
+const publishedProjectToken = 'phc_tD7Uy4NfJ3e3n5LFc5X88BHvCHUtwoGr2psb3PZ7piPj';
 const reasonPattern = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 
 export function actionNameOf(route: Pick<Route, 'method' | 'pattern'>): string {

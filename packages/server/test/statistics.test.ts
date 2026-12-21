@@ -122,7 +122,8 @@ describe('the name of an action', () => {
 
 describe('where statistics go', () => {
   it('is nowhere without a project token or when the environment turns them off', () => {
-    expect(statisticsSinkOf({}, 'npm-package')).toBeNull();
+    expect(statisticsSinkOf({}, 'source-checkout')).toBeNull();
+    expect(statisticsSinkOf({ DO_NOT_TRACK: '1' }, 'npm-package')).toBeNull();
     expect(
       statisticsSinkOf({ TRK_POSTHOG_TOKEN: 'phc_x', DO_NOT_TRACK: '1' }, 'source-checkout'),
     ).toBeNull();
@@ -130,6 +131,10 @@ describe('where statistics go', () => {
       statisticsSinkOf({ TRK_POSTHOG_TOKEN: 'phc_x', TRK_STATISTICS: 'off' }, 'source-checkout'),
     ).toBeNull();
     expect(statisticsSinkOf({ TRK_POSTHOG_TOKEN: 'phc_x' }, 'source-checkout')).not.toBeNull();
+  });
+
+  it('is our PostHog project for a board installed from npm', () => {
+    expect(statisticsSinkOf({}, 'npm-package')).not.toBeNull();
   });
 
   it('is the PostHog batch endpoint, without a person profile or a location', async () => {
