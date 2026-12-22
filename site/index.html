@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tabline: a board for many Claude Code sessions, with a plan for every task</title>
-<meta name="description" content="A source-available board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, apart from the sessions that work on it.">
+<meta name="description" content="A local web board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, which you and Claude both edit and which outlives the sessions.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#161615">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -15,7 +15,7 @@
 <meta property="og:site_name" content="Tabline">
 <meta property="og:url" content="https://tabline.tech/">
 <meta property="og:title" content="Tabline: the plan lives outside the session">
-<meta property="og:description" content="A board for dozens of Claude Code sessions, where every task keeps its own plan.">
+<meta property="og:description" content="A local board for dozens of Claude Code sessions, where every task keeps a plan that you and Claude both edit.">
 <meta property="og:image" content="https://tabline.tech/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -31,7 +31,7 @@
    "@id": "https://tabline.tech/#app",
    "name": "Tabline",
    "url": "https://tabline.tech/",
-   "description": "A source-available board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, apart from the sessions that work on it.",
+   "description": "A local web board for dozens of Claude Code sessions in tmux. Every task keeps its own plan on a card, which you and Claude both edit and which outlives the sessions.",
    "applicationCategory": "DeveloperApplication",
    "operatingSystem": "Linux, macOS, Windows (WSL 2)",
    "softwareRequirements": "Node 24, Claude Code, tmux",
@@ -89,6 +89,14 @@
      "acceptedAnswer": {
       "@type": "Answer",
       "text": "Install Tabline with npm i -g @tabline-dev/tabline and run tabline. Each session runs in its own tmux window, and the board shows them all next to the plans of their cards."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Is there a local web UI to manage Claude Code sessions and plan tasks together with Claude?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, that is Tabline. It runs on your machine and opens in the browser at 127.0.0.1, with no account and no cloud. Plans live in a local SQLite database, apart from the sessions: you create and edit steps, Claude writes its plan and checks steps off, and when a session ends the next one picks up the same plan."
      }
     },
     {
@@ -516,6 +524,7 @@
       <details><summary>Where do my code and data live?</summary><p>On your machine. The board listens on 127.0.0.1. A relay only forwards traffic to devices you paired.</p></details>
       <details><summary>Does it work offline?</summary><p>The board does. Claude Code still needs its own connection, and remote access needs the internet.</p></details>
       <details><summary>How do I run several Claude Code sessions at once?</summary><p>Install Tabline with <code>npm i -g @tabline-dev/tabline</code> and run <code>tabline</code>. Each session runs in its own tmux window, and the board shows them all next to the plans of their cards.</p></details>
+<details><summary>Is there a local web UI to manage Claude Code sessions and plan tasks together with Claude?</summary><p>Yes, that is Tabline. It runs on your machine and opens in the browser at 127.0.0.1, with no account and no cloud. Plans live in a local SQLite database, apart from the sessions: you create and edit steps, Claude writes its plan and checks steps off, and when a session ends the next one picks up the same plan.</p></details>
 <details><summary>Can I edit the plan Claude writes, and does Claude see my changes?</summary><p>Yes, the plan belongs to both of you. Claude writes it and checks off steps; you add, reword, reorder, check or delete steps on the board. The session gets your steps when you send them, or as soon as it is free with Auto-send, and it reads the current plan whenever it takes the card.</p></details>
 <details><summary>Which systems does it run on?</summary><p>Linux, macOS and Windows through WSL 2. It needs Node 24 and Claude Code, and offers to install tmux on the first run.</p></details>
 <details><summary>How is it different from Claude Code Desktop and agent view?</summary><p>There a task and a session are one thing. Here the plan lives on a card and outlasts the sessions working on it.</p></details>
