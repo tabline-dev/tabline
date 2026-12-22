@@ -27,7 +27,19 @@ function visibleQuestions(): string[] {
   );
 }
 
+function indexNowKeys(folder: string): string[] {
+  return readdirSync(join(repo, folder)).filter((name) => /^[0-9a-f]{32}\.txt$/.test(name));
+}
+
 describe('what search engines and language models find about Tabline', () => {
+  it('serves the same IndexNow key, named after itself, on the landing and the docs', () => {
+    const landing = indexNowKeys('site');
+    expect(landing).toHaveLength(1);
+    expect(indexNowKeys('docs-site/public')).toEqual(landing);
+    const name = landing[0] ?? '';
+    expect(readFileSync(join(repo, 'site', name), 'utf8')).toBe(name.replace('.txt', ''));
+  });
+
   it('lists every documentation page in the docs llms.txt', () => {
     const index = readFileSync(join(repo, 'docs-site/public/llms.txt'), 'utf8');
     const missing = docPages(docsContent)

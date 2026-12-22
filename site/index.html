@@ -47,6 +47,12 @@
     "https://github.com/tabline-dev/tabline",
     "https://www.npmjs.com/package/@tabline-dev/tabline",
     "https://docs.tabline.tech/"
+   ],
+   "featureList": [
+    "A plan per task on a card, kept after its Claude Code sessions end",
+    "The plan works both ways: Claude writes it and checks off steps, the user edits it on the board and sends steps to the session",
+    "Every session runs in tmux next to its plan",
+    "Remote access through a self-hosted relay and a Telegram bot per session"
    ]
   },
   {
@@ -83,6 +89,14 @@
      "acceptedAnswer": {
       "@type": "Answer",
       "text": "Install Tabline with npm i -g @tabline-dev/tabline and run tabline. Each session runs in its own tmux window, and the board shows them all next to the plans of their cards."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can I edit the plan Claude writes, and does Claude see my changes?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes, the plan belongs to both of you. Claude writes it and checks off steps; you add, reword, reorder, check or delete steps on the board. The session gets your steps when you send them, or as soon as it is free with Auto-send, and it reads the current plan whenever it takes the card."
      }
     },
     {
@@ -502,6 +516,7 @@
       <details><summary>Where do my code and data live?</summary><p>On your machine. The board listens on 127.0.0.1. A relay only forwards traffic to devices you paired.</p></details>
       <details><summary>Does it work offline?</summary><p>The board does. Claude Code still needs its own connection, and remote access needs the internet.</p></details>
       <details><summary>How do I run several Claude Code sessions at once?</summary><p>Install Tabline with <code>npm i -g @tabline-dev/tabline</code> and run <code>tabline</code>. Each session runs in its own tmux window, and the board shows them all next to the plans of their cards.</p></details>
+<details><summary>Can I edit the plan Claude writes, and does Claude see my changes?</summary><p>Yes, the plan belongs to both of you. Claude writes it and checks off steps; you add, reword, reorder, check or delete steps on the board. The session gets your steps when you send them, or as soon as it is free with Auto-send, and it reads the current plan whenever it takes the card.</p></details>
 <details><summary>Which systems does it run on?</summary><p>Linux, macOS and Windows through WSL 2. It needs Node 24 and Claude Code, and offers to install tmux on the first run.</p></details>
 <details><summary>How is it different from Claude Code Desktop and agent view?</summary><p>There a task and a session are one thing. Here the plan lives on a card and outlasts the sessions working on it.</p></details>
       <details><summary>What does source-available mean here?</summary><p>The code is public under FSL-1.1-MIT. Use, change and self-host it freely; just do not sell it as a competing product or service. Every version turns MIT two years after release.</p></details>

@@ -13,7 +13,7 @@ Product site: https://tabline.tech/. Source: https://github.com/tabline-dev/tabl
 ## The board
 
 - [The workbench](https://docs.tabline.tech/board/workbench/): Views, session tabs and states, panes, the card picker and notifications.
-- [Plans and lists](https://docs.tabline.tech/board/plans-and-lists/): Steps, lists and sub-steps of a card that Claude Code sessions keep current, and sending a step to a session.
+- [Plans and lists](https://docs.tabline.tech/board/plans-and-lists/): Steps and lists of a card that both Claude Code and you edit, and how your changes reach the session.
 - [Notes and files](https://docs.tabline.tech/board/notes-and-files/): Notes, attachments, dictation and the Files pane.
 - [Spaces](https://docs.tabline.tech/board/spaces/): Group project folders into spaces such as Work or Home.
 - [Profile and plans](https://docs.tabline.tech/board/profile/): The Profile view, the Free, Pro and Team plans and the waitlist.

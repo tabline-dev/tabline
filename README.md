@@ -6,6 +6,8 @@
 
 Each task gets a card with its own plan and notes. Claude Code sessions work through the plan and check off the steps, and you watch, reorder and answer from one page. When a session ends, the plan stays, and the next session picks it up.
 
+The plan works both ways. Claude Code writes the plan and checks off the steps it finishes. You add, reword, reorder and delete steps on the board, and send them to the session one at a time or all at once; with Auto-send each new step goes to the session as soon as it is free. A step the session reworded is marked as edited, and the history shows who changed what.
+
 ## Install
 
 ```sh
