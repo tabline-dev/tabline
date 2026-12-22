@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tools for running several Claude Code sessions: Tabline compared · Tabline</title>
-<meta name="description" content="How Tabline compares with Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor and Nimbalyst for running many Claude Code sessions at once.">
+<meta name="description" content="How Tabline compares with Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor, Nimbalyst, agentic-kanban and agent-kanban for running many Claude Code sessions at once.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#161615">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -38,6 +38,8 @@
     <tr><th scope="row">Agent Deck</th><td>Terminal UI; macOS, Linux, WSL</td><td>tmux, worktree optional</td><td>No</td><td>Web view, Telegram and Slack bridge</td><td>MIT</td></tr>
     <tr><th scope="row">Conductor</th><td>Mac app</td><td>An isolated workspace and branch each</td><td>No task list in its docs</td><td>Not documented</td><td>See its site</td></tr>
     <tr><th scope="row">Nimbalyst, formerly Crystal</th><td>Desktop app; macOS, Windows, Linux</td><td>The app, a git worktree each</td><td>Yes, a board of tasks and plans</td><td>iOS app</td><td>MIT</td></tr>
+    <tr><th scope="row">agentic-kanban</th><td>Local web board, started with npx</td><td>A git worktree and a Claude Code session per card</td><td>Yes, a kanban of issues that agents also use through MCP</td><td>Not documented</td><td>MIT</td></tr>
+    <tr><th scope="row">agent-kanban</th><td>One binary serving a web board</td><td>Your agents' own sessions; they connect to the board over MCP</td><td>Yes, tasks with plans you review and approve on the board</td><td>Not documented</td><td>No licence file in the repository</td></tr>
   </tbody>
 </table>
 </section>
@@ -56,6 +58,8 @@
   <li><strong>You want nothing extra to install.</strong> Claude Code agent view and Claude Code Desktop come with Claude Code.</li>
   <li><strong>You want each session in its own git worktree.</strong> claude-squad, Conductor, Nimbalyst and agent view create one per session. Tabline runs sessions in the folders you choose.</li>
   <li><strong>You work on Windows without WSL.</strong> Claude Code Desktop and Nimbalyst run there natively; Tabline needs WSL 2.</li>
+  <li><strong>You want a board that agents drive through MCP.</strong> agent-kanban and agentic-kanban give agents board tools over MCP, and agent-kanban can keep a team board in Postgres. Tabline works through Claude Code hooks and its own command.</li>
+  <li><strong>You want a worktree, diff review and merge on every card.</strong> agentic-kanban starts a session in a new worktree for each card and merges from the board.</li>
   <li><strong>You run Codex or other agents too.</strong> claude-squad, Agent Deck, Conductor and Nimbalyst support several agents. Tabline is built for Claude Code.</li>
 </ul>
 

@@ -1,10 +1,10 @@
 # Tabline
 
-**A board for many Claude Code sessions, with a plan for every task.**
+**A local web board and kanban for many Claude Code sessions, with a plan for every task that you and Claude both edit.**
 
 ![The Tabline board: a new step is written in the plan, sent to the session, and checked off when the session finishes it](https://tabline.tech/assets/video/flow.gif)
 
-Each task gets a card with its own plan and notes. Claude Code sessions work through the plan and check off the steps, and you watch, reorder and answer from one page. When a session ends, the plan stays, and the next session picks it up.
+Each task gets a card with its own plan and notes, kept apart from the sessions in a local SQLite database. You start, watch and answer Claude Code sessions from the board in your browser; they run in tmux on your machine, with no account and no cloud. Sessions work through the plan and check off the steps, and you reorder and add steps from one page. When a session ends, the plan stays, and the next session picks it up.
 
 The plan works both ways. Claude Code writes the plan and checks off the steps it finishes. You add, reword, reorder and delete steps on the board, and send them to the session one at a time or all at once; with Auto-send each new step goes to the session as soon as it is free. A step the session reworded is marked as edited, and the history shows who changed what.
 

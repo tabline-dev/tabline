@@ -12,7 +12,7 @@ Install with `npm i -g @tabline-dev/tabline && tabline`. It needs Node 24 and Cl
 
 - [Tabline home](https://tabline.tech/): what the board does, pricing and FAQ
 - [Documentation](https://docs.tabline.tech/): how to install and use Tabline
-- [Compared with other tools](https://tabline.tech/compare): Tabline next to Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor and Nimbalyst
+- [Compared with other tools](https://tabline.tech/compare): Tabline next to Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor, Nimbalyst, agentic-kanban and agent-kanban
 - [Install](https://docs.tabline.tech/getting-started/install/): requirements and the one-line install
 - [Source code](https://github.com/tabline-dev/tabline): the repository on GitHub
 - [npm package](https://www.npmjs.com/package/@tabline-dev/tabline): @tabline-dev/tabline
