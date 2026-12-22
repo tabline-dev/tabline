@@ -40,6 +40,22 @@ describe('what search engines and language models find about Tabline', () => {
     expect(readFileSync(join(repo, 'site', name), 'utf8')).toBe(name.replace('.txt', ''));
   });
 
+  it('lists every landing page in its sitemap and llms.txt', () => {
+    const sitemap = readFileSync(join(repo, 'site/sitemap.xml'), 'utf8');
+    const index = readFileSync(join(repo, 'site/llms.txt'), 'utf8');
+    const pages = readdirSync(join(repo, 'site'))
+      .filter(
+        (name) => name.endsWith('.html') && name !== '404.html' && !name.startsWith('yandex_'),
+      )
+      .map((name) =>
+        name === 'index.html'
+          ? 'https://tabline.tech/'
+          : `https://tabline.tech/${name.replace('.html', '')}`,
+      );
+    expect(pages.filter((page) => !sitemap.includes(`<loc>${page}</loc>`))).toEqual([]);
+    expect(pages.filter((page) => !index.includes(`(${page})`))).toEqual([]);
+  });
+
   it('lists every documentation page in the docs llms.txt', () => {
     const index = readFileSync(join(repo, 'docs-site/public/llms.txt'), 'utf8');
     const missing = docPages(docsContent)
