@@ -11,8 +11,8 @@ import type { Io } from '../io.ts';
 export const updateUsage = 'tabline update';
 
 const pluginCommands = [
-  ['plugin', 'marketplace', 'update', 'tracker'],
-  ['plugin', 'update', 'tracker@tracker'],
+  ['plugin', 'marketplace', 'update', 'tabline'],
+  ['plugin', 'update', 'tabline@tabline'],
 ] as const;
 
 const pluginCommandLine = pluginCommands.map((args) => `claude ${args.join(' ')}`).join(' && ');

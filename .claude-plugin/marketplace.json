@@ -1,11 +1,14 @@
 {
-  "name": "tracker",
-  "owner": { "name": "liubimba" },
+  "name": "tabline",
+  "owner": { "name": "liubimba", "url": "https://github.com/tabline-dev" },
+  "metadata": {
+    "description": "Tabline: a local web board for many Claude Code sessions, with a plan that both Claude and you edit"
+  },
   "plugins": [
     {
-      "name": "tracker",
+      "name": "tabline",
       "source": "./plugin",
-      "description": "Keeps a Tabline card with the plan, progress and notes of each Claude Code session"
+      "description": "Gives each Claude Code session a card on the Tabline board: a plan that Claude and you both edit, progress and notes that outlive the session"
     }
   ]
 }

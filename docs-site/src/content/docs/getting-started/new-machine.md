@@ -19,14 +19,14 @@ description: The steps behind the one-line install, for a source checkout or whe
 
    ```sh
    npm install -g @tabline-dev/tabline
-   cd "$(npm root -g)/tabline"
+   cd "$(npm root -g)/@tabline-dev/tabline"
    ```
 
-2. Add the plugin marketplace and install the plugin, which brings the hooks and the `tracker` skill:
+2. Add the plugin marketplace and install the `tabline` plugin, which brings the hooks and the `tracker` skill:
 
    ```sh
    claude plugin marketplace add "$PWD"
-   claude plugin install tracker@tracker
+   claude plugin install tabline@tabline
    ```
 
 3. Install the status line, so the board sees your Claude usage:
@@ -47,9 +47,11 @@ Then see [Your first board](/getting-started/first-board/).
 
 ## Upgrading
 
-If you installed the npm package, run `tabline update`: it installs the latest release with `npm install -g @tabline-dev/tabline@<version>` and updates the plugin with `claude plugin marketplace update tracker` and `claude plugin update tracker@tracker`. Then restart `tabline board` and the running sessions. The board checks npm once a day. When a newer release is out, it opens a window once with the version, what the release adds and what it fixes, and a button that copies `tabline update`; later, **Update to &lt;version&gt;** in the status bar opens that window again. After the update, the first time you open the board it shows what is new in the installed release. Each browser remembers which windows it has shown.
+If you installed the npm package, run `tabline update`: it installs the latest release with `npm install -g @tabline-dev/tabline@<version>` and updates the plugin with `claude plugin marketplace update tabline` and `claude plugin update tabline@tabline`. Then restart `tabline board` and the running sessions. The board checks npm once a day. When a newer release is out, it opens a window once with the version, what the release adds and what it fixes, and a button that copies `tabline update`; later, **Update to &lt;version&gt;** in the status bar opens that window again. After the update, the first time you open the board it shows what is new in the installed release. Each browser remembers which windows it has shown.
 
-From a git checkout, stop `tabline board` first, then `git pull`, run `npm install && npm run build` again and start `tabline board`. Run `claude plugin update tracker@tracker` so sessions get the current hooks and skill, and restart running sessions to load it.
+Tabline 0.1.1 and earlier installed the plugin as `tracker@tracker`. After updating from such a release, start `tabline board` or run `tabline setup`: it removes the old plugin and installs `tabline@tabline`. `tabline update` from an older release reports that the plugin was not updated, which is expected.
+
+From a git checkout, stop `tabline board` first, then `git pull`, run `npm install && npm run build` again and start `tabline board`. Run `claude plugin update tabline@tabline` so sessions get the current hooks and skill, and restart running sessions to load it.
 
 The first `tabline` command or hook after the pull upgrades the database, and an older `tabline` cannot read it again: a board still running from before the pull answers "The database is newer than this Tabline; restart tabline board or run tabline update" until you restart it.
 

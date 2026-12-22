@@ -9,7 +9,13 @@ import {
   statusLineSettingsPath,
   writeTrackerStatusLine,
 } from '../statusline/install-statusline.ts';
-import { installPlugin, isPluginInstalled, pluginCommandsByHand } from './claude-plugin.ts';
+import {
+  installPlugin,
+  isOldPluginInstalled,
+  isPluginInstalled,
+  oldPluginReplacementByHand,
+  pluginCommandsByHand,
+} from './claude-plugin.ts';
 import { isOnPath } from './programs.ts';
 import {
   type Command,
@@ -112,11 +118,14 @@ function tmuxTask(commands: readonly Command[], env: NodeJS.ProcessEnv): SetupTa
 }
 
 function pluginTask(env: NodeJS.ProcessEnv): SetupTask {
+  const replacesOldPlugin = isOldPluginInstalled(env);
   return {
     name: 'plugin',
-    plan: 'add its Claude Code plugin, so sessions keep their cards current',
+    plan: replacesOldPlugin
+      ? 'replace its Claude Code plugin tracker with tabline, the same plugin under its new name'
+      : 'add its Claude Code plugin, so sessions keep their cards current',
     done: 'Claude Code plugin installed',
-    byHand: pluginCommandsByHand,
+    byHand: replacesOldPlugin ? oldPluginReplacementByHand : pluginCommandsByHand,
     run: () => {
       const failure = installPlugin(env);
       return failure === null ? null : `The plugin was not installed: ${failure}`;

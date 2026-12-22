@@ -1,7 +1,25 @@
 {
-  "name": "tracker",
-  "version": "0.7.17",
-  "description": "Keeps a Tabline card with the plan, progress and notes of each Claude Code session",
-  "author": { "name": "liubimba" },
-  "license": "FSL-1.1-MIT"
+  "name": "tabline",
+  "displayName": "Tabline",
+  "version": "0.8.0",
+  "description": "Gives each Claude Code session a card on the Tabline board: a plan that Claude and you both edit, progress and notes that outlive the session",
+  "author": {
+    "name": "liubimba",
+    "url": "https://github.com/tabline-dev"
+  },
+  "homepage": "https://tabline.tech",
+  "repository": "https://github.com/tabline-dev/tabline",
+  "license": "FSL-1.1-MIT",
+  "keywords": [
+    "claude-code",
+    "sessions",
+    "plan",
+    "task-board",
+    "kanban",
+    "tmux",
+    "multi-session",
+    "local",
+    "dashboard"
+  ],
+  "icon": ".claude-plugin/icon.png"
 }

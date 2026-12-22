@@ -99,8 +99,8 @@ describe('tabline update', () => {
     expect(run.code).toBe(0);
     expect(callsOf(target)).toEqual([
       'npm install -g @tabline-dev/tabline@0.2.0',
-      'claude plugin marketplace update tracker',
-      'claude plugin update tracker@tracker',
+      'claude plugin marketplace update tabline',
+      'claude plugin update tabline@tabline',
     ]);
     expect(run.out.join('\n')).toMatch(/Updated Tabline 0\.1\.0 to 0\.2\.0/);
     expect(run.out.join('\n')).toMatch(/restart tabline board/i);
@@ -138,7 +138,7 @@ describe('tabline update', () => {
     expect(run.code).toBe(1);
     expect(run.out.join('\n')).toMatch(/Updated Tabline 0\.1\.0 to 0\.2\.0/);
     expect(run.err).toEqual([
-      'tabline: The plugin was not updated (claude broke); run: claude plugin marketplace update tracker && claude plugin update tracker@tracker',
+      'tabline: The plugin was not updated (claude broke); run: claude plugin marketplace update tabline && claude plugin update tabline@tabline',
     ]);
   });
 

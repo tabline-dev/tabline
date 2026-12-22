@@ -13,6 +13,7 @@ interface NewMachine {
   readonly answer?: string;
   readonly settings?: object;
   readonly installsTmux?: boolean;
+  readonly installedPlugins?: readonly string[];
 }
 
 function newMachine(options: NewMachine) {
@@ -26,12 +27,16 @@ function newMachine(options: NewMachine) {
   const settings = join(claudeFolder, 'settings.json');
   if (options.settings !== undefined) writeFileSync(settings, JSON.stringify(options.settings));
   const plugins = join(claudeFolder, 'plugins', 'installed_plugins.json');
+  if (options.installedPlugins !== undefined) {
+    const installed = Object.fromEntries(options.installedPlugins.map((id) => [id, [{}]]));
+    writeFileSync(plugins, JSON.stringify({ plugins: installed }));
+  }
   const makeTmux = `case "$*" in *tmux*) printf "#!/bin/sh\\n" > "${bin}/tmux"; /bin/chmod 755 "${bin}/tmux";; esac`;
   const scripts: Readonly<Record<string, string>> = {
     sudo: 'exec "$@"',
     'apt-get': options.installsTmux === false ? 'exit 100' : makeTmux,
     brew: makeTmux,
-    claude: `case "$*" in "plugin install "*) echo '{"plugins":{"tracker@tracker":[{}]}}' > "${plugins}";; esac`,
+    claude: `case "$*" in "plugin install "*) echo '{"plugins":{"tabline@tabline":[{}]}}' > "${plugins}";; esac`,
   };
   for (const program of options.programs) {
     const path = join(bin, program);
@@ -95,7 +100,7 @@ describe('the first start', () => {
       'apt-get update',
       'apt-get install -y tmux',
       expect.stringMatching(/^claude plugin marketplace add \//),
-      'claude plugin install tracker@tracker',
+      'claude plugin install tabline@tabline',
     ]);
     expect(statusLineIn(machine.settings)).toMatchObject({ type: 'command' });
   });
@@ -122,7 +127,7 @@ describe('the first start', () => {
     const machine = newMachine({ programs: ['sudo', 'apt-get', 'claude'], interactive: false });
     const { out } = await machine.setUp();
     expect(out).toContain('sudo apt-get install -y tmux');
-    expect(out).toContain('claude plugin install tracker@tracker');
+    expect(out).toContain('claude plugin install tabline@tabline');
     expect(machine.questions).toEqual([]);
     expect(machine.calls()).toEqual([]);
   });
@@ -162,6 +167,34 @@ describe('the first start', () => {
     const { out, err } = await machine.setUp();
     expect(err).toContain('tmux was not installed');
     expect(out).toContain('plugin installed');
+  });
+
+  it('replaces the plugin installed under its old name tracker with the one named tabline', async () => {
+    const machine = newMachine({
+      programs: ['tmux', 'claude'],
+      installedPlugins: ['tracker@tracker'],
+    });
+    const { out, err } = await machine.setUp();
+    expect(out).toContain('replace its Claude Code plugin tracker with tabline');
+    expect(err).toBe('');
+    expect(machine.calls()).toEqual([
+      'claude plugin uninstall tracker@tracker',
+      'claude plugin marketplace remove tracker',
+      expect.stringMatching(/^claude plugin marketplace add \//),
+      'claude plugin install tabline@tabline',
+    ]);
+  });
+
+  it('prints the commands that replace the old plugin when nobody can answer', async () => {
+    const machine = newMachine({
+      programs: ['tmux', 'claude'],
+      installedPlugins: ['tracker@tracker'],
+      interactive: false,
+    });
+    expect((await machine.setUp()).out).toContain(
+      'claude plugin uninstall tracker@tracker && claude plugin marketplace remove tracker && claude plugin marketplace add',
+    );
+    expect(machine.calls()).toEqual([]);
   });
 
   it('points at the Claude Code guide and leaves its settings alone while it is missing', async () => {
