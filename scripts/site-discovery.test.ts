@@ -28,7 +28,7 @@ function visibleQuestions(): string[] {
 }
 
 const problemTablineSolves =
-  "Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do. Tabline keeps the plan apart from the session, on a board, and both of you run it: you add, reorder and send steps from the board, while the session writes its own steps and checks off each one it finishes. So you always see how far every session has got and what is left.";
+  "Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do. Tabline keeps the plan on a board, apart from the session. You and the session both edit it, and you see each session's progress and what is left.";
 
 function indexNowKeys(folder: string): string[] {
   return readdirSync(join(repo, folder)).filter((name) => /^[0-9a-f]{32}\.txt$/.test(name));
