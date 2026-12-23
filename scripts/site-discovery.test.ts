@@ -28,7 +28,7 @@ function visibleQuestions(): string[] {
 }
 
 const problemTablineSolves =
-  "With several Claude Code sessions open, you lose track of which one is waiting for you, and each session's plan is gone once the session ends or its context is compacted.";
+  "Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do.";
 
 function indexNowKeys(folder: string): string[] {
   return readdirSync(join(repo, folder)).filter((name) => /^[0-9a-f]{32}\.txt$/.test(name));

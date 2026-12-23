@@ -2,7 +2,7 @@
 
 > Tabline is a source-available board for running dozens of Claude Code sessions at once, across projects. Every task keeps its own plan (steps, lists, notes and files) on a card, apart from the sessions that work on it. Sessions run in tmux; the board runs locally on 127.0.0.1 and opens in the browser.
 
-The problem it solves: With several Claude Code sessions open, you lose track of which one is waiting for you, and each session's plan is gone once the session ends or its context is compacted.
+The problem it solves: Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do.
 
 The plan works both ways: Claude writes it and checks off steps, the user edits it on the board, and the user's steps reach the session when sent or automatically with Auto-send.
 
