@@ -260,8 +260,9 @@ export function recordQuestion(
   return toSession(column.requireRow(row, () => new SessionNotFound(sessionId)));
 }
 
-export function recordIdlePrompt(db: DatabaseSync, sessionId: string): void {
+export function markReplySeen(db: DatabaseSync, sessionId: string): Session {
   db.prepare("UPDATE session SET state = 'idle' WHERE id = ? AND state = 'done'").run(sessionId);
+  return getSession(db, sessionId);
 }
 
 const minuteOf = (time: string) => `substr(${time}, 1, 16)`;

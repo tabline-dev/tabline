@@ -218,6 +218,7 @@ function sessionRoutes(sessionId: string): [string, string, unknown?][] {
     ['POST', `${session}/keep`],
     ['GET', `${session}/process`],
     ['PUT', `${session}/icon`, { icon: null }],
+    ['POST', `${session}/seen`],
     ['PUT', `${session}/claude-args`, { claudeArgs: [] }],
     ['POST', `${session}/end`],
     ['POST', `${session}/continue`],

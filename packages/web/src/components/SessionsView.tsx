@@ -12,6 +12,7 @@ import { iconOfSessions } from '../workbench/session-icon.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import type { ShownTabs } from '../workbench/tabs.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
+import { useSeenReply } from '../workbench/use-seen-reply.ts';
 import { useSharedList } from '../workbench/use-shared-list.ts';
 import { CardEditor } from './CardEditor.tsx';
 import { type EditorTab, EditorTabs, editorTabId } from './EditorTabs.tsx';
@@ -166,6 +167,9 @@ export function SessionsView({
   const [containerWidth, setContainerWidth] = useState<number | null>(null);
   const explorerWidth = fitExplorerWidth(draggedWidth ?? storedWidth, containerWidth);
   const { active } = tabs;
+  const shownSession =
+    hidden || active === null ? null : (editorTabOf(active).summary?.latestSession ?? null);
+  useSeenReply(shownSession?.id ?? null, shownSession?.state ?? null);
   useEffect(() => {
     if (tabFocusRequest === 0) return;
     focusActiveTabOrEditor(tabStrip.current, emptyEditor.current);

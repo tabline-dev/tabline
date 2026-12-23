@@ -1,18 +1,33 @@
 import { act, render, screen } from '@testing-library/react';
+import type { CardSummary } from '@tracker/core/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { summaryOf } from './card-summaries.ts';
 
-vi.mock('../src/api/client.ts', () => ({ createCardForSession: vi.fn() }));
+const { markReplySeen } = vi.hoisted(() => ({
+  markReplySeen: vi.fn<(sessionId: string) => Promise<unknown>>(),
+}));
+
+vi.mock('../src/api/client.ts', () => ({ createCardForSession: vi.fn(), markReplySeen }));
 vi.mock('../src/components/CardEditor.tsx', () => ({ CardEditor: () => null }));
 
 const { SessionsView } = await import('../src/components/SessionsView.tsx');
 
 let containerWidth = 1400;
 
-function viewOf() {
+interface ViewOptions {
+  readonly hidden?: boolean;
+  readonly openCard?: CardSummary;
+}
+
+function viewOf({ hidden = false, openCard }: ViewOptions = {}) {
   return (
     <SessionsView
-      hidden={false}
-      tabs={{ open: [], active: null }}
+      hidden={hidden}
+      tabs={
+        openCard === undefined
+          ? { open: [], active: null }
+          : { open: [openCard.card.id], active: openCard.card.id }
+      }
       sessions={[]}
       projects={[]}
       userHome={null}
@@ -23,7 +38,7 @@ function viewOf() {
         title: null,
         projectName: null,
         group: null,
-        summary: null,
+        summary: openCard?.card.id === cardId ? openCard : null,
       })}
       editorTakesFocus={false}
       tabFocusRequest={0}
@@ -81,5 +96,24 @@ describe('SessionsView Explorer width', () => {
       window.dispatchEvent(new Event('resize'));
     });
     expect(panelWidth()).toBe('240px');
+  });
+});
+
+describe('SessionsView and a finished reply', () => {
+  const finished = summaryOf(3, { title: 'Landing', sessionState: 'done', sessionId: 's3' });
+
+  beforeEach(() => {
+    markReplySeen.mockReset();
+    markReplySeen.mockResolvedValue({});
+  });
+
+  it('marks the reply seen when the open tab shows a session that just finished', () => {
+    render(viewOf({ openCard: finished }));
+    expect(markReplySeen.mock.calls).toEqual([['s3']]);
+  });
+
+  it('keeps the reply unseen while the sessions view is hidden behind another view', () => {
+    render(viewOf({ hidden: true, openCard: finished }));
+    expect(markReplySeen).not.toHaveBeenCalled();
   });
 });

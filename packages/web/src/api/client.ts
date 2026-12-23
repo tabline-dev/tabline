@@ -986,6 +986,10 @@ export function setSessionIcon(sessionId: string, icon: string | null): Promise<
   return request('PUT', `${sessionPath(sessionId)}/icon`, { icon }) as Promise<Session>;
 }
 
+export function markReplySeen(sessionId: string): Promise<Session> {
+  return request('POST', `${sessionPath(sessionId)}/seen`, {}) as Promise<Session>;
+}
+
 export async function uploadSessionIcon(photo: Blob): Promise<string> {
   const token = currentToken();
   const response = await fetch('/api/session-icons', {

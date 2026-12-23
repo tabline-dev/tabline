@@ -1,6 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { createCard, ensureProject, getSession, recordSession, recordStop } from '@tracker/core';
+import {
+  createCard,
+  ensureProject,
+  getSession,
+  recordSession,
+  recordStop,
+  setSessionState,
+} from '@tracker/core';
 import { describe, expect, it } from 'vitest';
 import { liveTargets, tmuxAvailable } from '../src/tmux.ts';
 import { startTestServer, type TestServerOptions } from './harness.ts';
@@ -324,6 +331,32 @@ describe.skipIf(!tmuxAvailable())('POST /api/sessions/:id/move with tmux', () =>
     expect((response.body as { error: string }).error).toContain('did not exit');
     expect(processes.terminated).toEqual([claudePid]);
     expect(liveTargets(setup.tmux)?.targets.size ?? 0).toBe(0);
+  });
+});
+
+describe('POST /api/sessions/:id/seen', () => {
+  it('marks the reply of a done session seen, so its tab drops the ready check', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    recordStop(setup.server.seed, sessionId, 'All tests pass');
+    const response = await setup.server.api('POST', `/api/sessions/${sessionId}/seen`, {});
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ state: 'idle', lastMessage: 'All tests pass' });
+    expect(getSession(setup.server.seed, sessionId).state).toBe('idle');
+  });
+
+  it('leaves a working session working', async () => {
+    const setup = await withProjectCard();
+    sessionOf(setup, sessionId, setup.cardId);
+    setSessionState(setup.server.seed, sessionId, 'working');
+    const response = await setup.server.api('POST', `/api/sessions/${sessionId}/seen`, {});
+    expect(response.body).toMatchObject({ state: 'working' });
+  });
+
+  it('answers 404 for a session the tracker does not know', async () => {
+    const server = await startTestServer();
+    const response = await server.api('POST', `/api/sessions/${sessionId}/seen`, {});
+    expect(response.status).toBe(404);
   });
 });
 

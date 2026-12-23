@@ -28,7 +28,6 @@ import {
   receiveStepQuestions,
   recordCardContext,
   recordHandoff,
-  recordIdlePrompt,
   recordLaunchedProfile,
   recordQuestion,
   recordReplyBeforeStop,
@@ -113,8 +112,6 @@ const askingNotificationTypes: ReadonlySet<string> = new Set([
   'worker_permission_prompt',
   'elicitation_url_dialog',
 ]);
-
-const idleNotificationType = 'idle_prompt';
 
 const variablesOfTheRunningSession: ReadonlySet<string> = new Set([
   'CLAUDE_PID',
@@ -361,8 +358,6 @@ function recordNotification(input: HookInput, db: DatabaseSync, io: Io): void {
   if (notificationType === null) return;
   if (askingNotificationTypes.has(notificationType)) {
     recordQuestion(db, sight(input, db, io).id, input.message);
-  } else if (notificationType === idleNotificationType) {
-    recordIdlePrompt(db, sight(input, db, io).id);
   }
 }
 

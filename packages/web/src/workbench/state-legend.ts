@@ -27,12 +27,13 @@ export const stateLegendEntries: readonly StateLegendEntry[] = [
   {
     name: 'Ready',
     group: 'ready',
-    meaning: 'The turn is done and Claude asked nothing. No notification is sent.',
+    meaning:
+      'The turn is done, Claude asked nothing, and you have not opened the session since. No notification is sent.',
   },
   {
     name: 'Idle',
     group: 'idle',
-    meaning: 'Claude Code reported the session idle after a finished turn.',
+    meaning: 'You opened the session after its turn ended, so the reply is seen.',
   },
   {
     name: 'Ended',

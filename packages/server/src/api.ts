@@ -24,6 +24,7 @@ import {
   listLiveSessions,
   listProjects,
   markDoneStepsSeen,
+  markReplySeen,
   movePlanItem,
   moveStepToList,
   noteOfRequest,
@@ -665,6 +666,14 @@ export const apiRoutes: readonly Route[] = [
     access: ofSession,
     handle: ({ db, params, body }) =>
       ok(setSessionIcon(db, sessionIdParam(params, 0, 'session'), iconOf(body))),
+  },
+  {
+    method: 'POST',
+    pattern: /^\/api\/sessions\/([^/]+)\/seen$/,
+    changesData: true,
+    automatic: true,
+    access: ofSession,
+    handle: ({ db, params }) => ok(markReplySeen(db, sessionIdParam(params, 0, 'session'))),
   },
   {
     method: 'PUT',

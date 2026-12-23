@@ -64,14 +64,14 @@ describe('session state hooks', () => {
     expect(sessionIn(sandbox, 's1')).toMatchObject({ state: 'paused', pauseReason: 'manual' });
   });
 
-  it('turns a session idle when Claude Code reports it idle after a done turn', () => {
+  it('keeps a done session done when Claude Code reports it idle, so the reply stays unseen', () => {
     const sandbox = createSandbox();
     sendHook(sandbox, 'stop', 'stop', 's1', {
       overrides: { last_assistant_message: 'All tests pass', stop_hook_active: false },
     });
     sendHook(sandbox, 'notification', 'notification-idle-prompt', 's1');
     expect(sessionIn(sandbox, 's1')).toMatchObject({
-      state: 'idle',
+      state: 'done',
       lastMessage: 'All tests pass',
     });
   });

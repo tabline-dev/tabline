@@ -10,9 +10,9 @@ import {
   endSessionsMissingFrom,
   getSession,
   listLiveSessions,
+  markReplySeen,
   pauseSession,
   pidSightedLaterByAnotherSession,
-  recordIdlePrompt,
   recordLaunch,
   recordQuestion,
   recordSession,
@@ -259,29 +259,31 @@ describe('a question to the user', () => {
   });
 });
 
-describe('idle prompt', () => {
-  it('turns a session whose turn is done idle', () => {
+describe('reply seen', () => {
+  it('turns a session whose turn is done idle and keeps its last message', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     recordStop(db, 's1', 'All tests pass');
-    recordIdlePrompt(db, 's1');
-    expect(getSession(db, 's1')).toMatchObject({ state: 'idle', lastMessage: 'All tests pass' });
+    expect(markReplySeen(db, 's1')).toMatchObject({ state: 'idle', lastMessage: 'All tests pass' });
   });
 
   it('keeps a session that asks the user asking', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     setSessionState(db, 's1', 'asking');
-    recordIdlePrompt(db, 's1');
-    expect(getSession(db, 's1').state).toBe('asking');
+    expect(markReplySeen(db, 's1').state).toBe('asking');
   });
 
   it('keeps a working session working', () => {
     const { db, sighting } = setup();
     recordSession(db, sighting());
     setSessionState(db, 's1', 'working');
-    recordIdlePrompt(db, 's1');
-    expect(getSession(db, 's1').state).toBe('working');
+    expect(markReplySeen(db, 's1').state).toBe('working');
+  });
+
+  it('refuses a session the tracker does not know', () => {
+    const { db } = setup();
+    expect(() => markReplySeen(db, 'missing')).toThrow(SessionNotFound);
   });
 });
 
