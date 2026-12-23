@@ -28,7 +28,7 @@ function visibleQuestions(): string[] {
 }
 
 const problemTablineSolves =
-  "Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do.";
+  "Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do. Tabline keeps the plan apart from the session, on a board, and both of you run it: you add, reorder and send steps from the board, while the session writes its own steps and checks off each one it finishes. So you always see how far every session has got and what is left.";
 
 function indexNowKeys(folder: string): string[] {
   return readdirSync(join(repo, folder)).filter((name) => /^[0-9a-f]{32}\.txt$/.test(name));
@@ -73,7 +73,7 @@ describe('what search engines and language models find about Tabline', () => {
     expect(asked.map((name) => name.slice(8, -1))).toEqual(visibleQuestions());
   });
 
-  it('states the problem Tabline solves in the same words on the landing, the README, the docs home and llms.txt', () => {
+  it('states the problem Tabline solves and how, in the same words on the landing, the README, the docs home and llms.txt', () => {
     const places = [
       'site/index.html',
       'README.md',
