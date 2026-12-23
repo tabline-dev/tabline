@@ -2,6 +2,8 @@
 
 **A local web board and kanban for many Claude Code sessions, with a plan for every task that you and Claude both edit.**
 
+**The problem.** With several Claude Code sessions open, you lose track of which one is waiting for you, and each session's plan is gone once the session ends or its context is compacted. Tabline keeps every task's plan on a board outside the sessions and shows on one page which session needs you.
+
 ![The Tabline board: a new step is written in the plan, sent to the session, and checked off when the session finishes it](https://tabline.tech/assets/video/flow.gif)
 
 Each task gets a card with its own plan and notes, kept apart from the sessions in a local SQLite database. You start, watch and answer Claude Code sessions from the board in your browser; they run in tmux on your machine, with no account and no cloud. Sessions work through the plan and check off the steps, and you reorder and add steps from one page. When a session ends, the plan stays, and the next session picks it up.

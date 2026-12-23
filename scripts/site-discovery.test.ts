@@ -27,6 +27,9 @@ function visibleQuestions(): string[] {
   );
 }
 
+const problemTablineSolves =
+  "With several Claude Code sessions open, you lose track of which one is waiting for you, and each session's plan is gone once the session ends or its context is compacted.";
+
 function indexNowKeys(folder: string): string[] {
   return readdirSync(join(repo, folder)).filter((name) => /^[0-9a-f]{32}\.txt$/.test(name));
 }
@@ -68,5 +71,18 @@ describe('what search engines and language models find about Tabline', () => {
     const data = landingStructuredData();
     const asked = JSON.stringify(data).match(/"name":"[^"]*\?"/g) ?? [];
     expect(asked.map((name) => name.slice(8, -1))).toEqual(visibleQuestions());
+  });
+
+  it('states the problem Tabline solves in the same words on the landing, the README, the docs home and llms.txt', () => {
+    const places = [
+      'site/index.html',
+      'README.md',
+      'docs-site/src/content/docs/index.mdx',
+      'site/llms.txt',
+    ];
+    const silent = places.filter(
+      (place) => !readFileSync(join(repo, place), 'utf8').includes(problemTablineSolves),
+    );
+    expect(silent).toEqual([]);
   });
 });
