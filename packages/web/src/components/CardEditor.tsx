@@ -54,6 +54,7 @@ import type { StepOrder } from '../workbench/step-order.ts';
 import { useStoredSetting } from '../workbench/stored-setting.ts';
 import { usePhoneScreen } from '../workbench/use-screen.ts';
 import { useSeenDoneSteps } from '../workbench/use-seen-done-steps.ts';
+import { useCardFileLinks } from './CardFileLinks.tsx';
 import { CardHistory } from './CardHistory.tsx';
 import { CardPanes, type CardPanesHandle } from './CardPanes.tsx';
 import { ComposeField } from './ComposeField.tsx';
@@ -358,6 +359,12 @@ export function CardEditor({
     loaded !== null &&
     terminalActionOf(loaded.sessions).kind === 'open';
   const ready = loaded !== undefined && loaded !== null;
+  const askedQuestionId = loaded?.question?.id ?? null;
+  const questionFiles = useCardFileLinks(
+    cardId,
+    `question-${String(askedQuestionId)}`,
+    askedQuestionId !== null,
+  );
   useEffect(() => {
     if (missing) onMissing();
   }, [missing, onMissing]);
@@ -519,6 +526,7 @@ export function CardEditor({
       <SessionQuestionForm
         key={question.id}
         question={question}
+        files={questionFiles.links}
         about={
           askedStep === undefined
             ? null
@@ -905,6 +913,7 @@ export function CardEditor({
           )}
         />
         {questionForm}
+        {questionFiles.preview}
       </div>
     </AuthorsContext>
   );

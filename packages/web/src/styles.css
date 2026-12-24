@@ -3371,7 +3371,8 @@ button.status-item:hover {
   text-decoration-thickness: 2px;
 }
 
-.shared-file-link {
+.shared-file-link,
+.file-link {
   display: inline;
   padding: 0;
   border: 0;
@@ -3385,7 +3386,8 @@ button.status-item:hover {
   cursor: pointer;
 }
 
-.shared-file-link:hover {
+.shared-file-link:hover,
+.file-link:hover {
   text-decoration-thickness: 2px;
 }
 
@@ -3851,6 +3853,36 @@ button.status-item:hover {
   overflow-y: auto;
 }
 
+.markdown-answer {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.markdown-answer :is(p, ul, ol, pre, blockquote, table) {
+  margin: 0 0 8px;
+}
+
+.markdown-answer :is(p, ul, ol, pre, blockquote, table):last-child {
+  margin-bottom: 0;
+}
+
+.markdown-answer :is(ul, ol) {
+  padding-inline-start: 20px;
+}
+
+.markdown-answer ul {
+  list-style: disc;
+}
+
+.markdown-answer ol {
+  list-style: decimal;
+}
+
+.markdown-answer :is(h1, h2, h3, h4) {
+  margin: 8px 0 4px;
+  font-size: 1em;
+}
+
 .past-question .step-question {
   margin: 0;
   padding: 8px 10px 8px 24px;
@@ -4017,10 +4049,6 @@ button.status-item:hover {
 
 .session-question-answer {
   min-width: 96px;
-}
-
-.session-question-item {
-  max-width: 760px;
 }
 
 @media (pointer: coarse) {
@@ -5422,7 +5450,8 @@ button.session-file-row:focus-visible {
   font-size: 0.8125rem;
 }
 
-.file-preview-document pre {
+.file-preview-document pre,
+.markdown-answer pre {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -5431,25 +5460,29 @@ button.session-file-row:focus-visible {
   overflow-wrap: normal;
 }
 
-.file-preview-document code {
+.file-preview-document code,
+.markdown-answer code {
   font-family: var(--mono);
   font-size: 0.8125rem;
 }
 
-.file-preview-document :not(pre) > code {
+.file-preview-document :not(pre) > code,
+.markdown-answer :not(pre) > code {
   padding: 1px 4px;
   border-radius: 4px;
   background: var(--bg);
 }
 
-.file-preview-document blockquote {
+.file-preview-document blockquote,
+.markdown-answer blockquote {
   margin-inline: 0;
   padding-inline-start: 14px;
   border-inline-start: 3px solid var(--line);
   color: var(--muted);
 }
 
-.file-preview-document a[href] {
+.file-preview-document a[href],
+.markdown-answer a[href] {
   color: var(--accent);
 }
 
@@ -5459,18 +5492,22 @@ button.session-file-row:focus-visible {
   overflow-wrap: anywhere;
 }
 
-.file-preview-document img {
+.file-preview-document img,
+.markdown-answer img {
   max-width: 100%;
   height: auto;
 }
 
-.file-preview-document table {
+.file-preview-document table,
+.markdown-answer table {
   border-collapse: collapse;
   margin: 12px 0;
 }
 
 .file-preview-document td,
-.file-preview-document th {
+.file-preview-document th,
+.markdown-answer td,
+.markdown-answer th {
   padding: 4px 8px;
   border: 1px solid var(--line);
   vertical-align: top;

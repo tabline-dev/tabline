@@ -40,3 +40,37 @@ export function fileFinderOf(files: readonly LinkedFile[]): FindFile {
     );
   };
 }
+
+export interface FileMention {
+  readonly offset: number;
+  readonly text: string;
+}
+
+export const pathPattern = /[^\s"'`«»“”()[\]{}<>|│,;=]+/gu;
+const positionAndPunctuation = /(?::\d+(?:[:-]\d+)?)?[.:!?…]*$/u;
+
+export function mentionIn(text: string): FileMention {
+  const offset = text.startsWith('@') ? 1 : 0;
+  return { offset, text: text.slice(offset).replace(positionAndPunctuation, '') };
+}
+
+export interface FileTextSegment {
+  readonly text: string;
+  readonly file: LinkedFile | null;
+}
+
+export function fileTextSegments(text: string, find: FindFile): FileTextSegment[] {
+  const segments: FileTextSegment[] = [];
+  let offset = 0;
+  for (const match of text.matchAll(pathPattern)) {
+    const mention = mentionIn(match[0]);
+    const file = find(mention.text);
+    if (file === null) continue;
+    const start = match.index + mention.offset;
+    if (start > offset) segments.push({ text: text.slice(offset, start), file: null });
+    segments.push({ text: mention.text, file });
+    offset = start + mention.text.length;
+  }
+  if (offset < text.length) segments.push({ text: text.slice(offset), file: null });
+  return segments;
+}

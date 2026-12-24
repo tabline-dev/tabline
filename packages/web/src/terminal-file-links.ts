@@ -5,7 +5,14 @@ import {
   type PlacedText,
   placedTextOf,
 } from './terminal-references.ts';
-import type { FileLinks, FindFile, LinkedFile } from './workbench/file-links.ts';
+import {
+  type FileLinks,
+  type FileMention,
+  type FindFile,
+  type LinkedFile,
+  mentionIn,
+  pathPattern,
+} from './workbench/file-links.ts';
 
 export interface FileMark extends CellSpan {
   readonly file: LinkedFile;
@@ -17,22 +24,9 @@ interface Piece {
   readonly text: string;
 }
 
-interface Mention {
-  readonly offset: number;
-  readonly text: string;
-}
-
 type TextAt = (row: number) => PlacedText | null;
 
 const longestWrap = 4;
-const pathPattern = /[^\s"'`«»“”()[\]{}<>|│,;=]+/gu;
-const positionAndPunctuation = /(?::\d+(?:[:-]\d+)?)?[.:!?…]*$/u;
-
-function mentionIn(text: string): Mention {
-  const offset = text.startsWith('@') ? 1 : 0;
-  return { offset, text: text.slice(offset).replace(positionAndPunctuation, '') };
-}
-
 function piecesOf(text: string, row: number): Piece[] {
   return Array.from(text.matchAll(pathPattern), (match) => ({
     row,
@@ -56,7 +50,7 @@ function cachedTextAt(lineAt: (row: number) => CellLine | undefined): TextAt {
 function marksOver(
   textAt: TextAt,
   pieces: readonly Piece[],
-  mention: Mention,
+  mention: FileMention,
   file: LinkedFile,
 ): FileMark[] {
   const marks: FileMark[] = [];

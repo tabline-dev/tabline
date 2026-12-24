@@ -4,7 +4,8 @@ import {
   type QuestionAnswers,
   type SessionQuestion,
 } from '@tracker/core/types';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import { type FileLinks, fileTextSegments } from '../workbench/file-links.ts';
 import { linkedText } from './ReferenceText.tsx';
 
 interface Choice {
@@ -27,14 +28,49 @@ function toggled(labels: readonly string[], label: string, on: boolean): string[
   return on ? [...labels, label] : labels.filter((kept) => kept !== label);
 }
 
+function QuestionText({
+  text,
+  files,
+}: {
+  readonly text: string;
+  readonly files: FileLinks | undefined;
+}): ReactNode {
+  const plain = (part: string) => linkedText(part, undefined) ?? part;
+  if (files === undefined) return plain(text);
+  const segments = fileTextSegments(text, files.find);
+  let offset = 0;
+  return segments.map(({ text: part, file }) => {
+    const key = offset;
+    offset += part.length;
+    if (file === null) return <span key={key}>{plain(part)}</span>;
+    return (
+      <button
+        key={key}
+        type="button"
+        className="file-link"
+        aria-label={`Open ${part}`}
+        title={file.path}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          files.open(file);
+        }}
+      >
+        {part}
+      </button>
+    );
+  });
+}
+
 interface QuestionFieldProps {
   readonly name: string;
   readonly question: AskedQuestion;
   readonly choice: Choice;
+  readonly files: FileLinks | undefined;
   readonly onChoose: (choice: Choice) => void;
 }
 
-function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps) {
+function QuestionField({ name, question, choice, files, onChoose }: QuestionFieldProps) {
   const type = question.multiSelect ? 'checkbox' : 'radio';
   const chooseLabel = (label: string, on: boolean) => {
     onChoose(
@@ -55,7 +91,7 @@ function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps)
           <span className="session-question-header">{question.header}</span>
         )}
         <span className="session-question-text">
-          {linkedText(question.question, undefined) ?? question.question}
+          <QuestionText text={question.question} files={files} />
         </span>
       </legend>
       {question.options.map((option) => (
@@ -71,7 +107,7 @@ function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps)
           <span className="session-question-label">{option.label}</span>
           {option.description !== '' && (
             <span className="session-question-description">
-              {linkedText(option.description, undefined) ?? option.description}
+              <QuestionText text={option.description} files={files} />
             </span>
           )}
         </label>
@@ -110,6 +146,7 @@ function QuestionField({ name, question, choice, onChoose }: QuestionFieldProps)
 export interface SessionQuestionFormProps {
   readonly question: SessionQuestion;
   readonly about?: string | null;
+  readonly files?: FileLinks;
   readonly onAnswer: (answers: QuestionAnswers) => Promise<void>;
   readonly onRelease: () => void;
 }
@@ -117,6 +154,7 @@ export interface SessionQuestionFormProps {
 export function SessionQuestionForm({
   question,
   about = null,
+  files,
   onAnswer,
   onRelease,
 }: SessionQuestionFormProps) {
@@ -157,6 +195,7 @@ export function SessionQuestionForm({
             name={`session-question-${String(question.id)}-${String(index)}`}
             question={asked}
             choice={choices[index] ?? noChoice}
+            files={files}
             onChoose={(choice) => {
               setChoices(choices.map((kept, at) => (at === index ? choice : kept)));
             }}

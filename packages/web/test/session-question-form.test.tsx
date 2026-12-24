@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import type { SessionQuestion } from '@tracker/core/types';
 import { describe, expect, it, vi } from 'vitest';
 import { SessionQuestionForm } from '../src/components/SessionQuestionForm.tsx';
+import { fileFinderOf, type LinkedFile } from '../src/workbench/file-links.ts';
 
 const cacheQuestion = 'Which database should the cache use?';
 const platformQuestion = 'Which platforms should it run on?';
@@ -117,6 +118,46 @@ describe('SessionQuestionForm', () => {
     renderForm();
     expect(answerButton().classList.contains('compose-button')).toBe(false);
     expect(answerButton().parentElement?.firstElementChild).toBe(answerButton());
+  });
+
+  it('opens a file the question or an option names, without choosing the option', async () => {
+    const user = userEvent.setup();
+    const plan: LinkedFile = {
+      id: 3,
+      name: 'plan-form.html',
+      dir: 'docs/design',
+      path: '/work/app/docs/design/plan-form.html',
+      size: 120,
+      exists: true,
+    };
+    const open = vi.fn<(file: LinkedFile) => void>();
+    const asking: SessionQuestion = {
+      ...question,
+      questions: [
+        {
+          question: 'Approve docs/design/plan-form.html?',
+          header: 'Design',
+          multiSelect: false,
+          options: [
+            { label: 'Approve', description: 'Ship plan-form.html as drawn' },
+            { label: 'Redo', description: '' },
+          ],
+        },
+      ],
+    };
+    render(
+      <SessionQuestionForm
+        question={asking}
+        files={{ find: fileFinderOf([plan]), open }}
+        onAnswer={() => Promise.resolve()}
+        onRelease={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Open docs/design/plan-form.html' }));
+    await user.click(screen.getByRole('button', { name: 'Open plan-form.html' }));
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenCalledWith(plan);
+    expect(screen.getByRole('radio', { name: /^Approve/ })).toHaveProperty('checked', false);
   });
 
   it('hands the question to the terminal', async () => {

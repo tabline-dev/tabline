@@ -1,6 +1,7 @@
 import type { PastQuestion, QuestionAsker, QuestionExchange } from '@tracker/core/types';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 import { dateTime } from '../time.ts';
+import { markdownPreviewOf } from '../workbench/markdown-preview.ts';
 import { LineIcon } from './LineIcon.tsx';
 import { linkedText } from './ReferenceText.tsx';
 import { StepQuestion } from './StepQuestion.tsx';
@@ -116,6 +117,32 @@ function Message({ who, children }: { readonly who: string; readonly children: R
 
 const abandonedAnswer = 'No answer: the turn ended first';
 
+function MarkdownAnswer({ text }: { readonly text: string }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const [drawnText, setDrawnText] = useState<string | null>(null);
+  const drawn = drawnText === text;
+  useEffect(() => {
+    let current = true;
+    markdownPreviewOf(text).then(
+      (fragment) => {
+        if (!current || holder.current === null) return;
+        holder.current.replaceChildren(fragment);
+        setDrawnText(text);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  return (
+    <div className={`past-question-answer${drawn ? ' markdown-answer' : ''}`}>
+      <div ref={holder} hidden={!drawn} />
+      {!drawn && (linkedText(text, undefined) ?? text)}
+    </div>
+  );
+}
+
 function AnswerOf({
   exchange: { answer, abandoned },
   askedBy,
@@ -129,6 +156,8 @@ function AnswerOf({
         <div className="muted">
           {abandoned === true ? abandonedAnswer : missingAnswers[askedBy]}
         </div>
+      ) : askedBy === 'user' ? (
+        <MarkdownAnswer text={answer} />
       ) : (
         <div className="past-question-answer">{linkedText(answer, undefined) ?? answer}</div>
       )}

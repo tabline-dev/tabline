@@ -55,6 +55,40 @@ describe('PastQuestionList', () => {
     expect(rowOf('Which database?').textContent).toContain('Session asked');
   });
 
+  it("draws the session's Markdown answer to your question as formatted text", async () => {
+    const mine: PastQuestion = {
+      ...asked,
+      id: 3,
+      askedBy: 'user',
+      exchanges: [
+        {
+          question: 'What is left?',
+          answer: '**Two things** left:\n\n- the `retry` worker\n- [docs](https://example.com)',
+        },
+      ],
+    };
+    render(<PastQuestionList questions={[mine]} />);
+    await waitFor(() => {
+      expect(screen.getByText('Two things').tagName).toBe('STRONG');
+    });
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toContain(
+      'the retry worker',
+    );
+    expect(screen.getByText('retry').tagName).toBe('CODE');
+    expect(screen.getByRole('link', { name: 'docs' }).getAttribute('href')).toBe(
+      'https://example.com',
+    );
+  });
+
+  it('keeps the answer you gave to a question of the session as plain text', () => {
+    const theirs: PastQuestion = {
+      ...asked,
+      exchanges: [{ question: 'Which database?', answer: '**SQLite**' }],
+    };
+    render(<PastQuestionList questions={[theirs]} />);
+    expect(rowOf('Which database?').textContent).toContain('**SQLite**');
+  });
+
   it('says a question of yours still waits for the session to answer', () => {
     const mine: PastQuestion = {
       ...asked,
