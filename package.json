@@ -1,18 +1,18 @@
 {
   "name": "@tabline-dev/tabline",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "publishConfig": {
     "access": "public"
   },
   "releaseNotes": {
-    "added": [],
+    "added": [
+      "Files named in a session's question open from the question block, and answers to step questions show as Markdown",
+      "A session that ends its reply by asking you in prose goes back to its card",
+      "Joining the Pro or Team waitlist records your consent with your address"
+    ],
     "fixed": [
-      "The usage statistics question no longer covers the tour while it starts",
-      "Statistics held by another open board are dropped as soon as you stop sharing",
-      "A program that fails at launch shows what it printed",
-      "Sending a step in progress or a sub-step says on screen that it was sent",
-      "The board stops quickly when statistics cannot be sent",
-      "Steps of lists with several words in the name become links in the terminal"
+      "The ready check stays on a session tab until you open it",
+      "The Claude Code plugin is now called tabline; setup replaces an installed tracker plugin"
     ]
   },
   "description": "A Claude Code session manager: a local board for running several Claude Code sessions at once, with a plan for every task that you and Claude both edit",
