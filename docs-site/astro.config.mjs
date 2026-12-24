@@ -57,6 +57,10 @@ export default defineConfig({
           label: 'Remote access',
           items: ['remote/phone-and-relay', 'remote/deploying-a-relay'],
         },
+        {
+          label: 'Guides',
+          items: ['guides/plan-vs-spec-file', 'guides/task-board-for-agents-in-tmux'],
+        },
         { label: 'Self-hosting', items: ['self-hosting/cloud'] },
         { label: 'Reference', items: ['reference/tabline', 'reference/usage-statistics'] },
         'troubleshooting',

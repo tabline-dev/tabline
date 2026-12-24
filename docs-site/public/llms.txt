@@ -14,6 +14,8 @@ Product site: https://tabline.tech/. Source: https://github.com/tabline-dev/tabl
 
 - [The workbench](https://docs.tabline.tech/board/workbench/): Views, session tabs and states, panes, the card picker and notifications.
 - [Plans and lists](https://docs.tabline.tech/board/plans-and-lists/): Steps and lists of a card that both Claude Code and you edit, and how your changes reach the session.
+- [A plan you and Claude both edit, or a spec file in the repo](https://docs.tabline.tech/guides/plan-vs-spec-file/): When a spec or plan file in the repository is enough for Claude Code, and when a plan on a board that you and Claude both edit works better.
+- [A task board for Claude Code agents in tmux](https://docs.tabline.tech/guides/task-board-for-agents-in-tmux/): How to run several Claude Code agents in tmux and keep a task board over them.
 - [Notes and files](https://docs.tabline.tech/board/notes-and-files/): Notes, attachments, dictation and the Files pane.
 - [Spaces](https://docs.tabline.tech/board/spaces/): Group project folders into spaces such as Work or Home.
 - [Profile and plans](https://docs.tabline.tech/board/profile/): The Profile view, the Free, Pro and Team plans and the waitlist.
