@@ -15,7 +15,7 @@
       "Steps of lists with several words in the name become links in the terminal"
     ]
   },
-  "description": "A local board and workbench for running several Claude Code sessions at once",
+  "description": "A Claude Code session manager: a local board for running several Claude Code sessions at once, with a plan for every task that you and Claude both edit",
   "keywords": [
     "claude",
     "claude-code",
@@ -23,6 +23,11 @@
     "sessions",
     "tmux",
     "kanban",
+    "session-manager",
+    "claude-code-session-manager",
+    "task-board",
+    "dashboard",
+    "plan",
     "board",
     "cli"
   ],

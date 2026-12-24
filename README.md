@@ -1,6 +1,6 @@
 # Tabline
 
-**A local web board and kanban for many Claude Code sessions, with a plan for every task that you and Claude both edit.**
+**A Claude Code session manager: a local web board and kanban for many Claude Code sessions, with a plan for every task that you and Claude both edit.**
 
 **The problem.** Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do. Tabline keeps the plan on a board, apart from the session. You and the session both edit it, and you see each session's progress and what is left.
 

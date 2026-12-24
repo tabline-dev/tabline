@@ -6,7 +6,8 @@ export default defineConfig({
   integrations: [
     starlight({
       title: 'Tabline Docs',
-      description: 'Documentation for Tabline, a board for Claude Code sessions.',
+      description:
+        'Documentation for Tabline, a Claude Code session manager and board for Claude Code sessions.',
       logo: { src: './src/assets/mark.svg', alt: 'Tabline' },
       favicon: '/favicon.svg',
       head: [
