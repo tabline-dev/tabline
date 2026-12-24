@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tools for running several Claude Code sessions: Tabline compared · Tabline</title>
-<meta name="description" content="How Tabline compares with Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor, Nimbalyst, agentic-kanban and agent-kanban for running many Claude Code sessions at once.">
+<meta name="description" content="How Tabline compares with Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor, Nimbalyst, agentic-kanban, agent-kanban, Vibe Kanban, CCManager, Kanban Code, Crystl and CodeAgentSwarm for running many Claude Code sessions at once.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#161615">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -21,7 +21,7 @@
   <span>Tabline</span>
 </a>
 <h1>Tools for running several Claude Code sessions</h1>
-<p class="legal-date">Checked against each project's own site and README on 22 December 2026</p>
+<p class="legal-date">Checked against each project's own site and README on 24 December 2026</p>
 <p>Once you run more than two or three Claude Code sessions, you need a place to see them all and to remember what each one is doing. Several tools do this, and they make different choices. This page lists the main ones and says plainly when another tool may suit you better than Tabline.</p>
 
 <h2>At a glance</h2>
@@ -40,6 +40,11 @@
     <tr><th scope="row">Nimbalyst, formerly Crystal</th><td>Desktop app; macOS, Windows, Linux</td><td>The app, a git worktree each</td><td>Yes, a board of tasks and plans</td><td>iOS app</td><td>MIT</td></tr>
     <tr><th scope="row">agentic-kanban</th><td>Local web board, started with npx</td><td>A git worktree and a Claude Code session per card</td><td>Yes, a kanban of issues that agents also use through MCP</td><td>Not documented</td><td>MIT</td></tr>
     <tr><th scope="row">agent-kanban</th><td>One binary serving a web board</td><td>Your agents' own sessions; they connect to the board over MCP</td><td>Yes, tasks with plans you review and approve on the board</td><td>Not documented</td><td>No licence file in the repository</td></tr>
+    <tr><th scope="row">Vibe Kanban, sunsetting</th><td>Local web app, started with npx</td><td>A workspace with a git worktree each</td><td>Kanban issues only with a self-hosted server</td><td>Self-hosted server and relay</td><td>Apache-2.0</td></tr>
+    <tr><th scope="row">CCManager</th><td>Terminal UI, installed with npm</td><td>Its own sessions, no tmux; git worktrees</td><td>No task list in its README</td><td>Not documented</td><td>MIT</td></tr>
+    <tr><th scope="row">Kanban Code</th><td>Native app; macOS 26, Windows from source</td><td>tmux, worktree optional</td><td>Yes, a board of cards for tasks and GitHub issues</td><td>iPhone app, push alerts</td><td>Apache-2.0</td></tr>
+    <tr><th scope="row">Crystl</th><td>Mac app</td><td>Its own terminals, worktree optional</td><td>Yes, a task list in WORKBENCH.md that you and agents edit</td><td>iPhone app; away from your Wi-Fi on the paid plan</td><td>Proprietary</td></tr>
+    <tr><th scope="row">CodeAgentSwarm</th><td>Desktop app; macOS, Windows, Linux</td><td>The app, worktree optional</td><td>Yes, a task board that agents update over MCP</td><td>iPhone app, Android beta, web app</td><td>See its site</td></tr>
   </tbody>
 </table>
 </section>
@@ -60,7 +65,10 @@
   <li><strong>You work on Windows without WSL.</strong> Claude Code Desktop and Nimbalyst run there natively; Tabline needs WSL 2.</li>
   <li><strong>You want a board that agents drive through MCP.</strong> agent-kanban and agentic-kanban give agents board tools over MCP, and agent-kanban can keep a team board in Postgres. Tabline works through Claude Code hooks and its own command.</li>
   <li><strong>You want a worktree, diff review and merge on every card.</strong> agentic-kanban starts a session in a new worktree for each card and merges from the board.</li>
-  <li><strong>You run Codex or other agents too.</strong> claude-squad, Agent Deck, Conductor and Nimbalyst support several agents. Tabline is built for Claude Code.</li>
+  <li><strong>You run Codex or other agents too.</strong> claude-squad, Agent Deck, Conductor, Nimbalyst, CCManager and CodeAgentSwarm support several agents. Tabline is built for Claude Code.</li>
+  <li><strong>You want cards that move by themselves and pull requests from the board on a Mac.</strong> Kanban Code moves cards as Claude works and opens and merges pull requests; Crystl is a native Mac app that keeps its task list as a file in the repository.</li>
+  <li><strong>You want a native app on Windows without WSL, with its own phone app.</strong> CodeAgentSwarm runs on macOS, Windows and Linux and has iPhone and Android apps.</li>
+  <li><strong>You want a light terminal manager without tmux.</strong> CCManager manages sessions of several agents with git worktrees.</li>
 </ul>
 
 <h2>Try Tabline</h2>

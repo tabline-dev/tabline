@@ -14,7 +14,7 @@ Install with `npm i -g @tabline-dev/tabline && tabline`. It needs Node 24 and Cl
 
 - [Tabline home](https://tabline.tech/): what the board does, pricing and FAQ
 - [Documentation](https://docs.tabline.tech/): how to install and use Tabline
-- [Compared with other tools](https://tabline.tech/compare): Tabline next to Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor, Nimbalyst, agentic-kanban and agent-kanban
+- [Compared with other tools](https://tabline.tech/compare): Tabline next to Claude Code agent view and Desktop, claude-squad, Agent Deck, Conductor, Nimbalyst, agentic-kanban, agent-kanban, Vibe Kanban, CCManager, Kanban Code, Crystl and CodeAgentSwarm
 - [A free task board for Claude Code](https://tabline.tech/claude-code-kanban-board): cards with plans that you and Claude both edit, sessions started from the card
 - [A dashboard for Claude Code sessions in tmux](https://tabline.tech/claude-code-tmux-dashboard): session states across projects, the tmux terminal in the browser
 - [Claude Code from your phone](https://tabline.tech/claude-code-from-phone): the board through your own relay, a Telegram bot per session
