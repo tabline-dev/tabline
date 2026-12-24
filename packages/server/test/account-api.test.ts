@@ -327,21 +327,26 @@ describe('joining a waitlist from the board', () => {
   it('sends the typed address to the cloud as a board sign-up without signing in', async () => {
     const { board, cloud } = await accountBoard();
     expect(
-      await board.api('POST', '/api/account/waitlist', { email: ' Bob@Example.com ' }),
+      await board.api('POST', '/api/account/waitlist', {
+        email: ' Bob@Example.com ',
+        consent: true,
+      }),
     ).toEqual({ status: 200, body: { joined: true, email: 'bob@example.com', plan: 'pro' } });
     expect(cloud.requests).toEqual([
       {
         method: 'POST',
         path: '/v1/waitlist',
         authorization: undefined,
-        body: { email: 'Bob@Example.com', plan: 'pro', source: 'board' },
+        body: { email: 'Bob@Example.com', plan: 'pro', source: 'board', consent: true },
       },
     ]);
   });
 
   it('needs an address while signed out and asks the cloud nothing', async () => {
     const { board, cloud } = await accountBoard();
-    expect(await board.api('POST', '/api/account/waitlist', { email: '  ' })).toEqual({
+    expect(
+      await board.api('POST', '/api/account/waitlist', { email: '  ', consent: true }),
+    ).toEqual({
       status: 400,
       body: { error: 'Enter your email address' },
     });
@@ -360,38 +365,63 @@ describe('joining a waitlist from the board', () => {
 
   it('uses another address a signed-in board types', async () => {
     const { board, cloud } = await signedInBoard();
-    await board.api('POST', '/api/account/waitlist', { email: 'work@example.com' });
+    await board.api('POST', '/api/account/waitlist', { email: 'work@example.com', consent: true });
     expect(cloud.requests.at(-1)?.body).toEqual({
       email: 'work@example.com',
       plan: 'pro',
       source: 'board',
+      consent: true,
     });
+  });
+
+  it('refuses a sign-up without the ticked consent box and asks the cloud nothing', async () => {
+    const { board, cloud } = await accountBoard();
+    for (const consent of [undefined, false, 'yes']) {
+      expect(
+        await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', consent }),
+      ).toEqual({ status: 400, body: { error: 'Agree to the consent text to join the waitlist' } });
+    }
+    expect(cloud.requests).toEqual([]);
   });
 
   it('passes on the team plan and refuses any other', async () => {
     const { board, cloud } = await accountBoard();
-    await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', plan: 'team' });
+    await board.api('POST', '/api/account/waitlist', {
+      email: 'bob@example.com',
+      plan: 'team',
+      consent: true,
+    });
     expect(cloud.requests.at(-1)?.body).toMatchObject({ plan: 'team' });
     const asked = cloud.requests.length;
     expect(
-      await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', plan: 'gold' }),
+      await board.api('POST', '/api/account/waitlist', {
+        email: 'bob@example.com',
+        plan: 'gold',
+        consent: true,
+      }),
     ).toEqual({ status: 400, body: { error: 'Choose the pro or the team plan' } });
     expect(cloud.requests).toHaveLength(asked);
   });
 
   it('passes on what the cloud refuses and says when it is unreachable', async () => {
     const { board, cloud } = await accountBoard();
-    expect(await board.api('POST', '/api/account/waitlist', { email: 'nope' })).toEqual({
+    expect(
+      await board.api('POST', '/api/account/waitlist', { email: 'nope', consent: true }),
+    ).toEqual({
       status: 400,
       body: { error: 'Enter a valid email address' },
     });
     cloud.waitlistLimited = true;
-    expect(await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com' })).toEqual({
+    expect(
+      await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', consent: true }),
+    ).toEqual({
       status: 429,
       body: { error: 'Too many sign-ups from this network; try later' },
     });
     cloud.unreachable = true;
-    expect(await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com' })).toEqual({
+    expect(
+      await board.api('POST', '/api/account/waitlist', { email: 'bob@example.com', consent: true }),
+    ).toEqual({
       status: 503,
       body: { error: 'The cloud is unreachable; try again later' },
     });

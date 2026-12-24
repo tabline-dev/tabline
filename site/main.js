@@ -53,6 +53,7 @@ async function joinWaitlist(form) {
       email: fields.get('email'),
       plan: fields.get('plan'),
       source: fields.get('source'),
+      consent: fields.get('consent') === 'yes',
     }),
   });
   const answer = await response.json().catch(() => ({}));

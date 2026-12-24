@@ -106,7 +106,7 @@ function WaitlistForm({
       onSubmit={(event) => {
         event.preventDefault();
         action.perform(async () => {
-          setJoinedAs((await joinWaitlist(email.trim(), copy.plan)).email);
+          setJoinedAs((await joinWaitlist(email.trim(), copy.plan, agreed)).email);
         });
       }}
     >

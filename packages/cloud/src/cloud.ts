@@ -174,12 +174,15 @@ export async function startCloud(options: CloudServerOptions): Promise<RunningCl
       request.resume();
       throw new Refusal(403, 'This site may not sign up for the waitlist');
     }
-    const body = isPlainForm(request) ? await formBodyOf(request) : await jsonBodyOf(request);
+    const fromPlainForm = isPlainForm(request);
+    const body = fromPlainForm ? await formBodyOf(request) : await jsonBodyOf(request);
     const email = emailOf(body);
     const plan = waitlistPlans.find((candidate) => candidate === body['plan']);
     if (plan === undefined) throw new Refusal(400, 'Choose the pro or the team plan');
     const source = waitlistSources.find((candidate) => candidate === body['source']);
     if (source === undefined) throw new Refusal(400, 'The source must be board or site');
+    const consented = fromPlainForm ? body['consent'] === 'yes' : body['consent'] === true;
+    if (!consented) throw new Refusal(400, 'Agree to the consent text to join the waitlist');
     const at = now();
     const outcome = joinWaitlist(db, {
       email,

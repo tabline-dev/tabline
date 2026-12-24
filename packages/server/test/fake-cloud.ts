@@ -127,6 +127,8 @@ export async function startFakeCloud(): Promise<FakeCloud> {
           send(429, { error: 'Too many sign-ups from this network; try later' });
         } else if (typeof email !== 'string' || !email.includes('@')) {
           send(400, { error: 'Enter a valid email address' });
+        } else if (fields['consent'] !== true) {
+          send(400, { error: 'Agree to the consent text to join the waitlist' });
         } else send(200, { joined: true, email: email.toLowerCase(), plan: fields['plan'] });
       } else if (method === 'GET' && path === '/v1/public-key') {
         send(200, { publicKey: cloud.publicKey });

@@ -178,7 +178,7 @@ describe('ProfileView', () => {
     expect(notify.hasAttribute('disabled')).toBe(true);
     await agreeTo(pro);
     await userEvent.click(notify);
-    expect(joinWaitlist).toHaveBeenCalledWith('bob@example.com', 'pro');
+    expect(joinWaitlist).toHaveBeenCalledWith('bob@example.com', 'pro', true);
     expect(await within(pro).findByText("You're on the list as bob@example.com.")).toBe(status);
     expect(document.activeElement).toBe(status);
     expect(within(pro).queryByRole('button', { name: 'Notify me' })).toBeNull();
@@ -194,7 +194,7 @@ describe('ProfileView', () => {
     await userEvent.type(email, 'ann@company.com');
     await agreeTo(team);
     await userEvent.click(within(team).getByRole('button', { name: 'I want Team' }));
-    expect(joinWaitlist).toHaveBeenCalledWith('ann@company.com', 'team');
+    expect(joinWaitlist).toHaveBeenCalledWith('ann@company.com', 'team', true);
     expect((await within(team).findByRole('status')).textContent).toBe(
       "You're on the list as ann@company.com.",
     );

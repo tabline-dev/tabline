@@ -28,4 +28,5 @@ Install with `npm i -g @tabline-dev/tabline && tabline`. It needs Node 24 and Cl
 - [Privacy policy](https://tabline.tech/privacy)
 - [Terms](https://tabline.tech/terms)
 - [Consent to email about Pro and Team](https://tabline.tech/consent)
+- [Waitlist API for agents (OpenAPI)](https://tabline.tech/.well-known/openapi.json): joining the Pro or Team waitlist, only with the consent of the person whose email it is
 - [Documentation index for LLMs](https://docs.tabline.tech/llms.txt)

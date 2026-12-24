@@ -33,6 +33,7 @@ const {
   uploadAttachment,
   uploadSessionIcon,
   fetchSessionIconImage,
+  joinWaitlist,
 } = await import('../src/api/client.ts');
 const { listenToLaunchNotices, listenToRelaunches } = await import('../src/launch-notices.ts');
 
@@ -207,6 +208,20 @@ describe('client requests', () => {
       method: 'GET',
       headers: { authorization: 'Bearer secret' },
       body: null,
+    });
+  });
+
+  it('sends the ticked consent box with a waitlist sign-up', async () => {
+    answer(200, { joined: true, email: 'bob@example.com', plan: 'team' });
+    expect(await joinWaitlist('bob@example.com', 'team', true)).toEqual({
+      joined: true,
+      email: 'bob@example.com',
+      plan: 'team',
+    });
+    expect(fetchMock).toHaveBeenCalledWith('/api/account/waitlist', {
+      method: 'POST',
+      headers: { authorization: 'Bearer secret', 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'bob@example.com', plan: 'team', consent: true }),
     });
   });
 

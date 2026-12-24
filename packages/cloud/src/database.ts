@@ -149,6 +149,10 @@ const migrations: readonly string[] = [
   CREATE INDEX waitlist_request_by_wide_ip ON waitlist_request (wide_ip, requested_at);
   CREATE INDEX waitlist_request_by_time ON waitlist_request (requested_at);
   `,
+  `
+  ALTER TABLE waitlist ADD COLUMN consented_at INTEGER;
+  ALTER TABLE waitlist ADD COLUMN consent_text TEXT;
+  `,
 ];
 
 export class CloudDatabaseNewer extends Error {

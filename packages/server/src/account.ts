@@ -41,7 +41,11 @@ export interface AccountService {
   readonly requestCode: (email: unknown) => Promise<AccountView>;
   readonly verify: (code: unknown) => Promise<AccountView>;
   readonly buy: (planId: unknown) => Promise<{ readonly confirmationUrl: string }>;
-  readonly joinWaitlist: (email: unknown, plan: unknown) => Promise<WaitlistSignUp>;
+  readonly joinWaitlist: (
+    email: unknown,
+    plan: unknown,
+    consent: unknown,
+  ) => Promise<WaitlistSignUp>;
   readonly revokeSession: (sessionId: number) => Promise<AccountView>;
   readonly signOut: () => Promise<AccountView>;
   readonly stop: () => void;
@@ -270,15 +274,27 @@ export function createAccountService(options: AccountServiceOptions): AccountSer
     });
   };
 
-  const joinWaitlist = async (email: unknown, plan: unknown): Promise<WaitlistSignUp> => {
+  const joinWaitlist = async (
+    email: unknown,
+    plan: unknown,
+    consent: unknown,
+  ): Promise<WaitlistSignUp> => {
     const address = typeof email === 'string' ? email.trim() : '';
     if (address === '') throw new HttpError(400, 'Enter your email address');
     const wanted: WaitlistPlan | undefined =
       plan === undefined ? 'pro' : waitlistPlans.find((candidate) => candidate === plan);
     if (wanted === undefined) throw new HttpError(400, 'Choose the pro or the team plan');
+    if (consent !== true) {
+      throw new HttpError(400, 'Agree to the consent text to join the waitlist');
+    }
     return reaching(async () => {
       const body = expect2xx(
-        await call('POST', '/v1/waitlist', { email: address, plan: wanted, source: 'board' }),
+        await call('POST', '/v1/waitlist', {
+          email: address,
+          plan: wanted,
+          source: 'board',
+          consent: true,
+        }),
         false,
       );
       const joined = fieldOf(body, 'email');

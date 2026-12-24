@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { integer, oneOf, text } from './columns.ts';
+import { integer, nullableInteger, nullableText, oneOf, text } from './columns.ts';
 import { inTransaction } from './database.ts';
 import type { ClientBuckets } from './sign-in-codes.ts';
 
@@ -8,6 +8,7 @@ export const waitlistSources = ['board', 'site'] as const;
 export const waitlistRequestsPerHour = 10;
 export const waitlistRequestsPerWideBucketHour = 100;
 export const defaultNewWaitlistEntriesPerHour = 200;
+export const waitlistConsentText = 'https://tabline.tech/consent 2026-12-16';
 
 export type WaitlistPlan = (typeof waitlistPlans)[number];
 export type WaitlistSource = (typeof waitlistSources)[number];
@@ -19,6 +20,8 @@ export interface WaitlistEntry {
   readonly plan: WaitlistPlan;
   readonly source: WaitlistSource;
   readonly createdAt: number;
+  readonly consentedAt: number | null;
+  readonly consentText: string | null;
 }
 
 export interface WaitlistSignUp extends ClientBuckets {
@@ -48,9 +51,11 @@ export function joinWaitlist(db: DatabaseSync, signUp: WaitlistSignUp): Waitlist
     const isNew = !isOnWaitlist(db, signUp.email, signUp.plan);
     if (isNew && newEntriesSince(db, since) >= signUp.newEntriesPerHour) return 'cloud_limited';
     db.prepare(
-      `INSERT INTO waitlist (email, plan, source, created_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (email, plan) DO NOTHING`,
-    ).run(signUp.email, signUp.plan, signUp.source, at);
+      `INSERT INTO waitlist (email, plan, source, created_at, consented_at, consent_text)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (email, plan) DO UPDATE
+       SET consented_at = excluded.consented_at, consent_text = excluded.consent_text`,
+    ).run(signUp.email, signUp.plan, signUp.source, at, at, waitlistConsentText);
     return 'joined';
   });
 }
@@ -94,16 +99,26 @@ export function waitlistEntries(db: DatabaseSync, plan?: WaitlistPlan): Waitlist
     plan: oneOf(row, 'plan', waitlistPlans),
     source: oneOf(row, 'source', waitlistSources),
     createdAt: integer(row, 'created_at'),
+    consentedAt: nullableInteger(row, 'consented_at'),
+    consentText: nullableText(row, 'consent_text'),
   }));
 }
 
 export function waitlistCsvOf(entries: readonly WaitlistEntry[]): string {
   const lines = entries.map((entry) =>
-    [entry.email, entry.plan, entry.source, new Date(entry.createdAt).toISOString()]
+    [
+      entry.email,
+      entry.plan,
+      entry.source,
+      new Date(entry.createdAt).toISOString(),
+      entry.consentedAt === null ? '' : new Date(entry.consentedAt).toISOString(),
+      entry.consentText ?? '',
+    ]
       .map(csvCellOf)
       .join(','),
   );
-  return `${['email,plan,source,created_at', ...lines].join('\n')}\n`;
+  const header = 'email,plan,source,created_at,consented_at,consent_text';
+  return `${[header, ...lines].join('\n')}\n`;
 }
 
 function csvCellOf(value: string): string {

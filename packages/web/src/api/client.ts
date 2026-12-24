@@ -1221,8 +1221,16 @@ export async function getCloudUrl(): Promise<string> {
   return account.cloudUrl;
 }
 
-export function joinWaitlist(email: string, plan: WaitlistPlan): Promise<WaitlistSignUp> {
-  return request('POST', '/api/account/waitlist', { email, plan }) as Promise<WaitlistSignUp>;
+export function joinWaitlist(
+  email: string,
+  plan: WaitlistPlan,
+  consent: boolean,
+): Promise<WaitlistSignUp> {
+  return request('POST', '/api/account/waitlist', {
+    email,
+    plan,
+    consent,
+  }) as Promise<WaitlistSignUp>;
 }
 
 export function getRelease(): Promise<ReleaseView> {

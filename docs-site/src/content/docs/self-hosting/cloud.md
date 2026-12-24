@@ -30,11 +30,11 @@ Optional:
 
 ## The waitlist
 
-`POST /v1/waitlist` with `{"email", "plan": "pro" | "team", "source": "board" | "site"}` puts an address on the waitlist, once per address and plan; a repeat answers the same and keeps the first entry. It takes JSON from the board and from the landing page's script, and the plain form a browser without JavaScript sends, which it answers with a short page.
+`POST /v1/waitlist` with `{"email", "plan": "pro" | "team", "source": "board" | "site", "consent": true}` puts an address on the waitlist, once per address and plan; a repeat answers the same and keeps the first entry, but records the new consent. It takes JSON from the board and from the landing page's script, and the plain form a browser without JavaScript sends, where the ticked box arrives as `consent=yes`; it answers the form with a short page. Without that consent it answers 400 "Agree to the consent text to join the waitlist" and records nothing. Each entry keeps `consented_at`, the time of the consent, and `consent_text`, the consent text agreed to (`https://tabline.tech/consent 2026-12-16`); entries made before the cloud recorded consent have both empty. The landing publishes this endpoint for agents at `https://tabline.tech/.well-known/openapi.json`.
 
 It takes 10 sign-ups an hour from one address (an IPv6 /64) and 100 from one /24 or /48, and `CLOUD_NEW_WAITLIST_ENTRIES_PER_HOUR` (200) new entries an hour across the whole cloud; past that it answers 429 and logs an `OWNER ACTION` line once an hour. It refuses a request whose `Origin` is not in `CLOUD_SITE_ORIGINS`. A browser sends `Origin: null` with the plain form when the landing page's referrer policy is `no-referrer` or `same-origin`, and the cloud then refuses it, so do not serve the landing with such a `Referrer-Policy` header; the page itself sets `strict-origin-when-cross-origin`. It sends no email.
 
-`runuser -u tracker-cloud -- /opt/tracker-cloud/node/bin/node /opt/tracker-cloud/app/src/waitlist-cli.ts [pro | team]` prints the list as CSV.
+`runuser -u tracker-cloud -- /opt/tracker-cloud/node/bin/node /opt/tracker-cloud/app/src/waitlist-cli.ts [pro | team]` prints the list as CSV, with the columns `email,plan,source,created_at,consented_at,consent_text`.
 
 ## Deploying the cloud
 

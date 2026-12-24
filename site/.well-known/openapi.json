@@ -1,0 +1,118 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Tabline waitlist",
+    "version": "1.0.0",
+    "summary": "Join the waitlist for the planned Tabline Pro and Team plans.",
+    "description": "Tabline is a free local board for Claude Code sessions: every task keeps its own plan on a card that you and Claude both edit, and the sessions run in tmux. The board runs on your own computer and needs no account. Install it with `npm i -g @tabline-dev/tabline && tabline`. It needs Node 24 and Claude Code, on Linux, macOS or Windows through WSL 2. Documentation: https://docs.tabline.tech. Contact: https://tabline.tech/contact. This API only lets a person join the waitlist for the planned paid plans, Pro and Team.",
+    "contact": {
+      "name": "Tabline support",
+      "url": "https://tabline.tech/contact",
+      "email": "support@tabline.tech"
+    }
+  },
+  "externalDocs": {
+    "description": "Tabline documentation",
+    "url": "https://docs.tabline.tech"
+  },
+  "servers": [{ "url": "https://cloud.tabline.tech" }],
+  "paths": {
+    "/v1/waitlist": {
+      "post": {
+        "operationId": "joinWaitlist",
+        "summary": "Join the Pro or Team waitlist",
+        "description": "Puts an email address on the waitlist for the Pro or Team plan; Tabline writes to it once, when that plan opens. Send `consent: true` only when the person whose email it is has read the consent text at https://tabline.tech/consent and agreed to it themselves. Never sign up an address on your own initiative or for someone else. The time and the version of the consent text are recorded with the entry. Signing up again with the same address and plan keeps one entry. The endpoint is rate-limited per network and for the whole service; a refused request answers 429.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["email", "plan", "source", "consent"],
+                "additionalProperties": false,
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "description": "The email address of the person joining."
+                  },
+                  "plan": {
+                    "type": "string",
+                    "enum": ["pro", "team"],
+                    "description": "The plan to hear about."
+                  },
+                  "source": {
+                    "type": "string",
+                    "const": "site",
+                    "description": "Where the sign-up comes from; agents send site."
+                  },
+                  "consent": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "True only when the person has read https://tabline.tech/consent and agreed to it."
+                  }
+                }
+              },
+              "example": {
+                "email": "ann@example.com",
+                "plan": "pro",
+                "source": "site",
+                "consent": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The address is on the waitlist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["joined", "email", "plan"],
+                  "properties": {
+                    "joined": { "type": "boolean", "const": true },
+                    "email": {
+                      "type": "string",
+                      "description": "The address as stored, trimmed and in lower case."
+                    },
+                    "plan": { "type": "string", "enum": ["pro", "team"] }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The address, the plan, the source or the consent is missing or wrong.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "403": {
+            "description": "The request came from a web page on an origin that may not sign up.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          },
+          "429": {
+            "description": "Too many sign-ups from this network or for the whole service; try later.",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string", "description": "What went wrong, in plain English." }
+        }
+      }
+    }
+  }
+}

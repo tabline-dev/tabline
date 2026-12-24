@@ -11,6 +11,7 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="canonical" href="https://tabline.tech/">
+<link rel="service-desc" type="application/vnd.oai.openapi+json" href="/.well-known/openapi.json">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tabline">
 <meta property="og:url" content="https://tabline.tech/">
@@ -483,7 +484,7 @@
           <label class="visually-hidden" for="pro-email">Email for Pro news</label>
           <input id="pro-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
           <button class="button" type="submit">Notify me</button>
-          <label class="signup-agree"><input type="checkbox" required><span>I agree that my email address is processed to tell me about Pro. <a href="/consent" target="_blank" rel="noopener">Consent text</a></span></label>
+          <label class="signup-agree"><input type="checkbox" name="consent" value="yes" required><span>I agree that my email address is processed to tell me about Pro. <a href="/consent" target="_blank" rel="noopener">Consent text</a></span></label>
           <p class="signup-reply" role="status"></p>
           <p class="signup-reply is-error" role="alert"></p>
         </form>
@@ -505,7 +506,7 @@
           <label class="visually-hidden" for="team-email">Work email for Team news</label>
           <input id="team-email" name="email" type="email" placeholder="you@company.com" autocomplete="email" required>
           <button class="button" type="submit">I want Team</button>
-          <label class="signup-agree"><input type="checkbox" required><span>I agree that my email address is processed to tell me about Team. <a href="/consent" target="_blank" rel="noopener">Consent text</a></span></label>
+          <label class="signup-agree"><input type="checkbox" name="consent" value="yes" required><span>I agree that my email address is processed to tell me about Team. <a href="/consent" target="_blank" rel="noopener">Consent text</a></span></label>
           <p class="signup-reply" role="status"></p>
           <p class="signup-reply is-error" role="alert"></p>
         </form>

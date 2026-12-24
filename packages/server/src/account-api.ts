@@ -38,7 +38,7 @@ export const accountRoutes: readonly Route[] = [
     changesData: false,
     access: 'board-machine',
     handle: async ({ account, body }) =>
-      ok(await account.joinWaitlist(body['email'], body['plan'])),
+      ok(await account.joinWaitlist(body['email'], body['plan'], body['consent'])),
   },
   {
     method: 'DELETE',
