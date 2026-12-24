@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A free kanban board for Claude Code sessions · Tabline</title>
+<meta name="description" content="Tabline is a free, local task board for Claude Code, the job people look for in a kanban board: every task is a card with a plan that you and Claude both edit, and its sessions run in tmux. No account. Install with npm.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161615">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="canonical" href="https://tabline.tech/claude-code-kanban-board">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="wrap legal">
+<a class="brand" href="/" aria-label="Tabline home">
+  <img src="/assets/mark.svg" alt="" width="28" height="28">
+  <span>Tabline</span>
+</a>
+<h1>A free kanban board for Claude Code sessions</h1>
+<p class="lead"><strong>Tabline is a free task board for Claude Code that runs on your own machine.</strong> Every task is a card with a plan of steps. You start Claude Code sessions from the card, they tick steps off and add notes as they work, and the plan stays on the card when a session ends.</p>
+
+<h2>Why a board and not just more terminals</h2>
+<p>If you searched for a kanban board for Claude Code, this is the job Tabline does: one place for all your tasks, each with its plan and its sessions. It is laid out like an editor, with a tab per card, rather than as columns of sticky notes.</p>
+<p>Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do. On the board each card shows its plan, how many steps are done, and whether its session is working, waiting for you or idle.</p>
+
+<h2>What you get</h2>
+<ul>
+  <li><strong>Cards with plans.</strong> Steps, sub-steps and several lists per card. You edit the plan on the board, Claude edits it with the <code>tabline</code> command, and both see the same plan.</li>
+  <li><strong>States at a glance.</strong> Instead of columns, each card's tab shows its session's state: asking you something, working, paused at the usage limit, ready, idle or ended. A session that asks you something opens its tab and can notify you.</li>
+  <li><strong>Sessions on the card.</strong> Start, resume or stop Claude Code sessions from the card. Each one runs in tmux in the project folder you chose.</li>
+  <li><strong>Many projects on one board.</strong> Cards from different repositories side by side, grouped into spaces such as Work and Home.</li>
+  <li><strong>Notes and files.</strong> Sessions leave notes and share the files they write, and the card keeps them.</li>
+  <li><strong>Usage limits.</strong> The board shows the 5-hour and 7-day usage and can pause a session before the limit you set.</li>
+</ul>
+
+<h2>Local and free</h2>
+<p>The board is a web page served by <code>tabline board</code> on 127.0.0.1. Your cards, plans and notes stay in a SQLite file in your home folder. There is no account and no sign-up. The local board is free with no time limit; a paid Pro plan with hosted servers is planned for later, and the free board keeps everything it has today.</p>
+
+<h2>Install</h2>
+<p><code>npm i -g @tabline-dev/tabline &amp;&amp; tabline</code></p>
+<p>It needs Node 24 and Claude Code and runs on Linux, macOS and WSL 2. On the first run it offers to install tmux. No account, and the local board is free with no time limit. Read the <a href="https://docs.tabline.tech/getting-started/install/">install guide</a>, see <a href="/compare">how Tabline compares with other tools</a>, or read the <a href="https://github.com/tabline-dev/tabline">source on GitHub</a>.</p>
+<p>Questions: <a href="mailto:support@tabline.tech">support@tabline.tech</a>.</p>
+</main>
+<footer class="site-footer">
+  <div class="wrap legal-footer">
+    <a href="/">Home</a><a href="/compare">Compare</a><a href="/terms">Terms of service</a><a href="/privacy">Privacy</a><a href="https://docs.tabline.tech/">Docs</a><a href="mailto:support@tabline.tech">Contact</a>
+  </div>
+</footer>
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "db7c84ae0e794e4f824a2269c65de752"}'></script>
+</body>
+</html>

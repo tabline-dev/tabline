@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage Claude Code sessions from your phone · Tabline</title>
+<meta name="description" content="With Tabline you reach your Claude Code sessions from a phone: open the board through your own relay with a paired device, or talk to each session through its own Telegram bot. Sessions keep running on your machine.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161615">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="canonical" href="https://tabline.tech/claude-code-from-phone">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="wrap legal">
+<a class="brand" href="/" aria-label="Tabline home">
+  <img src="/assets/mark.svg" alt="" width="28" height="28">
+  <span>Tabline</span>
+</a>
+<h1>Manage Claude Code sessions from your phone</h1>
+<p class="lead"><strong>Tabline lets you follow and steer your Claude Code sessions from a phone</strong> while they keep running on your own computer. There are two ways, and you can use both.</p>
+
+<h2>The board on your phone</h2>
+<p>The board has a mobile layout. To reach it from outside your network, the board connects out to a relay on your own server, so nothing on your computer is exposed. The board can deploy the relay for you on a Debian or Ubuntu server you reach over SSH. Then you pair the phone by scanning a QR code; the code works once and for five minutes, and you can revoke a device at any time.</p>
+<p>From the phone you see every card and session, answer a session's questions, read its terminal and type to it.</p>
+
+<h2>A Telegram bot for every session</h2>
+<p>Sign the board in to your Telegram account once, and each session you start gets its own bot. Write to the bot and the message goes to that session; Claude replies in the chat. This uses the official Telegram plugin for Claude Code.</p>
+
+<h2>What stays on your machine</h2>
+<p>Claude Code, your code and the board all run on your computer. The relay only forwards traffic between your phone and the board, and it runs on your server. A hosted relay, for those who do not want a server of their own, is planned as part of a paid Pro plan.</p>
+<p>Read more in the docs: <a href="https://docs.tabline.tech/remote/phone-and-relay/">phone and relay</a> and <a href="https://docs.tabline.tech/sessions/telegram/">Telegram</a>.</p>
+
+<h2>Install</h2>
+<p><code>npm i -g @tabline-dev/tabline &amp;&amp; tabline</code></p>
+<p>It needs Node 24 and Claude Code and runs on Linux, macOS and WSL 2. On the first run it offers to install tmux. No account, and the local board is free with no time limit. Read the <a href="https://docs.tabline.tech/getting-started/install/">install guide</a>, see <a href="/compare">how Tabline compares with other tools</a>, or read the <a href="https://github.com/tabline-dev/tabline">source on GitHub</a>.</p>
+<p>Questions: <a href="mailto:support@tabline.tech">support@tabline.tech</a>.</p>
+</main>
+<footer class="site-footer">
+  <div class="wrap legal-footer">
+    <a href="/">Home</a><a href="/compare">Compare</a><a href="/terms">Terms of service</a><a href="/privacy">Privacy</a><a href="https://docs.tabline.tech/">Docs</a><a href="mailto:support@tabline.tech">Contact</a>
+  </div>
+</footer>
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "db7c84ae0e794e4f824a2269c65de752"}'></script>
+</body>
+</html>

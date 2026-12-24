@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A dashboard for Claude Code sessions in tmux · Tabline</title>
+<meta name="description" content="Tabline is a local web dashboard for Claude Code sessions running in tmux: see which session is working, waiting or idle across projects, attach to its terminal from the browser, and keep a plan per task.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#161615">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="canonical" href="https://tabline.tech/claude-code-tmux-dashboard">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="wrap legal">
+<a class="brand" href="/" aria-label="Tabline home">
+  <img src="/assets/mark.svg" alt="" width="28" height="28">
+  <span>Tabline</span>
+</a>
+<h1>A dashboard for Claude Code sessions in tmux</h1>
+<p class="lead"><strong>Tabline is a local web dashboard for Claude Code sessions that run in tmux.</strong> It shows every session across your projects, which ones are working, waiting for you or idle, and the plan of the task each one is on.</p>
+
+<h2>How it works with tmux</h2>
+<ul>
+  <li><strong>Every session is a tmux session.</strong> Start one from the board or with <code>tabline run --card &lt;id&gt;</code>. It runs in the card's project folder under a <code>tabline-…</code> name.</li>
+  <li><strong>The terminal is in the browser.</strong> The board attaches to the session's tmux pane, so you can type to Claude from the dashboard. Closing the browser only detaches; the session keeps running.</li>
+  <li><strong>Attach from any terminal.</strong> The sessions are ordinary tmux sessions, so <code>tmux attach</code> works too.</li>
+  <li><strong>Bring sessions in.</strong> A Claude Code session that runs in a plain terminal can move into the board: it is resumed in tmux with the same arguments.</li>
+</ul>
+
+<h2>What the dashboard shows</h2>
+<ul>
+  <li>Each session's state: asking for an answer or a permission, working, paused at the usage limit, ready, idle or ended.</li>
+  <li>The card it belongs to, with the plan of steps and how many are done.</li>
+  <li>Questions a session asks, which you can answer on the card.</li>
+  <li>The 5-hour and 7-day usage, with an optional pause before a limit.</li>
+</ul>
+
+<h2>Without the plan, a dashboard is half the picture</h2>
+<p>Without a plan outside the session, you either paste every task into the terminal at once, with no order, priorities or tracking, or keep each session's plan in your head. Then there is no telling how far each session has got or what is still left to do. Tabline keeps the plan on a board, apart from the session. You and the session both edit it, and you see each session's progress and what is left.</p>
+
+<h2>Install</h2>
+<p><code>npm i -g @tabline-dev/tabline &amp;&amp; tabline</code></p>
+<p>It needs Node 24 and Claude Code and runs on Linux, macOS and WSL 2. On the first run it offers to install tmux. No account, and the local board is free with no time limit. Read the <a href="https://docs.tabline.tech/getting-started/install/">install guide</a>, see <a href="/compare">how Tabline compares with other tools</a>, or read the <a href="https://github.com/tabline-dev/tabline">source on GitHub</a>.</p>
+<p>Questions: <a href="mailto:support@tabline.tech">support@tabline.tech</a>.</p>
+</main>
+<footer class="site-footer">
+  <div class="wrap legal-footer">
+    <a href="/">Home</a><a href="/compare">Compare</a><a href="/terms">Terms of service</a><a href="/privacy">Privacy</a><a href="https://docs.tabline.tech/">Docs</a><a href="mailto:support@tabline.tech">Contact</a>
+  </div>
+</footer>
+<script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "db7c84ae0e794e4f824a2269c65de752"}'></script>
+</body>
+</html>
